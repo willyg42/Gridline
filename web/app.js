@@ -103,6 +103,7 @@ import {
 } from "./app/columns-panel.js";
 import { columnPinnedOffsets } from "./app/column-layout.js";
 import { closeOtherPanels, registerPanel } from "./app/panels.js";
+import { closeFilterPanel, openFilterPanel, registerFilterEvents, renderFilterControls } from "./app/filters-panel.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -121,7 +122,6 @@ registerActions({
 	closeFilterPanel,
 	resetPaging,
 });
-registerPanel("filters", closeFilterPanel);
 registerPanel("group", closeGroupPanel);
 registerPanel("pivot", closePivotPanel);
 
@@ -1675,233 +1675,6 @@ function buildHeader(window) {
   return row;
 }
 
-const filterOperators = {
-	text: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	status: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	number: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	currency: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	percent: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["this_week", "This week"], ["last_n_days", "Last N days"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-};
-
-function normalizedClientFilter(filter) {
-	return { ...filter, group: filter.group || "group-1", groupLogic: filter.groupLogic === "or" ? "or" : "and" };
-}
-
-function filterNeedsValue(operator) {
-	return !["is_blank", "is_not_blank", "today", "this_week"].includes(operator);
-}
-
-function filterUsesRangeInput(operator) {
-	return ["between", "not_between"].includes(operator);
-}
-
-function nextFilterGroup() {
-	const numbers = state.filters.map((filter) => Number(String(filter.group || "").match(/^group-(\d+)$/)?.[1] || 0));
-	return `group-${Math.max(0, ...numbers) + 1}`;
-}
-
-function renderFilterControls() {
-	state.filters = state.filters.map(normalizedClientFilter);
-	const selectedColumn = elements.filterColumn.value;
-	elements.filterColumn.replaceChildren();
-	state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas).forEach((column) => {
-	  const option = document.createElement("option");
-	  option.value = column.key;
-	  option.textContent = column.label;
-	  elements.filterColumn.append(option);
-	});
-	if (state.availableColumns.some((column) => (!column.calculated || state.page?.supportsWarehouseFormulas) && column.key === selectedColumn)) elements.filterColumn.value = selectedColumn;
-	renderFilterGroupOptions(elements.filterGroup.value || state.filters[0]?.group || "group-1");
-	updateFilterOperators();
-	renderFilterChips();
-}
-
-function renderFilterGroupOptions(selected = "group-1") {
-	const groups = [...new Set(["group-1", ...state.filters.map((filter) => normalizedClientFilter(filter).group)])];
-	if (!groups.includes(selected)) groups.push(selected);
-	elements.filterGroup.replaceChildren();
-	groups.forEach((group, index) => elements.filterGroup.append(new Option(`Group ${index + 1}`, group)));
-	elements.filterGroup.append(new Option("＋ New group", "__new__"));
-	elements.filterGroup.value = selected;
-	const existing = state.filters.find((filter) => normalizedClientFilter(filter).group === selected);
-	elements.filterGroupLogic.value = existing?.groupLogic === "or" ? "or" : "and";
-}
-
-function openFilterPanel(columnKey = "", filterIndex = -1) {
-	if (!state.page) return;
-	closeOtherPanels("filters");
-	elements.filterPanel.hidden = false;
-	elements.filterButton.classList.add("active");
-	state.editingFilterIndex = filterIndex;
-	const editing = filterIndex >= 0 ? normalizedClientFilter(state.filters[filterIndex]) : null;
-	if (editing) {
-		elements.filterColumn.value = editing.column;
-		renderFilterGroupOptions(editing.group);
-	} else {
-		renderFilterGroupOptions(state.filters.at(-1)?.group || "group-1");
-	}
-	if (columnKey) elements.filterColumn.value = columnKey;
-	updateFilterOperators();
-	if (editing) {
-		elements.filterOperator.value = editing.operator;
-		updateSecondFilterValue();
-		elements.filterValue.value = editing.value || "";
-		elements.filterValueTo.value = editing.valueTo || "";
-	}
-	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
-	elements.cancelFilterEdit.hidden = !editing;
-	loadDistinctFilterValues();
-	elements.filterValue.focus();
-}
-
-function closeFilterPanel() {
-	state.distinctValueController?.abort();
-	elements.filterPanel.hidden = true;
-	elements.filterButton.classList.remove("active");
-	state.editingFilterIndex = -1;
-}
-
-function updateFilterOperators() {
-	if (!state.page || !elements.filterColumn.value) return;
-	const column = state.availableColumns.find((item) => item.key === elements.filterColumn.value) || state.availableColumns[0];
-	const previousOperator = elements.filterOperator.value;
-	elements.filterOperator.replaceChildren();
-	(filterOperators[column.type] || filterOperators.text).forEach(([value, label]) => {
-	  const option = document.createElement("option");
-	  option.value = value;
-	  option.textContent = label;
-	  elements.filterOperator.append(option);
-	});
-	if ([...elements.filterOperator.options].some((option) => option.value === previousOperator)) {
-	  elements.filterOperator.value = previousOperator;
-	}
-	const listOperator = elements.filterOperator.value === "in_list";
-	const relativeDays = elements.filterOperator.value === "last_n_days";
-	const inputType = relativeDays || (["number", "currency", "percent"].includes(column.type) && !listOperator) ? "number" : column.type === "date" && !listOperator ? "date" : "text";
-	elements.filterValue.type = inputType;
-	elements.filterValueTo.type = inputType;
-	elements.filterValue.step = inputType === "number" ? "any" : "";
-	elements.filterValueTo.step = inputType === "number" ? "any" : "";
-	updateSecondFilterValue();
-	elements.filterHint.textContent = column.type === "percent"
-	  ? "Use the stored decimal value, such as 0.205 for 20.5%."
-	  : listOperator ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
-	scheduleDistinctFilterValues();
-}
-
-function updateSecondFilterValue() {
-	const between = filterUsesRangeInput(elements.filterOperator.value);
-	const valueRequired = filterNeedsValue(elements.filterOperator.value);
-	elements.filterValueLabel.hidden = !valueRequired;
-	elements.filterValue.required = valueRequired;
-	if (!valueRequired) elements.filterValue.value = "";
-	elements.filterValueToLabel.hidden = !between;
-	elements.filterValueTo.required = between;
-	if (!between) elements.filterValueTo.value = "";
-	if (elements.filterOperator.value === "last_n_days") elements.filterValueLabel.firstChild.textContent = "Days";
-	else elements.filterValueLabel.firstChild.textContent = "Value";
-	scheduleDistinctFilterValues();
-}
-
-function renderFilterChips() {
-	elements.filterChips.replaceChildren();
-	elements.filterChips.hidden = state.filters.length === 0;
-	const groups = new Map();
-	state.filters.forEach((rawFilter, index) => {
-	  const filter = normalizedClientFilter(rawFilter);
-	  if (!groups.has(filter.group)) groups.set(filter.group, []);
-	  groups.get(filter.group).push({ filter, index });
-	});
-	let groupIndex = 0;
-	for (const entries of groups.values()) {
-	  groupIndex += 1;
-	  const wrapper = document.createElement("span");
-	  wrapper.className = "filter-group-chip";
-	  const groupLabel = document.createElement("strong");
-	  groupLabel.textContent = `Group ${groupIndex} · ${entries[0].filter.groupLogic === "or" ? "Any" : "All"}`;
-	  wrapper.append(groupLabel);
-	  entries.forEach(({ filter, index }) => {
-	  const column = state.availableColumns.find((item) => item.key === filter.column);
-	  const operatorLabel = (filterOperators[column?.type] || filterOperators.text)
-		.find(([value]) => value === filter.operator)?.[1] || filter.operator;
-	  const chip = document.createElement("span");
-	  chip.className = "filter-chip";
-	  const value = filterUsesRangeInput(filter.operator) ? `${filter.value} and ${filter.valueTo}` : filterNeedsValue(filter.operator) ? filter.value : "";
-	  const edit = document.createElement("button");
-	  edit.type = "button";
-	  edit.className = "filter-edit";
-	  edit.textContent = `${column?.label || filter.column} ${operatorLabel}${value ? ` ${value}` : ""}`;
-	  edit.title = "Edit filter";
-	  edit.addEventListener("click", () => openFilterPanel("", index));
-	  chip.append(edit);
-	  const remove = document.createElement("button");
-	  remove.type = "button";
-	  remove.textContent = "×";
-	  remove.title = "Remove filter";
-	  remove.setAttribute("aria-label", `Remove ${column?.label || filter.column} filter`);
-	  remove.addEventListener("click", () => {
-		state.filters.splice(index, 1);
-		resetPaging("Updating filters…");
-	  });
-	  chip.append(remove);
-	  wrapper.append(chip);
-	  });
-	  const clearGroup = document.createElement("button");
-	  clearGroup.type = "button";
-	  clearGroup.className = "filter-group-clear";
-	  clearGroup.textContent = "×";
-	  clearGroup.title = `Clear group ${groupIndex}`;
-	  clearGroup.setAttribute("aria-label", `Clear filter group ${groupIndex}`);
-	  const groupKey = entries[0].filter.group;
-	  clearGroup.addEventListener("click", () => {
-		state.filters = state.filters.filter((filter) => normalizedClientFilter(filter).group !== groupKey);
-		resetPaging("Clearing filter group…");
-	  });
-	  wrapper.append(clearGroup);
-	  elements.filterChips.append(wrapper);
-	}
-}
-
-function scheduleDistinctFilterValues() {
-	clearTimeout(state.distinctValueTimer);
-	state.distinctValueTimer = setTimeout(loadDistinctFilterValues, 180);
-}
-
-async function loadDistinctFilterValues() {
-	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
-	state.distinctValueController?.abort();
-	const controller = new AbortController();
-	state.distinctValueController = controller;
-	elements.filterValueStatus.textContent = "Loading values from Snowflake…";
-	try {
-		const filters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
-		const result = await api("/api/v1/distinct-values", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				source: state.source, column: elements.filterColumn.value, search: elements.filterValue.value.trim(), filters, limit: 50,
-				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
-			}),
-			signal: controller.signal,
-			fallbackMessage: "Could not load values",
-		});
-		if (controller.signal.aborted) return;
-		elements.filterValueSuggestions.replaceChildren();
-		for (const item of result.values || []) {
-			const option = document.createElement("option");
-			option.value = item.value ?? "";
-			option.label = `${number.format(item.count)} rows`;
-			elements.filterValueSuggestions.append(option);
-		}
-		elements.filterValueStatus.textContent = `${number.format(result.values?.length || 0)} values${result.truncated ? " · refine your search" : ""}`;
-	} catch (error) {
-		if (error.name !== "AbortError") elements.filterValueStatus.textContent = error.message;
-	} finally {
-		if (state.distinctValueController === controller) state.distinctValueController = null;
-	}
-}
-
 const aggregateFunctions = [["count", "Count"], ["sum", "Sum"], ["average", "Average"], ["min", "Minimum"], ["max", "Maximum"]];
 
 function groupingActive() {
@@ -3272,47 +3045,7 @@ elements.pageSize.addEventListener("change", () => {
 	resetPaging(`Loading ${number.format(state.pageSize)} rows…`);
 });
 registerColumnsPanelEvents();
-elements.filterButton.addEventListener("click", () => {
-	if (elements.filterPanel.hidden) openFilterPanel();
-	else closeFilterPanel();
-});
-elements.closeFilter.addEventListener("click", closeFilterPanel);
-elements.filterColumn.addEventListener("change", updateFilterOperators);
-elements.filterOperator.addEventListener("change", updateFilterOperators);
-elements.filterValue.addEventListener("input", scheduleDistinctFilterValues);
-elements.filterGroup.addEventListener("change", () => {
-	if (elements.filterGroup.value === "__new__") renderFilterGroupOptions(nextFilterGroup());
-	else {
-		const existing = state.filters.find((filter) => normalizedClientFilter(filter).group === elements.filterGroup.value);
-		elements.filterGroupLogic.value = existing?.groupLogic === "or" ? "or" : "and";
-	}
-});
-elements.cancelFilterEdit.addEventListener("click", closeFilterPanel);
-elements.clearAllFilters.addEventListener("click", () => {
-	if (!state.filters.length) return;
-	state.filters = [];
-	closeFilterPanel();
-	resetPaging("Clearing filters…");
-});
-elements.filterForm.addEventListener("submit", (event) => {
-	event.preventDefault();
-	const group = elements.filterGroup.value === "__new__" ? nextFilterGroup() : elements.filterGroup.value;
-	const filter = {
-	  column: elements.filterColumn.value,
-	  operator: elements.filterOperator.value,
-	  value: elements.filterValue.value.trim(),
-	  group,
-	  groupLogic: elements.filterGroupLogic.value,
-	};
-	if (filterUsesRangeInput(filter.operator)) filter.valueTo = elements.filterValueTo.value.trim();
-	state.filters = state.filters.map((existing) => normalizedClientFilter(existing).group === group ? { ...existing, group, groupLogic: filter.groupLogic } : existing);
-	const wasEditing = state.editingFilterIndex >= 0;
-	if (wasEditing) state.filters[state.editingFilterIndex] = filter;
-	else state.filters.push(filter);
-	elements.filterForm.reset();
-	closeFilterPanel();
-	resetPaging(wasEditing ? "Updating filter in Snowflake…" : "Applying filter in Snowflake…");
-});
+registerFilterEvents();
 elements.groupButton.addEventListener("click", () => {
 	if (elements.groupPanel.hidden) openGroupPanel();
 	else closeGroupPanel();
