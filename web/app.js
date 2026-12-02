@@ -56,7 +56,10 @@ import {
 	querySessionClient
 } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
-import { formatNumericValue, formatDateValue, formatSummaryNumber, compactNumber } from "./app/format.js";
+import { formatNumericValue, formatDateValue, formatSummaryNumber, compactNumber, number } from "./app/format.js";
+import { showToast } from "./app/toast.js";
+import { registerExportEvents } from "./app/export.js";
+import { loadAsyncExactCount, loadExactCount, renderPagination } from "./app/row-count.js";
 import { selectionToTSV } from "./app/clipboard.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./app/edit-history.js";
 import {
@@ -90,9 +93,7 @@ import {
 import { valueOverlayFromText } from "./app/cell-input.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
-registerActions({ render, loadPage, persistWorkbook, showToast });
-
-const number = new Intl.NumberFormat("en-US");
+registerActions({ render, loadPage, persistWorkbook, showToast, getCellValue });
 
 function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -1556,101 +1557,6 @@ function deleteCalculatedColumn() {
 	elements.calculatedColumnDialog.close();
 	state.editingCalculatedColumnId = "";
 	resetPaging(`Removing ${column.name}…`);
-}
-
-async function loadExactCount() {
-	state.countController?.abort();
-	const controller = new AbortController();
-	const worksheetId = state.activeWorksheetId;
-	const source = state.source;
-	const epoch = state.requestEpoch;
-	state.countController = controller;
-	try {
-	  const result = await api(`/api/v1/count?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Count failed" });
-	  if (controller.signal.aborted || epoch !== state.requestEpoch || worksheetId !== state.activeWorksheetId || source !== state.source) return;
-	  state.exactCount = result.rows;
-	  elements.rowCount.textContent = number.format(result.rows);
-	  elements.rowCount.title = `${number.format(result.rows)} exact rows · counted in ${number.format(result.elapsedMs)} ms`;
-	  renderPagination();
-	} catch (error) {
-	  if (error.name !== "AbortError" && epoch === state.requestEpoch && worksheetId === state.activeWorksheetId) {
-		elements.rowCount.textContent = "Count unavailable";
-		showToast(error.message);
-	  }
-	} finally {
-	  if (state.countController === controller) state.countController = null;
-	}
-}
-
-async function loadAsyncExactCount(request = false) {
-	state.countController?.abort();
-	clearTimeout(state.countPollTimer);
-	state.countPollTimer = 0;
-	const controller = new AbortController();
-	const worksheetId = state.activeWorksheetId;
-	const source = state.source;
-	const epoch = state.requestEpoch;
-	state.countController = controller;
-	try {
-	  const result = await api(`/api/v1/counts?${new URLSearchParams({ source })}`, {
-		method: request ? "POST" : "GET",
-		signal: controller.signal,
-	  	fallbackMessage: "Count status failed",
-	  });
-	  if (controller.signal.aborted || epoch !== state.requestEpoch || worksheetId !== state.activeWorksheetId || source !== state.source) return;
-	  state.countState = result.state || "idle";
-	  if (result.state === "ready" && Number.isFinite(Number(result.rows))) {
-		state.exactCount = Number(result.rows);
-		elements.rowCount.textContent = number.format(state.exactCount);
-		elements.rowCount.title = `${number.format(state.exactCount)} exact rows${result.completedAt ? ` · updated ${new Date(result.completedAt).toLocaleString()}` : ""}`;
-		renderPagination();
-		return;
-	  }
-	  if (result.state === "failed") {
-		elements.rowCount.textContent = "Count unavailable";
-		elements.rowCount.title = result.message || "The background exact count failed";
-		return;
-	  }
-	  if (result.state === "idle") {
-		state.countPollTimer = window.setTimeout(() => loadAsyncExactCount(true), 1000);
-		return;
-	  }
-	  elements.rowCount.textContent = result.state === "queued" ? "Queued…" : "Counting…";
-	  elements.rowCount.title = "The full source table is being counted in the background";
-	  const retryAfter = Math.max(1000, Math.min(10000, Number(result.retryAfterMs) || 2000));
-	  state.countPollTimer = window.setTimeout(() => loadAsyncExactCount(false), retryAfter);
-	} catch (error) {
-	  if (error.name !== "AbortError" && epoch === state.requestEpoch && worksheetId === state.activeWorksheetId) {
-		state.countState = "failed";
-		elements.rowCount.textContent = "Count unavailable";
-		elements.rowCount.title = error.message;
-		showToast(error.message);
-	  }
-	} finally {
-	  if (state.countController === controller) state.countController = null;
-	}
-}
-
-function renderPagination() {
-	if (!state.page) return;
-	const firstVisible = visibleRowIndex();
-	const visibleCapacity = Math.max(1, Math.ceil((elements.grid.clientHeight - virtualHeaderHeight) / virtualRowHeight));
-	const lastVisible = Math.min(state.page.rows.length - 1, firstVisible + visibleCapacity - 1);
-	const rowStart = state.page.rows.length ? globalRowNumber(firstVisible) : 0;
-	const rowEnd = rowStart ? globalRowNumber(lastVisible) : 0;
-	let pageStatus = `Page ${number.format(state.pageIndex)}`;
-	const isUnfiltered = !state.search && state.filters.length === 0;
-	if (state.exactCount !== null && isUnfiltered) {
-	  pageStatus += ` of ${number.format(Math.max(1, Math.ceil(state.exactCount / state.pageSize)))}`;
-	} else if (state.page.approximateRows > 0 && isUnfiltered) {
-	  pageStatus += ` of ~${number.format(Math.max(1, Math.ceil(state.page.approximateRows / state.pageSize)))}`;
-	}
-	elements.visibleRows.textContent = rowStart
-	  ? `Rows ${number.format(rowStart)}–${number.format(rowEnd)} · ${pageStatus}`
-	  : `No rows · ${pageStatus}`;
-	const lastSegment = state.pageSegments.at(-1);
-	elements.previous.disabled = state.pageIndex <= 1;
-	elements.next.disabled = !lastSegment || (state.pageIndex >= lastSegment.pageIndex && !lastSegment.page.nextCursor);
 }
 
 function visibleRowIndex() {
@@ -3758,43 +3664,6 @@ function currentRangeReference(bounds) {
 	return start === end ? start : `${start}:${end}`;
 }
 
-function showToast(message) {
-  elements.toast.textContent = message;
-  elements.toast.classList.add("show");
-  clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => elements.toast.classList.remove("show"), 2400);
-}
-
-function exportCSV() {
-  if (!state.page) return;
-  const escape = (value) => `"${String(value).replaceAll('"', '""')}"`;
-	let headers;
-	let csvRows;
-	let exportedRows;
-	if (state.groupResult) {
-		headers = state.groupResult.columns.map((column) => column.label);
-		csvRows = state.groupResult.rows.map((row) => state.groupResult.columns.map((column) => escape(row[column.key] ?? "")).join(","));
-		exportedRows = state.groupResult.rows.length;
-	} else if (state.pivotResult) {
-		headers = [...elements.head.querySelectorAll("th")].slice(1).map((cell) => cell.textContent);
-		csvRows = [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td")].slice(1).map((cell) => escape(cell.textContent ?? "")).join(","));
-		exportedRows = csvRows.length;
-	} else {
-		headers = state.page.columns.map((column) => column.calculated ? column.label : column.key);
-		csvRows = state.page.rows.map((_, rowIndex) => state.page.columns.map((__, columnIndex) => escape(getCellValue(rowIndex, columnIndex) ?? "")).join(","));
-		exportedRows = state.page.rows.length;
-	}
-	const csv = [headers.map(escape).join(","), ...csvRows].join("\n");
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-	const safeName = state.worksheetName.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "") || "page-1";
-	link.download = `${safeName}.csv`;
-  link.click();
-  URL.revokeObjectURL(link.href);
-	const qualifier = state.groupResult?.truncated ? " (first 500 groups)" : state.pivotResult?.leaf?.truncated ? " (first 500 pivot cells)" : "";
-	showToast(`${number.format(exportedRows)} current-view rows exported${qualifier}`);
-}
-
 function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
 	elements.deleteSheet.disabled = state.worksheets.length === 1;
@@ -4177,7 +4046,7 @@ elements.cancelChart.addEventListener("click", () => {
 });
 elements.deleteChart.addEventListener("click", deleteEditingChart);
 elements.refresh.addEventListener("click", () => resetPaging("Refreshing query result…", { clearCache: true }));
-elements.export.addEventListener("click", exportCSV);
+registerExportEvents();
 elements.renameSheet.addEventListener("click", beginWorksheetRename);
 elements.deleteSheet.addEventListener("click", requestDeleteActiveWorksheet);
 elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());
