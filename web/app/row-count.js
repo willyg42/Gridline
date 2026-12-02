@@ -1,0 +1,99 @@
+// The row-count badge and the "Rows 1-14 · Page 1 of 3" status line: fetching
+// the table's exact count (immediately, or by polling a background job) and
+// showing where the viewport is within the result. The decisions live in
+// count.js; this file does the fetching and the DOM updates.
+import { api } from "./globals.js";
+import { elements } from "./elements.js";
+import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
+import { actions } from "./actions.js";
+import { number } from "./format.js";
+import { interpretAsyncCount, pageStatus, rowRangeText } from "./count.js";
+import { rowNumberFor } from "./paging.js";
+import { visibleRowIndex } from "./selection.js";
+
+export async function loadExactCount() {
+	state.countController?.abort();
+	const controller = new AbortController();
+	const worksheetId = state.activeWorksheetId;
+	const source = state.source;
+	const epoch = state.requestEpoch;
+	state.countController = controller;
+	try {
+		const result = await api(`/api/v1/count?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Count failed" });
+		if (controller.signal.aborted || epoch !== state.requestEpoch || worksheetId !== state.activeWorksheetId || source !== state.source) return;
+		state.exactCount = result.rows;
+		elements.rowCount.textContent = number.format(result.rows);
+		elements.rowCount.title = `${number.format(result.rows)} exact rows · counted in ${number.format(result.elapsedMs)} ms`;
+		renderPagination();
+	} catch (error) {
+		if (error.name !== "AbortError" && epoch === state.requestEpoch && worksheetId === state.activeWorksheetId) {
+			elements.rowCount.textContent = "Count unavailable";
+			actions.showToast(error.message);
+		}
+	} finally {
+		if (state.countController === controller) state.countController = null;
+	}
+}
+
+// loadAsyncExactCount reads the background count job's status and keeps polling
+// until it finishes. `request` starts the job (POST) instead of only reading it.
+export async function loadAsyncExactCount(request = false) {
+	state.countController?.abort();
+	clearTimeout(state.countPollTimer);
+	state.countPollTimer = 0;
+	const controller = new AbortController();
+	const worksheetId = state.activeWorksheetId;
+	const source = state.source;
+	const epoch = state.requestEpoch;
+	state.countController = controller;
+	try {
+		const result = await api(`/api/v1/counts?${new URLSearchParams({ source })}`, {
+			method: request ? "POST" : "GET",
+			signal: controller.signal,
+			fallbackMessage: "Count status failed",
+		});
+		if (controller.signal.aborted || epoch !== state.requestEpoch || worksheetId !== state.activeWorksheetId || source !== state.source) return;
+		const outcome = interpretAsyncCount(result);
+		state.countState = outcome.countState;
+		if (outcome.exactCount !== null) state.exactCount = outcome.exactCount;
+		if (outcome.display) {
+			elements.rowCount.textContent = outcome.display.text;
+			elements.rowCount.title = outcome.display.title;
+		}
+		if (outcome.exactCount !== null) renderPagination();
+		if (outcome.poll) {
+			const next = outcome.poll.request;
+			state.countPollTimer = window.setTimeout(() => loadAsyncExactCount(next), outcome.poll.delayMs);
+		}
+	} catch (error) {
+		if (error.name !== "AbortError" && epoch === state.requestEpoch && worksheetId === state.activeWorksheetId) {
+			state.countState = "failed";
+			elements.rowCount.textContent = "Count unavailable";
+			elements.rowCount.title = error.message;
+			actions.showToast(error.message);
+		}
+	} finally {
+		if (state.countController === controller) state.countController = null;
+	}
+}
+
+export function renderPagination() {
+	if (!state.page) return;
+	const rowCount = state.page.rows.length;
+	const firstVisible = visibleRowIndex({ scrollTop: elements.grid.scrollTop, rowCount, headerHeight: virtualHeaderHeight, rowHeight: virtualRowHeight });
+	const visibleCapacity = Math.max(1, Math.ceil((elements.grid.clientHeight - virtualHeaderHeight) / virtualRowHeight));
+	const lastVisible = Math.min(rowCount - 1, firstVisible + visibleCapacity - 1);
+	const rowStart = rowCount ? rowNumberFor(state, firstVisible) : 0;
+	const rowEnd = rowStart ? rowNumberFor(state, lastVisible) : 0;
+	const status = pageStatus({
+		pageIndex: state.pageIndex,
+		pageSize: state.pageSize,
+		exactCount: state.exactCount,
+		approximateRows: state.page.approximateRows,
+		unfiltered: !state.search && state.filters.length === 0,
+	});
+	elements.visibleRows.textContent = rowRangeText(rowStart, rowEnd, status);
+	const lastSegment = state.pageSegments.at(-1);
+	elements.previous.disabled = state.pageIndex <= 1;
+	elements.next.disabled = !lastSegment || (state.pageIndex >= lastSegment.pageIndex && !lastSegment.page.nextCursor);
+}

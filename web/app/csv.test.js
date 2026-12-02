@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildCsv, csvFileName, escapeCsvField, exportQualifier } from "./csv.js";
+
+test("every value is quoted and embedded quotes are doubled", () => {
+	assert.equal(escapeCsvField("Central"), '"Central"');
+	assert.equal(escapeCsvField('say "hi"'), '"say ""hi"""');
+	assert.equal(escapeCsvField("a,b"), '"a,b"');
+	assert.equal(escapeCsvField("two\nlines"), '"two\nlines"');
+});
+
+test("numbers and other values are written as text", () => {
+	assert.equal(escapeCsvField(18500), '"18500"');
+	assert.equal(escapeCsvField(0), '"0"');
+	assert.equal(escapeCsvField(""), '""');
+	assert.equal(escapeCsvField(false), '"false"');
+});
+
+test("a CSV is a header line followed by one line per row", () => {
+	assert.equal(buildCsv(["a", "b"], [[1, "x"], [2, "y"]]), '"a","b"\n"1","x"\n"2","y"');
+});
+
+test("a CSV with no rows is just the header", () => {
+	assert.equal(buildCsv(["a"], []), '"a"');
+});
+
+test("values containing commas or quotes do not break the row structure", () => {
+	const csv = buildCsv(["name", "note"], [["Smith, J", 'He said "yes"']]);
+	assert.equal(csv, '"name","note"\n"Smith, J","He said ""yes"""');
+});
+
+test("file names are made safe and fall back when nothing is left", () => {
+	assert.equal(csvFileName("Worksheet 1"), "Worksheet-1.csv");
+	assert.equal(csvFileName("Q4 / North & South"), "Q4-North-South.csv");
+	assert.equal(csvFileName("!!!"), "page-1.csv", "nothing usable left");
+	assert.equal(csvFileName(""), "page-1.csv");
+	assert.equal(csvFileName("  --  "), "--.csv", "only one leading and one trailing hyphen are trimmed (kept as is)");
+	assert.equal(csvFileName("keep_this-and_that"), "keep_this-and_that.csv");
+});
+
+test("only capped results get a qualifier, and groups take precedence", () => {
+	assert.equal(exportQualifier({}), "");
+	assert.equal(exportQualifier({ groupTruncated: true }), " (first 500 groups)");
+	assert.equal(exportQualifier({ pivotTruncated: true }), " (first 500 pivot cells)");
+	assert.equal(exportQualifier({ groupTruncated: true, pivotTruncated: true }), " (first 500 groups)");
+});
