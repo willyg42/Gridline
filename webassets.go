@@ -118,6 +118,20 @@ func (assets *webAssets) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Query().Get("v") != "":
 		// The URL changes whenever the content does, so this copy is immutable.
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	default:
+		// Files that other scripts import by relative path (the ES modules under
+		// app/) cannot carry a hash in their URL. Let the browser keep a copy but
+		// make it revalidate every time, so an upgrade is never served stale.
+		// The embedded files have no modification time, so supply the validator.
+		if version := assets.hash(cleaned); version != "" {
+			etag := `"` + version + `"`
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Cache-Control", "no-cache")
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
 	}
 	assets.server.ServeHTTP(w, r)
 }

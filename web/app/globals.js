@@ -1,0 +1,30 @@
+// The pure modules in web/ attach themselves to window as classic scripts.
+// This file is the one place that reads them, and re-exports them so every
+// other module imports them like any other module (and tests can fake them).
+export const { evaluateFormulaExpression, parseCellReference, tokenizeFormula } = window.GridlineFormula;
+export const {
+	calculatedColumnMetadata,
+	compileCalculatedExpression,
+	createCalculatedColumn,
+	evaluateCalculatedExpression,
+} = window.GridlineCalculatedColumns;
+export const {
+	WORKBOOK_VERSION,
+	connectedTableForWorksheet,
+	createDetailWorksheet,
+	createWorksheet,
+	defaultWorksheetView,
+	emptyColumnLayout,
+	normalizeWorkbook,
+	serializeWorkbook,
+} = window.GridlineWorkbook;
+export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
+export const { columnIndexToLetters, parseGoToReference } = window.GridlineNavigation;
+export const { buildGroupedNodes } = window.GridlineGrouping;
+export const { buildPivotMatrix } = window.GridlinePivot;
+export const { buildChartData, normalizeChartObject } = window.GridlineCharts;
+export const { createQuerySessionClient } = window.GridlineQuerySessions;
+export const api = window.GridlineApi.createApi((...args) => fetch(...args));
+export const { applyOverlayChanges, calculateFillTarget, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
+export const { applyFormatChanges, commonFormatValue, mergeCellFormat, normalizeCellFormat } = window.GridlineCellFormatting;
+export const { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } = window.GridlineFormulaAuthoring;
