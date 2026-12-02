@@ -71,8 +71,8 @@ func TestVersionedAssetsAreImmutableAndUnversionedAreNot(t *testing.T) {
 	}
 	plain := httptest.NewRecorder()
 	handler.ServeHTTP(plain, httptest.NewRequest(http.MethodGet, "/app.js", nil))
-	if plain.Code != 200 || plain.Header().Get("Cache-Control") != "" {
-		t.Fatalf("status=%d cache=%q", plain.Code, plain.Header().Get("Cache-Control"))
+	if plain.Code != 200 || plain.Header().Get("Cache-Control") != "no-cache" || plain.Header().Get("ETag") == "" {
+		t.Fatalf("unversioned files must revalidate: status=%d cache=%q etag=%q", plain.Code, plain.Header().Get("Cache-Control"), plain.Header().Get("ETag"))
 	}
 	missing := httptest.NewRecorder()
 	handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/nope.js", nil))
@@ -131,5 +131,47 @@ func TestEmbeddedIndexReferencesOnlyExistingHashedFiles(t *testing.T) {
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, url, nil))
 	if recorder.Code != 200 {
 		t.Fatalf("GET %s = %d", url, recorder.Code)
+	}
+}
+
+func TestUnversionedModulesRevalidateWithETags(t *testing.T) {
+	files := testFiles("a{}", "one")
+	files["app/state.js"] = &fstest.MapFile{Data: []byte("export const x = 1;")}
+	handler := newWebHandler(files, false)
+
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/app/state.js", nil))
+	etag := first.Header().Get("ETag")
+	if first.Code != 200 || etag == "" || first.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("status=%d etag=%q cache=%q", first.Code, etag, first.Header().Get("Cache-Control"))
+	}
+
+	revalidate := httptest.NewRequest(http.MethodGet, "/app/state.js", nil)
+	revalidate.Header.Set("If-None-Match", etag)
+	cached := httptest.NewRecorder()
+	handler.ServeHTTP(cached, revalidate)
+	if cached.Code != http.StatusNotModified || cached.Body.Len() != 0 {
+		t.Fatalf("an unchanged file must answer 304 with no body, got %d (%d bytes)", cached.Code, cached.Body.Len())
+	}
+
+	files["app/state.js"] = &fstest.MapFile{Data: []byte("export const x = 2;")}
+	changed := newWebHandler(files, false)
+	updated := httptest.NewRecorder()
+	changed.ServeHTTP(updated, revalidate)
+	if updated.Code != 200 || updated.Header().Get("ETag") == etag {
+		t.Fatalf("a changed file must be served again with a new ETag, got %d etag=%q", updated.Code, updated.Header().Get("ETag"))
+	}
+}
+
+func TestDirectoriesAndMissingFilesGetNoValidator(t *testing.T) {
+	files := testFiles("a{}", "one")
+	files["app/state.js"] = &fstest.MapFile{Data: []byte("x")}
+	handler := newWebHandler(files, false)
+	for _, target := range []string{"/app/", "/nope.js"} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+		if recorder.Header().Get("ETag") != "" {
+			t.Errorf("%s must not get an ETag", target)
+		}
 	}
 }

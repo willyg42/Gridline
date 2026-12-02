@@ -15,7 +15,7 @@ On macOS or Linux the equivalent commands are:
 
 ```sh
 go run .
-go vet ./... && go test ./... && for f in web/*.js; do node --check "$f"; done && node --test --test-isolation=none web/*.test.js
+go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check "$f"; done && node --test --test-isolation=none web/*.test.js web/app/*.test.js
 ```
 
 `scripts/test.ps1` also runs a browser smoke test (`scripts/smoke.mjs`) that drives the real UI in headless Edge or Chrome against the demo data: it opens a worksheet, sorts, filters, searches, groups, pivots, charts, edits with undo and redo, pastes, manages worksheets, and checks the workbook survives a reload. It skips itself when no browser is installed; run it directly with `node scripts/smoke.mjs` (add `--headed` to watch, or `--browser PATH` to choose one). When a step fails it prints what was on screen and saves a screenshot.
@@ -27,7 +27,7 @@ With no configuration Gridline serves a built-in demo dataset, so you can work o
 ## Before you open a pull request
 
 - Run the full test suite and `gofmt -l *.go` (it should print nothing).
-- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`.
+- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`. New code goes in `web/app/` as native ES modules (no bundler); `web/app.js` is being split into them, see [docs/frontend-modularization.md](docs/frontend-modularization.md).
 - Keep pull requests focused. For anything large, open an issue first so we can agree on the approach.
 - Read [AGENTS.md](AGENTS.md); it lists the architecture invariants every change must respect. The important ones:
   - The browser sends structured query definitions, never SQL.
