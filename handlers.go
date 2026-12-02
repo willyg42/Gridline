@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -45,7 +44,6 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
-	mux.HandleFunc("GET /api/v1/query", app.handleQuery)
 	mux.HandleFunc("POST /api/v1/query-sessions", app.handleCreateQuerySession)
 	mux.HandleFunc("/api/v1/query-sessions/", app.handleQuerySession)
 	mux.HandleFunc("GET /api/v1/count", app.handleCount)
@@ -161,48 +159,6 @@ func (app application) handleSourceColumns(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"columns": columns})
-}
-
-func (app application) handleQuery(w http.ResponseWriter, r *http.Request) {
-	limit := 100
-	if requested := r.URL.Query().Get("limit"); requested != "" {
-		parsed, err := strconv.Atoi(requested)
-		if err != nil || parsed < 25 || parsed > 500 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limit must be between 25 and 500"})
-			return
-		}
-		limit = parsed
-	}
-	sortKey := r.URL.Query().Get("sort")
-	direction := r.URL.Query().Get("direction")
-	if direction == "" {
-		direction = "asc"
-	}
-	if direction != "asc" && direction != "desc" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "direction must be asc or desc"})
-		return
-	}
-
-	filters, err := parseFilters(r.URL.Query().Get("filters"))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-	requestedColumns, err := parseRequestedColumns(r.URL.Query().Get("columns"))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-
-	page, err := app.currentProvider().Query(r.Context(), QuerySpec{
-		Source: r.URL.Query().Get("source"), Cursor: r.URL.Query().Get("cursor"), Limit: limit, Sort: sortKey,
-		Direction: direction, Search: r.URL.Query().Get("search"), Filters: filters, Columns: requestedColumns,
-	})
-	if err != nil {
-		app.writeProviderError(w, "query data", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, page)
 }
 
 func (app application) writeProviderError(w http.ResponseWriter, operation string, err error) {

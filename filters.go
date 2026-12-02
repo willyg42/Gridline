@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -10,67 +9,6 @@ import (
 )
 
 // Parsing and validation of request columns and filters.
-
-func parseRequestedColumns(raw string) ([]string, error) {
-	if raw == "" {
-		return nil, nil
-	}
-	if len(raw) > 16*1024 {
-		return nil, errors.New("column projection is too large")
-	}
-	var requested []string
-	if err := json.Unmarshal([]byte(raw), &requested); err != nil {
-		return nil, errors.New("columns must be a JSON array")
-	}
-	if len(requested) == 0 {
-		return nil, errors.New("at least one column must be visible")
-	}
-	if len(requested) > 500 {
-		return nil, errors.New("a maximum of 500 projected columns is supported")
-	}
-	for _, key := range requested {
-		if strings.TrimSpace(key) == "" {
-			return nil, errors.New("projected column names cannot be empty")
-		}
-	}
-	return requested, nil
-}
-
-func parseFilters(raw string) ([]Filter, error) {
-	if raw == "" {
-		return nil, nil
-	}
-	if len(raw) > 16*1024 {
-		return nil, errors.New("filters are too large")
-	}
-	var filters []Filter
-	if err := json.Unmarshal([]byte(raw), &filters); err != nil {
-		return nil, errors.New("filters must be valid JSON")
-	}
-	if len(filters) > 24 {
-		return nil, errors.New("a maximum of 24 filters is supported")
-	}
-	groupLogics := make(map[string]string)
-	for index, filter := range filters {
-		if strings.TrimSpace(filter.Column) == "" || strings.TrimSpace(filter.Operator) == "" || (filterRequiresValue(filter.Operator) && strings.TrimSpace(filter.Value) == "") {
-			return nil, errors.New("each filter requires a column, operator, and value")
-		}
-		if filterUsesRange(filter.Operator) && strings.TrimSpace(filter.ValueTo) == "" {
-			return nil, errors.New("between filters require two values")
-		}
-		filter.Group = normalizedFilterGroup(filter)
-		filter.GroupLogic = normalizedFilterGroupLogic(filter)
-		if filter.GroupLogic != "and" && filter.GroupLogic != "or" {
-			return nil, errors.New("filter group logic must be and or or")
-		}
-		if prior, found := groupLogics[filter.Group]; found && prior != filter.GroupLogic {
-			return nil, fmt.Errorf("filters in group %q must use the same logic", filter.Group)
-		}
-		groupLogics[filter.Group] = filter.GroupLogic
-		filters[index] = filter
-	}
-	return filters, nil
-}
 
 func filterRequiresValue(operator string) bool {
 	switch operator {

@@ -60,7 +60,7 @@ Statement coverage went from 59.6% to 71.6%. What remains uncovered is mostly op
 
 `GET /api/v1/query` is not used by the frontend; query sessions replaced it.
 
-- [ ] Remove the handler and its tests, or document it as a supported API with a test.
+- [x] Removed the handler, its route, and the `parseFilters` / `parseRequestedColumns` helpers (which duplicated the filter checks in `validateQuerySpec`). The tests that used it now go through query sessions, and one test asserts the endpoint is gone.
 
 ## Not planned
 
