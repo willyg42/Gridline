@@ -688,13 +688,6 @@ func (provider *SnowflakeProvider) executeAggregateQueryPlan(parent context.Cont
 	if truncated {
 		resultRows = resultRows[:spec.Limit]
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
+	queryID := receivedQueryID(queryIDs)
 	return AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
 }

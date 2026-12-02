@@ -40,7 +40,7 @@ func TestWebHandlerServesFromDiskInDevelopment(t *testing.T) {
 }
 
 func TestVersionFlag(t *testing.T) {
-	if !handleVersionFlag([]string{"--version"}) || handleVersionFlag([]string{"--other"}) {
+	if !wantsVersion([]string{"--version"}) || wantsVersion([]string{"--other"}) {
 		t.Fatal("version flag detection is wrong")
 	}
 }

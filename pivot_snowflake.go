@@ -242,14 +242,7 @@ func (provider *SnowflakeProvider) executePivotQueryPlan(parent context.Context,
 	if err := rows.Err(); err != nil {
 		return PivotResult{}, fmt.Errorf("read Snowflake pivot rows: %w", err)
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
+	queryID := receivedQueryID(queryIDs)
 	elapsed := time.Since(started).Milliseconds()
 	buildResult := func(mask int64, dimensions []string, limit int) AggregateResult {
 		resultRows := groupedRows[mask]

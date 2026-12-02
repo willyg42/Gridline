@@ -24,9 +24,9 @@ Also fixed along the way: the distinct-values query bound its placeholders in a 
 
 `queryCurrent` in `snowflake.go` is about 170 lines that build SQL and scan rows together, and it re-scans the key columns for every row. The offset path already separates a tested plan builder from execution.
 
-- [ ] Extract `buildSeekQueryPlan` so SQL and arguments can be tested without Snowflake.
-- [ ] Precompute column-index lookups once instead of nested per-row loops.
-- [ ] Share the row-scanning code between the seek and offset paths.
+- [x] Extract `buildSeekQueryPlan` so SQL and arguments can be tested without Snowflake.
+- [x] Precompute column-index lookups once instead of nested per-row loops.
+- [x] Share the row-scanning code between the seek and offset paths.
 
 ### 3. Test coverage is 59.6% (confidence)
 

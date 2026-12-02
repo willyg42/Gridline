@@ -197,13 +197,6 @@ func (provider *SnowflakeProvider) DistinctValues(parent context.Context, spec D
 	if truncated {
 		values = values[:spec.Limit]
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
+	queryID := receivedQueryID(queryIDs)
 	return DistinctValueResult{Values: values, QueryID: queryID, ElapsedMS: time.Since(started).Milliseconds(), Truncated: truncated}, nil
 }

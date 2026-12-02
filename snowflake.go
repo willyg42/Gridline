@@ -667,31 +667,38 @@ func (provider *SnowflakeProvider) QueryAt(parent context.Context, spec QuerySpe
 	return page, nil
 }
 
-func (provider *SnowflakeProvider) queryCurrent(parent context.Context, spec QuerySpec) (QueryPage, error) {
-	if spec.Search != "" && len(provider.searchColumns) == 0 {
-		return QueryPage{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
-	}
-	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 {
-		return provider.queryOffsetCurrent(parent, spec)
-	}
+// seekQueryPlan is the SQL and bound arguments for one seek-paginated page,
+// plus what the executor needs to read the rows back.
+type seekQueryPlan struct {
+	SQL          string
+	Args         []any
+	QueryColumns []snowflakeColumn // selected columns first, then sort and key columns
+	Selected     []snowflakeColumn
+	SortColumn   snowflakeColumn
+	TieColumns   []snowflakeColumn
+}
+
+// buildSeekQueryPlan validates the request and builds the keyset-paginated
+// query. It never touches the database, so it is covered by plain unit tests.
+func (provider *SnowflakeProvider) buildSeekQueryPlan(spec QuerySpec) (seekQueryPlan, error) {
 	if spec.Sort == "" {
 		spec.Sort = provider.cursorColumns[0].name
 	}
 	sortColumn, found := provider.resolveColumn(spec.Sort)
 	if !found || !isSnowflakeSortable(sortColumn.databaseType) {
-		return QueryPage{}, fmt.Errorf("column %q cannot be sorted", spec.Sort)
+		return seekQueryPlan{}, fmt.Errorf("column %q cannot be sorted", spec.Sort)
 	}
 	selectedColumns, err := provider.selectedColumns(spec.Columns)
 	if err != nil {
-		return QueryPage{}, err
+		return seekQueryPlan{}, err
 	}
 	filterSQL, filterArgs, err := provider.buildFilterPredicates(spec.Filters)
 	if err != nil {
-		return QueryPage{}, err
+		return seekQueryPlan{}, err
 	}
 	cursor, err := decodeSnowflakeCursor(spec.Cursor)
 	if err != nil {
-		return QueryPage{}, err
+		return seekQueryPlan{}, err
 	}
 	direction, comparison := "ASC", ">"
 	if spec.Direction == "desc" {
@@ -716,7 +723,7 @@ func (provider *SnowflakeProvider) queryCurrent(parent context.Context, spec Que
 	searchSQL := searchPredicateSQL(provider.searchColumns)
 	cursorPredicate, cursorArgs, err := buildSnowflakeCursorPredicate(sortSQL, tieSQL, comparison, cursor)
 	if err != nil {
-		return QueryPage{}, err
+		return seekQueryPlan{}, err
 	}
 	orderSQL := fmt.Sprintf("%s %s NULLS LAST", sortSQL, direction)
 	for _, columnSQL := range tieSQL {
@@ -732,13 +739,64 @@ LIMIT ?`, strings.Join(projection, ", "), provider.source, cursorPredicate, sear
 	args := append(cursorArgs, searchArgs(spec.Search, len(provider.searchColumns))...)
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
+	return seekQueryPlan{
+		SQL: query, Args: args, QueryColumns: queryColumns, Selected: selectedColumns,
+		SortColumn: sortColumn, TieColumns: tieColumns,
+	}, nil
+}
+
+// seekRowLayout maps result-column positions to the roles they play, computed
+// once per page instead of searching by name for every value of every row.
+type seekRowLayout struct {
+	selectedCount int
+	keyPositions  [][]int // per result column: indexes into the cursor key columns
+	tiePositions  [][]int // per result column: indexes into the tie-break columns
+	sortIndex     int
+}
+
+func newSeekRowLayout(plan seekQueryPlan, cursorColumns []snowflakeColumn) seekRowLayout {
+	layout := seekRowLayout{
+		selectedCount: len(plan.Selected),
+		keyPositions:  make([][]int, len(plan.QueryColumns)),
+		tiePositions:  make([][]int, len(plan.QueryColumns)),
+		sortIndex:     -1,
+	}
+	for index, column := range plan.QueryColumns {
+		for keyIndex, keyColumn := range cursorColumns {
+			if column.name == keyColumn.name {
+				layout.keyPositions[index] = append(layout.keyPositions[index], keyIndex)
+			}
+		}
+		for tieIndex, tieColumn := range plan.TieColumns {
+			if column.name == tieColumn.name {
+				layout.tiePositions[index] = append(layout.tiePositions[index], tieIndex)
+			}
+		}
+		if column.name == plan.SortColumn.name {
+			layout.sortIndex = index
+		}
+	}
+	return layout
+}
+
+func (provider *SnowflakeProvider) queryCurrent(parent context.Context, spec QuerySpec) (QueryPage, error) {
+	if spec.Search != "" && len(provider.searchColumns) == 0 {
+		return QueryPage{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
+	}
+	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 {
+		return provider.queryOffsetCurrent(parent, spec)
+	}
+	plan, err := provider.buildSeekQueryPlan(spec)
+	if err != nil {
+		return QueryPage{}, err
+	}
 
 	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
 	defer cancel()
 	queryIDs := make(chan string, 1)
 	ctx = gosnowflake.WithQueryIDChan(ctx, queryIDs)
 	started := time.Now()
-	rows, err := provider.db.QueryContext(ctx, query, args...)
+	rows, err := provider.db.QueryContext(ctx, plan.SQL, plan.Args...)
 	if err != nil {
 		return QueryPage{}, fmt.Errorf("query Snowflake: %w", err)
 	}
@@ -749,48 +807,46 @@ LIMIT ?`, strings.Join(projection, ", "), provider.source, cursorPredicate, sear
 		rowID  string
 		cursor snowflakeCursor
 	}
+	layout := newSeekRowLayout(plan, provider.cursorColumns)
+	cursorNames := provider.cursorColumnNames()
+	cursorNamesText := strings.Join(cursorNames, ", ")
 	scanned := make([]scannedRow, 0, spec.Limit+1)
 	seenRowIDs := make(map[string]struct{}, spec.Limit+1)
 	for rows.Next() {
-		values := make([]any, len(queryColumns))
-		destinations := make([]any, len(values))
-		for index := range values {
-			destinations[index] = &values[index]
-		}
-		if err := rows.Scan(destinations...); err != nil {
-			return QueryPage{}, fmt.Errorf("scan Snowflake row: %w", err)
-		}
-		row := make(map[string]any, len(selectedColumns))
-		rowCursor := snowflakeCursor{TieValues: make([]string, len(tieColumns))}
-		rowKeyValues := make([]string, len(provider.cursorColumns))
-		for index, value := range values {
-			normalized := normalizeSnowflakeValue(value)
-			column := queryColumns[index]
-			if index < len(selectedColumns) {
-				row[column.name] = normalizeSnowflakeDisplayValue(value, column.ui.Format)
-			}
-			for keyIndex, keyColumn := range provider.cursorColumns {
-				if column.name == keyColumn.name && normalized != nil {
-					rowKeyValues[keyIndex] = fmt.Sprint(normalized)
-				}
-			}
-			for tieIndex, tieColumn := range tieColumns {
-				if column.name == tieColumn.name && normalized != nil {
-					rowCursor.TieValues[tieIndex] = fmt.Sprint(normalized)
-				}
-			}
-			if column.name == sortColumn.name {
-				rowCursor.SortNull = normalized == nil
-				if normalized != nil {
-					rowCursor.SortValue = fmt.Sprint(normalized)
-				}
-			}
-		}
-		rowID, err := compositeRowID(rowKeyValues, provider.cursorColumnNames())
+		values, err := scanRowValues(rows, len(plan.QueryColumns))
 		if err != nil {
 			return QueryPage{}, err
 		}
-		if err := trackStableRowID(seenRowIDs, rowID, strings.Join(provider.cursorColumnNames(), ", ")); err != nil {
+		row := make(map[string]any, layout.selectedCount)
+		rowCursor := snowflakeCursor{TieValues: make([]string, len(plan.TieColumns))}
+		rowKeyValues := make([]string, len(provider.cursorColumns))
+		for index, value := range values {
+			normalized := normalizeSnowflakeValue(value)
+			if index < layout.selectedCount {
+				column := plan.QueryColumns[index]
+				row[column.name] = normalizeSnowflakeDisplayValue(value, column.ui.Format)
+			}
+			if normalized != nil {
+				text := fmt.Sprint(normalized)
+				for _, keyIndex := range layout.keyPositions[index] {
+					rowKeyValues[keyIndex] = text
+				}
+				for _, tieIndex := range layout.tiePositions[index] {
+					rowCursor.TieValues[tieIndex] = text
+				}
+				if index == layout.sortIndex {
+					rowCursor.SortValue = text
+				}
+			}
+			if index == layout.sortIndex {
+				rowCursor.SortNull = normalized == nil
+			}
+		}
+		rowID, err := compositeRowID(rowKeyValues, cursorNames)
+		if err != nil {
+			return QueryPage{}, err
+		}
+		if err := trackStableRowID(seenRowIDs, rowID, cursorNamesText); err != nil {
 			return QueryPage{}, err
 		}
 		scanned = append(scanned, scannedRow{values: row, rowID: rowID, cursor: rowCursor})
@@ -809,24 +865,41 @@ LIMIT ?`, strings.Join(projection, ", "), provider.source, cursorPredicate, sear
 		result[index] = row.values
 		rowIDs[index] = row.rowID
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
 	page := QueryPage{
-		Columns: uiColumns(selectedColumns), AvailableColumns: provider.uiColumns(), Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
+		Columns: uiColumns(plan.Selected), AvailableColumns: provider.uiColumns(), Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source:  provider.sourceMetadata,
-		QueryID: queryID, ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
+		QueryID: receivedQueryID(queryIDs), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
 		CountMode: provider.countMode, SupportsWarehouseFormulas: true,
 	}
 	if hasMore && len(scanned) > 0 {
 		page.NextCursor = encodeSnowflakeCursor(scanned[len(scanned)-1].cursor)
 	}
 	return page, nil
+}
+
+// scanRowValues reads one result row into generic values.
+func scanRowValues(rows *sql.Rows, count int) ([]any, error) {
+	values := make([]any, count)
+	destinations := make([]any, count)
+	for index := range values {
+		destinations[index] = &values[index]
+	}
+	if err := rows.Scan(destinations...); err != nil {
+		return nil, fmt.Errorf("scan Snowflake row: %w", err)
+	}
+	return values, nil
+}
+
+// receivedQueryID returns the Snowflake query ID if the driver has reported it.
+func receivedQueryID(queryIDs <-chan string) string {
+	select {
+	case received := <-queryIDs:
+		if received != "" {
+			return received
+		}
+	default:
+	}
+	return "unavailable"
 }
 
 // queryOffsetCurrent is the universal read-only paging path. It does not require
@@ -852,13 +925,9 @@ func (provider *SnowflakeProvider) queryOffsetCurrent(parent context.Context, sp
 	result := make([]map[string]any, 0, spec.Limit+1)
 	rowIDs := make([]string, 0, spec.Limit+1)
 	for rows.Next() {
-		values := make([]any, len(plan.Projections))
-		destinations := make([]any, len(values))
-		for index := range values {
-			destinations[index] = &values[index]
-		}
-		if err := rows.Scan(destinations...); err != nil {
-			return QueryPage{}, fmt.Errorf("scan Snowflake row: %w", err)
+		values, err := scanRowValues(rows, len(plan.Projections))
+		if err != nil {
+			return QueryPage{}, err
 		}
 		row := make(map[string]any, len(plan.Projections))
 		for index, value := range values {
@@ -877,14 +946,7 @@ func (provider *SnowflakeProvider) queryOffsetCurrent(parent context.Context, sp
 		result = result[:spec.Limit]
 		rowIDs = rowIDs[:spec.Limit]
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
+	queryID := receivedQueryID(queryIDs)
 	returnedColumns := make([]Column, 0, len(plan.Projections))
 	for _, projection := range plan.Projections {
 		if projection.returned {

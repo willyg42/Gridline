@@ -40,15 +40,23 @@ func webHandler() http.Handler {
 // version is set at build time: -ldflags "-X main.version=v0.1.0".
 var version = "dev"
 
-// handleVersionFlag prints the version and reports whether the process should exit.
-func handleVersionFlag(args []string) bool {
+// wantsVersion reports whether the arguments ask for the version.
+func wantsVersion(args []string) bool {
 	for _, arg := range args {
 		if arg == "--version" || arg == "-version" || arg == "version" {
-			fmt.Println("gridline", version)
 			return true
 		}
 	}
 	return false
+}
+
+// handleVersionFlag prints the version and reports whether the process should exit.
+func handleVersionFlag(args []string) bool {
+	if !wantsVersion(args) {
+		return false
+	}
+	fmt.Println("gridline", version)
+	return true
 }
 
 // listenAddress picks where to listen. Local-first runs bind to the loopback
