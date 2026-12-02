@@ -396,6 +396,56 @@ async function runFlows(page, baseUrl) {
 		await page.until("cellText(4, 2) === 'A' && cellText(4, 3) === 'B' && cellText(5, 2) === 'C' && cellText(5, 3) === 'D'", "the pasted values");
 	});
 
+	await step("evaluates formulas, fills down, copies a range, and validates typed numbers", async () => {
+		// Column F holds the numeric "Transactions" values; read what the demo
+		// actually returned so the test does not hard-code generated data.
+		const values = await page.eval("[0, 1, 2, 3].map((row) => Number(cellText(row, 5).replace(/,/g, '')))");
+		const sum = (list) => list.reduce((total, value) => total + value, 0);
+		const shown = (number) => number.toLocaleString("en-US");
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+
+		// A range formula over loaded rows, then a relative reference.
+		await enter(5, 5, "=SUM(F1:F3)");
+		await page.until(`cellText(5, 5) === ${JSON.stringify(shown(sum(values.slice(0, 3))))}`, "SUM over a range of cells");
+		await enter(9, 5, "=F2*2");
+		await page.until(`cellText(9, 5) === ${JSON.stringify(shown(values[1] * 2))}`, "a formula that references another cell");
+
+		// Fill down: select the formula cell and the two below it, then Ctrl+D.
+		await page.eval("smokePick(5, 5); pressKey('ArrowDown', { shiftKey: true }); pressKey('ArrowDown', { shiftKey: true }); pressKey('d', { ctrlKey: true }); true");
+		await page.until(`cellText(6, 5) === ${JSON.stringify(shown(sum(values.slice(1, 4))))}`, "the formula to shift by one row when filled down");
+
+		// Copy a block: the clipboard text must be the selected cells, tab and CRLF separated.
+		const copied = await page.eval(`(async () => {
+			smokePick(0, 2); pressKey('ArrowRight', { shiftKey: true }); pressKey('ArrowDown', { shiftKey: true }); await wait(100);
+			const data = new DataTransfer();
+			cell(0, 2).dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+			return { text: data.getData('text/plain'), expected: [0, 1].map((row) => [2, 3].map((column) => cellText(row, column)).join('\\t')).join('\\r\\n') };
+		})()`);
+		assert(copied.text === copied.expected, `copied text ${JSON.stringify(copied.text)} should equal the selected cells ${JSON.stringify(copied.expected)}`);
+
+		// Select all, then copy: the selection must span every loaded row and every column,
+		// not just the part that fits on screen.
+		const everything = await page.eval(`(async () => {
+			smokePick(0, 0); pressKey('a', { ctrlKey: true }); await wait(150);
+			const data = new DataTransfer();
+			cell(0, 0).dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+			const lines = data.getData('text/plain').split('\\r\\n');
+			return { rows: lines.length, columns: lines[0].split('\\t').length, summary: $('selectionSummary').textContent };
+		})()`);
+		assert(everything.rows >= 100 && everything.columns === 8, `select all should copy every loaded row and all 8 columns, got ${everything.rows} rows x ${everything.columns} columns (${everything.summary})`);
+
+		// Typed values follow the column type: currency gains its format, bad numbers are refused.
+		await enter(8, 4, "$1,234.5");
+		await page.until("cellText(8, 4) === '$1,234.50'", "a typed dollar amount to be formatted as currency");
+		await enter(8, 5, "not a number");
+		await page.until("/numeric/i.test($('toast').textContent)", "a clear error for text typed into a number column");
+		assert(await page.eval("cellText(8, 5) !== 'not a number'"), "invalid input must not be stored");
+	});
+
 	await step("manages worksheets: add, rename, switch, delete", async () => {
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden", "the new worksheet's source picker");
