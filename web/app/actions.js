@@ -4,7 +4,19 @@
 // app.js registers the real implementations once at startup.
 
 const implementations = {};
-const known = ["render", "loadPage", "persistWorkbook", "showToast", "getCellValue"];
+const known = [
+	"render",
+	"loadPage",
+	"persistWorkbook",
+	"showToast",
+	"getCellValue",
+	"invalidateAsyncRequests",
+	"renderVirtualRows",
+	"loadGrouping",
+	"loadPivot",
+	"showSourceSetup",
+	"updateLocationHistoryControls",
+];
 
 function call(name, args) {
 	const implementation = implementations[name];
