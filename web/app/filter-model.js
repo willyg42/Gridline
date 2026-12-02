@@ -1,0 +1,92 @@
+// The rules for filter conditions: which conditions each column type offers,
+// which need a value, how groups are numbered and described. Pure functions;
+// the panel and chips that use them live in filters-panel.js.
+
+// Each entry is [operator sent to the server, label shown to the user].
+export const filterOperators = {
+	text: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	status: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	number: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	currency: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	percent: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["this_week", "This week"], ["last_n_days", "Last N days"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+};
+
+const numericTypes = ["number", "currency", "percent"];
+
+export function operatorsFor(columnType) {
+	return filterOperators[columnType] || filterOperators.text;
+}
+
+export function operatorLabel(columnType, operator) {
+	return operatorsFor(columnType).find(([value]) => value === operator)?.[1] || operator;
+}
+
+// normalizedFilter fills in the group a condition belongs to (older saved
+// workbooks have none) and restricts its logic to "and" or "or".
+export function normalizedFilter(filter) {
+	return { ...filter, group: filter.group || "group-1", groupLogic: filter.groupLogic === "or" ? "or" : "and" };
+}
+
+export function filterNeedsValue(operator) {
+	return !["is_blank", "is_not_blank", "today", "this_week"].includes(operator);
+}
+
+export function filterUsesRangeInput(operator) {
+	return ["between", "not_between"].includes(operator);
+}
+
+// nextFilterGroup names a group one past the highest numbered one in use.
+export function nextFilterGroup(filters) {
+	const numbers = filters.map((filter) => Number(String(filter.group || "").match(/^group-(\d+)$/)?.[1] || 0));
+	return `group-${Math.max(0, ...numbers) + 1}`;
+}
+
+// filterGroupKeys lists the groups to choose from: group-1, the groups in use,
+// and the selected one, in that order, without repeats.
+export function filterGroupKeys(filters, selected) {
+	const groups = [...new Set(["group-1", ...filters.map((filter) => normalizedFilter(filter).group)])];
+	if (!groups.includes(selected)) groups.push(selected);
+	return groups;
+}
+
+// groupLogic is how the conditions of a group combine: "or" only if its first condition says so.
+export function groupLogic(filters, group) {
+	const existing = filters.find((filter) => normalizedFilter(filter).group === group);
+	return existing?.groupLogic === "or" ? "or" : "and";
+}
+
+// inputTypeFor is the HTML input type that suits a condition's value.
+export function inputTypeFor(columnType, operator) {
+	const list = operator === "in_list";
+	if (operator === "last_n_days" || (numericTypes.includes(columnType) && !list)) return "number";
+	return columnType === "date" && !list ? "date" : "text";
+}
+
+export function valueLabelFor(operator) {
+	return operator === "last_n_days" ? "Days" : "Value";
+}
+
+export function filterHint(columnType, operator) {
+	if (columnType === "percent") return "Use the stored decimal value, such as 0.205 for 20.5%.";
+	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
+}
+
+// describeFilter is the text of a condition's chip, such as "Region Equals Central".
+// The column is optional: a column that no longer exists is shown by its key.
+export function describeFilter(filter, column) {
+	const value = filterUsesRangeInput(filter.operator) ? `${filter.value} and ${filter.valueTo}` : filterNeedsValue(filter.operator) ? filter.value : "";
+	return `${column?.label || filter.column} ${operatorLabel(column?.type, filter.operator)}${value ? ` ${value}` : ""}`;
+}
+
+// groupedFilters collects conditions by group, in order of first appearance. Each
+// entry keeps its index in the filter list so a chip can edit or remove it.
+export function groupedFilters(filters) {
+	const groups = new Map();
+	filters.forEach((raw, index) => {
+		const filter = normalizedFilter(raw);
+		if (!groups.has(filter.group)) groups.set(filter.group, { group: filter.group, logic: filter.groupLogic, entries: [] });
+		groups.get(filter.group).entries.push({ filter, index });
+	});
+	return [...groups.values()];
+}

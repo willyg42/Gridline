@@ -1,0 +1,149 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+	describeFilter, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
+	inputTypeFor, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
+} from "./filter-model.js";
+
+const values = (type) => operatorsFor(type).map(([value]) => value);
+
+test("each column type offers conditions that fit it", () => {
+	for (const type of ["text", "status"]) for (const operator of ["contains", "starts_with", "ends_with", "in_list", "is_blank"]) assert.ok(values(type).includes(operator), `${type} ${operator}`);
+	for (const type of ["number", "currency", "percent"]) {
+		for (const operator of ["greater_than", "between", "not_between", "in_list", "is_blank"]) assert.ok(values(type).includes(operator), `${type} ${operator}`);
+		assert.ok(!values(type).includes("contains"), `${type} has no text conditions`);
+	}
+	for (const operator of ["after", "on_or_before", "between", "today", "this_week", "last_n_days"]) assert.ok(values("date").includes(operator), `date ${operator}`);
+	assert.ok(!values("date").includes("contains"));
+});
+
+test("unknown column types are treated as text", () => {
+	assert.equal(operatorsFor("geography"), filterOperators.text);
+	assert.equal(operatorsFor(undefined), filterOperators.text);
+});
+
+test("every condition has a unique value and a label", () => {
+	for (const [type, operators] of Object.entries(filterOperators)) {
+		assert.equal(new Set(operators.map(([value]) => value)).size, operators.length, `${type} repeats a condition`);
+		for (const [value, label] of operators) assert.ok(value && label, `${type} ${value}`);
+	}
+});
+
+test("dates read as dates: On and Not on rather than Equals", () => {
+	assert.equal(operatorLabel("date", "equals"), "On");
+	assert.equal(operatorLabel("text", "equals"), "Equals");
+	assert.equal(operatorLabel("currency", "not_equals"), "Does not equal");
+});
+
+test("a condition the type does not offer is labelled by its own name", () => {
+	assert.equal(operatorLabel("text", "mystery"), "mystery");
+	assert.equal(operatorLabel(undefined, "contains"), "Contains");
+});
+
+test("normalizing assigns group-1 and limits the logic to and/or", () => {
+	assert.deepEqual(normalizedFilter({ column: "a" }), { column: "a", group: "group-1", groupLogic: "and" });
+	assert.equal(normalizedFilter({ group: "group-3", groupLogic: "or" }).groupLogic, "or");
+	assert.equal(normalizedFilter({ groupLogic: "OR" }).groupLogic, "and");
+	assert.equal(normalizedFilter({ group: "group-3" }).group, "group-3");
+});
+
+test("normalizing does not modify its input", () => {
+	const filter = { column: "a" };
+	normalizedFilter(filter);
+	assert.deepEqual(filter, { column: "a" });
+});
+
+test("only blank checks and relative dates take no value", () => {
+	for (const operator of ["is_blank", "is_not_blank", "today", "this_week"]) assert.equal(filterNeedsValue(operator), false, operator);
+	for (const operator of ["equals", "between", "last_n_days", "in_list", "contains"]) assert.equal(filterNeedsValue(operator), true, operator);
+});
+
+test("only between and not between take a second value", () => {
+	assert.equal(filterUsesRangeInput("between"), true);
+	assert.equal(filterUsesRangeInput("not_between"), true);
+	for (const operator of ["equals", "greater_than", "last_n_days", "is_blank"]) assert.equal(filterUsesRangeInput(operator), false, operator);
+});
+
+test("the next group is one past the highest numbered group", () => {
+	assert.equal(nextFilterGroup([]), "group-1");
+	assert.equal(nextFilterGroup([{ group: "group-1" }]), "group-2");
+	assert.equal(nextFilterGroup([{ group: "group-1" }, { group: "group-7" }, { group: "group-3" }]), "group-8");
+});
+
+test("filters with no group or an unnumbered group do not affect numbering", () => {
+	assert.equal(nextFilterGroup([{}]), "group-1");
+	assert.equal(nextFilterGroup([{ group: "custom" }, { group: "group-x" }]), "group-1");
+});
+
+test("the group choices start with group-1, list groups in use once, and include the selection", () => {
+	assert.deepEqual(filterGroupKeys([], "group-1"), ["group-1"]);
+	assert.deepEqual(filterGroupKeys([{ group: "group-2" }, { group: "group-2" }, {}], "group-2"), ["group-1", "group-2"]);
+	assert.deepEqual(filterGroupKeys([{ group: "group-2" }], "group-5"), ["group-1", "group-2", "group-5"]);
+});
+
+test("a group matches any condition only if its first condition says so", () => {
+	const filters = [{ group: "group-1", groupLogic: "or" }, { group: "group-1", groupLogic: "and" }, { group: "group-2" }];
+	assert.equal(groupLogic(filters, "group-1"), "or");
+	assert.equal(groupLogic(filters, "group-2"), "and");
+	assert.equal(groupLogic(filters, "group-9"), "and", "a new group defaults to all");
+});
+
+test("numbers and percentages use number inputs, dates use date inputs, everything else text", () => {
+	for (const type of ["number", "currency", "percent"]) assert.equal(inputTypeFor(type, "equals"), "number", type);
+	assert.equal(inputTypeFor("date", "after"), "date");
+	assert.equal(inputTypeFor("text", "contains"), "text");
+	assert.equal(inputTypeFor("status", "equals"), "text");
+});
+
+test("a list of values is always typed as text, and last N days always as a number", () => {
+	assert.equal(inputTypeFor("currency", "in_list"), "text");
+	assert.equal(inputTypeFor("date", "in_list"), "text");
+	assert.equal(inputTypeFor("date", "last_n_days"), "number");
+	assert.equal(inputTypeFor("text", "last_n_days"), "number");
+});
+
+test("the value is labelled Days for a relative range", () => {
+	assert.equal(valueLabelFor("last_n_days"), "Days");
+	assert.equal(valueLabelFor("equals"), "Value");
+});
+
+test("hints explain percentages and lists, otherwise where the filter runs", () => {
+	assert.match(filterHint("percent", "equals"), /0\.205/);
+	assert.match(filterHint("percent", "in_list"), /0\.205/, "the percent hint wins over the list hint");
+	assert.match(filterHint("text", "in_list"), /up to 50 values/);
+	assert.match(filterHint("text", "equals"), /full dataset in Snowflake/);
+});
+
+test("a chip reads column, condition, and value", () => {
+	const column = { label: "Region", type: "text" };
+	assert.equal(describeFilter({ column: "region", operator: "equals", value: "Central" }, column), "Region Equals Central");
+	assert.equal(describeFilter({ column: "d", operator: "equals", value: "2024-01-01" }, { label: "Date", type: "date" }), "Date On 2024-01-01");
+});
+
+test("a range chip shows both ends and a valueless one shows none", () => {
+	const column = { label: "Net sales", type: "currency" };
+	assert.equal(describeFilter({ column: "n", operator: "between", value: "100", valueTo: "200" }, column), "Net sales Between 100 and 200");
+	assert.equal(describeFilter({ column: "n", operator: "is_blank", value: "stale" }, column), "Net sales Is blank");
+});
+
+test("a chip for a column that no longer exists uses its key and text conditions", () => {
+	assert.equal(describeFilter({ column: "gone", operator: "contains", value: "x" }, undefined), "gone Contains x");
+});
+
+test("grouping keeps each condition's position in the list", () => {
+	const filters = [
+		{ column: "a", group: "group-1", groupLogic: "or" },
+		{ column: "b", group: "group-2" },
+		{ column: "c", group: "group-1", groupLogic: "or" },
+		{ column: "d" },
+	];
+	const groups = groupedFilters(filters);
+	assert.deepEqual(groups.map((group) => [group.group, group.logic, group.entries.map((entry) => entry.index)]), [["group-1", "or", [0, 2, 3]], ["group-2", "and", [1]]]);
+	assert.equal(groups[0].entries[2].filter.group, "group-1", "a condition with no group joins group-1");
+});
+
+test("the group's logic comes from its first condition", () => {
+	const groups = groupedFilters([{ group: "group-1", groupLogic: "and" }, { group: "group-1", groupLogic: "or" }]);
+	assert.equal(groups[0].logic, "and");
+	assert.deepEqual(groupedFilters([]), []);
+});

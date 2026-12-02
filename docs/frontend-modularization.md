@@ -1,6 +1,6 @@
 # Plan: splitting `web/app.js` into modules
 
-Status: phases 0 to 3 and step 4a are done; step 4b (filters) is next. This is the largest open item from [the code review](code-review.md).
+Status: phases 0 to 3 and steps 4a and 4b are done; step 4c (calculated columns) is next. This is the largest open item from [the code review](code-review.md).
 
 ## Why
 
@@ -78,7 +78,7 @@ Phase 3 is complete: `app.js` went from 4,633 lines to 3,926 across 3a, 3b, and 
 4. **Panels:** columns, filters, calculated columns and the formula assistant. Measuring them showed they are small and not tangled (about 700 lines, 6 to 11 `state` fields each) apart from one thing: the panels are mutually exclusive and each one's open function closed the other three by hand. So this phase is done in three steps.
    - **4a. A panel manager and the Columns panel. Done.** `panels.js` makes opening a panel close the others (each panel registers how to close itself). `column-layout.js` holds the layout rules as pure functions (normalizing a saved layout, move, hide, pin, freeze, widths, which columns the grid shows, pinned offsets) with 26 unit tests; `columns-panel.js` is the DOM module. Duplicates removed: pinning and freezing both rebuilt the "pinned first" order by hand, the column search predicate existed twice (here and in the source picker), and the Filter button's click handler closed the other panels by hand just before the open function did. `app.js` is now 3,637 lines. New smoke steps cover pinning, unfreezing, drag-to-reorder, freezing (first column and through the selection), resizing (including that the width is saved the moment the drag ends), hiding a pinned column, searching, a reload, reset, and the panels closing each other. Eleven of twelve deliberate bugs were caught; the twelfth (hiding a column not unpinning it) is redundant with the normalization that runs on the next page load.
      - Found and left as is: the "Freeze through C" label does not update when the selection changes while the panel is open; it is worked out when the panel draws (the button itself uses the current selection).
-   - **4b. Filters.**
+   - **4b. Filters. Done.** `filter-model.js` holds the rules as pure functions (the conditions each column type offers, which need a value or a range, group numbering and logic, input types, chip text). `filters-panel.js` owns the panel, the chips, the value suggestions and the form events, and registers itself with the panel manager. Three new smoke steps cover the conditions per column type, any/all groups with chip editing and removal, and value suggestions.
    - **4c. Calculated columns and the formula assistant.**
 5. **Analysis views:** grouping, pivot, charts.
 6. **Selection and editing:** cell values and overlays, selection, undo and redo, formatting, clipboard, fill.
