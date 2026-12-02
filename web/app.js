@@ -10,9 +10,7 @@ import {
 	connectedTableForWorksheet,
 	createDetailWorksheet,
 	createWorksheet,
-	defaultWorksheetView,
 	emptyColumnLayout,
-	normalizeWorkbook,
 	serializeWorkbook,
 	calculateVirtualWindow,
 	calculateColumnWindow,
@@ -24,7 +22,6 @@ import {
 	buildPivotMatrix,
 	buildChartData,
 	normalizeChartObject,
-	createQuerySessionClient,
 	applyOverlayChanges,
 	calculateFillTarget,
 	inferSeries,
@@ -46,8 +43,6 @@ import {
 import { elements } from "./app/elements.js";
 import {
 	workbookStorageKey,
-	legacyWorkbookStorageKey,
-	workbook,
 	state,
 	pageCacheLimit,
 	prefetchDepth,
@@ -61,15 +56,43 @@ import {
 	querySessionClient
 } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
+import { formatNumericValue, formatDateValue, formatSummaryNumber, compactNumber } from "./app/format.js";
+import { selectionToTSV } from "./app/clipboard.js";
+import { effectiveChanges, pushAction, sameOverlay } from "./app/edit-history.js";
+import {
+	buildQueryParams,
+	composeRollingPage as composeRollingSegments,
+	getCachedPage,
+	isCalculatedColumnKey,
+	newCursorHistory,
+	pageCacheKey,
+	projectedColumnKeys,
+	queryScopeHash,
+	rememberPage as rememberPageInCache,
+	rowNumberFor,
+} from "./app/paging.js";
+import {
+	cellCount,
+	clampIndex,
+	rangeReference,
+	selectionBoundsFor,
+	shiftedRows,
+	sourceCoordinateForFill,
+	visibleRowIndex as firstVisibleRow,
+} from "./app/selection.js";
+import {
+	coordinatesForBinding as bindingCoordinates,
+	localCoordinates,
+	normalizeReference,
+	resolveRange,
+	resolveReference,
+} from "./app/formula-refs.js";
+import { valueOverlayFromText } from "./app/cell-input.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({ render, loadPage, persistWorkbook, showToast });
 
 const number = new Intl.NumberFormat("en-US");
-
-function newCursorHistory(cursor = "") {
-	return new Map([[1, cursor]]);
-}
 
 function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -173,67 +196,24 @@ function createRequestContext() {
 }
 
 function queryParams(cursor, query = createQuerySnapshot()) {
-	const params = new URLSearchParams({ source: query.source, limit: String(query.pageSize), sort: query.sort, direction: query.direction });
-	if (cursor) params.set("cursor", cursor);
-	if (query.search) params.set("search", query.search);
-	if (query.filters.length) params.set("filters", JSON.stringify(query.filters));
-	if (query.columns.length) params.set("columns", JSON.stringify(query.columns));
-	if (query.calculatedColumns.length) params.set("calculatedColumns", JSON.stringify(query.calculatedColumns));
-	return params;
+	return buildQueryParams(cursor, query);
 }
 
 function requestedColumnKeys() {
-	if (!state.layoutReady || state.columnLayout.order.length === 0) return [];
-	const hidden = new Set(state.columnLayout.hidden);
-	// Always request visible calculated projections. Until the first page reports
-	// provider capabilities, also request source dependencies so the local demo
-	// fallback can evaluate the same saved worksheet without a second round trip.
-	const warehouseFormulas = state.page?.supportsWarehouseFormulas === true;
-	const projected = state.columnLayout.order.filter((key) => !hidden.has(key));
-	const calculatedByKey = new Map(state.calculatedColumns.map((column) => [column.key, column]));
-	const visited = new Set();
-	const includeDependencies = (key) => {
-		if (visited.has(key)) return;
-		visited.add(key);
-		for (const dependency of calculatedByKey.get(key)?.dependencies || []) {
-			if (isCalculatedColumnKey(dependency)) includeDependencies(dependency);
-			else if (!projected.includes(dependency)) projected.push(dependency);
-		}
-	};
-	if (!warehouseFormulas) {
-		for (const key of state.columnLayout.order) {
-			if (!hidden.has(key) && isCalculatedColumnKey(key)) includeDependencies(key);
-		}
-	}
-	return projected;
-}
-
-function isCalculatedColumnKey(key) {
-	return String(key || "").startsWith("__calculated__");
+	return projectedColumnKeys({
+		layoutReady: state.layoutReady,
+		columnLayout: state.columnLayout,
+		calculatedColumns: state.calculatedColumns,
+		supportsWarehouseFormulas: state.page?.supportsWarehouseFormulas === true,
+	});
 }
 
 function warehouseCalculatedColumnMetadata(column) {
 	return { ...calculatedColumnMetadata(column), sortable: Boolean(state.page?.supportsWarehouseFormulas) };
 }
 
-function pageCacheKey(cursor, query) {
-	return queryParams(cursor, query).toString();
-}
-
-function getCachedPage(cache, key) {
-	const page = cache.get(key);
-	if (!page) return null;
-	cache.delete(key);
-	cache.set(key, page);
-	return page;
-}
-
 function rememberPage(cache, key, page) {
-	cache.delete(key);
-	cache.set(key, page);
-	while (cache.size > pageCacheLimit) {
-	  cache.delete(cache.keys().next().value);
-	}
+	rememberPageInCache(cache, key, page, pageCacheLimit);
 }
 
 async function getPageData(cursor, key, signal, context) {
@@ -286,30 +266,20 @@ function schedulePagePrefetch(cursor, generation, context) {
 }
 
 function composeRollingPage(latestPage) {
-	const segments = state.pageSegments;
-	const rows = [];
-	const rowIds = [];
-	const rowNumbers = [];
-	for (const segment of segments) {
-		rows.push(...segment.page.rows);
-		rowIds.push(...(segment.page.rowIds || segment.page.rows.map((_, index) => `position:${((segment.pageIndex - 1) * state.pageSize) + index + 1}`)));
-		rowNumbers.push(...segment.page.rows.map((_, index) => ((segment.pageIndex - 1) * state.pageSize) + index + 1));
-	}
-	state.pageRowNumbers = rowNumbers;
-	return {
-		...(latestPage || segments.at(-1).page),
+	const { page, rowNumbers } = composeRollingSegments({
+		segments: state.pageSegments,
+		pageSize: state.pageSize,
+		latestPage,
 		columns: state.page.columns,
 		availableColumns: state.page.availableColumns,
-		rows,
-		rowIds,
-		nextCursor: segments.at(-1).page.nextCursor || "",
-		previousCursor: segments[0].pageIndex > 1 ? segments[0].page.previousCursor || cursorForPage(segments[0].pageIndex - 1) || "" : "",
-	};
+		cursorForPage,
+	});
+	state.pageRowNumbers = rowNumbers;
+	return page;
 }
 
 function shiftSelectionRows(delta, rowCount) {
-	state.selection.anchorRow = Math.max(0, Math.min(rowCount - 1, state.selection.anchorRow + delta));
-	state.selection.focusRow = Math.max(0, Math.min(rowCount - 1, state.selection.focusRow + delta));
+	Object.assign(state.selection, shiftedRows(state.selection, delta, rowCount));
 }
 
 async function loadRollingPage(direction) {
@@ -386,10 +356,7 @@ function updateLocationHistoryControls() {
 
 function currentSelectionReference() {
 	if (!state.page?.rows.length || !state.page.columns.length) return "A1";
-	const bounds = selectionBounds();
-	const first = `${columnIndexToLetters(bounds.startColumn)}${globalRowNumber(bounds.startRow)}`;
-	const last = `${columnIndexToLetters(bounds.endColumn)}${globalRowNumber(bounds.endRow)}`;
-	return first === last ? first : `${first}:${last}`;
+	return rangeReference(selectionBounds(), columnIndexToLetters, globalRowNumber);
 }
 
 function showGoToDialog() {
@@ -1687,12 +1654,16 @@ function renderPagination() {
 }
 
 function visibleRowIndex() {
-	if (!state.page?.rows.length) return 0;
-	return Math.max(0, Math.min(state.page.rows.length - 1, Math.floor(Math.max(0, elements.grid.scrollTop - virtualHeaderHeight) / virtualRowHeight)));
+	return firstVisibleRow({
+		scrollTop: elements.grid.scrollTop,
+		rowCount: state.page?.rows.length || 0,
+		headerHeight: virtualHeaderHeight,
+		rowHeight: virtualRowHeight,
+	});
 }
 
 function globalRowNumber(row) {
-	return state.pageRowNumbers[row] || ((state.pageIndex - 1) * state.pageSize) + row + 1;
+	return rowNumberFor(state, row);
 }
 
 function updateVisiblePageFromViewport() {
@@ -1753,7 +1724,7 @@ function buildHeader(window) {
 	const selector = document.createElement("button");
 	selector.type = "button";
 	selector.className = "column-select-handle";
-	selector.textContent = columnName(columnIndex);
+	selector.textContent = columnIndexToLetters(columnIndex);
 	selector.title = `Select ${column.label} column`;
 	selector.setAttribute("aria-label", `Select ${column.label} column`);
 	selector.addEventListener("mousedown", (event) => {
@@ -2605,7 +2576,7 @@ function renderColumnPanel() {
 	});
 	const visible = visibleColumnCount();
 	elements.columnsPanelSummary.textContent = `${number.format(visible)} of ${number.format(state.availableColumns.length)} visible`;
-	elements.freezeToSelection.textContent = `Freeze through ${columnName(clampColumn(state.selection.focusColumn))}`;
+	elements.freezeToSelection.textContent = `Freeze through ${columnIndexToLetters(clampColumn(state.selection.focusColumn))}`;
 	elements.unfreezeColumns.disabled = state.columnLayout.pinned.length === 0;
 	if (!elements.columnList.children.length) {
 		const empty = document.createElement("div");
@@ -2964,25 +2935,6 @@ function setCellContent(cell, value, type, format = "", cellFormat = null) {
   } else cell.textContent = value;
 }
 
-function formatNumericValue(value, kind, decimals) {
-	const options = {};
-	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
-	if (kind === "percent") options.style = "percent";
-	if (Number.isInteger(decimals)) Object.assign(options, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-	else if (kind === "percent") options.minimumFractionDigits = 1;
-	return new Intl.NumberFormat("en-US", options).format(value);
-}
-
-function formatDateValue(value) {
-	const text = String(value).trim();
-	let date;
-	if (/^\d{8}$/.test(text)) date = new Date(Date.UTC(Number(text.slice(0, 4)), Number(text.slice(4, 6)) - 1, Number(text.slice(6, 8))));
-	else if (/^\d{4}-\d{2}-\d{2}/.test(text)) date = new Date(`${text.slice(0, 10)}T00:00:00Z`);
-	else date = new Date(value);
-	if (!Number.isFinite(date.getTime())) return "";
-	return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" }).format(date);
-}
-
 function formulaCellKey(row, column) {
 	return `${rowIdentity(row)}\u001f${state.page.columns[column].key}`;
 }
@@ -3117,18 +3069,7 @@ function rawRowIdentity(row) {
 }
 
 function editScopeHash() {
-	const query = createQuerySnapshot();
-	delete query.pageSize;
-	let hash = 2166136261;
-	for (const character of JSON.stringify(query)) {
-		hash ^= character.charCodeAt(0);
-		hash = Math.imul(hash, 16777619);
-	}
-	return (hash >>> 0).toString(36);
-}
-
-function normalizeReference(reference) {
-	return reference.replaceAll("$", "").toUpperCase();
+	return queryScopeHash(createQuerySnapshot());
 }
 
 function createFormulaRecord(expression) {
@@ -3171,51 +3112,31 @@ function evaluateFormula(formula, stack = new Set()) {
 	});
 }
 
+function formulaReferenceContext() {
+	return {
+		parseCellReference,
+		pageRowNumbers: state.pageRowNumbers,
+		columnCount: state.page.columns.length,
+		rowCount: state.page.rows.length,
+		rowIdentity,
+		getCellValue,
+	};
+}
+
 function localFormulaCoordinates(reference) {
-	const parsed = parseCellReference(reference);
-	const row = state.pageRowNumbers.indexOf(parsed.globalRow);
-	if (row < 0 || parsed.column < 0 || parsed.column >= state.page.columns.length) throw new Error("#REF!");
-	return { row, column: parsed.column };
+	return localCoordinates(reference, formulaReferenceContext());
 }
 
 function coordinatesForBinding(binding) {
-	const row = state.page.rows.findIndex((_, index) => rowIdentity(index) === binding.rowId);
-	const column = state.page.columns.findIndex((candidate) => candidate.key === binding.columnKey);
-	if (row < 0 || column < 0) throw new Error("#REF!");
-	return { row, column };
+	return bindingCoordinates(binding, formulaReferenceContext(), state.page.columns);
 }
 
 function resolveFormulaReference(reference, stack, formula) {
-	const normalized = normalizeReference(reference);
-	const coordinates = formula.bindings?.[normalized] ? coordinatesForBinding(formula.bindings[normalized]) : localFormulaCoordinates(reference);
-	const value = getCellValue(coordinates.row, coordinates.column, stack);
-	if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
-	return value;
+	return resolveReference(reference, stack, formula, formulaReferenceContext(), state.page.columns);
 }
 
 function resolveFormulaRange(startReference, endReference, stack, formula) {
-	const rangeKey = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
-	const boundCells = formula.ranges?.[rangeKey];
-	const values = [];
-	if (boundCells) {
-		for (const binding of boundCells) {
-			const { row, column } = coordinatesForBinding(binding);
-			const value = getCellValue(row, column, stack);
-			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
-			values.push(value);
-		}
-		return values;
-	}
-	const start = localFormulaCoordinates(startReference);
-	const end = localFormulaCoordinates(endReference);
-	for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
-		for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
-			const value = getCellValue(row, column, stack);
-			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
-			values.push(value);
-		}
-	}
-	return values;
+	return resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
 }
 
 function activeFormulaTarget() {
@@ -3253,20 +3174,7 @@ function overlayFromInput(input, column, blankAsValue = true) {
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		return { kind: "formula", value: createFormulaRecord(text) };
 	}
-	if (!blankAsValue && text === "") return null;
-	if (text === "") return { kind: "value", value: "" };
-	if (["number", "currency"].includes(column.type)) {
-		const numeric = Number(text.replaceAll(",", "").replace(/^\$/, "").trim());
-		if (!Number.isFinite(numeric)) throw new Error(`${column.label} requires a numeric value`);
-		return { kind: "value", value: numeric };
-	}
-	if (column.type === "percent") {
-		const percentText = text.replaceAll(",", "").trim();
-		const numeric = Number(percentText.replace(/%$/, ""));
-		if (!Number.isFinite(numeric)) throw new Error(`${column.label} requires a percentage value`);
-		return { kind: "value", value: percentText.endsWith("%") ? numeric / 100 : numeric };
-	}
-	return { kind: "value", value: text };
+	return valueOverlayFromText(text, column, blankAsValue);
 }
 
 function applyOverlay(key, overlay) {
@@ -3276,17 +3184,12 @@ function applyOverlay(key, overlay) {
 	if (overlay?.kind === "value") state.values[key] = overlay.value;
 }
 
-function sameOverlay(left, right) {
-	return JSON.stringify(left) === JSON.stringify(right);
-}
-
 function commitEditAction(label, changes, domain = "content") {
-	const effective = changes.filter((change) => !sameOverlay(change.previous, change.next));
+	const effective = effectiveChanges(changes);
 	if (!effective.length) return false;
 	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
 	else for (const change of effective) applyOverlay(change.key, change.next);
-	state.editUndo.push({ label, domain, changes: effective });
-	if (state.editUndo.length > 100) state.editUndo.shift();
+	pushAction(state.editUndo, { label, domain, changes: effective });
 	state.editRedo = [];
 	state.formulaValueCache.clear();
 	return true;
@@ -3407,28 +3310,15 @@ function selectAllCells() {
 }
 
 function clampRow(row) {
-	return Math.max(0, Math.min(row, Math.max(0, state.page.rows.length - 1)));
+	return clampIndex(row, state.page.rows.length);
 }
 
 function clampColumn(column) {
-	return Math.max(0, Math.min(column, Math.max(0, state.page.columns.length - 1)));
+	return clampIndex(column, state.page.columns.length);
 }
 
 function selectionBounds() {
-	const selection = state.selection;
-	let startRow = Math.min(selection.anchorRow, selection.focusRow);
-	let endRow = Math.max(selection.anchorRow, selection.focusRow);
-	let startColumn = Math.min(selection.anchorColumn, selection.focusColumn);
-	let endColumn = Math.max(selection.anchorColumn, selection.focusColumn);
-	if (selection.mode === "rows" || selection.mode === "all") {
-		startColumn = 0;
-		endColumn = state.page.columns.length - 1;
-	}
-	if (selection.mode === "columns" || selection.mode === "all") {
-		startRow = 0;
-		endRow = state.page.rows.length - 1;
-	}
-	return { startRow: clampRow(startRow), endRow: clampRow(endRow), startColumn: clampColumn(startColumn), endColumn: clampColumn(endColumn) };
+	return selectionBoundsFor(state.selection, state.page.rows.length, state.page.columns.length);
 }
 
 function scrollColumnIntoView(columnIndex) {
@@ -3543,7 +3433,7 @@ function renderSelectionSummary(bounds = selectionBounds()) {
 }
 
 function selectedCellCount(bounds = selectionBounds()) {
-	return (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1);
+	return cellCount(bounds);
 }
 
 function setFormattingControlsDisabled(disabled) {
@@ -3647,10 +3537,6 @@ function adjustSelectionDecimals(delta) {
 	applySelectionFormat({ decimals: next }, delta > 0 ? "Increase decimals" : "Decrease decimals");
 }
 
-function formatSummaryNumber(value) {
-	return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(value);
-}
-
 async function copySelection() {
 	if (!state.page?.rows.length) return;
 	const { text, cells } = selectionTSV();
@@ -3663,19 +3549,7 @@ async function copySelection() {
 }
 
 function selectionTSV() {
-	const bounds = selectionBounds();
-	const lines = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		const values = [];
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			values.push(formatTSVValue(getCellValue(row, column)));
-		}
-		lines.push(values.join("\t"));
-	}
-	return {
-		text: lines.join("\r\n"),
-		cells: (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1),
-	};
+	return selectionToTSV(selectionBounds(), (row, column) => getCellValue(row, column));
 }
 
 const gridRangeClipboardType = "application/x-gridline-range+json";
@@ -3748,7 +3622,7 @@ function requestPaste(text, encodedPayload = "") {
 	const start = prepared.target;
 	const endRow = start.row + prepared.dimensions.rows - 1;
 	const endColumn = start.column + prepared.dimensions.columns - 1;
-	elements.pastePreviewRange.textContent = `${columnName(start.column)}${globalRowNumber(start.row)}:${columnName(endColumn)}${globalRowNumber(endRow)}`;
+	elements.pastePreviewRange.textContent = `${columnIndexToLetters(start.column)}${globalRowNumber(start.row)}:${columnIndexToLetters(endColumn)}${globalRowNumber(endRow)}`;
 	elements.pastePreviewTable.replaceChildren();
 	for (const previewRow of prepared.preview.slice(0, 8)) {
 		const row = document.createElement("tr");
@@ -3774,23 +3648,6 @@ function applyPreparedPaste(prepared) {
 	persistWorkbook();
 	render();
 	showToast(`${number.format(prepared.dimensions.cells)} cells pasted`);
-}
-
-function positiveModulo(value, divisor) {
-	return ((value % divisor) + divisor) % divisor;
-}
-
-function sourceCoordinateForFill(sourceBounds, direction, row, column) {
-	const height = sourceBounds.endRow - sourceBounds.startRow + 1;
-	const width = sourceBounds.endColumn - sourceBounds.startColumn + 1;
-	return {
-		row: direction === "up" || direction === "down"
-			? sourceBounds.startRow + positiveModulo(row - sourceBounds.startRow, height)
-			: row,
-		column: direction === "left" || direction === "right"
-			? sourceBounds.startColumn + positiveModulo(column - sourceBounds.startColumn, width)
-			: column,
-	};
 }
 
 function seriesForFill(sourceBounds, direction, row, column, cache) {
@@ -3896,27 +3753,9 @@ function renderFillPreview(plan) {
 }
 
 function currentRangeReference(bounds) {
-	const start = `${columnName(bounds.startColumn)}${globalRowNumber(bounds.startRow)}`;
-	const end = `${columnName(bounds.endColumn)}${globalRowNumber(bounds.endRow)}`;
+	const start = `${columnIndexToLetters(bounds.startColumn)}${globalRowNumber(bounds.startRow)}`;
+	const end = `${columnIndexToLetters(bounds.endColumn)}${globalRowNumber(bounds.endRow)}`;
 	return start === end ? start : `${start}:${end}`;
-}
-
-function formatTSVValue(value) {
-	if (value === null || value === undefined) return "";
-	const text = String(value);
-	return /[\t\r\n"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-function columnName(index) {
-  let name = "";
-  for (let value = index + 1; value > 0; value = Math.floor((value - 1) / 26)) {
-    name = String.fromCharCode(65 + ((value - 1) % 26)) + name;
-  }
-  return name;
-}
-
-function compactNumber(value) {
-  return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(value);
 }
 
 function showToast(message) {

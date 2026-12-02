@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compactNumber, formatDateValue, formatNumericValue, formatSummaryNumber } from "./format.js";
+
+test("formats currency, percent, and plain numbers", () => {
+	assert.equal(formatNumericValue(1234.5, "currency"), "$1,234.50");
+	assert.equal(formatNumericValue(0.256, "percent"), "25.6%");
+	assert.equal(formatNumericValue(1234567.891, "number"), "1,234,567.891");
+	assert.equal(formatNumericValue(-42, "currency"), "-$42.00");
+});
+
+test("explicit decimals override the defaults for every kind", () => {
+	assert.equal(formatNumericValue(1234.5, "currency", 0), "$1,235");
+	assert.equal(formatNumericValue(0.256, "percent", 0), "26%");
+	assert.equal(formatNumericValue(3, "number", 2), "3.00");
+	assert.equal(formatNumericValue(3.14159, "number", 3), "3.142");
+});
+
+test("non-integer decimals are ignored", () => {
+	assert.equal(formatNumericValue(0.256, "percent", 1.5), "25.6%");
+	assert.equal(formatNumericValue(2.5, "number", undefined), "2.5");
+});
+
+test("formats dates from compact, ISO, and timestamp strings as MM/DD/YYYY", () => {
+	assert.equal(formatDateValue("20261027"), "10/27/2026");
+	assert.equal(formatDateValue("2026-10-27"), "10/27/2026");
+	assert.equal(formatDateValue("2026-10-27T23:59:59Z"), "10/27/2026");
+	assert.equal(formatDateValue("  2026-01-05 "), "01/05/2026");
+});
+
+test("dates are rendered in UTC so the day never shifts with the viewer's timezone", () => {
+	assert.equal(formatDateValue("2026-03-01"), "03/01/2026");
+	assert.equal(formatDateValue("20260101"), "01/01/2026");
+});
+
+test("values that are not dates format as an empty string", () => {
+	assert.equal(formatDateValue("not a date"), "");
+	assert.equal(formatDateValue(""), "");
+	assert.equal(formatDateValue(undefined), "");
+});
+
+test("summary numbers keep at most three decimals", () => {
+	assert.equal(formatSummaryNumber(1234.56789), "1,234.568");
+	assert.equal(formatSummaryNumber(10), "10");
+	assert.equal(formatSummaryNumber(0.1 + 0.2), "0.3");
+});
+
+test("compact numbers abbreviate thousands, millions, and billions", () => {
+	assert.equal(compactNumber(950), "950");
+	assert.equal(compactNumber(12500), "12.5K");
+	assert.equal(compactNumber(3400000), "3.4M");
+	assert.equal(compactNumber(1248395172), "1.25B");
+});

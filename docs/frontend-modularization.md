@@ -1,6 +1,6 @@
 # Plan: splitting `web/app.js` into modules
 
-Status: phases 0 and 1 are done; phase 2 is next. This is the largest open item from [the code review](code-review.md).
+Status: phases 0, 1, and 2 are done; phase 3 is next. This is the largest open item from [the code review](code-review.md).
 
 ## Why
 
@@ -67,7 +67,7 @@ Each phase is one pull request that keeps the app working.
 
 0. **Safety net. Done.** `scripts/smoke.mjs` drives the real UI in headless Edge or Chrome against the demo data (14 steps, about 5 seconds) and runs in `scripts/test.ps1` and in CI on Linux. To check that it catches regressions we deliberately broke `app.js` three ways (sorting never descends, undo disabled, pivot rendering throws) and it failed each time. Baseline before any code moved: `web/app.js` was 4,873 lines with 227 functions, 89 top-level listeners and one mutable module variable.
 1. **Module infrastructure. Done.** `app.js` is a module entry point. `web/app/globals.js` (the one place that reads the `window.Gridline*` modules), `elements.js` (the DOM registry) and `state.js` (the state object, workbook, and constants) were moved out verbatim, and `actions.js` adds the hub for `render`, `loadPage`, `persistWorkbook` and `showToast`. The server serves unversioned files with an `ETag` and `no-cache` (304 when unchanged); the versioned entry point stays immutable. The test scripts and CI cover `web/app/`. `app.js` is now 4,633 lines; the smoke test passed 14 of 14 before and after.
-2. **Pure extractions.** Move computation out of `app.js` with tests: formatting helpers, cursor history, page cache and rolling-page composition, edit history, selection bounds, TSV, formula reference resolution.
+2. **Pure extractions. Done.** Computation moved out of `app.js` into DOM-free modules under `web/app/`, each with unit tests (60 new tests): `format.js`, `paging.js` (query params, LRU page cache, projected columns, cursor history, scope hash, rolling-window composition), `selection.js`, `formula-refs.js` (dependencies injected), `clipboard.js`, `cell-input.js`, and `edit-history.js`. `app.js` keeps thin wrappers that read `state` and call them, so call sites did not change. One function (`columnName`) turned out to duplicate `columnIndexToLetters` and was removed. Two tools came out of it: `scripts/check-names.mjs` (a static check that every name the old file defined is still defined or imported where it is used; it caught a missing import) and four more smoke-test checks for what the phase rewired (range and reference formulas, fill down, copy and select-all, typed numbers). Those were mutation-tested: four deliberate wiring bugs each failed the smoke test, after one initially slipped through and the select-all check was added.
 3. **Leaf features** (least coupled): toasts, CSV export, row counts, worksheet tabs, source setup.
 4. **Panels:** columns, filters, calculated columns and the formula assistant.
 5. **Analysis views:** grouping, pivot, charts.
