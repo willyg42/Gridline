@@ -17,8 +17,8 @@ func TestWebHandlerServesEmbeddedFilesByDefault(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d", recorder.Code)
 	}
-	if got := recorder.Header().Get("Cache-Control"); got != "" {
-		t.Fatalf("embedded assets must not set no-store, got %q", got)
+	if got := recorder.Header().Get("Cache-Control"); got == "no-store" {
+		t.Fatalf("embedded assets must be cacheable (with revalidation), got %q", got)
 	}
 }
 

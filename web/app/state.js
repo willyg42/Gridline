@@ -1,0 +1,113 @@
+// The coordinator's single mutable state object, the loaded workbook, and the
+// tuning constants the paging and virtual-grid code share.
+import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
+
+export const workbookStorageKey = "snowflake-spreadsheet:workbook-v2";
+export const legacyWorkbookStorageKey = "snowflake-spreadsheet:workbook-v1";
+
+function loadWorkbook() {
+	for (const key of [workbookStorageKey, legacyWorkbookStorageKey]) {
+		try {
+			const stored = JSON.parse(localStorage.getItem(key) || "null");
+			if (stored?.worksheets?.length) return normalizeWorkbook(stored);
+		} catch { /* try the prior format, then start a fresh workbook */ }
+	}
+	return normalizeWorkbook(null);
+}
+
+export const workbook = loadWorkbook();
+const initialWorksheet = workbook.worksheets.find((sheet) => sheet.id === workbook.activeWorksheetId) || workbook.worksheets[0];
+const initialConnectedTable = connectedTableForWorksheet(initialWorksheet);
+
+export const state = {
+  page: null,
+  cursor: "",
+	pageIndex: 1,
+	cursorHistory: new Map([[1, ""]]),
+	sort: initialConnectedTable.view.sort,
+	direction: initialConnectedTable.view.direction,
+	search: initialConnectedTable.view.search,
+	filters: initialConnectedTable.view.filters,
+	grouping: initialConnectedTable.view.grouping || { dimensions: [], measures: [] },
+	pivot: initialConnectedTable.view.pivot || { rows: [], columns: [], measures: [] },
+	pageSize: initialConnectedTable.view.pageSize,
+	exactCount: null,
+	countState: "idle",
+	worksheetName: initialWorksheet.name,
+	source: initialConnectedTable.source,
+	selection: { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 },
+	draggingSelection: false,
+	fillDrag: null,
+  requestController: null,
+	pageCache: new Map(),
+	prefetches: new Map(),
+	prefetchGeneration: 0,
+	availableColumns: [],
+	columnLayout: initialConnectedTable.columnLayout,
+	layoutReady: initialConnectedTable.columnLayout.order.length > 0,
+	draggedColumn: "",
+	worksheets: workbook.worksheets,
+	activeWorksheetId: initialWorksheet.id,
+	activeConnectedTableId: initialConnectedTable.id,
+	sources: [],
+	databases: [],
+	setupColumns: [],
+	setupSelectedColumns: new Set(),
+	formulas: initialConnectedTable.formulas,
+	values: initialConnectedTable.values || {},
+	formats: initialConnectedTable.formats || {},
+	calculatedColumns: initialConnectedTable.calculatedColumns || [],
+	calculatedColumnCache: new Map(),
+	editingCalculatedColumnId: "",
+	editUndo: [],
+	editRedo: [],
+	formulaEditing: false,
+	requestEpoch: 0,
+	countController: null,
+	countPollTimer: 0,
+	setupColumnsController: null,
+	prefetchControllers: new Set(),
+	formulaValueCache: new Map(),
+	connectedTableError: "",
+	querySession: null,
+	virtualWindow: { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 },
+	virtualColumnWindow: { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" },
+	virtualRenderFrame: 0,
+	lastGridScrollTop: 0,
+	edgeNavigationPending: false,
+	pageSegments: [],
+	pageRowNumbers: [],
+	locationBack: [],
+	locationForward: [],
+	groupResult: null,
+	groupController: null,
+	groupDraft: null,
+	groupCollapsed: new Set(),
+	pivotResult: null,
+	pivotController: null,
+	pivotDraft: null,
+	pivotCollapsed: new Set(),
+	pivotDraggedField: "",
+	editingFilterIndex: -1,
+	distinctValueController: null,
+	distinctValueTimer: 0,
+	pendingPaste: null,
+	editingChartId: "",
+	selectedChartId: "",
+};
+
+export const pageCacheLimit = 10;
+export const prefetchDepth = 2;
+export const virtualRowHeight = 43;
+export const virtualHeaderHeight = 38;
+export const virtualOverscan = 8;
+export const virtualColumnOverscan = 320;
+export const gridReservedWidth = 202;
+export const rollingPageLimit = 5;
+export const maximumPinnedColumns = 12;
+export const querySessionClient = createQuerySessionClient({
+	fetchImpl: (...args) => fetch(...args),
+	getSession: () => state.querySession,
+	setSession: (session) => { state.querySession = session; },
+	isCurrent: (epoch) => epoch === state.requestEpoch,
+});
