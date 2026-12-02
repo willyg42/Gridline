@@ -32,9 +32,11 @@ Also fixed along the way: the distinct-values query bound its placeholders in a 
 
 Untested: the Snowflake pivot, aggregate, and distinct-values execution paths, the exact-count repository (claim, complete, fail), and saved-connection storage handlers.
 
-- [ ] Add a small fake `database/sql` driver so executor paths run in tests without Snowflake.
-- [ ] Cover the pivot, aggregate, distinct-values, and exact-count repository paths with it.
-- [ ] Cover the connection-profile and database-list handlers.
+- [x] Add a small fake `database/sql` driver so executor paths run in tests without Snowflake.
+- [x] Cover the pivot, aggregate, distinct-values, and exact-count repository paths with it.
+- [x] Cover the connection-profile and database-list handlers.
+
+Statement coverage went from 59.6% to 71.6%. What remains uncovered is mostly operating-system code (the keychain, opening a browser, `main`).
 
 ### 4. Everything is one flat package (structure)
 

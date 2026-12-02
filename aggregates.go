@@ -667,13 +667,9 @@ func (provider *SnowflakeProvider) executeAggregateQueryPlan(parent context.Cont
 	defer rows.Close()
 	resultRows := make([]map[string]any, 0, spec.Limit+1)
 	for rows.Next() {
-		values := make([]any, len(plan.ResultColumns))
-		destinations := make([]any, len(values))
-		for index := range values {
-			destinations[index] = &values[index]
-		}
-		if err := rows.Scan(destinations...); err != nil {
-			return AggregateResult{}, fmt.Errorf("scan Snowflake aggregate row: %w", err)
+		values, err := scanRowValues(rows, len(plan.ResultColumns))
+		if err != nil {
+			return AggregateResult{}, err
 		}
 		row := make(map[string]any, len(values))
 		for index, value := range values {
