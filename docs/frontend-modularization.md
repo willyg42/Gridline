@@ -1,6 +1,6 @@
 # Plan: splitting `web/app.js` into modules
 
-Status: phases 0, 1, 2, and 3 are done; phase 4 (panels) is next. This is the largest open item from [the code review](code-review.md).
+Status: phases 0 to 3 and step 4a are done; step 4b (filters) is next. This is the largest open item from [the code review](code-review.md).
 
 ## Why
 
@@ -75,7 +75,11 @@ Each phase is one pull request that keeps the app working.
    - **3c. Source setup. Done.** `source-picker.js` holds the picker's decisions as pure, tested functions (which databases, schemas and tables to offer, column search, the "Clear all" toggle, the "6 of 8 selected" summary, the column layout a worksheet starts with, how a table is named after its source, and the full set of state a source change resets), and `source-setup.js` does the fetching and the DOM. `openSelectedSource` wrote six table fields by hand just before calling `persistWorkbook`, which writes the same fields; those copies are gone, which also made the shared save the only writer, so the two 3b mutations that had been redundant (dropping `source` or `values` from the save) are now caught by the smoke test. A unit test checks that every field a source change resets is one a worksheet actually carries. The hub gained `closeColumnsPanel` and `closeFilterPanel`. `app.js` is now 3,926 lines. A new smoke step covers the picker end to end: what it offers, Clear all and Select all, search, deselecting columns, the layout and table name that result, the hidden columns in the Columns panel, and a reload. Of nine deliberate bugs, seven were caught; the other two (marking the layout ready, and saving once more before the page loads) are redundant with what the first page load does anyway.
 
 Phase 3 is complete: `app.js` went from 4,633 lines to 3,926 across 3a, 3b, and 3c.
-4. **Panels:** columns, filters, calculated columns and the formula assistant.
+4. **Panels:** columns, filters, calculated columns and the formula assistant. Measuring them showed they are small and not tangled (about 700 lines, 6 to 11 `state` fields each) apart from one thing: the panels are mutually exclusive and each one's open function closed the other three by hand. So this phase is done in three steps.
+   - **4a. A panel manager and the Columns panel. Done.** `panels.js` makes opening a panel close the others (each panel registers how to close itself). `column-layout.js` holds the layout rules as pure functions (normalizing a saved layout, move, hide, pin, freeze, widths, which columns the grid shows, pinned offsets) with 26 unit tests; `columns-panel.js` is the DOM module. Duplicates removed: pinning and freezing both rebuilt the "pinned first" order by hand, the column search predicate existed twice (here and in the source picker), and the Filter button's click handler closed the other panels by hand just before the open function did. `app.js` is now 3,637 lines. New smoke steps cover pinning, unfreezing, drag-to-reorder, freezing (first column and through the selection), resizing (including that the width is saved the moment the drag ends), hiding a pinned column, searching, a reload, reset, and the panels closing each other. Eleven of twelve deliberate bugs were caught; the twelfth (hiding a column not unpinning it) is redundant with the normalization that runs on the next page load.
+     - Found and left as is: the "Freeze through C" label does not update when the selection changes while the panel is open; it is worked out when the panel draws (the button itself uses the current selection).
+   - **4b. Filters.**
+   - **4c. Calculated columns and the formula assistant.**
 5. **Analysis views:** grouping, pivot, charts.
 6. **Selection and editing:** cell values and overlays, selection, undo and redo, formatting, clipboard, fill.
 7. **Grid core:** paging and query sessions, virtual rendering, header and rows. This is last because everything else calls into it.

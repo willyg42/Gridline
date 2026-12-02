@@ -18,6 +18,7 @@ const known = [
 	"updateLocationHistoryControls",
 	"closeColumnsPanel",
 	"closeFilterPanel",
+	"resetPaging",
 ];
 
 function call(name, args) {
