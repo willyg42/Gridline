@@ -468,7 +468,9 @@ async function runFlows(page, baseUrl) {
 		const order = "[...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey)";
 		const pinned = "[...document.querySelectorAll('#gridHead th.pinned-column')].map((th) => th.dataset.columnKey)";
 		const item = (key) => `document.querySelector('#columnList .column-list-item[data-column-key="${key}"]')`;
-		const widthOf = (key) => `Math.round(document.querySelector('#gridHead th[data-column-key="${key}"]').getBoundingClientRect().width)`;
+		// The width the app sets, not the rendered box: the browser may make a header
+		// wider than that to fit its contents, by an amount that depends on the platform's fonts.
+		const widthOf = (key) => `parseFloat(document.querySelector('#gridHead th[data-column-key="${key}"]').style.width)`;
 		const expectOrder = (keys, what) => page.until(`JSON.stringify(${order}).startsWith(${JSON.stringify(JSON.stringify(keys).slice(0, -1))})`, what);
 		const defaultOrder = ["order_id", "business_date", "region", "restaurant", "net_sales", "transactions", "labor_pct", "status"];
 
@@ -524,8 +526,7 @@ async function runFlows(page, baseUrl) {
 		})()`);
 		await page.until(`${widthOf("region")} !== ${before}`, "the column width to change");
 		const resized = await page.eval(widthOf("region"));
-		// Widths are fractional, so allow a pixel of rounding either way.
-		assert(Math.abs(resized - before - 60) <= 1, `dragging the edge 60px should widen the column by about 60px: ${before} -> ${resized}`);
+		assert(Math.abs(resized - before - 60) <= 0.5, `dragging the edge 60px should widen the column by about 60px: ${before} -> ${resized}`);
 		// It must be saved the moment the drag ends, not merely by some later save.
 		const savedWidth = await page.eval(`(() => {
 			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2"));
