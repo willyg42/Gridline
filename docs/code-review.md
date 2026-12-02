@@ -40,11 +40,11 @@ Statement coverage went from 59.6% to 71.6%. What remains uncovered is mostly op
 
 ### 4. Everything is one flat package (structure)
 
-`main.go` is 957 lines and mixes the demo provider, shared types, HTTP handlers, filter validation, and `main`.
+`main.go` was 957 lines (now 131: startup only; `types.go`, `demo.go`, `handlers.go`, and `filters.go` hold the rest) and mixes the demo provider, shared types, HTTP handlers, filter validation, and `main`.
 
-- [ ] Move the shared types and provider interfaces to `types.go`.
-- [ ] Move the demo provider to `demo.go`.
-- [ ] Move HTTP handlers and request parsing to `handlers.go`, leaving `main.go` as startup only.
+- [x] Move the shared types and provider interfaces to `types.go`.
+- [x] Move the demo provider to `demo.go`.
+- [x] Move HTTP handlers and request parsing to `handlers.go`, leaving `main.go` as startup only.
 - [ ] Later: split into `internal/` packages once the seams are clear.
 
 ### 5. Frontend plumbing (frontend)
