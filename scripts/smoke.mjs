@@ -464,6 +464,122 @@ async function runFlows(page, baseUrl) {
 		}
 	});
 
+	await step("arranges columns: pin, unfreeze, drag to reorder, freeze, resize, hide, search, reload, reset", async () => {
+		const order = "[...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey)";
+		const pinned = "[...document.querySelectorAll('#gridHead th.pinned-column')].map((th) => th.dataset.columnKey)";
+		const item = (key) => `document.querySelector('#columnList .column-list-item[data-column-key="${key}"]')`;
+		const widthOf = (key) => `Math.round(document.querySelector('#gridHead th[data-column-key="${key}"]').getBoundingClientRect().width)`;
+		const expectOrder = (keys, what) => page.until(`JSON.stringify(${order}).startsWith(${JSON.stringify(JSON.stringify(keys).slice(0, -1))})`, what);
+		const defaultOrder = ["order_id", "business_date", "region", "restaurant", "net_sales", "transactions", "labor_pct", "status"];
+
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden && document.querySelectorAll('#columnList .column-list-item').length === 8 && $('columnsPanelSummary').textContent === '8 of 8 visible'", "the columns panel");
+		assert(await page.eval("$('unfreezeColumnsButton').disabled"), "nothing is pinned yet, so Unfreeze should be off");
+
+		// Pinning moves a column to the front, and pinned columns keep their order.
+		await page.eval(`${item("region")}.querySelector('.column-pin-button').click(); true`);
+		await expectOrder(["region", "order_id", "business_date"], "Region pinned to the front");
+		assert(JSON.stringify(await page.eval(pinned)) === '["region"]', `pinned headers: ${await page.eval(pinned)}`);
+		assert(await page.eval(`${item("region")}.querySelector('.column-pin-button').title === 'Unpin Region'`), "the pin button should offer to unpin");
+		await page.eval(`${item("net_sales")}.querySelector('.column-pin-button').click(); true`);
+		await expectOrder(["region", "net_sales", "order_id"], "Net sales pinned after Region");
+		assert(JSON.stringify(await page.eval(pinned)) === '["region","net_sales"]', `pinned headers: ${await page.eval(pinned)}`);
+		assert(await page.eval("!$('unfreezeColumnsButton').disabled"), "Unfreeze should be on while columns are pinned");
+
+		// Unfreeze clears the pins but keeps the order.
+		await page.eval("$('unfreezeColumnsButton').click(); true");
+		await page.until(`${pinned}.length === 0 && $('unfreezeColumnsButton').disabled`, "everything unpinned");
+		await expectOrder(["region", "net_sales", "order_id"], "the order to be kept after unfreezing");
+
+		// Drag one column onto another to reorder.
+		await page.eval(`(() => {
+			const data = new DataTransfer();
+			const source = ${item("status")}; const target = ${item("region")};
+			source.dispatchEvent(new DragEvent('dragstart', { dataTransfer: data, bubbles: true }));
+			target.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
+			target.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+			return true;
+		})()`);
+		await expectOrder(["status", "region", "net_sales"], "Status dragged to the front");
+
+		// Freeze the first column, then freeze through the selected column.
+		await page.eval("$('freezeFirstColumnButton').click(); true");
+		await page.until(`JSON.stringify(${pinned}) === '["status"]'`, "the first column frozen");
+		// The label is worked out when the panel draws, so reopen it after changing the selection.
+		await page.eval("smokePick(0, 2); $('columnsButton').click(); true");
+		await page.until("$('columnsPanel').hidden", "the panel to close");
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden && /^Freeze through C$/.test($('freezeToSelectionButton').textContent)", "the freeze button naming the selected column");
+		await page.eval("$('freezeToSelectionButton').click(); true");
+		await page.until(`JSON.stringify(${pinned}) === '["status","region","net_sales"]'`, "the first three columns frozen");
+
+		// Resize a column by dragging its edge.
+		const before = await page.eval(widthOf("region"));
+		await page.eval(`(() => {
+			const handle = document.querySelector('#gridHead th[data-column-key="region"] .column-resizer');
+			handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 500, cancelable: true }));
+			document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 560 }));
+			document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 560 }));
+			return true;
+		})()`);
+		await page.until(`${widthOf("region")} !== ${before}`, "the column width to change");
+		const resized = await page.eval(widthOf("region"));
+		// Widths are fractional, so allow a pixel of rounding either way.
+		assert(Math.abs(resized - before - 60) <= 1, `dragging the edge 60px should widen the column by about 60px: ${before} -> ${resized}`);
+		// It must be saved the moment the drag ends, not merely by some later save.
+		const savedWidth = await page.eval(`(() => {
+			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2"));
+			return saved.worksheets[0].objects.find((object) => object.type === "connectedTable").columnLayout.widths.region;
+		})()`);
+		assert(Math.abs(savedWidth - resized) <= 1, `the new width should be saved when the drag ends, saved ${savedWidth} for ${resized}`);
+
+		// Hiding a pinned column also unpins it.
+		await page.eval(`${item("net_sales")}.querySelector('input[type=checkbox]').click(); true`);
+		await page.until(`!${order}.includes('net_sales') && JSON.stringify(${pinned}) === '["status","region"]'`, "Net sales hidden and no longer pinned");
+		assert(await page.eval(`${item("net_sales")}.querySelector('.column-pin-button').disabled`), "a hidden column cannot be pinned");
+		await page.eval(`${item("net_sales")}.querySelector('input[type=checkbox]').click(); true`);
+		await page.until(`${order}.includes('net_sales') && JSON.stringify(${pinned}) === '["status","region"]'`, "Net sales shown again, still not pinned");
+
+		// Searching the list narrows it without changing the layout.
+		await page.eval("$('columnSearchInput').value = 'sale'; fire($('columnSearchInput'), 'input'); true");
+		await page.until("document.querySelectorAll('#columnList .column-list-item').length === 1", "only the matching column listed");
+		await page.eval("$('columnSearchInput').value = 'zzz'; fire($('columnSearchInput'), 'input'); true");
+		await page.until("document.querySelector('#columnList .column-list-empty')?.textContent === 'No matching columns'", "the empty-search message");
+		await page.eval("$('columnSearchInput').value = ''; fire($('columnSearchInput'), 'input'); true");
+		await page.until("document.querySelectorAll('#columnList .column-list-item').length === 8", "the full list again");
+
+		// The layout is saved with the workbook.
+		const layout = JSON.stringify(await page.eval(order));
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 5 && JSON.stringify(${order}) === ${JSON.stringify(layout)} && JSON.stringify(${pinned}) === '["status","region"]' && Math.abs(${widthOf("region")} - ${resized}) <= 1`, "the order, pins, and width to survive a reload");
+
+		// Reset restores the default layout.
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden", "the columns panel after the reload");
+		await page.eval("$('resetColumnsButton').click(); true");
+		await page.until(`JSON.stringify(${order}) === ${JSON.stringify(JSON.stringify(defaultOrder))} && ${pinned}.length === 0 && Math.abs(${widthOf("region")} - ${before}) <= 1`, "the default layout, with no pins and the original width");
+		await page.eval("$('closeColumnsButton').click(); true");
+		await page.until("$('columnsPanel').hidden && $('columnsButton').classList.contains('active') === false", "the panel to close");
+	});
+
+	await step("opening one panel closes the others", async () => {
+		const open = (id, panel) => page.eval(`$('${id}').click(); true`).then(() => page.until(`!$('${panel}').hidden`, `the ${panel}`));
+		const hidden = (panel) => page.eval(`$('${panel}').hidden`);
+		await open("columnsButton", "columnsPanel");
+		await open("filterButton", "filterPanel");
+		assert(await hidden("columnsPanel"), "opening Filter should close Columns");
+		await open("groupButton", "groupPanel");
+		assert((await hidden("filterPanel")) && (await hidden("columnsPanel")), "opening Group should close Filter and Columns");
+		await open("pivotButton", "pivotPanel");
+		assert((await hidden("groupPanel")) && (await hidden("filterPanel")) && (await hidden("columnsPanel")), "opening Pivot should close the rest");
+		await open("columnsButton", "columnsPanel");
+		assert((await hidden("pivotPanel")) && (await hidden("groupPanel")) && (await hidden("filterPanel")), "opening Columns should close the rest");
+		// A second click on the same button closes its panel.
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("$('columnsPanel').hidden", "the Columns button to toggle its panel closed");
+	});
+
 	await step("groups rows by a column and leaves grouping", async () => {
 		await page.eval(`(async () => {
 			$('groupButton').click(); await wait(200);

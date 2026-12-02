@@ -1,0 +1,260 @@
+// The Columns panel (order, visibility, pinning) and how a column layout is
+// applied to the grid. The rules are in column-layout.js; this file reads and
+// writes the live state and the DOM.
+import { columnIndexToLetters } from "./globals.js";
+import { elements } from "./elements.js";
+import { maximumPinnedColumns, state } from "./state.js";
+import { actions } from "./actions.js";
+import { number } from "./format.js";
+import { isCalculatedColumnKey } from "./paging.js";
+import { clampIndex } from "./selection.js";
+import { closeOtherPanels, registerPanel } from "./panels.js";
+import {
+	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
+	normalizeLayout, visibleColumnCount, withFrozen, withPinToggled, withVisibility,
+} from "./column-layout.js";
+
+const availableKeys = () => state.availableColumns.map((column) => column.key);
+
+// normalizeColumnLayout reconciles the saved layout with the columns the source
+// reports now. It updates the layout in place, so other references stay valid.
+export function normalizeColumnLayout() {
+	Object.assign(state.columnLayout, normalizeLayout(state.columnLayout, availableKeys(), maximumPinnedColumns));
+	state.layoutReady = true;
+	actions.persistWorkbook();
+}
+
+// applyColumnLayoutToPage rebuilds the grid's column list from the layout.
+export function applyColumnLayoutToPage() {
+	if (!state.page) return;
+	state.page.columns = layoutedColumns({
+		layout: state.columnLayout,
+		returnedKeys: new Set(state.page.columns.filter((column) => !column.calculated).map((column) => column.key)),
+		metadata: new Map(state.availableColumns.map((column) => [column.key, column])),
+	});
+}
+
+// applyLocalColumnLayout is for changes that need no new data from the server
+// (reordering, pinning): save, rebuild the columns, and redraw.
+function applyLocalColumnLayout() {
+	actions.persistWorkbook();
+	applyColumnLayoutToPage();
+	actions.render();
+	renderColumnPanel();
+}
+
+export function applyPinnedCellStyle(cell, column, offsets) {
+	if (!column.pinned) return;
+	cell.classList.add("pinned-column");
+	cell.style.left = `${offsets.get(column.key)}px`;
+}
+
+// startColumnResize follows a drag on a column's edge, resizing live and saving on release.
+export function startColumnResize(event, column) {
+	event.preventDefault();
+	event.stopPropagation();
+	const startX = event.clientX;
+	const startWidth = column.width;
+	document.body.classList.add("resizing-column");
+	const onMove = (moveEvent) => {
+		const width = clampColumnWidth(startWidth + moveEvent.clientX - startX);
+		state.columnLayout.widths[column.key] = width;
+		column.width = width;
+		document.querySelectorAll("#dataGrid [data-column-key]").forEach((cell) => {
+			if (cell.dataset.columnKey !== column.key) return;
+			cell.style.width = `${width}px`;
+			cell.style.minWidth = `${width}px`;
+			cell.style.maxWidth = `${width}px`;
+		});
+		const offsets = columnPinnedOffsets(state.page.columns);
+		state.page.columns.forEach((item) => {
+			if (!item.pinned) return;
+			document.querySelectorAll("#dataGrid [data-column-key]").forEach((cell) => {
+				if (cell.dataset.columnKey === item.key) cell.style.left = `${offsets.get(item.key)}px`;
+			});
+		});
+	};
+	const onUp = () => {
+		document.body.classList.remove("resizing-column");
+		document.removeEventListener("mousemove", onMove);
+		document.removeEventListener("mouseup", onUp);
+		actions.persistWorkbook();
+		applyColumnLayoutToPage();
+		actions.render();
+	};
+	document.addEventListener("mousemove", onMove);
+	document.addEventListener("mouseup", onUp);
+}
+
+export function openColumnsPanel() {
+	if (!state.page) return;
+	closeOtherPanels("columns");
+	elements.columnsPanel.hidden = false;
+	elements.columnsButton.classList.add("active");
+	renderColumnPanel();
+	elements.columnSearch.focus();
+}
+
+export function closeColumnsPanel() {
+	elements.columnsPanel.hidden = true;
+	elements.columnsButton.classList.remove("active");
+}
+
+export function renderColumnPanel() {
+	if (!state.availableColumns.length) return;
+	const query = elements.columnSearch.value.trim().toLowerCase();
+	const metadata = new Map(state.availableColumns.map((column) => [column.key, column]));
+	const hidden = new Set(state.columnLayout.hidden);
+	const pinned = new Set(state.columnLayout.pinned);
+	elements.columnList.replaceChildren();
+	state.columnLayout.order.forEach((key) => {
+		const column = metadata.get(key);
+		if (!column || !columnMatchesQuery(column, query)) return;
+		const item = document.createElement("div");
+		item.className = "column-list-item";
+		item.draggable = true;
+		item.dataset.columnKey = key;
+		if (state.draggedColumn === key) item.classList.add("dragging");
+		item.addEventListener("dragstart", (event) => {
+			state.draggedColumn = key;
+			event.dataTransfer?.setData("text/plain", key);
+			if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+			item.classList.add("dragging");
+		});
+		item.addEventListener("dragend", () => {
+			state.draggedColumn = "";
+			item.classList.remove("dragging");
+		});
+		item.addEventListener("dragover", (event) => event.preventDefault());
+		item.addEventListener("drop", (event) => {
+			event.preventDefault();
+			moveColumn(state.draggedColumn, key);
+		});
+
+		const handle = document.createElement("span");
+		handle.className = "column-drag-handle";
+		handle.textContent = "⠿";
+		const checkbox = document.createElement("input");
+		checkbox.type = "checkbox";
+		checkbox.checked = !hidden.has(key);
+		checkbox.setAttribute("aria-label", `Show ${column.label}`);
+		checkbox.addEventListener("click", (event) => event.stopPropagation());
+		checkbox.addEventListener("change", () => toggleColumnVisibility(key, checkbox.checked));
+		const details = document.createElement("div");
+		details.className = "column-list-details";
+		const label = document.createElement("strong");
+		label.textContent = column.label;
+		const type = document.createElement("span");
+		type.textContent = column.calculated ? `calculated · ${column.type}` : column.type;
+		details.append(label, type);
+		const pin = document.createElement("button");
+		pin.type = "button";
+		pin.className = "column-pin-button";
+		if (pinned.has(key)) pin.classList.add("active");
+		pin.textContent = pinned.has(key) ? "●" : "○";
+		pin.title = pinned.has(key) ? `Unpin ${column.label}` : `Pin ${column.label}`;
+		pin.setAttribute("aria-label", pin.title);
+		pin.disabled = hidden.has(key);
+		pin.addEventListener("click", (event) => {
+			event.stopPropagation();
+			toggleColumnPin(key);
+		});
+		item.append(handle, checkbox, details, pin);
+		elements.columnList.append(item);
+	});
+	elements.columnsPanelSummary.textContent = `${number.format(visibleColumnCount(state.columnLayout))} of ${number.format(state.availableColumns.length)} visible`;
+	elements.freezeToSelection.textContent = `Freeze through ${columnIndexToLetters(clampIndex(state.selection.focusColumn, state.page.columns.length))}`;
+	elements.unfreezeColumns.disabled = state.columnLayout.pinned.length === 0;
+	if (!elements.columnList.children.length) {
+		const empty = document.createElement("div");
+		empty.className = "column-list-empty";
+		empty.textContent = "No matching columns";
+		elements.columnList.append(empty);
+	}
+}
+
+function moveColumn(sourceKey, targetKey) {
+	const order = moveColumnInOrder(state.columnLayout.order, sourceKey, targetKey);
+	if (!order) return;
+	state.columnLayout.order = order;
+	applyLocalColumnLayout();
+}
+
+function toggleColumnVisibility(key, visible) {
+	const change = withVisibility(state.columnLayout, key, visible);
+	if (!change) {
+		actions.showToast("At least one column must remain visible");
+		renderColumnPanel();
+		return;
+	}
+	Object.assign(state.columnLayout, change);
+	actions.persistWorkbook();
+	renderColumnPanel();
+	if (isCalculatedColumnKey(key)) {
+		if (state.page?.supportsWarehouseFormulas) {
+			actions.resetPaging(visible ? "Calculating column in Snowflake…" : "Updating Snowflake projection…");
+			return;
+		}
+		applyColumnLayoutToPage();
+		actions.render();
+		return;
+	}
+	actions.resetPaging(visible ? "Adding column from Snowflake…" : "Updating Snowflake projection…");
+}
+
+function toggleColumnPin(key) {
+	const change = withPinToggled(state.columnLayout, key, maximumPinnedColumns);
+	if (!change) {
+		actions.showToast(`Freeze supports up to ${maximumPinnedColumns} columns`);
+		return;
+	}
+	Object.assign(state.columnLayout, change);
+	applyLocalColumnLayout();
+}
+
+function freezeColumns(keys) {
+	const change = withFrozen(state.columnLayout, keys, state.page.columns.map((column) => column.key), maximumPinnedColumns);
+	if (!change) {
+		actions.showToast(`Freeze through selection supports up to ${maximumPinnedColumns} columns`);
+		return;
+	}
+	Object.assign(state.columnLayout, change);
+	applyLocalColumnLayout();
+}
+
+function freezeFirstColumn() {
+	if (!state.page?.columns.length) return;
+	freezeColumns([state.page.columns[0].key]);
+}
+
+function freezeThroughSelection() {
+	if (!state.page?.columns.length) return;
+	const end = clampIndex(state.selection.focusColumn, state.page.columns.length);
+	freezeColumns(state.page.columns.slice(0, end + 1).map((column) => column.key));
+}
+
+function unfreezeColumns() {
+	state.columnLayout.pinned = [];
+	applyLocalColumnLayout();
+}
+
+function restoreDefaultColumns() {
+	state.columnLayout = defaultLayout(availableKeys());
+	actions.persistWorkbook();
+	renderColumnPanel();
+	actions.resetPaging("Restoring the default column layout…");
+}
+
+export function registerColumnsPanelEvents() {
+	registerPanel("columns", closeColumnsPanel);
+	elements.columnsButton.addEventListener("click", () => {
+		if (elements.columnsPanel.hidden) openColumnsPanel();
+		else closeColumnsPanel();
+	});
+	elements.closeColumns.addEventListener("click", closeColumnsPanel);
+	elements.columnSearch.addEventListener("input", renderColumnPanel);
+	elements.resetColumns.addEventListener("click", restoreDefaultColumns);
+	elements.freezeFirstColumn.addEventListener("click", freezeFirstColumn);
+	elements.freezeToSelection.addEventListener("click", freezeThroughSelection);
+	elements.unfreezeColumns.addEventListener("click", unfreezeColumns);
+}
