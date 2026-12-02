@@ -2,53 +2,33 @@ package main
 
 import (
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
 )
 
-// webFileSystem returns the frontend files. By default they are the copies
-// embedded in the binary. Setting GRIDLINE_WEB_DIR serves them from disk
-// instead, so editing web/ takes effect on a browser refresh with no rebuild.
-func webFileSystem() fs.FS {
-	if dir := os.Getenv("GRIDLINE_WEB_DIR"); dir != "" {
-		return os.DirFS(dir)
-	}
-	content, err := fs.Sub(webFiles, "web")
-	if err != nil {
-		panic(err)
-	}
-	return content
-}
-
-func webHandler() http.Handler {
-	files := http.FileServer(http.FS(webFileSystem()))
-	if os.Getenv("GRIDLINE_WEB_DIR") == "" {
-		return files
-	}
-	// Development: never let the browser cache a stale script or stylesheet.
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		files.ServeHTTP(w, r)
-	})
-}
-
 // version is set at build time: -ldflags "-X main.version=v0.1.0".
 var version = "dev"
 
-// handleVersionFlag prints the version and reports whether the process should exit.
-func handleVersionFlag(args []string) bool {
+// wantsVersion reports whether the arguments ask for the version.
+func wantsVersion(args []string) bool {
 	for _, arg := range args {
 		if arg == "--version" || arg == "-version" || arg == "version" {
-			fmt.Println("gridline", version)
 			return true
 		}
 	}
 	return false
+}
+
+// handleVersionFlag prints the version and reports whether the process should exit.
+func handleVersionFlag(args []string) bool {
+	if !wantsVersion(args) {
+		return false
+	}
+	fmt.Println("gridline", version)
+	return true
 }
 
 // listenAddress picks where to listen. Local-first runs bind to the loopback

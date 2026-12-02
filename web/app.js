@@ -21,6 +21,7 @@ const { buildGroupedNodes } = window.GridlineGrouping;
 const { buildPivotMatrix } = window.GridlinePivot;
 const { buildChartData, normalizeChartObject } = window.GridlineCharts;
 const { createQuerySessionClient } = window.GridlineQuerySessions;
+const api = window.GridlineApi.createApi((...args) => fetch(...args));
 const { applyOverlayChanges, calculateFillTarget, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
 const { applyFormatChanges, commonFormatValue, mergeCellFormat, normalizeCellFormat } = window.GridlineCellFormatting;
 const { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } = window.GridlineFormulaAuthoring;
@@ -1825,9 +1826,7 @@ async function loadExactCount() {
 	const epoch = state.requestEpoch;
 	state.countController = controller;
 	try {
-	  const response = await fetch(`/api/v1/count?${new URLSearchParams({ source })}`, { signal: controller.signal });
-	  if (!response.ok) throw new Error((await response.json()).error || "Count failed");
-	  const result = await response.json();
+	  const result = await api(`/api/v1/count?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Count failed" });
 	  if (controller.signal.aborted || epoch !== state.requestEpoch || worksheetId !== state.activeWorksheetId || source !== state.source) return;
 	  state.exactCount = result.rows;
 	  elements.rowCount.textContent = number.format(result.rows);
@@ -1853,12 +1852,11 @@ async function loadAsyncExactCount(request = false) {
 	const epoch = state.requestEpoch;
 	state.countController = controller;
 	try {
-	  const response = await fetch(`/api/v1/counts?${new URLSearchParams({ source })}`, {
+	  const result = await api(`/api/v1/counts?${new URLSearchParams({ source })}`, {
 		method: request ? "POST" : "GET",
 		signal: controller.signal,
+	  	fallbackMessage: "Count status failed",
 	  });
-	  if (!response.ok && response.status !== 202) throw new Error((await response.json()).error || "Count status failed");
-	  const result = await response.json();
 	  if (controller.signal.aborted || epoch !== state.requestEpoch || worksheetId !== state.activeWorksheetId || source !== state.source) return;
 	  state.countState = result.state || "idle";
 	  if (result.state === "ready" && Number.isFinite(Number(result.rows))) {
@@ -2310,7 +2308,7 @@ async function loadDistinctFilterValues() {
 	elements.filterValueStatus.textContent = "Loading values from Snowflake…";
 	try {
 		const filters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
-		const response = await fetch("/api/v1/distinct-values", {
+		const result = await api("/api/v1/distinct-values", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
@@ -2318,9 +2316,8 @@ async function loadDistinctFilterValues() {
 				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 			}),
 			signal: controller.signal,
+			fallbackMessage: "Could not load values",
 		});
-		if (!response.ok) throw new Error((await response.json()).error || "Could not load values");
-		const result = await response.json();
 		if (controller.signal.aborted) return;
 		elements.filterValueSuggestions.replaceChildren();
 		for (const item of result.values || []) {
@@ -2436,7 +2433,7 @@ async function loadGrouping() {
 	const epoch = state.requestEpoch;
 	setLoading(true, "Grouping rows in Snowflake…");
 	try {
-		const response = await fetch("/api/v1/aggregate", {
+		const result = await api("/api/v1/aggregate", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
@@ -2445,9 +2442,8 @@ async function loadGrouping() {
 				dimensions: state.grouping.dimensions, measures: state.grouping.measures, limit: 500,
 			}),
 			signal: controller.signal,
+			fallbackMessage: "Grouping failed",
 		});
-		if (!response.ok) throw new Error((await response.json()).error || "Grouping failed");
-		const result = await response.json();
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.groupResult = result;
 		state.groupCollapsed = new Set();
@@ -2657,7 +2653,7 @@ async function loadPivot() {
 	const epoch = state.requestEpoch;
 	setLoading(true, "Building pivot table in Snowflake…");
 	try {
-		const response = await fetch("/api/v1/pivot", {
+		const result = await api("/api/v1/pivot", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
@@ -2666,9 +2662,8 @@ async function loadPivot() {
 				rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: 500,
 			}),
 			signal: controller.signal,
+			fallbackMessage: "Pivot table failed",
 		});
-		if (!response.ok) throw new Error((await response.json()).error || "Pivot table failed");
-		const result = await response.json();
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
@@ -2966,14 +2961,12 @@ async function showSourceSetup() {
 	}
 	elements.sourceSetupStatus.textContent = "Loading accessible Snowflake sources…";
 	try {
-		const databaseResponse = await fetch("/api/v1/databases");
-		if (databaseResponse.ok) {
-			state.databases = (await databaseResponse.json()).databases || [];
+		const databases = await api("/api/v1/databases").then((payload) => payload.databases || [], () => null);
+		if (databases) {
+			state.databases = databases;
 			await loadDatabaseSources(state.databases[0]);
 		} else {
-			const response = await fetch("/api/v1/sources");
-			if (!response.ok) throw new Error((await response.json()).error || "Could not load sources");
-			state.sources = (await response.json()).sources || [];
+			state.sources = (await api("/api/v1/sources", { fallbackMessage: "Could not load sources" })).sources || [];
 		}
 		renderSourceSelectors();
 	} catch (error) {
@@ -2985,9 +2978,8 @@ async function showSourceSetup() {
 async function loadDatabaseSources(database) {
 	if (!database || state.sources.some((source) => source.database === database)) return;
 	elements.sourceSetupStatus.textContent = `Loading tables in ${database}…`;
-	const response = await fetch(`/api/v1/sources?${new URLSearchParams({ database })}`);
-	if (!response.ok) throw new Error((await response.json()).error || "Could not load sources");
-	state.sources = state.sources.concat((await response.json()).sources || []);
+	const { sources = [] } = await api(`/api/v1/sources?${new URLSearchParams({ database })}`, { fallbackMessage: "Could not load sources" });
+	state.sources = state.sources.concat(sources);
 }
 
 function renderSourceSelectors() {
@@ -3040,10 +3032,9 @@ async function loadSetupColumns() {
 		return;
 	}
 	try {
-		const response = await fetch(`/api/v1/source-columns?${new URLSearchParams({ source })}`, { signal: controller.signal });
-		if (!response.ok) throw new Error((await response.json()).error || "Could not discover columns");
+		const { columns = [] } = await api(`/api/v1/source-columns?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Could not discover columns" });
 		if (controller.signal.aborted || source !== elements.sourceTableSelect.value) return;
-		state.setupColumns = (await response.json()).columns || [];
+		state.setupColumns = columns;
 		state.setupSelectedColumns = new Set(state.setupColumns.map((column) => column.key));
 		renderSetupColumns();
 		elements.sourceSetupStatus.textContent = "Ready to query Snowflake";
