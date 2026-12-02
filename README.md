@@ -23,7 +23,7 @@ Gridline is an independent open-source project and is not affiliated with, endor
 
 ## Run it
 
-Download a prebuilt binary from the [releases page](https://github.com/willyg42/Gridline/releases), or build from source (requires Go 1.26 or later).
+Download a prebuilt binary for Windows or Linux from the [releases page](https://github.com/willyg42/Gridline/releases) and run it, or build from source (requires Go 1.26 or later). On macOS, build from source for now; signed macOS binaries are planned.
 
 ```powershell
 .\scriptsun.ps1
