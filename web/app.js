@@ -92,6 +92,7 @@ import { activeConnectedTable, activeWorksheet } from "./app/workbook-access.js"
 import { isGroupingActive, isPivotActive } from "./app/worksheet-state.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
 import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
+import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -106,6 +107,8 @@ registerActions({
 	loadPivot,
 	showSourceSetup,
 	updateLocationHistoryControls,
+	closeColumnsPanel,
+	closeFilterPanel,
 });
 
 function cursorForPage(pageIndex) {
@@ -2582,188 +2585,6 @@ function restoreDefaultColumns() {
 	resetPaging("Restoring the default column layout…");
 }
 
-async function showSourceSetup() {
-	closeColumnsPanel();
-	closeFilterPanel();
-	elements.chartLayer.replaceChildren();
-	elements.sourceSetup.hidden = false;
-	renderWorksheetName();
-	if (state.sources.length || state.databases.length) {
-		renderSourceSelectors();
-		return;
-	}
-	elements.sourceSetupStatus.textContent = "Loading accessible Snowflake sources…";
-	try {
-		const databases = await api("/api/v1/databases").then((payload) => payload.databases || [], () => null);
-		if (databases) {
-			state.databases = databases;
-			await loadDatabaseSources(state.databases[0]);
-		} else {
-			state.sources = (await api("/api/v1/sources", { fallbackMessage: "Could not load sources" })).sources || [];
-		}
-		renderSourceSelectors();
-	} catch (error) {
-		elements.sourceSetupStatus.textContent = error.message;
-		showToast(error.message);
-	}
-}
-
-async function loadDatabaseSources(database) {
-	if (!database || state.sources.some((source) => source.database === database)) return;
-	elements.sourceSetupStatus.textContent = `Loading tables in ${database}…`;
-	const { sources = [] } = await api(`/api/v1/sources?${new URLSearchParams({ database })}`, { fallbackMessage: "Could not load sources" });
-	state.sources = state.sources.concat(sources);
-}
-
-function renderSourceSelectors() {
-	const databases = state.databases.length ? state.databases : [...new Set(state.sources.map((source) => source.database))];
-	fillSourceSelect(elements.sourceDatabase, databases);
-	renderSourceSchemas();
-}
-
-function renderSourceSchemas() {
-	const schemas = [...new Set(state.sources.filter((source) => source.database === elements.sourceDatabase.value).map((source) => source.schema))];
-	fillSourceSelect(elements.sourceSchema, schemas);
-	renderSourceTables();
-}
-
-function renderSourceTables() {
-	const sources = state.sources.filter((source) => source.database === elements.sourceDatabase.value && source.schema === elements.sourceSchema.value);
-	elements.sourceTableSelect.replaceChildren();
-	sources.forEach((source) => {
-		const option = document.createElement("option");
-		option.value = source.identifier;
-		option.textContent = `${source.table} · ${source.type || "TABLE"}`;
-		elements.sourceTableSelect.append(option);
-	});
-	loadSetupColumns();
-}
-
-function fillSourceSelect(select, values) {
-	const previous = select.value;
-	select.replaceChildren();
-	values.forEach((value) => {
-		const option = document.createElement("option");
-		option.value = value;
-		option.textContent = value;
-		select.append(option);
-	});
-	if (values.includes(previous)) select.value = previous;
-}
-
-async function loadSetupColumns() {
-	const source = elements.sourceTableSelect.value;
-	state.setupColumnsController?.abort();
-	const controller = new AbortController();
-	state.setupColumnsController = controller;
-	state.setupColumns = [];
-	state.setupSelectedColumns = new Set();
-	elements.openWorksheet.disabled = true;
-	elements.sourceColumnList.innerHTML = '<div class="source-column-empty">Discovering columns…</div>';
-	if (!source) {
-		elements.sourceSetupStatus.textContent = "No accessible tables or views found";
-		return;
-	}
-	try {
-		const { columns = [] } = await api(`/api/v1/source-columns?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Could not discover columns" });
-		if (controller.signal.aborted || source !== elements.sourceTableSelect.value) return;
-		state.setupColumns = columns;
-		state.setupSelectedColumns = new Set(state.setupColumns.map((column) => column.key));
-		renderSetupColumns();
-		elements.sourceSetupStatus.textContent = "Ready to query Snowflake";
-	} catch (error) {
-		if (error.name !== "AbortError" && source === elements.sourceTableSelect.value) {
-			elements.sourceSetupStatus.textContent = error.message;
-			renderSetupColumns();
-		}
-	} finally {
-		if (state.setupColumnsController === controller) state.setupColumnsController = null;
-	}
-}
-
-function renderSetupColumns() {
-	const query = elements.sourceColumnSearch.value.trim().toLowerCase();
-	elements.sourceColumnList.replaceChildren();
-	state.setupColumns.forEach((column) => {
-		if (query && !`${column.label} ${column.key} ${column.type}`.toLowerCase().includes(query)) return;
-		const label = document.createElement("label");
-		label.className = "source-column-option";
-		const checkbox = document.createElement("input");
-		checkbox.type = "checkbox";
-		checkbox.checked = state.setupSelectedColumns.has(column.key);
-		checkbox.addEventListener("change", () => {
-			if (checkbox.checked) state.setupSelectedColumns.add(column.key);
-			else state.setupSelectedColumns.delete(column.key);
-			renderSetupColumnSummary();
-		});
-		const name = document.createElement("strong");
-		name.textContent = column.label;
-		const type = document.createElement("span");
-		type.textContent = column.type;
-		label.append(checkbox, name, type);
-		elements.sourceColumnList.append(label);
-	});
-	if (!elements.sourceColumnList.children.length) {
-		const empty = document.createElement("div");
-		empty.className = "source-column-empty";
-		empty.textContent = state.setupColumns.length ? "No matching columns" : "No columns available";
-		elements.sourceColumnList.append(empty);
-	}
-	renderSetupColumnSummary();
-}
-
-function renderSetupColumnSummary() {
-	const selected = state.setupSelectedColumns.size;
-	elements.sourceColumnsSummary.textContent = `${number.format(selected)} of ${number.format(state.setupColumns.length)} selected`;
-	elements.openWorksheet.disabled = selected === 0;
-	elements.toggleSourceColumns.textContent = selected ? "Clear all" : "Select all";
-}
-
-function openSelectedSource() {
-	if (!elements.sourceTableSelect.value || state.setupSelectedColumns.size === 0) return;
-	invalidateAsyncRequests();
-	state.source = elements.sourceTableSelect.value;
-	state.columnLayout = {
-		order: state.setupColumns.map((column) => column.key),
-		hidden: state.setupColumns.filter((column) => !state.setupSelectedColumns.has(column.key)).map((column) => column.key),
-		pinned: [], widths: {},
-	};
-	state.layoutReady = true;
-	state.sort = "";
-	state.exactCount = null;
-	state.countState = "idle";
-	state.pageCache = new Map();
-	state.pageSegments = [];
-	state.pageRowNumbers = [];
-	state.querySession = null;
-	state.grouping = { dimensions: [], measures: [] };
-	state.groupResult = null;
-	state.groupCollapsed = new Set();
-	state.pivot = { rows: [], columns: [], measures: [] };
-	state.pivotResult = null;
-	state.pivotCollapsed = new Set();
-	state.formulas = {};
-	state.values = {};
-	state.formats = {};
-	state.calculatedColumns = [];
-	state.calculatedColumnCache.clear();
-	state.editUndo = [];
-	state.editRedo = [];
-	state.formulaEditing = false;
-	const table = activeConnectedTable();
-	const selectedSource = state.sources.find((candidate) => candidate.identifier === state.source);
-	if (!table.source || /^Connected table \d+$/.test(table.name)) table.name = selectedSource?.table || state.source.split(".").at(-1) || table.name;
-	table.source = state.source;
-	table.columnLayout = state.columnLayout;
-	table.formulas = state.formulas;
-	table.values = state.values;
-	table.formats = state.formats;
-	table.calculatedColumns = state.calculatedColumns;
-	persistWorkbook();
-	elements.sourceSetup.hidden = true;
-	loadPage("", { pageIndex: 1, history: newCursorHistory(), message: "Opening worksheet in Snowflake…" });
-}
-
 function buildRow(rowData, rowIndex, window) {
 	const columns = state.page.columns;
   const row = document.createElement("tr");
@@ -3872,24 +3693,7 @@ elements.connectedTableFrame.addEventListener("mousedown", () => {
 	elements.connectedTableFrame.classList.add("selected");
 	elements.connectedTableFrame.setAttribute("aria-selected", "true");
 });
-elements.sourceDatabase.addEventListener("change", async () => {
-	try {
-		await loadDatabaseSources(elements.sourceDatabase.value);
-	} catch (error) {
-		elements.sourceSetupStatus.textContent = error.message;
-		showToast(error.message);
-	}
-	renderSourceSchemas();
-});
-elements.sourceSchema.addEventListener("change", renderSourceTables);
-elements.sourceTableSelect.addEventListener("change", loadSetupColumns);
-elements.sourceColumnSearch.addEventListener("input", renderSetupColumns);
-elements.toggleSourceColumns.addEventListener("click", () => {
-	if (state.setupSelectedColumns.size) state.setupSelectedColumns.clear();
-	else state.setupColumns.forEach((column) => state.setupSelectedColumns.add(column.key));
-	renderSetupColumns();
-});
-elements.openWorksheet.addEventListener("click", openSelectedSource);
+registerSourceSetupEvents();
 elements.numberFormat.addEventListener("change", () => {
 	applySelectionFormat({ numberFormat: elements.numberFormat.value }, "Number format");
 });
