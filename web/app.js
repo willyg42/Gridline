@@ -7,10 +7,7 @@ import {
 	createCalculatedColumn,
 	evaluateCalculatedExpression,
 	WORKBOOK_VERSION,
-	connectedTableForWorksheet,
 	createDetailWorksheet,
-	createWorksheet,
-	emptyColumnLayout,
 	serializeWorkbook,
 	calculateVirtualWindow,
 	calculateColumnWindow,
@@ -91,9 +88,25 @@ import {
 	resolveReference,
 } from "./app/formula-refs.js";
 import { valueOverlayFromText } from "./app/cell-input.js";
+import { activeConnectedTable, activeWorksheet } from "./app/workbook-access.js";
+import { isGroupingActive, isPivotActive } from "./app/worksheet-state.js";
+import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
+import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
-registerActions({ render, loadPage, persistWorkbook, showToast, getCellValue });
+registerActions({
+	render,
+	loadPage,
+	persistWorkbook,
+	showToast,
+	getCellValue,
+	invalidateAsyncRequests,
+	renderVirtualRows,
+	loadGrouping,
+	loadPivot,
+	showSourceSetup,
+	updateLocationHistoryControls,
+});
 
 function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -558,34 +571,13 @@ function persistColumnLayout() {
 	persistWorkbook();
 }
 
-function activeWorksheet() {
-	return state.worksheets.find((sheet) => sheet.id === state.activeWorksheetId);
-}
-
-function activeConnectedTable() {
-	return connectedTableForWorksheet(activeWorksheet());
-}
-
 function activeCharts() {
 	const table = activeConnectedTable();
 	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id);
 }
 
 function persistWorkbook() {
-	const active = activeWorksheet();
-	const table = activeConnectedTable();
-	if (active) {
-		active.name = state.worksheetName;
-	}
-	if (table) {
-		table.source = state.source;
-		table.columnLayout = state.columnLayout;
-		table.view = { sort: state.sort, direction: state.direction, search: state.search, filters: state.filters, pageSize: state.pageSize, grouping: state.grouping, pivot: state.pivot };
-		table.formulas = state.formulas;
-		table.values = state.values;
-		table.formats = state.formats;
-		table.calculatedColumns = state.calculatedColumns;
-	}
+	saveWorksheetTable();
 	try {
 		localStorage.setItem(workbookStorageKey, JSON.stringify(serializeWorkbook({
 			version: WORKBOOK_VERSION,
@@ -1987,11 +1979,11 @@ async function loadDistinctFilterValues() {
 const aggregateFunctions = [["count", "Count"], ["sum", "Sum"], ["average", "Average"], ["min", "Minimum"], ["max", "Maximum"]];
 
 function groupingActive() {
-	return Boolean(state.grouping?.dimensions?.length && state.grouping?.measures?.length);
+	return isGroupingActive(state.grouping);
 }
 
 function pivotActive() {
-	return Boolean(state.pivot?.rows?.length && state.pivot?.columns?.length && state.pivot?.measures?.length);
+	return isPivotActive(state.pivot);
 }
 
 function openGroupPanel() {
@@ -2370,19 +2362,10 @@ function drillThroughPivot(path) {
 }
 
 function drillThroughPath(path, options = {}) {
-	const detailFilters = path.map(({ dimension, value }) => value === null || value === undefined || value === ""
-		? { column: dimension, operator: "is_blank", value: "" }
-		: { column: dimension, operator: "equals", value: String(value) });
-	const worksheetNumbers = state.worksheets.map((sheet) => Number(sheet.name.match(/^Worksheet (\d+)$/)?.[1] || 0));
-	const baseName = path.map(({ value }) => value === null || value === undefined || value === "" ? "Blank" : String(value)).join(" · ").slice(0, 60) || "All detail";
-	const existingNames = new Set(state.worksheets.map((worksheet) => worksheet.name.toLowerCase()));
-	let name = baseName;
-	for (let suffix = 2; existingNames.has(name.toLowerCase()); suffix += 1) {
-		const addition = ` (${suffix})`;
-		name = `${baseName.slice(0, 60 - addition.length)}${addition}`;
-	}
+	const detailFilters = drillDetailFilters(path);
+	const name = uniqueWorksheetName(drillDetailName(path), state.worksheets.map((worksheet) => worksheet.name));
 	const sheet = createDetailWorksheet({
-		index: Math.max(0, ...worksheetNumbers) + 1,
+		index: nextWorksheetNumber(state.worksheets),
 		name,
 		tableName: `${activeConnectedTable()?.name || "Connected table"} detail`,
 		source: state.source,
@@ -3664,202 +3647,6 @@ function currentRangeReference(bounds) {
 	return start === end ? start : `${start}:${end}`;
 }
 
-function renderWorksheetName() {
-	elements.activeViewName.textContent = state.worksheetName;
-	elements.deleteSheet.disabled = state.worksheets.length === 1;
-	elements.deleteSheet.title = state.worksheets.length === 1 ? "A workbook must contain at least one worksheet" : `Delete ${state.worksheetName}`;
-	elements.sheetTabs.replaceChildren();
-	state.worksheets.forEach((sheet) => {
-		const button = document.createElement("button");
-		button.type = "button";
-		button.className = "sheet-tab";
-		if (sheet.id === state.activeWorksheetId) button.classList.add("active");
-		button.textContent = sheet.id === state.activeWorksheetId ? state.worksheetName : sheet.name;
-		button.title = "Double-click to rename";
-		button.addEventListener("click", () => switchWorksheet(sheet.id));
-		button.addEventListener("dblclick", beginWorksheetRename);
-		elements.sheetTabs.append(button);
-	});
-}
-
-function beginWorksheetRename() {
-	elements.sheetNameInput.value = state.worksheetName;
-	elements.sheetTabs.querySelector(".active")?.setAttribute("hidden", "");
-	elements.renameSheet.hidden = true;
-	elements.deleteSheet.hidden = true;
-	elements.sheetNameInput.hidden = false;
-	elements.sheetNameInput.focus();
-	elements.sheetNameInput.select();
-}
-
-function finishWorksheetRename(save = true) {
-	if (elements.sheetNameInput.hidden) return;
-	if (save) {
-	  const nextName = elements.sheetNameInput.value.trim();
-	  if (nextName) {
-		state.worksheetName = nextName;
-		activeWorksheet().name = nextName;
-		persistWorkbook();
-	  }
-	}
-	elements.sheetNameInput.hidden = true;
-	elements.renameSheet.hidden = false;
-	elements.deleteSheet.hidden = false;
-	renderWorksheetName();
-}
-
-function captureActiveRuntime() {
-	const sheet = activeWorksheet();
-	const table = activeConnectedTable();
-	if (!sheet || !table) return;
-	sheet.name = state.worksheetName;
-	table.source = state.source;
-	table.columnLayout = state.columnLayout;
-	table.view = { sort: state.sort, direction: state.direction, search: state.search, filters: state.filters, pageSize: state.pageSize, grouping: state.grouping, pivot: state.pivot };
-	table.formulas = state.formulas;
-	table.values = state.values;
-	table.formats = state.formats;
-	table.calculatedColumns = state.calculatedColumns;
-	table.runtime = {
-		page: state.page, cursor: state.cursor, pageIndex: state.pageIndex, cursorHistory: state.cursorHistory,
-		sort: state.sort, direction: state.direction, search: state.search, filters: state.filters,
-		pageSize: state.pageSize, exactCount: state.exactCount, countState: state.countState, selection: state.selection,
-		pageCache: state.pageCache, prefetches: new Map(), prefetchGeneration: state.prefetchGeneration,
-		availableColumns: state.availableColumns, layoutReady: state.layoutReady,
-		formulas: state.formulas, values: state.values, formats: state.formats, editUndo: state.editUndo, editRedo: state.editRedo,
-		calculatedColumns: state.calculatedColumns,
-		querySession: state.querySession?.id ? state.querySession : null,
-		gridScrollTop: elements.grid.scrollTop,
-		pageSegments: state.pageSegments,
-		pageRowNumbers: state.pageRowNumbers,
-		locationBack: state.locationBack,
-		locationForward: state.locationForward,
-		grouping: state.grouping,
-		groupResult: state.groupResult,
-		groupCollapsed: state.groupCollapsed,
-		pivot: state.pivot,
-		pivotResult: state.pivotResult,
-		pivotCollapsed: state.pivotCollapsed,
-	};
-}
-
-function switchWorksheet(id) {
-	if (id === state.activeWorksheetId) return;
-	invalidateAsyncRequests();
-	captureActiveRuntime();
-	state.activeWorksheetId = id;
-	state.selectedChartId = "";
-	elements.chartLayer.replaceChildren();
-	const sheet = activeWorksheet();
-	const table = connectedTableForWorksheet(sheet);
-	state.worksheetName = sheet.name;
-	state.activeConnectedTableId = table.id;
-	state.source = table.source;
-	state.columnLayout = table.columnLayout || emptyColumnLayout();
-	state.formulas = table.formulas || {};
-	state.values = table.values || {};
-	state.formats = table.formats || {};
-	state.calculatedColumns = table.calculatedColumns || [];
-	state.calculatedColumnCache.clear();
-	const runtime = table.runtime;
-	state.connectedTableError = "";
-	Object.assign(state, runtime || {
-		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), ...table.view,
-		exactCount: null, countState: "idle", selection: { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 }, pageCache: new Map(), prefetches: new Map(),
-		prefetchGeneration: 0, availableColumns: [], layoutReady: state.columnLayout.order.length > 0,
-		editUndo: [], editRedo: [], formulaEditing: false, querySession: null, gridScrollTop: 0,
-		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [], groupResult: null, groupCollapsed: new Set(), pivotResult: null, pivotCollapsed: new Set(),
-	});
-	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
-	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
-	state.virtualRenderFrame = 0;
-	state.edgeNavigationPending = false;
-	updateLocationHistoryControls();
-	elements.search.value = state.search;
-	elements.pageSize.value = String(state.pageSize);
-	renderWorksheetName();
-	persistWorkbook();
-	if (state.page) {
-		elements.sourceSetup.hidden = true;
-		render();
-		elements.grid.scrollTop = state.gridScrollTop || 0;
-		state.lastGridScrollTop = elements.grid.scrollTop;
-		renderVirtualRows(true);
-		if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(state.countState === "idle");
-		if (groupingActive() && !state.groupResult) loadGrouping();
-		else if (pivotActive() && !state.pivotResult) loadPivot();
-	} else if (state.source) {
-		elements.sourceSetup.hidden = true;
-		loadPage("", { pageIndex: 1, history: newCursorHistory() });
-	} else showSourceSetup();
-}
-
-function addWorksheet() {
-	invalidateAsyncRequests();
-	captureActiveRuntime();
-	const worksheetNumbers = state.worksheets.map((sheet) => Number(sheet.name.match(/^Worksheet (\d+)$/)?.[1] || 0));
-	const sheet = createWorksheet(Math.max(0, ...worksheetNumbers) + 1);
-	state.worksheets.push(sheet);
-	state.activeWorksheetId = sheet.id;
-	state.selectedChartId = "";
-	elements.chartLayer.replaceChildren();
-	const table = connectedTableForWorksheet(sheet);
-	state.activeConnectedTableId = table.id;
-	state.worksheetName = sheet.name;
-	state.source = "";
-	state.columnLayout = table.columnLayout;
-	state.formulas = table.formulas;
-	state.values = table.values || {};
-	state.formats = table.formats || {};
-	state.calculatedColumns = table.calculatedColumns || [];
-	state.calculatedColumnCache.clear();
-	state.connectedTableError = "";
-	Object.assign(state, {
-		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), sort: "", direction: "asc", search: "", filters: [], grouping: { dimensions: [], measures: [] }, pivot: { rows: [], columns: [], measures: [] },
-		pageSize: 250, exactCount: null, countState: "idle", selection: { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 }, pageCache: new Map(), prefetches: new Map(),
-		prefetchGeneration: 0, availableColumns: [], layoutReady: false,
-		editUndo: [], editRedo: [], formulaEditing: false, querySession: null, gridScrollTop: 0,
-		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [], groupResult: null, groupCollapsed: new Set(), pivotResult: null, pivotCollapsed: new Set(),
-	});
-	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
-	state.virtualRenderFrame = 0;
-	state.edgeNavigationPending = false;
-	updateLocationHistoryControls();
-	elements.search.value = "";
-	elements.pageSize.value = "250";
-	renderWorksheetName();
-	persistWorkbook();
-	showSourceSetup();
-}
-
-function requestDeleteActiveWorksheet() {
-	if (state.worksheets.length === 1) {
-		showToast("A workbook must contain at least one worksheet");
-		return;
-	}
-	elements.deleteWorksheetDialog.dataset.sheetId = state.activeWorksheetId;
-	elements.deleteWorksheetName.textContent = state.worksheetName;
-	elements.deleteWorksheetDialog.showModal();
-	elements.cancelDeleteWorksheet.focus();
-}
-
-function confirmDeleteWorksheet() {
-	const sheetId = elements.deleteWorksheetDialog.dataset.sheetId;
-	const index = state.worksheets.findIndex((sheet) => sheet.id === sheetId);
-	if (index < 0) {
-		elements.deleteWorksheetDialog.close();
-		return;
-	}
-	const sheet = state.worksheets[index];
-	elements.deleteWorksheetDialog.close();
-	invalidateAsyncRequests();
-	state.worksheets.splice(index, 1);
-	const nextSheet = state.worksheets[Math.min(index, state.worksheets.length - 1)];
-	state.activeWorksheetId = "";
-	switchWorksheet(nextSheet.id);
-	showToast(`Deleted ${sheet.name}`);
-}
-
 function scrollToLoadedPage(pageIndex) {
 	let rowOffset = 0;
 	for (const segment of state.pageSegments) {
@@ -4047,11 +3834,7 @@ elements.cancelChart.addEventListener("click", () => {
 elements.deleteChart.addEventListener("click", deleteEditingChart);
 elements.refresh.addEventListener("click", () => resetPaging("Refreshing query result…", { clearCache: true }));
 registerExportEvents();
-elements.renameSheet.addEventListener("click", beginWorksheetRename);
-elements.deleteSheet.addEventListener("click", requestDeleteActiveWorksheet);
-elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());
-elements.confirmDeleteWorksheet.addEventListener("click", confirmDeleteWorksheet);
-elements.addSheet.addEventListener("click", addWorksheet);
+registerWorksheetEvents();
 elements.connectedTableName.addEventListener("change", () => {
 	const table = activeConnectedTable();
 	const nextName = elements.connectedTableName.value.trim();
@@ -4107,11 +3890,6 @@ elements.toggleSourceColumns.addEventListener("click", () => {
 	renderSetupColumns();
 });
 elements.openWorksheet.addEventListener("click", openSelectedSource);
-elements.sheetNameInput.addEventListener("blur", () => finishWorksheetRename(true));
-elements.sheetNameInput.addEventListener("keydown", (event) => {
-	if (event.key === "Enter") finishWorksheetRename(true);
-	if (event.key === "Escape") finishWorksheetRename(false);
-});
 elements.numberFormat.addEventListener("change", () => {
 	applySelectionFormat({ numberFormat: elements.numberFormat.value }, "Number format");
 });

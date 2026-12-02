@@ -1,0 +1,185 @@
+// The worksheet tabs: showing, adding, switching, renaming, and deleting
+// worksheets. Switching saves the live state into the worksheet being left and
+// loads the one being entered (see worksheet-state.js for exactly what), then
+// shows its data, or the source picker if it has none yet.
+import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
+import { loadAsyncExactCount } from "./row-count.js";
+import { newCursorHistory } from "./paging.js";
+import { freshRuntime, isGroupingActive, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
+import { nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
+
+export function renderWorksheetName() {
+	elements.activeViewName.textContent = state.worksheetName;
+	elements.deleteSheet.disabled = state.worksheets.length === 1;
+	elements.deleteSheet.title = state.worksheets.length === 1 ? "A workbook must contain at least one worksheet" : `Delete ${state.worksheetName}`;
+	elements.sheetTabs.replaceChildren();
+	state.worksheets.forEach((sheet) => {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "sheet-tab";
+		if (sheet.id === state.activeWorksheetId) button.classList.add("active");
+		button.textContent = sheet.id === state.activeWorksheetId ? state.worksheetName : sheet.name;
+		button.title = "Double-click to rename";
+		button.addEventListener("click", () => switchWorksheet(sheet.id));
+		button.addEventListener("dblclick", beginWorksheetRename);
+		elements.sheetTabs.append(button);
+	});
+}
+
+export function beginWorksheetRename() {
+	elements.sheetNameInput.value = state.worksheetName;
+	elements.sheetTabs.querySelector(".active")?.setAttribute("hidden", "");
+	elements.renameSheet.hidden = true;
+	elements.deleteSheet.hidden = true;
+	elements.sheetNameInput.hidden = false;
+	elements.sheetNameInput.focus();
+	elements.sheetNameInput.select();
+}
+
+export function finishWorksheetRename(save = true) {
+	if (elements.sheetNameInput.hidden) return;
+	if (save) {
+		const nextName = renamedWorksheetName(elements.sheetNameInput.value);
+		if (nextName) {
+			state.worksheetName = nextName;
+			activeWorksheet().name = nextName;
+			actions.persistWorkbook();
+		}
+	}
+	elements.sheetNameInput.hidden = true;
+	elements.renameSheet.hidden = false;
+	elements.deleteSheet.hidden = false;
+	renderWorksheetName();
+}
+
+// saveWorksheetTable copies what is saved with a workbook (the name, source,
+// column layout, view, and the cell overlays) from the live state onto the
+// active worksheet and its table. It is used both when leaving a worksheet and
+// whenever the workbook is saved to browser storage.
+export function saveWorksheetTable() {
+	const sheet = activeWorksheet();
+	const table = activeConnectedTable();
+	if (sheet) sheet.name = state.worksheetName;
+	if (table) {
+		table.source = state.source;
+		table.columnLayout = state.columnLayout;
+		table.view = { sort: state.sort, direction: state.direction, search: state.search, filters: state.filters, pageSize: state.pageSize, grouping: state.grouping, pivot: state.pivot };
+		table.formulas = state.formulas;
+		table.values = state.values;
+		table.formats = state.formats;
+		table.calculatedColumns = state.calculatedColumns;
+	}
+	return { sheet, table };
+}
+
+// captureActiveRuntime also keeps the transient state (loaded pages, selection,
+// undo history, scroll position), so the worksheet comes back exactly as it was
+// when it is shown again in this session.
+export function captureActiveRuntime() {
+	const { sheet, table } = saveWorksheetTable();
+	if (!sheet || !table) return;
+	table.runtime = snapshotRuntime(state, elements.grid.scrollTop);
+}
+
+// showWorksheet makes `sheet` the active worksheet: loads its saved state (or a
+// fresh one the first time) and then shows its data, or the source picker if it
+// has no source yet. Adding and switching differ only in how the sheet arrives.
+function showWorksheet(sheet) {
+	state.activeWorksheetId = sheet.id;
+	state.selectedChartId = "";
+	elements.chartLayer.replaceChildren();
+	const table = connectedTableForWorksheet(sheet);
+	state.worksheetName = sheet.name;
+	state.activeConnectedTableId = table.id;
+	state.source = table.source;
+	state.columnLayout = table.columnLayout || emptyColumnLayout();
+	state.formulas = table.formulas || {};
+	state.values = table.values || {};
+	state.formats = table.formats || {};
+	state.calculatedColumns = table.calculatedColumns || [];
+	state.calculatedColumnCache.clear();
+	state.connectedTableError = "";
+	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout }));
+	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
+	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
+	state.virtualRenderFrame = 0;
+	state.edgeNavigationPending = false;
+	actions.updateLocationHistoryControls();
+	elements.search.value = state.search;
+	elements.pageSize.value = String(state.pageSize);
+	renderWorksheetName();
+	actions.persistWorkbook();
+	if (state.page) {
+		elements.sourceSetup.hidden = true;
+		actions.render();
+		elements.grid.scrollTop = state.gridScrollTop || 0;
+		state.lastGridScrollTop = elements.grid.scrollTop;
+		actions.renderVirtualRows(true);
+		if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(state.countState === "idle");
+		if (isGroupingActive(state.grouping) && !state.groupResult) actions.loadGrouping();
+		else if (isPivotActive(state.pivot) && !state.pivotResult) actions.loadPivot();
+	} else if (state.source) {
+		elements.sourceSetup.hidden = true;
+		actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });
+	} else actions.showSourceSetup();
+}
+
+export function switchWorksheet(id) {
+	if (id === state.activeWorksheetId) return;
+	actions.invalidateAsyncRequests();
+	captureActiveRuntime();
+	showWorksheet(state.worksheets.find((sheet) => sheet.id === id));
+}
+
+export function addWorksheet() {
+	actions.invalidateAsyncRequests();
+	captureActiveRuntime();
+	const sheet = createWorksheet(nextWorksheetNumber(state.worksheets));
+	state.worksheets.push(sheet);
+	showWorksheet(sheet);
+}
+
+export function requestDeleteActiveWorksheet() {
+	if (state.worksheets.length === 1) {
+		actions.showToast("A workbook must contain at least one worksheet");
+		return;
+	}
+	elements.deleteWorksheetDialog.dataset.sheetId = state.activeWorksheetId;
+	elements.deleteWorksheetName.textContent = state.worksheetName;
+	elements.deleteWorksheetDialog.showModal();
+	elements.cancelDeleteWorksheet.focus();
+}
+
+export function confirmDeleteWorksheet() {
+	const sheetId = elements.deleteWorksheetDialog.dataset.sheetId;
+	const index = state.worksheets.findIndex((sheet) => sheet.id === sheetId);
+	if (index < 0) {
+		elements.deleteWorksheetDialog.close();
+		return;
+	}
+	const sheet = state.worksheets[index];
+	elements.deleteWorksheetDialog.close();
+	actions.invalidateAsyncRequests();
+	state.worksheets.splice(index, 1);
+	const nextSheet = worksheetAfterDelete(state.worksheets, index);
+	state.activeWorksheetId = "";
+	switchWorksheet(nextSheet.id);
+	actions.showToast(`Deleted ${sheet.name}`);
+}
+
+export function registerWorksheetEvents() {
+	elements.renameSheet.addEventListener("click", beginWorksheetRename);
+	elements.deleteSheet.addEventListener("click", requestDeleteActiveWorksheet);
+	elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());
+	elements.confirmDeleteWorksheet.addEventListener("click", confirmDeleteWorksheet);
+	elements.addSheet.addEventListener("click", addWorksheet);
+	elements.sheetNameInput.addEventListener("blur", () => finishWorksheetRename(true));
+	elements.sheetNameInput.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") finishWorksheetRename(true);
+		if (event.key === "Escape") finishWorksheetRename(false);
+	});
+}
