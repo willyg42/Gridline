@@ -43,6 +43,11 @@ try {
     $jsTests = Get-ChildItem web -Filter *.test.js | ForEach-Object { "web/$($_.Name)" }
     node --test --test-isolation=none @jsTests
     if ($LASTEXITCODE -ne 0) { throw "JavaScript tests failed with exit code $LASTEXITCODE" }
+    node --check scripts/smoke.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Smoke test script has a syntax error" }
+    # Drives the real UI in headless Edge or Chrome; skips itself when neither is installed.
+    node scripts/smoke.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Browser smoke test failed with exit code $LASTEXITCODE" }
     Write-Host "All checks passed."
 }
 finally {

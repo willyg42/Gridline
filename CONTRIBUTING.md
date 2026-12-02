@@ -18,6 +18,8 @@ go run .
 go vet ./... && go test ./... && for f in web/*.js; do node --check "$f"; done && node --test --test-isolation=none web/*.test.js
 ```
 
+`scripts/test.ps1` also runs a browser smoke test (`scripts/smoke.mjs`) that drives the real UI in headless Edge or Chrome against the demo data: it opens a worksheet, sorts, filters, searches, groups, pivots, charts, edits with undo and redo, pastes, manages worksheets, and checks the workbook survives a reload. It skips itself when no browser is installed; run it directly with `node scripts/smoke.mjs` (add `--headed` to watch, or `--browser PATH` to choose one). When a step fails it prints what was on screen and saves a screenshot.
+
 For frontend work use `.\scripts\dev.ps1` (or `GRIDLINE_WEB_DIR=web go run .`). It serves `web/` straight from disk, so edits to JavaScript, CSS, and HTML show up on a browser refresh without rebuilding. Go changes still need a restart.
 
 With no configuration Gridline serves a built-in demo dataset, so you can work on most of the grid, formulas, pivots, and charts without a Snowflake account. Use the **Connect to Snowflake** button to test against a real account.

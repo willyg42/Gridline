@@ -1,0 +1,500 @@
+#!/usr/bin/env node
+// Browser smoke test: drives the real UI against the built-in demo dataset in a
+// headless Chrome or Edge and checks the main workflows end to end.
+//
+//   node scripts/smoke.mjs              run; skip (exit 0) if no browser is found
+//   node scripts/smoke.mjs --require    fail instead of skipping (use in CI)
+//   node scripts/smoke.mjs --headed     show the browser window while it runs
+//   node scripts/smoke.mjs --bin PATH   test an existing gridline binary
+//   node scripts/smoke.mjs --browser P  use a specific Chrome/Edge executable
+//
+// No dependencies: it speaks the Chrome DevTools Protocol over Node's built-in
+// WebSocket. It exists as a safety net for refactoring web/app.js, so it checks
+// behavior a user would notice rather than implementation details.
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const flag = (name) => args.includes(name);
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const isWindows = process.platform === "win32";
+
+// ---------------------------------------------------------------- environment
+
+function findBrowser() {
+	const explicit = option("--browser") || process.env.GRIDLINE_SMOKE_BROWSER;
+	if (explicit) return fs.existsSync(explicit) ? explicit : null;
+	const candidates = {
+		win32: [
+			"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+			"C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+			"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+			"C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
+		],
+		darwin: [
+			"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+			"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+			"/Applications/Chromium.app/Contents/MacOS/Chromium",
+		],
+		linux: [],
+	}[process.platform] || [];
+	for (const candidate of candidates) if (fs.existsSync(candidate)) return candidate;
+	for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"]) {
+		const found = spawnSync(isWindows ? "where" : "which", [name], { encoding: "utf8" });
+		if (found.status === 0 && found.stdout.trim()) return found.stdout.split(/\r?\n/)[0].trim();
+	}
+	return null;
+}
+
+function freePort() {
+	return new Promise((resolve, reject) => {
+		const server = net.createServer();
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address();
+			server.close(() => resolve(port));
+		});
+		server.on("error", reject);
+	});
+}
+
+function buildBinary(directory) {
+	const output = path.join(directory, isWindows ? "gridline.exe" : "gridline");
+	const localGo = path.join(root, ".runtime", "go", "bin");
+	const env = { ...process.env };
+	if (fs.existsSync(localGo)) env.PATH = localGo + path.delimiter + env.PATH;
+	const build = spawnSync("go", ["build", "-o", output, "."], { cwd: root, env, encoding: "utf8" });
+	if (build.status !== 0) throw new Error("go build failed:\n" + (build.stderr || build.stdout || build.error));
+	return output;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForHttp(url, timeout = 15000) {
+	const deadline = Date.now() + timeout;
+	for (;;) {
+		try {
+			const response = await fetch(url);
+			if (response.ok) return response;
+		} catch { /* not up yet */ }
+		if (Date.now() > deadline) throw new Error("timed out waiting for " + url);
+		await sleep(100);
+	}
+}
+
+// ------------------------------------------------------------------ CDP client
+
+class Page {
+	constructor(socket) {
+		this.socket = socket;
+		this.nextId = 0;
+		this.pending = new Map();
+		this.problems = [];
+		socket.onmessage = (event) => this.onMessage(JSON.parse(event.data));
+	}
+
+	static async connect(debugPort) {
+		const deadline = Date.now() + 15000;
+		let target;
+		while (!target) {
+			try {
+				const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
+				target = list.find((entry) => entry.type === "page");
+			} catch { /* browser still starting */ }
+			if (!target) {
+				if (Date.now() > deadline) throw new Error("the browser did not expose a page to drive");
+				await sleep(150);
+			}
+		}
+		const socket = new WebSocket(target.webSocketDebuggerUrl);
+		await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+		const page = new Page(socket);
+		await page.send("Runtime.enable");
+		await page.send("Page.enable");
+		await page.send("Network.enable");
+		await page.send("Log.enable");
+		return page;
+	}
+
+	onMessage(message) {
+		if (message.id && this.pending.has(message.id)) {
+			this.pending.get(message.id)(message);
+			this.pending.delete(message.id);
+			return;
+		}
+		const params = message.params || {};
+		if (message.method === "Runtime.exceptionThrown") {
+			this.problems.push("uncaught exception: " + (params.exceptionDetails?.exception?.description || params.exceptionDetails?.text));
+		} else if (message.method === "Runtime.consoleAPICalled" && params.type === "error") {
+			this.problems.push("console.error: " + params.args.map((arg) => arg.value ?? arg.description).join(" "));
+		} else if (message.method === "Log.entryAdded" && params.entry.level === "error") {
+			this.problems.push(`${params.entry.source}: ${params.entry.text} ${params.entry.url || ""}`.trim());
+		} else if (message.method === "Network.responseReceived" && params.response.status >= 400) {
+			this.problems.push(`HTTP ${params.response.status}: ${params.response.url}`);
+		}
+	}
+
+	send(method, params = {}) {
+		return new Promise((resolve, reject) => {
+			const id = ++this.nextId;
+			this.pending.set(id, (message) => (message.error ? reject(new Error(method + ": " + message.error.message)) : resolve(message.result)));
+			this.socket.send(JSON.stringify({ id, method, params }));
+		});
+	}
+
+	// eval runs JavaScript in the page and returns its JSON-serializable value.
+	async eval(expression) {
+		const result = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+		if (result.exceptionDetails) {
+			throw new Error("page script failed: " + (result.exceptionDetails.exception?.description || result.exceptionDetails.text));
+		}
+		return result.result.value;
+	}
+
+	// until polls an expression until it is truthy and returns its value.
+	async until(expression, what, timeout = 10000) {
+		const deadline = Date.now() + timeout;
+		let last;
+		for (;;) {
+			try { last = await this.eval(expression); } catch (error) { last = error.message; }
+			if (last && typeof last !== "string") return last;
+			if (typeof last === "string" && last !== "" && !last.startsWith("page script failed")) return last;
+			if (Date.now() > deadline) throw new Error(`timed out waiting for ${what} (last value: ${JSON.stringify(last)})`);
+			await sleep(100);
+		}
+	}
+
+	// snapshot saves a screenshot and returns a short description of what is on
+	// screen, so a failing step can be diagnosed without re-running it by hand.
+	async snapshot(label) {
+		const summary = await this.eval(`(() => {
+			const text = (id) => document.getElementById(id)?.textContent.trim().replace(/\\s+/g, " ").slice(0, 80);
+			return JSON.stringify({
+				rows: document.querySelectorAll("#gridBody tr").length,
+				setupVisible: !document.getElementById("sourceSetup")?.hidden,
+				groupBanner: text("groupBannerText"), pivotBanner: text("pivotBannerText"),
+				status: text("sourceSetupStatus"), toast: text("toast"), rowCount: text("rowCount"),
+				openDialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id),
+				activeTab: [...document.querySelectorAll("#sheetTabs .active")].map((t) => t.textContent.trim()).join(","),
+				workbook: (() => {
+					try {
+						const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");
+						return saved?.worksheets?.map((sheet) => ({
+							name: sheet.name,
+							objects: (sheet.objects || []).map((object) => object.type + ":" + (object.source || "(no source)")),
+						}));
+					} catch (error) { return String(error); }
+				})(),
+			});
+		})()`).catch((error) => String(error.message));
+		let file = "";
+		try {
+			const shot = await this.send("Page.captureScreenshot", { format: "png" });
+			file = path.join(os.tmpdir(), `gridline-smoke-${label.replace(/[^a-z0-9]+/gi, "-").slice(0, 40)}.png`);
+			fs.writeFileSync(file, Buffer.from(shot.data, "base64"));
+		} catch { /* the page may be gone */ }
+		return { summary, file };
+	}
+
+	async navigate(url) {
+		await this.send("Page.navigate", { url });
+		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to load");
+	}
+
+	async reload() {
+		await this.send("Page.reload");
+		await sleep(200);
+		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to reload");
+	}
+
+	close() { try { this.socket.close(); } catch { /* already closed */ } }
+}
+
+// --------------------------------------------------------------------- the app
+
+// Small helpers evaluated inside the page.
+const helpers = `
+	window.$ = (id) => document.getElementById(id);
+	window.wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+	window.cell = (row, column) => document.querySelector('#gridBody td[data-row="' + row + '"][data-column="' + column + '"]');
+	window.cellText = (row, column) => window.cell(row, column)?.textContent ?? null;
+	// The grid keeps empty filler rows for virtual scrolling; these are the real ones.
+	window.dataRows = () => [...document.querySelectorAll('#gridBody tr')].filter((tr) => tr.querySelector('td[data-column="0"]')?.textContent.trim());
+	window.sortLabel = (name) => [...document.querySelectorAll('#gridHead th.sortable .column-label')].find((label) => label.textContent.includes(name));
+	window.fire = (element, type, init) => element.dispatchEvent(new Event(type, { bubbles: true, ...(init || {}) }));
+	window.smokePick = (row, column) => {
+		const target = window.cell(row, column);
+		for (const type of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
+	};
+	window.pressKey = (key, init) => (document.activeElement || document.body).dispatchEvent(
+		new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...(init || {}) }));
+	window.money = (text) => Number(String(text).replace(/[^0-9.\\-]/g, ""));
+	true;
+`;
+
+const results = [];
+let activePage;
+async function step(name, fn) {
+	const started = Date.now();
+	try {
+		await fn();
+		results.push({ name, ok: true, ms: Date.now() - started });
+		console.log(`  ok   ${name} (${Date.now() - started} ms)`);
+	} catch (error) {
+		results.push({ name, ok: false, ms: Date.now() - started, error });
+		console.log(`  FAIL ${name}\n       ${String(error.message).split("\n").join("\n       ")}`);
+		if (activePage) {
+			const { summary, file } = await activePage.snapshot(name);
+			console.log(`       page: ${summary}${file ? `\n       screenshot: ${file}` : ""}`);
+		}
+	}
+}
+
+function assert(condition, message) {
+	if (!condition) throw new Error(message);
+}
+
+async function runFlows(page, baseUrl) {
+	await step("loads the app and lists the demo database", async () => {
+		await page.navigate(baseUrl);
+		await page.eval("localStorage.clear(); true");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("!$('sourceSetup').hidden && $('sourceDatabase').value === 'DEMO' && document.querySelectorAll('#sourceColumnList input').length > 0", "the source picker");
+	});
+
+	await step("opens a worksheet with rows and an exact count", async () => {
+		await page.eval("$('openWorksheetButton').click(); true");
+		await page.until("dataRows().length > 5", "rows in the grid");
+		const count = await page.until("/\\d/.test($('rowCount').textContent) && $('rowCount').textContent", "the row count");
+		assert(/^[\d,]+$/.test(count), `row count looks wrong: ${count}`);
+		const headers = await page.eval("[...document.querySelectorAll('#gridHead th.sortable')].length");
+		assert(headers === 8, `expected 8 sortable columns, got ${headers}`);
+	});
+
+	await step("sorts by a column in both directions", async () => {
+		const firstThree = "[money(cellText(0, 4)), money(cellText(1, 4)), money(cellText(2, 4))]";
+		// The demo rows are generated in an order where net sales rise more steeply
+		// than the sort order would, so the first click must visibly change them.
+		const unsorted = await page.eval(firstThree);
+		await page.eval("sortLabel('Net sales').click(); true");
+		await page.until(`(() => { const v = ${firstThree}; return v[0] <= v[1] && v[1] <= v[2] && v[1] !== ${unsorted[1]}; })()`, "ascending order");
+		const ascending = await page.eval(firstThree);
+		await page.eval("sortLabel('Net sales').click(); true");
+		await page.until(`(() => { const v = ${firstThree}; return v[0] >= v[1] && v[1] >= v[2] && v[0] > ${ascending[2]}; })()`, "descending order");
+		// Return to the default order so later steps see predictable rows.
+		await page.eval("sortLabel('Order ID').click(); true");
+		await page.until("cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002'", "the default order to return");
+	});
+
+	await step("filters by region and clears the filter", async () => {
+		await page.eval(`(async () => {
+			$('filterButton').click(); await wait(200);
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		await page.until("$('filterChips').textContent.includes('Central') && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')", "only Central rows");
+		await page.eval("$('clearAllFiltersButton').click(); true");
+		await page.until("$('filterChips').textContent.trim() === '' && new Set([...document.querySelectorAll('#gridBody td[data-column-key=region]')].map((td) => td.textContent)).size > 1", "all regions to return");
+		await page.eval("$('closeFilterButton').click(); true");
+	});
+
+	await step("searches across the visible data", async () => {
+		try {
+			await page.eval("$('searchInput').value = 'Midwest'; fire($('searchInput'), 'input'); true");
+			await page.until("dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Midwest'))", "only Midwest rows");
+		} finally {
+			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		}
+		await page.until("new Set(dataRows().map((tr) => tr.querySelector('td[data-column-key=region]').textContent)).size > 1", "the search to clear");
+	});
+
+	await step("hides and shows a column from the column panel", async () => {
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden", "the columns panel");
+		const toggle = "document.querySelector('#columnList [data-column-key=restaurant] input[type=checkbox]')";
+		await page.eval(`${toggle}.click(); true`);
+		await page.until("![...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('Restaurant'))", "the column to hide");
+		await page.eval(`${toggle}.click(); true`);
+		await page.until("[...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('Restaurant'))", "the column to return");
+		await page.eval("$('closeColumnsButton').click(); true");
+	});
+
+	await step("groups rows by a column and leaves grouping", async () => {
+		await page.eval(`(async () => {
+			$('groupButton').click(); await wait(200);
+			const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === 'Region').querySelector('input');
+			box.checked = true; fire(box, 'change');
+			$('applyGroupingButton').click(); return true;
+		})()`);
+		await page.until("!$('groupBanner').hidden && $('groupBannerText').textContent.includes('Region') && dataRows().length === 0 && document.querySelectorAll('#gridBody tr').length === 6", "six region groups");
+		const total = await page.eval("[...document.querySelectorAll('#gridBody tr')].reduce((sum, tr) => sum + Number(tr.lastElementChild.textContent.replace(/[^0-9]/g, '')), 0)");
+		assert(total === 100000, `group counts should add up to the 100,000 demo rows, got ${total}`);
+		await page.eval("$('exitGroupingButton').click(); true");
+		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("builds a pivot and a linked chart", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Total')", "the pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartTitle').value = 'Smoke chart'; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer rect').length >= 6 && $('chartLayer').textContent.includes('Central')", "bars labelled by region");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("edits a cell, then undoes and redoes the edit", async () => {
+		const original = await page.eval("smokePick(1, 3); cellText(1, 3)");
+		await page.eval(`(async () => {
+			await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = 'Edited';
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+		await page.until("cellText(1, 3) === 'Edited'", "the edited value");
+		await page.eval("smokePick(1, 3); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`cellText(1, 3) === ${JSON.stringify(original)}`, "undo to restore the value");
+		await page.eval("pressKey('y', { ctrlKey: true }); true");
+		await page.until("cellText(1, 3) === 'Edited'", "redo to reapply the edit");
+	});
+
+	await step("jumps to a cell with Go to and pastes a block of values", async () => {
+		await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true, cancelable: true })); true");
+		await page.until("$('goToDialog').open", "the Go to dialog");
+		await page.eval("$('goToInput').value = 'C5'; $('goToForm').requestSubmit(); true");
+		await page.until("($('cellReference').value ?? $('cellReference').textContent) === 'C5'", "the selection to move to C5");
+		await page.eval(`(() => {
+			const data = new DataTransfer(); data.setData('text/plain', 'A\\tB\\nC\\tD');
+			cell(4, 2).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("$('pastePreviewDialog').open && $('pastePreviewSummary').textContent.includes('4 cells')", "the paste preview");
+		await page.eval("$('confirmPastePreviewButton').click(); true");
+		await page.until("cellText(4, 2) === 'A' && cellText(4, 3) === 'B' && cellText(5, 2) === 'C' && cellText(5, 3) === 'D'", "the pasted values");
+	});
+
+	await step("manages worksheets: add, rename, switch, delete", async () => {
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden", "the new worksheet's source picker");
+		// The button stays disabled until the table's columns have loaded.
+		await page.until("!$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0", "the picker to finish loading columns");
+		await page.eval("$('openWorksheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && dataRows().length > 5 && $('sheetTabs').children.length === 2", "the second worksheet");
+		await page.eval("$('renameSheetButton').click(); true");
+		await page.eval("$('sheetNameInput').value = 'Renamed'; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");
+		await page.until("[...$('sheetTabs').children].some((tab) => tab.textContent.includes('Renamed'))", "the rename");
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
+		await page.until("cellText(1, 3) === 'Edited'", "worksheet 1 to keep its edit");
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Renamed')).click(); true");
+		await page.until("dataRows().length > 5 && cellText(1, 3) !== 'Edited'", "the renamed worksheet to show its own data");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 1", "the worksheet to be deleted");
+	});
+
+	await step("restores the workbook after a reload", async () => {
+		const sources = await page.eval(`(() => {
+			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");
+			return JSON.stringify((saved?.worksheets || []).flatMap((sheet) => (sheet.objects || []).filter((object) => object.type === "connectedTable").map((object) => object.source || "")));
+		})()`);
+		assert(!JSON.parse(sources).includes(""), `a saved worksheet lost its source before the reload: ${sources}`);
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("dataRows().length > 5", "rows after reload");
+		await page.until("cellText(1, 3) === 'Edited' && cellText(4, 2) === 'A'", "edits and pasted values to persist");
+		await page.until("document.querySelectorAll('#chartLayer .chart-card').length === 1 || document.querySelectorAll('#chartLayer .chart-card').length === 0", "the chart layer");
+	});
+
+	await step("opens the connection dialog and switches sign-in methods", async () => {
+		await page.eval("$('connectionButton').click(); true");
+		await page.until("$('connectionDialog').open", "the connection dialog");
+		await page.eval("$('conn_authMethod').value = 'pat'; fire($('conn_authMethod'), 'change'); true");
+		await page.until("!document.querySelector('[data-auth=pat]').hidden && document.querySelector('[data-auth=password]').hidden", "the token field to appear");
+		const status = await page.eval("$('connectionStatus').textContent");
+		assert(/demo/i.test(status), `the dialog should say the demo data is showing, got: ${status}`);
+		await page.eval("$('connectionCancel').click(); true");
+	});
+
+	await step("ran without console errors, exceptions, or failed requests", async () => {
+		assert(page.problems.length === 0, "problems seen while running:\n" + page.problems.join("\n"));
+	});
+}
+
+// ------------------------------------------------------------------------ main
+
+async function main() {
+	const browser = findBrowser();
+	if (!browser) {
+		const message = "no Chrome or Edge found (use --browser PATH to point at one)";
+		if (flag("--require")) { console.error("smoke test: " + message); process.exit(1); }
+		console.log("smoke test skipped: " + message);
+		return;
+	}
+
+	const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gridline-smoke-"));
+	const children = [];
+	let page;
+	const cleanup = () => {
+		page?.close();
+		for (const child of children) { try { child.kill(); } catch { /* gone */ } }
+		setTimeout(() => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* browser still releasing files */ } }, 500).unref();
+	};
+	process.on("SIGINT", () => { cleanup(); process.exit(130); });
+
+	try {
+		const binary = option("--bin") || buildBinary(temp);
+		const appPort = await freePort();
+		const debugPort = await freePort();
+		const server = spawn(binary, [], {
+			env: {
+				...process.env,
+				GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`,
+				GRIDLINE_OPEN_BROWSER: "false",
+				APP_DATA_MODE: "demo",
+				// Keep saved connections out of the developer's real profile.
+				APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp,
+			},
+			stdio: "ignore",
+		});
+		children.push(server);
+		const baseUrl = `http://127.0.0.1:${appPort}`;
+		await waitForHttp(baseUrl + "/api/v1/health");
+
+		const browserArgs = [
+			`--remote-debugging-port=${debugPort}`, `--user-data-dir=${path.join(temp, "profile")}`,
+			"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-gpu",
+			"--window-size=1440,900", "about:blank",
+		];
+		if (!flag("--headed")) browserArgs.unshift("--headless=new");
+		children.push(spawn(browser, browserArgs, { stdio: "ignore" }));
+
+		console.log(`smoke test: ${path.basename(browser)} against ${baseUrl}`);
+		page = await Page.connect(debugPort);
+		activePage = page;
+		await runFlows(page, baseUrl);
+	} catch (error) {
+		console.error("smoke test could not run: " + (error.stack || error));
+		cleanup();
+		process.exit(2);
+	}
+
+	cleanup();
+	const failed = results.filter((result) => !result.ok);
+	console.log(`\n${results.length - failed.length} of ${results.length} steps passed`);
+	process.exit(failed.length ? 1 : 0);
+}
+
+main();
