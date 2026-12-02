@@ -1,0 +1,125 @@
+// The rules for how columns are arranged: order, which are hidden, which are
+// pinned ("frozen") to the left, and their widths. Pure functions over plain
+// data, so every rule can be tested without a browser.
+//
+// A layout is { order: [key], hidden: [key], pinned: [key], widths: { key: px } }.
+// Functions return new values and never modify their arguments.
+
+export const minimumColumnWidth = 80;
+export const maximumColumnWidth = 600;
+
+export function clampColumnWidth(width) {
+	return Math.max(minimumColumnWidth, Math.min(maximumColumnWidth, Number(width)));
+}
+
+// columnMatchesQuery is the column search used by the Columns panel and the
+// source picker: a case-insensitive match on label, key, or type. `query` is
+// expected trimmed and lower-case.
+export function columnMatchesQuery(column, query) {
+	return !query || `${column.label} ${column.key} ${column.type}`.toLowerCase().includes(query);
+}
+
+export function visibleColumnCount(layout) {
+	return layout.order.length - layout.hidden.length;
+}
+
+export function defaultLayout(availableKeys) {
+	return { order: [...availableKeys], hidden: [], pinned: [], widths: {} };
+}
+
+// normalizeLayout reconciles a saved layout with the columns that exist now:
+// drops columns that are gone, appends new ones, keeps at least one column
+// visible, keeps pins to visible columns (up to the limit), and clamps widths.
+export function normalizeLayout(layout, availableKeys, maximumPinned) {
+	const available = new Set(availableKeys);
+	const kept = layout.order.filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
+	const order = [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
+	let hidden = layout.hidden.filter((key) => available.has(key));
+	if (hidden.length >= availableKeys.length) hidden = hidden.slice(0, -1);
+	const hiddenSet = new Set(hidden);
+	const pinned = layout.pinned
+		.filter((key, index, keys) => available.has(key) && !hiddenSet.has(key) && keys.indexOf(key) === index)
+		.slice(0, maximumPinned);
+	const widths = {};
+	for (const [key, width] of Object.entries(layout.widths)) {
+		if (available.has(key) && Number.isFinite(Number(width))) widths[key] = clampColumnWidth(width);
+	}
+	return { order, hidden, pinned, widths };
+}
+
+// moveColumn puts `sourceKey` where `targetKey` is. It returns the new order, or
+// null when there is nothing to do.
+export function moveColumn(order, sourceKey, targetKey) {
+	if (!sourceKey || sourceKey === targetKey) return null;
+	const sourceIndex = order.indexOf(sourceKey);
+	const targetIndex = order.indexOf(targetKey);
+	if (sourceIndex < 0 || targetIndex < 0) return null;
+	const moved = [...order];
+	moved.splice(sourceIndex, 1);
+	moved.splice(targetIndex, 0, sourceKey);
+	return moved;
+}
+
+// pinnedFirst moves the pinned columns to the front, each group keeping its order.
+function pinnedFirst(order, pinnedKeys) {
+	const pinned = order.filter((key) => pinnedKeys.has(key));
+	return { pinned, order: [...pinned, ...order.filter((key) => !pinnedKeys.has(key))] };
+}
+
+// withVisibility shows or hides a column. Hiding also unpins it, and the last
+// visible column cannot be hidden (null).
+export function withVisibility(layout, key, visible) {
+	if (!visible && visibleColumnCount(layout) <= 1) return null;
+	const hidden = new Set(layout.hidden);
+	if (visible) {
+		hidden.delete(key);
+		return { hidden: [...hidden], pinned: layout.pinned };
+	}
+	hidden.add(key);
+	return { hidden: [...hidden], pinned: layout.pinned.filter((pinnedKey) => pinnedKey !== key) };
+}
+
+// withPinToggled pins or unpins one column, which moves pinned columns to the
+// front. It returns null when pinning would exceed the limit.
+export function withPinToggled(layout, key, maximumPinned) {
+	const pinned = new Set(layout.pinned);
+	if (pinned.has(key)) pinned.delete(key);
+	else {
+		if (pinned.size >= maximumPinned) return null;
+		pinned.add(key);
+	}
+	return pinnedFirst(layout.order, pinned);
+}
+
+// withFrozen pins exactly the given columns (those that are visible), moving
+// them to the front. It returns null when there are more than the limit.
+export function withFrozen(layout, keys, visibleKeys, maximumPinned) {
+	const visible = new Set(visibleKeys);
+	const frozen = [...new Set(keys)].filter((key) => visible.has(key));
+	if (frozen.length > maximumPinned) return null;
+	return pinnedFirst(layout.order, new Set(frozen));
+}
+
+// layoutedColumns is the list of columns the grid shows: the layout's order,
+// without hidden columns, limited to those the server returned (or that are
+// calculated), carrying their width and whether they are pinned.
+export function layoutedColumns({ layout, returnedKeys, metadata }) {
+	const hidden = new Set(layout.hidden);
+	const pinned = new Set(layout.pinned);
+	return layout.order
+		.filter((key) => !hidden.has(key) && (returnedKeys.has(key) || metadata.get(key)?.calculated))
+		.map((key) => ({ ...metadata.get(key), width: layout.widths[key] || metadata.get(key).width, pinned: pinned.has(key) }));
+}
+
+// columnPinnedOffsets is how far from the left edge each pinned column sticks:
+// after the row-number gutter, stacked by width.
+export function columnPinnedOffsets(columns, gutter = 52) {
+	const offsets = new Map();
+	let left = gutter;
+	for (const column of columns) {
+		if (!column.pinned) continue;
+		offsets.set(column.key, left);
+		left += column.width;
+	}
+	return offsets;
+}

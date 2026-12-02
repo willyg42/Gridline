@@ -4,6 +4,10 @@
 // A source is { identifier, database, schema, table, type }. A column is
 // { key, label, type }.
 import { number } from "./format.js";
+import { columnMatchesQuery } from "./column-layout.js";
+
+// The picker and the Columns panel search columns the same way.
+export { columnMatchesQuery };
 
 // databaseChoices lists the databases to offer: the ones the server reported, or,
 // when it did not report any (a connection that fixes the database), the ones
@@ -28,12 +32,6 @@ export function tableChoices(sources, database, schema) {
 // and the list falls back to its first entry.
 export function keptSelection(values, previous) {
 	return values.includes(previous) ? previous : undefined;
-}
-
-// columnMatchesQuery is the picker's column search: a case-insensitive match on
-// the label, key, or type. `query` is expected trimmed and lower-case.
-export function columnMatchesQuery(column, query) {
-	return !query || `${column.label} ${column.key} ${column.type}`.toLowerCase().includes(query);
 }
 
 // selectionToggle is what the "Clear all" / "Select all" button does: clear a
