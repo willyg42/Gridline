@@ -1,0 +1,27 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { formulaDiagnostic, formulaSuggestions, helpForMode, insertFormulaSuggestion } = require("./formula-authoring.js");
+
+const columns = [{ key: "NET_SALES", label: "Net Sales", type: "currency" }, { key: "GUESTS", label: "Guests", type: "number" }];
+
+test("suggests mode-aware functions and structured columns", () => {
+	assert.equal(formulaSuggestions("=SU", 3, "cell")[0].name, "SUM");
+	assert.equal(formulaSuggestions("=SU", 3, "calculated").length, 0);
+	assert.equal(formulaSuggestions("=[net", 5, "calculated", columns)[0].label, "[Net Sales]");
+	assert.equal(helpForMode(formulaSuggestions("=IF", 3, "calculated")[0], "cell").example, '=IF(A1 > 100, "High", "Standard")');
+});
+
+test("inserts a function or column at the active token", () => {
+	let suggestion = formulaSuggestions("=RO", 3, "calculated", columns)[0];
+	assert.deepEqual(insertFormulaSuggestion("=RO", suggestion), { value: "=ROUND(", caret: 7 });
+	suggestion = formulaSuggestions("=[gue", 5, "calculated", columns)[0];
+	assert.deepEqual(insertFormulaSuggestion("=[gue", suggestion), { value: "=[Guests]", caret: 9 });
+});
+
+test("reports precise incomplete and unsupported formula diagnostics", () => {
+	assert.deepEqual(formulaDiagnostic("SUM(A1)", "cell"), { state: "error", position: 0, message: "Formulas must start with =" });
+	assert.match(formulaDiagnostic("=IF(A1 > 0", "cell").message, /Complete the function/);
+	assert.match(formulaDiagnostic("=UNSAFE(A1)", "cell").message, /UNSAFE.*character 2/);
+	assert.match(formulaDiagnostic("=[Missing] + 1", "calculated", columns).message, /Unknown column.*character 2/);
+	assert.equal(formulaDiagnostic("=ROUND([Net Sales], 2)", "calculated", columns).state, "ready");
+});

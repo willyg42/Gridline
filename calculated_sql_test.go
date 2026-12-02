@@ -1,0 +1,89 @@
+package main
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestCompileCalculatedFormulaUsesBoundLiteralsAndStructuredReferences(t *testing.T) {
+	expression, err := compileCalculatedFormula(`=IF([Net Sales] > 100, ROUND([Net Sales] / [Guests], 2), 0)`, func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: `"` + strings.ReplaceAll(reference, `"`, `""`) + `"`}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSQL := `IFF(("Net Sales" > ?), ROUND(("Net Sales" / NULLIF("Guests", 0)), ?), ?)`
+	if expression.SQL != wantSQL {
+		t.Fatalf("SQL = %q; want %q", expression.SQL, wantSQL)
+	}
+	if !reflect.DeepEqual(expression.Args, []any{float64(100), float64(2), float64(0)}) {
+		t.Fatalf("args = %#v", expression.Args)
+	}
+}
+
+func TestCompileCalculatedFormulaRejectsUnknownFunctions(t *testing.T) {
+	_, err := compileCalculatedFormula(`=UNSAFE([Amount])`, func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: reference}, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "not supported") {
+		t.Fatalf("error = %v; want unsupported function", err)
+	}
+}
+
+func TestCompileCalculatedFormulaSupportsGuidedLogicalAndTextFunctions(t *testing.T) {
+	expression, err := compileCalculatedFormula(`=IF(AND([Active] = TRUE, [Amount] > 0), LEFT(TRIM([Name]), 3), RIGHT([Name]))`, func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: `"` + reference + `"`}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`("Active" = TRUE) AND ("Amount" > ?)`, `LEFT(TO_VARCHAR(TRIM("Name")), ?)`, `RIGHT(TO_VARCHAR("Name"), 1)`} {
+		if !strings.Contains(expression.SQL, expected) {
+			t.Fatalf("SQL = %q; want %q", expression.SQL, expected)
+		}
+	}
+}
+
+func TestCompileCalculationsResolvesDependenciesAndCycles(t *testing.T) {
+	provider := &SnowflakeProvider{columns: []snowflakeColumn{{name: "Amount", ui: Column{Key: "Amount", Label: "Amount", Type: "number"}}}}
+	calculations, lookup, err := provider.compileCalculations([]CalculatedColumnSpec{
+		{Key: "__calculated__tax", Name: "Tax", Expression: `=[Amount] * 0.08`, Type: "currency"},
+		{Key: "__calculated__total", Name: "Total", Expression: `=[Amount] + [Tax]`, Type: "currency"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(calculations) != 2 || !strings.Contains(lookup["__calculated__total"].expression.SQL, `"Amount"`) {
+		t.Fatalf("compiled calculations = %#v", calculations)
+	}
+	_, _, err = provider.compileCalculations([]CalculatedColumnSpec{
+		{Key: "__calculated__a", Name: "A", Expression: `=[B]`, Type: "number"},
+		{Key: "__calculated__b", Name: "B", Expression: `=[A]`, Type: "number"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "circular") {
+		t.Fatalf("error = %v; want circular reference", err)
+	}
+}
+
+func TestCalculatedFilterReusesCompiledExpressionAndArguments(t *testing.T) {
+	provider := &SnowflakeProvider{columns: []snowflakeColumn{{name: "Amount", ui: Column{Key: "Amount", Label: "Amount", Type: "number"}}}}
+	_, lookup, err := provider.compileCalculations([]CalculatedColumnSpec{
+		{Key: "__calculated__tax", Name: "Tax", Expression: `=[Amount] * 0.08`, Type: "number"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate, args, err := provider.buildFilterPredicatesWithCalculations([]Filter{
+		{Column: "__calculated__tax", Operator: "greater_than", Value: "10"},
+	}, lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if predicate != `((("Amount" * ?)) > TO_DOUBLE(?))` {
+		t.Fatalf("predicate = %q", predicate)
+	}
+	if !reflect.DeepEqual(args, []any{float64(0.08), "10"}) {
+		t.Fatalf("args = %#v", args)
+	}
+}

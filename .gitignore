@@ -1,0 +1,17 @@
+.idea/
+.vscode/
+.DS_Store
+snowflake-spreadsheet-app
+snowflake-spreadsheet-app.exe
+coverage.out
+.gocache/
+.gopath/
+.runtime/
+.env
+*.p8
+*.pem
+*.passphrase
+
+gridline
+gridline.exe
+dist/

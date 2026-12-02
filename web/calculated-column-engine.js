@@ -1,0 +1,126 @@
+(function initializeCalculatedColumnEngine(root, factory) {
+	const formulaEngine = typeof module === "object" && module.exports ? require("./formula-engine.js") : root.GridlineFormula;
+	const api = factory(formulaEngine);
+	if (typeof module === "object" && module.exports) module.exports = api;
+	else root.GridlineCalculatedColumns = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function calculatedColumnFactory(formulaEngine) {
+	"use strict";
+
+	const calculatedTypes = new Set(["number", "currency", "percent", "text", "date"]);
+
+	function columnReference(index) {
+		let value = index + 1;
+		let label = "";
+		while (value > 0) {
+			value -= 1;
+			label = String.fromCharCode(65 + value % 26) + label;
+			value = Math.floor(value / 26);
+		}
+		return `${label}1`;
+	}
+
+	function columnLookup(columns) {
+		const lookup = new Map();
+		for (const column of columns) {
+			for (const candidate of [column.key, column.label]) {
+				const normalized = String(candidate || "").trim().toLocaleLowerCase();
+				if (!normalized || lookup.has(normalized)) continue;
+				lookup.set(normalized, column);
+			}
+		}
+		return lookup;
+	}
+
+	function compileCalculatedExpression(expression, columns) {
+		const source = String(expression || "").trim();
+		if (!source.startsWith("=")) throw new Error("Calculated-column formulas must start with =");
+		const lookup = columnLookup(columns);
+		const references = {};
+		const referenceByKey = new Map();
+		let transformed = "";
+		let index = 0;
+		while (index < source.length) {
+			if (source[index] === '"') {
+				const start = index;
+				index += 1;
+				while (index < source.length) {
+					if (source[index] !== '"') { index += 1; continue; }
+					if (source[index + 1] === '"') { index += 2; continue; }
+					index += 1;
+					break;
+				}
+				transformed += source.slice(start, index);
+				continue;
+			}
+			if (source[index] !== "[") {
+				transformed += source[index];
+				index += 1;
+				continue;
+			}
+			const end = source.indexOf("]", index + 1);
+			if (end < 0) throw new Error("Unclosed column reference");
+			const name = source.slice(index + 1, end).trim();
+			const column = lookup.get(name.toLocaleLowerCase());
+			if (!column) throw new Error(`Unknown column [${name}]`);
+			let reference = referenceByKey.get(column.key);
+			if (!reference) {
+				reference = columnReference(referenceByKey.size);
+				referenceByKey.set(column.key, reference);
+				references[reference] = { columnKey: column.key, type: column.type };
+			}
+			transformed += reference;
+			index = end + 1;
+		}
+		const sample = {};
+		for (const [reference, binding] of Object.entries(references)) {
+			sample[reference] = binding.type === "date" ? "2026-01-01" : ["text", "status"].includes(binding.type) ? "sample" : 1;
+		}
+		const validation = formulaEngine.evaluateFormulaExpression(transformed, {
+			reference: (reference) => sample[reference],
+			range: () => [],
+		});
+		if (["#FORMULA!", "#NAME?", "#REF!"].includes(validation)) throw new Error(`Invalid calculated-column formula (${validation})`);
+		return { expression: source, transformed, references };
+	}
+
+	function evaluateCalculatedExpression(compiled, resolveColumn) {
+		return formulaEngine.evaluateFormulaExpression(compiled.transformed, {
+			reference: (reference) => {
+				const binding = compiled.references[reference];
+				if (!binding) throw new Error("#REF!");
+				return resolveColumn(binding.columnKey);
+			},
+			range: () => { throw new Error("#REF!"); },
+		});
+	}
+
+	function createCalculatedColumn({ id, name, expression, type }) {
+		const stableID = String(id || "").trim();
+		if (!stableID) throw new Error("Calculated columns require a stable ID");
+		const label = String(name || "").trim();
+		if (!label) throw new Error("Calculated columns require a name");
+		return {
+			id: stableID,
+			key: `__calculated__${stableID}`,
+			name: label,
+			expression: String(expression || "").trim(),
+			type: calculatedTypes.has(type) ? type : "number",
+			width: 160,
+		};
+	}
+
+	function calculatedColumnMetadata(column) {
+		return {
+			key: column.key,
+			label: column.name,
+			type: calculatedTypes.has(column.type) ? column.type : "number",
+			width: Number(column.width) || 160,
+			sortable: false,
+			calculated: true,
+			calculatedColumnId: column.id,
+			expression: column.expression,
+		};
+	}
+
+	return { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression };
+});

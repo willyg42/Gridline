@@ -1,0 +1,85 @@
+# Architecture
+
+## Product architecture
+
+```text
+Browser spreadsheet grid
+        │ immutable query definition
+        ▼
+Go API / policy and session boundary
+        │ bounded query + opaque cursor
+        ▼
+Snowflake virtual warehouse
+```
+
+The grid is a projection of a query, not an in-memory workbook. That distinction keeps interaction familiar while preserving warehouse-scale execution.
+
+Every connected table opens an opaque, expiring query session. The session freezes its source, projection, filters, sort, and page size. All page and prefetch requests reuse that session ID, so the browser cannot silently alter the definition midway through traversal. Refresh explicitly starts a new query session. Worksheet persistence stores only the query definition; result pages and session IDs remain transient.
+
+Snowflake pages with bounded queries. Arbitrary tables and views use an opaque offset cursor and do not need a primary key. When an application operator has verified a stable dataset key, the provider can instead use range predicates and seek cursors as a performance optimization. Each request transfers only the requested page plus one look-ahead row. Direct row navigation is an explicit bounded offset query within the immutable session definition and existing query timeout; it rebuilds the client window around the returned page instead of walking or materializing preceding pages. The application must not materialize a billion-row result merely to support navigation. Where snapshot consistency is required, prefer an as-of source strategy that preserves bounded page queries.
+
+## Snowflake provider
+
+The provider uses the official Snowflake Go driver. Local and conventional server deployments use an RSA key-pair service identity whose credentials stay in the deployment secret store. Snowpark Container Services deployments use the short-lived OAuth token mounted and rotated by Snowflake, so no private key is shipped in the image. The provider validates catalog-selected sources and columns, uses server-side projection, applies query timeouts, and generates opaque offset or seek cursors. It never accepts SQL from the browser. Snowflake query IDs are returned to the UI and request logs retain detailed provider errors while clients receive sanitized failures.
+
+Structured calculated columns are also definitions, never client-authored SQL. The API parses an allowlisted formula grammar, resolves structured references against discovered source metadata or other calculated columns, rejects circular dependencies, and compiles the resulting expression tree to parameterized Snowflake SQL. Visible calculations are projected by Snowflake; calculated sorts and filters reuse the same compiled expression, so they operate over the complete result while each response remains bounded.
+
+The browser formula assistant is a discovery and early-validation layer, not a security boundary. Its mode-aware catalog distinguishes loaded-cell formulas from Snowflake-executed calculated columns, suggests only documented functions and structured columns, and reports incomplete syntax before submission. The server still reparses and validates every calculated expression against its own allowlist before generating SQL.
+
+Filters are structured conditions grouped by an explicit All/Any connective. The server validates operators against discovered column types, binds every user value as a parameter, combines conditions inside each group with `AND` or `OR`, and combines groups with `AND`. The filter editor's value suggestions use a separate structured endpoint that applies the current query predicates and returns at most 100 distinct values with counts. Suggestion queries are cancellable and do not alter or populate the detail-page cache.
+
+Grouped views use a separate structured aggregate contract. The server validates dimensions, functions, measure columns, filters, and result limits before compiling a Snowflake `GROUP BY` query. Aggregate responses contain at most 500 leaf groups and remain independent from detail-page sessions and caches. The browser may build a collapsible hierarchy from those bounded groups, but it never aggregates unbounded source rows locally.
+
+Group drill-through creates another connected-table worksheet rather than expanding raw rows inside the aggregate response. The worksheet inherits the governed source and query definition, adds equality or blank predicates for the selected group path, clears grouping, and opens a normal bounded detail query session. No aggregate response is treated as a raw-row cache.
+
+Pivot requests use a separate structured contract containing row fields, column fields, aggregate measures, and an optional row-total rule. The server compiles leaf cells, row totals, column totals, and the grand total into one validated Snowflake grouping-sets query. When a rule is present, an eligible-row CTE applies an allowlisted numeric threshold, orders one selected measure, and bounds Top/Bottom membership before leaf cells leave Snowflake. Column and grand totals remain independent totals over the complete filtered source. Each grouping level is independently bounded before the response is split into the pivot result contract. The browser reshapes only this bounded response into a matrix, applies display-only measure formats, and persists the definition rather than the result. Value drill-through combines the row and column paths into structured filters for a new detail worksheet. Chart objects reference the connected table by stable ID and reshape the same transient pivot response; they never own raw rows or aggregate result pages. Chart rendering adds an independent 30-category and 12-series bound, while mark drill-through reuses the pivot path workflow. Aggregate results use a bounded five-minute process-local cache that is separate from detail query sessions; ranked results currently bypass that cache to prevent rule collisions. A durable shared cache remains a deployment concern.
+
+This shared identity is an initial deployment boundary. A later end-user SSO layer can map people and groups to governed datasets without changing the grid protocol. Snowflake row-access and masking policies should still be attached to the service role's governed views.
+
+The initial Snowpark Container Services package runs one service instance behind a public Snowflake-authenticated endpoint. `GRIDLINE_APP_ROLE` creates and owns the service because service ownership cannot be transferred; its least-privilege grants define the governed catalog and the SQL execution boundary. `SNOWPARK_APP_DEPLOYER` can publish images and operate or upgrade the service without receiving governed-data access. `GRIDLINE_PILOT_USER` grants approved users endpoint access without deployment or runtime privileges. Multi-instance service deployment is deferred until query sessions and caches use durable shared repositories.
+
+Example optimized seek-pagination shape for a source with a verified key:
+
+```sql
+SELECT order_id, business_date, region, restaurant, net_sales
+FROM governed.analytics.restaurant_performance
+WHERE (business_date, order_id) < (?, ?)
+ORDER BY business_date DESC, order_id DESC
+LIMIT ?;
+```
+
+For arbitrary sorting that cannot use an efficient access path, keep the query cancellable and surface progress, but do not materialize an unbounded result merely to enable paging. Governed datasets should define optimized default orderings, and the UI should identify expensive sorts before running them. Exact full-source counts run independently in a bounded background worker. A Snowflake cache table persists queued, running, ready, and failed states with expiring leases and exact results, allowing browsers and future service instances to reuse the result without blocking first paint. A short process-local status cache collapses concurrent browser polls for the same source without becoming the durable record. Filtered-result counts remain a separate concern. Free-text search is configuration-gated and should be backed by Snowflake Search Optimization Service where substring search is required at scale.
+
+Each browser worksheet is a versioned container for sparse local cells and typed objects. A connected-table object owns its Snowflake source, anchor, layout, query view, sparse value, formula, and display-format overlays, calculated-column definitions, and transient runtime cache. Chart objects store only their source-object reference, presentation configuration, and worksheet geometry; their pivot matrix remains transient. Paste, clear, fill, formatting, undo, and redo operate as atomic actions capped at 10,000 cells; action history is runtime-only. Formatting is evaluated only for the loaded selection and never requests source rows or changes warehouse execution. Pointer fill is restricted to the loaded bounded window, translates relative formula references, and derives numeric or ISO-date series from a bounded source range. Existing workbooks migrate into this model with one connected table anchored at `A1`, while runtime query and chart results are deliberately excluded from browser storage.
+
+Each connected table owns an isolated bounded page cache, query session, and request generation. Source, filter, sort, projection, or worksheet changes invalidate the session and abort obsolete requests; an idle task prefetches subsequent pages through the same session. Refresh clears the bounded cache and opens a new session. The browser may retain a rolling window of up to five bounded pages, while row and column virtualization render only the visible bands plus overscan. Delegated grid events avoid one listener per cell. Overlay records bind to column keys and stable row IDs when the provider supplies a verified key. On the universal keyless path, offset-position identities include the structured query-definition fingerprint; changing the definition isolates old overlays rather than risking their display on different rows.
+
+The current process-local session store is a development adapter, not the multi-instance target. It rejects new sessions at its bounded capacity instead of evicting active work, and cancellation or expiry propagates to active page requests. The durable repository, leases, per-user concurrency controls, aggregate cache, identity layer, and server-owned workbooks described in `PLANS.md` remain required for multi-user production. See `docs/current-state.md` for the maintained boundary between current guarantees and planned infrastructure.
+
+## Scale stages
+
+### Stage 1 — read-only exploration
+
+- Governed dataset catalog
+- Server-side filter/sort/group
+- Saved views and shareable query definitions
+- SSO, RBAC, query cancellation, audit tags
+- Virtualized columns and rows in the browser
+
+### Stage 2 — analysis
+
+- Pivot/group summaries computed in Snowflake
+- Formula columns compiled to a safe expression AST
+- Charts over aggregated result sets
+- Async exports to a Snowflake stage or object storage
+
+### Stage 3 — controlled writeback
+
+- Separate draft/annotation tables keyed by stable row IDs
+- Optimistic concurrency and approval workflows
+- Never mutate governed source tables from arbitrary grid edits
+
+## Technology direction
+
+Go is a good API layer here because it provides predictable memory use, strong concurrency, straightforward streaming, and simple deployment. The dependency-free MVP client keeps the initial surface small. When grid behavior outgrows it, migrate the client to TypeScript with a virtualized grid engine while preserving the same API contract.
+

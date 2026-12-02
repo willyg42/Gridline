@@ -1,0 +1,349 @@
+package main
+
+import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/pem"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	gosnowflake "github.com/snowflakedb/gosnowflake/v2"
+	"github.com/youmark/pkcs8"
+)
+
+func TestLoadPrivateKeyFromInlinePKCS8(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded})
+	parsed, err := loadPrivateKey("", strings.ReplaceAll(string(contents), "\n", `\n`), "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.N.Cmp(key.N) != 0 {
+		t.Fatal("parsed a different private key")
+	}
+}
+
+func TestLoadEncryptedPKCS8PrivateKey(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passphrase := []byte("correct horse battery staple")
+	encoded, err := pkcs8.MarshalPrivateKey(key, passphrase, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: encoded})
+	parsed, err := loadPrivateKey("", string(contents), "", string(passphrase))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.N.Cmp(key.N) != 0 {
+		t.Fatal("parsed a different encrypted private key")
+	}
+}
+
+func TestSnowflakeConfigurationRejectsUnsafeSource(t *testing.T) {
+	_, err := newSnowflakeProvider(snowflakeSettings{
+		Account: "account", User: "user", Warehouse: "warehouse", Role: "role",
+		Source: "table; DROP TABLE users", PrivateKeyPEM: "unused",
+	})
+	if err == nil || !strings.Contains(err.Error(), "table or view identifier") {
+		t.Fatalf("expected identifier validation error, got %v", err)
+	}
+}
+
+func TestQuotedSnowflakeSourceIsValid(t *testing.T) {
+	valid := []string{
+		`ANALYTICS_DB.FACT."OrderSummary"`,
+		`"Database With Space"."Schema"."Table.Name"`,
+		`DATABASE.SCHEMA.TABLE_NAME`,
+	}
+	for _, source := range valid {
+		if !qualifiedIdentifier.MatchString(source) {
+			t.Errorf("expected %q to be a valid source identifier", source)
+		}
+	}
+}
+
+func TestSnowflakeSourceMetadata(t *testing.T) {
+	tests := []struct {
+		database string
+		schema   string
+		source   string
+		want     DataSource
+	}{
+		{"DEFAULT_DB", "DEFAULT_SCHEMA", "ANALYTICS_DB.FACT.ORDERS", DataSource{Identifier: `"ANALYTICS_DB"."FACT"."ORDERS"`, Database: "ANALYTICS_DB", Schema: "FACT", Table: "ORDERS"}},
+		{"ANALYTICS_DB", "PUBLIC", "FACT.ORDERS", DataSource{Identifier: `"ANALYTICS_DB"."FACT"."ORDERS"`, Database: "ANALYTICS_DB", Schema: "FACT", Table: "ORDERS"}},
+		{"ANALYTICS_DB", "FACT", "ORDERS", DataSource{Identifier: `"ANALYTICS_DB"."FACT"."ORDERS"`, Database: "ANALYTICS_DB", Schema: "FACT", Table: "ORDERS"}},
+		{"ANALYTICS_DB", "FACT", `"Schema.With.Dot"."Table Name"`, DataSource{Identifier: `"ANALYTICS_DB"."Schema.With.Dot"."Table Name"`, Database: "ANALYTICS_DB", Schema: "Schema.With.Dot", Table: "Table Name"}},
+	}
+	for _, test := range tests {
+		if got := snowflakeSourceMetadata(test.database, test.schema, test.source); got != test.want {
+			t.Errorf("metadata for %q = %#v; want %#v", test.source, got, test.want)
+		}
+	}
+}
+
+func TestSnowflakeConfigurationRejectsHostnameAsAccount(t *testing.T) {
+	_, err := newSnowflakeProvider(snowflakeSettings{
+		Account: "organization-account.snowflakecomputing.com", User: "user",
+		Warehouse: "warehouse", Role: "role", Source: "database.schema.table",
+	})
+	if err == nil || !strings.Contains(err.Error(), "account identifier only") {
+		t.Fatalf("expected account identifier validation error, got %v", err)
+	}
+}
+
+func TestSnowflakeConfigurationRejectsUnknownCountMode(t *testing.T) {
+	_, err := newSnowflakeProvider(snowflakeSettings{
+		Account: "organization-account", User: "user", Warehouse: "warehouse",
+		Role: "role", Source: "database.schema.table", CountMode: "sometimes",
+	})
+	if err == nil || !strings.Contains(err.Error(), "SNOWFLAKE_COUNT_MODE") {
+		t.Fatalf("expected count mode validation error, got %v", err)
+	}
+}
+
+func TestSnowflakeDriverConfigUsesContainerOAuthToken(t *testing.T) {
+	tokenFile, err := os.CreateTemp(t.TempDir(), "oauth-token-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tokenFile.WriteString("test-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tokenFile.Close(); err != nil {
+		t.Fatal(err)
+	}
+	config, err := snowflakeDriverConfig(snowflakeSettings{
+		AuthMode: "spcs_oauth", Account: "organization-account",
+		Host: "organization-account.snowflakecomputing.com", TokenFilePath: tokenFile.Name(),
+		Warehouse: "GRIDLINE_QUERY_WH", Database: "GRIDLINE_APP", Schema: "APP", CountMode: "exact",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if config.Authenticator != gosnowflake.AuthTypeOAuth {
+		t.Fatalf("authenticator = %v; want OAuth", config.Authenticator)
+	}
+	if config.TokenFilePath != tokenFile.Name() || config.Host != "organization-account.snowflakecomputing.com" {
+		t.Fatalf("unexpected container configuration: %#v", config)
+	}
+	if config.PrivateKey != nil {
+		t.Fatal("container OAuth configuration must not load a private key")
+	}
+}
+
+func TestSnowflakeDriverConfigRequiresContainerHost(t *testing.T) {
+	_, err := snowflakeDriverConfig(snowflakeSettings{
+		AuthMode: "spcs_oauth", Account: "organization-account", Warehouse: "warehouse", CountMode: "exact",
+	})
+	if err == nil || !strings.Contains(err.Error(), "SNOWFLAKE_HOST") {
+		t.Fatalf("expected missing host error, got %v", err)
+	}
+}
+
+func TestSnowflakeDriverConfigRequiresReadableContainerToken(t *testing.T) {
+	_, err := snowflakeDriverConfig(snowflakeSettings{
+		AuthMode: "spcs_oauth", Account: "organization-account",
+		Host: "organization-account.snowflakecomputing.com", TokenFilePath: t.TempDir() + "/missing-token",
+		Warehouse: "warehouse", CountMode: "exact",
+	})
+	if err == nil || !strings.Contains(err.Error(), "OAuth token file") {
+		t.Fatalf("expected token file error, got %v", err)
+	}
+}
+
+func TestSnowflakeCursorRoundTrip(t *testing.T) {
+	want := snowflakeCursor{SortValue: "42.50", TieValues: []string{"20261029", "100", "98765"}}
+	got, err := decodeSnowflakeCursor(encodeSnowflakeCursor(want))
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("round trip = %#v, %v; want %#v", got, err, want)
+	}
+}
+
+func TestSnowflakeOffsetCursorRoundTrip(t *testing.T) {
+	want := snowflakeCursor{Offset: 500}
+	got, err := decodeSnowflakeCursor(encodeSnowflakeCursor(want))
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("round trip = %#v, %v; want %#v", got, err, want)
+	}
+}
+
+func TestCompositeRowIDIsStableAndRejectsMissingKeyValues(t *testing.T) {
+	want, err := compositeRowID([]string{"20261029", "104", "98765"}, []string{"BusinessDate", "LocationId", "CheckId"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := compositeRowID([]string{"20261029", "104", "98765"}, []string{"BusinessDate", "LocationId", "CheckId"})
+	if err != nil || got != want {
+		t.Fatalf("row ID = %q, %v; want %q", got, err, want)
+	}
+	if _, err := compositeRowID([]string{"20261029", "", "98765"}, []string{"BusinessDate", "LocationId", "CheckId"}); err == nil {
+		t.Fatal("expected an empty composite key value to be rejected")
+	}
+}
+
+func TestStableRowIDsRejectNullAndDuplicateCursorValues(t *testing.T) {
+	seen := make(map[string]struct{})
+	if err := trackStableRowID(seen, "row-1", "ORDER_ID"); err != nil {
+		t.Fatal(err)
+	}
+	if err := trackStableRowID(seen, "row-1", "ORDER_ID"); err == nil || !strings.Contains(err.Error(), "not unique") {
+		t.Fatalf("expected duplicate row key error, got %v", err)
+	}
+	if err := trackStableRowID(seen, "", "ORDER_ID"); err == nil || !strings.Contains(err.Error(), "NULL") {
+		t.Fatalf("expected null row key error, got %v", err)
+	}
+}
+
+func TestSnowflakeSortCursorUsesStableTieBreaker(t *testing.T) {
+	cursor := snowflakeCursor{SortValue: "100", TieValues: []string{"abc"}}
+	predicate, args, err := buildSnowflakeCursorPredicate(`"NetSales"`, []string{`"CheckId"`}, ">", cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `("NetSales" > ? OR ("NetSales" = ? AND ("CheckId" > ?)) OR "NetSales" IS NULL)`
+	if predicate != want {
+		t.Fatalf("predicate = %q; want %q", predicate, want)
+	}
+	if len(args) != 3 || args[2] != "abc" {
+		t.Fatalf("unexpected cursor arguments: %#v", args)
+	}
+}
+
+func TestSnowflakeSortCursorContinuesThroughNulls(t *testing.T) {
+	cursor := snowflakeCursor{TieValues: []string{"abc"}, SortNull: true}
+	predicate, args, err := buildSnowflakeCursorPredicate(`"Optional"`, []string{`"CheckId"`}, "<", cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `("Optional" IS NULL AND ("CheckId" < ?))`
+	if predicate != want || len(args) != 1 || args[0] != "abc" {
+		t.Fatalf("predicate = %q, args = %#v", predicate, args)
+	}
+}
+
+func TestSnowflakeCompositeCursorBuildsLexicographicSeek(t *testing.T) {
+	cursor := snowflakeCursor{SortValue: "2026-10-29", TieValues: []string{"104", "98765"}}
+	predicate, args, err := buildSnowflakeCursorPredicate(`"BusinessDate"`, []string{`"LocationId"`, `"CheckId"`}, ">", cursor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `("BusinessDate" > ? OR ("BusinessDate" = ? AND (("LocationId" > ?) OR ("LocationId" = ? AND "CheckId" > ?))) OR "BusinessDate" IS NULL)`
+	if predicate != want {
+		t.Fatalf("predicate = %q; want %q", predicate, want)
+	}
+	wantArgs := []any{"2026-10-29", "2026-10-29", "104", "104", "98765"}
+	if !reflect.DeepEqual(args, wantArgs) {
+		t.Fatalf("args = %#v; want %#v", args, wantArgs)
+	}
+}
+
+func TestSnowflakeFiltersUseValidatedParameterizedPredicates(t *testing.T) {
+	provider := &SnowflakeProvider{columns: []snowflakeColumn{
+		{name: "Region", databaseType: "TEXT", ui: Column{Key: "Region", Type: "text"}},
+		{name: "NetSales", databaseType: "NUMBER", ui: Column{Key: "NetSales", Type: "number"}},
+		{name: "BusinessDate", databaseType: "DATE", ui: Column{Key: "BusinessDate", Type: "date"}},
+	}}
+	predicate, args, err := provider.buildFilterPredicates([]Filter{
+		{Column: "Region", Operator: "contains", Value: "west"},
+		{Column: "NetSales", Operator: "between", Value: "100", ValueTo: "200"},
+		{Column: "BusinessDate", Operator: "after", Value: "2026-01-01"},
+		{Column: "Region", Operator: "is_blank"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`TO_VARCHAR("Region") ILIKE`, `"NetSales" BETWEEN TO_DOUBLE(?) AND TO_DOUBLE(?)`, `TO_DATE("BusinessDate") > TO_DATE(?)`, `COALESCE(TO_VARCHAR("Region"), '') = ''`} {
+		if !strings.Contains(predicate, expected) {
+			t.Fatalf("predicate %q does not contain %q", predicate, expected)
+		}
+	}
+	if len(args) != 4 || args[0] != "west" || args[3] != "2026-01-01" {
+		t.Fatalf("unexpected filter arguments: %#v", args)
+	}
+}
+
+func TestSnowflakeUITypeRecognizesDriverNumericTypes(t *testing.T) {
+	for _, databaseType := range []string{"FIXED", "REAL", "NUMBER(38,2)", "DECIMAL", "INTEGER", "FLOAT", "DOUBLE PRECISION"} {
+		if got := snowflakeUIType("GrossSalesAmount", databaseType); got != "number" {
+			t.Errorf("snowflakeUIType(%q) = %q; want number", databaseType, got)
+		}
+	}
+	if got := snowflakeUIType("RestaurantName", "TEXT"); got != "text" {
+		t.Errorf("snowflakeUIType(TEXT) = %q; want text", got)
+	}
+}
+
+func TestSnowflakeUIFormatKeepsScaleZeroNumbersPlain(t *testing.T) {
+	for _, databaseType := range []string{"FIXED", "NUMBER(38,0)", "INTEGER"} {
+		if got := snowflakeUIFormat(databaseType, 0, true); got != "plain" {
+			t.Errorf("snowflakeUIFormat(%q, scale 0) = %q; want plain", databaseType, got)
+		}
+	}
+	for _, test := range []struct {
+		databaseType string
+		scale        int64
+		scaleKnown   bool
+	}{{"FIXED", 2, true}, {"REAL", 0, false}, {"REAL", 0, true}, {"TEXT", 0, false}} {
+		if got := snowflakeUIFormat(test.databaseType, test.scale, test.scaleKnown); got != "" {
+			t.Errorf("snowflakeUIFormat(%q, scale %d) = %q; want default formatting", test.databaseType, test.scale, got)
+		}
+	}
+	if got := normalizeSnowflakeDisplayValue(int64(20220623), "plain"); got != "20220623" {
+		t.Errorf("plain display value = %#v; want exact digit string", got)
+	}
+}
+
+func TestSnowflakeFilterGroupsAndAdvancedOperators(t *testing.T) {
+	provider := &SnowflakeProvider{columns: []snowflakeColumn{
+		{name: "Region", ui: Column{Key: "Region", Type: "text"}},
+		{name: "NetSales", ui: Column{Key: "NetSales", Type: "number"}},
+		{name: "BusinessDate", ui: Column{Key: "BusinessDate", Type: "date"}},
+	}}
+	predicate, args, err := provider.buildFilterPredicates([]Filter{
+		{Column: "Region", Operator: "starts_with", Value: "C", Group: "places", GroupLogic: "or"},
+		{Column: "Region", Operator: "ends_with", Value: "west", Group: "places", GroupLogic: "or"},
+		{Column: "NetSales", Operator: "in_list", Value: "100, 200", Group: "sales", GroupLogic: "and"},
+		{Column: "BusinessDate", Operator: "this_week", Group: "sales", GroupLogic: "and"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(predicate, " OR ") || !strings.Contains(predicate, "TO_DOUBLE(\"NetSales\") IN") || !strings.Contains(predicate, "DATE_TRUNC('WEEK'") {
+		t.Fatalf("unexpected advanced predicate: %s", predicate)
+	}
+	if len(args) != 4 || args[0] != "C" || args[1] != "west" || args[2] != "100" || args[3] != "200" {
+		t.Fatalf("unexpected advanced filter args: %#v", args)
+	}
+}
+
+func TestSnowflakeColumnProjectionPreservesOrderAndRejectsUnknownColumns(t *testing.T) {
+	provider := &SnowflakeProvider{columns: []snowflakeColumn{
+		{name: "OrderId", ui: Column{Key: "OrderId"}},
+		{name: "Region", ui: Column{Key: "Region"}},
+		{name: "NetSales", ui: Column{Key: "NetSales"}},
+	}}
+	selected, err := provider.selectedColumns([]string{"NetSales", "Region"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(selected) != 2 || selected[0].name != "NetSales" || selected[1].name != "Region" {
+		t.Fatalf("unexpected selection: %#v", selected)
+	}
+	if _, err := provider.selectedColumns([]string{"Missing"}); err == nil {
+		t.Fatal("expected unknown projected column to be rejected")
+	}
+}

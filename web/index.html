@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <title>Gridline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css?v=virtual-grid">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="rail" aria-label="Workspace navigation">
+      <div class="brand-mark" aria-label="Gridline">S</div>
+      <button class="rail-button active" title="Data explorer" aria-label="Data explorer">▦</button>
+      <button class="rail-button" title="Saved views" aria-label="Saved views">◇</button>
+      <button class="rail-button" title="Query history" aria-label="Query history">◷</button>
+      <div class="rail-spacer"></div>
+      <div class="avatar">EG</div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow" id="sourceLocation">DATABASE / SCHEMA</div>
+          <div class="title-row">
+            <h1 id="sourceTable">TABLE</h1>
+            <span class="saved-state"><span></span> Saved</span>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
+          <button class="button ghost" id="exportButton">Export view</button>
+          <button class="button primary">Share</button>
+        </div>
+      </header>
+
+      <section class="metrics" aria-label="Dataset status">
+        <div class="metric primary-metric">
+          <span>Rows available</span>
+          <strong id="rowCount">—</strong>
+          <small>Full source table</small>
+        </div>
+        <div class="metric">
+          <span>Query time</span>
+          <strong id="queryTime">—</strong>
+          <small id="queryId">Waiting to query</small>
+        </div>
+        <div class="metric">
+          <span>Compute</span>
+          <strong id="warehouse">—</strong>
+          <small class="healthy">● Healthy</small>
+        </div>
+        <div class="metric insight">
+          <span>Active view</span>
+          <strong id="activeViewName">Worksheet 1</strong>
+          <small id="activeColumnCount">Loading columns…</small>
+        </div>
+      </section>
+
+      <section class="sheet-card">
+		<div class="source-setup" id="sourceSetup" hidden>
+		  <div class="source-setup-card">
+			<div class="source-setup-intro">
+			  <span class="setup-step">NEW WORKSHEET</span>
+			  <h2>Choose data for this worksheet</h2>
+			  <p>Select an accessible Snowflake table or view, then choose the columns to load. You can change visibility and ordering later.</p>
+			</div>
+			<div class="source-selectors">
+			  <label>Database<select id="sourceDatabase"></select></label>
+			  <label>Schema<select id="sourceSchema"></select></label>
+			  <label>Table or view<select id="sourceTableSelect"></select></label>
+			</div>
+			<div class="source-columns-heading"><div><strong>Columns</strong><span id="sourceColumnsSummary">Choose a table to discover columns</span></div><button type="button" id="toggleSourceColumns">Clear all</button></div>
+			<label class="source-column-search"><span>⌕</span><input id="sourceColumnSearch" type="search" placeholder="Search available columns"></label>
+			<div class="source-column-list" id="sourceColumnList"></div>
+			<div class="source-setup-actions"><span id="sourceSetupStatus">Loading accessible sources…</span><button class="button primary" id="openWorksheetButton" type="button" disabled>Open worksheet</button></div>
+		  </div>
+		</div>
+        <div class="toolbar">
+          <div class="toolbar-left">
+            <button class="tool-button" id="columnsButton"><span>▤</span> Columns</button>
+            <button class="tool-button" id="filterButton"><span>⌁</span> Filter</button>
+            <button class="tool-button" id="groupButton"><span>≡</span> Group</button>
+			<button class="tool-button" id="pivotButton"><span>▦</span> Pivot</button>
+			<button class="tool-button" id="chartButton"><span>▥</span> Chart</button>
+            <button class="tool-button"><span>↕</span> Sort</button>
+            <div class="divider"></div>
+            <label class="search">
+              <span>⌕</span>
+              <input id="searchInput" type="search" placeholder="Search this dataset" autocomplete="off">
+              <kbd>⌘ K</kbd>
+            </label>
+          </div>
+          <div class="toolbar-right">
+            <span class="live-pill"><i></i> Live</span>
+            <button class="icon-button" id="refreshButton" title="Refresh">↻</button>
+            <button class="icon-button" title="More options">•••</button>
+          </div>
+        </div>
+
+		<div class="columns-panel" id="columnsPanel" hidden>
+		  <div class="columns-panel-heading">
+			<div><strong>Columns</strong><span id="columnsPanelSummary">Choose fields for this worksheet</span></div>
+			<button type="button" id="closeColumnsButton" aria-label="Close columns panel">×</button>
+		  </div>
+		  <label class="column-search"><span>⌕</span><input id="columnSearchInput" type="search" placeholder="Search columns" autocomplete="off"></label>
+		  <div class="column-freeze-actions" aria-label="Freeze columns">
+			<button type="button" id="freezeFirstColumnButton">Freeze first column</button>
+			<button type="button" id="freezeToSelectionButton">Freeze through selection</button>
+			<button type="button" id="unfreezeColumnsButton">Unfreeze</button>
+		  </div>
+		  <div class="column-list" id="columnList" aria-label="Column layout"></div>
+		  <div class="columns-panel-footer">
+			<span>Drag to reorder · pin keeps a column visible</span>
+			<button class="button ghost" id="resetColumnsButton" type="button">Restore default</button>
+		  </div>
+		</div>
+
+		<div class="filter-panel" id="filterPanel" hidden>
+		  <div class="filter-panel-heading">
+			<div><strong>Add filter</strong><span>Applied in Snowflake</span></div>
+			<button type="button" id="closeFilterButton" aria-label="Close filter panel">×</button>
+		  </div>
+		  <form id="filterForm">
+			<div class="filter-group-controls">
+			  <label>Group<select id="filterGroup"></select></label>
+			  <label>Group match<select id="filterGroupLogic"><option value="and">All conditions</option><option value="or">Any condition</option></select></label>
+			</div>
+			<label>Column<select id="filterColumn" required></select></label>
+			<label>Condition<select id="filterOperator" required></select></label>
+			<div class="filter-values">
+			  <label id="filterValueLabel">Value<input id="filterValue" list="filterValueSuggestions" required autocomplete="off"><datalist id="filterValueSuggestions"></datalist></label>
+			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo"></label>
+			</div>
+			<div class="filter-panel-actions">
+			  <small id="filterHint">Choose a column and condition.</small>
+			  <button class="button ghost" id="cancelFilterEditButton" type="button" hidden>Cancel edit</button>
+			  <button class="button primary" id="applyFilterButton" type="submit">Apply filter</button>
+			</div>
+			<div class="filter-panel-secondary"><button type="button" id="clearAllFiltersButton">Clear all filters</button><span id="filterValueStatus">Popular values load as you type.</span></div>
+		  </form>
+		</div>
+
+		<div class="filter-chips" id="filterChips" aria-label="Active filters" hidden></div>
+
+		<div class="group-panel" id="groupPanel" hidden>
+		  <div class="group-panel-heading">
+			<div><strong>Group and summarize</strong><span>Aggregated in Snowflake</span></div>
+			<button type="button" id="closeGroupButton" aria-label="Close grouping panel">×</button>
+		  </div>
+		  <div class="group-panel-section"><strong>Group by</strong><span>Choose up to three columns</span></div>
+		  <div class="group-dimensions" id="groupDimensionsList"></div>
+		  <div class="group-panel-section"><strong>Summaries</strong><button type="button" id="addGroupMeasureButton">+ Add summary</button></div>
+		  <div class="group-measures" id="groupMeasuresList"></div>
+		  <div class="group-panel-actions">
+			<button class="button ghost" id="clearGroupingButton" type="button">Clear grouping</button>
+			<span id="groupHint">Choose a group column and summary.</span>
+			<button class="button primary" id="applyGroupingButton" type="button">Apply</button>
+		  </div>
+		</div>
+
+		<div class="pivot-panel" id="pivotPanel" hidden>
+		  <div class="pivot-panel-heading">
+			<div><strong>Pivot table</strong><span>Summarized in Snowflake</span></div>
+			<button type="button" id="closePivotButton" aria-label="Close pivot panel">×</button>
+		  </div>
+		  <label class="pivot-search"><span>⌕</span><input id="pivotFieldSearch" type="search" placeholder="Search fields" autocomplete="off"></label>
+		  <div class="pivot-builder">
+			<section><strong>Available fields</strong><div class="pivot-fields" id="pivotFields"></div></section>
+			<div class="pivot-wells">
+			  <section><strong>Rows</strong><span>Up to three</span><div class="pivot-drop-zone" id="pivotRows" data-axis="rows"></div></section>
+			  <section><strong>Columns</strong><span>Up to two</span><div class="pivot-drop-zone" id="pivotColumns" data-axis="columns"></div></section>
+			  <section><strong>Values</strong><button type="button" id="addPivotMeasureButton">+ Add value</button><div class="pivot-measures" id="pivotMeasures"></div></section>
+			  <section class="pivot-row-rules"><strong>Row ranking and filter</strong><span>Based on row totals</span>
+				<div class="pivot-rule-grid">
+				  <label>Measure<select id="pivotSortMeasure"></select></label>
+				  <label>Order<select id="pivotSortDirection"><option value="desc">Largest first</option><option value="asc">Smallest first</option></select></label>
+				  <label>Rows<select id="pivotRankLimit"><option value="0">All eligible</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option></select></label>
+				  <label>Value filter<select id="pivotValueOperator"><option value="">None</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
+				  <label>Threshold<input id="pivotValueThreshold" type="number" step="any" value="0"></label>
+				</div>
+			  </section>
+			</div>
+		  </div>
+		  <div class="pivot-panel-actions">
+			<button class="button ghost" id="clearPivotButton" type="button">Clear pivot</button>
+			<span id="pivotHint">Choose row, column, and value fields.</span>
+			<button class="button primary" id="applyPivotButton" type="button">Apply</button>
+		  </div>
+		</div>
+
+		<div class="group-banner" id="groupBanner" hidden>
+		  <span id="groupBannerText"></span>
+		  <button type="button" id="exitGroupingButton">Show detail rows</button>
+		</div>
+		<div class="pivot-banner" id="pivotBanner" hidden>
+		  <span id="pivotBannerText"></span>
+		  <button type="button" id="exitPivotButton">Show detail rows</button>
+		</div>
+
+        <section class="connected-table-frame selected" id="connectedTableFrame" aria-label="Connected Snowflake table" aria-selected="true">
+          <header class="connected-table-header">
+            <div class="connected-table-identity">
+              <span class="connected-table-icon" aria-hidden="true">▦</span>
+              <div>
+                <input id="connectedTableName" maxlength="80" aria-label="Connected table name" value="Connected table 1">
+                <span><strong>Connected</strong><i></i><span id="connectedTableSource">Choose a Snowflake source</span></span>
+              </div>
+            </div>
+            <div class="connected-table-state">
+              <span id="connectedTableRefreshState">Not queried yet</span>
+              <button type="button" id="configureConnectedTableButton">Configure</button>
+            </div>
+          </header>
+
+        <div class="formula-bar">
+		  <button class="location-history" id="locationBackButton" type="button" title="Previous location" aria-label="Previous grid location" disabled>‹</button>
+		  <button class="location-history" id="locationForwardButton" type="button" title="Next location" aria-label="Next grid location" disabled>›</button>
+          <input class="cell-reference" id="cellReference" aria-label="Name box. Enter a row, cell, or range" autocomplete="off" spellcheck="false" value="A1">
+          <div class="fx">fx</div>
+          <input id="formulaValue" aria-label="Formula bar" autocomplete="off" spellcheck="false" placeholder="Enter a value or formula, for example =SUM(D2:D10)" value="Select a cell to inspect its value">
+		  <div class="formula-assistant cell-formula-assistant" id="cellFormulaAssistant" hidden></div>
+        </div>
+		<div class="format-bar" aria-label="Cell formatting">
+		  <span class="format-label">Format</span>
+		  <select id="cellNumberFormat" aria-label="Number format">
+			<option value="mixed" disabled hidden>Mixed formats</option>
+			<option value="automatic">Automatic</option>
+			<option value="number">Number</option>
+			<option value="currency">Currency</option>
+			<option value="percent">Percentage</option>
+			<option value="date">Date</option>
+			<option value="text">Plain text</option>
+		  </select>
+		  <span class="format-separator"></span>
+		  <button id="decreaseDecimalsButton" type="button" title="Decrease decimal places" aria-label="Decrease decimal places">.0←</button>
+		  <button id="increaseDecimalsButton" type="button" title="Increase decimal places" aria-label="Increase decimal places">.0→</button>
+		  <span class="format-separator"></span>
+		  <button class="alignment-button" data-alignment="left" type="button" title="Align left" aria-label="Align left">≡</button>
+		  <button class="alignment-button align-center-icon" data-alignment="center" type="button" title="Align center" aria-label="Align center">≡</button>
+		  <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
+		  <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
+		  <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
+		  <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
+		</div>
+
+        <div class="grid-wrap" id="gridWrap" tabindex="0" aria-label="Restaurant performance data grid">
+		  <div class="loading" id="loadingState">
+			<div class="query-progress"></div>
+			<span class="loading-spinner"></span>
+			<strong id="loadingLabel">Querying warehouse…</strong>
+		  </div>
+          <table class="data-grid" id="dataGrid">
+            <thead id="gridHead"></thead>
+            <tbody id="gridBody"></tbody>
+          </table>
+        </div>
+		<div class="chart-layer" id="chartLayer" aria-label="Worksheet charts"></div>
+        </section>
+
+        <footer class="sheet-footer">
+          <div class="sheet-tabs">
+			<div id="sheetTabs"></div>
+			<input class="sheet-name-input" id="sheetNameInput" maxlength="60" aria-label="Worksheet name" hidden>
+			<button class="rename-sheet" id="renameSheetButton" title="Rename worksheet" aria-label="Rename worksheet">✎</button>
+			<button class="delete-sheet" id="deleteSheetButton" title="Delete worksheet" aria-label="Delete worksheet">×</button>
+            <button class="add-sheet" id="addSheetButton" title="Add worksheet">＋</button>
+          </div>
+		  <div class="selection-summary" id="selectionSummary" aria-live="polite">Select cells to summarize</div>
+          <div class="pagination">
+			<span id="visibleRows" aria-live="polite">—</span>
+			<label class="page-size-label">Rows
+			  <select id="pageSize" aria-label="Rows per page">
+				<option value="100">100</option>
+				<option value="250" selected>250</option>
+				<option value="500">500</option>
+			  </select>
+			</label>
+            <button id="previousButton" disabled>‹</button>
+            <button id="nextButton" disabled>›</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+  </div>
+	<dialog class="chart-dialog" id="chartDialog" aria-labelledby="chartDialogTitle">
+	  <form id="chartForm">
+		<div class="chart-dialog-heading">
+		  <span class="chart-dialog-icon">▥</span>
+		  <div><h2 id="chartDialogTitle">Create chart</h2><p>Visualize the current bounded pivot result.</p></div>
+		</div>
+		<label>Title<input id="chartTitle" maxlength="120" placeholder="Sales by region"></label>
+		<div class="chart-dialog-grid">
+		  <label>Chart type<select id="chartType"><option value="bar">Bar</option><option value="line">Line</option><option value="kpi">KPI</option></select></label>
+		  <label>Value<select id="chartMeasure"></select></label>
+		</div>
+		<div class="chart-field-summary"><span>Categories</span><strong id="chartCategories">Pivot rows</strong><span>Series</span><strong id="chartSeries">Pivot columns</strong></div>
+		<div class="chart-options">
+		  <label><input id="chartShowLegend" type="checkbox" checked> Show legend</label>
+		  <label><input id="chartShowLabels" type="checkbox"> Show data labels</label>
+		</div>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 12 series are rendered.</p>
+		<div class="chart-dialog-actions">
+		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
+		  <span></span>
+		  <button class="button ghost" id="cancelChartButton" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Save chart</button>
+		</div>
+	  </form>
+	</dialog>
+  <dialog class="calculated-column-dialog" id="calculatedColumnDialog" aria-labelledby="calculatedColumnDialogTitle">
+    <form id="calculatedColumnForm">
+      <div class="calculated-column-heading">
+        <span class="calculated-column-icon">fx</span>
+        <div><h2 id="calculatedColumnDialogTitle">Add calculated column</h2><p>Apply one structured formula to every row in this connected table.</p></div>
+      </div>
+      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="Average ticket"></label>
+	  <div class="calculated-formula-field">
+		<label>Formula<input id="calculatedColumnFormula" required autocomplete="off" spellcheck="false" placeholder="=[NET_SALES] / [TRANSACTIONS]"></label>
+		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
+	  </div>
+      <div class="calculated-column-help">Type = for functions or [ for searchable source columns. These formulas execute in Snowflake across the full dataset.</div>
+      <label>Display format
+        <select id="calculatedColumnType">
+          <option value="number">Number</option>
+          <option value="currency">Currency</option>
+          <option value="percent">Percentage</option>
+          <option value="text">Text</option>
+          <option value="date">Date</option>
+        </select>
+      </label>
+      <div class="calculated-column-hint" id="calculatedColumnHint">Calculated locally for the current build chunk.</div>
+      <div class="calculated-column-actions">
+        <button class="button danger calculated-delete" id="deleteCalculatedColumnButton" type="button" hidden>Delete column</button>
+        <span></span>
+        <button class="button ghost" id="cancelCalculatedColumnButton" type="button">Cancel</button>
+        <button class="button primary" type="submit">Save column</button>
+      </div>
+    </form>
+  </dialog>
+	<dialog class="chart-dialog connect-dialog" id="connectionDialog" aria-labelledby="connectionDialogTitle">
+	  <form id="connectionForm" method="dialog" autocomplete="off">
+		<div class="chart-dialog-heading">
+		  <span class="chart-dialog-icon">❄</span>
+		  <div><h2 id="connectionDialogTitle">Connect to Snowflake</h2><p>Credentials stay on this computer and go only to Snowflake. Gridline runs read-only queries as you.</p></div>
+		</div>
+		<label id="conn_profileRow" hidden>Saved connection<span class="connect-inline"><select id="conn_profile"></select><button class="button ghost" id="conn_deleteProfile" type="button" hidden>Forget</button></span></label>
+		<div class="chart-dialog-grid">
+		  <label>Account<input id="conn_account" placeholder="myorg-myaccount" required></label>
+		  <label>User<input id="conn_user" required></label>
+		</div>
+		<label>Sign in with
+		  <select id="conn_authMethod">
+			<option value="external_browser">Single sign-on (opens your browser)</option>
+			<option value="password">Username and password</option>
+			<option value="key_pair">Key pair</option>
+			<option value="pat">Programmatic access token</option>
+		  </select>
+		</label>
+		<div class="chart-dialog-grid" data-auth="password" hidden><label>Password<input id="conn_password" type="password" autocomplete="new-password"></label><label>MFA passcode (optional)<input id="conn_passcode" inputmode="numeric"></label></div>
+		<label data-auth="pat" hidden>Access token<input id="conn_token" type="password" autocomplete="new-password"></label>
+		<div data-auth="key_pair" hidden class="connect-stack"><label>Private key file path, or paste the PEM<textarea id="conn_privateKey" rows="3" spellcheck="false"></textarea></label><label>Key passphrase (if encrypted)<input id="conn_passphrase" type="password" autocomplete="new-password"></label></div>
+		<div class="chart-dialog-grid">
+		  <label>Warehouse<input id="conn_warehouse" placeholder="COMPUTE_WH"></label>
+		  <label>Role (optional)<input id="conn_role"></label>
+		  <label>Database (optional)<input id="conn_database" placeholder="Pick after connecting"></label>
+		  <label>Schema (optional)<input id="conn_schema"></label>
+		</div>
+		<details class="connect-advanced"><summary>Row counts</summary>
+		  <label>Count mode<select id="conn_countMode"><option value="exact">Exact, on demand (reads only)</option><option value="off">Off (no count queries)</option><option value="async">Background with a cache table (writes to Snowflake)</option></select></label>
+		  <label id="conn_cacheRow" hidden>Cache table you own<input id="conn_countCacheTable" placeholder="DB.SCHEMA.GRIDLINE_COUNTS"></label>
+		</details>
+		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection (secrets go to your system keychain)</label>
+		<label id="conn_nameRow" hidden>Name<input id="conn_profileName" placeholder="Production"></label>
+		<p class="connect-status" id="connectionStatus" role="status"></p>
+		<div class="chart-dialog-actions">
+		  <button class="button ghost" id="connectionDisconnect" type="button" hidden>Use demo data</button>
+		  <span style="flex:1"></span>
+		  <button class="button ghost" id="connectionCancel" type="button">Close</button>
+		  <button class="button primary" id="connectionConnect" type="submit">Connect</button>
+		</div>
+	  </form>
+	</dialog>
+  <dialog class="delete-sheet-dialog" id="deleteWorksheetDialog" aria-labelledby="deleteWorksheetTitle">
+	<div class="delete-sheet-icon" aria-hidden="true">×</div>
+	<h2 id="deleteWorksheetTitle">Delete worksheet?</h2>
+	<p><strong id="deleteWorksheetName">This worksheet</strong> and its value, formula, and formatting overlays, saved layout, and settings will be removed from this browser.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="cancelDeleteWorksheetButton" type="button">Cancel</button>
+	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
+	</div>
+  </dialog>
+	<dialog class="paste-preview-dialog" id="pastePreviewDialog" aria-labelledby="pastePreviewTitle">
+	  <div class="paste-preview-heading">
+		<div class="paste-preview-icon" aria-hidden="true">▦</div>
+		<div><h2 id="pastePreviewTitle">Preview paste</h2><p id="pastePreviewSummary">0 cells</p></div>
+	  </div>
+	  <div class="paste-preview-target">Target range <strong id="pastePreviewRange">A1</strong></div>
+	  <div class="paste-preview-grid"><table><tbody id="pastePreviewTable"></tbody></table></div>
+	  <p class="paste-preview-note">Values and formulas are saved as worksheet overlays. The Snowflake source remains unchanged.</p>
+	  <div class="paste-preview-actions">
+		<button class="button ghost" id="cancelPastePreviewButton" type="button">Cancel</button>
+		<button class="button primary" id="confirmPastePreviewButton" type="button">Paste range</button>
+	  </div>
+	</dialog>
+	<dialog class="go-to-dialog" id="goToDialog" aria-labelledby="goToDialogTitle">
+	  <form id="goToForm">
+		<h2 id="goToDialogTitle">Go to</h2>
+		<p>Jump directly to a row, cell, or range without loading the rows before it.</p>
+		<label>Reference
+		  <input id="goToInput" autocomplete="off" spellcheck="false" placeholder="A250000 or A250000:F250100">
+		</label>
+		<div class="go-to-hint" id="goToHint">Deep rows may take longer on large keyless sources.</div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="cancelGoToButton" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Go</button>
+		</div>
+	  </form>
+	</dialog>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="/workbook-model.js?v=calculated-columns" defer></script>
+  <script src="/formula-engine.js?v=calculated-columns" defer></script>
+  <script src="/calculated-column-engine.js?v=calculated-columns" defer></script>
+	<script src="/formula-authoring.js?v=guided-formulas" defer></script>
+  <script src="/grid-virtualization.js?v=virtual-grid" defer></script>
+  <script src="/grid-navigation.js?v=go-to" defer></script>
+  <script src="/grouping-model.js?v=stability-review" defer></script>
+	<script src="/pivot-model.js?v=pivot-tables" defer></script>
+	<script src="/chart-model.js?v=pivot-charts" defer></script>
+	<script src="/query-session-client.js?v=query-reliability" defer></script>
+	<script src="/range-editing.js?v=fill-handle" defer></script>
+	<script src="/cell-formatting.js?v=cell-formatting" defer></script>
+  <script src="/connection.js?v=connections" defer></script>
+  <script src="/app.js?v=databases" defer></script>
+</body>
+</html>
+

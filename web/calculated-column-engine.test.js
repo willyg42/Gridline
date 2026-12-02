@@ -1,0 +1,38 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+	calculatedColumnMetadata,
+	compileCalculatedExpression,
+	createCalculatedColumn,
+	evaluateCalculatedExpression,
+} = require("./calculated-column-engine.js");
+
+const columns = [
+	{ key: "net_sales", label: "Net sales", type: "currency" },
+	{ key: "transactions", label: "Transactions", type: "number" },
+	{ key: "status", label: "Status", type: "text" },
+];
+
+test("compiles structured column references and evaluates each row", () => {
+	const compiled = compileCalculatedExpression("=ROUND([Net sales] / [transactions], 2)", columns);
+	const row = { net_sales: 1234.5, transactions: 100 };
+	assert.equal(evaluateCalculatedExpression(compiled, (key) => row[key]), 12.35);
+	assert.deepEqual(Object.values(compiled.references).map((binding) => binding.columnKey), ["net_sales", "transactions"]);
+});
+
+test("supports text conditions without interpreting brackets inside strings", () => {
+	const compiled = compileCalculatedExpression('=IF([status]="Watch","[Review]","OK")', columns);
+	assert.equal(evaluateCalculatedExpression(compiled, (key) => ({ status: "Watch" })[key]), "[Review]");
+});
+
+test("rejects unknown and malformed references", () => {
+	assert.throws(() => compileCalculatedExpression("=[missing] + 1", columns), /Unknown column/);
+	assert.throws(() => compileCalculatedExpression("=[Net sales", columns), /Unclosed/);
+	assert.throws(() => compileCalculatedExpression("[Net sales]", columns), /start with/);
+});
+
+test("creates stable calculated column metadata", () => {
+	const column = createCalculatedColumn({ id: "margin", name: "Margin", expression: "=[net_sales]", type: "percent" });
+	assert.equal(column.key, "__calculated__margin");
+	assert.equal(calculatedColumnMetadata(column).calculated, true);
+});

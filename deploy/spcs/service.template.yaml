@@ -1,0 +1,22 @@
+spec:
+  containers:
+    - name: gridline
+      image: __IMAGE_URL__
+      env:
+        PORT: "8080"
+        APP_DATA_MODE: snowflake
+        SNOWFLAKE_AUTH_MODE: spcs_oauth
+        SNOWFLAKE_DATABASE: "__DATA_DATABASE__"
+        SNOWFLAKE_SCHEMA: "__DATA_SCHEMA__"
+        SNOWFLAKE_WAREHOUSE: "__QUERY_WAREHOUSE__"
+        SNOWFLAKE_COUNT_MODE: "async"
+        SNOWFLAKE_COUNT_CACHE_TABLE: "GRIDLINE_APP.APP.SOURCE_COUNTS"
+        SNOWFLAKE_COUNT_CACHE_TTL: "24h"
+        SNOWFLAKE_COUNT_TIMEOUT: "30m"
+      readinessProbe:
+        port: 8080
+        path: /api/v1/health
+  endpoints:
+    - name: app
+      port: 8080
+      public: true

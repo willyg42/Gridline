@@ -1,0 +1,128 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build binaries for every platform and publish
+# them, with checksums, as a GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, goos: linux, goarch: amd64, cgo: "0" }
+          - { os: ubuntu-latest, goos: linux, goarch: arm64, cgo: "0" }
+          - { os: windows-latest, goos: windows, goarch: amd64, cgo: "0" }
+          - { os: windows-latest, goos: windows, goarch: arm64, cgo: "0" }
+          # macOS needs cgo for the system keychain, so build on a macOS runner.
+          - { os: macos-latest, goos: darwin, goarch: arm64, cgo: "1" }
+          - { os: macos-latest, goos: darwin, goarch: amd64, cgo: "1" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: |
+          name="gridline_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
+          mkdir -p "dist/$name"
+          binary=gridline
+          if [ "$GOOS" = "windows" ]; then binary=gridline.exe; fi
+          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$name/$binary" .
+          cp LICENSE NOTICE README.md "dist/$name/"
+          cd dist
+          if [ "$GOOS" = "windows" ]; then
+            7z a "$name.zip" "$name" > /dev/null
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gridline_${{ matrix.goos }}_${{ matrix.goarch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+
+  # Native-window builds. Each wraps the same server in a desktop window and
+  # opens no network port. They are best-effort: a failure here does not block
+  # the release of the browser-based binaries above.
+  build-desktop:
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, goos: windows, goarch: amd64, tags: "desktop,production", ldflags: "-H=windowsgui" }
+          - { os: macos-latest, goos: darwin, goarch: arm64, tags: "desktop,production", ldflags: "" }
+          - { os: macos-latest, goos: darwin, goarch: amd64, tags: "desktop,production", ldflags: "" }
+          - { os: ubuntu-latest, goos: linux, goarch: amd64, tags: "desktop,production,webkit2_41", ldflags: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install Linux dependencies
+        if: matrix.goos == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Build
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: ${{ matrix.goos == 'windows' && '0' || '1' }}
+        run: |
+          name="gridline-desktop_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
+          mkdir -p "dist/$name"
+          binary=gridline-desktop
+          if [ "$GOOS" = "windows" ]; then binary=gridline-desktop.exe; fi
+          go build -trimpath -tags "${{ matrix.tags }}" \
+            -ldflags "-s -w ${{ matrix.ldflags }} -X main.version=${GITHUB_REF_NAME}" \
+            -o "dist/$name/$binary" .
+          cp LICENSE NOTICE README.md "dist/$name/"
+          cd dist
+          if [ "$GOOS" = "windows" ]; then
+            7z a "$name.zip" "$name" > /dev/null
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gridline-desktop_${{ matrix.goos }}_${{ matrix.goarch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+
+  publish:
+    needs: [build, build-desktop]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > checksums.txt
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes

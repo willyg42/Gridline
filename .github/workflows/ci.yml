@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
+        run: test -z "$(gofmt -l *.go)"
+      - name: Go vet
+        run: go vet ./...
+      - name: Go tests
+        run: go test ./...
+      - name: Desktop build compiles (Windows)
+        if: matrix.os == 'windows-latest'
+        run: go build -tags desktop,production -o NUL .
+      - name: JavaScript syntax
+        run: node --check web/app.js
+      - name: JavaScript tests
+        run: node --test --test-isolation=none web/*.test.js

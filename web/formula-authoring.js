@@ -1,0 +1,120 @@
+(function initializeFormulaAuthoring(root, factory) {
+	const api = factory();
+	if (typeof module === "object" && module.exports) module.exports = api;
+	else root.GridlineFormulaAuthoring = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function formulaAuthoringFactory() {
+	"use strict";
+
+	const functions = [
+		["SUM", "SUM(number, …)", "Adds numbers or a cell range.", "=SUM(D2:D10)", ["cell"]],
+		["AVERAGE", "AVERAGE(number, …)", "Returns the arithmetic mean.", "=AVERAGE(D2:D10)", ["cell"]],
+		["MIN", "MIN(number, …)", "Returns the smallest numeric value.", "=MIN(D2:D10)", ["cell"]],
+		["MAX", "MAX(number, …)", "Returns the largest numeric value.", "=MAX(D2:D10)", ["cell"]],
+		["COUNT", "COUNT(value, …)", "Counts numeric values.", "=COUNT(D2:D10)", ["cell"]],
+		["IF", "IF(condition, value_if_true, [value_if_false])", "Returns one value when a condition is true and another when false.", "=IF([Net Sales] > 100, \"High\", \"Standard\")", ["cell", "calculated"]],
+		["AND", "AND(condition, …)", "Returns true when every condition is true.", "=AND([Sales] > 0, [Guests] > 0)", ["cell", "calculated"]],
+		["OR", "OR(condition, …)", "Returns true when any condition is true.", "=OR([Status] = \"Open\", [Status] = \"Pending\")", ["cell", "calculated"]],
+		["NOT", "NOT(condition)", "Reverses a true or false value.", "=NOT([Status] = \"Closed\")", ["cell", "calculated"]],
+		["ROUND", "ROUND(number, [digits])", "Rounds a number to the requested decimal places.", "=ROUND([Net Sales] / [Guests], 2)", ["cell", "calculated"]],
+		["ABS", "ABS(number)", "Returns the absolute value of a number.", "=ABS([Variance])", ["cell", "calculated"]],
+		["COALESCE", "COALESCE(value, …)", "Returns the first nonblank value.", "=COALESCE([Actual], [Plan], 0)", ["cell", "calculated"]],
+		["YEAR", "YEAR(date)", "Returns the year from a date.", "=YEAR([Business Date])", ["cell", "calculated"]],
+		["MONTH", "MONTH(date)", "Returns the month number from a date.", "=MONTH([Business Date])", ["cell", "calculated"]],
+		["DAY", "DAY(date)", "Returns the day of month from a date.", "=DAY([Business Date])", ["cell", "calculated"]],
+		["UPPER", "UPPER(text)", "Converts text to uppercase.", "=UPPER([Region])", ["cell", "calculated"]],
+		["LOWER", "LOWER(text)", "Converts text to lowercase.", "=LOWER([Region])", ["cell", "calculated"]],
+		["TRIM", "TRIM(text)", "Removes leading and trailing spaces.", "=TRIM([Description])", ["cell", "calculated"]],
+		["LEFT", "LEFT(text, [characters])", "Returns characters from the start of text.", "=LEFT([Restaurant], 4)", ["cell", "calculated"]],
+		["RIGHT", "RIGHT(text, [characters])", "Returns characters from the end of text.", "=RIGHT([Check Number], 3)", ["cell", "calculated"]],
+		["LEN", "LEN(text)", "Returns the number of characters in text.", "=LEN([Description])", ["cell", "calculated"]],
+		["CONCAT", "CONCAT(value, …)", "Joins values as text.", "=CONCAT([Region], \" - \", [Restaurant])", ["cell", "calculated"]],
+	].map(([name, signature, description, example, modes]) => ({ kind: "function", name, label: name, signature, description, example, modes }));
+
+	function formulaFunctions(mode) {
+		return functions.filter((item) => item.modes.includes(mode));
+	}
+
+	function helpForMode(item, mode) {
+		if (!item || mode !== "cell" || !item.example.includes("[")) return item;
+		let column = 0;
+		return { ...item, example: item.example.replace(/\[[^\]]+\]/g, () => `${String.fromCharCode(65 + column++)}1`) };
+	}
+
+	function activeToken(text, caret) {
+		const before = String(text || "").slice(0, caret);
+		const bracket = before.lastIndexOf("[");
+		const close = before.lastIndexOf("]");
+		if (bracket > close) return { kind: "column", query: before.slice(bracket + 1), start: bracket, end: caret };
+		const match = before.match(/([A-Za-z_]*)$/);
+		return { kind: "function", query: match?.[1] || "", start: caret - (match?.[1]?.length || 0), end: caret };
+	}
+
+	function formulaSuggestions(text, caret, mode, columns = []) {
+		const source = String(text || "");
+		if (!source.startsWith("=")) return [];
+		const token = activeToken(source, caret);
+		const query = token.query.trim().toLocaleLowerCase();
+		if (token.kind === "column") {
+			if (mode !== "calculated") return [];
+			return columns
+				.filter((column) => !query || String(column.label || column.key).toLocaleLowerCase().includes(query))
+				.slice(0, 8)
+				.map((column) => ({ kind: "column", name: column.label || column.key, label: `[${column.label || column.key}]`, signature: column.label || column.key, description: `${column.type || "value"} column`, example: `=[${column.label || column.key}]`, start: token.start, end: token.end }));
+		}
+		if (!query && !/[=(,+\-*/^&<>]\s*$/.test(source.slice(0, caret))) return [];
+		return formulaFunctions(mode)
+			.filter((item) => !query || item.name.toLocaleLowerCase().startsWith(query) || item.description.toLocaleLowerCase().includes(query))
+			.slice(0, 8)
+			.map((item) => ({ ...helpForMode(item, mode), start: token.start, end: token.end }));
+	}
+
+	function insertFormulaSuggestion(text, suggestion) {
+		const source = String(text || "");
+		const inserted = suggestion.kind === "column" ? suggestion.label : `${suggestion.name}(`;
+		const value = source.slice(0, suggestion.start) + inserted + source.slice(suggestion.end);
+		return { value, caret: suggestion.start + inserted.length };
+	}
+
+	function formulaDiagnostic(text, mode, columns = []) {
+		const source = String(text || "");
+		if (!source) return { state: "idle", message: mode === "calculated" ? "Enter = to build a full-dataset calculated column." : "Enter = to create a formula for loaded worksheet cells." };
+		if (!source.startsWith("=")) return { state: "error", position: 0, message: "Formulas must start with =" };
+		const stack = [];
+		let quoted = false;
+		for (let index = 1; index < source.length; index += 1) {
+			const character = source[index];
+			if (character === '"') {
+				if (quoted && source[index + 1] === '"') { index += 1; continue; }
+				quoted = !quoted;
+				continue;
+			}
+			if (quoted) continue;
+			if (character === "(") stack.push({ character, index });
+			if (character === ")") {
+				if (!stack.length || stack.at(-1).character !== "(") return { state: "error", position: index, message: `Unexpected ) at character ${index + 1}` };
+				stack.pop();
+			}
+			if (mode === "calculated" && character === "[") stack.push({ character, index });
+			if (mode === "calculated" && character === "]") {
+				if (!stack.length || stack.at(-1).character !== "[") return { state: "error", position: index, message: `Unexpected ] at character ${index + 1}` };
+				stack.pop();
+			}
+		}
+		if (quoted) return { state: "incomplete", position: source.length, message: "Complete the quoted text." };
+		if (stack.length) return { state: "incomplete", position: stack.at(-1).index, message: `Complete the ${stack.at(-1).character === "[" ? "column reference" : "function"}.` };
+		if (mode === "calculated") {
+			const lookup = new Set(columns.flatMap((column) => [column.key, column.label]).filter(Boolean).map((value) => String(value).trim().toLocaleLowerCase()));
+			for (const match of source.matchAll(/\[([^\]]+)\]/g)) {
+				if (!lookup.has(match[1].trim().toLocaleLowerCase())) return { state: "error", position: match.index, message: `Unknown column [${match[1].trim()}] at character ${match.index + 1}` };
+			}
+		}
+		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
+		for (const match of source.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+			const name = match[1].toUpperCase();
+			if (!allowed.has(name)) return { state: "error", position: match.index, message: `Unsupported function ${name} at character ${match.index + 1}` };
+		}
+		return { state: "ready", message: mode === "calculated" ? "Ready to validate in Snowflake across the full dataset." : "Ready to apply to the selected loaded cell." };
+	}
+
+	return { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion };
+});

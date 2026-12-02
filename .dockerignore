@@ -1,0 +1,14 @@
+.git
+.github
+.gocache
+.gopath
+.runtime
+.idea
+.vscode
+.env
+*.p8
+*.pem
+*.passphrase
+coverage.out
+snowflake-spreadsheet-app
+snowflake-spreadsheet-app.exe

@@ -1,0 +1,95 @@
+(function initializeQuerySessionClient(root, factory) {
+	const api = factory();
+	if (typeof module === "object" && module.exports) module.exports = api;
+	else root.GridlineQuerySessions = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function querySessionClientFactory() {
+	"use strict";
+
+	function queryFingerprint(query) {
+		return JSON.stringify(query);
+	}
+
+	function sessionDefinition(query) {
+		return {
+			source: query.source,
+			limit: query.pageSize,
+			sort: query.sort,
+			direction: query.direction,
+			search: query.search,
+			filters: query.filters,
+			columns: query.columns,
+			calculatedColumns: query.calculatedColumns,
+		};
+	}
+
+	async function responseError(response, fallback) {
+		try {
+			return (await response.json()).error || fallback;
+		} catch {
+			return fallback;
+		}
+	}
+
+	function createQuerySessionClient({ fetchImpl, getSession, setSession, isCurrent }) {
+		if (typeof fetchImpl !== "function") throw new TypeError("fetchImpl is required");
+		const currentSession = typeof getSession === "function" ? getSession : () => null;
+		const rememberSession = typeof setSession === "function" ? setSession : () => {};
+		const requestIsCurrent = typeof isCurrent === "function" ? isCurrent : () => true;
+
+		async function ensure(query, signal, epoch) {
+			const fingerprint = queryFingerprint(query);
+			const existing = currentSession();
+			if (existing?.fingerprint === fingerprint) {
+				if (existing.id) return existing.id;
+				if (existing.promise) return existing.promise;
+			}
+			const request = fetchImpl("/api/v1/query-sessions", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(sessionDefinition(query)),
+				signal,
+			}).then(async (response) => {
+				if (!response.ok) throw new Error(await responseError(response, "Could not create query session"));
+				const session = await response.json();
+				if (requestIsCurrent(epoch) && currentSession()?.fingerprint === fingerprint) {
+					rememberSession({ fingerprint, id: session.id, expiresAt: session.expiresAt, promise: null });
+				}
+				return session.id;
+			});
+			rememberSession({ fingerprint, id: "", expiresAt: "", promise: request });
+			try {
+				return await request;
+			} catch (error) {
+				if (currentSession()?.promise === request) rememberSession(null);
+				throw error;
+			}
+		}
+
+		async function requestPage(query, params, signal, epoch, fallback) {
+			let sessionID = await ensure(query, signal, epoch);
+			let response = await fetchImpl(`/api/v1/query-sessions/${encodeURIComponent(sessionID)}/pages?${params}`, { signal });
+			if (response.status === 410) {
+				rememberSession(null);
+				sessionID = await ensure(query, signal, epoch);
+				response = await fetchImpl(`/api/v1/query-sessions/${encodeURIComponent(sessionID)}/pages?${params}`, { signal });
+			}
+			if (!response.ok) throw new Error(await responseError(response, fallback));
+			return response.json();
+		}
+
+		return {
+			ensure,
+			page(query, cursor, signal, epoch) {
+				const params = new URLSearchParams();
+				if (cursor) params.set("cursor", cursor);
+				return requestPage(query, params, signal, epoch, "Query failed");
+			},
+			pageAtRow(query, row, signal, epoch) {
+				return requestPage(query, new URLSearchParams({ row: String(row) }), signal, epoch, "Could not go to that row");
+			},
+			clear() { rememberSession(null); },
+		};
+	}
+
+	return { createQuerySessionClient, queryFingerprint, sessionDefinition };
+});

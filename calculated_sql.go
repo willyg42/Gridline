@@ -1,0 +1,429 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+const maximumCalculatedColumns = 50
+
+type CalculatedColumnSpec struct {
+	Key        string `json:"key"`
+	Name       string `json:"name"`
+	Expression string `json:"expression"`
+	Type       string `json:"type"`
+}
+
+type sqlExpression struct {
+	SQL  string
+	Args []any
+}
+
+type formulaToken struct {
+	kind  string
+	value string
+}
+
+type formulaNode struct {
+	kind     string
+	value    string
+	children []*formulaNode
+}
+
+type formulaParser struct {
+	tokens   []formulaToken
+	position int
+}
+
+func compileCalculatedFormula(expression string, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
+	source := strings.TrimSpace(expression)
+	if !strings.HasPrefix(source, "=") {
+		return sqlExpression{}, errors.New("calculated-column formulas must start with =")
+	}
+	tokens, err := tokenizeCalculatedFormula(strings.TrimSpace(strings.TrimPrefix(source, "=")))
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	parser := formulaParser{tokens: tokens}
+	node, err := parser.parseExpression()
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	if parser.position != len(parser.tokens) {
+		return sqlExpression{}, errors.New("calculated-column formula contains unexpected input")
+	}
+	return compileFormulaNode(node, resolveReference)
+}
+
+func tokenizeCalculatedFormula(source string) ([]formulaToken, error) {
+	tokens := make([]formulaToken, 0)
+	for index := 0; index < len(source); {
+		character := rune(source[index])
+		if unicode.IsSpace(character) {
+			index++
+			continue
+		}
+		if source[index] == '[' {
+			end := strings.IndexByte(source[index+1:], ']')
+			if end < 0 {
+				return nil, errors.New("unclosed calculated-column reference")
+			}
+			value := strings.TrimSpace(source[index+1 : index+1+end])
+			if value == "" {
+				return nil, errors.New("calculated-column references cannot be empty")
+			}
+			tokens = append(tokens, formulaToken{kind: "reference", value: value})
+			index += end + 2
+			continue
+		}
+		if source[index] == '"' {
+			index++
+			var value strings.Builder
+			closed := false
+			for index < len(source) {
+				if source[index] != '"' {
+					value.WriteByte(source[index])
+					index++
+					continue
+				}
+				if index+1 < len(source) && source[index+1] == '"' {
+					value.WriteByte('"')
+					index += 2
+					continue
+				}
+				index++
+				closed = true
+				break
+			}
+			if !closed {
+				return nil, errors.New("unclosed string in calculated-column formula")
+			}
+			tokens = append(tokens, formulaToken{kind: "string", value: value.String()})
+			continue
+		}
+		if (source[index] >= '0' && source[index] <= '9') || source[index] == '.' {
+			start := index
+			seenDigit := false
+			for index < len(source) && ((source[index] >= '0' && source[index] <= '9') || source[index] == '.') {
+				if source[index] >= '0' && source[index] <= '9' {
+					seenDigit = true
+				}
+				index++
+			}
+			if !seenDigit {
+				return nil, errors.New("invalid number in calculated-column formula")
+			}
+			if index < len(source) && (source[index] == 'e' || source[index] == 'E') {
+				index++
+				if index < len(source) && (source[index] == '+' || source[index] == '-') {
+					index++
+				}
+				exponentStart := index
+				for index < len(source) && source[index] >= '0' && source[index] <= '9' {
+					index++
+				}
+				if exponentStart == index {
+					return nil, errors.New("invalid exponent in calculated-column formula")
+				}
+			}
+			value := source[start:index]
+			if _, err := strconv.ParseFloat(value, 64); err != nil {
+				return nil, errors.New("invalid number in calculated-column formula")
+			}
+			tokens = append(tokens, formulaToken{kind: "number", value: value})
+			continue
+		}
+		if unicode.IsLetter(character) || source[index] == '_' {
+			start := index
+			for index < len(source) {
+				current := rune(source[index])
+				if !unicode.IsLetter(current) && !unicode.IsDigit(current) && source[index] != '_' {
+					break
+				}
+				index++
+			}
+			tokens = append(tokens, formulaToken{kind: "identifier", value: source[start:index]})
+			continue
+		}
+		if index+1 < len(source) {
+			candidate := source[index : index+2]
+			if candidate == "<>" || candidate == "<=" || candidate == ">=" {
+				tokens = append(tokens, formulaToken{kind: "operator", value: candidate})
+				index += 2
+				continue
+			}
+		}
+		if strings.ContainsRune("+-*/^&=<>", character) {
+			tokens = append(tokens, formulaToken{kind: "operator", value: string(character)})
+			index++
+			continue
+		}
+		if strings.ContainsRune("(),", character) {
+			tokens = append(tokens, formulaToken{kind: "punctuation", value: string(character)})
+			index++
+			continue
+		}
+		return nil, fmt.Errorf("unsupported character %q in calculated-column formula", character)
+	}
+	if len(tokens) == 0 {
+		return nil, errors.New("calculated-column formula cannot be empty")
+	}
+	return tokens, nil
+}
+
+func (parser *formulaParser) current() *formulaToken {
+	if parser.position >= len(parser.tokens) {
+		return nil
+	}
+	return &parser.tokens[parser.position]
+}
+
+func (parser *formulaParser) consume(kind, value string) (formulaToken, error) {
+	token := parser.current()
+	if token == nil || token.kind != kind || (value != "" && token.value != value) {
+		return formulaToken{}, errors.New("invalid calculated-column formula")
+	}
+	parser.position++
+	return *token, nil
+}
+
+func (parser *formulaParser) parseExpression() (*formulaNode, error) {
+	left, err := parser.parseConcat()
+	if err != nil {
+		return nil, err
+	}
+	for parser.current() != nil && parser.current().kind == "operator" && containsString([]string{"=", "<>", "<", "<=", ">", ">="}, parser.current().value) {
+		operator := parser.current().value
+		parser.position++
+		right, err := parser.parseConcat()
+		if err != nil {
+			return nil, err
+		}
+		left = &formulaNode{kind: "binary", value: operator, children: []*formulaNode{left, right}}
+	}
+	return left, nil
+}
+
+func (parser *formulaParser) parseConcat() (*formulaNode, error) {
+	return parser.parseBinary(parser.parseAdd, []string{"&"})
+}
+
+func (parser *formulaParser) parseAdd() (*formulaNode, error) {
+	return parser.parseBinary(parser.parseTerm, []string{"+", "-"})
+}
+
+func (parser *formulaParser) parseTerm() (*formulaNode, error) {
+	return parser.parseBinary(parser.parsePower, []string{"*", "/"})
+}
+
+func (parser *formulaParser) parseBinary(next func() (*formulaNode, error), operators []string) (*formulaNode, error) {
+	left, err := next()
+	if err != nil {
+		return nil, err
+	}
+	for parser.current() != nil && parser.current().kind == "operator" && containsString(operators, parser.current().value) {
+		operator := parser.current().value
+		parser.position++
+		right, err := next()
+		if err != nil {
+			return nil, err
+		}
+		left = &formulaNode{kind: "binary", value: operator, children: []*formulaNode{left, right}}
+	}
+	return left, nil
+}
+
+func (parser *formulaParser) parsePower() (*formulaNode, error) {
+	left, err := parser.parseUnary()
+	if err != nil {
+		return nil, err
+	}
+	if parser.current() != nil && parser.current().value == "^" {
+		parser.position++
+		right, err := parser.parsePower()
+		if err != nil {
+			return nil, err
+		}
+		return &formulaNode{kind: "binary", value: "^", children: []*formulaNode{left, right}}, nil
+	}
+	return left, nil
+}
+
+func (parser *formulaParser) parseUnary() (*formulaNode, error) {
+	if parser.current() != nil && parser.current().kind == "operator" && (parser.current().value == "+" || parser.current().value == "-") {
+		operator := parser.current().value
+		parser.position++
+		child, err := parser.parseUnary()
+		if err != nil {
+			return nil, err
+		}
+		return &formulaNode{kind: "unary", value: operator, children: []*formulaNode{child}}, nil
+	}
+	return parser.parsePrimary()
+}
+
+func (parser *formulaParser) parsePrimary() (*formulaNode, error) {
+	token := parser.current()
+	if token == nil {
+		return nil, errors.New("incomplete calculated-column formula")
+	}
+	switch token.kind {
+	case "number", "string", "reference":
+		parser.position++
+		return &formulaNode{kind: token.kind, value: token.value}, nil
+	case "identifier":
+		name := strings.ToUpper(token.value)
+		parser.position++
+		if name == "TRUE" || name == "FALSE" {
+			return &formulaNode{kind: "boolean", value: name}, nil
+		}
+		if _, err := parser.consume("punctuation", "("); err != nil {
+			return nil, fmt.Errorf("unknown name %q in calculated-column formula", token.value)
+		}
+		arguments := make([]*formulaNode, 0)
+		if parser.current() == nil || parser.current().value != ")" {
+			for {
+				argument, err := parser.parseExpression()
+				if err != nil {
+					return nil, err
+				}
+				arguments = append(arguments, argument)
+				if parser.current() == nil || parser.current().value != "," {
+					break
+				}
+				parser.position++
+			}
+		}
+		if _, err := parser.consume("punctuation", ")"); err != nil {
+			return nil, err
+		}
+		return &formulaNode{kind: "function", value: name, children: arguments}, nil
+	case "punctuation":
+		if token.value != "(" {
+			break
+		}
+		parser.position++
+		node, err := parser.parseExpression()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := parser.consume("punctuation", ")"); err != nil {
+			return nil, err
+		}
+		return node, nil
+	}
+	return nil, errors.New("invalid calculated-column formula")
+}
+
+func compileFormulaNode(node *formulaNode, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
+	switch node.kind {
+	case "number":
+		value, _ := strconv.ParseFloat(node.value, 64)
+		return sqlExpression{SQL: "?", Args: []any{value}}, nil
+	case "string":
+		return sqlExpression{SQL: "?", Args: []any{node.value}}, nil
+	case "boolean":
+		return sqlExpression{SQL: node.value}, nil
+	case "reference":
+		return resolveReference(node.value)
+	case "unary":
+		child, err := compileFormulaNode(node.children[0], resolveReference)
+		if err != nil {
+			return sqlExpression{}, err
+		}
+		return sqlExpression{SQL: "(" + node.value + child.SQL + ")", Args: child.Args}, nil
+	case "binary":
+		left, err := compileFormulaNode(node.children[0], resolveReference)
+		if err != nil {
+			return sqlExpression{}, err
+		}
+		right, err := compileFormulaNode(node.children[1], resolveReference)
+		if err != nil {
+			return sqlExpression{}, err
+		}
+		args := append(append([]any{}, left.Args...), right.Args...)
+		switch node.value {
+		case "^":
+			return sqlExpression{SQL: "POW(" + left.SQL + ", " + right.SQL + ")", Args: args}, nil
+		case "&":
+			return sqlExpression{SQL: "(COALESCE(TO_VARCHAR(" + left.SQL + "), '') || COALESCE(TO_VARCHAR(" + right.SQL + "), ''))", Args: args}, nil
+		case "/":
+			return sqlExpression{SQL: "(" + left.SQL + " / NULLIF(" + right.SQL + ", 0))", Args: args}, nil
+		default:
+			return sqlExpression{SQL: "(" + left.SQL + " " + node.value + " " + right.SQL + ")", Args: args}, nil
+		}
+	case "function":
+		return compileFormulaFunction(node.value, node.children, resolveReference)
+	default:
+		return sqlExpression{}, errors.New("invalid calculated-column formula")
+	}
+}
+
+func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
+	allowedArguments := map[string][2]int{
+		"IF": {2, 3}, "ROUND": {1, 2}, "ABS": {1, 1}, "COALESCE": {1, 20},
+		"YEAR": {1, 1}, "MONTH": {1, 1}, "DAY": {1, 1}, "UPPER": {1, 1},
+		"LOWER": {1, 1}, "LEN": {1, 1}, "CONCAT": {1, 20}, "TRIM": {1, 1},
+		"LEFT": {1, 2}, "RIGHT": {1, 2}, "AND": {1, 20}, "OR": {1, 20}, "NOT": {1, 1},
+	}
+	rangeLimit, ok := allowedArguments[name]
+	if !ok {
+		return sqlExpression{}, fmt.Errorf("function %s is not supported in warehouse calculated columns", name)
+	}
+	if len(nodes) < rangeLimit[0] || len(nodes) > rangeLimit[1] {
+		return sqlExpression{}, fmt.Errorf("function %s expects %d to %d arguments", name, rangeLimit[0], rangeLimit[1])
+	}
+	arguments := make([]sqlExpression, len(nodes))
+	allArgs := make([]any, 0)
+	for index, node := range nodes {
+		compiled, err := compileFormulaNode(node, resolveReference)
+		if err != nil {
+			return sqlExpression{}, err
+		}
+		arguments[index] = compiled
+		allArgs = append(allArgs, compiled.Args...)
+	}
+	sqlArguments := make([]string, len(arguments))
+	for index, argument := range arguments {
+		sqlArguments[index] = argument.SQL
+	}
+	switch name {
+	case "IF":
+		if len(sqlArguments) == 2 {
+			sqlArguments = append(sqlArguments, "FALSE")
+		}
+		return sqlExpression{SQL: "IFF(" + strings.Join(sqlArguments, ", ") + ")", Args: allArgs}, nil
+	case "YEAR", "MONTH", "DAY":
+		return sqlExpression{SQL: "DATE_PART('" + name + "', " + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "LEN":
+		return sqlExpression{SQL: "LENGTH(TO_VARCHAR(" + sqlArguments[0] + "))", Args: allArgs}, nil
+	case "AND", "OR":
+		return sqlExpression{SQL: "(" + strings.Join(sqlArguments, " "+name+" ") + ")", Args: allArgs}, nil
+	case "NOT":
+		return sqlExpression{SQL: "(NOT " + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "LEFT", "RIGHT":
+		if len(sqlArguments) == 1 {
+			sqlArguments = append(sqlArguments, "1")
+		}
+		return sqlExpression{SQL: name + "(TO_VARCHAR(" + sqlArguments[0] + "), " + sqlArguments[1] + ")", Args: allArgs}, nil
+	case "CONCAT":
+		for index := range sqlArguments {
+			sqlArguments[index] = "COALESCE(TO_VARCHAR(" + sqlArguments[index] + "), '')"
+		}
+		return sqlExpression{SQL: "CONCAT(" + strings.Join(sqlArguments, ", ") + ")", Args: allArgs}, nil
+	default:
+		return sqlExpression{SQL: name + "(" + strings.Join(sqlArguments, ", ") + ")", Args: allArgs}, nil
+	}
+}
+
+func containsString(values []string, candidate string) bool {
+	for _, value := range values {
+		if value == candidate {
+			return true
+		}
+	}
+	return false
+}

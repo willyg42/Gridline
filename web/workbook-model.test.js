@@ -1,0 +1,174 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+	WORKBOOK_VERSION,
+	connectedTableForWorksheet,
+	createDetailWorksheet,
+	createWorksheet,
+	normalizeWorkbook,
+	serializeWorkbook,
+} = require("./workbook-model.js");
+
+function sequentialIDs() {
+	let value = 0;
+	return () => `generated-${++value}`;
+}
+
+test("migrates version 1 worksheets into connected table objects", () => {
+	const legacy = {
+		activeId: "sheet-1",
+		worksheets: [{
+			id: "sheet-1",
+			name: "Operations",
+			source: "PROD.ANALYTICS.ORDERS",
+			columnLayout: { order: ["order_id"], hidden: [], pinned: ["order_id"], widths: { order_id: 180 } },
+			view: { sort: "order_id", direction: "desc", search: "west", filters: [{ column: "region", operator: "equals", value: "West" }], pageSize: 500 },
+			formulas: { "row-1\u001fnet_sales": { expression: "=1+1" } },
+			runtime: { page: { rows: [{ secret: "not persisted" }] } },
+		}],
+	};
+	const workbook = normalizeWorkbook(legacy, sequentialIDs());
+	const sheet = workbook.worksheets[0];
+	const table = connectedTableForWorksheet(sheet);
+
+	assert.equal(workbook.version, WORKBOOK_VERSION);
+	assert.equal(workbook.activeWorksheetId, "sheet-1");
+	assert.equal(sheet.name, "Operations");
+	assert.deepEqual(sheet.cells, {});
+	assert.equal(table.type, "connectedTable");
+	assert.equal(table.name, "ORDERS");
+	assert.deepEqual(table.anchor, { row: 1, column: 1 });
+	assert.equal(table.source, "PROD.ANALYTICS.ORDERS");
+	assert.equal(table.view.pageSize, 500);
+	assert.deepEqual(table.view.grouping, { dimensions: [], measures: [] });
+	assert.deepEqual(table.view.pivot, { rows: [], columns: [], measures: [] });
+	assert.equal(table.formulas["row-1\u001fnet_sales"].expression, "=1+1");
+	assert.deepEqual(table.values, {});
+	assert.deepEqual(table.formats, {});
+	assert.equal(table.runtime, null);
+	assert.equal(table.lastElapsedMS, null);
+});
+
+test("creates an independent filtered detail worksheet", () => {
+	const sheet = createDetailWorksheet({
+		index: 3,
+		name: "Central · Watch",
+		tableName: "Sales detail",
+		source: "PROD.ANALYTICS.SALES",
+		columnLayout: { order: ["region", "sales"], hidden: ["sales"], pinned: ["region"], widths: { region: 140 } },
+		view: { sort: "sales", direction: "desc", filters: [{ column: "region", operator: "equals", value: "Central" }], grouping: { dimensions: ["region"], measures: [{ function: "count", column: "" }] } },
+		calculatedColumns: [{ key: "__calculated__margin", name: "Margin" }],
+	}, sequentialIDs());
+	const table = connectedTableForWorksheet(sheet);
+	assert.equal(sheet.name, "Central · Watch");
+	assert.equal(table.source, "PROD.ANALYTICS.SALES");
+	assert.equal(table.view.filters[0].value, "Central");
+	assert.deepEqual(table.view.grouping, { dimensions: [], measures: [] });
+	assert.deepEqual(table.formulas, {});
+	assert.deepEqual(table.values, {});
+	assert.deepEqual(table.formats, {});
+	assert.equal(table.calculatedColumns[0].name, "Margin");
+});
+
+test("normalizes and persists grouping configuration", () => {
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ objects: [{
+		id: "table-1", type: "connectedTable", source: "DEMO.PUBLIC.SALES",
+		view: { grouping: { dimensions: ["region", "status"], measures: [{ function: "sum", column: "sales" }] } },
+	}] }] }, sequentialIDs());
+	const table = connectedTableForWorksheet(workbook.worksheets[0]);
+	assert.deepEqual(table.view.grouping, { dimensions: ["region", "status"], measures: [{ function: "sum", column: "sales" }] });
+	const serialized = serializeWorkbook(workbook);
+	assert.deepEqual(serialized.worksheets[0].objects[0].view.grouping, table.view.grouping);
+});
+
+test("normalizes and persists pivot configuration", () => {
+	const workbook = normalizeWorkbook({ version: 2, worksheets: [{ id: "sheet", objects: [{
+		id: "table", type: "connectedTable", source: "DB.SCHEMA.TABLE",
+		view: { pivot: { rows: ["region", "market"], columns: ["status", "channel"], measures: [{ function: "sum", column: "sales" }] } },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, sequentialIDs());
+	const table = connectedTableForWorksheet(workbook.worksheets[0]);
+	assert.deepEqual(table.view.pivot, { rows: ["region", "market"], columns: ["status", "channel"], measures: [{ function: "sum", column: "sales" }] });
+	const serialized = serializeWorkbook(workbook);
+	assert.deepEqual(serialized.worksheets[0].objects[0].view.pivot, table.view.pivot);
+});
+
+test("normalizes pivot row rules and measure display formats", () => {
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
+		id: "table", type: "connectedTable", view: { pivot: {
+			rows: ["region"], columns: ["status"],
+			measures: [{ function: "sum", column: "sales", format: "currency", decimals: 2 }],
+			rowRule: { measureIndex: 0, direction: "desc", limit: 10, operator: "greater_than", value: 1000 },
+		} },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated");
+	const pivot = workbook.worksheets[0].objects[0].view.pivot;
+	assert.deepEqual(pivot.measures[0], { function: "sum", column: "sales", format: "currency", decimals: 2 });
+	assert.deepEqual(pivot.rowRule, { measureIndex: 0, direction: "desc", limit: 10, operator: "greater_than", value: 1000 });
+});
+
+test("normalizes corrupt workbooks into a usable worksheet", () => {
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "missing", worksheets: [{ objects: "invalid", cells: [] }] }, sequentialIDs());
+	const sheet = workbook.worksheets[0];
+	const table = connectedTableForWorksheet(sheet);
+
+	assert.equal(workbook.activeWorksheetId, sheet.id);
+	assert.equal(sheet.name, "Worksheet 1");
+	assert.deepEqual(sheet.cells, {});
+	assert.ok(table.id);
+	assert.equal(sheet.activeObjectId, table.id);
+	assert.deepEqual(table.columnLayout, { order: [], hidden: [], pinned: [], widths: {} });
+});
+
+test("serializes durable state without runtime caches", () => {
+	const sheet = createWorksheet(1, sequentialIDs());
+	const table = connectedTableForWorksheet(sheet);
+	table.source = "DEMO.PUBLIC.SALES";
+	table.runtime = { page: { rows: [1, 2, 3] }, pageCache: new Map() };
+	table.values["row-1\u001fregion"] = "Forecast";
+	table.formats["row-1\u001fnet_sales"] = { numberFormat: "currency", decimals: 0, alignment: "right" };
+	sheet.cells.A1 = { value: "Forecast" };
+	sheet.objects.push({ id: "pivot-1", type: "pivotTable", name: "Sales summary", anchor: { row: 20, column: 1 }, sourceObjectId: table.id, config: { rows: ["region"] }, runtime: { rows: [1, 2] } });
+	const serialized = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+
+	assert.equal(serialized.version, WORKBOOK_VERSION);
+	assert.equal(serialized.worksheets[0].cells.A1.value, "Forecast");
+	assert.equal(serialized.worksheets[0].objects[0].source, "DEMO.PUBLIC.SALES");
+	assert.equal(serialized.worksheets[0].objects[0].values["row-1\u001fregion"], "Forecast");
+	assert.deepEqual(serialized.worksheets[0].objects[0].formats["row-1\u001fnet_sales"], { numberFormat: "currency", decimals: 0, alignment: "right" });
+	assert.equal("runtime" in serialized.worksheets[0].objects[0], false);
+	assert.deepEqual(serialized.worksheets[0].objects[1], {
+		id: "pivot-1", type: "pivotTable", name: "Sales summary", anchor: { row: 20, column: 1 }, sourceObjectId: table.id, config: { rows: ["region"] },
+	});
+	assert.equal("runtime" in serialized.worksheets[0].objects[1], false);
+});
+
+test("preserves future object-model workbooks without treating them as legacy", () => {
+	const future = normalizeWorkbook({
+		version: 3,
+		activeWorksheetId: "sheet-1",
+		worksheets: [{ id: "sheet-1", name: "Analysis", cells: {}, activeObjectId: "table-1", objects: [
+			{ id: "table-1", type: "connectedTable", name: "Sales", source: "DEMO.PUBLIC.SALES" },
+			{ id: "chart-1", type: "chart", name: "Trend", anchor: { row: 4, column: 12 }, sourceObjectId: "table-1", config: { kind: "line" } },
+		] }],
+	}, sequentialIDs());
+
+	assert.equal(future.worksheets[0].objects.length, 2);
+	assert.equal(future.worksheets[0].objects[1].type, "chart");
+	assert.equal(future.worksheets[0].objects[1].config.kind, "line");
+});
+
+test("normalizes and serializes chart definitions without aggregate runtime results", () => {
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "sheet", worksheets: [{
+		id: "sheet", activeObjectId: "table", objects: [
+			{ id: "table", type: "connectedTable", source: "DEMO.PUBLIC.SALES" },
+			{ id: "chart", type: "chart", name: "Sales", title: "Sales by region", sourceObjectId: "table", anchor: { x: 44, y: 55 }, size: { width: 700, height: 420 }, config: { type: "line", measureIndex: 1, showLegend: false, showLabels: true }, runtime: { aggregateRows: [1, 2] } },
+		],
+	}] }, sequentialIDs());
+	const chart = workbook.worksheets[0].objects[1];
+	assert.deepEqual(chart.anchor, { x: 44, y: 55 });
+	assert.deepEqual(chart.size, { width: 700, height: 420 });
+	assert.equal(chart.runtime, null);
+	const saved = serializeWorkbook(workbook).worksheets[0].objects[1];
+	assert.equal(saved.title, "Sales by region");
+	assert.equal(saved.config.type, "line");
+	assert.equal("runtime" in saved, false);
+});

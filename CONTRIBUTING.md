@@ -1,0 +1,41 @@
+# Contributing to Gridline
+
+Thanks for helping. Gridline is a spreadsheet-style interface for exploring very large Snowflake tables; the browser stays thin and Snowflake does the work.
+
+## Getting started
+
+You need Go 1.26 or later and Node.js 24 or later (Node is only used to run the frontend tests).
+
+```powershell
+.\scripts\run.ps1     # run locally; opens the browser on http://127.0.0.1:8080
+.\scripts\test.ps1    # go test, go vet, and the JavaScript tests
+```
+
+On macOS or Linux the equivalent commands are:
+
+```sh
+go run .
+go vet ./... && go test ./... && node --check web/app.js && node --test --test-isolation=none web/*.test.js
+```
+
+With no configuration Gridline serves a built-in demo dataset, so you can work on most of the grid, formulas, pivots, and charts without a Snowflake account. Use the **Connect to Snowflake** button to test against a real account.
+
+## Before you open a pull request
+
+- Run the full test suite and `gofmt -l *.go` (it should print nothing).
+- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`.
+- Keep pull requests focused. For anything large, open an issue first so we can agree on the approach.
+- Read [AGENTS.md](AGENTS.md); it lists the architecture invariants every change must respect. The important ones:
+  - The browser sends structured query definitions, never SQL.
+  - The server validates every identifier, operator, and limit before building parameterized SQL.
+  - Nothing may download or retain an unbounded result set in the browser or server process.
+  - Secrets never appear in logs, API responses, browser storage, or repository files.
+- Do not commit credentials, private keys, account identifiers, or customer data, including in tests and fixtures. Use obviously fake values.
+
+## Reporting bugs and requesting features
+
+Open a GitHub issue with what you expected, what happened, and your OS and Gridline version (`gridline --version`). For security problems, follow [SECURITY.md](SECURITY.md) instead of filing a public issue.
+
+## License
+
+By contributing you agree that your contributions are licensed under the [Apache License 2.0](LICENSE).

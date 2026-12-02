@@ -1,0 +1,332 @@
+(function initializeWorkbookModel(root, factory) {
+	const api = factory();
+	if (typeof module === "object" && module.exports) module.exports = api;
+	else root.GridlineWorkbook = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function workbookModelFactory() {
+	"use strict";
+
+	const WORKBOOK_VERSION = 2;
+
+	function defaultID() {
+		return globalThis.crypto?.randomUUID?.() || `gridline-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+	}
+
+	function emptyColumnLayout() {
+		return { order: [], hidden: [], pinned: [], widths: {} };
+	}
+
+	function defaultWorksheetView() {
+		return { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, grouping: { dimensions: [], measures: [] }, pivot: { rows: [], columns: [], measures: [] } };
+	}
+
+	function normalizeGrouping(grouping) {
+		const source = grouping && typeof grouping === "object" ? grouping : {};
+		return {
+			dimensions: Array.isArray(source.dimensions) ? source.dimensions.filter((key) => typeof key === "string" && key).slice(0, 3) : [],
+			measures: Array.isArray(source.measures) ? source.measures
+				.filter((measure) => measure && typeof measure.function === "string")
+				.slice(0, 5)
+				.map((measure) => ({ function: measure.function, column: typeof measure.column === "string" ? measure.column : "" })) : [],
+		};
+	}
+
+	function normalizePivot(pivot) {
+		const source = pivot && typeof pivot === "object" ? pivot : {};
+		const rows = Array.isArray(source.rows) ? source.rows.filter((key) => typeof key === "string" && key).slice(0, 3) : [];
+		const columns = Array.isArray(source.columns) ? source.columns.filter((key) => typeof key === "string" && key && !rows.includes(key)).slice(0, 2) : [];
+		const measures = Array.isArray(source.measures) ? source.measures
+			.filter((measure) => measure && typeof measure.function === "string")
+			.slice(0, 5)
+			.map((measure) => {
+				const normalized = { function: measure.function, column: typeof measure.column === "string" ? measure.column : "" };
+				if (["automatic", "number", "currency", "percent"].includes(measure.format)) normalized.format = measure.format;
+				if (measure.decimals !== null && measure.decimals !== "" && Number.isInteger(Number(measure.decimals)) && Number(measure.decimals) >= 0 && Number(measure.decimals) <= 6) normalized.decimals = Number(measure.decimals);
+				return normalized;
+			}) : [];
+		const rawRule = source.rowRule && typeof source.rowRule === "object" ? source.rowRule : null;
+		const measureIndex = Number(rawRule?.measureIndex);
+		const rowRule = Number.isInteger(measureIndex) && measureIndex >= 0 && measureIndex < measures.length ? {
+			measureIndex,
+			direction: rawRule.direction === "asc" ? "asc" : "desc",
+			limit: [0, 5, 10, 25].includes(Number(rawRule.limit)) ? Number(rawRule.limit) : 0,
+			operator: ["", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"].includes(rawRule.operator) ? rawRule.operator : "",
+			value: Number.isFinite(Number(rawRule.value)) ? Number(rawRule.value) : 0,
+		} : null;
+		return {
+			rows,
+			columns: columns.slice(0, Math.max(0, 4 - rows.length)),
+			measures,
+			...(rowRule ? { rowRule } : {}),
+		};
+	}
+
+	function normalizeColumnLayout(layout) {
+		const source = layout && typeof layout === "object" ? layout : {};
+		return {
+			order: Array.isArray(source.order) ? [...source.order] : [],
+			hidden: Array.isArray(source.hidden) ? [...source.hidden] : [],
+			pinned: Array.isArray(source.pinned) ? [...source.pinned] : [],
+			widths: source.widths && typeof source.widths === "object" ? { ...source.widths } : {},
+		};
+	}
+
+	function normalizeView(view) {
+		const source = view && typeof view === "object" ? view : {};
+		const pageSize = [100, 250, 500].includes(Number(source.pageSize)) ? Number(source.pageSize) : 250;
+		return {
+			...defaultWorksheetView(),
+			...source,
+			direction: source.direction === "desc" ? "desc" : "asc",
+			filters: Array.isArray(source.filters) ? source.filters.map((filter) => ({ ...filter })) : [],
+			grouping: normalizeGrouping(source.grouping),
+			pivot: normalizePivot(source.pivot),
+			pageSize,
+		};
+	}
+
+	function connectedTableName(source, index) {
+		const parts = String(source || "").split(".").filter(Boolean);
+		return parts.at(-1) || `Connected table ${index}`;
+	}
+
+	function createConnectedTable(index = 1, idFactory = defaultID) {
+		return {
+			id: idFactory(),
+			type: "connectedTable",
+			name: `Connected table ${index}`,
+			anchor: { row: 1, column: 1 },
+			source: "",
+			columnLayout: emptyColumnLayout(),
+			view: defaultWorksheetView(),
+			formulas: {},
+			values: {},
+			formats: {},
+			calculatedColumns: [],
+			lastRefreshedAt: "",
+			lastQueryId: "",
+			lastElapsedMS: null,
+			runtime: null,
+		};
+	}
+
+	function createWorksheet(index = 1, idFactory = defaultID) {
+		const table = createConnectedTable(1, idFactory);
+		return {
+			id: idFactory(),
+			name: `Worksheet ${index}`,
+			cells: {},
+			objects: [table],
+			activeObjectId: table.id,
+		};
+	}
+
+	function createDetailWorksheet(options = {}, idFactory = defaultID) {
+		const sheet = createWorksheet(options.index || 1, idFactory);
+		const table = connectedTableForWorksheet(sheet);
+		sheet.name = typeof options.name === "string" && options.name.trim() ? options.name.trim().slice(0, 60) : sheet.name;
+		table.name = typeof options.tableName === "string" && options.tableName.trim() ? options.tableName.trim() : table.name;
+		table.source = typeof options.source === "string" ? options.source : "";
+		table.columnLayout = normalizeColumnLayout(options.columnLayout);
+		table.view = normalizeView({ ...(options.view || {}), grouping: { dimensions: [], measures: [] }, pivot: { rows: [], columns: [], measures: [] } });
+		table.formulas = {};
+		table.values = {};
+		table.formats = {};
+		table.calculatedColumns = Array.isArray(options.calculatedColumns) ? options.calculatedColumns.map((column) => ({ ...column })) : [];
+		return sheet;
+	}
+
+	function normalizeConnectedTable(object, index, idFactory) {
+		const source = object && typeof object === "object" ? object : {};
+		const sourceIdentifier = typeof source.source === "string" ? source.source : "";
+		return {
+			id: typeof source.id === "string" && source.id ? source.id : idFactory(),
+			type: "connectedTable",
+			name: typeof source.name === "string" && source.name.trim() ? source.name.trim() : connectedTableName(sourceIdentifier, index),
+			anchor: {
+				row: Math.max(1, Number(source.anchor?.row) || 1),
+				column: Math.max(1, Number(source.anchor?.column) || 1),
+			},
+			source: sourceIdentifier,
+			columnLayout: normalizeColumnLayout(source.columnLayout),
+			view: normalizeView(source.view),
+			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
+			values: source.values && typeof source.values === "object" && !Array.isArray(source.values) ? { ...source.values } : {},
+			formats: source.formats && typeof source.formats === "object" && !Array.isArray(source.formats) ? { ...source.formats } : {},
+			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
+			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
+			lastQueryId: typeof source.lastQueryId === "string" ? source.lastQueryId : "",
+			lastElapsedMS: source.lastElapsedMS !== null && source.lastElapsedMS !== "" && Number.isFinite(Number(source.lastElapsedMS)) ? Number(source.lastElapsedMS) : null,
+			runtime: null,
+		};
+	}
+
+	function migrateLegacyWorksheet(sheet, index, idFactory) {
+		const legacy = sheet && typeof sheet === "object" ? sheet : {};
+		const table = normalizeConnectedTable({
+			id: idFactory(),
+			name: connectedTableName(legacy.source, 1),
+			anchor: { row: 1, column: 1 },
+			source: legacy.source,
+			columnLayout: legacy.columnLayout,
+			view: legacy.view,
+			formulas: legacy.formulas,
+			values: legacy.values,
+			formats: legacy.formats,
+			calculatedColumns: [],
+		}, 1, idFactory);
+		return {
+			id: typeof legacy.id === "string" && legacy.id ? legacy.id : idFactory(),
+			name: typeof legacy.name === "string" && legacy.name.trim() ? legacy.name.trim() : `Worksheet ${index}`,
+			cells: {},
+			objects: [table],
+			activeObjectId: table.id,
+		};
+	}
+
+	function normalizeAnalysisObject(object, index, idFactory) {
+		const source = object && typeof object === "object" ? object : {};
+		const type = typeof source.type === "string" && source.type && source.type !== "connectedTable" ? source.type : "analysisObject";
+		if (type === "chart") {
+			const chartType = ["bar", "line", "kpi"].includes(source.config?.type) ? source.config.type : "bar";
+			return {
+				id: typeof source.id === "string" && source.id ? source.id : idFactory(),
+				type: "chart",
+				name: typeof source.name === "string" && source.name.trim() ? source.name.trim().slice(0, 80) : `Chart ${index}`,
+				title: typeof source.title === "string" ? source.title.trim().slice(0, 120) : "",
+				anchor: {
+					x: Math.max(0, Math.min(10000, Number(source.anchor?.x) || 0)),
+					y: Math.max(0, Math.min(10000, Number(source.anchor?.y) || 0)),
+				},
+				size: {
+					width: Math.max(320, Math.min(1600, Number(source.size?.width) || 640)),
+					height: Math.max(220, Math.min(1000, Number(source.size?.height) || 360)),
+				},
+				sourceObjectId: typeof source.sourceObjectId === "string" ? source.sourceObjectId : "",
+				config: {
+					...(source.config && typeof source.config === "object" && !Array.isArray(source.config) ? source.config : {}),
+					type: chartType,
+					measureIndex: Math.max(0, Math.floor(Number(source.config?.measureIndex) || 0)),
+					showLegend: source.config?.showLegend !== false,
+					showLabels: source.config?.showLabels === true,
+				},
+				runtime: null,
+			};
+		}
+		return {
+			id: typeof source.id === "string" && source.id ? source.id : idFactory(),
+			type,
+			name: typeof source.name === "string" && source.name.trim() ? source.name.trim() : `Analysis ${index}`,
+			anchor: {
+				row: Math.max(1, Number(source.anchor?.row) || 1),
+				column: Math.max(1, Number(source.anchor?.column) || 1),
+			},
+			sourceObjectId: typeof source.sourceObjectId === "string" ? source.sourceObjectId : "",
+			config: source.config && typeof source.config === "object" && !Array.isArray(source.config) ? { ...source.config } : {},
+			runtime: null,
+		};
+	}
+
+	function normalizeWorksheet(sheet, index, idFactory) {
+		const source = sheet && typeof sheet === "object" ? sheet : {};
+		const objects = Array.isArray(source.objects)
+			? source.objects.map((object, objectIndex) => object?.type === "connectedTable"
+				? normalizeConnectedTable(object, objectIndex + 1, idFactory)
+				: normalizeAnalysisObject(object, objectIndex + 1, idFactory))
+			: [];
+		let connectedTables = objects.filter((object) => object.type === "connectedTable");
+		if (!connectedTables.length) {
+			const table = createConnectedTable(1, idFactory);
+			objects.unshift(table);
+			connectedTables = [table];
+		}
+		const activeObjectId = connectedTables.some((object) => object.id === source.activeObjectId)
+			? source.activeObjectId
+			: connectedTables[0].id;
+		return {
+			id: typeof source.id === "string" && source.id ? source.id : idFactory(),
+			name: typeof source.name === "string" && source.name.trim() ? source.name.trim() : `Worksheet ${index}`,
+			cells: source.cells && typeof source.cells === "object" && !Array.isArray(source.cells) ? { ...source.cells } : {},
+			objects,
+			activeObjectId,
+		};
+	}
+
+	function normalizeWorkbook(input, idFactory = defaultID) {
+		const source = input && typeof input === "object" ? input : {};
+		const hasObjectModel = source.worksheets?.some?.((sheet) => Array.isArray(sheet?.objects));
+		const legacy = source.version !== WORKBOOK_VERSION && !hasObjectModel;
+		let worksheets = Array.isArray(source.worksheets)
+			? source.worksheets.map((sheet, index) => legacy ? migrateLegacyWorksheet(sheet, index + 1, idFactory) : normalizeWorksheet(sheet, index + 1, idFactory))
+			: [];
+		if (!worksheets.length) worksheets = [createWorksheet(1, idFactory)];
+		const requestedActiveId = legacy ? source.activeId : source.activeWorksheetId;
+		const activeWorksheetId = worksheets.some((sheet) => sheet.id === requestedActiveId)
+			? requestedActiveId
+			: worksheets[0].id;
+		return { version: WORKBOOK_VERSION, activeWorksheetId, worksheets };
+	}
+
+	function connectedTableForWorksheet(sheet) {
+		if (!sheet?.objects?.length) return null;
+		return sheet.objects.find((object) => object.type === "connectedTable" && object.id === sheet.activeObjectId)
+			|| sheet.objects.find((object) => object.type === "connectedTable")
+			|| null;
+	}
+
+	function serializeWorkbook(workbook) {
+		return {
+			version: WORKBOOK_VERSION,
+			activeWorksheetId: workbook.activeWorksheetId,
+			worksheets: workbook.worksheets.map((sheet) => ({
+				id: sheet.id,
+				name: sheet.name,
+				cells: { ...(sheet.cells || {}) },
+				activeObjectId: sheet.activeObjectId,
+				objects: (sheet.objects || []).map((object) => object.type === "connectedTable" ? {
+						id: object.id,
+						type: "connectedTable",
+						name: object.name,
+						anchor: { ...object.anchor },
+						source: object.source,
+						columnLayout: normalizeColumnLayout(object.columnLayout),
+						view: normalizeView(object.view),
+						formulas: { ...(object.formulas || {}) },
+						values: { ...(object.values || {}) },
+						formats: { ...(object.formats || {}) },
+						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
+						lastRefreshedAt: object.lastRefreshedAt || "",
+						lastQueryId: object.lastQueryId || "",
+						lastElapsedMS: object.lastElapsedMS !== null && object.lastElapsedMS !== "" && Number.isFinite(Number(object.lastElapsedMS)) ? Number(object.lastElapsedMS) : null,
+					} : object.type === "chart" ? {
+						id: object.id,
+						type: "chart",
+						name: object.name,
+						title: object.title || "",
+						anchor: { ...object.anchor },
+						size: { ...object.size },
+						sourceObjectId: object.sourceObjectId || "",
+						config: { ...(object.config || {}) },
+					} : {
+						id: object.id,
+						type: object.type,
+						name: object.name,
+						anchor: { ...object.anchor },
+						sourceObjectId: object.sourceObjectId || "",
+						config: { ...(object.config || {}) },
+					}),
+			})),
+		};
+	}
+
+	return {
+		WORKBOOK_VERSION,
+		connectedTableForWorksheet,
+		createConnectedTable,
+		createDetailWorksheet,
+		createWorksheet,
+		defaultWorksheetView,
+		emptyColumnLayout,
+		normalizeWorkbook,
+		serializeWorkbook,
+	};
+});
