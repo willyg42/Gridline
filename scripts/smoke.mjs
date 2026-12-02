@@ -479,6 +479,9 @@ async function main() {
 			"--window-size=1440,900", "about:blank",
 		];
 		if (!flag("--headed")) browserArgs.unshift("--headless=new");
+		// Hosted CI runners restrict user namespaces and ship a tiny /dev/shm, which
+		// stops Chrome starting with its sandbox. The page under test is our own app.
+		if (process.env.CI) browserArgs.unshift("--no-sandbox", "--disable-dev-shm-usage");
 		children.push(spawn(browser, browserArgs, { stdio: "ignore" }));
 
 		console.log(`smoke test: ${path.basename(browser)} against ${baseUrl}`);
