@@ -54,7 +54,7 @@ Statement coverage went from 59.6% to 71.6%. What remains uncovered is mostly op
 - [x] Add one `api` helper (`web/api-client.js`, tested) for fetch, status check, and error extraction; it also copes with non-JSON error bodies the old code crashed on.
 - [x] Generate cache-busting from content hashes at serve time and drop the manual tags (`webassets.go`; assets are now cached immutably).
 - [x] Syntax-check every script in `web/`, not just `app.js`.
-- [ ] Later: split `app.js` into ES modules and test the UI coordinator.
+- [ ] Later: split `app.js` into ES modules and test the UI coordinator. Planned in [frontend-modularization.md](frontend-modularization.md).
 
 ### 6. Unused legacy endpoint (simplification)
 
