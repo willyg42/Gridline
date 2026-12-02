@@ -289,6 +289,7 @@ func snowflakeDriverConfig(settings snowflakeSettings) (*gosnowflake.Config, err
 	config := &gosnowflake.Config{
 		Account: settings.Account, Host: settings.Host, User: settings.User,
 		Database: settings.Database, Schema: settings.Schema, Warehouse: settings.Warehouse,
+		//lint:ignore SA1019 the driver's timeout fields are the only way to bound login and requests today
 		Role: settings.Role, LoginTimeout: 20 * time.Second, RequestTimeout: snowflakeQueryTimeout,
 	}
 	switch authMode {
@@ -314,7 +315,9 @@ func snowflakeDriverConfig(settings snowflakeSettings) (*gosnowflake.Config, err
 		return config, nil
 	case "external_browser":
 		config.Authenticator = gosnowflake.AuthTypeExternalBrowser
+		//lint:ignore SA1019 the driver's timeout fields are the only way to bound login and requests today
 		config.ExternalBrowserTimeout = externalBrowserTimeout
+		//lint:ignore SA1019 same as above
 		config.LoginTimeout = externalBrowserTimeout
 		return config, nil
 	}
@@ -429,10 +432,12 @@ func loadPrivateKey(filename, inlinePEM, passphraseFilename, inlinePassphrase st
 		}
 		return validateRSAKey(key)
 	}
+	//lint:ignore SA1019 legacy RFC 1423 PEM keys are still accepted so existing Snowflake key files keep working; PKCS#8 is preferred
 	if x509.IsEncryptedPEMBlock(block) {
 		if len(passphrase) == 0 {
 			return nil, errors.New("encrypted Snowflake private key requires SNOWFLAKE_PRIVATE_KEY_PASSPHRASE_FILE or SNOWFLAKE_PRIVATE_KEY_PASSPHRASE")
 		}
+		//lint:ignore SA1019 see the legacy PEM note above
 		decrypted, err := x509.DecryptPEMBlock(block, passphrase)
 		if err != nil {
 			return nil, fmt.Errorf("decrypt legacy Snowflake private key: %w", err)
