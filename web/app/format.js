@@ -1,5 +1,8 @@
 // Display formatting for numbers and dates. Pure functions; no DOM, no state.
 
+// number formats whole numbers with thousands separators ("1,234").
+export const number = new Intl.NumberFormat("en-US");
+
 export function formatNumericValue(value, kind, decimals) {
 	const options = {};
 	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
