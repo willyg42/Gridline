@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
+
+const require = createRequire(import.meta.url);
+const engine = require("../calculated-column-engine.js");
+
+const sourceColumns = [
+	{ key: "net_sales", label: "Net sales", type: "currency" },
+	{ key: "transactions", label: "Transactions", type: "number" },
+];
+const build = (draft, calculatedColumns = []) => buildCalculatedColumn(draft, { sourceColumns, calculatedColumns }, engine);
+
+test("a valid draft becomes a column with its compiled expression and dependencies", () => {
+	const column = build({ id: "c1", name: "Average ticket", expression: "=[Net sales] / [Transactions]", type: "currency" });
+	assert.equal(column.id, "c1");
+	assert.equal(column.name, "Average ticket");
+	assert.equal(column.type, "currency");
+	assert.deepEqual(column.dependencies.sort(), ["net_sales", "transactions"]);
+	assert.ok(column.compiledExpression);
+	assert.ok(column.references);
+});
+
+test("a source column used twice is listed once", () => {
+	const column = build({ id: "c1", name: "Square", expression: "=[Net sales] * [Net sales]", type: "number" });
+	assert.deepEqual(column.dependencies, ["net_sales"]);
+});
+
+test("an unknown column is refused with the engine's message", () => {
+	assert.throws(() => build({ id: "c1", name: "Bad", expression: "=[Missing] + 1", type: "number" }), /Unknown column/);
+});
+
+test("a name already in use is refused, ignoring letter case", () => {
+	const existing = [build({ id: "c1", name: "Average ticket", expression: "=[Net sales]", type: "number" })];
+	assert.throws(() => build({ id: "c2", name: "AVERAGE TICKET", expression: "=[Transactions]", type: "number" }, existing), /already exists/);
+});
+
+test("a column may keep its own name when edited", () => {
+	const existing = [build({ id: "c1", name: "Average ticket", expression: "=[Net sales]", type: "number" })];
+	const edited = build({ id: "c1", name: "Average ticket", expression: "=[Transactions]", type: "number" }, existing);
+	assert.deepEqual(edited.dependencies, ["transactions"]);
+});
+
+test("a calculated column can use another calculated column", () => {
+	const first = build({ id: "c1", name: "Double", expression: "=[Transactions] * 2", type: "number" });
+	const second = build({ id: "c2", name: "Quadruple", expression: "=[Double] * 2", type: "number" }, [first]);
+	assert.deepEqual(second.dependencies, [first.key]);
+});
+
+test("a column cannot refer to itself", () => {
+	assert.throws(() => build({ id: "c1", name: "Loop", expression: "=[Loop] + 1", type: "number" }), /cannot reference itself/);
+});
+
+test("the error names the column in curly quotes", () => {
+	const existing = [build({ id: "c1", name: "Total", expression: "=[Net sales]", type: "number" })];
+	assert.throws(() => build({ id: "c2", name: "total", expression: "=[Net sales]", type: "number" }, existing), /“total”/);
+});
+
+test("building does not modify the columns it was given", () => {
+	const existing = [build({ id: "c1", name: "Double", expression: "=[Transactions] * 2", type: "number" })];
+	const snapshot = JSON.stringify([existing, sourceColumns]);
+	build({ id: "c2", name: "Other", expression: "=[Double] + 1", type: "number" }, existing);
+	assert.equal(JSON.stringify([existing, sourceColumns]), snapshot);
+});
+
+test("removing a column from the layout drops its order, visibility, pin, and width", () => {
+	const layout = { order: ["a", "calc", "b"], hidden: ["calc"], pinned: ["calc", "a"], widths: { calc: 200, a: 100 } };
+	assert.deepEqual(columnLayoutWithout(layout, "calc"), { order: ["a", "b"], hidden: [], pinned: ["a"], widths: { a: 100 } });
+	assert.deepEqual(layout.widths, { calc: 200, a: 100 }, "the original is untouched");
+});
+
+test("removing a column the layout does not know changes nothing", () => {
+	const layout = { order: ["a"], hidden: [], pinned: [], widths: { a: 1 } };
+	assert.deepEqual(columnLayoutWithout(layout, "zzz"), layout);
+});
+
+test("overlay keys belong to a column by their ending", () => {
+	const overlay = { "0\u001fcalc": 1, "1\u001fcalc": 2, "0\u001fother": 3, "0\u001fnot_calc": 4, plain: 5 };
+	assert.deepEqual(overlayKeysOfColumn(overlay, "calc").sort(), ["0\u001fcalc", "1\u001fcalc"]);
+	assert.deepEqual(overlayKeysOfColumn({}, "calc"), []);
+});
+
+test("the dialog wording differs for adding and editing", () => {
+	assert.equal(calculatedColumnTexts(false).title, "Add calculated column");
+	assert.equal(calculatedColumnTexts(true).title, "Edit calculated column");
+	assert.notEqual(calculatedColumnTexts(true).hint, calculatedColumnTexts(false).hint);
+});

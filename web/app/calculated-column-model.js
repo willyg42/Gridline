@@ -1,0 +1,49 @@
+// The rules for calculated columns: validating a draft against the other
+// columns, and what must be cleaned up when one is deleted. Pure functions; the
+// dialog that uses them lives in calculated-columns.js. The formula engine is
+// passed in so these can be tested without the page.
+
+// buildCalculatedColumn validates a draft and returns the column to save, with
+// the compiled expression and the source columns it depends on. It throws an
+// error with a message for the user if the draft cannot be saved.
+//   draft:   { id, name, expression, type }
+//   context: { sourceColumns, calculatedColumns } - the columns the draft can refer to
+//   engine:  { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata }
+export function buildCalculatedColumn(draft, { sourceColumns, calculatedColumns }, engine) {
+	const candidate = engine.createCalculatedColumn(draft);
+	const others = calculatedColumns.filter((column) => column.id !== draft.id);
+	if (others.some((column) => column.name.toLocaleLowerCase() === candidate.name.toLocaleLowerCase())) {
+		throw new Error(`A calculated column named “${candidate.name}” already exists`);
+	}
+	const formulaColumns = [...sourceColumns, ...others.map(engine.calculatedColumnMetadata), engine.calculatedColumnMetadata(candidate)];
+	const compiled = engine.compileCalculatedExpression(candidate.expression, formulaColumns);
+	const dependencies = [...new Set(Object.values(compiled.references).map((binding) => binding.columnKey))];
+	if (dependencies.includes(candidate.key)) throw new Error("A calculated column cannot reference itself");
+	return { ...candidate, dependencies, compiledExpression: compiled.transformed, references: compiled.references };
+}
+
+// columnLayoutWithout is the layout with every trace of one column removed.
+export function columnLayoutWithout(layout, key) {
+	const widths = { ...layout.widths };
+	delete widths[key];
+	return {
+		order: layout.order.filter((item) => item !== key),
+		hidden: layout.hidden.filter((item) => item !== key),
+		pinned: layout.pinned.filter((item) => item !== key),
+		widths,
+	};
+}
+
+// overlayKeysOfColumn lists the keys of a cell overlay (values, formulas, or
+// formats) that belong to one column. Overlay keys are "row<US>column".
+export function overlayKeysOfColumn(overlay, columnKey) {
+	return Object.keys(overlay).filter((key) => key.endsWith(`\u001f${columnKey}`));
+}
+
+// calculatedColumnTexts are the dialog's wording for adding or editing a column.
+export function calculatedColumnTexts(editing) {
+	return {
+		title: editing ? "Edit calculated column" : "Add calculated column",
+		hint: editing ? "Changes apply to the full calculated column in Snowflake." : "Supported formulas run in Snowflake across the full dataset.",
+	};
+}
