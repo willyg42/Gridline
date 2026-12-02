@@ -707,6 +707,61 @@ async function runFlows(page, baseUrl) {
 		await page.until("dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 to be showing its data again");
 	});
 
+	await step("chooses a table and columns in the source picker, and the layout survives a reload", async () => {
+		const headers = "[...document.querySelectorAll('#gridHead th.sortable .column-label')].map((label) => label.textContent.replace(/[\\u2191\\u2193]/g, '').trim())";
+		const option = (name) => `[...document.querySelectorAll('#sourceColumnList .source-column-option')].find((label) => label.querySelector('strong').textContent === ${JSON.stringify(name)})`;
+
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length === 8", "the picker with all 8 columns");
+
+		// What the picker offers.
+		assert(await page.eval("$('sourceDatabase').value === 'DEMO' && $('sourceSchema').value === 'PUBLIC'"), "the demo database and schema should be selected");
+		assert(await page.eval("$('sourceTableSelect').selectedOptions[0].textContent === 'RESTAURANT_PERFORMANCE · TABLE'"), "the table option should name the table and its type");
+		assert(await page.eval("$('sourceColumnsSummary').textContent === '8 of 8 selected' && $('toggleSourceColumns').textContent === 'Clear all'"), "every column starts selected");
+		assert(await page.eval("$('sourceSetupStatus').textContent === 'Ready to query Snowflake'"), "the status should say it is ready");
+
+		// Clear all / Select all, and the Open button's dependence on a selection.
+		await page.eval("$('toggleSourceColumns').click(); true");
+		await page.until("$('sourceColumnsSummary').textContent === '0 of 8 selected' && $('openWorksheetButton').disabled && $('toggleSourceColumns').textContent === 'Select all'", "no columns selected, and Open disabled");
+		await page.eval("$('toggleSourceColumns').click(); true");
+		await page.until("$('sourceColumnsSummary').textContent === '8 of 8 selected' && !$('openWorksheetButton').disabled", "all columns selected again");
+
+		// Searching narrows the list without changing the selection.
+		await page.eval("$('sourceColumnSearch').value = 'zzz'; fire($('sourceColumnSearch'), 'input'); true");
+		await page.until("document.querySelector('#sourceColumnList .source-column-empty')?.textContent === 'No matching columns'", "the empty-search message");
+		await page.eval("$('sourceColumnSearch').value = 'region'; fire($('sourceColumnSearch'), 'input'); true");
+		await page.until("document.querySelectorAll('#sourceColumnList .source-column-option').length === 1 && $('sourceColumnsSummary').textContent === '8 of 8 selected'", "only the Region column listed, with the selection unchanged");
+		await page.eval("$('sourceColumnSearch').value = ''; fire($('sourceColumnSearch'), 'input'); true");
+		await page.until("document.querySelectorAll('#sourceColumnList .source-column-option').length === 8", "all columns listed again");
+
+		// Deselect two columns, open the worksheet, and check the layout it builds.
+		await page.eval(`${option("Restaurant")}.querySelector('input').click(); ${option("Labor %")}.querySelector('input').click(); true`);
+		await page.until("$('sourceColumnsSummary').textContent === '6 of 8 selected'", "six columns selected");
+		await page.eval("$('openWorksheetButton').click(); true");
+		// The previous worksheet's grid stays on screen until the new one loads, so wait for the new layout.
+		const expected = ["Order ID", "Business date", "Region", "Net sales", "Transactions", "Status"];
+		await page.until(`$('sourceSetup').hidden && dataRows().length > 5 && JSON.stringify(${headers}) === ${JSON.stringify(JSON.stringify(expected))}`, "only the six selected columns, in order");
+		assert((await page.eval("$('connectedTableName').value")) === "RESTAURANT_PERFORMANCE", `the connected table should be named after the source table, got ${JSON.stringify(await page.eval("$('connectedTableName').value"))}`);
+
+		// The columns left out are hidden, not lost: the Columns panel lists all eight, two unchecked.
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden && document.querySelectorAll('#columnList .column-list-item').length === 8", "the columns panel");
+		const unchecked = await page.eval("[...document.querySelectorAll('#columnList .column-list-item')].filter((item) => !item.querySelector('input[type=checkbox]').checked).map((item) => item.dataset.columnKey)");
+		assert(JSON.stringify(unchecked) === JSON.stringify(["restaurant", "labor_pct"]), `the two deselected columns should be hidden, got ${unchecked}`);
+		await page.eval("$('closeColumnsButton').click(); true");
+
+		// A reload keeps the table and the layout.
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 5 && JSON.stringify(${headers}) === ${JSON.stringify(JSON.stringify(expected))}`, "the column layout to survive a reload");
+
+		// Clean up: delete this worksheet, leaving worksheet 1.
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 1 && dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 with its data");
+	});
+
 	await step("restores the workbook after a reload", async () => {
 		const sources = await page.eval(`(() => {
 			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");
