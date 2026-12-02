@@ -41,3 +41,13 @@ jobs:
         run: for f in web/*.js; do node --check "$f"; done
       - name: JavaScript tests
         run: node --test --test-isolation=none web/*.test.js
+      - name: Browser smoke test
+        if: matrix.os == 'ubuntu-latest'
+        run: node scripts/smoke.mjs --require
+      - name: Keep smoke test screenshots
+        if: failure() && matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-screenshots
+          path: /tmp/gridline-smoke-*.png
+          if-no-files-found: ignore
