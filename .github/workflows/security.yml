@@ -1,0 +1,28 @@
+name: Security scan
+
+# Scans dependencies against the Go vulnerability database every week. It is
+# separate from CI so a newly published advisory does not block unrelated pull
+# requests. Run it by hand from the Actions tab at any time.
+on:
+  schedule:
+    - cron: "0 14 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: Scan the default build
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - name: Scan the desktop build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+          go run golang.org/x/vuln/cmd/govulncheck@latest -tags desktop,production,webkit2_41 ./...

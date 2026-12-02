@@ -18,6 +18,8 @@ go run .
 go vet ./... && go test ./... && node --check web/app.js && node --test --test-isolation=none web/*.test.js
 ```
 
+For frontend work use `.\scripts\dev.ps1` (or `GRIDLINE_WEB_DIR=web go run .`). It serves `web/` straight from disk, so edits to JavaScript, CSS, and HTML show up on a browser refresh without rebuilding. Go changes still need a restart.
+
 With no configuration Gridline serves a built-in demo dataset, so you can work on most of the grid, formulas, pivots, and charts without a Snowflake account. Use the **Connect to Snowflake** button to test against a real account.
 
 ## Before you open a pull request

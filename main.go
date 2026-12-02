@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"math"
 	"net"
@@ -491,11 +490,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/distinct-values", app.handleDistinctValues)
 	mux.HandleFunc("/api/v1/connection", app.handleConnection)
 	mux.HandleFunc("/api/v1/connection/profiles/", app.handleConnectionProfile)
-	content, err := fs.Sub(webFiles, "web")
-	if err != nil {
-		panic(err)
-	}
-	mux.Handle("/", http.FileServer(http.FS(content)))
+	mux.Handle("/", webHandler())
 	return app.withMiddleware(mux)
 }
 
