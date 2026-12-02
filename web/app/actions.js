@@ -16,6 +16,8 @@ const known = [
 	"loadPivot",
 	"showSourceSetup",
 	"updateLocationHistoryControls",
+	"closeColumnsPanel",
+	"closeFilterPanel",
 ];
 
 function call(name, args) {
