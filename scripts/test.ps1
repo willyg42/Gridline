@@ -19,6 +19,23 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Go vet (desktop build) failed with exit code $LASTEXITCODE" }
     go test ./...
     if ($LASTEXITCODE -ne 0) { throw "Go tests failed with exit code $LASTEXITCODE" }
+    # Optional analyzers: install once with
+    #   go install honnef.co/go/tools/cmd/staticcheck@latest
+    #   go install golang.org/x/vuln/cmd/govulncheck@latest
+    $localBin = Join-Path $projectRoot '.gopath\bin'
+    if (Test-Path -LiteralPath $localBin) { $env:PATH = "$localBin;$env:PATH" }
+    if (Get-Command staticcheck -ErrorAction SilentlyContinue) {
+        staticcheck ./...
+        if ($LASTEXITCODE -ne 0) { throw "staticcheck reported problems" }
+    } else {
+        Write-Host "staticcheck not installed; skipping (see the comment above to install)."
+    }
+    if (Get-Command govulncheck -ErrorAction SilentlyContinue) {
+        govulncheck ./...
+        if ($LASTEXITCODE -ne 0) { throw "govulncheck found vulnerabilities" }
+    } else {
+        Write-Host "govulncheck not installed; skipping (see the comment above to install)."
+    }
     node --check web/app.js
     if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax check failed with exit code $LASTEXITCODE" }
     $jsTests = Get-ChildItem web -Filter *.test.js | ForEach-Object { "web/$($_.Name)" }
