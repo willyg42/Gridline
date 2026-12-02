@@ -97,17 +97,28 @@ class Page {
 		socket.onmessage = (event) => this.onMessage(JSON.parse(event.data));
 	}
 
-	static async connect(debugPort) {
-		const deadline = Date.now() + 15000;
+	// connect waits for the browser to expose a page it can drive. A cold browser
+	// on a busy CI runner can take well over ten seconds to start, so wait a
+	// generous time, fail fast if the process dies, and ask for a tab ourselves
+	// if the browser comes up without one.
+	static async connect(debugPort, browserState = { exited: false, stderr: () => "" }) {
+		const started = Date.now();
+		const deadline = started + 60000;
 		let target;
+		let askedForTab = false;
 		while (!target) {
+			if (browserState.exited) throw new Error(`the browser exited before it could be driven (code ${browserState.exitCode})\n${browserState.stderr()}`);
 			try {
 				const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
 				target = list.find((entry) => entry.type === "page");
+				if (!target && !askedForTab && Date.now() - started > 5000) {
+					askedForTab = true;
+					await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: "PUT" }).catch(() => {});
+				}
 			} catch { /* browser still starting */ }
 			if (!target) {
-				if (Date.now() > deadline) throw new Error("the browser did not expose a page to drive");
-				await sleep(150);
+				if (Date.now() > deadline) throw new Error(`the browser did not expose a page to drive within 60 seconds\n${browserState.stderr()}`);
+				await sleep(200);
 			}
 		}
 		const socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -482,10 +493,15 @@ async function main() {
 		// Hosted CI runners restrict user namespaces and ship a tiny /dev/shm, which
 		// stops Chrome starting with its sandbox. The page under test is our own app.
 		if (process.env.CI) browserArgs.unshift("--no-sandbox", "--disable-dev-shm-usage");
-		children.push(spawn(browser, browserArgs, { stdio: "ignore" }));
+		const browserProcess = spawn(browser, browserArgs, { stdio: ["ignore", "ignore", "pipe"] });
+		children.push(browserProcess);
+		let browserErrors = "";
+		const browserState = { exited: false, exitCode: null, stderr: () => browserErrors.split("\n").slice(-15).join("\n") };
+		browserProcess.stderr.on("data", (chunk) => { browserErrors = (browserErrors + chunk).slice(-8000); });
+		browserProcess.on("exit", (code) => { browserState.exited = true; browserState.exitCode = code; });
 
 		console.log(`smoke test: ${path.basename(browser)} against ${baseUrl}`);
-		page = await Page.connect(debugPort);
+		page = await Page.connect(debugPort, browserState);
 		activePage = page;
 		await runFlows(page, baseUrl);
 	} catch (error) {
