@@ -1,0 +1,95 @@
+# Plan: splitting `web/app.js` into modules
+
+Status: proposed. This is the largest open item from [the code review](code-review.md).
+
+## Why
+
+`web/app.js` is the UI coordinator: about 4,900 lines, 227 functions, 89 top-level event listeners, and the only frontend code with no automated tests. The pure logic around it (formulas, pivots, charts, range editing, virtualization) is already split into small tested modules; what remains is the part that wires state to the DOM. Today a change anywhere in it can break anything else, and nothing but manual use would notice.
+
+## What we found
+
+- **Almost no hidden state.** The only mutable module-level variable is `searchTimer`. Everything else lives in one `state` object (lines 45–120) and one `elements` registry of DOM lookups (lines 138–293). That means functions can move between files without changing how they share data.
+- **The code already has natural sections.** Functions cluster by name and purpose:
+
+  | Area | Examples | Approx. lines |
+  | --- | --- | --- |
+  | Paging and query sessions | `loadPage`, page cache, prefetch, rolling window, go-to | 300–750 |
+  | Grid rendering | `render`, `buildHeader`, `buildRow`, virtual rows and columns | 875–1000, 1930–2120, 3130–3200 |
+  | Grouped and pivot grids | `renderGroupedGrid`, `renderPivotGrid`, panels, drill-through | 1000–1230, 2340–2760 |
+  | Charts | `renderCartesianChart`, drag/resize, chart dialog | 1230–1560 |
+  | Formula bar and calculated columns | assistant, drafts, dialogs | 1610–1820 |
+  | Row counts | `loadExactCount`, `loadAsyncExactCount` | 1820–1915 |
+  | Filters | panel, chips, distinct-value suggestions | 2115–2340 |
+  | Column panel | order, visibility, pinning, freeze | 2755–2950 |
+  | Source setup | database, schema, table, column pickers | 2950–3130 |
+  | Cell values and formulas | overlays, references, evaluation | 3210–3450 |
+  | Selection, editing, history | select, undo/redo, summaries | 3450–3780 |
+  | Formatting, clipboard, fill | toolbar, TSV, paste, fill handle | 3780–4125 |
+  | Worksheets, export, toasts | tabs, rename, delete, CSV | 4140–4400 |
+
+- **Cross-calls are few and one-directional in practice.** `render()` is called from about 22 places, `loadPage()` from 6, and `persistWorkbook()` from 30. These are the seams to treat as shared actions rather than imports.
+- **Tooling is ready.** Edge is installed here for browser tests, Node 24+ is already required for the existing tests, and the server can already serve and cache files by content hash.
+
+## Constraints
+
+- No bundler, no npm dependencies, no build step. The app stays "edit a file, refresh the page" (`scripts/dev.ps1`).
+- The Content-Security-Policy stays `script-src 'self'`: no inline scripts.
+- No behavior change in the split itself. Every phase is a move, verified by tests, not a rewrite.
+- The existing tested modules (`window.Gridline*`) keep working unchanged.
+
+## Approach
+
+### Module system
+
+Use native ES modules (`<script type="module">`), which browsers load without a bundler and which are deferred by default, so the current `elements` lookups at load time keep working.
+
+- New code goes in `web/app/`. A `web/app/package.json` containing `{"type": "module"}` makes Node treat those files as ES modules for tests, while the existing UMD files in `web/` keep working with `require`.
+- A small `web/app/globals.js` re-exports the existing `window.Gridline*` modules, so feature files import them like any other module and can be tested with fakes.
+- Two shared singletons replace the module-level constants: `state.js` (the `state` object and its defaults) and `elements.js` (the DOM registry). Features import what they need.
+- **Caching.** Hashed `?v=` URLs only cover files named in `index.html`. Files that modules import by relative path are not versioned, so the server must serve them with an `ETag` and `Cache-Control: no-cache`, which makes every load revalidate and avoids stale code after an upgrade. (Importmaps would solve this but need an inline script, which the CSP forbids.) The server already hashes content; this adds the header handling in `webassets.go`.
+
+### Breaking cycles
+
+Features call each other (for example grouping calls `loadPage`, and paging calls `render`). Instead of circular imports, a tiny `actions.js` exposes `render`, `loadPage`, `persistWorkbook`, and `showToast` as stable functions that `app.js` wires up at startup. Feature modules import `actions`, never each other's internals.
+
+### Event wiring
+
+The 89 top-level listeners move into each feature as a `registerXEvents()` function, called once from `app.js`. Order of registration matters in a few places (keyboard shortcuts); the phase notes call those out.
+
+### Testing
+
+- **Pure logic first.** Parts that are really computation (page-cache keys and rolling-page composition, edit history, selection bounds, TSV building, formula reference resolution, cursor history) move into DOM-free modules with unit tests, following the existing pattern.
+- **A browser smoke test as the safety net.** A script (`scripts/smoke.mjs`) starts the app in demo mode, drives headless Edge or Chrome over the DevTools protocol (no dependencies; the pattern already works here), and checks the main flows: open a worksheet, page, sort, filter, group, pivot, chart, edit a cell with undo and redo, paste, and switch worksheets. It runs in `scripts/test.ps1` when a browser is found and is skipped with a message otherwise.
+
+## Phases
+
+Each phase is one pull request that keeps the app working.
+
+0. **Safety net.** Write `scripts/smoke.mjs` against the current `app.js` and record baseline measurements. Nothing moves yet. This phase decides whether the rest is safe, so it is first.
+1. **Module infrastructure.** Switch `app.js` to a module entry point with no code changes beyond `import`s of the globals; add `web/app/`, `globals.js`, `state.js`, `elements.js`, `actions.js`; add ETag and `no-cache` serving for unversioned files; add `web/app/**/*.test.js` to the test scripts.
+2. **Pure extractions.** Move computation out of `app.js` with tests: formatting helpers, cursor history, page cache and rolling-page composition, edit history, selection bounds, TSV, formula reference resolution.
+3. **Leaf features** (least coupled): toasts, CSV export, row counts, worksheet tabs, source setup.
+4. **Panels:** columns, filters, calculated columns and the formula assistant.
+5. **Analysis views:** grouping, pivot, charts.
+6. **Selection and editing:** cell values and overlays, selection, undo and redo, formatting, clipboard, fill.
+7. **Grid core:** paging and query sessions, virtual rendering, header and rows. This is last because everything else calls into it.
+8. **Cleanup.** `app.js` becomes bootstrap only; delete dead code; update `AGENTS.md` and `CONTRIBUTING.md` with the new layout.
+
+## Done when
+
+- `web/app.js` is under 300 lines and no module under `web/app/` exceeds about 800 lines.
+- The smoke test passes against every phase's final commit.
+- Every extracted pure module has unit tests, and `scripts/test.ps1` and CI run them.
+- No user-visible change: same demo flows, same saved-workbook format, same CSP.
+
+## Risks and how we handle them
+
+- **Silent behavior change while moving code.** Mitigated by moving code verbatim, one area per pull request, with the smoke test and the unit tests green before and after.
+- **Load-order bugs.** Listener registration order and module initialization can change behavior (for example keyboard shortcut precedence). Each phase lists the listeners it moves and keeps their relative order.
+- **A change in saved-workbook handling.** `loadWorkbook`, `persistWorkbook`, and the per-connection workbook switch in `connection.js` stay untouched until phase 3 and are covered by the smoke test's reload step.
+- **Review fatigue.** Large diffs are mostly moves. Each pull request description names the lines moved so reviewers can use a move-aware diff.
+
+## Open questions for the owner
+
+1. Is TypeScript still the long-term goal named in `AGENTS.md`? ES modules make a later move to TypeScript cheaper, but it would add a build step, which conflicts with the no-build constraint above. This plan assumes we stay in plain JavaScript for now.
+2. Is Edge or Chrome acceptable as a developer prerequisite for the smoke test? It is optional locally and the script skips itself when no browser is found, but a CI job would need one (the GitHub runners already have it).
