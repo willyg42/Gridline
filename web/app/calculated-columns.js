@@ -1,0 +1,124 @@
+// The calculated column dialog: adding, editing, and deleting a column defined
+// by a formula. The rules are in calculated-column-model.js and the formula
+// assistant is in formula-assistant.js; this file reads and writes the live
+// state and the DOM.
+import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn } from "./globals.js";
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { normalizeColumnLayout } from "./columns-panel.js";
+import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
+import { calculatedFormulaHint } from "./formula-assistant-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
+
+const engine = { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata };
+
+// calculatedColumnDefinition finds a saved column by its key or id.
+export function calculatedColumnDefinition(identifier) {
+	return state.calculatedColumns.find((column) => column.key === identifier || column.id === identifier);
+}
+
+// warehouseCalculatedColumnMetadata describes a calculated column to the grid;
+// it can be sorted only when the source evaluates formulas in the warehouse.
+export function warehouseCalculatedColumnMetadata(column) {
+	return { ...calculatedColumnMetadata(column), sortable: Boolean(state.page?.supportsWarehouseFormulas) };
+}
+
+function setHint(hint) {
+	elements.calculatedColumnHint.className = `calculated-column-hint${hint.error ? " error" : ""}`;
+	elements.calculatedColumnHint.textContent = hint.message;
+}
+
+// validateCalculatedFormulaDraft shows the assistant and the hint for the
+// formula being typed, and returns whether it can be saved.
+function validateCalculatedFormulaDraft() {
+	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
+	const hint = calculatedFormulaHint(diagnostic, () => compileCalculatedExpression(elements.calculatedColumnFormula.value, authoringColumns()));
+	setHint(hint);
+	return hint.valid;
+}
+
+export function openCalculatedColumnDialog(column = null) {
+	state.editingCalculatedColumnId = column?.id || column?.calculatedColumnId || "";
+	const texts = calculatedColumnTexts(Boolean(column));
+	elements.calculatedColumnDialogTitle.textContent = texts.title;
+	elements.calculatedColumnName.value = column?.name || column?.label || "";
+	elements.calculatedColumnFormula.value = column?.expression || "";
+	elements.calculatedColumnType.value = column?.type || "number";
+	elements.deleteCalculatedColumn.hidden = !column;
+	elements.calculatedColumnHint.className = "calculated-column-hint";
+	elements.calculatedColumnHint.textContent = texts.hint;
+	elements.calculatedColumnDialog.showModal();
+	elements.calculatedColumnName.focus();
+}
+
+function calculatedColumnDraft() {
+	const existing = state.calculatedColumns.find((column) => column.id === state.editingCalculatedColumnId);
+	return buildCalculatedColumn({
+		id: existing?.id || crypto.randomUUID(),
+		name: elements.calculatedColumnName.value,
+		expression: elements.calculatedColumnFormula.value,
+		type: elements.calculatedColumnType.value,
+	}, {
+		sourceColumns: state.availableColumns.filter((column) => !column.calculated),
+		calculatedColumns: state.calculatedColumns,
+	}, engine);
+}
+
+// refreshCalculatedColumnMetadata rebuilds the column list after a calculated
+// column is added, changed, or removed.
+function refreshCalculatedColumnMetadata() {
+	const sourceColumns = state.page?.availableColumns?.length
+		? state.page.availableColumns.filter((column) => !column.calculated)
+		: state.availableColumns.filter((column) => !column.calculated);
+	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
+	state.calculatedColumnCache.clear();
+	normalizeColumnLayout();
+}
+
+function saveCalculatedColumn(event) {
+	event.preventDefault();
+	try {
+		if (!validateCalculatedFormulaDraft()) throw new Error(elements.calculatedColumnHint.textContent);
+		const column = calculatedColumnDraft();
+		const index = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
+		if (index >= 0) state.calculatedColumns[index] = column;
+		else state.calculatedColumns.push(column);
+		refreshCalculatedColumnMetadata();
+		actions.persistWorkbook();
+		elements.calculatedColumnDialog.close();
+		state.editingCalculatedColumnId = "";
+		actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`);
+	} catch (error) {
+		setHint({ error: true, message: error.message });
+	}
+}
+
+function deleteCalculatedColumn() {
+	const index = state.calculatedColumns.findIndex((column) => column.id === state.editingCalculatedColumnId);
+	if (index < 0) return;
+	const [column] = state.calculatedColumns.splice(index, 1);
+	Object.assign(state.columnLayout, columnLayoutWithout(state.columnLayout, column.key));
+	for (const overlay of [state.formulas, state.values, state.formats]) {
+		for (const key of overlayKeysOfColumn(overlay, column.key)) delete overlay[key];
+	}
+	refreshCalculatedColumnMetadata();
+	actions.persistWorkbook();
+	elements.calculatedColumnDialog.close();
+	state.editingCalculatedColumnId = "";
+	actions.resetPaging(`Removing ${column.name}…`);
+}
+
+export function registerCalculatedColumnEvents() {
+	onSuggestionAccepted("calculated", validateCalculatedFormulaDraft);
+	elements.calculatedColumnForm.addEventListener("submit", saveCalculatedColumn);
+	elements.cancelCalculatedColumn.addEventListener("click", () => {
+		elements.calculatedColumnDialog.close();
+		state.editingCalculatedColumnId = "";
+	});
+	elements.deleteCalculatedColumn.addEventListener("click", deleteCalculatedColumn);
+	elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
+	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);
+	elements.calculatedColumnFormula.addEventListener("keydown", (event) => handleFormulaAssistantKey(event, elements.calculatedColumnFormula));
+	elements.calculatedColumnFormula.addEventListener("blur", () => { setTimeout(() => { elements.calculatedFormulaAssistant.hidden = true; }, 80); });
+}

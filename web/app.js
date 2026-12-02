@@ -2,9 +2,7 @@ import {
 	evaluateFormulaExpression,
 	parseCellReference,
 	tokenizeFormula,
-	calculatedColumnMetadata,
 	compileCalculatedExpression,
-	createCalculatedColumn,
 	evaluateCalculatedExpression,
 	WORKBOOK_VERSION,
 	createDetailWorksheet,
@@ -31,10 +29,6 @@ import {
 	mergeCellFormat,
 	normalizeCellFormat,
 	formulaDiagnostic,
-	formulaFunctions,
-	formulaSuggestions,
-	helpForMode,
-	insertFormulaSuggestion,
 	api
 } from "./app/globals.js";
 import { elements } from "./app/elements.js";
@@ -104,6 +98,8 @@ import {
 import { columnPinnedOffsets } from "./app/column-layout.js";
 import { closeOtherPanels, registerPanel } from "./app/panels.js";
 import { closeFilterPanel, openFilterPanel, registerFilterEvents, renderFilterControls } from "./app/filters-panel.js";
+import { calculatedColumnDefinition, openCalculatedColumnDialog, registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
+import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -237,10 +233,6 @@ function requestedColumnKeys() {
 		calculatedColumns: state.calculatedColumns,
 		supportsWarehouseFormulas: state.page?.supportsWarehouseFormulas === true,
 	});
-}
-
-function warehouseCalculatedColumnMetadata(column) {
-	return { ...calculatedColumnMetadata(column), sortable: Boolean(state.page?.supportsWarehouseFormulas) };
 }
 
 function rememberPage(cache, key, page) {
@@ -1323,215 +1315,6 @@ function renderConnectedTableHeader() {
 	elements.connectedTableRefreshState.title = table.lastQueryId ? `Snowflake query ${table.lastQueryId}` : refreshed.toLocaleString();
 }
 
-const formulaEditorState = new Map();
-
-function authoringColumns() {
-	return state.availableColumns.map((column) => ({ key: column.key, label: column.label, type: column.type }));
-}
-
-function activeFunctionHelp(value, mode) {
-	const beforeCaret = String(value || "");
-	const matches = [...beforeCaret.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)];
-	const name = matches.at(-1)?.[1]?.toUpperCase();
-	return helpForMode(formulaFunctions(mode).find((item) => item.name === name) || null, mode);
-}
-
-function renderFormulaAssistant(input, panel, mode, selectedIndexOverride = null) {
-	const columns = mode === "calculated" ? authoringColumns() : [];
-	const diagnostic = formulaDiagnostic(input.value, mode, columns);
-	const items = formulaSuggestions(input.value, input.selectionStart ?? input.value.length, mode, columns);
-	const prior = formulaEditorState.get(input);
-	const requestedIndex = Number.isInteger(selectedIndexOverride) ? selectedIndexOverride : (prior?.selectedIndex || 0);
-	const selectedIndex = items.length ? Math.min(requestedIndex, items.length - 1) : -1;
-	formulaEditorState.set(input, { input, panel, mode, items, selectedIndex });
-	panel.replaceChildren();
-	if (!input.value.startsWith("=") || document.activeElement !== input) {
-		panel.hidden = true;
-		return diagnostic;
-	}
-	if (items.length) {
-		const list = document.createElement("div");
-		list.className = "formula-assistant-list";
-		items.forEach((item, index) => {
-			const button = document.createElement("button");
-			button.type = "button";
-			button.className = `formula-suggestion${index === selectedIndex ? " active" : ""}`;
-			button.innerHTML = `<strong></strong><span></span>`;
-			button.querySelector("strong").textContent = item.label;
-			button.querySelector("span").textContent = item.description;
-			button.addEventListener("pointerdown", (event) => event.preventDefault());
-			button.addEventListener("click", () => acceptFormulaSuggestion(input, index));
-			list.append(button);
-		});
-		panel.append(list);
-	}
-	const helpItem = items[selectedIndex] || activeFunctionHelp(input.value.slice(0, input.selectionStart ?? input.value.length), mode);
-	if (helpItem) {
-		const help = document.createElement("div");
-		help.className = "formula-assistant-help";
-		for (const [tag, text] of [["strong", helpItem.signature], ["span", helpItem.description], ["code", helpItem.example]]) {
-			const node = document.createElement(tag);
-			node.textContent = text;
-			help.append(node);
-		}
-		panel.append(help);
-	}
-	const message = document.createElement("div");
-	message.className = `formula-diagnostic ${diagnostic.state}`;
-	message.textContent = diagnostic.message;
-	panel.append(message);
-	panel.hidden = false;
-	return diagnostic;
-}
-
-function acceptFormulaSuggestion(input, index) {
-	const editor = formulaEditorState.get(input);
-	const suggestion = editor?.items[index];
-	if (!suggestion) return false;
-	const inserted = insertFormulaSuggestion(input.value, suggestion);
-	input.value = inserted.value;
-	input.setSelectionRange(inserted.caret, inserted.caret);
-	input.focus();
-	if (editor.mode === "cell") state.formulaEditing = true;
-	renderFormulaAssistant(input, editor.panel, editor.mode);
-	if (editor.mode === "calculated") validateCalculatedFormulaDraft();
-	return true;
-}
-
-function handleFormulaAssistantKey(event, input) {
-	const editor = formulaEditorState.get(input);
-	if (!editor || editor.panel.hidden) return false;
-	if (["ArrowDown", "ArrowUp"].includes(event.key) && editor.items.length) {
-		event.preventDefault();
-		editor.selectedIndex = (editor.selectedIndex + (event.key === "ArrowDown" ? 1 : -1) + editor.items.length) % editor.items.length;
-		formulaEditorState.set(input, editor);
-		renderFormulaAssistant(input, editor.panel, editor.mode, editor.selectedIndex);
-		return true;
-	}
-	if (["Tab", "Enter"].includes(event.key) && editor.items.length) {
-		event.preventDefault();
-		return acceptFormulaSuggestion(input, editor.selectedIndex);
-	}
-	if (event.key === "Escape") {
-		event.preventDefault();
-		editor.panel.hidden = true;
-		return true;
-	}
-	return false;
-}
-
-function validateCalculatedFormulaDraft() {
-	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
-	elements.calculatedColumnHint.className = `calculated-column-hint${diagnostic.state === "error" ? " error" : ""}`;
-	if (diagnostic.state !== "ready") {
-		elements.calculatedColumnHint.textContent = diagnostic.message;
-		return false;
-	}
-	try {
-		compileCalculatedExpression(elements.calculatedColumnFormula.value, authoringColumns());
-		elements.calculatedColumnHint.textContent = "Valid full-dataset formula · structured references will execute in Snowflake.";
-		return true;
-	} catch (error) {
-		elements.calculatedColumnHint.className = "calculated-column-hint error";
-		elements.calculatedColumnHint.textContent = error.message;
-		return false;
-	}
-}
-
-function openCalculatedColumnDialog(column = null) {
-	state.editingCalculatedColumnId = column?.id || column?.calculatedColumnId || "";
-	elements.calculatedColumnDialogTitle.textContent = column ? "Edit calculated column" : "Add calculated column";
-	elements.calculatedColumnName.value = column?.name || column?.label || "";
-	elements.calculatedColumnFormula.value = column?.expression || "";
-	elements.calculatedColumnType.value = column?.type || "number";
-	elements.deleteCalculatedColumn.hidden = !column;
-	elements.calculatedColumnHint.className = "calculated-column-hint";
-	elements.calculatedColumnHint.textContent = column
-		? "Changes apply to the full calculated column in Snowflake."
-		: "Supported formulas run in Snowflake across the full dataset.";
-	elements.calculatedColumnDialog.showModal();
-	elements.calculatedColumnName.focus();
-}
-
-function calculatedColumnDraft() {
-	const existing = state.calculatedColumns.find((column) => column.id === state.editingCalculatedColumnId);
-	const id = existing?.id || crypto.randomUUID();
-	const candidate = createCalculatedColumn({
-		id,
-		name: elements.calculatedColumnName.value,
-		expression: elements.calculatedColumnFormula.value,
-		type: elements.calculatedColumnType.value,
-	});
-	if (state.calculatedColumns.some((column) => column.id !== id && column.name.toLocaleLowerCase() === candidate.name.toLocaleLowerCase())) {
-		throw new Error(`A calculated column named “${candidate.name}” already exists`);
-	}
-	const formulaColumns = [
-		...state.availableColumns.filter((column) => !column.calculated),
-		...state.calculatedColumns.filter((column) => column.id !== id).map(calculatedColumnMetadata),
-		calculatedColumnMetadata(candidate),
-	];
-	const compiled = compileCalculatedExpression(candidate.expression, formulaColumns);
-	const dependencies = [...new Set(Object.values(compiled.references).map((binding) => binding.columnKey))];
-	if (dependencies.includes(candidate.key)) throw new Error("A calculated column cannot reference itself");
-	return {
-		...candidate,
-		dependencies,
-		compiledExpression: compiled.transformed,
-		references: compiled.references,
-	};
-}
-
-function refreshCalculatedColumnMetadata() {
-	const sourceColumns = state.page?.availableColumns?.length
-		? state.page.availableColumns.filter((column) => !column.calculated)
-		: state.availableColumns.filter((column) => !column.calculated);
-	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
-	state.calculatedColumnCache.clear();
-	normalizeColumnLayout();
-}
-
-function saveCalculatedColumn(event) {
-	event.preventDefault();
-	try {
-		if (!validateCalculatedFormulaDraft()) throw new Error(elements.calculatedColumnHint.textContent);
-		const column = calculatedColumnDraft();
-		const index = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
-		if (index >= 0) state.calculatedColumns[index] = column;
-		else state.calculatedColumns.push(column);
-		refreshCalculatedColumnMetadata();
-		persistWorkbook();
-		elements.calculatedColumnDialog.close();
-		state.editingCalculatedColumnId = "";
-		resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`);
-	} catch (error) {
-		elements.calculatedColumnHint.className = "calculated-column-hint error";
-		elements.calculatedColumnHint.textContent = error.message;
-	}
-}
-
-function deleteCalculatedColumn() {
-	const index = state.calculatedColumns.findIndex((column) => column.id === state.editingCalculatedColumnId);
-	if (index < 0) return;
-	const [column] = state.calculatedColumns.splice(index, 1);
-	state.columnLayout.order = state.columnLayout.order.filter((key) => key !== column.key);
-	state.columnLayout.hidden = state.columnLayout.hidden.filter((key) => key !== column.key);
-	state.columnLayout.pinned = state.columnLayout.pinned.filter((key) => key !== column.key);
-	delete state.columnLayout.widths[column.key];
-	for (const key of Object.keys(state.formulas)) {
-		if (key.endsWith(`\u001f${column.key}`)) delete state.formulas[key];
-	}
-	for (const overlays of [state.values, state.formats]) {
-		for (const key of Object.keys(overlays)) {
-			if (key.endsWith(`\u001f${column.key}`)) delete overlays[key];
-		}
-	}
-	refreshCalculatedColumnMetadata();
-	persistWorkbook();
-	elements.calculatedColumnDialog.close();
-	state.editingCalculatedColumnId = "";
-	resetPaging(`Removing ${column.name}…`);
-}
-
 function visibleRowIndex() {
 	return firstVisibleRow({
 		scrollTop: elements.grid.scrollTop,
@@ -2221,10 +2004,6 @@ function getCellValue(row, column, stack = new Set()) {
 	stack.delete(key);
 	if (stack.size === 0) state.formulaValueCache.set(key, result);
 	return result;
-}
-
-function calculatedColumnDefinition(identifier) {
-	return state.calculatedColumns.find((column) => column.key === identifier || column.id === identifier);
 }
 
 function compiledCalculatedColumn(column) {
@@ -3122,16 +2901,7 @@ elements.connectedTableName.addEventListener("keydown", (event) => {
 	}
 });
 elements.configureConnectedTable.addEventListener("click", () => elements.columnsButton.click());
-elements.calculatedColumnForm.addEventListener("submit", saveCalculatedColumn);
-elements.cancelCalculatedColumn.addEventListener("click", () => {
-	elements.calculatedColumnDialog.close();
-	state.editingCalculatedColumnId = "";
-});
-elements.deleteCalculatedColumn.addEventListener("click", deleteCalculatedColumn);
-elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
-elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);
-elements.calculatedColumnFormula.addEventListener("keydown", (event) => handleFormulaAssistantKey(event, elements.calculatedColumnFormula));
-elements.calculatedColumnFormula.addEventListener("blur", () => { setTimeout(() => { elements.calculatedFormulaAssistant.hidden = true; }, 80); });
+registerCalculatedColumnEvents();
 elements.connectedTableFrame.addEventListener("mousedown", () => {
 	elements.connectedTableFrame.classList.add("selected");
 	elements.connectedTableFrame.setAttribute("aria-selected", "true");
