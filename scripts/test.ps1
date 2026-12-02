@@ -36,8 +36,10 @@ try {
     } else {
         Write-Host "govulncheck not installed; skipping (see the comment above to install)."
     }
-    node --check web/app.js
-    if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax check failed with exit code $LASTEXITCODE" }
+    foreach ($script in Get-ChildItem web -Filter *.js) {
+        node --check $script.FullName
+        if ($LASTEXITCODE -ne 0) { throw "JavaScript syntax check failed for $($script.Name)" }
+    }
     $jsTests = Get-ChildItem web -Filter *.test.js | ForEach-Object { "web/$($_.Name)" }
     node --test --test-isolation=none @jsTests
     if ($LASTEXITCODE -ne 0) { throw "JavaScript tests failed with exit code $LASTEXITCODE" }

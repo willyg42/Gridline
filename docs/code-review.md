@@ -51,9 +51,9 @@ Statement coverage went from 59.6% to 71.6%. What remains uncovered is mostly op
 
 `web/app.js` is about 4,900 lines. Its nine `fetch` calls repeat the same error handling, and `index.html` carries 15 hand-maintained `?v=` cache-busting tags.
 
-- [ ] Add one `apiJson` helper for fetch, status check, and error extraction.
-- [ ] Generate cache-busting from content hashes at serve time and drop the manual tags.
-- [ ] Syntax-check every script in `web/`, not just `app.js`.
+- [x] Add one `api` helper (`web/api-client.js`, tested) for fetch, status check, and error extraction; it also copes with non-JSON error bodies the old code crashed on.
+- [x] Generate cache-busting from content hashes at serve time and drop the manual tags (`webassets.go`; assets are now cached immutably).
+- [x] Syntax-check every script in `web/`, not just `app.js`.
 - [ ] Later: split `app.js` into ES modules and test the UI coordinator.
 
 ### 6. Unused legacy endpoint (simplification)

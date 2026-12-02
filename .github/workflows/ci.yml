@@ -37,6 +37,7 @@ jobs:
         if: matrix.os == 'windows-latest'
         run: go build -tags desktop,production -o NUL .
       - name: JavaScript syntax
-        run: node --check web/app.js
+        shell: bash
+        run: for f in web/*.js; do node --check "$f"; done
       - name: JavaScript tests
         run: node --test --test-isolation=none web/*.test.js

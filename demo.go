@@ -151,6 +151,19 @@ func (DemoProvider) ExactRowCount(context.Context, string) (int64, error) {
 	return demoRowCount, nil
 }
 
+// Databases lists the single demo database, so the demo uses the same
+// database-then-table selection as a live connection.
+func (DemoProvider) Databases(context.Context) ([]string, error) {
+	return []string{"DEMO"}, nil
+}
+
+func (provider DemoProvider) SourcesIn(ctx context.Context, database string) ([]DataSource, error) {
+	if !strings.EqualFold(database, "DEMO") {
+		return nil, errors.New("that database is not part of the demo")
+	}
+	return provider.Sources(ctx)
+}
+
 func (DemoProvider) Sources(context.Context) ([]DataSource, error) {
 	return []DataSource{{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}}, nil
 }

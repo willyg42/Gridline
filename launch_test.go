@@ -13,8 +13,8 @@ import (
 func TestWebHandlerServesEmbeddedFilesByDefault(t *testing.T) {
 	t.Setenv("GRIDLINE_WEB_DIR", "")
 	recorder := httptest.NewRecorder()
-	webHandler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/index.html", nil))
-	if recorder.Code != http.StatusOK && recorder.Code != http.StatusMovedPermanently {
+	webHandler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/app.js", nil))
+	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d", recorder.Code)
 	}
 	if got := recorder.Header().Get("Cache-Control"); got != "" {

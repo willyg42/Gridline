@@ -212,12 +212,22 @@ func TestDatabasesEndpoint(t *testing.T) {
 		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
 	}
 
-	// The demo provider has no database catalog.
+	// The demo provider exposes one database, and only that one.
 	demo := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	missing := httptest.NewRecorder()
-	demo.routes().ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/api/v1/databases", nil))
-	if missing.Code != http.StatusNotFound {
-		t.Fatalf("demo status = %d", missing.Code)
+	listed := httptest.NewRecorder()
+	demo.routes().ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/api/v1/databases", nil))
+	if listed.Code != 200 || !strings.Contains(listed.Body.String(), `"DEMO"`) {
+		t.Fatalf("demo databases = %d %s", listed.Code, listed.Body.String())
+	}
+	tables := httptest.NewRecorder()
+	demo.routes().ServeHTTP(tables, httptest.NewRequest(http.MethodGet, "/api/v1/sources?database=DEMO", nil))
+	if tables.Code != 200 || !strings.Contains(tables.Body.String(), "RESTAURANT_PERFORMANCE") {
+		t.Fatalf("demo tables = %d %s", tables.Code, tables.Body.String())
+	}
+	other := httptest.NewRecorder()
+	demo.routes().ServeHTTP(other, httptest.NewRequest(http.MethodGet, "/api/v1/sources?database=OTHER", nil))
+	if other.Code == 200 {
+		t.Fatal("the demo must not list tables for other databases")
 	}
 }
 
