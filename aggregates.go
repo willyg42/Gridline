@@ -642,23 +642,13 @@ func (provider *SnowflakeProvider) buildAggregateQueryPlan(spec AggregateSpec) (
 		projection = append(projection, expression+" AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index)))
 		resultColumns = append(resultColumns, measureColumn)
 	}
-	searchPredicates := make([]string, len(provider.searchColumns))
-	for index, column := range provider.searchColumns {
-		searchPredicates[index] = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", quoteSnowflakeIdentifier(column.name))
-	}
-	searchSQL := "(? = '')"
-	if len(searchPredicates) > 0 {
-		searchSQL = "(? = '' OR " + strings.Join(searchPredicates, " OR ") + ")"
-	}
+	searchSQL := searchPredicateSQL(provider.searchColumns)
 	groupClause := ""
 	if len(groupSQL) > 0 {
 		groupClause = "\nGROUP BY " + strings.Join(groupSQL, ", ") + "\nORDER BY " + strings.Join(groupSQL, ", ")
 	}
 	query := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s AND %s%s\nLIMIT ?", strings.Join(projection, ", "), provider.source, searchSQL, filterSQL, groupClause)
-	args := []any{spec.Search}
-	for range provider.searchColumns {
-		args = append(args, spec.Search)
-	}
+	args := searchArgs(spec.Search, len(provider.searchColumns))
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
 	return aggregateQueryPlan{SQL: query, Args: args, ResultColumns: resultColumns}, nil

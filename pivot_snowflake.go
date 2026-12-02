@@ -79,14 +79,7 @@ func (provider *SnowflakeProvider) buildPivotQueryPlan(spec PivotSpec) (pivotQue
 		measureColumns[index] = column
 	}
 
-	searchPredicates := make([]string, len(provider.searchColumns))
-	for index, column := range provider.searchColumns {
-		searchPredicates[index] = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", quoteSnowflakeIdentifier(column.name))
-	}
-	searchSQL := "(? = '')"
-	if len(searchPredicates) > 0 {
-		searchSQL = "(? = '' OR " + strings.Join(searchPredicates, " OR ") + ")"
-	}
+	searchSQL := searchPredicateSQL(provider.searchColumns)
 
 	rowSQL := dimensionSQL[:len(spec.Rows)]
 	columnSQL := dimensionSQL[len(spec.Rows):]
@@ -114,10 +107,7 @@ SELECT %s
 FROM pivot_groups
 QUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
 ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), groupingAlias, strings.Join(dimensionSQL, ", "), strings.Join(orderSQL, ", "))
-	args := []any{spec.Search}
-	for range provider.searchColumns {
-		args = append(args, spec.Search)
-	}
+	args := searchArgs(spec.Search, len(provider.searchColumns))
 	args = append(args, filterArgs...)
 	if spec.RowRule != nil {
 		rule := spec.RowRule

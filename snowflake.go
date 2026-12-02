@@ -713,14 +713,7 @@ func (provider *SnowflakeProvider) queryCurrent(parent context.Context, spec Que
 	for index, column := range tieColumns {
 		tieSQL[index] = quoteSnowflakeIdentifier(column.name)
 	}
-	searchPredicates := make([]string, len(provider.searchColumns))
-	for index, column := range provider.searchColumns {
-		searchPredicates[index] = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", quoteSnowflakeIdentifier(column.name))
-	}
-	searchSQL := "(? = '')"
-	if len(searchPredicates) > 0 {
-		searchSQL = "(? = '' OR " + strings.Join(searchPredicates, " OR ") + ")"
-	}
+	searchSQL := searchPredicateSQL(provider.searchColumns)
 	cursorPredicate, cursorArgs, err := buildSnowflakeCursorPredicate(sortSQL, tieSQL, comparison, cursor)
 	if err != nil {
 		return QueryPage{}, err
@@ -736,10 +729,7 @@ WHERE %s
   AND %s
 ORDER BY %s
 LIMIT ?`, strings.Join(projection, ", "), provider.source, cursorPredicate, searchSQL, filterSQL, orderSQL)
-	args := append(cursorArgs, spec.Search)
-	for range provider.searchColumns {
-		args = append(args, spec.Search)
-	}
+	args := append(cursorArgs, searchArgs(spec.Search, len(provider.searchColumns))...)
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
 
@@ -934,14 +924,7 @@ func (provider *SnowflakeProvider) buildOffsetQueryPlan(spec QuerySpec) (offsetQ
 	if err != nil {
 		return offsetQueryPlan{}, err
 	}
-	searchPredicates := make([]string, len(provider.searchColumns))
-	for index, column := range provider.searchColumns {
-		searchPredicates[index] = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", quoteSnowflakeIdentifier(column.name))
-	}
-	searchSQL := "(? = '')"
-	if len(searchPredicates) > 0 {
-		searchSQL = "(? = '' OR " + strings.Join(searchPredicates, " OR ") + ")"
-	}
+	searchSQL := searchPredicateSQL(provider.searchColumns)
 	orderSQL := ""
 	if spec.Sort != "" {
 		sortSQL := ""
@@ -981,10 +964,7 @@ FROM %s
 WHERE %s
   AND %s%s
 LIMIT ? OFFSET ?`, strings.Join(projectionSQL, ", "), provider.source, searchSQL, filterSQL, orderSQL)
-	args = append(args, spec.Search)
-	for range provider.searchColumns {
-		args = append(args, spec.Search)
-	}
+	args = append(args, searchArgs(spec.Search, len(provider.searchColumns))...)
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1, cursor.Offset)
 	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor}, nil
@@ -1241,22 +1221,12 @@ func (provider *SnowflakeProvider) compileFilterPredicate(filter Filter, calcula
 	}
 	switch metadata.Type {
 	case "text", "status":
-		var predicate string
 		switch filter.Operator {
-		case "equals":
-			predicate = fmt.Sprintf("TO_VARCHAR(%s) ILIKE ?", identifier)
-		case "not_equals":
-			predicate = fmt.Sprintf("TO_VARCHAR(%s) NOT ILIKE ?", identifier)
-		case "contains":
-			predicate = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", identifier)
-		case "not_contains":
-			predicate = fmt.Sprintf("TO_VARCHAR(%s) NOT ILIKE '%%%%' || ? || '%%%%'", identifier)
-		case "starts_with":
-			predicate = fmt.Sprintf("TO_VARCHAR(%s) ILIKE ? || '%%%%'", identifier)
-		case "ends_with":
-			predicate = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ?", identifier)
+		case "equals", "not_equals", "contains", "not_contains", "starts_with", "ends_with":
+			// The pattern must match the typed text literally, so % and _ are escaped.
+			return ilikePredicate(identifier, filter.Operator), append(args, escapeLike(filter.Value)), nil
 		}
-		return predicate, append(args, filter.Value), nil
+		return "", nil, fmt.Errorf("unsupported text filter operator %q", filter.Operator)
 	case "date":
 		dateSQL := fmt.Sprintf("TO_DATE(%s)", identifier)
 		switch filter.Operator {

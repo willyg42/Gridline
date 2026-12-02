@@ -160,11 +160,17 @@ func (provider *SnowflakeProvider) DistinctValues(parent context.Context, spec D
 	if err != nil {
 		return DistinctValueResult{}, err
 	}
-	query := fmt.Sprintf("SELECT TO_VARCHAR(%s) AS VALUE, COUNT(*) AS VALUE_COUNT\nFROM %s\nWHERE %s AND (? = '' OR TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%')\nGROUP BY 1\nORDER BY 2 DESC, 1\nLIMIT ?", identifier, scoped.source, filterSQL, identifier)
+	searchSQL := "(? = '' OR " + ilikePredicate(identifier, "contains") + ")"
+	query := fmt.Sprintf("SELECT TO_VARCHAR(%s) AS VALUE, COUNT(*) AS VALUE_COUNT\nFROM %s\nWHERE %s AND %s\nGROUP BY 1\nORDER BY 2 DESC, 1\nLIMIT ?", identifier, scoped.source, filterSQL, searchSQL)
+	// Placeholders appear in this order in the SQL: the projected expression,
+	// the filters, the search emptiness check, the expression inside the search
+	// predicate, then the escaped search pattern and the limit.
+	searchValues := searchArgs(spec.Search, 1)
 	args := append([]any(nil), expressionArgs...)
 	args = append(args, filterArgs...)
+	args = append(args, searchValues[0])
 	args = append(args, expressionArgs...)
-	args = append(args, spec.Search, spec.Search, spec.Limit+1)
+	args = append(args, searchValues[1], spec.Limit+1)
 	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
 	defer cancel()
 	queryIDs := make(chan string, 1)
