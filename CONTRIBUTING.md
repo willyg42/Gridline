@@ -15,7 +15,7 @@ On macOS or Linux the equivalent commands are:
 
 ```sh
 go run .
-go vet ./... && go test ./... && node --check web/app.js && node --test --test-isolation=none web/*.test.js
+go vet ./... && go test ./... && for f in web/*.js; do node --check "$f"; done && node --test --test-isolation=none web/*.test.js
 ```
 
 For frontend work use `.\scripts\dev.ps1` (or `GRIDLINE_WEB_DIR=web go run .`). It serves `web/` straight from disk, so edits to JavaScript, CSS, and HTML show up on a browser refresh without rebuilding. Go changes still need a restart.

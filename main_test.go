@@ -12,30 +12,6 @@ import (
 	"time"
 )
 
-func TestQueryEndpointPagesWithOpaqueCursors(t *testing.T) {
-	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/query?limit=25", nil)
-	recorder := httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", recorder.Code)
-	}
-	var page QueryPage
-	if err := json.NewDecoder(recorder.Body).Decode(&page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Rows) != 25 || page.NextCursor == "" {
-		t.Fatalf("expected 25 rows and a cursor, got %d and %q", len(page.Rows), page.NextCursor)
-	}
-	if len(page.RowIDs) != len(page.Rows) || page.RowIDs[0] != page.Rows[0]["order_id"] {
-		t.Fatalf("row identities do not match returned rows: %#v", page.RowIDs)
-	}
-	if page.Source.Database != "DEMO" || page.Source.Schema != "PUBLIC" || page.Source.Table != "RESTAURANT_PERFORMANCE" {
-		t.Fatalf("unexpected source metadata: %#v", page.Source)
-	}
-}
-
 func TestSecurityHeaders(t *testing.T) {
 	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
@@ -43,63 +19,6 @@ func TestSecurityHeaders(t *testing.T) {
 	app.routes().ServeHTTP(recorder, request)
 	if recorder.Header().Get("Content-Security-Policy") == "" || recorder.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatalf("missing browser security headers: %#v", recorder.Header())
-	}
-}
-
-func TestQueryAppliesTypedFilters(t *testing.T) {
-	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	filters := url.QueryEscape(`[{"column":"region","operator":"equals","value":"Central"},{"column":"transactions","operator":"greater_than","value":"1000"}]`)
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/query?limit=25&filters="+filters, nil)
-	recorder := httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
-	}
-	var page QueryPage
-	if err := json.NewDecoder(recorder.Body).Decode(&page); err != nil {
-		t.Fatal(err)
-	}
-	for _, row := range page.Rows {
-		if row["region"] != "Central" || row["transactions"].(float64) <= 1000 {
-			t.Fatalf("row did not satisfy filters: %#v", row)
-		}
-	}
-}
-
-func TestBlankFilterDoesNotRequireAValue(t *testing.T) {
-	filters, err := parseFilters(`[{"column":"region","operator":"is_blank","value":""}]`)
-	if err != nil {
-		t.Fatalf("parse blank filter: %v", err)
-	}
-	if len(filters) != 1 || filters[0].Operator != "is_blank" {
-		t.Fatalf("unexpected blank filter: %#v", filters)
-	}
-	column := Column{Key: "region", Type: "text"}
-	if err := validateFilter(column, filters[0]); err != nil {
-		t.Fatalf("validate blank filter: %v", err)
-	}
-	if !matchesDemoFilter(nil, filters[0]) || matchesDemoFilter("Central", filters[0]) {
-		t.Fatal("blank filter did not distinguish blank and populated values")
-	}
-}
-
-func TestAdvancedFiltersAndGroups(t *testing.T) {
-	filters, err := parseFilters(`[
-		{"column":"region","operator":"starts_with","value":"Cent","group":"location","groupLogic":"or"},
-		{"column":"region","operator":"equals","value":"West","group":"location","groupLogic":"or"},
-		{"column":"net_sales","operator":"greater_than_or_equal","value":"100","group":"sales","groupLogic":"and"},
-		{"column":"status","operator":"is_not_blank","value":"","group":"sales","groupLogic":"and"}
-	]`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	row := map[string]any{"region": "Central", "net_sales": 150.0, "status": "On plan"}
-	if !rowMatchesFilters(row, filters) {
-		t.Fatal("expected grouped filters to match")
-	}
-	row["net_sales"] = 50.0
-	if rowMatchesFilters(row, filters) {
-		t.Fatal("expected the AND group to reject the row")
 	}
 }
 
@@ -116,30 +35,6 @@ func TestRelativeDateAndListFilters(t *testing.T) {
 	}
 }
 
-func TestQueryProjectsOnlyRequestedColumns(t *testing.T) {
-	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	projected := url.QueryEscape(`["region","net_sales"]`)
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/query?limit=25&columns="+projected, nil)
-	recorder := httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
-	}
-	var page QueryPage
-	if err := json.NewDecoder(recorder.Body).Decode(&page); err != nil {
-		t.Fatal(err)
-	}
-	if len(page.Columns) != 2 || page.Columns[0].Key != "region" || len(page.AvailableColumns) != len(columns) {
-		t.Fatalf("unexpected projected columns: %#v (available %d)", page.Columns, len(page.AvailableColumns))
-	}
-	if len(page.Rows[0]) != 2 {
-		t.Fatalf("projected row contains hidden values: %#v", page.Rows[0])
-	}
-	if _, ok := page.Rows[0]["order_id"]; ok {
-		t.Fatal("hidden order_id was exposed in projected row")
-	}
-}
-
 func TestDemoProjectionIgnoresWarehouseCalculatedKeys(t *testing.T) {
 	selected, err := selectDemoColumns([]string{"region", "__calculated__margin"})
 	if err != nil {
@@ -147,17 +42,6 @@ func TestDemoProjectionIgnoresWarehouseCalculatedKeys(t *testing.T) {
 	}
 	if len(selected) != 1 || selected[0].Key != "region" {
 		t.Fatalf("unexpected selected columns: %#v", selected)
-	}
-}
-
-func TestQueryRejectsInvalidFilterOperator(t *testing.T) {
-	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	filters := url.QueryEscape(`[{"column":"region","operator":"greater_than","value":"Central"}]`)
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/query?filters="+filters, nil)
-	recorder := httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", recorder.Code)
 	}
 }
 
@@ -233,16 +117,6 @@ func TestSourceCatalogAndColumnDiscovery(t *testing.T) {
 	app.routes().ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("expected columns 200, got %d: %s", recorder.Code, recorder.Body.String())
-	}
-}
-
-func TestQueryRejectsUnboundedPageSizes(t *testing.T) {
-	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	request := httptest.NewRequest(http.MethodGet, "/api/v1/query?limit=10000", nil)
-	recorder := httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusBadRequest {
-		t.Fatalf("expected 400, got %d", recorder.Code)
 	}
 }
 

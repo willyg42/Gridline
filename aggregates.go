@@ -642,23 +642,13 @@ func (provider *SnowflakeProvider) buildAggregateQueryPlan(spec AggregateSpec) (
 		projection = append(projection, expression+" AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index)))
 		resultColumns = append(resultColumns, measureColumn)
 	}
-	searchPredicates := make([]string, len(provider.searchColumns))
-	for index, column := range provider.searchColumns {
-		searchPredicates[index] = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", quoteSnowflakeIdentifier(column.name))
-	}
-	searchSQL := "(? = '')"
-	if len(searchPredicates) > 0 {
-		searchSQL = "(? = '' OR " + strings.Join(searchPredicates, " OR ") + ")"
-	}
+	searchSQL := searchPredicateSQL(provider.searchColumns)
 	groupClause := ""
 	if len(groupSQL) > 0 {
 		groupClause = "\nGROUP BY " + strings.Join(groupSQL, ", ") + "\nORDER BY " + strings.Join(groupSQL, ", ")
 	}
 	query := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s AND %s%s\nLIMIT ?", strings.Join(projection, ", "), provider.source, searchSQL, filterSQL, groupClause)
-	args := []any{spec.Search}
-	for range provider.searchColumns {
-		args = append(args, spec.Search)
-	}
+	args := searchArgs(spec.Search, len(provider.searchColumns))
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
 	return aggregateQueryPlan{SQL: query, Args: args, ResultColumns: resultColumns}, nil
@@ -677,13 +667,9 @@ func (provider *SnowflakeProvider) executeAggregateQueryPlan(parent context.Cont
 	defer rows.Close()
 	resultRows := make([]map[string]any, 0, spec.Limit+1)
 	for rows.Next() {
-		values := make([]any, len(plan.ResultColumns))
-		destinations := make([]any, len(values))
-		for index := range values {
-			destinations[index] = &values[index]
-		}
-		if err := rows.Scan(destinations...); err != nil {
-			return AggregateResult{}, fmt.Errorf("scan Snowflake aggregate row: %w", err)
+		values, err := scanRowValues(rows, len(plan.ResultColumns))
+		if err != nil {
+			return AggregateResult{}, err
 		}
 		row := make(map[string]any, len(values))
 		for index, value := range values {
@@ -698,13 +684,6 @@ func (provider *SnowflakeProvider) executeAggregateQueryPlan(parent context.Cont
 	if truncated {
 		resultRows = resultRows[:spec.Limit]
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
+	queryID := receivedQueryID(queryIDs)
 	return AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
 }

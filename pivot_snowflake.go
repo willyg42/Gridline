@@ -79,14 +79,7 @@ func (provider *SnowflakeProvider) buildPivotQueryPlan(spec PivotSpec) (pivotQue
 		measureColumns[index] = column
 	}
 
-	searchPredicates := make([]string, len(provider.searchColumns))
-	for index, column := range provider.searchColumns {
-		searchPredicates[index] = fmt.Sprintf("TO_VARCHAR(%s) ILIKE '%%%%' || ? || '%%%%'", quoteSnowflakeIdentifier(column.name))
-	}
-	searchSQL := "(? = '')"
-	if len(searchPredicates) > 0 {
-		searchSQL = "(? = '' OR " + strings.Join(searchPredicates, " OR ") + ")"
-	}
+	searchSQL := searchPredicateSQL(provider.searchColumns)
 
 	rowSQL := dimensionSQL[:len(spec.Rows)]
 	columnSQL := dimensionSQL[len(spec.Rows):]
@@ -114,10 +107,7 @@ SELECT %s
 FROM pivot_groups
 QUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
 ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), groupingAlias, strings.Join(dimensionSQL, ", "), strings.Join(orderSQL, ", "))
-	args := []any{spec.Search}
-	for range provider.searchColumns {
-		args = append(args, spec.Search)
-	}
+	args := searchArgs(spec.Search, len(provider.searchColumns))
 	args = append(args, filterArgs...)
 	if spec.RowRule != nil {
 		rule := spec.RowRule
@@ -252,14 +242,7 @@ func (provider *SnowflakeProvider) executePivotQueryPlan(parent context.Context,
 	if err := rows.Err(); err != nil {
 		return PivotResult{}, fmt.Errorf("read Snowflake pivot rows: %w", err)
 	}
-	queryID := "unavailable"
-	select {
-	case received := <-queryIDs:
-		if received != "" {
-			queryID = received
-		}
-	default:
-	}
+	queryID := receivedQueryID(queryIDs)
 	elapsed := time.Since(started).Milliseconds()
 	buildResult := func(mask int64, dimensions []string, limit int) AggregateResult {
 		resultRows := groupedRows[mask]
