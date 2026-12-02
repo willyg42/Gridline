@@ -1,0 +1,114 @@
+// Query parameters, the page cache, cursor history, and how loaded pages are
+// stitched into the rolling window. Pure functions over plain data.
+
+export function isCalculatedColumnKey(key) {
+	return String(key || "").startsWith("__calculated__");
+}
+
+// buildQueryParams is the query string for one page of a frozen query.
+export function buildQueryParams(cursor, query) {
+	const params = new URLSearchParams({ source: query.source, limit: String(query.pageSize), sort: query.sort, direction: query.direction });
+	if (cursor) params.set("cursor", cursor);
+	if (query.search) params.set("search", query.search);
+	if (query.filters.length) params.set("filters", JSON.stringify(query.filters));
+	if (query.columns.length) params.set("columns", JSON.stringify(query.columns));
+	if (query.calculatedColumns.length) params.set("calculatedColumns", JSON.stringify(query.calculatedColumns));
+	return params;
+}
+
+// pageCacheKey identifies a page by its cursor and the query that produced it.
+export function pageCacheKey(cursor, query) {
+	return buildQueryParams(cursor, query).toString();
+}
+
+// projectedColumnKeys lists the columns to request: the visible ones in layout
+// order, plus (until the provider reports it can evaluate formulas itself) the
+// source columns that visible calculated columns depend on.
+export function projectedColumnKeys({ layoutReady, columnLayout, calculatedColumns, supportsWarehouseFormulas }) {
+	if (!layoutReady || columnLayout.order.length === 0) return [];
+	const hidden = new Set(columnLayout.hidden);
+	const projected = columnLayout.order.filter((key) => !hidden.has(key));
+	const calculatedByKey = new Map(calculatedColumns.map((column) => [column.key, column]));
+	const visited = new Set();
+	const includeDependencies = (key) => {
+		if (visited.has(key)) return;
+		visited.add(key);
+		for (const dependency of calculatedByKey.get(key)?.dependencies || []) {
+			if (isCalculatedColumnKey(dependency)) includeDependencies(dependency);
+			else if (!projected.includes(dependency)) projected.push(dependency);
+		}
+	};
+	if (!supportsWarehouseFormulas) {
+		for (const key of columnLayout.order) {
+			if (!hidden.has(key) && isCalculatedColumnKey(key)) includeDependencies(key);
+		}
+	}
+	return projected;
+}
+
+// The page cache is an LRU over a Map: reading or writing moves a key to the end.
+export function getCachedPage(cache, key) {
+	const page = cache.get(key);
+	if (!page) return null;
+	cache.delete(key);
+	cache.set(key, page);
+	return page;
+}
+
+export function rememberPage(cache, key, page, limit) {
+	cache.delete(key);
+	cache.set(key, page);
+	while (cache.size > limit) {
+		cache.delete(cache.keys().next().value);
+	}
+}
+
+// newCursorHistory maps a 1-based page index to the cursor that opens it.
+export function newCursorHistory(cursor = "") {
+	return new Map([[1, cursor]]);
+}
+
+// queryScopeHash is a short, stable hash of a query definition (ignoring the page
+// size). Edits to rows identified only by position are scoped to it, so they
+// cannot attach to a different row after the sort, filter, or search changes.
+export function queryScopeHash(query) {
+	const scope = { ...query };
+	delete scope.pageSize;
+	let hash = 2166136261;
+	for (const character of JSON.stringify(scope)) {
+		hash ^= character.charCodeAt(0);
+		hash = Math.imul(hash, 16777619);
+	}
+	return (hash >>> 0).toString(36);
+}
+
+// rowNumberFor is the 1-based row number of a loaded row within the whole result.
+export function rowNumberFor({ pageRowNumbers, pageIndex, pageSize }, row) {
+	return pageRowNumbers[row] || ((pageIndex - 1) * pageSize) + row + 1;
+}
+
+// composeRollingPage joins the loaded page segments into one page for the grid.
+// It returns the page and the 1-based result row number of every loaded row.
+export function composeRollingPage({ segments, pageSize, latestPage, columns, availableColumns, cursorForPage }) {
+	const rows = [];
+	const rowIds = [];
+	const rowNumbers = [];
+	for (const segment of segments) {
+		const offset = (segment.pageIndex - 1) * pageSize;
+		rows.push(...segment.page.rows);
+		rowIds.push(...(segment.page.rowIds || segment.page.rows.map((_, index) => `position:${offset + index + 1}`)));
+		rowNumbers.push(...segment.page.rows.map((_, index) => offset + index + 1));
+	}
+	const first = segments[0];
+	const last = segments.at(-1);
+	const page = {
+		...(latestPage || last.page),
+		columns,
+		availableColumns,
+		rows,
+		rowIds,
+		nextCursor: last.page.nextCursor || "",
+		previousCursor: first.pageIndex > 1 ? first.page.previousCursor || cursorForPage(first.pageIndex - 1) || "" : "",
+	};
+	return { page, rowNumbers };
+}
