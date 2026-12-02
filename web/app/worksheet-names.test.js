@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+	drillDetailFilters, drillDetailName, nextWorksheetNumber, renamedWorksheetName, uniqueWorksheetName, worksheetAfterDelete,
+} from "./worksheet-names.js";
+
+const sheets = (...names) => names.map((name) => ({ name }));
+
+test("the next worksheet number is one past the highest default name", () => {
+	assert.equal(nextWorksheetNumber(sheets("Worksheet 1")), 2);
+	assert.equal(nextWorksheetNumber(sheets("Worksheet 1", "Worksheet 3")), 4);
+	assert.equal(nextWorksheetNumber(sheets("Worksheet 7", "Worksheet 2")), 8);
+	assert.equal(nextWorksheetNumber([]), 1);
+});
+
+test("renamed sheets do not count, so their number can be reused", () => {
+	assert.equal(nextWorksheetNumber(sheets("Worksheet 1", "Sales", "Worksheet 3 draft")), 2);
+	assert.equal(nextWorksheetNumber(sheets("Sales")), 1);
+	assert.equal(nextWorksheetNumber(sheets("worksheet 5")), 1, "the default name is matched exactly");
+});
+
+test("a free name is kept as is", () => {
+	assert.equal(uniqueWorksheetName("Central", ["East", "West"]), "Central");
+	assert.equal(uniqueWorksheetName("Central", []), "Central");
+});
+
+test("a taken name gets a numeric suffix, ignoring case", () => {
+	assert.equal(uniqueWorksheetName("Central", ["central"]), "Central (2)");
+	assert.equal(uniqueWorksheetName("Central", ["Central", "Central (2)"]), "Central (3)");
+	assert.equal(uniqueWorksheetName("Central", new Set(["CENTRAL", "central (2)", "Central (3)"])), "Central (4)");
+});
+
+test("a long taken name is shortened so the suffix still fits in 60 characters", () => {
+	const long = "x".repeat(60);
+	const result = uniqueWorksheetName(long, [long]);
+	assert.equal(result.length, 60);
+	assert.ok(result.endsWith(" (2)"));
+	assert.equal(result, `${"x".repeat(56)} (2)`);
+});
+
+test("a drill path names its worksheet after the values, joined by a dot", () => {
+	assert.equal(drillDetailName([{ value: "Central" }, { value: "Strong" }]), "Central · Strong");
+	assert.equal(drillDetailName([{ value: 42 }]), "42");
+});
+
+test("blank values in a drill path read as Blank, and an empty path as All detail", () => {
+	assert.equal(drillDetailName([{ value: null }, { value: "" }, { value: undefined }]), "Blank · Blank · Blank");
+	assert.equal(drillDetailName([]), "All detail");
+	assert.equal(drillDetailName([{ value: 0 }]), "0", "zero is a value, not blank");
+});
+
+test("a drill name is cut to 60 characters", () => {
+	assert.equal(drillDetailName([{ value: "y".repeat(100) }]).length, 60);
+});
+
+test("drill filters select a value, or blanks", () => {
+	assert.deepEqual(drillDetailFilters([{ dimension: "region", value: "Central" }, { dimension: "status", value: null }, { dimension: "n", value: 5 }]), [
+		{ column: "region", operator: "equals", value: "Central" },
+		{ column: "status", operator: "is_blank", value: "" },
+		{ column: "n", operator: "equals", value: "5" },
+	]);
+	assert.deepEqual(drillDetailFilters([]), []);
+});
+
+test("a rename is trimmed, and a blank one is ignored", () => {
+	assert.equal(renamedWorksheetName("  Spaced out  "), "Spaced out");
+	assert.equal(renamedWorksheetName("   "), null);
+	assert.equal(renamedWorksheetName(""), null);
+	assert.equal(renamedWorksheetName(undefined), "undefined", "only real input is expected here; callers pass the input's value");
+});
+
+test("after a delete the sheet that took its place is shown, or the last one", () => {
+	const remaining = sheets("A", "B", "C");
+	assert.equal(worksheetAfterDelete(remaining, 0).name, "A", "deleting the first shows the new first");
+	assert.equal(worksheetAfterDelete(remaining, 1).name, "B");
+	assert.equal(worksheetAfterDelete(remaining, 3).name, "C", "deleting the last shows the new last");
+	assert.equal(worksheetAfterDelete(sheets("Only"), 5).name, "Only");
+});

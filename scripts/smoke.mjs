@@ -593,6 +593,120 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('sheetTabs').children.length === 1", "the worksheet to be deleted");
 	});
 
+	await step("keeps each worksheet's own filter, sort, and page size when switching", async () => {
+		const tab = (name) => `[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(name)}))`;
+		const netSalesColumn = "[...document.querySelectorAll('#gridBody td[data-column-key=net_sales]')].filter((td) => td.textContent.trim()).map((td) => Number(td.textContent.replace(/[^0-9.]/g, '')))";
+
+		// Worksheet 1: filter to Central and sort net sales descending.
+		await page.eval(`(async () => {
+			$('filterButton').click(); await wait(200);
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); await wait(200); $('closeFilterButton').click(); return true;
+		})()`);
+		await page.until("dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')", "worksheet 1 filtered to Central");
+		await page.eval("sortLabel('Net sales').click(); true");
+		await page.until("/Net sales ↑/.test(sortLabel('Net sales')?.textContent || '')", "ascending sort");
+		await page.eval("sortLabel('Net sales').click(); true");
+		await page.until(`(() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > v[1] && v[1] > v[2]; })()`, "descending net sales on worksheet 1");
+
+		// A new worksheet starts clean, with its own page size.
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0", "the new worksheet's picker");
+		await page.eval("$('openWorksheetButton').click(); true");
+		// The previous worksheet's rows (and, briefly, its filter chips) stay on screen
+		// until the new worksheet's first page arrives, so wait for the settled state.
+		await page.until("$('sourceSetup').hidden && dataRows().length > 5 && $('filterChips').textContent.trim() === '' && cellText(0, 0) === 'ORD-0000000001' && !/[\u2191\u2193]/.test([...document.querySelectorAll('#gridHead th .column-label')].map((l) => l.textContent).join(''))", "worksheet 2 to load with its own clean view (no filter, default order, no sort arrow)");
+		await page.eval("$('pageSize').value = '100'; fire($('pageSize'), 'change'); true");
+		await page.until("$('pageSize').value === '100' && /Page 1/.test($('visibleRows').textContent)", "worksheet 2 at 100 rows per page");
+
+		// Back to worksheet 1: its filter, sort, and page size are intact.
+		await page.eval(`${tab("Worksheet 1")}.click(); true`);
+		await page.until(`$('filterChips').textContent.includes('Central') && $('pageSize').value === '250' && (() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > v[1]; })() && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')`, "worksheet 1 to come back exactly as it was");
+		assert(/Net sales ↓/.test(await page.eval("sortLabel('Net sales').textContent")), "worksheet 1 should still show its sort arrow");
+
+		// And worksheet 2 kept its own.
+		await page.eval(`${tab("Worksheet 2")}.click(); true`);
+		await page.until("$('filterChips').textContent.trim() === '' && $('pageSize').value === '100' && dataRows().length > 5", "worksheet 2 to come back exactly as it was");
+
+		// A reload keeps only what is saved with the workbook. Each worksheet must come back
+		// with its own view, which proves the view is saved, not just remembered in memory.
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("dataRows().length > 5 && $('sheetTabs').children.length === 2 && $('filterChips').textContent.trim() === '' && $('pageSize').value === '100'", "worksheet 2 to reload with its own view");
+		await page.eval(`${tab("Worksheet 1")}.click(); true`);
+		await page.until(`$('filterChips').textContent.includes('Central') && $('pageSize').value === '250' && /Net sales \u2193/.test(sortLabel('Net sales')?.textContent || '') && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')`, "worksheet 1 to reload with its filter, sort, and page size");
+		await page.eval(`${tab("Worksheet 2")}.click(); true`);
+		await page.until("$('filterChips').textContent.trim() === '' && $('pageSize').value === '100' && dataRows().length > 5", "worksheet 2 to be active again");
+
+		// Clean up: delete worksheet 2, then return worksheet 1 to the default view.
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 1 && $('filterChips').textContent.includes('Central')", "worksheet 1 to be active again");
+		await page.eval("$('clearAllFiltersButton').click(); true");
+		await page.until("$('filterChips').textContent.trim() === ''", "the filter to clear");
+		await page.eval("sortLabel('Order ID').click(); true");
+		await page.until("cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002' && cellText(1, 3) === 'Edited'", "the default view, with its edit, to return");
+	});
+
+	await step("numbers, renames, and deletes worksheets by the rules", async () => {
+		const names = () => page.eval("[...$('sheetTabs').children].map((tab) => tab.textContent.trim())");
+		const activeName = () => page.eval("[...$('sheetTabs').children].find((tab) => tab.classList.contains('active'))?.textContent.trim()");
+		const addSheet = async (expectedCount) => {
+			await page.eval("$('addSheetButton').click(); true");
+			await page.until(`$('sheetTabs').children.length === ${expectedCount}`, `${expectedCount} worksheets`);
+		};
+		const rename = async (value, key = "Enter") => {
+			await page.eval(`$('renameSheetButton').click(); $('sheetNameInput').value = ${JSON.stringify(value)}; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true })); true`);
+		};
+
+		assert(await page.eval("$('deleteSheetButton').disabled"), "the only worksheet must not be deletable");
+		assert(/at least one worksheet/.test(await page.eval("$('deleteSheetButton').title")), "the delete button should say why it is disabled");
+
+		// New worksheets are numbered after the highest existing number.
+		await addSheet(2);
+		await addSheet(3);
+		assert(JSON.stringify(await names()) === JSON.stringify(["Worksheet 1", "Worksheet 2", "Worksheet 3"]), `numbering: ${await names()}`);
+
+		// Rename trims, ignores blanks, and Escape cancels. Worksheet 3 is active.
+		await rename("  Spaced out  ");
+		await page.until("[...$('sheetTabs').children].some((tab) => tab.textContent.trim() === 'Spaced out')", "the trimmed name");
+		await rename("   ");
+		assert((await activeName()) === "Spaced out", `a blank name must be ignored, got ${await activeName()}`);
+		await rename("Discarded", "Escape");
+		assert((await activeName()) === "Spaced out", `Escape must cancel the rename, got ${await activeName()}`);
+		assert(await page.eval("$('sheetNameInput').hidden && !$('renameSheetButton').hidden"), "the rename box must close");
+
+		// The next number skips renamed sheets: names are [Worksheet 1, Worksheet 2, Spaced out].
+		await addSheet(4);
+		assert((await activeName()) === "Worksheet 3", `after renaming Worksheet 3 the number is reused, got ${await activeName()}`);
+
+		// Cancelling the delete dialog keeps the sheet; confirming removes it and activates a neighbor.
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open && $('deleteWorksheetName').textContent === 'Worksheet 3'", "the delete confirmation for the active sheet");
+		await page.eval("$('cancelDeleteWorksheetButton').click(); true");
+		await page.until("!$('deleteWorksheetDialog').open", "the dialog to close");
+		assert((await names()).length === 4, "cancelling must not delete");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 3", "three worksheets after the delete");
+		assert((await activeName()) === "Spaced out", `deleting the last sheet should activate the one before it, got ${await activeName()}`);
+		assert(/Deleted Worksheet 3/.test(await page.eval("$('toast').textContent")), "the delete should be announced");
+
+		// Delete the rest, leaving worksheet 1 (which has the data the later steps need).
+		for (const expected of [2, 1]) {
+			await page.eval("$('deleteSheetButton').click(); true");
+			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+			await page.until(`$('sheetTabs').children.length === ${expected}`, `${expected} worksheets`);
+		}
+		assert(JSON.stringify(await names()) === JSON.stringify(["Worksheet 1"]), `only worksheet 1 should remain: ${await names()}`);
+		await page.until("dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 to be showing its data again");
+	});
+
 	await step("restores the workbook after a reload", async () => {
 		const sources = await page.eval(`(() => {
 			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");
