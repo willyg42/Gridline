@@ -36,6 +36,12 @@ jobs:
       - name: Desktop build compiles (Windows)
         if: matrix.os == 'windows-latest'
         run: go build -tags desktop,production -o NUL .
+      - name: Desktop build links (macOS)
+        if: matrix.os == 'macos-latest'
+        env:
+          # The desktop window library uses UTType, which lives in this framework.
+          CGO_LDFLAGS: -framework UniformTypeIdentifiers
+        run: go build -tags desktop,production -o /dev/null .
       - name: JavaScript syntax
         shell: bash
         run: for f in web/*.js web/app/*.js; do node --check "$f"; done
