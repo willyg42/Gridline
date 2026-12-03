@@ -33,7 +33,7 @@ import {
 	querySessionClient
 } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
-import { formatNumericValue, formatDateValue, formatSummaryNumber, compactNumber, number } from "./app/format.js";
+import { formatNumericValue, formatDateValue, compactNumber, number } from "./app/format.js";
 import { showToast } from "./app/toast.js";
 import { registerExportEvents } from "./app/export.js";
 import { loadAsyncExactCount, loadExactCount, renderPagination } from "./app/row-count.js";
@@ -50,9 +50,7 @@ import {
 } from "./app/paging.js";
 import {
 	cellCount,
-	clampIndex,
 	rangeReference,
-	selectionBoundsFor,
 	shiftedRows,
 	sourceCoordinateForFill,
 	visibleRowIndex as firstVisibleRow,
@@ -85,6 +83,19 @@ import {
 	activeFormulaTarget, clearSelectionOverlays, commitEditAction, commitFormulaInput, focusFormulaBar, overlayFromInput, redoEdit, undoEdit,
 } from "./app/cell-edits.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
+import {
+	clampColumn,
+	clampRow,
+	extendCellSelection,
+	renderSelection,
+	renderSelectionSummary,
+	selectAllCells,
+	selectCell,
+	selectColumn,
+	selectRow,
+	selectedCellCount,
+	selectionBounds,
+} from "./app/grid-selection.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -107,10 +118,8 @@ registerActions({
 	drillThroughPath,
 	globalRowNumber,
 	createQuerySnapshot,
-	clampRow,
-	clampColumn,
-	selectionBounds,
-	renderSelection,
+	renderFormattingToolbar,
+	currentSelectionReference,
 });
 
 function cursorForPage(pageIndex) {
@@ -945,181 +954,6 @@ function setCellContent(cell, value, type, format = "", cellFormat = null) {
     badge.textContent = value;
     cell.append(badge);
   } else cell.textContent = value;
-}
-
-function selectCell(row, column, options = {}) {
-	if (!state.page?.rows.length) return;
-	row = clampRow(row);
-	column = clampColumn(column);
-	if (options.extend) {
-		state.selection.mode = "cells";
-		state.selection.focusRow = row;
-		state.selection.focusColumn = column;
-	} else {
-		state.selection = { mode: "cells", anchorRow: row, anchorColumn: column, focusRow: row, focusColumn: column };
-	}
-	renderSelection(options.scroll !== false);
-	if (options.focus !== false) elements.grid.focus({ preventScroll: true });
-}
-
-function extendCellSelection(row, column, scroll = true) {
-	state.selection.mode = "cells";
-	state.selection.focusRow = clampRow(row);
-	state.selection.focusColumn = clampColumn(column);
-	renderSelection(scroll);
-}
-
-function selectRow(row, extend = false) {
-	row = clampRow(row);
-	const anchorRow = extend ? state.selection.anchorRow : row;
-	state.selection = { mode: "rows", anchorRow, anchorColumn: 0, focusRow: row, focusColumn: Math.max(0, state.page.columns.length - 1) };
-	renderSelection(false);
-	elements.grid.focus({ preventScroll: true });
-}
-
-function selectColumn(column, extend = false) {
-	column = clampColumn(column);
-	const anchorColumn = extend ? state.selection.anchorColumn : column;
-	state.selection = { mode: "columns", anchorRow: 0, anchorColumn, focusRow: Math.max(0, state.page.rows.length - 1), focusColumn: column };
-	renderSelection(false);
-	elements.grid.focus({ preventScroll: true });
-}
-
-function selectAllCells() {
-	if (!state.page?.rows.length || !state.page.columns.length) return;
-	state.selection = {
-		mode: "all", anchorRow: 0, anchorColumn: 0,
-		focusRow: state.page.rows.length - 1, focusColumn: state.page.columns.length - 1,
-	};
-	renderSelection(false);
-	elements.grid.focus({ preventScroll: true });
-}
-
-function clampRow(row) {
-	return clampIndex(row, state.page.rows.length);
-}
-
-function clampColumn(column) {
-	return clampIndex(column, state.page.columns.length);
-}
-
-function selectionBounds() {
-	return selectionBoundsFor(state.selection, state.page.rows.length, state.page.columns.length);
-}
-
-function scrollColumnIntoView(columnIndex) {
-	const column = state.page.columns[columnIndex];
-	if (!column || column.pinned) return false;
-	const pinnedWidth = state.page.columns.filter((candidate) => candidate.pinned).reduce((total, candidate) => total + candidate.width, 0);
-	const availableWidth = Math.max(1, elements.grid.clientWidth - gridReservedWidth - pinnedWidth);
-	let offset = 0;
-	for (let index = 0; index < columnIndex; index += 1) {
-		if (!state.page.columns[index].pinned) offset += state.page.columns[index].width;
-	}
-	const columnEnd = offset + column.width;
-	let nextScrollLeft = elements.grid.scrollLeft;
-	if (offset < nextScrollLeft) nextScrollLeft = offset;
-	else if (columnEnd > nextScrollLeft + availableWidth) nextScrollLeft = columnEnd - availableWidth;
-	if (Math.abs(nextScrollLeft - elements.grid.scrollLeft) < 1) return false;
-	elements.grid.scrollLeft = Math.max(0, nextScrollLeft);
-	renderVirtualRows(true);
-	return true;
-}
-
-function renderSelection(scroll = false, options = {}) {
-	if (!state.page?.rows.length || !state.page.columns.length) {
-		elements.selectionSummary.textContent = "No cells selected";
-		return;
-	}
-	state.selection.anchorRow = clampRow(state.selection.anchorRow);
-	state.selection.focusRow = clampRow(state.selection.focusRow);
-	state.selection.anchorColumn = clampColumn(state.selection.anchorColumn);
-	state.selection.focusColumn = clampColumn(state.selection.focusColumn);
-	if (scroll && (state.selection.focusRow < state.virtualWindow.start || state.selection.focusRow >= state.virtualWindow.end)) {
-		elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (state.selection.focusRow * virtualRowHeight) - (elements.grid.clientHeight / 2));
-		state.lastGridScrollTop = elements.grid.scrollTop;
-		renderVirtualRows(true);
-	}
-	if (scroll && !state.virtualColumnWindow.renderedIndices.includes(state.selection.focusColumn)) scrollColumnIntoView(state.selection.focusColumn);
-	document.querySelectorAll("#dataGrid .fill-handle").forEach((element) => element.remove());
-	document.querySelectorAll("#dataGrid .range-selected, #dataGrid .active-cell, #dataGrid .range-top, #dataGrid .range-bottom, #dataGrid .range-left, #dataGrid .range-right, #dataGrid .range-fill-corner, #dataGrid .fill-preview, #dataGrid .header-selected")
-		.forEach((element) => element.classList.remove("range-selected", "active-cell", "range-top", "range-bottom", "range-left", "range-right", "range-fill-corner", "fill-preview", "header-selected"));
-	const bounds = selectionBounds();
-	const renderedStart = Math.max(bounds.startRow, state.virtualWindow.start);
-	const renderedEnd = Math.min(bounds.endRow, Math.max(state.virtualWindow.start - 1, state.virtualWindow.end - 1));
-	const renderedColumns = state.virtualColumnWindow.renderedIndices.filter((column) => column >= bounds.startColumn && column <= bounds.endColumn);
-	for (let row = renderedStart; row <= renderedEnd; row += 1) {
-		for (const column of renderedColumns) {
-			const cell = elements.body.querySelector(`td[data-row="${row}"][data-column="${column}"]`);
-			if (!cell) continue;
-			cell.classList.add("range-selected");
-			if (row === bounds.startRow) cell.classList.add("range-top");
-			if (row === bounds.endRow) cell.classList.add("range-bottom");
-			if (column === bounds.startColumn) cell.classList.add("range-left");
-			if (column === bounds.endColumn) cell.classList.add("range-right");
-		}
-	}
-	for (let row = renderedStart; row <= renderedEnd; row += 1) {
-		elements.body.querySelector(`[data-row-header="${row}"]`)?.classList.add("header-selected");
-	}
-	for (const column of renderedColumns) {
-		elements.head.querySelector(`th[data-column="${column}"]`)?.classList.add("header-selected");
-	}
-	const activeRow = clampRow(state.selection.focusRow);
-	const activeColumn = clampColumn(state.selection.focusColumn);
-	const activeCell = elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
-	activeCell?.classList.add("active-cell");
-	if (state.selection.mode === "cells") {
-		const cornerCell = elements.body.querySelector(`td[data-row="${bounds.endRow}"][data-column="${bounds.endColumn}"]`);
-		if (cornerCell) {
-			cornerCell.classList.add("range-fill-corner");
-			const handle = document.createElement("span");
-			handle.className = "fill-handle";
-			handle.title = "Drag to fill selection";
-			handle.setAttribute("role", "button");
-			handle.setAttribute("aria-label", "Drag to fill selection");
-			cornerCell.append(handle);
-		}
-	}
-	if (scroll) activeCell?.scrollIntoView({ block: "nearest", inline: "nearest" });
-	renderFormattingToolbar(bounds);
-	if (options.updateInspector === false) return;
-	const formula = formulaForCell(activeRow, activeColumn);
-	const value = getCellValue(activeRow, activeColumn);
-	elements.reference.value = currentSelectionReference();
-	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
-	elements.formula.classList.toggle("has-formula", Boolean(formula));
-	state.formulaEditing = false;
-	renderSelectionSummary(bounds);
-}
-
-function renderSelectionSummary(bounds = selectionBounds()) {
-	let count = 0;
-	const numericValues = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const value = getCellValue(row, column);
-			if (value !== null && value !== undefined && value !== "") count += 1;
-			const type = state.page.columns[column].type;
-			if (value !== null && value !== undefined && value !== "" && ["number", "currency", "percent"].includes(type)) {
-				const numeric = typeof value === "number" ? value : Number(value);
-				if (Number.isFinite(numeric)) numericValues.push(numeric);
-			}
-		}
-	}
-	const parts = [`Count ${number.format(count)}`];
-	if (numericValues.length) {
-		const sum = numericValues.reduce((total, value) => total + value, 0);
-		parts.push(`Sum ${formatSummaryNumber(sum)}`);
-		parts.push(`Average ${formatSummaryNumber(sum / numericValues.length)}`);
-		parts.push(`Min ${formatSummaryNumber(Math.min(...numericValues))}`);
-		parts.push(`Max ${formatSummaryNumber(Math.max(...numericValues))}`);
-	}
-	elements.selectionSummary.textContent = parts.join("  ·  ");
-}
-
-function selectedCellCount(bounds = selectionBounds()) {
-	return cellCount(bounds);
 }
 
 function setFormattingControlsDisabled(disabled) {

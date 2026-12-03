@@ -24,7 +24,7 @@ const scripts = {
 	GridlineApi: "api-client.js",
 };
 
-const element = () => new Proxy({ style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, append() {}, replaceChildren() {} }, {
+const element = () => new Proxy({ style: {}, dataset: {}, querySelector: () => null, querySelectorAll: () => [], scrollIntoView() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, append() {}, replaceChildren() {} }, {
 	get: (target, key) => (key in target ? target[key] : undefined),
 	set: (target, key, value) => { target[key] = value; return true; },
 });
@@ -42,6 +42,6 @@ export function fakeActions(overrides = {}) {
 	const calls = [];
 	const record = (name) => (...args) => { calls.push([name, ...args]); return overrides[name]?.(...args); };
 	resetActions();
-	registerActions(Object.fromEntries(["render", "persistWorkbook", "showToast", "renderSelection", "globalRowNumber", "createQuerySnapshot", "clampRow", "clampColumn", "selectionBounds"].map((name) => [name, record(name)])));
+	registerActions(Object.fromEntries(["render", "persistWorkbook", "showToast", "globalRowNumber", "createQuerySnapshot", "renderFormattingToolbar", "currentSelectionReference", "renderVirtualRows"].map((name) => [name, record(name)])));
 	return calls;
 }

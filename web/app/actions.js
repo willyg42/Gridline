@@ -24,10 +24,8 @@ const known = [
 	"drillThroughPath",
 	"globalRowNumber",
 	"createQuerySnapshot",
-	"clampRow",
-	"clampColumn",
-	"selectionBounds",
-	"renderSelection",
+	"renderFormattingToolbar",
+	"currentSelectionReference",
 ];
 
 function call(name, args) {
