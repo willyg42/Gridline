@@ -9,7 +9,7 @@ const key = (id, column) => `${id}${sep}${column}`;
 const toasts = [];
 
 function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 }) {
-	const calls = fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {}, currentSelectionReference: () => "A1" });
+	const calls = fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {} });
 	state.availableColumns = [];
 	state.calculatedColumns = [];
 	state.groupResult = null;

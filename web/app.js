@@ -4,34 +4,24 @@ import {
 	defaultWorksheetView,
 	serializeWorkbook,
 	edgeNavigation,
-	columnIndexToLetters,
-	parseGoToReference,
 	calculateFillTarget,
 } from "./app/globals.js";
 import { elements } from "./app/elements.js";
 import {
 	workbookStorageKey,
 	state,
-	virtualRowHeight,
-	virtualHeaderHeight,
-	rollingPageLimit,
 } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
 import { compactNumber, number } from "./app/format.js";
 import { showToast } from "./app/toast.js";
 import { registerExportEvents } from "./app/export.js";
 import { renderPagination } from "./app/row-count.js";
-import {
-	rangeReference,
-} from "./app/selection.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
 import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import {
-	applyColumnLayoutToPage,
 	closeColumnsPanel,
-	normalizeColumnLayout,
 	registerColumnsPanelEvents,
 	renderColumnPanel,
 } from "./app/columns-panel.js";
@@ -41,7 +31,7 @@ import { renderGroupedGrid } from "./app/grouped-grid.js";
 import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
 import { renderPivotGrid } from "./app/pivot-grid.js";
 import { registerChartEvents, renderCharts } from "./app/charts.js";
-import { registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
+import { registerCalculatedColumnEvents } from "./app/calculated-columns.js";
 import {
 	getCellValue,
 } from "./app/cell-values.js";
@@ -52,6 +42,7 @@ import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula
 import {
 	clampColumn,
 	clampRow,
+	currentSelectionReference,
 	extendCellSelection,
 	renderSelection,
 	selectAllCells,
@@ -62,9 +53,12 @@ import {
 import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting, renderFormattingToolbar, setFormattingControlsDisabled } from "./app/format-toolbar.js";
 import { applyPreparedPaste, gridRangeClipboardType, requestPaste, selectionClipboardPayload, selectionTSV } from "./app/clipboard-actions.js";
 import {
-	createQuerySnapshot, createRequestContext, getPageAtRow, globalRowNumber, invalidateAsyncRequests, loadPage,
-	loadRollingPage, rememberCursor, resetPaging, scrollToLoadedPage, setLoading, updateVisiblePageFromViewport,
+	createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage,
+	loadRollingPage, resetPaging, setLoading, updateVisiblePageFromViewport,
 } from "./app/page-loading.js";
+import {
+	goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog, updateLocationHistoryControls,
+} from "./app/navigation.js";
 import { renderConnectedTableHeader } from "./app/connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows, setCellContent } from "./app/grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./app/fill.js";
@@ -91,128 +85,7 @@ registerActions({
 	globalRowNumber,
 	createQuerySnapshot,
 	renderFormattingToolbar,
-	currentSelectionReference,
 });
-
-function updateLocationHistoryControls() {
-	elements.locationBack.disabled = state.locationBack.length === 0;
-	elements.locationForward.disabled = state.locationForward.length === 0;
-}
-
-function currentSelectionReference() {
-	if (!state.page?.rows.length || !state.page.columns.length) return "A1";
-	return rangeReference(selectionBounds(), columnIndexToLetters, globalRowNumber);
-}
-
-function showGoToDialog() {
-	if (!state.page?.rows.length) {
-		showToast("Open a worksheet before using Go To");
-		return;
-	}
-	if (elements.goToDialog.open) {
-		elements.goToInput.focus();
-		elements.goToInput.select();
-		return;
-	}
-	elements.goToHint.textContent = "Deep rows may take longer on large keyless sources.";
-	elements.goToHint.classList.remove("error");
-	elements.goToInput.value = currentSelectionReference();
-	elements.goToDialog.showModal();
-	elements.goToInput.focus();
-	elements.goToInput.select();
-}
-
-async function goToReference(rawReference, options = {}) {
-	if (!state.page || !state.source) return false;
-	const destination = parseGoToReference(rawReference);
-	const fallbackColumn = clampColumn(state.selection.focusColumn);
-	const startColumn = destination.startColumn ?? fallbackColumn;
-	const endColumn = destination.endColumn ?? fallbackColumn;
-	if (endColumn >= state.page.columns.length) throw new Error(`This worksheet has ${number.format(state.page.columns.length)} visible columns`);
-	if (state.exactCount !== null && destination.endRow > state.exactCount) throw new Error(`This table has ${number.format(state.exactCount)} rows`);
-	if (destination.endRow - destination.startRow + 1 > rollingPageLimit * state.pageSize) throw new Error(`A Go To range can span at most ${number.format(rollingPageLimit * state.pageSize)} rows`);
-
-	const origin = currentSelectionReference();
-	let startIndex = state.pageRowNumbers.indexOf(destination.startRow);
-	let endIndex = state.pageRowNumbers.indexOf(destination.endRow);
-	if (startIndex < 0 || endIndex < 0) {
-		invalidateAsyncRequests();
-		const controller = new AbortController();
-		state.requestController = controller;
-		const context = createRequestContext();
-		const deep = destination.startRow > 1_000_000;
-		setLoading(true, deep ? `Locating row ${number.format(destination.startRow)} in Snowflake… Deep jumps may take longer.` : `Locating row ${number.format(destination.startRow)}…`);
-		try {
-			const page = await getPageAtRow(destination.startRow, controller.signal, context);
-			if (controller.signal.aborted || context.epoch !== state.requestEpoch) return false;
-			if (!page.rows.length) throw new Error(`Row ${number.format(destination.startRow)} is not available in this result`);
-			state.page = page;
-			const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
-			state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
-			normalizeColumnLayout();
-			applyColumnLayoutToPage();
-			const startRow = page.startRow || (Math.floor((destination.startRow - 1) / state.pageSize) * state.pageSize) + 1;
-			const pageIndex = Math.floor((startRow - 1) / state.pageSize) + 1;
-			const cursor = page.currentCursor || "";
-			state.pageIndex = pageIndex;
-			state.cursor = cursor;
-			state.cursorHistory = new Map([[pageIndex, cursor]]);
-			if (pageIndex > 1 && page.previousCursor !== undefined) rememberCursor(pageIndex - 1, page.previousCursor);
-			state.pageSegments = [{ cursor, pageIndex, page: state.page }];
-			state.pageRowNumbers = state.page.rows.map((_, index) => startRow + index);
-			state.selection = { mode: "cells", anchorRow: 0, anchorColumn: startColumn, focusRow: 0, focusColumn: startColumn };
-			state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
-			const table = activeConnectedTable();
-			if (table) {
-				table.lastRefreshedAt = new Date().toISOString();
-				table.lastQueryId = page.queryId || "";
-				table.lastElapsedMS = page.elapsedMs;
-				persistWorkbook();
-			}
-			render();
-		} finally {
-			if (state.requestController === controller) state.requestController = null;
-			setLoading(false);
-		}
-		while (destination.endRow > state.pageRowNumbers.at(-1) && state.pageSegments.length < rollingPageLimit && state.pageSegments.at(-1).page.nextCursor) {
-			if (!await loadRollingPage("next")) break;
-		}
-		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
-		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
-	}
-	if (startIndex < 0 || endIndex < 0) throw new Error("The requested range is outside the available result");
-	state.selection = { mode: "cells", anchorRow: startIndex, anchorColumn: startColumn, focusRow: endIndex, focusColumn: endColumn };
-	elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (startIndex * virtualRowHeight) - (elements.grid.clientHeight / 3));
-	state.lastGridScrollTop = elements.grid.scrollTop;
-	renderVirtualRows(true);
-	updateVisiblePageFromViewport();
-	renderSelection(true);
-	elements.grid.focus({ preventScroll: true });
-	if (options.recordHistory !== false && origin !== currentSelectionReference()) {
-		state.locationBack.push(origin);
-		if (state.locationBack.length > 50) state.locationBack.shift();
-		state.locationForward = [];
-	}
-	updateLocationHistoryControls();
-	return true;
-}
-
-async function navigateLocationHistory(direction) {
-	const source = direction === "back" ? state.locationBack : state.locationForward;
-	const destination = source.pop();
-	if (!destination) return;
-	const opposite = direction === "back" ? state.locationForward : state.locationBack;
-	opposite.push(currentSelectionReference());
-	updateLocationHistoryControls();
-	try {
-		await goToReference(destination, { recordHistory: false });
-	} catch (error) {
-		opposite.pop();
-		source.push(destination);
-		updateLocationHistoryControls();
-		showToast(error.message);
-	}
-}
 
 function persistWorkbook() {
 	saveWorksheetTable();
@@ -331,22 +204,6 @@ function drillThroughPath(path, options = {}) {
 	state.worksheets.push(sheet);
 	if (options.truncated) showToast("The summary is truncated; opening the selected cell’s complete detail rows");
 	switchWorksheet(sheet.id);
-}
-
-async function navigateToPreviousPage() {
-	if (!state.page || state.pageIndex <= 1 || state.edgeNavigationPending) return;
-	const targetPage = state.pageIndex - 1;
-	if (scrollToLoadedPage(targetPage)) return;
-	await loadRollingPage("previous");
-	scrollToLoadedPage(targetPage);
-}
-
-async function navigateToNextPage() {
-	if (!state.page || state.edgeNavigationPending) return;
-	const targetPage = state.pageIndex + 1;
-	if (scrollToLoadedPage(targetPage)) return;
-	await loadRollingPage("next");
-	scrollToLoadedPage(targetPage);
 }
 
 let searchTimer;

@@ -44,6 +44,6 @@ export function fakeActions(overrides = {}) {
 	globalThis.document.querySelectorAll = () => [];
 	globalThis.document.createElement = element;
 	resetActions();
-	registerActions(Object.fromEntries(["render", "persistWorkbook", "showToast", "globalRowNumber", "createQuerySnapshot", "renderFormattingToolbar", "currentSelectionReference", "renderVirtualRows", "resetPaging", "updateLocationHistoryControls"].map((name) => [name, record(name)])));
+	registerActions(Object.fromEntries(["render", "persistWorkbook", "showToast", "globalRowNumber", "createQuerySnapshot", "renderFormattingToolbar", "renderVirtualRows", "resetPaging", "updateLocationHistoryControls"].map((name) => [name, record(name)])));
 	return calls;
 }
