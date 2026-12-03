@@ -7,13 +7,12 @@ const sep = "\u001f";
 const key = (id, column) => `${id}${sep}${column}`;
 
 // A page of three rows and two columns (a number and a text), with the cursor on row 1, column 0.
-function setUp({ bounds = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 } } = {}) {
+function setUp({ bounds } = {}) {
 	const calls = fakeActions({
 		globalRowNumber: (row) => 100 + row + 1,
 		createQuerySnapshot: () => ({}),
-		clampRow: (row) => Math.max(0, Math.min(2, row)),
-		clampColumn: (column) => Math.max(0, Math.min(1, column)),
-		selectionBounds: () => bounds,
+		renderFormattingToolbar: () => {},
+		currentSelectionReference: () => "A1",
 	});
 	state.availableColumns = [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }];
 	state.calculatedColumns = [];
@@ -23,7 +22,11 @@ function setUp({ bounds = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1
 		rowIds: ["a", "b", "c"],
 	};
 	state.pageRowNumbers = [101, 102, 103];
-	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	state.selection = bounds
+		? { mode: "cells", anchorRow: bounds.startRow, anchorColumn: bounds.startColumn, focusRow: bounds.endRow, focusColumn: bounds.endColumn }
+		: { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	state.virtualWindow = { start: 0, end: 0 };
+	state.virtualColumnWindow = { renderedIndices: [] };
 	state.formulas = {};
 	state.values = {};
 	state.formats = {};
@@ -99,7 +102,7 @@ test("committing something the cell cannot hold says why and puts the cell back"
 	elements.formula.value = "not a number";
 	edits.commitFormulaInput();
 	assert.deepEqual(toasts(calls), ["Net requires a numeric value"]);
-	assert.deepEqual(named(calls, "renderSelection"), [["renderSelection", false]]);
+	assert.equal(state.formulaEditing, false, "the formula bar is repainted from the cell");
 	assert.equal(state.editUndo.length, 0);
 	assert.deepEqual(state.values, {});
 	assert.equal(state.formulaEditing, false);
@@ -225,6 +228,9 @@ test("clearing cells that are already blank says so and records nothing", () => 
 
 test("a range of more than 10,000 cells is refused", () => {
 	const calls = setUp({ bounds: { startRow: 0, endRow: 99, startColumn: 0, endColumn: 100 } });
+	state.page.columns = Array.from({ length: 101 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
+	state.page.rows = Array.from({ length: 100 }, () => ({}));
+	state.page.rowIds = state.page.rows.map((_, index) => `r${index}`);
 	assert.equal(edits.clearSelectionOverlays(), false);
 	assert.deepEqual(toasts(calls), ["Range edits are limited to 10,000 cells at a time"]);
 	assert.equal(state.editUndo.length, 0);

@@ -1,0 +1,303 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ state }, { elements }, sel] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-selection.js"]);
+
+function setUp() {
+	const calls = fakeActions({ renderFormattingToolbar: () => {}, currentSelectionReference: () => "B2" });
+	state.availableColumns = [];
+	state.calculatedColumns = [];
+	state.page = {
+		columns: [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }, { key: "pct", label: "Pct", type: "percent" }],
+		rows: [{ net: 10, name: "x", pct: 0.5 }, { net: 20, name: "", pct: "n/a" }, { net: 30, name: "z", pct: 0.25 }, { net: null, name: "w", pct: 1 }],
+		rowIds: ["a", "b", "c", "d"],
+	};
+	state.pageRowNumbers = [1, 2, 3, 4];
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	state.virtualWindow = { start: 0, end: 4 };
+	state.virtualColumnWindow = { renderedIndices: [0, 1, 2] };
+	state.formulas = {};
+	state.values = {};
+	state.formats = {};
+	state.formulaValueCache = new Map();
+	state.calculatedColumnCache = new Map();
+	state.formulaEditing = true;
+	elements.grid.focus = () => {};
+	elements.selectionSummary = { textContent: "" };
+	elements.reference = { value: "" };
+	elements.formula = { value: "", classList: { toggle() {} } };
+	return calls;
+}
+
+test("selecting a cell moves both ends of the selection and keeps it on the page", () => {
+	setUp();
+	sel.selectCell(2, 1);
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 1 });
+	sel.selectCell(99, -4);
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 });
+});
+
+test("extending keeps the anchor and moves the focus", () => {
+	setUp();
+	sel.selectCell(1, 1);
+	sel.selectCell(3, 2, { extend: true });
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 3, focusColumn: 2 });
+	sel.extendCellSelection(0, 0);
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 0, focusColumn: 0 });
+});
+
+test("with no rows loaded selecting a cell or everything does nothing", () => {
+	setUp();
+	state.page.rows = [];
+	const before = { ...state.selection };
+	sel.selectCell(1, 1);
+	sel.selectAllCells();
+	assert.deepEqual(state.selection, before);
+});
+
+test("selecting a row spans every column, and extending keeps the first row", () => {
+	setUp();
+	sel.selectRow(1);
+	assert.deepEqual(state.selection, { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 2 });
+	sel.selectRow(3, true);
+	assert.deepEqual(state.selection, { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 3, focusColumn: 2 });
+});
+
+test("selecting a column spans every row, and extending keeps the first column", () => {
+	setUp();
+	sel.selectColumn(1);
+	assert.deepEqual(state.selection, { mode: "columns", anchorRow: 0, anchorColumn: 1, focusRow: 3, focusColumn: 1 });
+	sel.selectColumn(2, true);
+	assert.deepEqual(state.selection, { mode: "columns", anchorRow: 0, anchorColumn: 1, focusRow: 3, focusColumn: 2 });
+});
+
+test("select all covers the loaded page", () => {
+	setUp();
+	sel.selectAllCells();
+	assert.deepEqual(state.selection, { mode: "all", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 2 });
+	assert.deepEqual(sel.selectionBounds(), { startRow: 0, endRow: 3, startColumn: 0, endColumn: 2 });
+	assert.equal(sel.selectedCellCount(), 12);
+});
+
+test("the summary counts filled cells and totals only numeric columns", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 1 };
+	sel.renderSelectionSummary();
+	// net: 10, 20, 30 (null is empty); name: x, z, w (one blank) => 6 filled cells.
+	assert.equal(elements.selectionSummary.textContent, "Count 6  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
+});
+
+test("the summary skips text that is not a number and omits totals when nothing is numeric", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 3, focusColumn: 1 };
+	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "Count 3");
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 2, focusRow: 1, focusColumn: 2 };
+	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "Count 1");
+});
+
+test("rendering a selection with no data resets the summary", () => {
+	setUp();
+	state.page.rows = [];
+	sel.renderSelection();
+	assert.equal(elements.selectionSummary.textContent, "No cells selected");
+});
+
+test("rendering pulls an out-of-range selection back onto the page and refreshes the formula bar", () => {
+	const calls = setUp();
+	state.selection = { mode: "cells", anchorRow: 9, anchorColumn: 9, focusRow: 9, focusColumn: 9 };
+	sel.renderSelection();
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 3, anchorColumn: 2, focusRow: 3, focusColumn: 2 });
+	assert.equal(elements.reference.value, "B2");
+	assert.equal(elements.formula.value, "1");
+	assert.equal(state.formulaEditing, false);
+	assert.equal(elements.selectionSummary.textContent, "Count 1  ·  Sum 1  ·  Average 1  ·  Min 1  ·  Max 1");
+	assert.equal(calls.filter((call) => call[0] === "renderFormattingToolbar").length, 1);
+});
+
+test("rendering can leave the formula bar alone", () => {
+	setUp();
+	elements.formula.value = "typing";
+	sel.renderSelection(false, { updateInspector: false });
+	assert.equal(elements.formula.value, "typing");
+	assert.equal(state.formulaEditing, true);
+});
+
+test("scrolling to a selection far below the rendered rows asks for a redraw", () => {
+	const calls = setUp();
+	state.virtualWindow = { start: 0, end: 2 };
+	elements.grid.clientHeight = 400;
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelection(true);
+	assert.deepEqual(calls.filter((call) => call[0] === "renderVirtualRows"), [["renderVirtualRows", true]]);
+});
+
+// A tiny stand-in for the rendered grid: cells that remember their classes.
+function fakeGrid() {
+	const make = () => {
+		const classes = new Set();
+		const node = { classes, children: [], removed: false, scrolled: 0,
+			classList: { add: (...names) => names.forEach((name) => classes.add(name)), remove: (...names) => names.forEach((name) => classes.delete(name)) },
+			append(child) { node.children.push(child); }, setAttribute() {}, remove() { node.removed = true; }, scrollIntoView() { node.scrolled += 1; } };
+		return node;
+	};
+	const cells = new Map();
+	const rowHeaders = new Map();
+	const columnHeaders = new Map();
+	for (let row = 0; row < 4; row += 1) {
+		rowHeaders.set(String(row), make());
+		for (let column = 0; column < 3; column += 1) cells.set(`${row},${column}`, make());
+	}
+	for (let column = 0; column < 3; column += 1) columnHeaders.set(String(column), make());
+	const handle = make();
+	const all = [...cells.values(), ...rowHeaders.values(), ...columnHeaders.values()];
+	elements.body = { querySelector: (selector) => {
+		let match = selector.match(/td\[data-row="(\d+)"\]\[data-column="(\d+)"\]/);
+		if (match) return cells.get(`${match[1]},${match[2]}`) || null;
+		match = selector.match(/data-row-header="(\d+)"/);
+		return match ? rowHeaders.get(match[1]) || null : null;
+	} };
+	elements.head = { querySelector: (selector) => columnHeaders.get(selector.match(/data-column="(\d+)"/)[1]) || null };
+	globalThis.document.querySelectorAll = (selector) => (selector.includes("fill-handle") ? [handle] : all);
+	globalThis.document.createElement = () => make();
+	return { cells, rowHeaders, columnHeaders, handle };
+}
+
+test("the selected range is painted with its edges, headers and active cell", () => {
+	setUp();
+	const grid = fakeGrid();
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 2, focusColumn: 1 };
+	sel.renderSelection();
+	const classes = (row, column) => [...grid.cells.get(`${row},${column}`).classes].sort();
+	assert.deepEqual(classes(1, 0), ["range-left", "range-selected", "range-top"]);
+	assert.deepEqual(classes(1, 1), ["range-right", "range-selected", "range-top"]);
+	assert.deepEqual(classes(2, 0), ["range-bottom", "range-left", "range-selected"]);
+	assert.deepEqual(classes(2, 1), ["active-cell", "range-bottom", "range-fill-corner", "range-right", "range-selected"]);
+	assert.deepEqual(classes(0, 0), []);
+	assert.deepEqual(classes(3, 2), []);
+	assert.equal(grid.cells.get("2,1").children.length, 1, "the fill handle sits on the corner");
+	for (const row of [1, 2]) assert.ok(grid.rowHeaders.get(String(row)).classes.has("header-selected"));
+	for (const column of [0, 1]) assert.ok(grid.columnHeaders.get(String(column)).classes.has("header-selected"));
+	assert.equal(grid.rowHeaders.get("0").classes.size, 0);
+	assert.equal(grid.columnHeaders.get("2").classes.size, 0);
+	assert.equal(grid.handle.removed, true, "the previous fill handle is taken away");
+});
+
+test("moving the selection clears the old paint, and whole-row selections get no fill handle", () => {
+	setUp();
+	const grid = fakeGrid();
+	grid.cells.get("0,0").classes.add("range-selected");
+	grid.cells.get("0,0").classes.add("active-cell");
+	sel.selectRow(3);
+	assert.equal(grid.cells.get("0,0").classes.size, 0);
+	assert.ok(grid.cells.get("3,2").classes.has("range-selected"));
+	assert.equal(grid.cells.get("3,2").children.length, 0);
+	assert.equal(grid.cells.get("3,2").classes.has("range-fill-corner"), false);
+});
+
+test("only rendered rows and columns are painted", () => {
+	setUp();
+	const grid = fakeGrid();
+	state.virtualWindow = { start: 1, end: 3 };
+	state.virtualColumnWindow = { renderedIndices: [1] };
+	sel.selectAllCells();
+	assert.deepEqual([...grid.cells].filter(([, cell]) => cell.classes.has("range-selected")).map(([id]) => id), ["1,1", "2,1"]);
+});
+
+test("selecting with the keyboard scrolls the active cell into view and selecting with the mouse can skip that", () => {
+	setUp();
+	const grid = fakeGrid();
+	sel.selectCell(2, 1);
+	assert.equal(grid.cells.get("2,1").scrolled, 1);
+	sel.selectCell(1, 1, { scroll: false });
+	assert.equal(grid.cells.get("1,1").scrolled, 0);
+});
+
+test("selecting a cell focuses the grid unless asked not to", () => {
+	setUp();
+	const focused = [];
+	elements.grid.focus = (options) => focused.push(options);
+	sel.selectCell(1, 1);
+	sel.selectCell(1, 2, { focus: false });
+	sel.selectRow(1);
+	sel.selectColumn(1);
+	sel.selectAllCells();
+	assert.equal(focused.length, 4);
+	assert.deepEqual(focused[0], { preventScroll: true });
+});
+
+test("moving off the ends clamps a plain selection, and extending clamps the focus", () => {
+	setUp();
+	sel.extendCellSelection(-3, 40);
+	assert.equal(state.selection.focusRow, 0);
+	assert.equal(state.selection.focusColumn, 2);
+});
+
+test("jumping far down recentres the grid and remembers where it is", () => {
+	setUp();
+	fakeGrid();
+	state.virtualWindow = { start: 0, end: 2 };
+	elements.grid.clientHeight = 200;
+	elements.grid.scrollTop = 0;
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelection(true);
+	assert.ok(elements.grid.scrollTop > 0);
+	assert.equal(state.lastGridScrollTop, elements.grid.scrollTop);
+});
+
+test("a column outside the rendered ones is scrolled to; pinned ones never are", () => {
+	const calls = setUp();
+	fakeGrid();
+	state.page.columns = [
+		{ key: "net", type: "number", width: 100, pinned: true },
+		{ key: "name", type: "text", width: 100 },
+		{ key: "pct", type: "percent", width: 100 },
+	];
+	state.virtualColumnWindow = { renderedIndices: [0, 1] };
+	elements.grid.clientWidth = 330;
+	elements.grid.scrollLeft = 0;
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 2, focusRow: 0, focusColumn: 2 };
+	sel.renderSelection(true);
+	assert.equal(elements.grid.scrollLeft > 0, true, "scrolled to reveal the column");
+	assert.equal(calls.filter((call) => call[0] === "renderVirtualRows").length, 1);
+	// Already visible: no scroll, no redraw.
+	elements.grid.scrollLeft = 0;
+	elements.grid.clientWidth = 2000;
+	calls.length = 0;
+	sel.renderSelection(true);
+	assert.equal(elements.grid.scrollLeft, 0);
+	assert.equal(calls.filter((call) => call[0] === "renderVirtualRows").length, 0);
+	// A pinned column is always visible.
+	state.virtualColumnWindow = { renderedIndices: [1, 2] };
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	elements.grid.clientWidth = 150;
+	elements.grid.scrollLeft = 50;
+	sel.renderSelection(true);
+	assert.equal(elements.grid.scrollLeft, 50);
+});
+
+test("scrolling left to a column that is off the left edge", () => {
+	setUp();
+	fakeGrid();
+	state.page.columns = [
+		{ key: "net", type: "number", width: 100 },
+		{ key: "name", type: "text", width: 100 },
+		{ key: "pct", type: "percent", width: 100 },
+	];
+	state.virtualColumnWindow = { renderedIndices: [2] };
+	elements.grid.clientWidth = 2000;
+	elements.grid.scrollLeft = 250;
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 };
+	sel.renderSelection(true);
+	assert.equal(elements.grid.scrollLeft, 100);
+});
+
+test("a text column that holds digits is not summed", () => {
+	setUp();
+	state.page.rows[0].name = "5";
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 };
+	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "Count 1");
+});
