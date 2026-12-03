@@ -1290,6 +1290,73 @@ async function runFlows(page, baseUrl) {
 		assert(await page.eval("cellText(8, 5) !== 'not a number'"), "invalid input must not be stored");
 	});
 
+	await step("formats a range, fills right and by dragging, and pastes formulas that shift", async () => {
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+		const toolbar = () => page.eval("({ status: $('formattingStatus').textContent, format: $('cellNumberFormat').value })");
+
+		// Format two cells as currency, add a decimal, right-align, then clear it all.
+		await page.eval("smokePick(12, 5); pressKey('ArrowDown', { shiftKey: true }); true");
+		await page.eval(`(() => { const select = $('cellNumberFormat'); select.value = 'currency'; select.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+		await page.until("/^\\$/.test(cellText(12, 5)) && /^\\$/.test(cellText(13, 5)) && /2 cells formatted/.test($('toast').textContent)", "both cells to show as currency");
+		const decimals = (text) => (text.split(".")[1] || "").length;
+		assert(decimals(await page.eval("cellText(12, 5)")) === 2, "currency shows two decimals");
+		await page.eval("$('increaseDecimalsButton').click(); true");
+		await page.until("/\\.\\d{3}$/.test(cellText(12, 5))", "a third decimal");
+		await page.eval("document.querySelector('.alignment-button[data-alignment=right]').click(); true");
+		await page.until("cell(12, 5).classList.contains('cell-align-right')", "right alignment");
+		assert((await toolbar()).status.includes("Currency"), `the toolbar describes the format: ${(await toolbar()).status}`);
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until("!/^\\$/.test(cellText(12, 5)) && !cell(12, 5).classList.contains('cell-align-right') && $('formattingStatus').textContent === 'Source defaults'", "the formatting to clear");
+
+		// A format with nothing to change says so.
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until("/already uses source defaults/.test($('toast').textContent)", "a notice that nothing changed");
+
+		// Fill right copies a formula across, shifted by a column.
+		await enter(14, 5, "=F1+1");
+		await page.eval("smokePick(14, 5); pressKey('ArrowRight', { shiftKey: true }); pressKey('r', { ctrlKey: true }); true");
+		await page.until(`/cells filled/.test($('toast').textContent) `, "the formula filled to the right");
+		await page.eval("smokePick(14, 6); true");
+		assert(await page.eval("$('formulaValue').value") === "=G1+1", `the filled formula shifts one column: ${await page.eval("$('formulaValue').value")}`);
+
+		// Fill by dragging the corner handle down two rows.
+		await enter(16, 5, "7");
+		await page.eval(`(() => {
+			smokePick(16, 5);
+			const handle = document.querySelector('#dataGrid .fill-handle');
+			handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+			const target = cell(18, 5); target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+			return true;
+		})()`);
+		assert(await page.eval("document.querySelectorAll('#dataGrid .fill-preview').length") >= 2, "the drag previews the cells it will fill");
+		assert(/Fill .* new cells/.test(await page.eval("$('selectionSummary').textContent")), "the summary describes the fill");
+		await page.eval("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); true");
+		await page.until("cellText(17, 5) === '7' && cellText(18, 5) === '7' && document.querySelectorAll('#dataGrid .fill-preview').length === 0", "the dragged fill to copy the value");
+
+		// Fill down needs two rows.
+		await page.eval("smokePick(16, 5); pressKey('d', { ctrlKey: true }); true");
+		await page.until("/at least two rows/.test($('toast').textContent)", "a hint to select two rows");
+
+		// A rich paste shifts the formulas it carries.
+		await page.eval(`(() => {
+			const data = new DataTransfer();
+			data.setData('text/plain', '1');
+			data.setData('application/x-gridline-range+json', JSON.stringify({ version: 1, startGlobalRow: 2, startColumn: 5, matrix: [[{ formula: '=F1+1' }]] }));
+			smokePick(20, 5);
+			cell(20, 5).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("/cells pasted/.test($('toast').textContent)", "the paste to land");
+		await page.eval("smokePick(20, 5); true");
+		assert(await page.eval("$('formulaValue').value") === "=F20+1", `the pasted formula moves with the paste: ${await page.eval("$('formulaValue').value")}`);
+		// Leave the grid where later steps expect it.
+		await page.eval("$('gridWrap').scrollTop = 0; true");
+		await page.until("cellText(1, 3) === 'Edited'", "the grid to be back at the top");
+	});
+
 	await step("manages worksheets: add, rename, switch, delete", async () => {
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden", "the new worksheet's source picker");
