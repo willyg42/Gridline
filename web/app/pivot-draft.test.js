@@ -1,0 +1,191 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+	decimalsFromInput, draftFromPivot, draftProblem, limitMessage, measureFormat, measureLabel, newPivotDraft, normalizeMeasure, pivotBannerText,
+	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
+} from "./pivot-draft.js";
+
+const columns = [
+	{ key: "region", label: "Region" },
+	{ key: "status", label: "Status" },
+	{ key: "net_sales", label: "Net sales" },
+	{ key: "avg", label: "Average", calculated: true },
+];
+const format = (value) => String(value);
+
+test("a new pivot counts rows and places nothing", () => {
+	assert.deepEqual(newPivotDraft(), { rows: [], columns: [], measures: [{ function: "count", column: "" }] });
+	newPivotDraft().rows.push("x");
+	assert.deepEqual(newPivotDraft().rows, []);
+});
+
+test("a draft starts from the pivot in force (copied) or from nothing", () => {
+	const pivot = { rows: ["region"], columns: ["status"], measures: [{ function: "sum", column: "net_sales" }] };
+	const draft = draftFromPivot(pivot, true);
+	assert.deepEqual(draft, pivot);
+	draft.rows.push("x");
+	assert.deepEqual(pivot.rows, ["region"]);
+	assert.deepEqual(draftFromPivot(pivot, false), newPivotDraft());
+});
+
+test("the field list skips calculated columns and follows the search text", () => {
+	assert.deepEqual(pivotFields(columns, "").map((field) => field.key), ["region", "status", "net_sales"]);
+	assert.deepEqual(pivotFields(columns, "  REG ").map((field) => field.key), ["region"]);
+	assert.deepEqual(pivotFields(columns, "zzz"), []);
+});
+
+test("a field is added to the end of an axis", () => {
+	assert.deepEqual(placeField(newPivotDraft(), "rows", "region"), { rows: ["region"], columns: [] });
+	assert.deepEqual(placeField({ rows: ["region"], columns: [] }, "columns", "status"), { rows: ["region"], columns: ["status"] });
+});
+
+test("a field can be dropped at a position, which is kept within the list", () => {
+	const draft = { rows: ["a", "b"], columns: [] };
+	assert.deepEqual(placeField(draft, "rows", "c", 0).rows, ["c", "a", "b"]);
+	assert.deepEqual(placeField(draft, "rows", "c", 1).rows, ["a", "c", "b"]);
+	assert.deepEqual(placeField(draft, "rows", "c", 99).rows, ["a", "b", "c"]);
+	assert.deepEqual(placeField(draft, "rows", "c", -5).rows, ["c", "a", "b"]);
+});
+
+test("a field moves between axes and within one", () => {
+	assert.deepEqual(placeField({ rows: ["region"], columns: ["status"] }, "columns", "region"), { rows: [], columns: ["status", "region"] });
+	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: [] }, "rows", "c", 0).rows, ["c", "a", "b"]);
+});
+
+test("limits: three rows, two columns, four fields", () => {
+	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: [] }, "rows", "d"), { refused: limitMessage });
+	assert.deepEqual(placeField({ rows: [], columns: ["a", "b"] }, "columns", "c"), { refused: limitMessage });
+	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: ["d"] }, "columns", "e"), { refused: limitMessage });
+	assert.ok(placeField({ rows: ["a", "b", "c"], columns: [] }, "columns", "d").rows, "the fourth field fits on the other axis");
+});
+
+test("moving a field within a full axis is allowed", () => {
+	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: ["d"] }, "rows", "a", 2).rows, ["b", "c", "a"]);
+});
+
+test("a bad request places nothing", () => {
+	assert.equal(placeField(null, "rows", "a"), null);
+	assert.equal(placeField(newPivotDraft(), "values", "a"), null);
+});
+
+test("placing does not modify the draft", () => {
+	const draft = { rows: ["a"], columns: ["b"] };
+	placeField(draft, "columns", "a");
+	assert.deepEqual(draft, { rows: ["a"], columns: ["b"] });
+});
+
+test("the hint says what is missing, then the limit", () => {
+	assert.equal(pivotHint({ rows: [], columns: [], measures: [] }), "Add at least one row field.");
+	assert.equal(pivotHint({ rows: ["a"], columns: [], measures: [] }), "Add at least one column field.");
+	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [] }), "Add at least one value.");
+	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [{}] }), "Snowflake returns at most 500 leaf cells plus accurate totals.");
+});
+
+test("a pivot needs rows, columns and a value, and numeric values need a column", () => {
+	const ok = { rows: ["a"], columns: ["b"], measures: [{ function: "count", column: "" }] };
+	assert.equal(draftProblem(ok), "");
+	assert.match(draftProblem({ ...ok, rows: [] }), /^Choose at least one row field/);
+	assert.match(draftProblem({ ...ok, columns: [] }), /^Choose at least one row field/);
+	assert.match(draftProblem({ ...ok, measures: [] }), /^Choose at least one row field/);
+	assert.match(draftProblem(null), /^Choose at least one row field/);
+	assert.equal(draftProblem({ ...ok, measures: [{ function: "sum", column: "" }] }), "Numeric values require a column.");
+});
+
+test("a value without display settings gets automatic formatting and automatic decimals", () => {
+	assert.deepEqual(normalizeMeasure({ function: "count", column: "" }), { function: "count", column: "", format: "automatic", decimals: null });
+	assert.deepEqual(normalizeMeasure({ function: "sum", column: "x", format: "currency", decimals: 2 }), { function: "sum", column: "x", format: "currency", decimals: 2 });
+	assert.equal(normalizeMeasure({ decimals: "abc" }).decimals, null);
+});
+
+test("decimals are blank for automatic, otherwise 0 to 6", () => {
+	assert.equal(decimalsFromInput(""), null);
+	assert.equal(decimalsFromInput("3"), 3);
+	assert.equal(decimalsFromInput("12"), 6);
+	assert.equal(decimalsFromInput("-4"), 0);
+	assert.equal(decimalsFromInput("0"), 0);
+});
+
+test("a value's cell format is only what it asks for", () => {
+	assert.equal(measureFormat(undefined), null);
+	assert.equal(measureFormat({ format: "automatic" }), null);
+	// Known quirk, kept as it was: a blank (automatic) decimals setting is stored as null, and
+	// Number(null) is 0, so such a value is formatted with no decimals.
+	assert.deepEqual(measureFormat({ format: "automatic", decimals: null }), { decimals: 0 });
+	assert.deepEqual(measureFormat({ format: "currency", decimals: 0 }), { numberFormat: "currency", decimals: 0 });
+	assert.deepEqual(measureFormat({ format: "percent" }), { numberFormat: "percent" });
+	assert.deepEqual(measureFormat({ format: "automatic", decimals: 2 }), { decimals: 2 });
+	assert.equal(measureFormat({ decimals: 9 }), null, "decimals above six are ignored");
+});
+
+test("values are named by function and column, with Rows for a plain count", () => {
+	assert.equal(measureLabel({ function: "sum", column: "net_sales" }, columns), "Sum of Net sales");
+	assert.equal(measureLabel({ function: "count", column: "" }, columns), "Count of Rows");
+	assert.equal(measureLabel({ function: "average", column: "net_sales" }, columns), "Average of Net sales");
+	assert.equal(measureLabel({ function: "max", column: "gone" }, columns), "Max of Rows");
+});
+
+test("removing a value keeps the ranking on the same value", () => {
+	const draft = { measures: [{ id: "a" }, { id: "b" }, { id: "c" }], rowRule: { measureIndex: 2, limit: 5 } };
+	assert.deepEqual(withoutMeasure(draft, 0), { measures: [{ id: "b" }, { id: "c" }], rowRule: { measureIndex: 1, limit: 5 } });
+	assert.deepEqual(withoutMeasure(draft, 1).rowRule, { measureIndex: 1, limit: 5 });
+	assert.equal(withoutMeasure(draft, 2).rowRule, null, "removing the ranked value drops the ranking");
+});
+
+test("removing a value without a ranking leaves it without one", () => {
+	assert.equal(withoutMeasure({ measures: [{}, {}], rowRule: null }, 0).rowRule, null);
+	assert.equal(withoutMeasure({ measures: [{}, {}] }, 1).rowRule, undefined);
+});
+
+test("removing a value does not modify the draft", () => {
+	const draft = { measures: [{ id: "a" }, { id: "b" }], rowRule: { measureIndex: 1 } };
+	withoutMeasure(draft, 0);
+	assert.equal(draft.measures.length, 2);
+	assert.equal(draft.rowRule.measureIndex, 1);
+});
+
+test("the ranking controls make a rule only when a value is chosen", () => {
+	assert.equal(rowRuleFromControls({ measure: "-1" }, 2), null);
+	assert.equal(rowRuleFromControls({ measure: "2" }, 2), null, "a value that does not exist");
+	assert.equal(rowRuleFromControls({ measure: "abc" }, 2), null);
+	assert.deepEqual(rowRuleFromControls({ measure: "1", direction: "asc", limit: "5", operator: "greater_than", value: "12.5" }, 2), { measureIndex: 1, direction: "asc", limit: 5, operator: "greater_than", value: 12.5 });
+});
+
+test("unusual control values fall back to safe ones", () => {
+	assert.deepEqual(rowRuleFromControls({ measure: "0", direction: "sideways", limit: "x", operator: "", value: "" }, 1), { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 });
+});
+
+test("the controls show the draft's rule only while its value exists", () => {
+	const rule = { measureIndex: 1 };
+	assert.equal(rowRuleForControls({ measures: [{}, {}], rowRule: rule }), rule);
+	assert.equal(rowRuleForControls({ measures: [{}], rowRule: rule }), null);
+	assert.equal(rowRuleForControls({ measures: [{}], rowRule: null }), null);
+});
+
+test("the ranking in words", () => {
+	const pivot = { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, operator: "", value: 0 } };
+	assert.equal(ruleDescription(pivot, columns, format), "Top 5 · largest Sum of Net sales");
+	pivot.rowRule = { measureIndex: 0, direction: "asc", limit: 0, operator: "greater_than_or_equal", value: 100 };
+	assert.equal(ruleDescription(pivot, columns, format), "smallest Sum of Net sales · greater than or equal 100");
+	pivot.rowRule.limit = 10;
+	assert.match(ruleDescription(pivot, columns, format), /^Bottom 10 /);
+});
+
+test("no ranking, or one for a value that is gone, has no description", () => {
+	assert.equal(ruleDescription({ measures: [{}] }, columns, format), "");
+	assert.equal(ruleDescription({ measures: [], rowRule: { measureIndex: 0 } }, columns, format), "");
+	assert.equal(ruleDescription(undefined, columns, format), "");
+});
+
+test("row fields are joined with slashes, falling back to the key", () => {
+	assert.equal(pivotRowHeading(["region", "status"], columns), "Region / Status");
+	assert.equal(pivotRowHeading(["gone"], columns), "gone");
+});
+
+test("the banner lists rows by columns, the ranking, truncation, and an empty result", () => {
+	const base = { rowFields: ["region"], columnFields: ["status", "net_sales"], pivot: { measures: [] }, result: { leaf: { truncated: false } }, empty: false };
+	assert.equal(pivotBannerText(base, columns, format), "Pivot: Region by Status → Net sales · totals cover the full filtered source");
+	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· first 500 leaf cells · totals/);
+	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
+	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
+	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);
+});
