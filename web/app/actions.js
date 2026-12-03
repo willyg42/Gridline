@@ -22,6 +22,12 @@ const known = [
 	"setLoading",
 	"setCellContent",
 	"drillThroughPath",
+	"globalRowNumber",
+	"createQuerySnapshot",
+	"clampRow",
+	"clampColumn",
+	"selectionBounds",
+	"renderSelection",
 ];
 
 function call(name, args) {
