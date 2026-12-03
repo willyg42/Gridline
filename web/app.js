@@ -28,8 +28,7 @@ import {
 	commonFormatValue,
 	mergeCellFormat,
 	normalizeCellFormat,
-	formulaDiagnostic,
-	api
+	formulaDiagnostic
 } from "./app/globals.js";
 import { elements } from "./app/elements.js";
 import {
@@ -82,7 +81,6 @@ import {
 } from "./app/formula-refs.js";
 import { valueOverlayFromText } from "./app/cell-input.js";
 import { activeConnectedTable, activeWorksheet } from "./app/workbook-access.js";
-import { isPivotActive } from "./app/worksheet-state.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
 import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
@@ -96,10 +94,11 @@ import {
 	startColumnResize,
 } from "./app/columns-panel.js";
 import { columnPinnedOffsets } from "./app/column-layout.js";
-import { closeOtherPanels, registerPanel } from "./app/panels.js";
 import { closeFilterPanel, openFilterPanel, registerFilterEvents, renderFilterControls } from "./app/filters-panel.js";
-import { closeGroupPanel, groupingActive, buildGroupMeasureControl, loadGrouping, registerGroupingEvents } from "./app/grouping-panel.js";
+import { closeGroupPanel, groupingActive, loadGrouping, registerGroupingEvents } from "./app/grouping-panel.js";
 import { renderGroupedGrid } from "./app/grouped-grid.js";
+import { loadPivot, pivotActive, pivotMeasureLabel, registerPivotEvents } from "./app/pivot-panel.js";
+import { drillThroughPivot, renderPivotGrid } from "./app/pivot-grid.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog, registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
 
@@ -123,7 +122,6 @@ registerActions({
 	setCellContent,
 	drillThroughPath,
 });
-registerPanel("pivot", closePivotPanel);
 
 function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -703,144 +701,6 @@ function renderColumnStatus() {
 	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns · ${renderStatus}`;
 }
 
-function renderPivotGrid() {
-	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
-	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
-	const rowFieldLabel = matrix.rowFields.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key).join(" / ");
-	const header = document.createElement("tr");
-	const corner = document.createElement("th");
-	corner.className = "row-number";
-	corner.textContent = "#";
-	const rowHeader = document.createElement("th");
-	rowHeader.className = "pivot-row-label";
-	rowHeader.textContent = rowFieldLabel;
-	header.append(corner, rowHeader);
-	for (const column of matrix.columns) {
-		for (const measure of matrix.measures) {
-			const key = matrix.aggregateKey(measure);
-			const cell = document.createElement("th");
-			cell.textContent = `${column.label} · ${measureMetadata.get(key)?.label || key}`;
-			header.append(cell);
-		}
-	}
-	for (const measure of matrix.measures) {
-		const key = matrix.aggregateKey(measure);
-		const cell = document.createElement("th");
-		cell.className = "pivot-total-cell";
-		cell.textContent = `Total · ${measureMetadata.get(key)?.label || key}`;
-		header.append(cell);
-	}
-	elements.head.replaceChildren(header);
-	const fragment = document.createDocumentFragment();
-	let visibleIndex = 0;
-	const appendRows = (nodes) => {
-		for (const node of nodes) {
-			const row = document.createElement("tr");
-			if (node.children.length) row.className = "pivot-parent-row";
-			const numberCell = document.createElement("td");
-			numberCell.className = "row-number";
-			numberCell.textContent = number.format(++visibleIndex);
-			const labelCell = document.createElement("td");
-			labelCell.className = "pivot-row-label";
-			const label = document.createElement("div");
-			label.className = "pivot-label";
-			label.style.paddingLeft = `${node.level * 18}px`;
-			if (node.children.length) {
-				const toggle = document.createElement("button");
-				toggle.type = "button";
-				toggle.textContent = state.pivotCollapsed.has(node.key) ? "▶" : "▼";
-				toggle.setAttribute("aria-label", `${state.pivotCollapsed.has(node.key) ? "Expand" : "Collapse"} ${node.label}`);
-				toggle.addEventListener("click", () => {
-					if (state.pivotCollapsed.has(node.key)) state.pivotCollapsed.delete(node.key);
-					else state.pivotCollapsed.add(node.key);
-					renderPivotGrid();
-				});
-				label.append(toggle);
-			} else label.append(document.createElement("span"));
-			const text = document.createElement("span");
-			text.textContent = node.label;
-			label.append(text);
-			const drill = document.createElement("button");
-			drill.type = "button";
-			drill.className = "pivot-drill";
-			drill.textContent = "↗";
-			drill.setAttribute("aria-label", `Show underlying rows for ${node.label}`);
-			drill.addEventListener("click", () => drillThroughPivot(node.path));
-			label.append(drill);
-			labelCell.append(label);
-			row.append(numberCell, labelCell);
-			for (const column of matrix.columns) {
-				const source = node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : null;
-				for (const measure of matrix.measures) {
-					const key = matrix.aggregateKey(measure);
-					const cell = document.createElement("td");
-					cell.className = "pivot-value";
-					const value = source?.[key];
-					if (value === undefined || value === null) cell.textContent = "—";
-					else setCellContent(cell, value, measureMetadata.get(key)?.type || "number", "", pivotMeasureFormat(measure));
-					if (source) {
-						cell.title = "Double-click to show underlying rows";
-						cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
-					}
-					row.append(cell);
-				}
-			}
-			const total = node.leaf ? matrix.rowTotals.get(node.key) : null;
-			for (const measure of matrix.measures) {
-				const key = matrix.aggregateKey(measure);
-				const cell = document.createElement("td");
-				cell.className = "pivot-value pivot-total-cell";
-				const value = total?.[key];
-				if (value === undefined || value === null) cell.textContent = "—";
-				else setCellContent(cell, value, measureMetadata.get(key)?.type || "number", "", pivotMeasureFormat(measure));
-				if (total) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
-				row.append(cell);
-			}
-			fragment.append(row);
-			if (node.children.length && !state.pivotCollapsed.has(node.key)) appendRows(node.children);
-		}
-	};
-	appendRows(matrix.rows);
-	const totalRow = document.createElement("tr");
-	totalRow.className = "pivot-total-row";
-	const totalNumber = document.createElement("td");
-	totalNumber.className = "row-number";
-	const totalLabel = document.createElement("td");
-	totalLabel.className = "pivot-row-label";
-	totalLabel.textContent = "Grand total";
-	totalRow.append(totalNumber, totalLabel);
-	for (const column of matrix.columns) {
-		const total = matrix.columnTotals.get(column.key);
-		for (const measure of matrix.measures) {
-			const key = matrix.aggregateKey(measure);
-			const cell = document.createElement("td");
-			cell.className = "pivot-value";
-			setCellContent(cell, total?.[key], measureMetadata.get(key)?.type || "number", "", pivotMeasureFormat(measure));
-			cell.addEventListener("dblclick", () => drillThroughPivot(column.path));
-			totalRow.append(cell);
-		}
-	}
-	for (const measure of matrix.measures) {
-		const key = matrix.aggregateKey(measure);
-		const cell = document.createElement("td");
-		cell.className = "pivot-value pivot-total-cell";
-		setCellContent(cell, matrix.grandTotal[key], measureMetadata.get(key)?.type || "number", "", pivotMeasureFormat(measure));
-		cell.addEventListener("dblclick", () => drillThroughPivot([]));
-		totalRow.append(cell);
-	}
-	fragment.append(totalRow);
-	elements.body.replaceChildren(fragment);
-	elements.dataGrid.setAttribute("aria-rowcount", String(visibleIndex + 2));
-	elements.dataGrid.setAttribute("aria-colcount", String(header.children.length));
-	elements.pivotBanner.hidden = false;
-	const rowLabels = matrix.rowFields.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key);
-	const columnLabels = matrix.columnFields.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key);
-	const ruleText = pivotRuleDescription(state.pivot);
-	const emptyText = !matrix.rows.length ? " · no rows matched" : "";
-	elements.pivotBannerText.textContent = `Pivot: ${rowLabels.join(" → ")} by ${columnLabels.join(" → ")}${ruleText ? ` · ${ruleText}` : ""}${state.pivotResult.leaf.truncated ? " · first 500 leaf cells" : ""}${emptyText} · totals cover the full filtered source`;
-	elements.pivotButton.classList.add("active");
-}
-
 const chartPalette = ["#2563eb", "#7c3aed", "#0f9f7f", "#e67e22", "#db3f66", "#16a3c7", "#667085", "#9a6b32", "#4c7d3b", "#a44da8", "#3f6ba8", "#c4573d"];
 
 function svgElement(name, attributes = {}) {
@@ -1169,29 +1029,6 @@ function deleteEditingChart() {
 	showToast("Chart deleted");
 }
 
-function pivotMeasureFormat(measure) {
-	const format = measure?.format;
-	const decimals = Number(measure?.decimals);
-	const result = {};
-	if (format && format !== "automatic") result.numberFormat = format;
-	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 6) result.decimals = decimals;
-	return Object.keys(result).length ? result : null;
-}
-
-function pivotMeasureLabel(measure) {
-	const column = state.availableColumns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
-	return `${measure.function === "average" ? "Average" : measure.function[0].toUpperCase() + measure.function.slice(1)} of ${column}`;
-}
-
-function pivotRuleDescription(pivot) {
-	const rule = pivot?.rowRule;
-	if (!rule || !pivot.measures?.[rule.measureIndex]) return "";
-	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${pivotMeasureLabel(pivot.measures[rule.measureIndex])}`];
-	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}`);
-	if (rule.operator) parts.push(`${rule.operator.replaceAll("_", " ")} ${number.format(rule.value)}`);
-	return parts.join(" · ");
-}
-
 function buildVirtualSpacer(height) {
 	const row = document.createElement("tr");
 	row.className = "virtual-spacer";
@@ -1367,231 +1204,6 @@ function buildHeader(window) {
 	addColumn.append(addButton);
 	row.append(addColumn);
   return row;
-}
-
-function pivotActive() {
-	return isPivotActive(state.pivot);
-}
-
-function openPivotPanel() {
-	if (!state.page) return;
-	closeOtherPanels("pivot");
-	state.pivotDraft = structuredClone(pivotActive() ? state.pivot : { rows: [], columns: [], measures: [{ function: "count", column: "" }] });
-	elements.pivotPanel.hidden = false;
-	elements.pivotButton.classList.add("active");
-	renderPivotPanel();
-	elements.pivotFieldSearch.focus();
-}
-
-function closePivotPanel() {
-	elements.pivotPanel.hidden = true;
-	elements.pivotButton.classList.toggle("active", pivotActive());
-}
-
-function addPivotField(axis, key, targetIndex = null) {
-	const draft = state.pivotDraft;
-	if (!draft || !["rows", "columns"].includes(axis)) return;
-	const nextRows = draft.rows.filter((field) => field !== key);
-	const nextColumns = draft.columns.filter((field) => field !== key);
-	const target = axis === "rows" ? nextRows : nextColumns;
-	const maximum = axis === "rows" ? 3 : 2;
-	if (target.length >= maximum || nextRows.length + nextColumns.length >= 4) {
-		elements.pivotHint.textContent = "Use at most three row fields, two column fields, and four fields combined.";
-		return;
-	}
-	const index = targetIndex === null ? target.length : Math.max(0, Math.min(target.length, targetIndex));
-	target.splice(index, 0, key);
-	draft.rows = nextRows;
-	draft.columns = nextColumns;
-	renderPivotPanel();
-}
-
-function renderPivotPanel() {
-	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
-	const query = elements.pivotFieldSearch.value.trim().toLowerCase();
-	elements.pivotFields.replaceChildren();
-	for (const column of state.availableColumns.filter((field) => !field.calculated && (!query || field.label.toLowerCase().includes(query)))) {
-		const field = document.createElement("div");
-		field.className = "pivot-field";
-		field.draggable = true;
-		field.addEventListener("dragstart", () => { state.pivotDraggedField = column.key; });
-		const name = document.createElement("span");
-		name.textContent = column.label;
-		const rowButton = document.createElement("button");
-		rowButton.type = "button";
-		rowButton.textContent = "Row";
-		rowButton.title = `Add ${column.label} to rows`;
-		rowButton.addEventListener("click", () => addPivotField("rows", column.key));
-		const columnButton = document.createElement("button");
-		columnButton.type = "button";
-		columnButton.textContent = "Column";
-		columnButton.title = `Add ${column.label} to columns`;
-		columnButton.addEventListener("click", () => addPivotField("columns", column.key));
-		field.append(name, rowButton, columnButton);
-		elements.pivotFields.append(field);
-	}
-	for (const [axis, container] of [["rows", elements.pivotRows], ["columns", elements.pivotColumns]]) {
-		container.replaceChildren();
-		draft[axis].forEach((key, index) => {
-			const item = document.createElement("div");
-			item.className = "pivot-axis-field";
-			item.draggable = true;
-			item.addEventListener("dragstart", () => { state.pivotDraggedField = key; });
-			item.addEventListener("dragover", (event) => event.preventDefault());
-			item.addEventListener("drop", (event) => {
-				event.preventDefault();
-				addPivotField(axis, state.pivotDraggedField, index);
-			});
-			const label = document.createElement("span");
-			label.textContent = state.availableColumns.find((column) => column.key === key)?.label || key;
-			const remove = document.createElement("button");
-			remove.type = "button";
-			remove.textContent = "×";
-			remove.title = `Remove ${label.textContent}`;
-			remove.addEventListener("click", () => {
-				draft[axis].splice(index, 1);
-				renderPivotPanel();
-			});
-			item.append(label, remove);
-			container.append(item);
-		});
-	}
-	elements.pivotMeasures.replaceChildren();
-	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
-	renderPivotRowRule(draft);
-	elements.addPivotMeasure.disabled = draft.measures.length >= 5;
-	elements.pivotHint.textContent = !draft.rows.length ? "Add at least one row field."
-		: !draft.columns.length ? "Add at least one column field."
-			: !draft.measures.length ? "Add at least one value." : "Snowflake returns at most 500 leaf cells plus accurate totals.";
-}
-
-function buildPivotMeasureControl(measure, index) {
-	if (!measure.format) measure.format = "automatic";
-	if (!Number.isInteger(Number(measure.decimals))) measure.decimals = null;
-	const row = buildGroupMeasureControl(measure, index);
-	row.className = "pivot-measure";
-	const remove = row.lastElementChild;
-	const format = document.createElement("select");
-	for (const [value, label] of [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"]]) format.append(new Option(label, value));
-	format.value = measure.format;
-	format.addEventListener("change", () => { measure.format = format.value; });
-	const decimals = document.createElement("input");
-	decimals.type = "number";
-	decimals.min = "0";
-	decimals.max = "6";
-	decimals.placeholder = "Decimals";
-	decimals.value = measure.decimals ?? "";
-	decimals.addEventListener("change", () => { measure.decimals = decimals.value === "" ? null : Math.max(0, Math.min(6, Number(decimals.value))); });
-	row.insertBefore(format, remove);
-	row.insertBefore(decimals, remove);
-	remove.replaceWith(remove.cloneNode(true));
-	row.lastElementChild.addEventListener("click", () => {
-		state.pivotDraft.measures.splice(index, 1);
-		if (state.pivotDraft.rowRule?.measureIndex === index) state.pivotDraft.rowRule = null;
-		else if (state.pivotDraft.rowRule?.measureIndex > index) state.pivotDraft.rowRule.measureIndex -= 1;
-		renderPivotPanel();
-	});
-	return row;
-}
-
-function renderPivotRowRule(draft) {
-	const rule = draft.rowRule && draft.measures[draft.rowRule.measureIndex] ? draft.rowRule : null;
-	elements.pivotSortMeasure.replaceChildren(new Option("Default row order", "-1"));
-	draft.measures.forEach((measure, index) => elements.pivotSortMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
-	elements.pivotSortMeasure.value = rule ? String(rule.measureIndex) : "-1";
-	elements.pivotSortDirection.value = rule?.direction || "desc";
-	elements.pivotRankLimit.value = String(rule?.limit || 0);
-	elements.pivotValueOperator.value = rule?.operator || "";
-	elements.pivotValueThreshold.value = String(rule?.value || 0);
-	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) control.disabled = !rule;
-}
-
-function updatePivotRowRule() {
-	const draft = state.pivotDraft;
-	if (!draft) return;
-	const measureIndex = Number(elements.pivotSortMeasure.value);
-	if (!Number.isInteger(measureIndex) || measureIndex < 0 || measureIndex >= draft.measures.length) draft.rowRule = null;
-	else draft.rowRule = {
-		measureIndex,
-		direction: elements.pivotSortDirection.value === "asc" ? "asc" : "desc",
-		limit: Number(elements.pivotRankLimit.value) || 0,
-		operator: elements.pivotValueOperator.value,
-		value: Number(elements.pivotValueThreshold.value) || 0,
-	};
-	renderPivotPanel();
-}
-
-async function loadPivot() {
-	if (!pivotActive() || !state.source) {
-		state.pivotResult = null;
-		if (state.page) render();
-		return;
-	}
-	state.pivotController?.abort();
-	const controller = new AbortController();
-	state.pivotController = controller;
-	const epoch = state.requestEpoch;
-	setLoading(true, "Building pivot table in Snowflake…");
-	try {
-		const result = await api("/api/v1/pivot", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				source: state.source, search: state.search, filters: state.filters,
-				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
-				rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: 500,
-			}),
-			signal: controller.signal,
-			fallbackMessage: "Pivot table failed",
-		});
-		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
-		state.pivotResult = result;
-		state.pivotCollapsed = new Set();
-		render();
-	} catch (error) {
-		if (error.name !== "AbortError") showToast(error.message);
-	} finally {
-		if (state.pivotController === controller) {
-			state.pivotController = null;
-			setLoading(false);
-		}
-	}
-}
-
-function applyPivot() {
-	const draft = state.pivotDraft;
-	if (!draft?.rows.length || !draft.columns.length || !draft.measures.length) {
-		elements.pivotHint.textContent = "Choose at least one row field, column field, and value.";
-		return;
-	}
-	if (draft.measures.some((measure) => measure.function !== "count" && !measure.column)) {
-		elements.pivotHint.textContent = "Numeric values require a column.";
-		return;
-	}
-	state.groupController?.abort();
-	state.grouping = { dimensions: [], measures: [] };
-	state.groupResult = null;
-	elements.groupButton.classList.remove("active");
-	state.pivot = structuredClone(draft);
-	state.pivotResult = null;
-	persistWorkbook();
-	closePivotPanel();
-	loadPivot();
-}
-
-function clearPivot() {
-	state.pivotController?.abort();
-	state.pivot = { rows: [], columns: [], measures: [] };
-	state.pivotResult = null;
-	state.pivotDraft = null;
-	state.pivotCollapsed = new Set();
-	persistWorkbook();
-	closePivotPanel();
-	render();
-}
-
-function drillThroughPivot(path) {
-	drillThroughPath(path || [], { truncated: state.pivotResult?.leaf?.truncated });
 }
 
 function drillThroughPath(path, options = {}) {
@@ -2581,35 +2193,7 @@ elements.pageSize.addEventListener("change", () => {
 registerColumnsPanelEvents();
 registerFilterEvents();
 registerGroupingEvents();
-elements.pivotButton.addEventListener("click", () => {
-	if (elements.pivotPanel.hidden) openPivotPanel();
-	else closePivotPanel();
-});
-elements.closePivot.addEventListener("click", closePivotPanel);
-elements.pivotFieldSearch.addEventListener("input", renderPivotPanel);
-for (const control of [elements.pivotSortMeasure, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) {
-	control.addEventListener("change", updatePivotRowRule);
-}
-elements.addPivotMeasure.addEventListener("click", () => {
-	if (!state.pivotDraft || state.pivotDraft.measures.length >= 5) return;
-	state.pivotDraft.measures.push({ function: "count", column: "" });
-	renderPivotPanel();
-});
-for (const zone of [elements.pivotRows, elements.pivotColumns]) {
-	zone.addEventListener("dragover", (event) => {
-		event.preventDefault();
-		zone.classList.add("drag-over");
-	});
-	zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
-	zone.addEventListener("drop", (event) => {
-		event.preventDefault();
-		zone.classList.remove("drag-over");
-		addPivotField(zone.dataset.axis, state.pivotDraggedField);
-	});
-}
-elements.applyPivot.addEventListener("click", applyPivot);
-elements.clearPivot.addEventListener("click", clearPivot);
-elements.exitPivot.addEventListener("click", clearPivot);
+registerPivotEvents();
 elements.chartButton.addEventListener("click", () => openChartDialog());
 elements.chartForm.addEventListener("submit", saveChart);
 elements.chartType.addEventListener("change", updateChartDialogOptions);

@@ -1,6 +1,6 @@
 # Plan: splitting `web/app.js` into modules
 
-Status: phases 0 to 4 and step 5a (grouping) are done; step 5b (pivot) is next. This is the largest open item from [the code review](code-review.md).
+Status: phases 0 to 4 and steps 5a (grouping) and 5b (pivot) are done; step 5c (charts) is next. This is the largest open item from [the code review](code-review.md).
 
 ## Why
 
@@ -82,7 +82,7 @@ Phase 3 is complete: `app.js` went from 4,633 lines to 3,926 across 3a, 3b, and 
    - **4c. Calculated columns and the formula assistant. Done.** `calculated-column-model.js` validates a draft against the other columns and says what to clean up on delete; `formula-assistant-model.js` holds the suggestion-list decisions; `formula-assistant.js` draws the assistant for both the formula bar and the dialog; `calculated-columns.js` owns the dialog. Two new smoke steps cover the formula bar assistant and adding, editing and deleting a calculated column. Known quirk, not fixed here: after a render with no suggestions the selected index stays at -1, so Tab/Enter do nothing until an arrow key is pressed.
 5. **Analysis views:** grouping, pivot, charts, in three steps.
    - **5a. Grouping. Done.** `group-draft.js` holds the panel rules (limits, hints, what blocks applying, banner text) as pure functions. `grouping-panel.js` owns the panel and the load, apply and clear flow; `grouped-grid.js` draws the outline grid. The hub gained `setLoading`, `setCellContent` and `drillThroughPath`. Found on the way: drill-through had been broken since phase 2 (a missing import), fixed in its own PR together with a stronger `check-names.mjs`.
-   - **5b. Pivot.**
+   - **5b. Pivot. Done.** `pivot-draft.js` holds the panel rules as pure functions (axis limits and moving fields, hints, what blocks applying, value formats and labels, how a ranking rule follows its value, the banner text). `pivot-panel.js` owns the panel and the load, apply and clear flow; `pivot-grid.js` draws the grid and its drill-through. Two new smoke steps cover the panel limits and a ranked pivot with accurate totals, formats, five kinds of drill-through, reopening, a value filter and exit. The demo data has no second low-cardinality field, so nested pivot rows and collapse are covered only by the pure tests. Known quirks, not fixed here: a value with blank (automatic) decimals is formatted with no decimals (`Number(null)` is 0); dropping a field onto another on the same axis does not reorder, because the axis container's drop handler also fires and moves it to the end.
    - **5c. Charts.**
 6. **Selection and editing:** cell values and overlays, selection, undo and redo, formatting, clipboard, fill.
 7. **Grid core:** paging and query sessions, virtual rendering, header and rows. This is last because everything else calls into it.

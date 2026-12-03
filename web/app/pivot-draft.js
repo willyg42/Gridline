@@ -1,0 +1,141 @@
+// The rules for the Pivot panel: what a draft pivot may contain, what to tell
+// the user while they build it, how a ranking rule follows the values, and how
+// the applied pivot is described. Pure functions; the panel and grid that use
+// them live in pivot-panel.js and pivot-grid.js.
+
+export const maximumPivotRows = 3;
+export const maximumPivotColumns = 2;
+export const maximumPivotFields = 4;
+export const maximumPivotMeasures = 5;
+export const maximumLeafCells = 500;
+export const maximumDecimals = 6;
+export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"]];
+
+export function newPivotDraft() {
+	return { rows: [], columns: [], measures: [{ function: "count", column: "" }] };
+}
+
+// draftFromPivot starts a draft from the pivot in force (copied), or empty if there is none.
+export function draftFromPivot(pivot, active) {
+	return structuredClone(active ? pivot : newPivotDraft());
+}
+
+// pivotFields are the columns offered in the field list, filtered by the search text.
+export function pivotFields(columns, query) {
+	const needle = String(query || "").trim().toLowerCase();
+	return columns.filter((field) => !field.calculated && (!needle || field.label.toLowerCase().includes(needle)));
+}
+
+export const limitMessage = "Use at most three row fields, two column fields, and four fields combined.";
+
+// placeField puts a field on an axis (moving it if it is on the other one) and
+// returns the new rows and columns, or { refused: message } when a limit would be
+// broken, or null when the request does not make sense.
+export function placeField(draft, axis, key, targetIndex = null) {
+	if (!draft || !["rows", "columns"].includes(axis)) return null;
+	const rows = draft.rows.filter((field) => field !== key);
+	const columns = draft.columns.filter((field) => field !== key);
+	const target = axis === "rows" ? rows : columns;
+	const maximum = axis === "rows" ? maximumPivotRows : maximumPivotColumns;
+	if (target.length >= maximum || rows.length + columns.length >= maximumPivotFields) return { refused: limitMessage };
+	const index = targetIndex === null ? target.length : Math.max(0, Math.min(target.length, targetIndex));
+	target.splice(index, 0, key);
+	return { rows, columns };
+}
+
+// pivotHint is the line under the panel while a pivot is being built.
+export function pivotHint(draft) {
+	if (!draft.rows.length) return "Add at least one row field.";
+	if (!draft.columns.length) return "Add at least one column field.";
+	if (!draft.measures.length) return "Add at least one value.";
+	return `Snowflake returns at most ${maximumLeafCells} leaf cells plus accurate totals.`;
+}
+
+// draftProblem is why a draft cannot be applied, or "" if it can.
+export function draftProblem(draft) {
+	if (!draft?.rows.length || !draft.columns.length || !draft.measures.length) return "Choose at least one row field, column field, and value.";
+	if (draft.measures.some((measure) => measure.function !== "count" && !measure.column)) return "Numeric values require a column.";
+	return "";
+}
+
+// normalizeMeasure fills in the display settings a value may lack (older saved pivots).
+export function normalizeMeasure(measure) {
+	if (!measure.format) measure.format = "automatic";
+	if (!Number.isInteger(Number(measure.decimals))) measure.decimals = null;
+	return measure;
+}
+
+// decimalsFromInput turns the decimals box into null (automatic) or 0 to 6.
+export function decimalsFromInput(text) {
+	return text === "" ? null : Math.max(0, Math.min(maximumDecimals, Number(text)));
+}
+
+// measureFormat is the cell format a value asks for, or null for automatic.
+export function measureFormat(measure) {
+	const format = measure?.format;
+	const decimals = Number(measure?.decimals);
+	const result = {};
+	if (format && format !== "automatic") result.numberFormat = format;
+	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) result.decimals = decimals;
+	return Object.keys(result).length ? result : null;
+}
+
+// measureLabel names a value, such as "Sum of Net sales" or "Count of Rows".
+export function measureLabel(measure, columns) {
+	const column = columns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
+	return `${measure.function === "average" ? "Average" : measure.function[0].toUpperCase() + measure.function.slice(1)} of ${column}`;
+}
+
+// withoutMeasure removes a value and keeps the ranking rule pointing at the
+// same value: the rule is dropped if it ranked the removed one, and moves down
+// by one if it ranked a later one.
+export function withoutMeasure(draft, index) {
+	const measures = draft.measures.filter((_, position) => position !== index);
+	let rowRule = draft.rowRule;
+	if (rowRule?.measureIndex === index) rowRule = null;
+	else if (rowRule?.measureIndex > index) rowRule = { ...rowRule, measureIndex: rowRule.measureIndex - 1 };
+	return { measures, rowRule };
+}
+
+// rowRuleFromControls reads the ranking controls: no rule unless a value is chosen.
+export function rowRuleFromControls(controls, measureCount) {
+	const measureIndex = Number(controls.measure);
+	if (!Number.isInteger(measureIndex) || measureIndex < 0 || measureIndex >= measureCount) return null;
+	return {
+		measureIndex,
+		direction: controls.direction === "asc" ? "asc" : "desc",
+		limit: Number(controls.limit) || 0,
+		operator: controls.operator,
+		value: Number(controls.value) || 0,
+	};
+}
+
+// rowRuleForControls is the rule the controls should show, or null if none applies.
+export function rowRuleForControls(draft) {
+	return draft.rowRule && draft.measures[draft.rowRule.measureIndex] ? draft.rowRule : null;
+}
+
+// ruleDescription is the ranking in words, such as "Top 5 · largest Sum of Net sales".
+export function ruleDescription(pivot, columns, formatNumber) {
+	const rule = pivot?.rowRule;
+	if (!rule || !pivot.measures?.[rule.measureIndex]) return "";
+	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${measureLabel(pivot.measures[rule.measureIndex], columns)}`];
+	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}`);
+	if (rule.operator) parts.push(`${rule.operator.replaceAll("_", " ")} ${formatNumber(rule.value)}`);
+	return parts.join(" · ");
+}
+
+const labelOf = (columns, key) => columns.find((column) => column.key === key)?.label || key;
+
+// pivotRowHeading is the heading of the row label column: "Region / Status".
+export function pivotRowHeading(rowFields, columns) {
+	return rowFields.map((key) => labelOf(columns, key)).join(" / ");
+}
+
+// pivotBannerText describes the applied pivot above the grid.
+export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
+	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
+	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
+	const rule = ruleDescription(pivot, columns, formatNumber);
+	return `Pivot: ${rows} by ${columnsText}${rule ? ` · ${rule}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
+}
