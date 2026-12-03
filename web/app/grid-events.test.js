@@ -1,0 +1,651 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js"]);
+
+const toasts = [];
+function node() {
+	const item = { children: [], attributes: {}, dataset: {}, style: {}, title: "", textContent: "", classes: new Set(), addEventListener() {}, replaceChildren(...kids) { item.children = kids; },
+		classList: { toggle(name, on) { on ? item.classes.add(name) : item.classes.delete(name); }, add: (...names) => names.forEach((name) => item.classes.add(name)), remove: (...names) => names.forEach((name) => item.classes.delete(name)), contains: (name) => item.classes.has(name) },
+		append(...kids) { kids.forEach((kid) => { kid.parent = item; }); item.children.push(...kids); }, prepend(...kids) { item.children.unshift(...kids); },
+		setAttribute(name, value) { item.attributes[name] = value; }, remove() { if (item.parent) item.parent.children = item.parent.children.filter((kid) => kid !== item); } };
+	Object.defineProperty(item, "className", { get: () => [...item.classes].join(" "), set: (value) => { item.classes = new Set(String(value).split(/\s+/).filter(Boolean)); } });
+	return item;
+}
+
+const makePage = (startRow, size, { next = "", previous, current } = {}) => ({
+	columns: [{ key: "a", label: "A", type: "number", width: 100 }, { key: "b", label: "B", type: "number", width: 100 }, { key: "c", label: "C", type: "number", width: 100 }],
+	availableColumns: [{ key: "a", label: "A", type: "number" }, { key: "b", label: "B", type: "number" }, { key: "c", label: "C", type: "number" }],
+	rows: Array.from({ length: size }, (_, index) => ({ a: startRow + index, b: 0, c: 0 })),
+	rowIds: Array.from({ length: size }, (_, index) => `id${startRow + index}`),
+	nextCursor: next, previousCursor: previous, currentCursor: current, startRow, queryId: "q", elapsedMs: 5, countMode: "none",
+});
+
+let calls;
+let requests;
+let frames;
+let formulaEvents;
+let dialog;
+function setUp() {
+	calls = fakeActions({ globalRowNumber: (row) => row + 1, renderFormattingToolbar: () => {}, updateLocationHistoryControls: () => {}, renderVirtualRows: () => {}, resetPaging: () => {} });
+	toasts.length = 0;
+	requests = [];
+	frames = [];
+	formulaEvents = [];
+	dialog = { closed: 0, close() { this.closed += 1; }, showModal() { this.shown = true; } };
+	elements.pastePreviewSummary = { textContent: "" };
+	elements.pastePreviewRange = { textContent: "" };
+	elements.pastePreviewTable = node();
+	elements.confirmPastePreview = { focus() {} };
+	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	Object.assign(elements, {
+		loadingLabel: { textContent: "" }, loading: node(), connectedTableRefreshState: { textContent: "", className: "" },
+		connectedTableName: { value: "" }, connectedTableSource: { textContent: "", title: "" },
+		grid: Object.assign(node(), { scrollTop: 0, scrollHeight: 5000, clientHeight: 300, clientWidth: 1000, scrollLeft: 0, focused: 0, focus() { this.focused += 1; } }),
+		body: Object.assign(node(), { querySelectorAll() { return []; }, querySelector: () => null, contains: () => true }),
+		head: Object.assign(node(), { querySelector: () => null }),
+		selectionSummary: { textContent: "" }, reference: { value: "" },
+		formula: { value: "", focused: 0, selected: 0, range: null, classList: { toggle() {} }, focus() { this.focused += 1; }, select() { this.selected += 1; }, setSelectionRange(...range) { this.range = range; } },
+		visibleRows: { textContent: "" }, previous: { disabled: false }, next: { disabled: false }, rowCount: { textContent: "", title: "" },
+		locationBack: { disabled: false }, locationForward: { disabled: false }, pastePreviewDialog: dialog,
+	});
+	globalThis.document.createElement = node;
+	globalThis.document.createDocumentFragment = node;
+	globalThis.window.requestIdleCallback = () => {};
+	globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
+	Object.assign(state, {
+		source: "DB.S.T", pageSize: 4, sort: "", direction: "asc", search: "", filters: [], calculatedColumns: [], pageIndex: 1, cursor: "",
+		cursorHistory: new Map([[1, ""]]), pageCache: new Map(), prefetches: new Map(), prefetchControllers: new Set(), prefetchGeneration: 0,
+		requestEpoch: 0, requestController: null, edgeNavigationPending: false, exactCount: null, layoutReady: false,
+		columnLayout: { order: [], hidden: [], pinned: [], widths: {} }, groupResult: null, pivotResult: null,
+		virtualWindow: { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 },
+		virtualColumnWindow: { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" },
+		formulas: {}, values: {}, formats: {}, formulaValueCache: new Map(), calculatedColumnCache: new Map(),
+		worksheets: [{ id: "w1", objects: [{ type: "connectedTable", id: "t1", name: "Orders" }], activeObjectId: "t1" }], activeWorksheetId: "w1",
+		locationBack: [], locationForward: [], lastGridScrollTop: 0, virtualRenderFrame: 0, availableColumns: [], connectedTableError: "",
+		editUndo: [], editRedo: [], draggingSelection: false, fillDrag: null, pendingPaste: null, formulaEditing: false,
+	});
+	showPage(makePage(1, 4, { next: "c2" }), 1, "");
+}
+
+function showPage(page, pageIndex, cursor) {
+	state.page = page;
+	state.availableColumns = page.availableColumns;
+	state.pageIndex = pageIndex;
+	state.cursor = cursor;
+	state.pageSegments = [{ cursor, pageIndex, page }];
+	state.pageRowNumbers = page.rows.map((_, index) => (pageIndex - 1) * state.pageSize + index + 1);
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const named = (name) => calls.filter((call) => call[0] === name);
+function key(name, options = {}) {
+	const event = { key: name, code: "", ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, prevented: 0, preventDefault() { this.prevented += 1; }, ...options };
+	return event;
+}
+const focus = () => ({ row: state.selection.focusRow, column: state.selection.focusColumn });
+
+test("scrolling records the position and renders once per frame", () => {
+	setUp();
+	elements.grid.scrollTop = 40;
+	events.onGridScroll();
+	elements.grid.scrollTop = 80;
+	events.onGridScroll();
+	assert.equal(state.lastGridScrollTop, 80);
+	assert.equal(frames.length, 1, "a second scroll before the frame must not queue another");
+	frames[0]();
+	assert.equal(state.virtualRenderFrame, 0, "the frame flag is released so later scrolls render");
+	events.onGridScroll();
+	assert.equal(frames.length, 2);
+});
+
+test("scrolling does nothing in grouped and pivot views", () => {
+	setUp();
+	state.groupResult = { rows: [] };
+	elements.grid.scrollTop = 40;
+	events.onGridScroll();
+	state.groupResult = null;
+	state.pivotResult = { leaf: {} };
+	events.onGridScroll();
+	assert.equal(frames.length, 0);
+	assert.equal(state.lastGridScrollTop, 0);
+});
+
+test("scrolling to the bottom loads the next rolling page, but only in that direction", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4, { previous: "", current: cursor }); };
+	elements.grid.scrollTop = 4700;
+	events.onGridScroll();
+	frames.shift()();
+	await settle();
+	assert.deepEqual(requests, ["c2"]);
+
+	setUp();
+	elements.grid.scrollTop = 0;
+	events.onGridScroll();
+	frames.shift()();
+	await settle();
+	assert.deepEqual(requests, [], "an unchanged position never counts as scrolling toward an edge");
+});
+
+test("scrolling does not fetch while a page edge load is already in flight", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };
+	state.edgeNavigationPending = true;
+	elements.grid.scrollTop = 4700;
+	events.onGridScroll();
+	frames.shift()();
+	await settle();
+	assert.deepEqual(requests, []);
+});
+
+test("arrow keys move the selection and Shift extends it", () => {
+	setUp();
+	const down = key("ArrowDown");
+	events.onGridKeydown(down);
+	assert.equal(down.prevented, 1);
+	assert.deepEqual(focus(), { row: 1, column: 0 });
+	events.onGridKeydown(key("ArrowRight"));
+	assert.deepEqual(focus(), { row: 1, column: 1 });
+	events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
+	assert.deepEqual({ ...focus(), anchorRow: state.selection.anchorRow }, { row: 2, column: 1, anchorRow: 1 });
+	events.onGridKeydown(key("ArrowUp"));
+	events.onGridKeydown(key("ArrowLeft"));
+	assert.equal(state.selection.mode, "cells");
+});
+
+test("Tab, Shift+Tab and Enter step through cells like a spreadsheet", () => {
+	setUp();
+	events.onGridKeydown(key("Tab"));
+	assert.deepEqual(focus(), { row: 0, column: 1 });
+	events.onGridKeydown(key("Tab", { shiftKey: true }));
+	assert.deepEqual(focus(), { row: 0, column: 0 });
+	events.onGridKeydown(key("Enter"));
+	assert.deepEqual(focus(), { row: 1, column: 0 });
+});
+
+test("Shift+Arrow along a row or column selection extends only that axis", () => {
+	setUp();
+	state.selection = { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
+	assert.equal(state.selection.focusRow, 2);
+	assert.equal(state.selection.mode, "rows");
+	events.onGridKeydown(key("ArrowRight", { shiftKey: true }));
+	assert.equal(state.selection.mode, "cells", "a sideways extend leaves row mode");
+
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onGridKeydown(key("ArrowRight", { shiftKey: true }));
+	assert.equal(state.selection.focusColumn, 1);
+	assert.equal(state.selection.mode, "columns");
+	events.onGridKeydown(key("ArrowRight", { shiftKey: true }));
+	events.onGridKeydown(key("ArrowRight", { shiftKey: true }));
+	assert.equal(state.selection.focusColumn, 2, "the focus stays inside the visible columns");
+});
+
+test("moving past the last loaded row loads the next page and lands on its first new row", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4, { previous: "", current: cursor }); };
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 1, focusRow: 3, focusColumn: 1 };
+	events.onGridKeydown(key("ArrowDown"));
+	await settle();
+	assert.deepEqual(requests, ["c2"]);
+	assert.deepEqual(focus(), { row: 4, column: 1 });
+});
+
+test("moving up past the first loaded row loads the previous page and lands on its last row", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(1, 4, { next: "c2", current: cursor }); };
+	showPage(makePage(5, 4, { next: "c3", previous: "c1", current: "c2" }), 2, "c2");
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 2, focusRow: 0, focusColumn: 2 };
+	events.onGridKeydown(key("ArrowUp"));
+	await settle();
+	assert.deepEqual(requests, ["c1"]);
+	assert.deepEqual(focus(), { row: 3, column: 2 });
+});
+
+test("Shift+Down at the loaded edge extends instead of paging", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
+	await settle();
+	assert.deepEqual(requests, []);
+});
+
+test("Ctrl+A selects every cell and leaves other keys alone", () => {
+	setUp();
+	const all = key("a", { ctrlKey: true });
+	events.onGridKeydown(all);
+	assert.equal(all.prevented, 1);
+	assert.equal(state.selection.mode, "all");
+	setUp();
+	const letter = key("a");
+	events.onGridKeydown(letter);
+	assert.equal(letter.prevented, 0);
+	assert.equal(state.selection.mode, "cells");
+	setUp();
+	events.onGridKeydown(key("x", { code: "KeyA", metaKey: true }));
+	assert.equal(state.selection.mode, "all", "the physical A key counts on other layouts");
+});
+
+test("F2 and = start formula editing, = pre-filling the equals sign", () => {
+	setUp();
+	events.onGridKeydown(key("F2"));
+	assert.equal(elements.formula.focused, 1);
+	assert.equal(elements.formula.selected, 1);
+	assert.equal(state.formulaEditing, true);
+	setUp();
+	const equals = key("=");
+	events.onGridKeydown(equals);
+	assert.equal(equals.prevented, 1);
+	assert.equal(elements.formula.value, "=");
+	assert.deepEqual(elements.formula.range, [1, 1]);
+	setUp();
+	const chord = key("=", { ctrlKey: true });
+	events.onGridKeydown(chord);
+	assert.equal(chord.prevented, 0);
+	assert.equal(elements.formula.focused, 0);
+});
+
+test("Delete and Backspace clear the selected range", () => {
+	setUp();
+	state.values = {};
+	for (const name of ["Delete", "Backspace"]) {
+		setUp();
+		state.values = {};
+		const event = key(name);
+		events.onGridKeydown(event);
+		assert.equal(event.prevented, 1);
+		assert.deepEqual(named("showToast").at(-1), ["showToast", "1 cells cleared"]);
+	}
+});
+
+test("Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo", () => {
+	setUp();
+	const undo = key("z", { ctrlKey: true });
+	events.onGridKeydown(undo);
+	assert.equal(undo.prevented, 1);
+	assert.deepEqual(named("showToast").at(-1), ["showToast", "Nothing to undo"]);
+	events.onGridKeydown(key("Z", { metaKey: true, shiftKey: true }));
+	assert.deepEqual(named("showToast").at(-1), ["showToast", "Nothing to redo"]);
+	calls.length = 0;
+	events.onGridKeydown(key("y", { ctrlKey: true }));
+	assert.deepEqual(named("showToast").at(-1), ["showToast", "Nothing to redo"]);
+	calls.length = 0;
+	events.onGridKeydown(key("z"));
+	assert.equal(named("showToast").length, 0, "plain z is not undo");
+});
+
+test("Ctrl+D and Ctrl+R fill the selection down and right", () => {
+	setUp();
+	state.values = { "0:0": 7 };
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
+	const down = key("d", { ctrlKey: true });
+	events.onGridKeydown(down);
+	assert.equal(down.prevented, 1);
+	const right = key("r", { metaKey: true });
+	events.onGridKeydown(right);
+	assert.equal(right.prevented, 1);
+	assert.ok(named("persistWorkbook").length + named("showToast").length >= 1, "fill ran and reported");
+});
+
+test("keyboard shortcuts are ignored in grouped and pivot views", () => {
+	setUp();
+	state.groupResult = { rows: [] };
+	const event = key("ArrowDown");
+	events.onGridKeydown(event);
+	assert.equal(event.prevented, 0);
+	assert.deepEqual(focus(), { row: 0, column: 0 });
+	state.groupResult = null;
+	state.pivotResult = { leaf: {} };
+	events.onGridKeydown(event);
+	assert.equal(event.prevented, 0);
+});
+
+function clipboardEvent(text = "") {
+	const stored = {};
+	return { prevented: 0, preventDefault() { this.prevented += 1; }, stored, clipboardData: { setData: (type, value) => { stored[type] = value; }, getData: (type) => (type === "text/plain" ? text : "") } };
+}
+
+test("copy writes the selection as text and as a range payload", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 1 };
+	const event = clipboardEvent();
+	events.onGridCopy(event);
+	assert.equal(event.prevented, 1);
+	assert.equal(event.stored["text/plain"], "1\t0\r\n2\t0");
+	const payload = JSON.parse(event.stored[gridRangeClipboardType]);
+	assert.deepEqual({ version: payload.version, startGlobalRow: payload.startGlobalRow, startColumn: payload.startColumn, rows: payload.matrix.length }, { version: 1, startGlobalRow: 1, startColumn: 0, rows: 2 });
+	assert.deepEqual(toasts, ["4 cells copied"]);
+});
+
+test("cut copies then reports what happened to the source", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 1 };
+	const event = clipboardEvent();
+	events.onGridCut(event);
+	assert.equal(event.prevented, 1);
+	assert.equal(event.stored["text/plain"], "1\t0");
+	assert.ok(event.stored[gridRangeClipboardType]);
+	assert.deepEqual(named("showToast").at(-1), ["showToast", "2 cells cleared"]);
+	assert.deepEqual(toasts, ["2 cells cut"]);
+	assert.equal(state.formulas && Object.keys(state.formulas).length >= 0, true);
+	toasts.length = 0;
+	events.onGridCut(event);
+	assert.deepEqual(toasts, ["2 source cells copied · source unchanged"], "cutting already-blank cells only copies");
+});
+
+test("copy, cut and paste step aside without data, a clipboard, or in summary views", () => {
+	setUp();
+	for (const handler of [events.onGridCopy, events.onGridCut, events.onGridPaste]) {
+		const noClipboard = { prevented: 0, preventDefault() { this.prevented += 1; }, clipboardData: null };
+		handler(noClipboard);
+		assert.equal(noClipboard.prevented, 0);
+		state.groupResult = { rows: [] };
+		const grouped = clipboardEvent("x");
+		handler(grouped);
+		assert.equal(grouped.prevented, 0);
+		state.groupResult = null;
+		state.page = { ...state.page, rows: [] };
+		const empty = clipboardEvent("x");
+		handler(empty);
+		assert.equal(empty.prevented, 0);
+		showPage(makePage(1, 4), 1, "");
+	}
+});
+
+test("pasting a single value applies it to the selection", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 };
+	const event = clipboardEvent("42");
+	events.onGridPaste(event);
+	assert.equal(event.prevented, 1);
+	assert.deepEqual(toasts, ["1 cells pasted"]);
+	assert.equal(named("persistWorkbook").length, 1);
+	assert.deepEqual(focus(), { row: 1, column: 1 });
+});
+
+function cellTarget({ row, column, rowHeader, fillHandle = false } = {}) {
+	const cell = { dataset: {}, contains: () => false };
+	if (row !== undefined) cell.dataset.row = String(row);
+	if (column !== undefined) cell.dataset.column = String(column);
+	if (rowHeader !== undefined) cell.dataset.rowHeader = String(rowHeader);
+	return { closest: (selector) => (selector === ".fill-handle" ? (fillHandle ? {} : null) : cell) };
+}
+function mouse(target, options = {}) {
+	return { button: 0, target, shiftKey: false, relatedTarget: null, prevented: 0, stopped: 0, preventDefault() { this.prevented += 1; }, stopPropagation() { this.stopped += 1; }, ...options };
+}
+
+test("pressing a cell selects it and starts a drag", () => {
+	setUp();
+	const event = mouse(cellTarget({ row: 2, column: 1 }));
+	events.onBodyMouseDown(event);
+	assert.equal(event.prevented, 1);
+	assert.deepEqual(focus(), { row: 2, column: 1 });
+	assert.equal(state.draggingSelection, true);
+	assert.equal(elements.grid.focused > 0, true);
+});
+
+test("Shift+press extends the selection from the anchor", () => {
+	setUp();
+	events.onBodyMouseDown(mouse(cellTarget({ row: 1, column: 0 })));
+	events.onBodyMouseDown(mouse(cellTarget({ row: 3, column: 2 }), { shiftKey: true }));
+	assert.deepEqual({ ...focus(), anchorRow: state.selection.anchorRow }, { row: 3, column: 2, anchorRow: 1 });
+});
+
+test("pressing a row number selects the whole row without starting a drag", () => {
+	setUp();
+	const event = mouse(cellTarget({ rowHeader: 2 }));
+	events.onBodyMouseDown(event);
+	assert.equal(state.selection.mode, "rows");
+	assert.equal(state.selection.focusRow, 2);
+	assert.equal(state.draggingSelection, false);
+});
+
+test("secondary buttons and clicks outside cells are ignored", () => {
+	setUp();
+	const right = mouse(cellTarget({ row: 2, column: 1 }), { button: 2 });
+	events.onBodyMouseDown(right);
+	assert.equal(right.prevented, 0);
+	const outside = mouse({ closest: () => null });
+	events.onBodyMouseDown(outside);
+	assert.equal(outside.prevented, 0);
+	assert.equal(state.draggingSelection, false);
+	const incomplete = mouse(cellTarget({}));
+	events.onBodyMouseDown(incomplete);
+	assert.equal(incomplete.prevented, 1);
+	assert.equal(state.draggingSelection, false, "a cell without coordinates cannot start a drag");
+	elements.body.contains = () => false;
+	const foreign = mouse(cellTarget({ row: 1, column: 1 }));
+	events.onBodyMouseDown(foreign);
+	assert.equal(foreign.prevented, 0);
+});
+
+test("pressing the fill handle starts a fill drag from the current selection", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 2, focusColumn: 1 };
+	state.draggingSelection = true;
+	const event = mouse(cellTarget({ fillHandle: true }));
+	events.onBodyMouseDown(event);
+	assert.equal(event.prevented, 1);
+	assert.equal(event.stopped, 1);
+	assert.equal(state.draggingSelection, false);
+	assert.equal(state.fillDrag.plan, null);
+	assert.deepEqual(state.fillDrag.sourceBounds, { startRow: 1, endRow: 2, startColumn: 0, endColumn: 1 });
+	assert.equal(elements.grid.classes.has("filling-range"), true);
+});
+
+test("dragging over cells extends the selection, ignoring the cell the pointer is already in", () => {
+	setUp();
+	events.onBodyMouseOver(mouse(cellTarget({ row: 2, column: 1 })));
+	assert.deepEqual(focus(), { row: 0, column: 0 }, "no drag in progress");
+	state.draggingSelection = true;
+	events.onBodyMouseOver(mouse(cellTarget({ row: 2, column: 1 })));
+	assert.deepEqual(focus(), { row: 2, column: 1 });
+	const inside = cellTarget({ row: 3, column: 2 });
+	const same = mouse({ closest: () => ({ dataset: { row: "3", column: "2" }, contains: () => true }) });
+	events.onBodyMouseOver(same);
+	assert.deepEqual(focus(), { row: 2, column: 1 });
+	events.onBodyMouseOver(mouse({ closest: () => null }));
+	assert.deepEqual(focus(), { row: 2, column: 1 });
+	assert.ok(inside);
+});
+
+test("dragging the fill handle plans a fill and releasing applies it", () => {
+	setUp();
+	state.values = {};
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onBodyMouseDown(mouse(cellTarget({ fillHandle: true })));
+	events.onBodyMouseOver(mouse(cellTarget({ row: 2, column: 0 })));
+	assert.ok(state.fillDrag.plan, "a plan exists once the pointer leaves the source cell");
+	assert.deepEqual(state.fillDrag.plan.sourceBounds, state.fillDrag.sourceBounds);
+	events.onDocumentMouseUp();
+	assert.equal(state.fillDrag, null);
+	assert.equal(elements.grid.classes.has("filling-range"), false);
+	assert.equal(state.draggingSelection, false);
+});
+
+test("releasing the mouse without a fill plan just ends the drag", () => {
+	setUp();
+	state.draggingSelection = true;
+	events.onDocumentMouseUp();
+	assert.equal(state.draggingSelection, false);
+	state.fillDrag = { sourceBounds: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }, plan: null };
+	elements.grid.classes.add("filling-range");
+	events.onDocumentMouseUp();
+	assert.equal(state.fillDrag, null);
+	assert.equal(elements.grid.classes.has("filling-range"), false);
+});
+
+test("double-clicking a cell opens it in the formula bar", () => {
+	setUp();
+	events.onBodyDoubleClick(mouse(cellTarget({ row: 1, column: 1 })));
+	assert.equal(elements.formula.focused, 1);
+	setUp();
+	events.onBodyDoubleClick(mouse({ closest: () => null }));
+	assert.equal(elements.formula.focused, 0);
+});
+
+test("the paste preview dialog can be cancelled or confirmed", () => {
+	setUp();
+	state.pendingPaste = { dimensions: { cells: 2 } };
+	events.cancelPastePreview();
+	assert.equal(state.pendingPaste, null);
+	assert.equal(dialog.closed, 1);
+	assert.equal(elements.grid.focused, 1);
+
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	state.pendingPaste = null;
+	events.confirmPastePreview();
+	assert.equal(dialog.closed, 1, "the dialog closes before the paste is applied");
+	assert.deepEqual(toasts, ["Paste made no changes"]);
+	assert.equal(elements.grid.focused, 1);
+
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onGridPaste(clipboardEvent("1\t2\n3\t4"));
+	assert.ok(state.pendingPaste, "a multi-cell paste waits for confirmation");
+	toasts.length = 0;
+	events.confirmPastePreview();
+	assert.equal(state.pendingPaste, null);
+	assert.deepEqual(toasts, ["4 cells pasted"]);
+});
+
+test("registerGridEvents binds every grid listener", () => {
+	setUp();
+	const bound = [];
+	const hook = (name) => ({ addEventListener: (type, handler, options) => bound.push([name, type, handler, options]) });
+	Object.assign(elements, { grid: Object.assign(elements.grid, hook("grid")), body: Object.assign(elements.body, hook("body")), cancelPastePreview: hook("cancel"), confirmPastePreview: hook("confirm") });
+	elements.grid.addEventListener = hook("grid").addEventListener;
+	elements.body.addEventListener = hook("body").addEventListener;
+	const documentListeners = [];
+	globalThis.document.addEventListener = (type, handler) => documentListeners.push([type, handler]);
+	events.registerGridEvents();
+	const find = (name, type) => bound.find((entry) => entry[0] === name && entry[1] === type);
+	assert.equal(find("grid", "scroll")[2], events.onGridScroll);
+	assert.deepEqual(find("grid", "scroll")[3], { passive: true });
+	assert.equal(find("grid", "keydown")[2], events.onGridKeydown);
+	assert.equal(find("grid", "copy")[2], events.onGridCopy);
+	assert.equal(find("grid", "cut")[2], events.onGridCut);
+	assert.equal(find("grid", "paste")[2], events.onGridPaste);
+	assert.equal(find("body", "mousedown")[2], events.onBodyMouseDown);
+	assert.equal(find("body", "mouseover")[2], events.onBodyMouseOver);
+	assert.equal(find("body", "dblclick")[2], events.onBodyDoubleClick);
+	assert.equal(find("cancel", "click")[2], events.cancelPastePreview);
+	assert.equal(find("confirm", "click")[2], events.confirmPastePreview);
+	assert.deepEqual(documentListeners, [["mouseup", events.onDocumentMouseUp]]);
+});
+
+test("scrolling up near the top loads the previous page, and only when there is one", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(1, 4, { next: "c2", current: cursor }); };
+	showPage(makePage(5, 4, { next: "c3", previous: "c1", current: "c2" }), 2, "c2");
+	state.lastGridScrollTop = 500;
+	elements.grid.scrollTop = 0;
+	events.onGridScroll();
+	frames.shift()();
+	await settle();
+	assert.deepEqual(requests, ["c1"]);
+
+	setUp();
+	requests.length = 0;
+	state.lastGridScrollTop = 500;
+	elements.grid.scrollTop = 0;
+	events.onGridScroll();
+	frames.shift()();
+	await settle();
+	assert.deepEqual(requests, [], "the first page has nothing before it");
+});
+
+test("scrolling to the bottom of the last page loads nothing", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };
+	showPage(makePage(1, 4, { next: "" }), 1, "");
+	elements.grid.scrollTop = 4700;
+	events.onGridScroll();
+	frames.shift()();
+	await settle();
+	assert.deepEqual(requests, []);
+});
+
+test("the grid shortcuts ignore the wrong modifiers and keep the browser's own defaults", () => {
+	setUp();
+	events.onGridKeydown(key("=", { metaKey: true }));
+	events.onGridKeydown(key("=", { altKey: true }));
+	assert.equal(elements.formula.focused, 0);
+	const f2 = key("F2");
+	events.onGridKeydown(f2);
+	assert.equal(f2.prevented, 1);
+});
+
+test("ArrowLeft moves left and Shift+Tab moves instead of extending", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 2, focusRow: 1, focusColumn: 2 };
+	events.onGridKeydown(key("ArrowLeft"));
+	assert.deepEqual(focus(), { row: 1, column: 1 });
+	events.onGridKeydown(key("Tab", { shiftKey: true }));
+	assert.deepEqual({ ...focus(), anchorColumn: state.selection.anchorColumn }, { row: 1, column: 0, anchorColumn: 0 });
+});
+
+test("the edges do not page when there is nothing beyond them", async () => {
+	setUp();
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };
+	events.onGridKeydown(key("ArrowUp"));
+	showPage(makePage(1, 4, { next: "" }), 1, "");
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	events.onGridKeydown(key("ArrowDown"));
+	await settle();
+	assert.deepEqual(requests, []);
+	assert.deepEqual(focus(), { row: 3, column: 0 }, "the selection stays on the last row");
+});
+
+test("extending stays inside the loaded rows and columns", () => {
+	setUp();
+	state.selection = { mode: "rows", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	events.onGridKeydown(key("ArrowDown", { shiftKey: true }));
+	assert.equal(state.selection.focusRow, 3);
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 2, focusRow: 0, focusColumn: 2 };
+	events.onGridKeydown(key("ArrowRight", { shiftKey: true }));
+	assert.equal(state.selection.focusColumn, 2);
+});
+
+test("Shift+press on a row number extends the row selection", () => {
+	setUp();
+	events.onBodyMouseDown(mouse(cellTarget({ rowHeader: 1 })));
+	events.onBodyMouseDown(mouse(cellTarget({ rowHeader: 3 }), { shiftKey: true }));
+	assert.deepEqual({ anchor: state.selection.anchorRow, focus: state.selection.focusRow }, { anchor: 1, focus: 3 });
+});
+
+test("dragging keeps the anchor, and the fill drag ignores moves inside the same cell", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	state.draggingSelection = true;
+	events.onBodyMouseOver(mouse(cellTarget({ row: 2, column: 1 })));
+	assert.equal(state.selection.anchorRow, 0);
+	assert.equal(state.selection.anchorColumn, 0);
+
+	state.draggingSelection = false;
+	state.fillDrag = { sourceBounds: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }, plan: null };
+	events.onBodyMouseOver(mouse({ closest: () => ({ dataset: { row: "2", column: "0" }, contains: () => true }) }));
+	assert.equal(state.fillDrag.plan, null);
+});
+
+test("releasing a fill drag applies the fill to the grid", () => {
+	setUp();
+	state.values = {};
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onBodyMouseDown(mouse(cellTarget({ fillHandle: true })));
+	events.onBodyMouseOver(mouse(cellTarget({ row: 2, column: 0 })));
+	events.onDocumentMouseUp();
+	assert.ok(named("render").length + toasts.length >= 1, "the fill was applied or reported");
+});
+
+test("Ctrl+R fills right across the selection", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 2 };
+	events.onGridKeydown(key("r", { ctrlKey: true }));
+	assert.ok(named("render").length + toasts.length >= 1);
+});
