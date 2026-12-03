@@ -521,6 +521,11 @@ async function runFlows(page, baseUrl) {
 		// The column can be hidden from the Columns panel like any other.
 		assert(/Double transactions/.test(await page.eval("$('columnList').textContent || (($('columnsButton').click(), $('columnList').textContent))")), "the Columns panel lists the calculated column");
 		await page.eval("if (!$('columnsPanel').hidden) $('closeColumnsButton').click(); true");
+		// A calculated column is not offered as a group column.
+		await page.eval("$('groupButton').click(); true");
+		await page.until("!$('groupPanel').hidden", "the group panel");
+		assert(!(await page.eval("$('groupDimensionsList').textContent")).includes("Double transactions") && (await page.eval("$('groupDimensionsList').textContent")).includes("Region"), "calculated columns cannot be grouped");
+		await page.eval("$('closeGroupButton').click(); true");
 		// Give the column an edited cell and a pin, so deleting has something to forget.
 		const columnIndex = await page.eval("Number(document.querySelector('#gridBody td[data-column-key=\"' + document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey + '\"]').dataset.column)");
 		await page.eval(`(async () => { smokePick(0, ${columnIndex}); await wait(50); const input = $('formulaValue'); input.focus(); input.value = '777'; fire(input, 'input'); pressKey('Enter'); await wait(100); return true; })()`);
@@ -871,6 +876,9 @@ async function runFlows(page, baseUrl) {
 			$('applyGroupingButton').click(); return true;
 		})()`);
 		await page.until("!$('groupBanner').hidden && $('groupBannerText').textContent === 'Grouped by Status → Region' && document.querySelectorAll('#gridBody tr.group-level-0').length === 3 && document.querySelectorAll('#gridBody tr.group-level-1').length === 6", "two levels of groups");
+		await page.until("$('loadingState').classList.contains('hidden') && (localStorage.getItem(\"snowflake-spreadsheet:workbook-v2\") || \"\").includes('\"dimensions\":[\"status\",\"region\"]')", "the loading state to end and the grouping to be saved");
+		const indents = await page.eval("[0, 1].map((level) => parseInt(document.querySelector('#gridBody tr.group-level-' + level + ' .group-label').style.paddingLeft) || 0)");
+		assert(indents[0] === 0 && indents[1] > indents[0], `each level is indented further: ${indents}`);
 		assert((await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)")).length === 4 && await page.eval("document.querySelectorAll('#gridHead th')[1].textContent") === "Status / Region", "the header shows the group columns and both summaries");
 		const topTotal = await page.eval("[...document.querySelectorAll('#gridBody tr.group-level-0')].reduce((sum, tr) => sum + Number(tr.querySelector('td[data-measure=\"0\"]').textContent.replace(/[^0-9]/g, '')), 0)");
 		const leafTotal = await page.eval("[...document.querySelectorAll('#gridBody tr.group-level-1')].reduce((sum, tr) => sum + Number(tr.querySelector('td[data-measure=\"0\"]').textContent.replace(/[^0-9]/g, '')), 0)");
@@ -881,20 +889,30 @@ async function runFlows(page, baseUrl) {
 		await page.until(`document.querySelectorAll('#gridBody tr.group-level-1').length < ${leafCount} && /^Expand/.test(document.querySelector('#gridBody tr.group-level-0 .group-label button').getAttribute('aria-label'))`, "the first group to collapse");
 		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label button:not(.group-drill-button)').click(); true");
 		await page.until(`document.querySelectorAll('#gridBody tr.group-level-1').length === ${leafCount}`, "the group to expand again");
+		// Applying again starts with every group expanded.
+		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label button:not(.group-drill-button)').click(); true");
+		await page.until(`document.querySelectorAll('#gridBody tr.group-level-1').length < ${leafCount}`, "a group to collapse");
+		await page.eval("$('groupButton').click(); true");
+		await page.until("!$('groupPanel').hidden", "the group panel");
+		await page.eval("$('applyGroupingButton').click(); true");
+		await page.until(`$('groupPanel').hidden && document.querySelectorAll('#gridBody tr.group-level-1').length === ${leafCount}`, "the regrouped result to be fully expanded");
 		// Reopening shows the grouping in force.
 		await page.eval("$('groupButton').click(); true");
 		await page.until("!$('groupPanel').hidden", "the group panel");
 		const reopened = await page.eval("({ checked: [...$('groupDimensionsList').querySelectorAll('label')].filter((l) => l.querySelector('input').checked).map((l) => l.textContent.trim()), measures: $('groupMeasuresList').querySelectorAll('.group-measure').length })");
 		assert(reopened.checked.join() === "Region,Status" && reopened.measures === 2, `the panel reopens with the current grouping: ${JSON.stringify(reopened)}`);
 		await page.eval("$('closeGroupButton').click(); true");
-		// Drilling through opens the group's rows in a new worksheet; the grouping stays on the first.
+		assert(await page.eval("$('groupButton').classList.contains('active')"), "the Group button stays lit while a grouping is applied");
+		// Drilling through (by the button, or by double-clicking the label) opens the group's rows in a new worksheet; the grouping stays on the first.
 		const status = await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label > span:not(.leaf-spacer)').textContent");
-		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-drill-button').click(); true");
-		await page.until(`$('sheetTabs').children.length === 2 && $('groupBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, "the detail worksheet for that group");
-		await page.eval("$('deleteSheetButton').click(); true");
-		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
-		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-		await page.until("$('sheetTabs').children.length === 1 && !$('groupBanner').hidden && document.querySelectorAll('#gridBody tr.group-level-0').length === 3", "the grouping to still be on the first worksheet");
+		for (const [how, trigger] of [["button", "document.querySelector('#gridBody tr.group-level-0 .group-drill-button').click()"], ["double-click", "document.querySelector('#gridBody tr.group-level-0 .group-label-cell').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"]]) {
+			await page.eval(trigger + "; true");
+			await page.until(`$('sheetTabs').children.length === 2 && $('groupBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, `the detail worksheet for that group (${how})`);
+			await page.eval("$('deleteSheetButton').click(); true");
+			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+			await page.until("$('sheetTabs').children.length === 1 && !$('groupBanner').hidden && document.querySelectorAll('#gridBody tr.group-level-0').length === 3", "the grouping to still be on the first worksheet");
+		}
 		// Clearing from the panel returns to the detail rows.
 		await page.eval("$('groupButton').click(); true");
 		await page.until("!$('groupPanel').hidden", "the group panel");
@@ -915,8 +933,11 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('chartDialog').open", "the chart dialog");
 		await page.eval("$('chartTitle').value = 'Smoke chart'; $('chartForm').requestSubmit(); true");
 		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer rect').length >= 6 && $('chartLayer').textContent.includes('Central')", "bars labelled by region");
-		await page.eval("$('exitPivotButton').click(); true");
-		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		// Applying a grouping replaces the pivot.
+		await page.eval(`(async () => { $('groupButton').click(); await wait(150); const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === 'Region').querySelector('input'); box.checked = true; fire(box, 'change'); $('applyGroupingButton').click(); return true; })()`);
+		await page.until("!$('groupBanner').hidden && $('pivotBanner').hidden && !$('pivotButton').classList.contains('active')", "the grouping to replace the pivot");
+		await page.eval("$('exitGroupingButton').click(); true");
+		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
 	await step("edits a cell, then undoes and redoes the edit", async () => {
