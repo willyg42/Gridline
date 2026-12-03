@@ -1,0 +1,260 @@
+// The Pivot panel (choose row and column fields, values, and a ranking rule),
+// and loading, applying and clearing a pivot. The rules are in pivot-draft.js
+// and the grid that shows the result is in pivot-grid.js; this file reads and
+// writes the live state and the DOM.
+import { api } from "./globals.js";
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { closeOtherPanels, registerPanel } from "./panels.js";
+import { isPivotActive } from "./worksheet-state.js";
+import { buildGroupMeasureControl } from "./grouping-panel.js";
+import {
+	decimalsFromInput, draftFromPivot, draftProblem, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
+	pivotMeasureFormats, placeField, rowRuleForControls, rowRuleFromControls, withoutMeasure,
+} from "./pivot-draft.js";
+
+export const pivotActive = () => isPivotActive(state.pivot);
+
+// pivotMeasureLabel names a value of the applied (or drafted) pivot, such as "Sum of Net sales".
+export const pivotMeasureLabel = (measure) => measureLabel(measure, state.availableColumns);
+
+// pivotMeasureFormat is the cell format a value asks for, or null for automatic.
+export const pivotMeasureFormat = measureFormat;
+
+export function openPivotPanel() {
+	if (!state.page) return;
+	closeOtherPanels("pivot");
+	state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+	elements.pivotPanel.hidden = false;
+	elements.pivotButton.classList.add("active");
+	renderPivotPanel();
+	elements.pivotFieldSearch.focus();
+}
+
+export function closePivotPanel() {
+	elements.pivotPanel.hidden = true;
+	elements.pivotButton.classList.toggle("active", pivotActive());
+}
+
+function addPivotField(axis, key, targetIndex = null) {
+	const draft = state.pivotDraft;
+	const placed = placeField(draft, axis, key, targetIndex);
+	if (!placed) return;
+	if (placed.refused) {
+		elements.pivotHint.textContent = placed.refused;
+		return;
+	}
+	draft.rows = placed.rows;
+	draft.columns = placed.columns;
+	renderPivotPanel();
+}
+
+function renderPivotPanel() {
+	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
+	elements.pivotFields.replaceChildren();
+	for (const column of pivotFields(state.availableColumns, elements.pivotFieldSearch.value)) {
+		const field = document.createElement("div");
+		field.className = "pivot-field";
+		field.draggable = true;
+		field.addEventListener("dragstart", () => { state.pivotDraggedField = column.key; });
+		const name = document.createElement("span");
+		name.textContent = column.label;
+		const rowButton = document.createElement("button");
+		rowButton.type = "button";
+		rowButton.textContent = "Row";
+		rowButton.title = `Add ${column.label} to rows`;
+		rowButton.addEventListener("click", () => addPivotField("rows", column.key));
+		const columnButton = document.createElement("button");
+		columnButton.type = "button";
+		columnButton.textContent = "Column";
+		columnButton.title = `Add ${column.label} to columns`;
+		columnButton.addEventListener("click", () => addPivotField("columns", column.key));
+		field.append(name, rowButton, columnButton);
+		elements.pivotFields.append(field);
+	}
+	for (const [axis, container] of [["rows", elements.pivotRows], ["columns", elements.pivotColumns]]) {
+		container.replaceChildren();
+		draft[axis].forEach((key, index) => {
+			const item = document.createElement("div");
+			item.className = "pivot-axis-field";
+			item.draggable = true;
+			item.addEventListener("dragstart", () => { state.pivotDraggedField = key; });
+			item.addEventListener("dragover", (event) => event.preventDefault());
+			item.addEventListener("drop", (event) => {
+				event.preventDefault();
+				addPivotField(axis, state.pivotDraggedField, index);
+			});
+			const label = document.createElement("span");
+			label.textContent = state.availableColumns.find((column) => column.key === key)?.label || key;
+			const remove = document.createElement("button");
+			remove.type = "button";
+			remove.textContent = "×";
+			remove.title = `Remove ${label.textContent}`;
+			remove.addEventListener("click", () => {
+				draft[axis].splice(index, 1);
+				renderPivotPanel();
+			});
+			item.append(label, remove);
+			container.append(item);
+		});
+	}
+	elements.pivotMeasures.replaceChildren();
+	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
+	renderPivotRowRule(draft);
+	elements.addPivotMeasure.disabled = draft.measures.length >= maximumPivotMeasures;
+	elements.pivotHint.textContent = pivotHint(draft);
+}
+
+// buildPivotMeasureControl is a value row: the group summary controls plus a
+// number format and decimals.
+function buildPivotMeasureControl(measure, index) {
+	normalizeMeasure(measure);
+	const row = buildGroupMeasureControl(measure, index);
+	row.className = "pivot-measure";
+	const remove = row.lastElementChild;
+	const format = document.createElement("select");
+	for (const [value, label] of pivotMeasureFormats) format.append(new Option(label, value));
+	format.value = measure.format;
+	format.addEventListener("change", () => { measure.format = format.value; });
+	const decimals = document.createElement("input");
+	decimals.type = "number";
+	decimals.min = "0";
+	decimals.max = "6";
+	decimals.placeholder = "Decimals";
+	decimals.value = measure.decimals ?? "";
+	decimals.addEventListener("change", () => { measure.decimals = decimalsFromInput(decimals.value); });
+	row.insertBefore(format, remove);
+	row.insertBefore(decimals, remove);
+	remove.replaceWith(remove.cloneNode(true));
+	row.lastElementChild.addEventListener("click", () => {
+		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
+		renderPivotPanel();
+	});
+	return row;
+}
+
+function renderPivotRowRule(draft) {
+	const rule = rowRuleForControls(draft);
+	elements.pivotSortMeasure.replaceChildren(new Option("Default row order", "-1"));
+	draft.measures.forEach((measure, index) => elements.pivotSortMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
+	elements.pivotSortMeasure.value = rule ? String(rule.measureIndex) : "-1";
+	elements.pivotSortDirection.value = rule?.direction || "desc";
+	elements.pivotRankLimit.value = String(rule?.limit || 0);
+	elements.pivotValueOperator.value = rule?.operator || "";
+	elements.pivotValueThreshold.value = String(rule?.value || 0);
+	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) control.disabled = !rule;
+}
+
+function updatePivotRowRule() {
+	const draft = state.pivotDraft;
+	if (!draft) return;
+	draft.rowRule = rowRuleFromControls({
+		measure: elements.pivotSortMeasure.value,
+		direction: elements.pivotSortDirection.value,
+		limit: elements.pivotRankLimit.value,
+		operator: elements.pivotValueOperator.value,
+		value: elements.pivotValueThreshold.value,
+	}, draft.measures.length);
+	renderPivotPanel();
+}
+
+// loadPivot asks Snowflake for the applied pivot.
+export async function loadPivot() {
+	if (!pivotActive() || !state.source) {
+		state.pivotResult = null;
+		if (state.page) actions.render();
+		return;
+	}
+	state.pivotController?.abort();
+	const controller = new AbortController();
+	state.pivotController = controller;
+	const epoch = state.requestEpoch;
+	actions.setLoading(true, "Building pivot table in Snowflake…");
+	try {
+		const result = await api("/api/v1/pivot", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				source: state.source, search: state.search, filters: state.filters,
+				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+				rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: 500,
+			}),
+			signal: controller.signal,
+			fallbackMessage: "Pivot table failed",
+		});
+		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
+		state.pivotResult = result;
+		state.pivotCollapsed = new Set();
+		actions.render();
+	} catch (error) {
+		if (error.name !== "AbortError") actions.showToast(error.message);
+	} finally {
+		if (state.pivotController === controller) {
+			state.pivotController = null;
+			actions.setLoading(false);
+		}
+	}
+}
+
+function applyPivot() {
+	const draft = state.pivotDraft;
+	const problem = draftProblem(draft);
+	if (problem) {
+		elements.pivotHint.textContent = problem;
+		return;
+	}
+	state.groupController?.abort();
+	state.grouping = { dimensions: [], measures: [] };
+	state.groupResult = null;
+	elements.groupButton.classList.remove("active");
+	state.pivot = structuredClone(draft);
+	state.pivotResult = null;
+	actions.persistWorkbook();
+	closePivotPanel();
+	loadPivot();
+}
+
+function clearPivot() {
+	state.pivotController?.abort();
+	state.pivot = { rows: [], columns: [], measures: [] };
+	state.pivotResult = null;
+	state.pivotDraft = null;
+	state.pivotCollapsed = new Set();
+	actions.persistWorkbook();
+	closePivotPanel();
+	actions.render();
+}
+
+export function registerPivotEvents() {
+	registerPanel("pivot", closePivotPanel);
+	elements.pivotButton.addEventListener("click", () => {
+		if (elements.pivotPanel.hidden) openPivotPanel();
+		else closePivotPanel();
+	});
+	elements.closePivot.addEventListener("click", closePivotPanel);
+	elements.pivotFieldSearch.addEventListener("input", renderPivotPanel);
+	for (const control of [elements.pivotSortMeasure, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) {
+		control.addEventListener("change", updatePivotRowRule);
+	}
+	elements.addPivotMeasure.addEventListener("click", () => {
+		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
+		state.pivotDraft.measures.push({ function: "count", column: "" });
+		renderPivotPanel();
+	});
+	for (const zone of [elements.pivotRows, elements.pivotColumns]) {
+		zone.addEventListener("dragover", (event) => {
+			event.preventDefault();
+			zone.classList.add("drag-over");
+		});
+		zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
+		zone.addEventListener("drop", (event) => {
+			event.preventDefault();
+			zone.classList.remove("drag-over");
+			addPivotField(zone.dataset.axis, state.pivotDraggedField);
+		});
+	}
+	elements.applyPivot.addEventListener("click", applyPivot);
+	elements.clearPivot.addEventListener("click", clearPivot);
+	elements.exitPivot.addEventListener("click", clearPivot);
+}
