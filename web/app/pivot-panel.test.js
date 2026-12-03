@@ -1,0 +1,105 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadBrowserModules, fakeActions } from "./test-env.js";
+
+// A DOM node that remembers its listeners and children, so a drag and drop can
+// be replayed against the real panel code.
+class FakeNode {
+	constructor() {
+		this.listeners = {};
+		this.children = [];
+		this.dataset = {};
+		this.style = {};
+		this.value = "";
+		this.hidden = false;
+		this.disabled = false;
+		this.textContent = "";
+		this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false };
+	}
+	addEventListener(type, handler) { (this.listeners[type] ||= []).push(handler); }
+	append(...nodes) { this.children.push(...nodes); }
+	replaceChildren(...nodes) { this.children = nodes; }
+	setAttribute() {}
+	querySelector() { return null; }
+	querySelectorAll() { return []; }
+	// fire runs the listeners the way the browser does: on the node, then its parent.
+	fire(type, parent = null) {
+		let stopped = false;
+		const event = { preventDefault() {}, stopPropagation() { stopped = true; } };
+		for (const handler of this.listeners[type] || []) handler(event);
+		if (!stopped && parent) for (const handler of parent.listeners[type] || []) handler(event);
+	}
+}
+
+const [{ elements }, { state }, panel] = await loadBrowserModules(["./elements.js", "./state.js", "./pivot-panel.js"]);
+
+const columns = ["Region", "Status", "Segment", "Year"].map((key) => ({ key, label: key }));
+
+function setUp(draft) {
+	fakeActions();
+	globalThis.document.createElement = () => new FakeNode();
+	globalThis.Option = FakeNode;
+	for (const key of Object.keys(elements)) elements[key] = new FakeNode();
+	elements.pivotRows.dataset.axis = "rows";
+	elements.pivotColumns.dataset.axis = "columns";
+	state.availableColumns = columns;
+	state.pivotDraft = draft;
+	state.pivotDraggedField = "";
+	panel.registerPivotEvents();
+	elements.pivotFieldSearch.fire("input");
+}
+
+const rowItems = () => elements.pivotRows.children;
+
+test("the panel draws one draggable item per axis field", () => {
+	setUp({ rows: ["Region", "Status"], columns: ["Year"], measures: [] });
+	assert.equal(rowItems().length, 2);
+	assert.equal(elements.pivotColumns.children.length, 1);
+	assert.ok(rowItems().every((item) => item.draggable));
+});
+
+test("dropping a row field on another row field puts it at that position", () => {
+	setUp({ rows: ["Region", "Status", "Segment"], columns: ["Year"], measures: [] });
+	rowItems()[2].fire("dragstart");
+	assert.equal(state.pivotDraggedField, "Segment");
+	rowItems()[0].fire("drop", elements.pivotRows);
+	assert.deepEqual(state.pivotDraft.rows, ["Segment", "Region", "Status"], "the axis zone's drop must not move it to the end");
+});
+
+test("dragging the first field onto the last moves it to the end", () => {
+	setUp({ rows: ["Region", "Status", "Segment"], columns: ["Year"], measures: [] });
+	rowItems()[0].fire("dragstart");
+	rowItems()[2].fire("drop", elements.pivotRows);
+	assert.deepEqual(state.pivotDraft.rows, ["Status", "Segment", "Region"]);
+});
+
+test("dropping on the empty part of an axis appends the field", () => {
+	setUp({ rows: ["Region", "Status"], columns: ["Year"], measures: [] });
+	state.pivotDraggedField = "Segment";
+	elements.pivotRows.fire("drop");
+	assert.deepEqual(state.pivotDraft.rows, ["Region", "Status", "Segment"]);
+});
+
+test("a field dropped on the other axis moves there", () => {
+	setUp({ rows: ["Region", "Status"], columns: ["Year"], measures: [] });
+	rowItems()[1].fire("dragstart");
+	elements.pivotColumns.children[0].fire("drop", elements.pivotColumns);
+	assert.deepEqual(state.pivotDraft.rows, ["Region"]);
+	assert.deepEqual(state.pivotDraft.columns, ["Status", "Year"]);
+});
+
+test("a drop that would break the field limit is refused with a message", () => {
+	setUp({ rows: ["Region", "Status", "Segment"], columns: ["Year"], measures: [] });
+	state.pivotDraggedField = "Extra";
+	elements.pivotRows.fire("drop");
+	assert.deepEqual(state.pivotDraft.rows, ["Region", "Status", "Segment"]);
+	assert.match(elements.pivotHint.textContent, /at most three row fields/);
+});
+
+test("the remove button takes a field off its axis", () => {
+	setUp({ rows: ["Region", "Status"], columns: ["Year"], measures: [] });
+	const remove = rowItems()[0].children[1];
+	remove.fire("click");
+	assert.deepEqual(state.pivotDraft.rows, ["Status"]);
+	assert.equal(rowItems().length, 1, "the panel is redrawn");
+});

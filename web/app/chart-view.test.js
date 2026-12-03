@@ -32,6 +32,17 @@ test("values follow the pivot value's format and decimals", () => {
 	assert.equal(chartValueText(12.3456, { decimals: 3 }), "12.346");
 });
 
+test("automatic decimals (null) use the default precision, not zero", () => {
+	assert.equal(chartValueText(12.3456, { decimals: null }), "12.35");
+	assert.equal(chartValueText(12.3456, { decimals: "" }), "12.35");
+	assert.equal(chartValueText(12.3456, {}), "12.35");
+	assert.equal(chartValueText(1500, { decimals: null }, true), "1.5K");
+	assert.equal(chartValueText(12.3456, { decimals: 0 }), "12", "an explicit zero is still zero");
+	assert.equal(chartValueText(100000, { function: "count", decimals: null }), "100,000", "counts are whole numbers");
+	assert.equal(chartValueText(100000, { function: "sum", decimals: null }), "100,000.00");
+	assert.equal(chartValueText(7, { function: "count", decimals: 2 }), "7.00", "an explicit choice wins for counts too");
+});
+
 test("a missing or non-numeric value is a dash", () => {
 	for (const value of [null, undefined, NaN, "abc", Infinity]) assert.equal(chartValueText(value, {}), "—", String(value));
 	assert.equal(chartValueText(0, {}), "0.00");
@@ -205,7 +216,8 @@ test("crowded axes label every nth category, and long labels are shortened", () 
 
 test("hover text names the category, series and value", () => {
 	// Known quirk, kept as it was: a measure saved with decimals null is formatted with no decimals (Number(null) is 0).
-	assert.equal(markTitle(data(), 0, 1, 20), "Central · Watch: 20");
+	assert.equal(markTitle(data(), 0, 1, 20), "Central · Watch: 20.00", "automatic decimals (null) use the default precision");
+	assert.equal(markTitle(data({ measure: { decimals: 0 } }), 0, 1, 20), "Central · Watch: 20");
 	assert.equal(markTitle(data({ measure: {} }), 0, 1, 20), "Central · Watch: 20.00");
 });
 
