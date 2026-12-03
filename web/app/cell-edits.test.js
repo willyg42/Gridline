@@ -1,0 +1,264 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ state }, { elements }, edits, cellValues] = await loadBrowserModules(["./state.js", "./elements.js", "./cell-edits.js", "./cell-values.js"]);
+const sep = "\u001f";
+const key = (id, column) => `${id}${sep}${column}`;
+
+// A page of three rows and two columns (a number and a text), with the cursor on row 1, column 0.
+function setUp({ bounds = { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 } } = {}) {
+	const calls = fakeActions({
+		globalRowNumber: (row) => 100 + row + 1,
+		createQuerySnapshot: () => ({}),
+		clampRow: (row) => Math.max(0, Math.min(2, row)),
+		clampColumn: (column) => Math.max(0, Math.min(1, column)),
+		selectionBounds: () => bounds,
+	});
+	state.availableColumns = [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }];
+	state.calculatedColumns = [];
+	state.page = {
+		columns: [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }],
+		rows: [{ net: 10, name: "x" }, { net: 20, name: "y" }, { net: 30, name: "z" }],
+		rowIds: ["a", "b", "c"],
+	};
+	state.pageRowNumbers = [101, 102, 103];
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	state.formulas = {};
+	state.values = {};
+	state.formats = {};
+	state.editUndo = [];
+	state.editRedo = [];
+	state.formulaValueCache = new Map();
+	state.calculatedColumnCache = new Map();
+	state.formulaEditing = true;
+	elements.formula.value = "";
+	return calls;
+}
+
+const named = (calls, name) => calls.filter((call) => call[0] === name);
+const toasts = (calls) => named(calls, "showToast").map((call) => call[1]);
+
+test("typed text becomes a value by the column's type, and a formula becomes a record", () => {
+	setUp();
+	const net = state.page.columns[0];
+	assert.deepEqual(edits.overlayFromInput("1,250", net), { kind: "value", value: 1250 });
+	assert.deepEqual(edits.overlayFromInput("", net), { kind: "value", value: "" });
+	assert.equal(edits.overlayFromInput("", net, false), null);
+	assert.throws(() => edits.overlayFromInput("abc", net), /Net requires a numeric value/);
+	const formula = edits.overlayFromInput("=A101+1", net);
+	assert.equal(formula.kind, "formula");
+	assert.equal(formula.value.expression, "=A101+1");
+	assert.deepEqual(Object.keys(formula.value.bindings), ["A101"]);
+	assert.deepEqual(edits.overlayFromInput(undefined, state.page.columns[1]), { kind: "value", value: "" });
+});
+
+test("a formula that cannot be used is refused with a reason", () => {
+	setUp();
+	const net = state.page.columns[0];
+	assert.throws(() => edits.overlayFromInput("=SUM(", net), /Complete the function/);
+	assert.throws(() => edits.overlayFromInput("=1+", net), /Invalid or unsupported formula: #FORMULA!/);
+	assert.throws(() => edits.overlayFromInput("=NOSUCHFUNCTION(1)", net), /Unsupported function NOSUCHFUNCTION/);
+});
+
+test("committing the formula bar stores the value, records it, saves and redraws", () => {
+	const calls = setUp();
+	elements.formula.value = "  42  ";
+	edits.commitFormulaInput();
+	assert.equal(state.values[key("b", "net")], 42);
+	assert.equal(state.formulaEditing, false);
+	assert.equal(state.editUndo.length, 1);
+	assert.equal(state.editUndo[0].label, "Cell edit");
+	assert.deepEqual(state.editUndo[0].changes[0], { key: key("b", "net"), previous: null, next: { kind: "value", value: 42 } });
+	assert.equal(named(calls, "persistWorkbook").length, 1);
+	assert.equal(named(calls, "render").length, 1);
+});
+
+test("committing the formula bar edits the cell the cursor is on, kept inside the page", () => {
+	setUp();
+	state.selection.focusRow = 99;
+	state.selection.focusColumn = 1;
+	elements.formula.value = "typed";
+	edits.commitFormulaInput();
+	assert.equal(state.values[key("c", "name")], "typed");
+});
+
+test("committing an unchanged cell records nothing and leaves edit mode", () => {
+	const calls = setUp();
+	state.values[key("b", "net")] = 20;
+	elements.formula.value = "20";
+	edits.commitFormulaInput();
+	assert.equal(state.editUndo.length, 0);
+	assert.equal(state.formulaEditing, false);
+	assert.equal(named(calls, "persistWorkbook").length, 0);
+	assert.equal(named(calls, "render").length, 0);
+});
+
+test("committing something the cell cannot hold says why and puts the cell back", () => {
+	const calls = setUp();
+	elements.formula.value = "not a number";
+	edits.commitFormulaInput();
+	assert.deepEqual(toasts(calls), ["Net requires a numeric value"]);
+	assert.deepEqual(named(calls, "renderSelection"), [["renderSelection", false]]);
+	assert.equal(state.editUndo.length, 0);
+	assert.deepEqual(state.values, {});
+	assert.equal(state.formulaEditing, false);
+	assert.equal(named(calls, "persistWorkbook").length, 0);
+});
+
+test("committing with no rows loaded does nothing", () => {
+	const calls = setUp();
+	state.page.rows = [];
+	elements.formula.value = "1";
+	edits.commitFormulaInput();
+	assert.equal(calls.length, 0);
+	assert.equal(state.formulaEditing, true);
+});
+
+test("an edit that changes nothing is not recorded; one that does clears redo and stale results", () => {
+	setUp();
+	assert.equal(edits.commitEditAction("Same", [{ key: key("a", "net"), previous: null, next: null }]), false);
+	assert.equal(state.editUndo.length, 0);
+	state.editRedo = [{ label: "old" }];
+	state.formulaValueCache.set("x", 1);
+	const changed = edits.commitEditAction("Change", [
+		{ key: key("a", "net"), previous: null, next: { kind: "value", value: 5 } },
+		{ key: key("b", "net"), previous: null, next: null },
+	]);
+	assert.equal(changed, true);
+	assert.equal(state.values[key("a", "net")], 5);
+	assert.equal(state.editUndo.length, 1);
+	assert.equal(state.editUndo[0].changes.length, 1, "only the real change is kept");
+	assert.deepEqual(state.editRedo, []);
+	assert.equal(state.formulaValueCache.size, 0);
+});
+
+test("an edit replaces whatever the cell held before", () => {
+	setUp();
+	state.values[key("a", "net")] = 1;
+	state.formulas[key("a", "net")] = { expression: "=A101", bindings: {}, ranges: {} };
+	edits.commitEditAction("Value", [{ key: key("a", "net"), previous: cellValues.overlayForCell(0, 0), next: { kind: "value", value: 7 } }]);
+	assert.equal(state.values[key("a", "net")], 7);
+	assert.equal(key("a", "net") in state.formulas, false, "a value replaces a formula");
+	const formula = { expression: "=A102", bindings: {}, ranges: {} };
+	edits.commitEditAction("Formula", [{ key: key("a", "net"), previous: { kind: "value", value: 7 }, next: { kind: "formula", value: formula } }]);
+	assert.equal(state.formulas[key("a", "net")], formula);
+	assert.equal(key("a", "net") in state.values, false, "a formula replaces a value");
+	edits.commitEditAction("Clear", [{ key: key("a", "net"), previous: { kind: "formula", value: formula }, next: null }]);
+	assert.equal(key("a", "net") in state.formulas || key("a", "net") in state.values, false);
+});
+
+test("a format edit changes formats and leaves values alone", () => {
+	setUp();
+	edits.commitEditAction("Format", [{ key: key("a", "net"), previous: null, next: { numberFormat: "currency" } }], "format");
+	assert.equal(state.formats[key("a", "net")].numberFormat, "currency");
+	assert.deepEqual(state.values, {});
+	assert.equal(state.editUndo[0].domain, "format");
+});
+
+test("undo puts back the earlier cell and redo reapplies it, each saved and announced", () => {
+	const calls = setUp();
+	edits.commitEditAction("Cell edit", [{ key: key("a", "net"), previous: null, next: { kind: "value", value: 5 } }]);
+	state.formulaValueCache.set("stale", 1);
+	edits.undoEdit();
+	assert.equal(key("a", "net") in state.values, false);
+	assert.equal(state.editUndo.length, 0);
+	assert.equal(state.editRedo.length, 1);
+	assert.equal(state.formulaValueCache.size, 0);
+	assert.equal(named(calls, "persistWorkbook").length, 1);
+	assert.equal(named(calls, "render").length, 1);
+	assert.deepEqual(toasts(calls), ["Cell edit undone"]);
+	state.formulaValueCache.set("stale", 1);
+	edits.redoEdit();
+	assert.equal(state.values[key("a", "net")], 5);
+	assert.equal(state.editUndo.length, 1, "a redone edit can be undone again");
+	assert.equal(state.editRedo.length, 0);
+	assert.equal(state.formulaValueCache.size, 0);
+	assert.equal(named(calls, "persistWorkbook").length, 2);
+	assert.equal(named(calls, "render").length, 2);
+	assert.deepEqual(toasts(calls), ["Cell edit undone", "Cell edit restored"]);
+});
+
+test("undo and redo of a format change touch formats, not values", () => {
+	setUp();
+	state.values[key("a", "net")] = 3;
+	edits.commitEditAction("Format range", [{ key: key("a", "net"), previous: null, next: { numberFormat: "percent" } }], "format");
+	edits.undoEdit();
+	assert.equal(key("a", "net") in state.formats, false);
+	assert.equal(state.values[key("a", "net")], 3);
+	edits.redoEdit();
+	assert.equal(state.formats[key("a", "net")].numberFormat, "percent");
+	assert.equal(state.values[key("a", "net")], 3);
+});
+
+test("undo and redo with nothing to do say so and change nothing", () => {
+	const calls = setUp();
+	edits.undoEdit();
+	edits.redoEdit();
+	assert.deepEqual(toasts(calls), ["Nothing to undo", "Nothing to redo"]);
+	assert.equal(named(calls, "persistWorkbook").length, 0);
+	assert.equal(named(calls, "render").length, 0);
+});
+
+test("clearing a range blanks every cell in it, saves, and says how many", () => {
+	const calls = setUp({ bounds: { startRow: 0, endRow: 1, startColumn: 0, endColumn: 1 } });
+	state.values[key("a", "net")] = 1;
+	assert.equal(edits.clearSelectionOverlays(), true);
+	for (const [id, column] of [["a", "net"], ["a", "name"], ["b", "net"], ["b", "name"]]) assert.deepEqual([id, state.values[key(id, column)]], [id, ""]);
+	assert.equal(key("c", "net") in state.values, false);
+	assert.equal(state.editUndo.length, 1);
+	assert.equal(state.editUndo[0].label, "Clear range");
+	assert.equal(named(calls, "persistWorkbook").length, 1);
+	assert.equal(named(calls, "render").length, 1);
+	assert.deepEqual(toasts(calls), ["4 cells cleared"]);
+	assert.equal(state.editUndo[0].changes.find((change) => change.key === key("a", "net")).previous.value, 1, "what was there can be restored");
+});
+
+test("clearing cells that are already blank says so and records nothing", () => {
+	const calls = setUp();
+	for (const id of ["a", "b"]) for (const column of ["net", "name"]) state.values[key(id, column)] = "";
+	assert.equal(edits.clearSelectionOverlays("Delete"), false);
+	assert.deepEqual(toasts(calls), ["The selected cells are already blank"]);
+	assert.equal(state.editUndo.length, 0);
+	assert.equal(named(calls, "persistWorkbook").length, 0);
+});
+
+test("a range of more than 10,000 cells is refused", () => {
+	const calls = setUp({ bounds: { startRow: 0, endRow: 99, startColumn: 0, endColumn: 100 } });
+	assert.equal(edits.clearSelectionOverlays(), false);
+	assert.deepEqual(toasts(calls), ["Range edits are limited to 10,000 cells at a time"]);
+	assert.equal(state.editUndo.length, 0);
+});
+
+test("clearing with no rows loaded does nothing", () => {
+	const calls = setUp();
+	state.page.rows = [];
+	assert.equal(edits.clearSelectionOverlays(), undefined);
+	assert.equal(calls.length, 0);
+});
+
+test("the formula bar can be focused for typing, optionally starting a formula", () => {
+	setUp();
+	const seen = [];
+	elements.formula.focus = () => seen.push("focus");
+	elements.formula.select = () => seen.push("select");
+	elements.formula.setSelectionRange = (start, end) => seen.push(`range ${start},${end}`);
+	state.formulaEditing = false;
+	elements.formula.value = "keep";
+	edits.focusFormulaBar();
+	assert.equal(state.formulaEditing, true);
+	assert.equal(elements.formula.value, "keep");
+	assert.deepEqual(seen, ["focus", "select"]);
+	seen.length = 0;
+	state.formulaEditing = false;
+	edits.focusFormulaBar(true);
+	assert.equal(elements.formula.value, "=");
+	assert.equal(state.formulaEditing, true);
+	assert.deepEqual(seen, ["focus", "range 1,1"]);
+	seen.length = 0;
+	state.page.rows = [];
+	state.formulaEditing = false;
+	edits.focusFormulaBar();
+	assert.deepEqual(seen, []);
+	assert.equal(state.formulaEditing, false);
+});
