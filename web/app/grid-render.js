@@ -1,0 +1,246 @@
+// Drawing the grid: the virtualized header and body rows, spacers for the rows
+// and columns that are not rendered, and how one cell's value is shown.
+import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
+import { elements } from "./elements.js";
+import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
+import { actions } from "./actions.js";
+import { formatDateValue, formatNumericValue, number } from "./format.js";
+import { showToast } from "./toast.js";
+import { columnPinnedOffsets } from "./column-layout.js";
+import { applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
+import { openFilterPanel } from "./filters-panel.js";
+import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
+import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
+import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
+
+export function renderVirtualRows(force = false) {
+	if (!state.page || state.groupResult || state.pivotResult) return;
+	const nextRowWindow = calculateVirtualWindow({
+		rowCount: state.page.rows.length,
+		rowHeight: virtualRowHeight,
+		scrollTop: elements.grid.scrollTop,
+		viewportHeight: elements.grid.clientHeight,
+		overscan: virtualOverscan,
+		headerHeight: virtualHeaderHeight,
+	});
+	const nextColumnWindow = calculateColumnWindow({
+		columns: state.page.columns,
+		scrollLeft: elements.grid.scrollLeft,
+		viewportWidth: elements.grid.clientWidth,
+		reservedWidth: gridReservedWidth,
+		overscanPixels: virtualColumnOverscan,
+	});
+	const rowsChanged = nextRowWindow.start !== state.virtualWindow.start || nextRowWindow.end !== state.virtualWindow.end;
+	const columnsChanged = nextColumnWindow.signature !== state.virtualColumnWindow.signature;
+	if (!force && !rowsChanged && !columnsChanged) return;
+	state.virtualWindow = nextRowWindow;
+	state.virtualColumnWindow = nextColumnWindow;
+	if (force || columnsChanged) elements.head.replaceChildren(buildHeader(nextColumnWindow));
+	if (force || columnsChanged) renderColumnStatus();
+	const fragment = document.createDocumentFragment();
+	if (nextRowWindow.topSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.topSpacer));
+	for (let rowIndex = nextRowWindow.start; rowIndex < nextRowWindow.end; rowIndex += 1) {
+		fragment.append(buildRow(state.page.rows[rowIndex], rowIndex, nextColumnWindow));
+	}
+	if (nextRowWindow.bottomSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.bottomSpacer));
+	elements.body.replaceChildren(fragment);
+	renderSelection(false, { updateInspector: false });
+}
+
+export function renderColumnStatus() {
+	const renderedColumns = state.virtualColumnWindow.renderedIndices.length;
+	const renderStatus = renderedColumns < state.page.columns.length ? `${number.format(renderedColumns)} rendered` : "live data";
+	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns · ${renderStatus}`;
+}
+
+function buildVirtualSpacer(height) {
+	const row = document.createElement("tr");
+	row.className = "virtual-spacer";
+	row.setAttribute("aria-hidden", "true");
+	const cell = document.createElement("td");
+	cell.colSpan = Math.max(2, state.virtualColumnWindow.renderedIndices.length + 4);
+	cell.style.height = `${height}px`;
+	row.append(cell);
+	return row;
+}
+
+function buildVirtualColumnSpacer(tagName, width) {
+	const cell = document.createElement(tagName);
+	cell.className = "virtual-column-spacer";
+	cell.setAttribute("aria-hidden", "true");
+	cell.style.width = `${width}px`;
+	cell.style.minWidth = `${width}px`;
+	cell.style.maxWidth = `${width}px`;
+	return cell;
+}
+
+function appendVirtualizedColumns(row, window, tagName, createCell) {
+	window.pinnedIndices.forEach((columnIndex) => row.append(createCell(columnIndex)));
+	if (window.leftSpacer > 0) row.append(buildVirtualColumnSpacer(tagName, window.leftSpacer));
+	window.visibleIndices.forEach((columnIndex) => row.append(createCell(columnIndex)));
+	if (window.rightSpacer > 0) row.append(buildVirtualColumnSpacer(tagName, window.rightSpacer));
+}
+
+function buildHeader(window) {
+	const columns = state.page.columns;
+  const row = document.createElement("tr");
+	row.setAttribute("aria-rowindex", "1");
+  const corner = document.createElement("th");
+  corner.className = "row-number";
+	corner.setAttribute("aria-colindex", "1");
+  corner.textContent = "#";
+	corner.title = "Select all cells on this page";
+	corner.addEventListener("mousedown", (event) => {
+		event.preventDefault();
+		selectAllCells();
+	});
+  row.append(corner);
+  const pinnedOffsets = columnPinnedOffsets(columns);
+  const createCell = (columnIndex) => {
+	const column = columns[columnIndex];
+    const cell = document.createElement("th");
+    cell.style.width = `${column.width}px`;
+	cell.style.minWidth = `${column.width}px`;
+	cell.style.maxWidth = `${column.width}px`;
+	cell.dataset.columnKey = column.key;
+	cell.dataset.column = columnIndex;
+	cell.setAttribute("aria-colindex", String(columnIndex + 2));
+    cell.className = column.sortable ? "sortable" : "";
+	if (column.calculated) cell.classList.add("calculated-column");
+	applyPinnedCellStyle(cell, column, pinnedOffsets);
+	const heading = document.createElement("div");
+	heading.className = "column-heading";
+	const selector = document.createElement("button");
+	selector.type = "button";
+	selector.className = "column-select-handle";
+	selector.textContent = columnIndexToLetters(columnIndex);
+	selector.title = `Select ${column.label} column`;
+	selector.setAttribute("aria-label", `Select ${column.label} column`);
+	selector.addEventListener("mousedown", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		selectColumn(columnIndex, event.shiftKey);
+	});
+	const label = document.createElement("span");
+	label.className = "column-label";
+    const arrow = state.sort === column.key ? (state.direction === "asc" ? " ↑" : " ↓") : "";
+	label.textContent = column.label + arrow;
+	label.title = column.calculated ? column.expression : column.sortable ? `Sort by ${column.label}` : column.label;
+	label.addEventListener("click", (event) => {
+		event.stopPropagation();
+		if (!column.sortable) return;
+		state.direction = state.sort === column.key && state.direction === "asc" ? "desc" : "asc";
+		state.sort = column.key;
+		const directionLabel = state.direction === "asc" ? "ascending" : "descending";
+		actions.resetPaging(`Sorting by ${column.label} (${directionLabel})…`);
+	});
+	const filterButton = document.createElement("button");
+	filterButton.type = "button";
+	filterButton.className = "column-filter-button";
+	if (column.calculated) {
+		filterButton.classList.add("calculated-edit-button");
+		filterButton.textContent = "fx";
+		filterButton.title = `Edit ${column.label}`;
+		filterButton.setAttribute("aria-label", `Edit calculated column ${column.label}`);
+		filterButton.dataset.calculatedColumnKey = column.key;
+		filterButton.addEventListener("click", (event) => {
+			event.stopPropagation();
+			const definition = calculatedColumnDefinition(event.currentTarget.dataset.calculatedColumnKey);
+			if (!definition) {
+				showToast(`Could not find calculated column ${column.label}`);
+				return;
+			}
+			openCalculatedColumnDialog(definition);
+		});
+	} else {
+		if (state.filters.some((filter) => filter.column === column.key)) filterButton.classList.add("active");
+		filterButton.textContent = "⌁";
+		filterButton.title = `Filter ${column.label}`;
+		filterButton.setAttribute("aria-label", `Filter ${column.label}`);
+		filterButton.addEventListener("click", (event) => {
+		  event.stopPropagation();
+		  openFilterPanel(column.key);
+		});
+	}
+	heading.append(selector, label, filterButton);
+	cell.append(heading);
+	const resizer = document.createElement("span");
+	resizer.className = "column-resizer";
+	resizer.title = `Resize ${column.label}`;
+	resizer.addEventListener("mousedown", (event) => startColumnResize(event, column));
+	cell.append(resizer);
+	return cell;
+	};
+	appendVirtualizedColumns(row, window, "th", createCell);
+	const addColumn = document.createElement("th");
+	addColumn.className = "calculated-add-header";
+	const addButton = document.createElement("button");
+	addButton.type = "button";
+	addButton.textContent = "+ Add calculated column";
+	addButton.addEventListener("click", () => {
+		if (!elements.calculatedColumnDialog.open) openCalculatedColumnDialog();
+	});
+	addColumn.append(addButton);
+	row.append(addColumn);
+  return row;
+}
+
+function buildRow(rowData, rowIndex, window) {
+	const columns = state.page.columns;
+  const row = document.createElement("tr");
+	row.setAttribute("aria-rowindex", String(rowIndex + 2));
+  const numberCell = document.createElement("td");
+  numberCell.className = "row-number";
+	numberCell.setAttribute("aria-colindex", "1");
+	numberCell.dataset.rowHeader = rowIndex;
+	numberCell.textContent = number.format(actions.globalRowNumber(rowIndex));
+	numberCell.title = `Select row ${numberCell.textContent}`;
+  row.append(numberCell);
+  const pinnedOffsets = columnPinnedOffsets(columns);
+  const createCell = (columnIndex) => {
+	const column = columns[columnIndex];
+    const cell = document.createElement("td");
+    cell.dataset.row = rowIndex;
+    cell.dataset.column = columnIndex;
+	cell.setAttribute("aria-colindex", String(columnIndex + 2));
+    cell.classList.add(column.type);
+    cell.style.width = `${column.width}px`;
+	cell.style.minWidth = `${column.width}px`;
+	cell.style.maxWidth = `${column.width}px`;
+	cell.dataset.columnKey = column.key;
+	applyPinnedCellStyle(cell, column, pinnedOffsets);
+	const formula = formulaForCell(rowIndex, columnIndex);
+	const overlay = valueForCell(rowIndex, columnIndex);
+	if (formula) {
+		cell.classList.add("formula-cell");
+		cell.title = formula.expression;
+	} else if (overlay.found) {
+		cell.classList.add("overlay-cell");
+		cell.title = "Worksheet value overlay · Snowflake source unchanged";
+	}
+	const cellFormat = formatForCell(rowIndex, columnIndex);
+	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, cellFormat);
+	return cell;
+	};
+	appendVirtualizedColumns(row, window, "td", createCell);
+	const addColumnSpacer = document.createElement("td");
+	addColumnSpacer.className = "calculated-add-cell";
+	row.append(addColumnSpacer);
+  return row;
+}
+
+export function setCellContent(cell, value, type, format = "", cellFormat = null) {
+	if (cellFormat?.alignment) cell.classList.add(`cell-align-${cellFormat.alignment}`);
+	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
+	if (value === null || value === undefined || value === "") cell.textContent = "";
+	else if (typeof value === "string" && value.startsWith("#")) cell.textContent = value;
+	else if (numberFormat === "text") cell.textContent = String(value);
+	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
+	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(Number(value), numberFormat, cellFormat?.decimals);
+  else if (!cellFormat?.numberFormat && type === "status") {
+    const badge = document.createElement("span");
+    badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;
+    badge.textContent = value;
+    cell.append(badge);
+  } else cell.textContent = value;
+}
