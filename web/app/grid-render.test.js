@@ -23,7 +23,7 @@ function node(tag = "div") {
 
 const toasts = [];
 function setUp() {
-	const calls = fakeActions({ globalRowNumber: (row) => 1000 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {}, currentSelectionReference: () => "A1", resetPaging: () => {}, renderVirtualRows: () => {} });
+	const calls = fakeActions({ globalRowNumber: (row) => 1000 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {}, resetPaging: () => {}, renderVirtualRows: () => {} });
 	globalThis.document.createElement = node;
 	globalThis.document.createDocumentFragment = () => node("fragment");
 	toasts.length = 0;

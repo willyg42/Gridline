@@ -28,7 +28,7 @@ let calls;
 let requests;
 let idle;
 function setUp({ pageSize = 3 } = {}) {
-	calls = fakeActions({ globalRowNumber: () => 0, renderFormattingToolbar: () => {}, currentSelectionReference: () => "A1", updateLocationHistoryControls: () => {}, renderVirtualRows: () => {} });
+	calls = fakeActions({ globalRowNumber: () => 0, renderFormattingToolbar: () => {}, updateLocationHistoryControls: () => {}, renderVirtualRows: () => {} });
 	toasts.length = 0;
 	requests = [];
 	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
