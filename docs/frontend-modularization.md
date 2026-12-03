@@ -1,6 +1,6 @@
 # Plan: splitting `web/app.js` into modules
 
-Status: phases 0 to 5 and phase 6 (cell values and edits, selection, formatting, clipboard and fill) are done; step 7a (grid rendering) is done; the rest of phase 7 (paging and query sessions, navigation, input events) is next. This is the largest open item from [the code review](code-review.md).
+Status: phases 0 to 5 and phase 6 (cell values and edits, selection, formatting, clipboard and fill) are done; steps 7a (grid rendering) and 7b (paging and query sessions) are done; the rest of phase 7 (navigation, input events) is next. This is the largest open item from [the code review](code-review.md).
 
 ## Why
 
@@ -90,7 +90,7 @@ Phase 3 is complete: `app.js` went from 4,633 lines to 3,926 across 3a, 3b, and 
    - **6c. Formatting, clipboard and fill. Done.** `format-toolbar.js` holds the toolbar state and applying or clearing a format on a range, `clipboard-actions.js` holds the text and rich clipboard payloads, formula translation on paste, the paste preview and applying a confirmed paste, and `fill.js` holds series detection, formula translation, the drag preview and applying a fill. They are unit tested through `test-env.js` (51 tests) and a new smoke step covers the toolbar, fill right, drag fill and a formula paste. Mutation testing caught every injected bug except three equivalent ones (the series cache is only an optimisation, the leading `=` is also handled by the typed-input path, and `Automatic` is already capitalised). An unused `copySelection` function was deleted. The hub still has `renderFormattingToolbar` and `currentSelectionReference`, which go away in phase 7.
 7. **Grid core.** Split into four steps, each its own change:
    - **7a. Grid rendering. Done.** `grid-render.js` holds drawing the virtualized header and rows, the spacers for rows and columns that are not drawn, the header cell controls (select handle, sort, filter, edit, resize) and how one cell's value is shown. It is unit tested through `test-env.js` with a recording fake DOM (42 tests); mutation testing caught every injected bug (114 mutants).
-   - **7b. Paging and query sessions.** Loading pages, prefetching, rolling windows, cursor history, async request cancellation.
+   - **7b. Paging and query sessions. Done.** `page-loading.js` holds loading a page or a rolling window of pages from the query session, the page cache and prefetching, cancelling stale requests, the loading indicators, resetting the paging, and tracking which page the viewport is on; `connected-table-header.js` holds the strip above the grid. They are unit tested through `test-env.js` with a scripted query-session client and a recording fake DOM (75 tests). Mutation testing (245 injected bugs) leaves 17 survivors, all redundant or equivalent: the same state is also set by `updateVisiblePageFromViewport`, `normalizeColumnLayout` and the real `render`, loops re-check cancellation that is already checked when they start, and the pivot reload needs a configured pivot.
    - **7c. Navigation.** Go to, location history, page navigation, jumping to loaded pages.
    - **7d. Input events.** Scroll, keyboard, mouse and clipboard events on the grid, then the whole-page `render()`.
 8. **Cleanup.** `app.js` becomes bootstrap only; delete dead code; update `AGENTS.md` and `CONTRIBUTING.md` with the new layout.
