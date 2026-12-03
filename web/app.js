@@ -4,7 +4,6 @@ import {
 	defaultWorksheetView,
 	serializeWorkbook,
 	edgeNavigation,
-	updateRollingWindow,
 	columnIndexToLetters,
 	parseGoToReference,
 	calculateFillTarget,
@@ -13,32 +12,17 @@ import { elements } from "./app/elements.js";
 import {
 	workbookStorageKey,
 	state,
-	pageCacheLimit,
-	prefetchDepth,
 	virtualRowHeight,
 	virtualHeaderHeight,
 	rollingPageLimit,
-	querySessionClient
 } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
 import { compactNumber, number } from "./app/format.js";
 import { showToast } from "./app/toast.js";
 import { registerExportEvents } from "./app/export.js";
-import { loadAsyncExactCount, loadExactCount, renderPagination } from "./app/row-count.js";
-import {
-	buildQueryParams,
-	composeRollingPage as composeRollingSegments,
-	getCachedPage,
-	newCursorHistory,
-	pageCacheKey,
-	projectedColumnKeys,
-	rememberPage as rememberPageInCache,
-	rowNumberFor,
-} from "./app/paging.js";
+import { renderPagination } from "./app/row-count.js";
 import {
 	rangeReference,
-	shiftedRows,
-	visibleRowIndex as firstVisibleRow,
 } from "./app/selection.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
@@ -52,9 +36,9 @@ import {
 	renderColumnPanel,
 } from "./app/columns-panel.js";
 import { closeFilterPanel, registerFilterEvents, renderFilterControls } from "./app/filters-panel.js";
-import { closeGroupPanel, groupingActive, loadGrouping, registerGroupingEvents } from "./app/grouping-panel.js";
+import { closeGroupPanel, loadGrouping, registerGroupingEvents } from "./app/grouping-panel.js";
 import { renderGroupedGrid } from "./app/grouped-grid.js";
-import { loadPivot, pivotActive, registerPivotEvents } from "./app/pivot-panel.js";
+import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
 import { renderPivotGrid } from "./app/pivot-grid.js";
 import { registerChartEvents, renderCharts } from "./app/charts.js";
 import { registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
@@ -77,6 +61,11 @@ import {
 } from "./app/grid-selection.js";
 import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting, renderFormattingToolbar, setFormattingControlsDisabled } from "./app/format-toolbar.js";
 import { applyPreparedPaste, gridRangeClipboardType, requestPaste, selectionClipboardPayload, selectionTSV } from "./app/clipboard-actions.js";
+import {
+	createQuerySnapshot, createRequestContext, getPageAtRow, globalRowNumber, invalidateAsyncRequests, loadPage,
+	loadRollingPage, rememberCursor, resetPaging, scrollToLoadedPage, setLoading, updateVisiblePageFromViewport,
+} from "./app/page-loading.js";
+import { renderConnectedTableHeader } from "./app/connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows, setCellContent } from "./app/grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./app/fill.js";
 
@@ -104,257 +93,6 @@ registerActions({
 	renderFormattingToolbar,
 	currentSelectionReference,
 });
-
-function cursorForPage(pageIndex) {
-	return state.cursorHistory.get(pageIndex);
-}
-
-function rememberCursor(pageIndex, cursor) {
-	state.cursorHistory.set(pageIndex, cursor);
-}
-
-async function loadPage(cursor = "", options = {}) {
-	if (!state.source) {
-		showSourceSetup();
-		return;
-	}
-  if (state.requestController) state.requestController.abort();
-	const controller = new AbortController();
-	state.requestController = controller;
-	const targetPage = options.pageIndex || state.pageIndex;
-	const targetHistory = options.history instanceof Map ? options.history : options.history ? newCursorHistory(options.history[0] || "") : state.cursorHistory;
-	const requestContext = createRequestContext();
-	const cacheKey = pageCacheKey(cursor, requestContext.query);
-	const cachedPage = options.force ? null : getCachedPage(requestContext.cache, cacheKey);
-	state.connectedTableError = "";
-	if (!cachedPage && options.edge) setEdgeLoading(options.edge, options.message || `Loading page ${number.format(targetPage)}…`);
-	else setLoading(!cachedPage, options.message || `Loading page ${number.format(targetPage)}…`);
-
-  try {
-	const page = cachedPage || await getPageData(cursor, cacheKey, controller.signal, requestContext);
-	if (controller.signal.aborted || requestContext.epoch !== state.requestEpoch) return;
-	state.page = page;
-	const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
-	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
-	normalizeColumnLayout();
-	applyColumnLayoutToPage();
-	state.pageSegments = [{ cursor, pageIndex: targetPage, page: state.page }];
-	state.pageRowNumbers = state.page.rows.map((_, rowIndex) => ((targetPage - 1) * state.pageSize) + rowIndex + 1);
-	rememberPage(requestContext.cache, pageCacheKey(cursor, requestContext.query), page);
-    state.cursor = cursor;
-	state.pageIndex = targetPage;
-	state.cursorHistory = targetHistory;
-	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
-	state.groupResult = null;
-	state.pivotResult = null;
-	if (!cachedPage) {
-		const table = activeConnectedTable();
-		table.lastRefreshedAt = new Date().toISOString();
-		table.lastQueryId = page.queryId || "";
-		table.lastElapsedMS = page.elapsedMs;
-		persistWorkbook();
-	}
-	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
-	render();
-	if (options.scrollPosition === "end") {
-		elements.grid.scrollTop = Math.max(0, elements.grid.scrollHeight - elements.grid.clientHeight - 2);
-	} else {
-		elements.grid.scrollTop = 1;
-	}
-	state.lastGridScrollTop = elements.grid.scrollTop;
-	renderVirtualRows(true);
-	updateVisiblePageFromViewport();
-	if (Number.isInteger(options.focusColumn)) {
-		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
-		selectCell(targetRow, options.focusColumn, { scroll: false });
-	}
-	if (state.page.countMode === "exact" && state.exactCount === null) loadExactCount();
-	else if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(true);
-	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
-	if (groupingActive()) await loadGrouping();
-	else if (pivotActive()) await loadPivot();
-  } catch (error) {
-	if (error.name !== "AbortError" && state.layoutReady && !options.projectionFallback && error.message.includes("unknown projected column")) {
-		state.columnLayout = { order: [], hidden: [], pinned: [], widths: {} };
-		state.layoutReady = false;
-		persistWorkbook();
-		loadPage("", { pageIndex: 1, history: newCursorHistory(), projectionFallback: true, message: "Refreshing the changed table schema…" });
-		return;
-	}
-	if (error.name !== "AbortError") {
-		state.connectedTableError = error.message;
-		showToast(error.message);
-	}
-  } finally {
-	if (state.requestController === controller) {
-		clearEdgeLoading();
-		setLoading(false);
-		state.edgeNavigationPending = false;
-	}
-  }
-}
-
-function createQuerySnapshot() {
-	return {
-		source: state.source, pageSize: state.pageSize, sort: state.sort, direction: state.direction,
-		search: state.search, filters: structuredClone(state.filters), columns: requestedColumnKeys(),
-		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
-	};
-}
-
-function createRequestContext() {
-	return { epoch: state.requestEpoch, cache: state.pageCache, prefetches: state.prefetches, query: createQuerySnapshot() };
-}
-
-function queryParams(cursor, query = createQuerySnapshot()) {
-	return buildQueryParams(cursor, query);
-}
-
-function requestedColumnKeys() {
-	return projectedColumnKeys({
-		layoutReady: state.layoutReady,
-		columnLayout: state.columnLayout,
-		calculatedColumns: state.calculatedColumns,
-		supportsWarehouseFormulas: state.page?.supportsWarehouseFormulas === true,
-	});
-}
-
-function rememberPage(cache, key, page) {
-	rememberPageInCache(cache, key, page, pageCacheLimit);
-}
-
-async function getPageData(cursor, key, signal, context) {
-	const existingPrefetch = context.prefetches.get(key);
-	if (existingPrefetch) return existingPrefetch;
-	const page = await querySessionClient.page(context.query, cursor, signal, context.epoch);
-	if (context.epoch === state.requestEpoch && context.cache === state.pageCache) rememberPage(context.cache, key, page);
-	return page;
-}
-
-async function getPageAtRow(row, signal, context) {
-	return querySessionClient.pageAtRow(context.query, row, signal, context.epoch);
-}
-
-async function prefetchFollowingPages(cursor, generation, context) {
-	let nextCursor = cursor;
-	for (let index = 0; index < prefetchDepth && nextCursor && generation === state.prefetchGeneration && context.epoch === state.requestEpoch; index += 1) {
-	  const key = pageCacheKey(nextCursor, context.query);
-	  let page = getCachedPage(context.cache, key);
-	  if (!page) {
-		let request = context.prefetches.get(key);
-		if (!request) {
-		  const controller = new AbortController();
-		  state.prefetchControllers.add(controller);
-		  request = getPageData(nextCursor, key, controller.signal, context).finally(() => {
-			context.prefetches.delete(key);
-			state.prefetchControllers.delete(controller);
-		  });
-		  context.prefetches.set(key, request);
-		}
-		try {
-		  page = await request;
-		} catch {
-		  return;
-		}
-	  }
-	  nextCursor = page.nextCursor;
-	}
-}
-
-function schedulePagePrefetch(cursor, generation, context) {
-	if (!cursor) return;
-	const run = () => {
-		if (context.epoch === state.requestEpoch && generation === state.prefetchGeneration) {
-			prefetchFollowingPages(cursor, generation, context);
-		}
-	};
-	if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 1200 });
-	else setTimeout(run, 350);
-}
-
-function composeRollingPage(latestPage) {
-	const { page, rowNumbers } = composeRollingSegments({
-		segments: state.pageSegments,
-		pageSize: state.pageSize,
-		latestPage,
-		columns: state.page.columns,
-		availableColumns: state.page.availableColumns,
-		cursorForPage,
-	});
-	state.pageRowNumbers = rowNumbers;
-	return page;
-}
-
-function shiftSelectionRows(delta, rowCount) {
-	Object.assign(state.selection, shiftedRows(state.selection, delta, rowCount));
-}
-
-async function loadRollingPage(direction) {
-	if (!state.page || state.edgeNavigationPending || !state.pageSegments.length) return;
-	const first = state.pageSegments[0];
-	const last = state.pageSegments.at(-1);
-	const cursor = direction === "next" ? last.page.nextCursor : first.page.previousCursor ?? cursorForPage(first.pageIndex - 1);
-	if ((direction === "next" && !cursor) || (direction === "previous" && (first.pageIndex <= 1 || cursor === undefined))) return;
-	state.edgeNavigationPending = true;
-	const targetPage = direction === "next" ? last.pageIndex + 1 : first.pageIndex - 1;
-	const context = createRequestContext();
-	const key = pageCacheKey(cursor, context.query);
-	const cachedPage = getCachedPage(context.cache, key);
-	const controller = new AbortController();
-	state.requestController = controller;
-	let completed = false;
-	if (!cachedPage) setEdgeLoading(direction, `Loading rows for page ${number.format(targetPage)}…`);
-	try {
-		const page = cachedPage || await getPageData(cursor, key, controller.signal, context);
-		if (controller.signal.aborted || context.epoch !== state.requestEpoch) return;
-		const oldScrollTop = elements.grid.scrollTop;
-		const candidate = { cursor, pageIndex: targetPage, page };
-		const update = updateRollingWindow(state.pageSegments, candidate, direction, rollingPageLimit, virtualRowHeight);
-		if (direction === "next") {
-			rememberCursor(targetPage, cursor);
-		}
-		state.pageSegments = update.segments;
-		const nextRowCount = state.page.rows.length + page.rows.length - (update.evicted?.page.rows.length || 0);
-		shiftSelectionRows(update.selectionShift, nextRowCount);
-		state.page = composeRollingPage(page);
-		const table = activeConnectedTable();
-		if (table) {
-			table.lastRefreshedAt = new Date().toISOString();
-			table.lastQueryId = page.queryId || "";
-			table.lastElapsedMS = page.elapsedMs;
-			persistWorkbook();
-		}
-		state.formulaValueCache.clear();
-		state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
-		clearEdgeLoading();
-		render();
-		elements.grid.scrollTop = Math.max(1, oldScrollTop + update.scrollAdjustment);
-		state.lastGridScrollTop = elements.grid.scrollTop;
-		renderVirtualRows(true);
-		updateVisiblePageFromViewport();
-		schedulePagePrefetch(state.pageSegments.at(-1).page.nextCursor, state.prefetchGeneration, context);
-		completed = true;
-	} catch (error) {
-		if (error.name !== "AbortError") showToast(error.message);
-	} finally {
-		clearEdgeLoading();
-		elements.grid.setAttribute("aria-busy", "false");
-		if (state.requestController === controller) state.requestController = null;
-		state.edgeNavigationPending = false;
-		renderConnectedTableHeader();
-		if (completed) requestAnimationFrame(loadPageAtRestingEdge);
-	}
-	return completed;
-}
-
-function loadPageAtRestingEdge() {
-	if (state.edgeNavigationPending || !state.pageSegments.length) return;
-	const first = state.pageSegments[0];
-	const last = state.pageSegments.at(-1);
-	const remaining = Math.max(0, elements.grid.scrollHeight - elements.grid.scrollTop - elements.grid.clientHeight);
-	if (elements.grid.scrollTop <= 96 && first.pageIndex > 1) loadRollingPage("previous");
-	else if (remaining <= 96 && last.page.nextCursor) loadRollingPage("next");
-}
 
 function updateLocationHistoryControls() {
 	elements.locationBack.disabled = state.locationBack.length === 0;
@@ -476,73 +214,6 @@ async function navigateLocationHistory(direction) {
 	}
 }
 
-function invalidateAsyncRequests() {
-	state.requestEpoch += 1;
-	state.requestController?.abort();
-	state.countController?.abort();
-	clearTimeout(state.countPollTimer);
-	state.countPollTimer = 0;
-	state.groupController?.abort();
-	state.pivotController?.abort();
-	state.distinctValueController?.abort();
-	clearTimeout(state.distinctValueTimer);
-	if (state.virtualRenderFrame) cancelAnimationFrame(state.virtualRenderFrame);
-	state.virtualRenderFrame = 0;
-	state.edgeNavigationPending = false;
-	for (const controller of state.prefetchControllers) controller.abort();
-	state.prefetchControllers.clear();
-}
-
-function setLoading(active, message = "Querying warehouse…") {
-	elements.loadingLabel.textContent = message;
-	elements.loading.classList.toggle("hidden", !active);
-	elements.grid.setAttribute("aria-busy", String(active));
-	if (active) {
-		elements.connectedTableRefreshState.textContent = message;
-		elements.connectedTableRefreshState.className = "querying";
-	} else renderConnectedTableHeader();
-}
-
-function setEdgeLoading(edge, message) {
-	clearEdgeLoading();
-	const row = document.createElement("tr");
-	row.className = `virtual-loading-row virtual-loading-${edge}`;
-	const cell = document.createElement("td");
-	cell.colSpan = Math.max(2, (state.page?.columns.length || 0) + 2);
-	const spinner = document.createElement("span");
-	spinner.className = "loading-spinner";
-	const label = document.createElement("span");
-	label.textContent = message;
-	cell.append(spinner, label);
-	row.append(cell);
-	if (edge === "previous") elements.body.prepend(row);
-	else elements.body.append(row);
-	elements.grid.setAttribute("aria-busy", "true");
-	elements.connectedTableRefreshState.textContent = message;
-	elements.connectedTableRefreshState.className = "querying";
-}
-
-function clearEdgeLoading() {
-	elements.body.querySelectorAll(".virtual-loading-row").forEach((row) => row.remove());
-}
-
-function resetPaging(message, options = {}) {
-	invalidateAsyncRequests();
-	state.groupResult = null;
-	state.pivotResult = null;
-	state.querySession = null;
-	state.prefetchGeneration += 1;
-	state.locationBack = [];
-	state.locationForward = [];
-	updateLocationHistoryControls();
-	if (options.clearCache) {
-		state.pageCache = new Map();
-		state.prefetches = new Map();
-	}
-	persistWorkbook();
-	loadPage("", { pageIndex: 1, history: newCursorHistory(), message });
-}
-
 function persistWorkbook() {
 	saveWorksheetTable();
 	try {
@@ -638,51 +309,6 @@ function render() {
 	renderCharts();
 }
 
-function renderConnectedTableHeader() {
-	const table = activeConnectedTable();
-	if (!table) return;
-	if (document.activeElement !== elements.connectedTableName) elements.connectedTableName.value = table.name;
-	elements.connectedTableSource.textContent = table.source || "Choose a Snowflake source";
-	elements.connectedTableSource.title = table.source || "";
-	elements.connectedTableRefreshState.className = state.connectedTableError ? "error" : "";
-	if (state.connectedTableError) {
-		elements.connectedTableRefreshState.textContent = "Refresh failed";
-		elements.connectedTableRefreshState.title = state.connectedTableError;
-		return;
-	}
-	if (!table.lastRefreshedAt) {
-		elements.connectedTableRefreshState.textContent = "Not queried yet";
-		elements.connectedTableRefreshState.title = "";
-		return;
-	}
-	const refreshed = new Date(table.lastRefreshedAt);
-	const elapsed = Number.isFinite(table.lastElapsedMS) ? ` · ${number.format(table.lastElapsedMS)} ms` : "";
-	elements.connectedTableRefreshState.textContent = `Refreshed ${refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${elapsed}`;
-	elements.connectedTableRefreshState.title = table.lastQueryId ? `Snowflake query ${table.lastQueryId}` : refreshed.toLocaleString();
-}
-
-function visibleRowIndex() {
-	return firstVisibleRow({
-		scrollTop: elements.grid.scrollTop,
-		rowCount: state.page?.rows.length || 0,
-		headerHeight: virtualHeaderHeight,
-		rowHeight: virtualRowHeight,
-	});
-}
-
-function globalRowNumber(row) {
-	return rowNumberFor(state, row);
-}
-
-function updateVisiblePageFromViewport() {
-	if (!state.page?.rows.length) return;
-	const globalRow = globalRowNumber(visibleRowIndex());
-	state.pageIndex = Math.max(1, Math.ceil(globalRow / state.pageSize));
-	const segment = state.pageSegments.find((candidate) => candidate.pageIndex === state.pageIndex);
-	if (segment) state.cursor = segment.cursor;
-	renderPagination();
-}
-
 function drillThroughPath(path, options = {}) {
 	const detailFilters = drillDetailFilters(path);
 	const name = uniqueWorksheetName(drillDetailName(path), state.worksheets.map((worksheet) => worksheet.name));
@@ -705,21 +331,6 @@ function drillThroughPath(path, options = {}) {
 	state.worksheets.push(sheet);
 	if (options.truncated) showToast("The summary is truncated; opening the selected cell’s complete detail rows");
 	switchWorksheet(sheet.id);
-}
-
-function scrollToLoadedPage(pageIndex) {
-	let rowOffset = 0;
-	for (const segment of state.pageSegments) {
-		if (segment.pageIndex === pageIndex) {
-			elements.grid.scrollTop = Math.max(1, virtualHeaderHeight + (rowOffset * virtualRowHeight));
-			state.lastGridScrollTop = elements.grid.scrollTop;
-			renderVirtualRows(true);
-			updateVisiblePageFromViewport();
-			return true;
-		}
-		rowOffset += segment.page.rows.length;
-	}
-	return false;
 }
 
 async function navigateToPreviousPage() {
