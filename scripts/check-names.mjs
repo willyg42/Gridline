@@ -10,6 +10,8 @@
 // Names come from `--against` (the file before the refactor) when given, which
 // is the sharpest check; otherwise from the file's own function declarations.
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 const against = args.includes("--against") ? args[args.indexOf("--against") + 1] : null;
@@ -55,12 +57,35 @@ function imported(text) {
 }
 
 const escapeName = (name) => name.replace(/\$/g, "\\$");
-const occurrences = (name) => [...source.matchAll(new RegExp(`(?<![\\w$.])${escapeName(name)}(?![\\w$])`, "g"))];
+const occurrences = (name) => [...source.matchAll(new RegExp(`(?<=^|[^\\w$.]|\\.\\.\\.)${escapeName(name)}(?![\\w$])`, "g"))];
 
 const known = new Set([...declared(source), ...imported(source)]);
 const candidates = against ? declared(read(against)) : declared(source);
 
+// Names the app modules export are also checked, by calls only (a local variable can
+// share a name with a constant, but a call to an unimported function is a mistake).
+const siblingDirectory = fileURLToPath(new URL("../web/app/", import.meta.url));
+const siblingExports = new Set();
+if (fs.existsSync(siblingDirectory)) {
+	for (const file of fs.readdirSync(siblingDirectory).filter((name) => name.endsWith(".js") && !name.endsWith(".test.js"))) {
+		if (path.resolve(siblingDirectory, file) === path.resolve(target)) continue;
+		const text = read(path.join(siblingDirectory, file));
+		for (const match of text.matchAll(/^export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm)) siblingExports.add(match[1]);
+		for (const match of text.matchAll(/^export\s+(?:const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)) siblingExports.add(match[1]);
+		for (const match of text.matchAll(/^export\s+const\s+\{([^}]*)\}/gms)) {
+			for (const part of match[1].split(",")) siblingExports.add(part.split(":").pop().split("=")[0].trim());
+		}
+	}
+}
+
 const problems = [];
+for (const name of siblingExports) {
+	if (!name || known.has(name) || candidates.has(name)) continue;
+	const calls = [...source.matchAll(new RegExp("(?<=^|[^\\w$.]|\\.\\.\\.)" + escapeName(name) + "\\s*\\(", "g"))];
+	if (!calls.length) continue;
+	const line = source.slice(0, calls[0].index).split("\n").length;
+	problems.push(`${name} is called (${calls.length}x, first near line ${line}) but is neither defined nor imported in ${target}`);
+}
 for (const name of candidates) {
 	if (known.has(name)) continue;
 	// A use as an object key (`name:`) is not a reference to the function.
