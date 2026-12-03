@@ -20,9 +20,9 @@ export const pivotActive = () => isPivotActive(state.pivot);
 export const pivotMeasureLabel = (measure) => measureLabel(measure, state.availableColumns);
 
 // pivotMeasureFormat is the cell format a value asks for, or null for automatic.
-export const pivotMeasureFormat = measureFormat;
+const pivotMeasureFormat = measureFormat;
 
-export function openPivotPanel() {
+function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");
 	state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
@@ -32,7 +32,7 @@ export function openPivotPanel() {
 	elements.pivotFieldSearch.focus();
 }
 
-export function closePivotPanel() {
+function closePivotPanel() {
 	elements.pivotPanel.hidden = true;
 	elements.pivotButton.classList.toggle("active", pivotActive());
 }

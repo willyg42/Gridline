@@ -153,7 +153,7 @@ function renderSetupColumnSummary() {
 // openSelectedSource applies the choice to the worksheet: the new source and
 // column layout replace everything that belonged to the previous data, then the
 // first page is loaded.
-export function openSelectedSource() {
+function openSelectedSource() {
 	if (!elements.sourceTableSelect.value || state.setupSelectedColumns.size === 0) return;
 	actions.invalidateAsyncRequests();
 	Object.assign(state, sourceChangeState({
