@@ -14,9 +14,6 @@ import {
 	updateRollingWindow,
 	columnIndexToLetters,
 	parseGoToReference,
-	buildPivotMatrix,
-	buildChartData,
-	normalizeChartObject,
 	applyOverlayChanges,
 	calculateFillTarget,
 	inferSeries,
@@ -80,7 +77,7 @@ import {
 	resolveReference,
 } from "./app/formula-refs.js";
 import { valueOverlayFromText } from "./app/cell-input.js";
-import { activeConnectedTable, activeWorksheet } from "./app/workbook-access.js";
+import { activeConnectedTable } from "./app/workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
 import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
@@ -97,8 +94,9 @@ import { columnPinnedOffsets } from "./app/column-layout.js";
 import { closeFilterPanel, openFilterPanel, registerFilterEvents, renderFilterControls } from "./app/filters-panel.js";
 import { closeGroupPanel, groupingActive, loadGrouping, registerGroupingEvents } from "./app/grouping-panel.js";
 import { renderGroupedGrid } from "./app/grouped-grid.js";
-import { loadPivot, pivotActive, pivotMeasureLabel, registerPivotEvents } from "./app/pivot-panel.js";
-import { drillThroughPivot, renderPivotGrid } from "./app/pivot-grid.js";
+import { loadPivot, pivotActive, registerPivotEvents } from "./app/pivot-panel.js";
+import { renderPivotGrid } from "./app/pivot-grid.js";
+import { registerChartEvents, renderCharts } from "./app/charts.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog, registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
 
@@ -561,11 +559,6 @@ function resetPaging(message, options = {}) {
 	loadPage("", { pageIndex: 1, history: newCursorHistory(), message });
 }
 
-function activeCharts() {
-	const table = activeConnectedTable();
-	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id);
-}
-
 function persistWorkbook() {
 	saveWorksheetTable();
 	try {
@@ -699,334 +692,6 @@ function renderColumnStatus() {
 	const renderedColumns = state.virtualColumnWindow.renderedIndices.length;
 	const renderStatus = renderedColumns < state.page.columns.length ? `${number.format(renderedColumns)} rendered` : "live data";
 	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns · ${renderStatus}`;
-}
-
-const chartPalette = ["#2563eb", "#7c3aed", "#0f9f7f", "#e67e22", "#db3f66", "#16a3c7", "#667085", "#9a6b32", "#4c7d3b", "#a44da8", "#3f6ba8", "#c4573d"];
-
-function svgElement(name, attributes = {}) {
-	const element = document.createElementNS("http://www.w3.org/2000/svg", name);
-	for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
-	return element;
-}
-
-function chartValueText(value, measure, compact = false) {
-	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
-	const format = measure?.format || "automatic";
-	const decimals = Number.isInteger(Number(measure?.decimals)) ? Number(measure.decimals) : compact ? 1 : 2;
-	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
-	if (compact) options.notation = "compact";
-	if (format === "currency") Object.assign(options, { style: "currency", currency: "USD" });
-	if (format === "percent") Object.assign(options, { style: "percent" });
-	return new Intl.NumberFormat("en-US", options).format(Number(value));
-}
-
-function chartTitle(chart, data) {
-	return chart.title || `${pivotMeasureLabel(data.measure)} by ${state.pivot.rows.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key).join(" and ")}`;
-}
-
-function appendChartLegend(body, data) {
-	if (!data.config.showLegend || data.config.type === "kpi" || data.series.length < 2) return;
-	const legend = document.createElement("div");
-	legend.className = "chart-legend";
-	data.series.forEach((series, index) => {
-		const item = document.createElement("span");
-		const swatch = document.createElement("i");
-		swatch.style.background = chartPalette[index % chartPalette.length];
-		const label = document.createElement("b");
-		label.textContent = series.label;
-		item.append(swatch, label);
-		legend.append(item);
-	});
-	body.append(legend);
-}
-
-function appendChartTruncation(body, data) {
-	if (!data.truncatedCategories && !data.truncatedSeries) return;
-	const notice = document.createElement("span");
-	notice.className = "chart-truncation";
-	notice.textContent = `Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""}`;
-	body.append(notice);
-}
-
-function chartDrillPath(data, categoryIndex, seriesIndex) {
-	return [...(data.categories[categoryIndex]?.path || []), ...(data.series[seriesIndex]?.path || [])];
-}
-
-function renderCartesianChart(body, chart, data) {
-	const width = Math.max(280, chart.size.width - 24);
-	const height = Math.max(155, chart.size.height - 62);
-	const plot = { left: 48, top: data.config.showLegend ? 32 : 14, right: 12, bottom: 42 };
-	const plotWidth = Math.max(1, width - plot.left - plot.right);
-	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
-	const values = data.series.flatMap((series) => series.values).filter((value) => value !== null);
-	const minimum = Math.min(0, ...values);
-	const maximum = Math.max(0, ...values);
-	const span = maximum - minimum || 1;
-	const yFor = (value) => plot.top + (maximum - value) / span * plotHeight;
-	const baseline = yFor(0);
-	const svg = svgElement("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": chartTitle(chart, data) });
-	for (let step = 0; step <= 4; step += 1) {
-		const value = maximum - span * step / 4;
-		const y = plot.top + plotHeight * step / 4;
-		svg.append(svgElement("line", { x1: plot.left, y1: y, x2: width - plot.right, y2: y, class: "chart-grid-line" }));
-		const label = svgElement("text", { x: plot.left - 6, y: y + 3, "text-anchor": "end", class: "chart-axis-label" });
-		label.textContent = chartValueText(value, data.measure, true);
-		svg.append(label);
-	}
-	const categoryWidth = plotWidth / Math.max(1, data.categories.length);
-	if (data.config.type === "bar") {
-		const groupWidth = Math.min(categoryWidth * .76, 60);
-		const barWidth = Math.max(1, groupWidth / Math.max(1, data.series.length));
-		data.categories.forEach((category, categoryIndex) => {
-			data.series.forEach((series, seriesIndex) => {
-				const value = series.values[categoryIndex];
-				if (value === null) return;
-				const x = plot.left + categoryWidth * categoryIndex + (categoryWidth - groupWidth) / 2 + barWidth * seriesIndex;
-				const y = value >= 0 ? yFor(value) : baseline;
-				const markHeight = Math.max(1, Math.abs(yFor(value) - baseline));
-				const mark = svgElement("rect", { x, y, width: Math.max(1, barWidth - 1), height: markHeight, rx: 1, fill: chartPalette[seriesIndex % chartPalette.length], class: "chart-mark", tabindex: 0 });
-				const title = svgElement("title");
-				title.textContent = `${category.label} · ${series.label}: ${chartValueText(value, data.measure)}`;
-				mark.append(title);
-				mark.addEventListener("click", () => drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
-				svg.append(mark);
-				if (data.config.showLabels && categoryWidth >= 34) {
-					const label = svgElement("text", { x: x + barWidth / 2, y: value >= 0 ? y - 4 : y + markHeight + 10, "text-anchor": "middle", class: "chart-data-label" });
-					label.textContent = chartValueText(value, data.measure, true);
-					svg.append(label);
-				}
-			});
-		});
-	} else {
-		data.series.forEach((series, seriesIndex) => {
-			let path = "";
-			series.values.forEach((value, categoryIndex) => {
-				if (value === null) return;
-				const x = plot.left + categoryWidth * (categoryIndex + .5);
-				const y = yFor(value);
-				path += `${path ? " L" : "M"} ${x} ${y}`;
-			});
-			if (path) svg.append(svgElement("path", { d: path, fill: "none", stroke: chartPalette[seriesIndex % chartPalette.length], "stroke-width": 2 }));
-			series.values.forEach((value, categoryIndex) => {
-				if (value === null) return;
-				const x = plot.left + categoryWidth * (categoryIndex + .5);
-				const y = yFor(value);
-				const mark = svgElement("circle", { cx: x, cy: y, r: 3.5, fill: chartPalette[seriesIndex % chartPalette.length], class: "chart-mark", tabindex: 0 });
-				const title = svgElement("title");
-				title.textContent = `${data.categories[categoryIndex].label} · ${series.label}: ${chartValueText(value, data.measure)}`;
-				mark.append(title);
-				mark.addEventListener("click", () => drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
-				svg.append(mark);
-				if (data.config.showLabels && categoryWidth >= 34) {
-					const label = svgElement("text", { x, y: y - 7, "text-anchor": "middle", class: "chart-data-label" });
-					label.textContent = chartValueText(value, data.measure, true);
-					svg.append(label);
-				}
-			});
-		});
-	}
-	const labelStep = Math.max(1, Math.ceil(data.categories.length / Math.max(1, Math.floor(plotWidth / 75))));
-	data.categories.forEach((category, index) => {
-		if (index % labelStep) return;
-		const label = svgElement("text", { x: plot.left + categoryWidth * (index + .5), y: height - 19, "text-anchor": "middle", class: "chart-axis-label" });
-		label.textContent = category.label.length > 16 ? `${category.label.slice(0, 15)}…` : category.label;
-		svg.append(label);
-	});
-	body.append(svg);
-	appendChartLegend(body, data);
-	appendChartTruncation(body, data);
-}
-
-function renderChartBody(body, chart, matrix) {
-	body.replaceChildren();
-	if (!matrix) {
-		const empty = document.createElement("div");
-		empty.className = "chart-card-empty";
-		empty.textContent = "The linked pivot is not available. Build or refresh the pivot to update this chart.";
-		body.append(empty);
-		return;
-	}
-	const data = buildChartData(matrix, chart.config, { maxCategories: 30, maxSeries: 12 });
-	if (!data) {
-		const empty = document.createElement("div");
-		empty.className = "chart-card-empty";
-		empty.textContent = "The selected pivot measure is no longer available. Edit this chart to choose another value.";
-		body.append(empty);
-		return;
-	}
-	if (data.config.type === "kpi") {
-		const kpi = document.createElement("div");
-		kpi.className = "chart-kpi";
-		kpi.title = "Click to show underlying rows";
-		const value = document.createElement("strong");
-		value.textContent = chartValueText(data.total, data.measure);
-		const label = document.createElement("span");
-		label.textContent = pivotMeasureLabel(data.measure);
-		kpi.append(value, label);
-		kpi.addEventListener("click", () => drillThroughPivot([]));
-		body.append(kpi);
-		return;
-	}
-	if (!data.categories.length || !data.series.length) {
-		const empty = document.createElement("div");
-		empty.className = "chart-card-empty";
-		empty.textContent = "No pivot values match the current filters.";
-		body.append(empty);
-		return;
-	}
-	renderCartesianChart(body, chart, data);
-}
-
-function startChartPointerInteraction(event, chart, card, mode) {
-	if (event.button !== 0 || event.target.closest("button")) return;
-	event.preventDefault();
-	state.selectedChartId = chart.id;
-	card.classList.add("selected");
-	const cardBounds = card.getBoundingClientRect();
-	const start = { x: event.clientX, y: event.clientY, anchor: { ...chart.anchor }, size: { width: cardBounds.width, height: cardBounds.height } };
-	const move = (moveEvent) => {
-		const dx = moveEvent.clientX - start.x;
-		const dy = moveEvent.clientY - start.y;
-		if (mode === "move") {
-			const maxX = Math.max(0, elements.chartLayer.clientWidth - cardBounds.width);
-			const maxY = Math.max(0, elements.chartLayer.clientHeight - cardBounds.height);
-			chart.anchor.x = Math.round(Math.max(0, Math.min(maxX, start.anchor.x + dx)));
-			chart.anchor.y = Math.round(Math.max(0, Math.min(maxY, start.anchor.y + dy)));
-			card.style.left = `${chart.anchor.x}px`;
-			card.style.top = `${chart.anchor.y}px`;
-		} else {
-			chart.size.width = Math.round(Math.max(320, Math.min(1600, start.size.width + dx)));
-			chart.size.height = Math.round(Math.max(220, Math.min(1000, start.size.height + dy)));
-			card.style.width = `${chart.size.width}px`;
-			card.style.height = `${chart.size.height}px`;
-		}
-	};
-	const finish = () => {
-		window.removeEventListener("pointermove", move);
-		window.removeEventListener("pointerup", finish);
-		persistWorkbook();
-		if (mode === "resize") renderCharts();
-	};
-	window.addEventListener("pointermove", move);
-	window.addEventListener("pointerup", finish, { once: true });
-}
-
-function renderCharts() {
-	const charts = activeCharts();
-	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
-	const fragment = document.createDocumentFragment();
-	for (const chart of charts) {
-		const availableWidth = elements.chartLayer.clientWidth || chart.size.width;
-		const availableHeight = elements.chartLayer.clientHeight || chart.size.height;
-		const displaySize = {
-			width: Math.max(320, Math.min(chart.size.width, availableWidth - Math.min(chart.anchor.x, Math.max(0, availableWidth - 320)))),
-			height: Math.max(220, Math.min(chart.size.height, availableHeight - Math.min(chart.anchor.y, Math.max(0, availableHeight - 220)))),
-		};
-		const card = document.createElement("article");
-		card.className = `chart-card${state.selectedChartId === chart.id ? " selected" : ""}`;
-		card.dataset.chartId = chart.id;
-		card.style.left = `${chart.anchor.x}px`;
-		card.style.top = `${chart.anchor.y}px`;
-		card.style.width = `${displaySize.width}px`;
-		card.style.height = `${displaySize.height}px`;
-		const header = document.createElement("header");
-		header.className = "chart-card-header";
-		const title = document.createElement("strong");
-		const data = matrix ? buildChartData(matrix, chart.config) : null;
-		title.textContent = data ? chartTitle(chart, data) : chart.title || chart.name;
-		const edit = document.createElement("button");
-		edit.type = "button";
-		edit.textContent = "✎";
-		edit.title = "Edit chart";
-		edit.setAttribute("aria-label", `Edit ${title.textContent}`);
-		edit.addEventListener("click", () => openChartDialog(chart));
-		header.append(title, edit);
-		header.addEventListener("pointerdown", (event) => startChartPointerInteraction(event, chart, card, "move"));
-		const body = document.createElement("div");
-		body.className = "chart-card-body";
-		renderChartBody(body, { ...chart, size: displaySize }, matrix);
-		const resize = document.createElement("div");
-		resize.className = "chart-resize-handle";
-		resize.setAttribute("aria-label", "Resize chart");
-		resize.addEventListener("pointerdown", (event) => startChartPointerInteraction(event, chart, card, "resize"));
-		card.addEventListener("pointerdown", () => {
-			state.selectedChartId = chart.id;
-			for (const sibling of elements.chartLayer.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
-		});
-		card.append(header, body, resize);
-		fragment.append(card);
-	}
-	elements.chartLayer.replaceChildren(fragment);
-	elements.chartButton.classList.toggle("active", charts.length > 0);
-}
-
-function openChartDialog(chart = null) {
-	if (!chart && (!state.pivotResult || !pivotActive())) {
-		showToast("Build a pivot table before creating a chart.");
-		return;
-	}
-	state.editingChartId = chart?.id || "";
-	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
-	elements.chartTitle.value = chart?.title || "";
-	elements.chartType.value = chart?.config?.type || "bar";
-	elements.chartMeasure.replaceChildren();
-	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
-	elements.chartMeasure.value = String(Math.min(chart?.config?.measureIndex || 0, Math.max(0, state.pivot.measures.length - 1)));
-	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
-	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
-	elements.chartCategories.textContent = state.pivot.rows.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key).join(" → ") || "Pivot rows";
-	elements.chartSeries.textContent = state.pivot.columns.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key).join(" → ") || "Pivot columns";
-	elements.deleteChart.hidden = !chart;
-	updateChartDialogOptions();
-	elements.chartDialog.showModal();
-	elements.chartTitle.focus();
-}
-
-function updateChartDialogOptions() {
-	const isKPI = elements.chartType.value === "kpi";
-	elements.chartShowLegend.disabled = isKPI;
-	elements.chartShowLabels.disabled = isKPI;
-}
-
-function saveChart(event) {
-	event.preventDefault();
-	const sheet = activeWorksheet();
-	const existing = activeCharts().find((chart) => chart.id === state.editingChartId);
-	const chart = normalizeChartObject({
-		...(existing || {}),
-		id: existing?.id || crypto.randomUUID(),
-		name: elements.chartTitle.value.trim() || "Pivot chart",
-		title: elements.chartTitle.value.trim(),
-		sourceObjectId: activeConnectedTable()?.id || "",
-		anchor: existing?.anchor || { x: 24 + activeCharts().length * 26, y: 24 + activeCharts().length * 22 },
-		size: existing?.size || { width: 640, height: 360 },
-		config: {
-			type: elements.chartType.value,
-			measureIndex: Number(elements.chartMeasure.value),
-			showLegend: elements.chartShowLegend.checked,
-			showLabels: elements.chartShowLabels.checked,
-		},
-	});
-	if (existing) Object.assign(existing, chart);
-	else sheet.objects.push(chart);
-	state.selectedChartId = chart.id;
-	state.editingChartId = "";
-	elements.chartDialog.close();
-	persistWorkbook();
-	renderCharts();
-}
-
-function deleteEditingChart() {
-	const sheet = activeWorksheet();
-	const index = sheet?.objects?.findIndex((object) => object.type === "chart" && object.id === state.editingChartId) ?? -1;
-	if (index < 0) return;
-	sheet.objects.splice(index, 1);
-	state.selectedChartId = "";
-	state.editingChartId = "";
-	elements.chartDialog.close();
-	persistWorkbook();
-	renderCharts();
-	showToast("Chart deleted");
 }
 
 function buildVirtualSpacer(height) {
@@ -2194,14 +1859,7 @@ registerColumnsPanelEvents();
 registerFilterEvents();
 registerGroupingEvents();
 registerPivotEvents();
-elements.chartButton.addEventListener("click", () => openChartDialog());
-elements.chartForm.addEventListener("submit", saveChart);
-elements.chartType.addEventListener("change", updateChartDialogOptions);
-elements.cancelChart.addEventListener("click", () => {
-	state.editingChartId = "";
-	elements.chartDialog.close();
-});
-elements.deleteChart.addEventListener("click", deleteEditingChart);
+registerChartEvents();
 elements.refresh.addEventListener("click", () => resetPaging("Refreshing query result…", { clearCache: true }));
 registerExportEvents();
 registerWorksheetEvents();
