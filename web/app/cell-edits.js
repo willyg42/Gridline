@@ -1,0 +1,132 @@
+// Changing cells: committing the formula bar, clearing a range, the shared edit
+// path that records history, undo and redo, and focusing the formula bar.
+import { applyFormatChanges, applyOverlayChanges, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula } from "./globals.js";
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { number } from "./format.js";
+import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
+import { valueOverlayFromText } from "./cell-input.js";
+import { createFormulaRecord, formulaCellKey, overlayForCell } from "./cell-values.js";
+
+export function activeFormulaTarget() {
+	return { row: actions.clampRow(state.selection.focusRow), column: actions.clampColumn(state.selection.focusColumn) };
+}
+
+export function commitFormulaInput() {
+	if (!state.page?.rows.length) return;
+	const { row, column } = activeFormulaTarget();
+	const key = formulaCellKey(row, column);
+	const next = elements.formula.value.trim();
+	const previous = overlayForCell(row, column);
+	state.formulaEditing = false;
+	let nextOverlay = null;
+	try {
+		nextOverlay = overlayFromInput(next, state.page.columns[column], true);
+	} catch (error) {
+		actions.showToast(error.message);
+		actions.renderSelection(false);
+		return;
+	}
+	if (sameOverlay(previous, nextOverlay)) return;
+	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
+	actions.persistWorkbook();
+	actions.render();
+}
+
+export function overlayFromInput(input, column, blankAsValue = true) {
+	const text = String(input ?? "");
+	if (text.startsWith("=")) {
+		const diagnostic = formulaDiagnostic(text, "cell");
+		if (diagnostic.state !== "ready") throw new Error(diagnostic.message);
+		tokenizeFormula(text.slice(1));
+		const validation = evaluateFormulaExpression(text, { reference: () => 0, range: () => [0] });
+		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
+		return { kind: "formula", value: createFormulaRecord(text) };
+	}
+	return valueOverlayFromText(text, column, blankAsValue);
+}
+
+function applyOverlay(key, overlay) {
+	delete state.formulas[key];
+	delete state.values[key];
+	if (overlay?.kind === "formula") state.formulas[key] = overlay.value;
+	if (overlay?.kind === "value") state.values[key] = overlay.value;
+}
+
+export function commitEditAction(label, changes, domain = "content") {
+	const effective = effectiveChanges(changes);
+	if (!effective.length) return false;
+	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
+	else for (const change of effective) applyOverlay(change.key, change.next);
+	pushAction(state.editUndo, { label, domain, changes: effective });
+	state.editRedo = [];
+	state.formulaValueCache.clear();
+	return true;
+}
+
+function applyEditAction(action, property) {
+	if (action.domain === "format") applyFormatChanges(state.formats, action.changes, property);
+	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
+	state.formulaValueCache.clear();
+}
+
+export function undoEdit() {
+	const action = state.editUndo.pop();
+	if (!action) {
+		actions.showToast("Nothing to undo");
+		return;
+	}
+	applyEditAction(action, "previous");
+	state.editRedo.push(action);
+	actions.persistWorkbook();
+	actions.render();
+	actions.showToast(`${action.label} undone`);
+}
+
+export function redoEdit() {
+	const action = state.editRedo.pop();
+	if (!action) {
+		actions.showToast("Nothing to redo");
+		return;
+	}
+	applyEditAction(action, "next");
+	state.editUndo.push(action);
+	actions.persistWorkbook();
+	actions.render();
+	actions.showToast(`${action.label} restored`);
+}
+
+export function clearSelectionOverlays(label = "Clear range") {
+	if (!state.page?.rows.length) return;
+	const bounds = actions.selectionBounds();
+	const cellCount = (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1);
+	if (cellCount > 10000) {
+		actions.showToast("Range edits are limited to 10,000 cells at a time");
+		return false;
+	}
+	const changes = [];
+	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
+		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
+			const previous = overlayForCell(row, column);
+			changes.push({ key: formulaCellKey(row, column), previous, next: { kind: "value", value: "" } });
+		}
+	}
+	if (!commitEditAction(label, changes)) {
+		actions.showToast("The selected cells are already blank");
+		return false;
+	}
+	actions.persistWorkbook();
+	actions.render();
+	actions.showToast(`${number.format(changes.length)} cells cleared`);
+	return true;
+}
+
+export function focusFormulaBar(startWithEquals = false) {
+	if (!state.page?.rows.length) return;
+	if (startWithEquals) elements.formula.value = "=";
+	state.formulaEditing = true;
+	elements.formula.focus();
+	if (!startWithEquals) elements.formula.select();
+	else elements.formula.setSelectionRange(1, 1);
+}

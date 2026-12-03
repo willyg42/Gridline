@@ -1,9 +1,4 @@
 import {
-	evaluateFormulaExpression,
-	parseCellReference,
-	tokenizeFormula,
-	compileCalculatedExpression,
-	evaluateCalculatedExpression,
 	WORKBOOK_VERSION,
 	createDetailWorksheet,
 	defaultWorksheetView,
@@ -14,18 +9,14 @@ import {
 	updateRollingWindow,
 	columnIndexToLetters,
 	parseGoToReference,
-	applyOverlayChanges,
 	calculateFillTarget,
 	inferSeries,
 	parseTabularText,
 	projectSeries,
 	translateFormula,
 	validateMatrix,
-	applyFormatChanges,
 	commonFormatValue,
 	mergeCellFormat,
-	normalizeCellFormat,
-	formulaDiagnostic
 } from "./app/globals.js";
 import { elements } from "./app/elements.js";
 import {
@@ -47,16 +38,13 @@ import { showToast } from "./app/toast.js";
 import { registerExportEvents } from "./app/export.js";
 import { loadAsyncExactCount, loadExactCount, renderPagination } from "./app/row-count.js";
 import { selectionToTSV } from "./app/clipboard.js";
-import { effectiveChanges, pushAction, sameOverlay } from "./app/edit-history.js";
 import {
 	buildQueryParams,
 	composeRollingPage as composeRollingSegments,
 	getCachedPage,
-	isCalculatedColumnKey,
 	newCursorHistory,
 	pageCacheKey,
 	projectedColumnKeys,
-	queryScopeHash,
 	rememberPage as rememberPageInCache,
 	rowNumberFor,
 } from "./app/paging.js";
@@ -69,14 +57,6 @@ import {
 	sourceCoordinateForFill,
 	visibleRowIndex as firstVisibleRow,
 } from "./app/selection.js";
-import {
-	coordinatesForBinding as bindingCoordinates,
-	localCoordinates,
-	normalizeReference,
-	resolveRange,
-	resolveReference,
-} from "./app/formula-refs.js";
-import { valueOverlayFromText } from "./app/cell-input.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
 import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
@@ -98,6 +78,12 @@ import { loadPivot, pivotActive, registerPivotEvents } from "./app/pivot-panel.j
 import { renderPivotGrid } from "./app/pivot-grid.js";
 import { registerChartEvents, renderCharts } from "./app/charts.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog, registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
+import {
+	formatForCell, formulaCellKey, formulaForCell, getCellValue, overlayForCell, valueForCell,
+} from "./app/cell-values.js";
+import {
+	activeFormulaTarget, clearSelectionOverlays, commitEditAction, commitFormulaInput, focusFormulaBar, overlayFromInput, redoEdit, undoEdit,
+} from "./app/cell-edits.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
@@ -119,6 +105,12 @@ registerActions({
 	setLoading,
 	setCellContent,
 	drillThroughPath,
+	globalRowNumber,
+	createQuerySnapshot,
+	clampRow,
+	clampColumn,
+	selectionBounds,
+	renderSelection,
 });
 
 function cursorForPage(pageIndex) {
@@ -953,328 +945,6 @@ function setCellContent(cell, value, type, format = "", cellFormat = null) {
     badge.textContent = value;
     cell.append(badge);
   } else cell.textContent = value;
-}
-
-function formulaCellKey(row, column) {
-	return `${rowIdentity(row)}\u001f${state.page.columns[column].key}`;
-}
-
-function formulaForCell(row, column) {
-	const key = formulaCellKey(row, column);
-	let formula = state.formulas[key];
-	if (!formula) {
-		const priorOffsetKey = `${rawRowIdentity(row)}\u001f${state.page.columns[column].key}`;
-		const globalRow = globalRowNumber(row);
-		const legacyKey = `${globalRow}\u001f${state.page.columns[column].key}`;
-		formula = state.formulas[priorOffsetKey] || state.formulas[legacyKey];
-		if (formula) {
-			delete state.formulas[priorOffsetKey];
-			delete state.formulas[legacyKey];
-			state.formulas[key] = formula;
-		}
-	}
-	if (typeof formula === "string") {
-		formula = createFormulaRecord(formula);
-		state.formulas[key] = formula;
-	}
-	return formula || null;
-}
-
-function valueForCell(row, column) {
-	const key = formulaCellKey(row, column);
-	if (Object.prototype.hasOwnProperty.call(state.values, key)) return { found: true, value: state.values[key] };
-	const priorOffsetKey = `${rawRowIdentity(row)}\u001f${state.page.columns[column].key}`;
-	const globalRow = globalRowNumber(row);
-	const legacyKey = `${globalRow}\u001f${state.page.columns[column].key}`;
-	const priorKey = Object.prototype.hasOwnProperty.call(state.values, priorOffsetKey) ? priorOffsetKey : legacyKey;
-	if (Object.prototype.hasOwnProperty.call(state.values, priorKey)) {
-		const value = state.values[priorKey];
-		delete state.values[priorOffsetKey];
-		delete state.values[legacyKey];
-		state.values[key] = value;
-		return { found: true, value };
-	}
-	return { found: false, value: undefined };
-}
-
-function formatForCell(row, column) {
-	const key = formulaCellKey(row, column);
-	if (Object.prototype.hasOwnProperty.call(state.formats, key)) return normalizeCellFormat(state.formats[key]);
-	const priorOffsetKey = `${rawRowIdentity(row)}\u001f${state.page.columns[column].key}`;
-	const legacyKey = `${globalRowNumber(row)}\u001f${state.page.columns[column].key}`;
-	const priorKey = Object.prototype.hasOwnProperty.call(state.formats, priorOffsetKey) ? priorOffsetKey : legacyKey;
-	if (!Object.prototype.hasOwnProperty.call(state.formats, priorKey)) return null;
-	const format = normalizeCellFormat(state.formats[priorKey]);
-	delete state.formats[priorOffsetKey];
-	delete state.formats[legacyKey];
-	if (format) state.formats[key] = format;
-	return format;
-}
-
-function overlayForCell(row, column) {
-	const formula = formulaForCell(row, column);
-	if (formula) return { kind: "formula", value: formula };
-	const overlay = valueForCell(row, column);
-	return overlay.found ? { kind: "value", value: overlay.value } : null;
-}
-
-function getCellValue(row, column, stack = new Set()) {
-	const key = formulaCellKey(row, column);
-	const formula = formulaForCell(row, column);
-	const overlay = valueForCell(row, column);
-	if (!formula && overlay.found) return overlay.value;
-	if (!formula && state.page.columns[column].calculated) {
-		const columnKey = state.page.columns[column].key;
-		if (Object.prototype.hasOwnProperty.call(state.page.rows[row] || {}, columnKey)) return state.page.rows[row][columnKey];
-		return getCalculatedColumnValue(row, columnKey, stack);
-	}
-	if (!formula) return state.page.rows[row][state.page.columns[column].key];
-	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key);
-	if (stack.has(key)) return "#CYCLE!";
-	stack.add(key);
-	const result = evaluateFormula(formula, stack);
-	stack.delete(key);
-	if (stack.size === 0) state.formulaValueCache.set(key, result);
-	return result;
-}
-
-function compiledCalculatedColumn(column) {
-	const cacheKey = `${column.id}\u001f${column.name}\u001f${column.expression}`;
-	let compiled = state.calculatedColumnCache.get(cacheKey);
-	if (!compiled) {
-		compiled = column.compiledExpression && column.references
-			? { expression: column.expression, transformed: column.compiledExpression, references: column.references }
-			: compileCalculatedExpression(column.expression, state.availableColumns);
-		state.calculatedColumnCache.set(cacheKey, compiled);
-	}
-	return compiled;
-}
-
-function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
-	const definition = calculatedColumnDefinition(columnKey);
-	if (!definition) return "#REF!";
-	const key = `${rowIdentity(row)}\u001f${columnKey}`;
-	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key);
-	if (stack.has(key)) return "#CYCLE!";
-	stack.add(key);
-	let result;
-	try {
-		result = evaluateCalculatedExpression(compiledCalculatedColumn(definition), (dependencyKey) => {
-			let value;
-			if (isCalculatedColumnKey(dependencyKey)) value = getCalculatedColumnValue(row, dependencyKey, stack);
-			else value = state.page.rows[row]?.[dependencyKey];
-			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
-			return value;
-		});
-	} catch (error) {
-		result = error.message?.startsWith("#") ? error.message : "#FORMULA!";
-	}
-	stack.delete(key);
-	if (stack.size === 0) state.formulaValueCache.set(key, result);
-	return result;
-}
-
-function rowIdentity(row) {
-	const identity = rawRowIdentity(row);
-	if (!identity.startsWith("offset:") && !identity.startsWith("position:")) return identity;
-	return `view:${editScopeHash()}\u001e${identity}`;
-}
-
-function rawRowIdentity(row) {
-	return state.page.rowIds?.[row] || `position:${globalRowNumber(row)}`;
-}
-
-function editScopeHash() {
-	return queryScopeHash(createQuerySnapshot());
-}
-
-function createFormulaRecord(expression) {
-	const bindings = {};
-	const ranges = {};
-	let tokens;
-	try {
-		tokens = tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression);
-	} catch {
-		return { expression, bindings, ranges };
-	}
-	for (let index = 0; index < tokens.length; index += 1) {
-		if (tokens[index].type !== "cell") continue;
-		const reference = normalizeReference(tokens[index].value);
-		try {
-			const coordinates = localFormulaCoordinates(reference);
-			bindings[reference] = { rowId: rowIdentity(coordinates.row), columnKey: state.page.columns[coordinates.column].key };
-		} catch { /* evaluator will return #REF! */ }
-		if (tokens[index + 1]?.value !== ":" || tokens[index + 2]?.type !== "cell") continue;
-		const endReference = normalizeReference(tokens[index + 2].value);
-		try {
-			const start = localFormulaCoordinates(reference);
-			const end = localFormulaCoordinates(endReference);
-			const cells = [];
-			for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
-				for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
-					cells.push({ rowId: rowIdentity(row), columnKey: state.page.columns[column].key });
-				}
-			}
-			ranges[`${reference}:${endReference}`] = cells;
-		} catch { /* evaluator will return #REF! */ }
-	}
-	return { expression, bindings, ranges };
-}
-
-function evaluateFormula(formula, stack = new Set()) {
-	return evaluateFormulaExpression(formula.expression, {
-		reference: (reference) => resolveFormulaReference(reference, stack, formula),
-		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
-	});
-}
-
-function formulaReferenceContext() {
-	return {
-		parseCellReference,
-		pageRowNumbers: state.pageRowNumbers,
-		columnCount: state.page.columns.length,
-		rowCount: state.page.rows.length,
-		rowIdentity,
-		getCellValue,
-	};
-}
-
-function localFormulaCoordinates(reference) {
-	return localCoordinates(reference, formulaReferenceContext());
-}
-
-function coordinatesForBinding(binding) {
-	return bindingCoordinates(binding, formulaReferenceContext(), state.page.columns);
-}
-
-function resolveFormulaReference(reference, stack, formula) {
-	return resolveReference(reference, stack, formula, formulaReferenceContext(), state.page.columns);
-}
-
-function resolveFormulaRange(startReference, endReference, stack, formula) {
-	return resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
-}
-
-function activeFormulaTarget() {
-	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
-}
-
-function commitFormulaInput() {
-	if (!state.page?.rows.length) return;
-	const { row, column } = activeFormulaTarget();
-	const key = formulaCellKey(row, column);
-	const next = elements.formula.value.trim();
-	const previous = overlayForCell(row, column);
-	state.formulaEditing = false;
-	let nextOverlay = null;
-	try {
-		nextOverlay = overlayFromInput(next, state.page.columns[column], true);
-	} catch (error) {
-		showToast(error.message);
-		renderSelection(false);
-		return;
-	}
-	if (sameOverlay(previous, nextOverlay)) return;
-	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
-	persistWorkbook();
-	render();
-}
-
-function overlayFromInput(input, column, blankAsValue = true) {
-	const text = String(input ?? "");
-	if (text.startsWith("=")) {
-		const diagnostic = formulaDiagnostic(text, "cell");
-		if (diagnostic.state !== "ready") throw new Error(diagnostic.message);
-		tokenizeFormula(text.slice(1));
-		const validation = evaluateFormulaExpression(text, { reference: () => 0, range: () => [0] });
-		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
-		return { kind: "formula", value: createFormulaRecord(text) };
-	}
-	return valueOverlayFromText(text, column, blankAsValue);
-}
-
-function applyOverlay(key, overlay) {
-	delete state.formulas[key];
-	delete state.values[key];
-	if (overlay?.kind === "formula") state.formulas[key] = overlay.value;
-	if (overlay?.kind === "value") state.values[key] = overlay.value;
-}
-
-function commitEditAction(label, changes, domain = "content") {
-	const effective = effectiveChanges(changes);
-	if (!effective.length) return false;
-	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
-	else for (const change of effective) applyOverlay(change.key, change.next);
-	pushAction(state.editUndo, { label, domain, changes: effective });
-	state.editRedo = [];
-	state.formulaValueCache.clear();
-	return true;
-}
-
-function applyEditAction(action, property) {
-	if (action.domain === "format") applyFormatChanges(state.formats, action.changes, property);
-	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
-	state.formulaValueCache.clear();
-}
-
-function undoEdit() {
-	const action = state.editUndo.pop();
-	if (!action) {
-		showToast("Nothing to undo");
-		return;
-	}
-	applyEditAction(action, "previous");
-	state.editRedo.push(action);
-	persistWorkbook();
-	render();
-	showToast(`${action.label} undone`);
-}
-
-function redoEdit() {
-	const action = state.editRedo.pop();
-	if (!action) {
-		showToast("Nothing to redo");
-		return;
-	}
-	applyEditAction(action, "next");
-	state.editUndo.push(action);
-	persistWorkbook();
-	render();
-	showToast(`${action.label} restored`);
-}
-
-function clearSelectionOverlays(label = "Clear range") {
-	if (!state.page?.rows.length) return;
-	const bounds = selectionBounds();
-	const cellCount = (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1);
-	if (cellCount > 10000) {
-		showToast("Range edits are limited to 10,000 cells at a time");
-		return false;
-	}
-	const changes = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const previous = overlayForCell(row, column);
-			changes.push({ key: formulaCellKey(row, column), previous, next: { kind: "value", value: "" } });
-		}
-	}
-	if (!commitEditAction(label, changes)) {
-		showToast("The selected cells are already blank");
-		return false;
-	}
-	persistWorkbook();
-	render();
-	showToast(`${number.format(changes.length)} cells cleared`);
-	return true;
-}
-
-function focusFormulaBar(startWithEquals = false) {
-	if (!state.page?.rows.length) return;
-	if (startWithEquals) elements.formula.value = "=";
-	state.formulaEditing = true;
-	elements.formula.focus();
-	if (!startWithEquals) elements.formula.select();
-	else elements.formula.setSelectionRange(1, 1);
 }
 
 function selectCell(row, column, options = {}) {
