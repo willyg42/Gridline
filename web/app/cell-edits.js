@@ -8,9 +8,10 @@ import { number } from "./format.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { createFormulaRecord, formulaCellKey, overlayForCell } from "./cell-values.js";
+import { clampColumn, clampRow, renderSelection, selectionBounds } from "./grid-selection.js";
 
 export function activeFormulaTarget() {
-	return { row: actions.clampRow(state.selection.focusRow), column: actions.clampColumn(state.selection.focusColumn) };
+	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
 }
 
 export function commitFormulaInput() {
@@ -25,7 +26,7 @@ export function commitFormulaInput() {
 		nextOverlay = overlayFromInput(next, state.page.columns[column], true);
 	} catch (error) {
 		actions.showToast(error.message);
-		actions.renderSelection(false);
+		renderSelection(false);
 		return;
 	}
 	if (sameOverlay(previous, nextOverlay)) return;
@@ -99,7 +100,7 @@ export function redoEdit() {
 
 export function clearSelectionOverlays(label = "Clear range") {
 	if (!state.page?.rows.length) return;
-	const bounds = actions.selectionBounds();
+	const bounds = selectionBounds();
 	const cellCount = (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1);
 	if (cellCount > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");
