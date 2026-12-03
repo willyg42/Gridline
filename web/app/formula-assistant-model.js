@@ -10,10 +10,10 @@ export function activeFunctionName(textBeforeCaret) {
 }
 
 // selectedSuggestionIndex keeps the highlighted suggestion in range, or -1 when
-// there are none. An index of -1 is kept as -1 until a key moves it (so Tab does
-// nothing after a render with no suggestions; arrow keys restore the selection).
+// there are none. When suggestions reappear after an empty render (index -1),
+// the first one is highlighted.
 export function selectedSuggestionIndex(requested, count) {
-	return count ? Math.min(requested, count - 1) : -1;
+	return count ? Math.max(0, Math.min(requested, count - 1)) : -1;
 }
 
 // movedSuggestionIndex is the highlighted suggestion after an arrow key,
