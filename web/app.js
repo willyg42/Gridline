@@ -6,6 +6,7 @@ import {
 	evaluateCalculatedExpression,
 	WORKBOOK_VERSION,
 	createDetailWorksheet,
+	defaultWorksheetView,
 	serializeWorkbook,
 	calculateVirtualWindow,
 	calculateColumnWindow,
