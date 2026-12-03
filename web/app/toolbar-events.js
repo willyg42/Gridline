@@ -1,0 +1,175 @@
+// Input handlers for the controls around the grid: search, paging buttons, the
+// reference box and Go To dialog, page size, connected table name, number
+// formatting buttons, the formula bar, and global shortcuts.
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { number } from "./format.js";
+import { showToast } from "./toast.js";
+import { activeConnectedTable } from "./workbook-access.js";
+import { persistWorkbook } from "./workbook-persistence.js";
+import { closeColumnsPanel } from "./columns-panel.js";
+import { closeFilterPanel } from "./filters-panel.js";
+import { closeGroupPanel } from "./grouping-panel.js";
+import { commitFormulaInput } from "./cell-edits.js";
+import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
+import { currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting } from "./format-toolbar.js";
+import { resetPaging } from "./page-loading.js";
+import {
+	goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
+} from "./navigation.js";
+
+let searchTimer;
+
+export function onSearchInput() {
+	clearTimeout(searchTimer);
+	searchTimer = setTimeout(() => {
+		state.search = elements.search.value.trim();
+		resetPaging(state.search ? `Searching for “${state.search}”…` : "Clearing search…");
+	}, 300);
+}
+
+export async function onReferenceKeydown(event) {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		try {
+			await goToReference(elements.reference.value);
+		} catch (error) {
+			showToast(error.message);
+			elements.reference.focus();
+			elements.reference.select();
+		}
+	}
+	if (event.key === "Escape") {
+		elements.reference.value = currentSelectionReference();
+		elements.grid.focus({ preventScroll: true });
+	}
+}
+
+export async function onGoToSubmit(event) {
+	event.preventDefault();
+	elements.goToHint.classList.remove("error");
+	try {
+		await goToReference(elements.goToInput.value);
+		elements.goToDialog.close();
+	} catch (error) {
+		elements.goToHint.textContent = error.message;
+		elements.goToHint.classList.add("error");
+		elements.goToInput.focus();
+		elements.goToInput.select();
+	}
+}
+
+export function onPageSizeChange() {
+	state.pageSize = Number(elements.pageSize.value);
+	resetPaging(`Loading ${number.format(state.pageSize)} rows…`);
+}
+
+export function onConnectedTableRename() {
+	const table = activeConnectedTable();
+	const nextName = elements.connectedTableName.value.trim();
+	if (!table) return;
+	if (!nextName) {
+		elements.connectedTableName.value = table.name;
+		return;
+	}
+	table.name = nextName;
+	persistWorkbook();
+	showToast(`Renamed connected table to ${nextName}`);
+}
+
+export function onConnectedTableNameKeydown(event) {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		elements.connectedTableName.blur();
+	}
+	if (event.key === "Escape") {
+		elements.connectedTableName.value = activeConnectedTable()?.name || "";
+		elements.connectedTableName.blur();
+	}
+}
+
+export function onConnectedTableFrameMouseDown() {
+	elements.connectedTableFrame.classList.add("selected");
+	elements.connectedTableFrame.setAttribute("aria-selected", "true");
+}
+
+export function onFormulaInput() {
+	state.formulaEditing = true;
+	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
+}
+
+export function onFormulaFocus() {
+	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
+}
+
+export function onFormulaKeydown(event) {
+	if (handleFormulaAssistantKey(event, elements.formula)) return;
+	if (event.key === "Enter") {
+		event.preventDefault();
+		commitFormulaInput();
+		elements.grid.focus({ preventScroll: true });
+	}
+	if (event.key === "Escape") {
+		event.preventDefault();
+		state.formulaEditing = false;
+		renderSelection(false);
+		elements.grid.focus({ preventScroll: true });
+	}
+}
+
+export function onFormulaBlur() {
+	elements.cellFormulaAssistant.hidden = true;
+	if (state.formulaEditing) commitFormulaInput();
+}
+
+export function onDocumentKeydown(event) {
+	if (event.key === "Escape") {
+		if (!elements.filterPanel.hidden) closeFilterPanel();
+		if (!elements.columnsPanel.hidden) closeColumnsPanel();
+		if (!elements.groupPanel.hidden) closeGroupPanel();
+	}
+	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+		event.preventDefault();
+		elements.search.focus();
+	}
+	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "g") {
+		event.preventDefault();
+		showGoToDialog();
+	}
+}
+
+export function registerToolbarEvents() {
+	elements.search.addEventListener("input", onSearchInput);
+	elements.previous.addEventListener("click", () => {
+		navigateToPreviousPage();
+	});
+	elements.next.addEventListener("click", () => {
+		navigateToNextPage();
+	});
+	elements.locationBack.addEventListener("click", () => navigateLocationHistory("back"));
+	elements.locationForward.addEventListener("click", () => navigateLocationHistory("forward"));
+	elements.reference.addEventListener("keydown", onReferenceKeydown);
+	elements.goToForm.addEventListener("submit", onGoToSubmit);
+	elements.cancelGoTo.addEventListener("click", () => elements.goToDialog.close());
+	elements.pageSize.addEventListener("change", onPageSizeChange);
+	elements.refresh.addEventListener("click", () => resetPaging("Refreshing query result…", { clearCache: true }));
+	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
+	elements.connectedTableName.addEventListener("keydown", onConnectedTableNameKeydown);
+	elements.configureConnectedTable.addEventListener("click", () => elements.columnsButton.click());
+	elements.connectedTableFrame.addEventListener("mousedown", onConnectedTableFrameMouseDown);
+	elements.numberFormat.addEventListener("change", () => {
+		applySelectionFormat({ numberFormat: elements.numberFormat.value }, "Number format");
+	});
+	elements.decreaseDecimals.addEventListener("click", () => adjustSelectionDecimals(-1));
+	elements.increaseDecimals.addEventListener("click", () => adjustSelectionDecimals(1));
+	for (const button of elements.alignmentButtons) {
+		button.addEventListener("click", () => applySelectionFormat({ alignment: button.dataset.alignment }, "Cell alignment"));
+	}
+	elements.clearFormatting.addEventListener("click", clearSelectionFormatting);
+	elements.formula.addEventListener("input", onFormulaInput);
+	elements.formula.addEventListener("focus", onFormulaFocus);
+	elements.formula.addEventListener("keydown", onFormulaKeydown);
+	elements.formula.addEventListener("blur", onFormulaBlur);
+	document.addEventListener("keydown", onDocumentKeydown);
+}

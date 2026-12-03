@@ -1,0 +1,234 @@
+// Pointer, keyboard and clipboard input on the data grid: scrolling through
+// rolling pages, moving and extending the selection, copy/cut/paste, and
+// dragging the fill handle.
+import { edgeNavigation, calculateFillTarget } from "./globals.js";
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { number } from "./format.js";
+import { showToast } from "./toast.js";
+import { clearSelectionOverlays, focusFormulaBar, redoEdit, undoEdit } from "./cell-edits.js";
+import {
+	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectRow, selectionBounds,
+} from "./grid-selection.js";
+import { applyPreparedPaste, gridRangeClipboardType, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
+import { loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
+import { renderVirtualRows } from "./grid-render.js";
+import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
+
+const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+
+function summaryViewActive() {
+	return Boolean(state.groupResult || state.pivotResult);
+}
+
+function clipboardEventUsable(event) {
+	return !summaryViewActive() && Boolean(state.page?.rows.length) && Boolean(event.clipboardData);
+}
+
+export function onGridScroll() {
+	if (summaryViewActive()) return;
+	const currentTop = elements.grid.scrollTop;
+	const direction = currentTop > state.lastGridScrollTop ? "down" : currentTop < state.lastGridScrollTop ? "up" : "";
+	state.lastGridScrollTop = currentTop;
+	if (state.virtualRenderFrame) return;
+	state.virtualRenderFrame = requestAnimationFrame(() => {
+		state.virtualRenderFrame = 0;
+		renderVirtualRows();
+		updateVisiblePageFromViewport();
+		if (!direction || state.edgeNavigationPending || !state.page) return;
+		const firstSegment = state.pageSegments[0];
+		const lastSegment = state.pageSegments.at(-1);
+		const edge = edgeNavigation({
+			scrollTop: elements.grid.scrollTop,
+			scrollHeight: elements.grid.scrollHeight,
+			viewportHeight: elements.grid.clientHeight,
+			direction,
+			hasPrevious: Boolean(firstSegment && firstSegment.pageIndex > 1),
+			hasNext: Boolean(lastSegment?.page.nextCursor),
+		});
+		if (edge === "next") loadRollingPage("next");
+		if (edge === "previous") loadRollingPage("previous");
+	});
+}
+
+export function onGridKeydown(event) {
+	if (summaryViewActive()) return;
+	const shortcutKey = event.key.toLowerCase();
+	const modifier = event.ctrlKey || event.metaKey;
+	if (event.key === "F2") {
+		event.preventDefault();
+		focusFormulaBar();
+		return;
+	}
+	if (event.key === "=" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		event.preventDefault();
+		focusFormulaBar(true);
+		return;
+	}
+	if (event.key === "Delete" || event.key === "Backspace") {
+		event.preventDefault();
+		clearSelectionOverlays();
+		return;
+	}
+	if (modifier && shortcutKey === "z") {
+		event.preventDefault();
+		if (event.shiftKey) redoEdit();
+		else undoEdit();
+		return;
+	}
+	if (modifier && shortcutKey === "y") {
+		event.preventDefault();
+		redoEdit();
+		return;
+	}
+	if (modifier && shortcutKey === "d") {
+		event.preventDefault();
+		fillSelection("down");
+		return;
+	}
+	if (modifier && shortcutKey === "r") {
+		event.preventDefault();
+		fillSelection("right");
+		return;
+	}
+	const movement = { ...arrowMoves, Tab: [0, event.shiftKey ? -1 : 1], Enter: [1, 0] }[event.key];
+	if (movement) {
+		event.preventDefault();
+		moveSelection(movement, event.shiftKey && event.key.startsWith("Arrow"));
+	}
+	if (modifier && (shortcutKey === "a" || event.code === "KeyA")) {
+		event.preventDefault();
+		selectAllCells();
+	}
+}
+
+// Moves or extends the selection. Stepping past the loaded edge pulls in the
+// neighbouring page first, then lands on the first or last row of the new data.
+function moveSelection(movement, extend) {
+	if (!extend && movement[0] > 0 && state.selection.focusRow >= state.page.rows.length - 1 && state.pageSegments.at(-1)?.page.nextCursor) {
+		const priorLength = state.page.rows.length;
+		loadRollingPage("next").then(() => selectCell(Math.min(priorLength, state.page.rows.length - 1), state.selection.focusColumn));
+		return;
+	}
+	if (!extend && movement[0] < 0 && state.selection.focusRow <= 0 && state.pageSegments[0]?.pageIndex > 1) {
+		loadRollingPage("previous").then(() => selectCell(Math.max(0, state.pageSegments[0].page.rows.length - 1), state.selection.focusColumn));
+		return;
+	}
+	if (extend && state.selection.mode === "rows" && movement[1] === 0) {
+		state.selection.focusRow = clampRow(state.selection.focusRow + movement[0]);
+		renderSelection(true);
+	} else if (extend && state.selection.mode === "columns" && movement[0] === 0) {
+		state.selection.focusColumn = clampColumn(state.selection.focusColumn + movement[1]);
+		renderSelection(true);
+	} else if (extend) {
+		extendCellSelection(state.selection.focusRow + movement[0], state.selection.focusColumn + movement[1]);
+	} else {
+		selectCell(state.selection.focusRow + movement[0], state.selection.focusColumn + movement[1]);
+	}
+}
+
+function writeSelectionToClipboard(event) {
+	const { text, cells } = selectionTSV();
+	event.clipboardData.setData("text/plain", text);
+	event.clipboardData.setData(gridRangeClipboardType, JSON.stringify(selectionClipboardPayload()));
+	return cells;
+}
+
+export function onGridCopy(event) {
+	if (!clipboardEventUsable(event)) return;
+	event.preventDefault();
+	showToast(`${number.format(writeSelectionToClipboard(event))} cells copied`);
+}
+
+export function onGridCut(event) {
+	if (!clipboardEventUsable(event)) return;
+	event.preventDefault();
+	const cells = writeSelectionToClipboard(event);
+	const cleared = clearSelectionOverlays("Cut range");
+	showToast(cleared ? `${number.format(cells)} cells cut` : `${number.format(cells)} source cells copied · source unchanged`);
+}
+
+export function onGridPaste(event) {
+	if (!clipboardEventUsable(event)) return;
+	event.preventDefault();
+	requestPaste(event.clipboardData.getData("text/plain"), event.clipboardData.getData(gridRangeClipboardType));
+}
+
+export function onBodyMouseDown(event) {
+	if (event.button !== 0) return;
+	if (event.target.closest(".fill-handle")) {
+		event.preventDefault();
+		event.stopPropagation();
+		state.draggingSelection = false;
+		state.fillDrag = { sourceBounds: { ...selectionBounds() }, plan: null };
+		elements.grid.classList.add("filling-range");
+		return;
+	}
+	const cell = event.target.closest("td");
+	if (!cell || !elements.body.contains(cell)) return;
+	event.preventDefault();
+	if (cell.dataset.rowHeader !== undefined) {
+		selectRow(Number(cell.dataset.rowHeader), event.shiftKey);
+		return;
+	}
+	if (cell.dataset.row === undefined || cell.dataset.column === undefined) return;
+	selectCell(Number(cell.dataset.row), Number(cell.dataset.column), { extend: event.shiftKey, focus: true });
+	state.draggingSelection = true;
+}
+
+export function onBodyMouseOver(event) {
+	if (state.fillDrag) {
+		const cell = event.target.closest("td[data-row][data-column]");
+		if (!cell || cell.contains(event.relatedTarget)) return;
+		const target = calculateFillTarget(state.fillDrag.sourceBounds, Number(cell.dataset.row), Number(cell.dataset.column));
+		state.fillDrag.plan = target ? { ...target, sourceBounds: state.fillDrag.sourceBounds } : null;
+		renderFillPreview(state.fillDrag.plan);
+		return;
+	}
+	if (!state.draggingSelection) return;
+	const cell = event.target.closest("td[data-row][data-column]");
+	if (!cell || cell.contains(event.relatedTarget)) return;
+	extendCellSelection(Number(cell.dataset.row), Number(cell.dataset.column), false);
+}
+
+export function onBodyDoubleClick(event) {
+	if (event.target.closest("td[data-row][data-column]")) focusFormulaBar();
+}
+
+export function onDocumentMouseUp() {
+	state.draggingSelection = false;
+	if (!state.fillDrag) return;
+	const plan = state.fillDrag.plan;
+	state.fillDrag = null;
+	elements.grid.classList.remove("filling-range");
+	if (plan) applyFillPlan(plan);
+	else renderSelection(false);
+}
+
+export function cancelPastePreview() {
+	state.pendingPaste = null;
+	elements.pastePreviewDialog.close();
+	elements.grid.focus({ preventScroll: true });
+}
+
+export function confirmPastePreview() {
+	const prepared = state.pendingPaste;
+	state.pendingPaste = null;
+	elements.pastePreviewDialog.close();
+	applyPreparedPaste(prepared);
+	elements.grid.focus({ preventScroll: true });
+}
+
+export function registerGridEvents() {
+	elements.grid.addEventListener("scroll", onGridScroll, { passive: true });
+	elements.grid.addEventListener("keydown", onGridKeydown);
+	elements.grid.addEventListener("copy", onGridCopy);
+	elements.grid.addEventListener("cut", onGridCut);
+	elements.grid.addEventListener("paste", onGridPaste);
+	elements.body.addEventListener("mousedown", onBodyMouseDown);
+	elements.body.addEventListener("mouseover", onBodyMouseOver);
+	elements.body.addEventListener("dblclick", onBodyDoubleClick);
+	document.addEventListener("mouseup", onDocumentMouseUp);
+	elements.cancelPastePreview.addEventListener("click", cancelPastePreview);
+	elements.confirmPastePreview.addEventListener("click", confirmPastePreview);
+}
