@@ -3,7 +3,7 @@
 import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
 
 export const workbookStorageKey = "snowflake-spreadsheet:workbook-v2";
-export const legacyWorkbookStorageKey = "snowflake-spreadsheet:workbook-v1";
+const legacyWorkbookStorageKey = "snowflake-spreadsheet:workbook-v1";
 
 function loadWorkbook() {
 	for (const key of [workbookStorageKey, legacyWorkbookStorageKey]) {

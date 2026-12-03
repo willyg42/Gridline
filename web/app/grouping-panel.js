@@ -15,7 +15,7 @@ import {
 
 export const groupingActive = () => isGroupingActive(state.grouping);
 
-export function openGroupPanel() {
+function openGroupPanel() {
 	if (!state.page) return;
 	closeOtherPanels("group");
 	state.groupDraft = draftFromGrouping(state.grouping, groupingActive());

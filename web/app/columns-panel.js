@@ -86,7 +86,7 @@ export function startColumnResize(event, column) {
 	document.addEventListener("mouseup", onUp);
 }
 
-export function openColumnsPanel() {
+function openColumnsPanel() {
 	if (!state.page) return;
 	closeOtherPanels("columns");
 	elements.columnsPanel.hidden = false;
