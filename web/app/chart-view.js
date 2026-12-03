@@ -20,7 +20,10 @@ export const needsPivotMessage = "Build a pivot table before creating a chart.";
 export function chartValueText(value, measure, compact = false) {
 	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 	const format = measure?.format || "automatic";
-	const decimals = Number.isInteger(Number(measure?.decimals)) ? Number(measure.decimals) : compact ? 1 : 2;
+	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
+	// Automatic: counts are whole numbers; other aggregates keep fractions.
+	const automatic = measure?.function === "count" ? 0 : compact ? 1 : 2;
+	const decimals = Number.isInteger(chosen) ? chosen : automatic;
 	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
 	if (compact) options.notation = "compact";
 	if (format === "currency") Object.assign(options, { style: "currency", currency: "USD" });
