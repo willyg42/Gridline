@@ -45,6 +45,13 @@ Do not mention, compare with, or embed the names of other products in source cod
 - Make multi-instance deployment possible: process-local stores are acceptable only as replaceable development adapters, not as the final contract.
 - Preserve compatibility only where it does not compromise the target architecture. Clearly label temporary adapters and remove them once their replacement is verified.
 
+## Frontend layout
+
+- `web/app.js` is startup wiring only: it registers the shared actions, calls each module's `register…Events()` and loads the first page. Keep it under 300 lines.
+- Feature code lives in native ES modules under `web/app/` (no bundler), each with a matching `*.test.js`. Pure logic and DOM code are separate modules where practical. Input handling is in `grid-events.js` and `toolbar-events.js`; rendering in `grid-render.js` and `page-render.js`; paging and query sessions in `page-loading.js`.
+- `web/app/state.js` holds the single state object and `web/app/elements.js` the DOM registry. Classic scripts in `web/*.js` are re-exported by `web/app/globals.js`.
+- Modules that would otherwise import each other in a cycle call through `web/app/actions.js`; do not add to it when a direct import works. When moving code, run `node scripts/check-names.mjs` as described in `CONTRIBUTING.md`.
+
 ## Working rules
 
 - Read `PLANS.md` and the relevant code before changing architecture.

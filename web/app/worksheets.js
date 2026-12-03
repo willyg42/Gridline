@@ -30,7 +30,7 @@ export function renderWorksheetName() {
 	});
 }
 
-export function beginWorksheetRename() {
+function beginWorksheetRename() {
 	elements.sheetNameInput.value = state.worksheetName;
 	elements.sheetTabs.querySelector(".active")?.setAttribute("hidden", "");
 	elements.renameSheet.hidden = true;
@@ -40,7 +40,7 @@ export function beginWorksheetRename() {
 	elements.sheetNameInput.select();
 }
 
-export function finishWorksheetRename(save = true) {
+function finishWorksheetRename(save = true) {
 	if (elements.sheetNameInput.hidden) return;
 	if (save) {
 		const nextName = renamedWorksheetName(elements.sheetNameInput.value);
@@ -79,7 +79,7 @@ export function saveWorksheetTable() {
 // captureActiveRuntime also keeps the transient state (loaded pages, selection,
 // undo history, scroll position), so the worksheet comes back exactly as it was
 // when it is shown again in this session.
-export function captureActiveRuntime() {
+function captureActiveRuntime() {
 	const { sheet, table } = saveWorksheetTable();
 	if (!sheet || !table) return;
 	table.runtime = snapshotRuntime(state, elements.grid.scrollTop);
@@ -135,7 +135,7 @@ export function switchWorksheet(id) {
 	showWorksheet(state.worksheets.find((sheet) => sheet.id === id));
 }
 
-export function addWorksheet() {
+function addWorksheet() {
 	actions.invalidateAsyncRequests();
 	captureActiveRuntime();
 	const sheet = createWorksheet(nextWorksheetNumber(state.worksheets));
@@ -143,7 +143,7 @@ export function addWorksheet() {
 	showWorksheet(sheet);
 }
 
-export function requestDeleteActiveWorksheet() {
+function requestDeleteActiveWorksheet() {
 	if (state.worksheets.length === 1) {
 		actions.showToast("A workbook must contain at least one worksheet");
 		return;

@@ -27,7 +27,7 @@ function collectView() {
 	};
 }
 
-export function exportCSV() {
+function exportCSV() {
 	if (!state.page) return;
 	const { headers, rows } = collectView();
 	const link = document.createElement("a");

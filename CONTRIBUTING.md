@@ -29,7 +29,7 @@ With no configuration Gridline serves a built-in demo dataset, so you can work o
 ## Before you open a pull request
 
 - Run the full test suite and `gofmt -l *.go` (it should print nothing).
-- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`. New code goes in `web/app/` as native ES modules (no bundler); `web/app.js` is being split into them, see [docs/frontend-modularization.md](docs/frontend-modularization.md).
+- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`. New code goes in `web/app/` as native ES modules (no bundler); `web/app.js` is only startup wiring. See [docs/frontend-modularization.md](docs/frontend-modularization.md) for how the modules fit together.
 - Keep pull requests focused. For anything large, open an issue first so we can agree on the approach.
 - Read [AGENTS.md](AGENTS.md); it lists the architecture invariants every change must respect. The important ones:
   - The browser sends structured query definitions, never SQL.
