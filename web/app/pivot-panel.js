@@ -83,6 +83,7 @@ function renderPivotPanel() {
 			item.addEventListener("dragover", (event) => event.preventDefault());
 			item.addEventListener("drop", (event) => {
 				event.preventDefault();
+				event.stopPropagation(); // the axis zone's own drop would move the field to the end
 				addPivotField(axis, state.pivotDraggedField, index);
 			});
 			const label = document.createElement("span");

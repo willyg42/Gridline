@@ -22,9 +22,13 @@ test("the highlighted suggestion stays within the list", () => {
 	assert.equal(selectedSuggestionIndex(1, 3), 1);
 });
 
-test("with no suggestions nothing is highlighted, and -1 stays -1 until a key moves it", () => {
+test("with no suggestions nothing is highlighted", () => {
 	assert.equal(selectedSuggestionIndex(2, 0), -1);
-	assert.equal(selectedSuggestionIndex(-1, 3), -1);
+	assert.equal(selectedSuggestionIndex(-1, 0), -1);
+});
+
+test("suggestions reappearing after an empty render highlight the first one", () => {
+	assert.equal(selectedSuggestionIndex(-1, 3), 0);
 });
 
 test("arrow keys move the highlight and wrap around", () => {
