@@ -1,6 +1,6 @@
 # Plan: splitting `web/app.js` into modules
 
-Status: phases 0 to 4 are done; phase 5 (grouping, pivot, charts) is next. This is the largest open item from [the code review](code-review.md).
+Status: phases 0 to 4 and step 5a (grouping) are done; step 5b (pivot) is next. This is the largest open item from [the code review](code-review.md).
 
 ## Why
 
@@ -80,7 +80,10 @@ Phase 3 is complete: `app.js` went from 4,633 lines to 3,926 across 3a, 3b, and 
      - Found and left as is: the "Freeze through C" label does not update when the selection changes while the panel is open; it is worked out when the panel draws (the button itself uses the current selection).
    - **4b. Filters. Done.** `filter-model.js` holds the rules as pure functions (the conditions each column type offers, which need a value or a range, group numbering and logic, input types, chip text). `filters-panel.js` owns the panel, the chips, the value suggestions and the form events, and registers itself with the panel manager. Three new smoke steps cover the conditions per column type, any/all groups with chip editing and removal, and value suggestions.
    - **4c. Calculated columns and the formula assistant. Done.** `calculated-column-model.js` validates a draft against the other columns and says what to clean up on delete; `formula-assistant-model.js` holds the suggestion-list decisions; `formula-assistant.js` draws the assistant for both the formula bar and the dialog; `calculated-columns.js` owns the dialog. Two new smoke steps cover the formula bar assistant and adding, editing and deleting a calculated column. Known quirk, not fixed here: after a render with no suggestions the selected index stays at -1, so Tab/Enter do nothing until an arrow key is pressed.
-5. **Analysis views:** grouping, pivot, charts.
+5. **Analysis views:** grouping, pivot, charts, in three steps.
+   - **5a. Grouping. Done.** `group-draft.js` holds the panel rules (limits, hints, what blocks applying, banner text) as pure functions. `grouping-panel.js` owns the panel and the load, apply and clear flow; `grouped-grid.js` draws the outline grid. The hub gained `setLoading`, `setCellContent` and `drillThroughPath`. Found on the way: drill-through had been broken since phase 2 (a missing import), fixed in its own PR together with a stronger `check-names.mjs`.
+   - **5b. Pivot.**
+   - **5c. Charts.**
 6. **Selection and editing:** cell values and overlays, selection, undo and redo, formatting, clipboard, fill.
 7. **Grid core:** paging and query sessions, virtual rendering, header and rows. This is last because everything else calls into it.
 8. **Cleanup.** `app.js` becomes bootstrap only; delete dead code; update `AGENTS.md` and `CONTRIBUTING.md` with the new layout.

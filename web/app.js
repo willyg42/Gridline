@@ -14,7 +14,6 @@ import {
 	updateRollingWindow,
 	columnIndexToLetters,
 	parseGoToReference,
-	buildGroupedNodes,
 	buildPivotMatrix,
 	buildChartData,
 	normalizeChartObject,
@@ -83,7 +82,7 @@ import {
 } from "./app/formula-refs.js";
 import { valueOverlayFromText } from "./app/cell-input.js";
 import { activeConnectedTable, activeWorksheet } from "./app/workbook-access.js";
-import { isGroupingActive, isPivotActive } from "./app/worksheet-state.js";
+import { isPivotActive } from "./app/worksheet-state.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./app/worksheet-names.js";
 import { registerWorksheetEvents, renderWorksheetName, saveWorksheetTable, switchWorksheet } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
@@ -99,6 +98,8 @@ import {
 import { columnPinnedOffsets } from "./app/column-layout.js";
 import { closeOtherPanels, registerPanel } from "./app/panels.js";
 import { closeFilterPanel, openFilterPanel, registerFilterEvents, renderFilterControls } from "./app/filters-panel.js";
+import { closeGroupPanel, groupingActive, buildGroupMeasureControl, loadGrouping, registerGroupingEvents } from "./app/grouping-panel.js";
+import { renderGroupedGrid } from "./app/grouped-grid.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog, registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
 
@@ -118,8 +119,10 @@ registerActions({
 	closeColumnsPanel,
 	closeFilterPanel,
 	resetPaging,
+	setLoading,
+	setCellContent,
+	drillThroughPath,
 });
-registerPanel("group", closeGroupPanel);
 registerPanel("pivot", closePivotPanel);
 
 function cursorForPage(pageIndex) {
@@ -698,99 +701,6 @@ function renderColumnStatus() {
 	const renderedColumns = state.virtualColumnWindow.renderedIndices.length;
 	const renderStatus = renderedColumns < state.page.columns.length ? `${number.format(renderedColumns)} rendered` : "live data";
 	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns · ${renderStatus}`;
-}
-
-function renderGroupedGrid() {
-	const result = state.groupResult;
-	const measureColumns = result.columns.slice(result.dimensions.length);
-	elements.dataGrid.setAttribute("aria-rowcount", String(result.rows.length + 1));
-	elements.dataGrid.setAttribute("aria-colcount", String(measureColumns.length + 2));
-	const header = document.createElement("tr");
-	const corner = document.createElement("th");
-	corner.className = "row-number";
-	corner.textContent = "#";
-	const groupHeader = document.createElement("th");
-	groupHeader.className = "group-label-cell";
-	groupHeader.textContent = result.dimensions.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key).join(" / ");
-	header.append(corner, groupHeader);
-	measureColumns.forEach((column) => {
-		const cell = document.createElement("th");
-		cell.textContent = column.label;
-		cell.style.width = `${column.width || 150}px`;
-		header.append(cell);
-	});
-	elements.head.replaceChildren(header);
-	const fragment = document.createDocumentFragment();
-	const nodes = buildGroupedNodes(result.rows, result.dimensions, result.measures, { allowParentSummaries: !result.truncated });
-	let visibleIndex = 0;
-	const appendNodes = (items, level) => {
-		for (const node of items) {
-			const row = document.createElement("tr");
-			row.className = `group-level-${Math.min(level, 2)}`;
-			const numberCell = document.createElement("td");
-			numberCell.className = "row-number";
-			numberCell.textContent = number.format(++visibleIndex);
-			const labelCell = document.createElement("td");
-			labelCell.className = "group-label-cell";
-			const label = document.createElement("div");
-			label.className = "group-label";
-			label.style.paddingLeft = `${level * 18}px`;
-			if (node.children.length) {
-				const toggle = document.createElement("button");
-				toggle.type = "button";
-				toggle.textContent = state.groupCollapsed.has(node.key) ? "▶" : "▼";
-				toggle.setAttribute("aria-label", `${state.groupCollapsed.has(node.key) ? "Expand" : "Collapse"} ${node.label}`);
-				toggle.addEventListener("click", () => {
-					if (state.groupCollapsed.has(node.key)) state.groupCollapsed.delete(node.key);
-					else state.groupCollapsed.add(node.key);
-					renderGroupedGrid();
-				});
-				label.append(toggle);
-			} else {
-				const spacer = document.createElement("span");
-				spacer.className = "leaf-spacer";
-				label.append(spacer);
-			}
-			const text = document.createElement("span");
-			text.textContent = node.label;
-			label.append(text);
-			const drill = document.createElement("button");
-			drill.type = "button";
-			drill.className = "group-drill-button";
-			drill.textContent = "↗";
-			drill.title = `Show underlying rows for ${node.label}`;
-			drill.setAttribute("aria-label", `Show underlying rows for ${node.label}`);
-			drill.addEventListener("click", (event) => {
-				event.stopPropagation();
-				drillThroughGroup(node);
-			});
-			label.append(drill);
-			labelCell.append(label);
-			labelCell.title = "Double-click to show underlying rows in a new worksheet";
-			labelCell.addEventListener("dblclick", (event) => {
-				if (!event.target.closest("button")) drillThroughGroup(node);
-			});
-			row.append(numberCell, labelCell);
-			measureColumns.forEach((column, index) => {
-				const cell = document.createElement("td");
-				const value = node.values[column.key];
-				if (value === undefined || value === null) {
-					cell.textContent = "—";
-					cell.className = "group-value-muted";
-				} else setCellContent(cell, value, column.type, column.format);
-				cell.dataset.measure = String(index);
-				row.append(cell);
-			});
-			fragment.append(row);
-			if (node.children.length && !state.groupCollapsed.has(node.key)) appendNodes(node.children, level + 1);
-		}
-	};
-	appendNodes(nodes, 0);
-	elements.body.replaceChildren(fragment);
-	elements.groupBanner.hidden = false;
-	const dimensionLabels = result.dimensions.map((key) => state.availableColumns.find((column) => column.key === key)?.label || key);
-	elements.groupBannerText.textContent = `Grouped by ${dimensionLabels.join(" → ")}${result.truncated ? " · limited to the first 500 leaf groups" : ""}`;
-	elements.groupButton.classList.add("active");
 }
 
 function renderPivotGrid() {
@@ -1459,159 +1369,8 @@ function buildHeader(window) {
   return row;
 }
 
-const aggregateFunctions = [["count", "Count"], ["sum", "Sum"], ["average", "Average"], ["min", "Minimum"], ["max", "Maximum"]];
-
-function groupingActive() {
-	return isGroupingActive(state.grouping);
-}
-
 function pivotActive() {
 	return isPivotActive(state.pivot);
-}
-
-function openGroupPanel() {
-	if (!state.page) return;
-	closeOtherPanels("group");
-	state.groupDraft = structuredClone(groupingActive() ? state.grouping : { dimensions: [], measures: [{ function: "count", column: "" }] });
-	elements.groupPanel.hidden = false;
-	elements.groupButton.classList.add("active");
-	renderGroupPanel();
-}
-
-function closeGroupPanel() {
-	elements.groupPanel.hidden = true;
-	elements.groupButton.classList.toggle("active", groupingActive());
-}
-
-function renderGroupPanel() {
-	const draft = state.groupDraft || { dimensions: [], measures: [] };
-	elements.groupDimensions.replaceChildren();
-	state.availableColumns.filter((column) => !column.calculated).forEach((column) => {
-		const label = document.createElement("label");
-		label.className = "group-dimension";
-		const checkbox = document.createElement("input");
-		checkbox.type = "checkbox";
-		checkbox.checked = draft.dimensions.includes(column.key);
-		checkbox.disabled = !checkbox.checked && draft.dimensions.length >= 3;
-		checkbox.addEventListener("change", () => {
-			if (checkbox.checked) draft.dimensions.push(column.key);
-			else draft.dimensions = draft.dimensions.filter((key) => key !== column.key);
-			renderGroupPanel();
-		});
-		label.append(checkbox, document.createTextNode(column.label));
-		elements.groupDimensions.append(label);
-	});
-	elements.groupMeasures.replaceChildren();
-	draft.measures.forEach((measure, index) => elements.groupMeasures.append(buildGroupMeasureControl(measure, index)));
-	elements.addGroupMeasure.disabled = draft.measures.length >= 5;
-	elements.groupHint.textContent = !draft.dimensions.length
-		? "Choose at least one group column."
-		: !draft.measures.length ? "Add at least one summary." : "Results are limited to 500 leaf groups.";
-}
-
-function buildGroupMeasureControl(measure, index) {
-	const row = document.createElement("div");
-	row.className = "group-measure";
-	const functionSelect = document.createElement("select");
-	aggregateFunctions.forEach(([value, label]) => functionSelect.append(new Option(label, value)));
-	functionSelect.value = measure.function;
-	const columnSelect = document.createElement("select");
-	const numericColumns = state.availableColumns.filter((column) => ["number", "currency", "percent"].includes(column.type) && !column.calculated);
-	columnSelect.append(new Option("Rows", ""));
-	numericColumns.forEach((column) => columnSelect.append(new Option(column.label, column.key)));
-	columnSelect.value = measure.column || "";
-	const sync = () => {
-		measure.function = functionSelect.value;
-		measure.column = columnSelect.value;
-		columnSelect.options[0].disabled = measure.function !== "count";
-		if (measure.function !== "count" && !measure.column) {
-			columnSelect.value = numericColumns[0]?.key || "";
-			measure.column = columnSelect.value;
-		}
-	};
-	functionSelect.addEventListener("change", sync);
-	columnSelect.addEventListener("change", sync);
-	sync();
-	const remove = document.createElement("button");
-	remove.type = "button";
-	remove.textContent = "×";
-	remove.title = "Remove summary";
-	remove.addEventListener("click", () => {
-		state.groupDraft.measures.splice(index, 1);
-		renderGroupPanel();
-	});
-	row.append(functionSelect, columnSelect, remove);
-	return row;
-}
-
-async function loadGrouping() {
-	if (!groupingActive() || !state.source) {
-		state.groupResult = null;
-		if (state.page) render();
-		return;
-	}
-	state.groupController?.abort();
-	const controller = new AbortController();
-	state.groupController = controller;
-	const epoch = state.requestEpoch;
-	setLoading(true, "Grouping rows in Snowflake…");
-	try {
-		const result = await api("/api/v1/aggregate", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				source: state.source, search: state.search, filters: state.filters,
-				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
-				dimensions: state.grouping.dimensions, measures: state.grouping.measures, limit: 500,
-			}),
-			signal: controller.signal,
-			fallbackMessage: "Grouping failed",
-		});
-		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
-		state.groupResult = result;
-		state.groupCollapsed = new Set();
-		render();
-	} catch (error) {
-		if (error.name !== "AbortError") showToast(error.message);
-	} finally {
-		if (state.groupController === controller) {
-			state.groupController = null;
-			setLoading(false);
-		}
-	}
-}
-
-function applyGrouping() {
-	const draft = state.groupDraft;
-	if (!draft?.dimensions.length || !draft.measures.length) {
-		elements.groupHint.textContent = "Choose at least one group column and one summary.";
-		return;
-	}
-	if (draft.measures.some((measure) => measure.function !== "count" && !measure.column)) {
-		elements.groupHint.textContent = "Numeric summaries require a column.";
-		return;
-	}
-	state.grouping = structuredClone(draft);
-	state.groupResult = null;
-	state.pivotController?.abort();
-	state.pivot = { rows: [], columns: [], measures: [] };
-	state.pivotResult = null;
-	elements.pivotButton.classList.remove("active");
-	persistWorkbook();
-	closeGroupPanel();
-	loadGrouping();
-}
-
-function clearGrouping() {
-	state.groupController?.abort();
-	state.grouping = { dimensions: [], measures: [] };
-	state.groupResult = null;
-	elements.groupButton.classList.remove("active");
-	state.groupDraft = null;
-	state.groupCollapsed = new Set();
-	persistWorkbook();
-	closeGroupPanel();
-	render();
 }
 
 function openPivotPanel() {
@@ -1829,11 +1588,6 @@ function clearPivot() {
 	persistWorkbook();
 	closePivotPanel();
 	render();
-}
-
-function drillThroughGroup(node) {
-	if (!node?.path?.length) return;
-	drillThroughPath(node.path, { truncated: state.groupResult?.truncated });
 }
 
 function drillThroughPivot(path) {
@@ -2826,19 +2580,7 @@ elements.pageSize.addEventListener("change", () => {
 });
 registerColumnsPanelEvents();
 registerFilterEvents();
-elements.groupButton.addEventListener("click", () => {
-	if (elements.groupPanel.hidden) openGroupPanel();
-	else closeGroupPanel();
-});
-elements.closeGroup.addEventListener("click", closeGroupPanel);
-elements.addGroupMeasure.addEventListener("click", () => {
-	if (!state.groupDraft || state.groupDraft.measures.length >= 5) return;
-	state.groupDraft.measures.push({ function: "count", column: "" });
-	renderGroupPanel();
-});
-elements.applyGrouping.addEventListener("click", applyGrouping);
-elements.clearGrouping.addEventListener("click", clearGrouping);
-elements.exitGrouping.addEventListener("click", clearGrouping);
+registerGroupingEvents();
 elements.pivotButton.addEventListener("click", () => {
 	if (elements.pivotPanel.hidden) openPivotPanel();
 	else closePivotPanel();
