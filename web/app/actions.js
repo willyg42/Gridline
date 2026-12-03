@@ -19,6 +19,9 @@ const known = [
 	"closeColumnsPanel",
 	"closeFilterPanel",
 	"resetPaging",
+	"setLoading",
+	"setCellContent",
+	"drillThroughPath",
 ];
 
 function call(name, args) {
