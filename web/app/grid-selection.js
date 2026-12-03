@@ -3,8 +3,9 @@
 import { elements } from "./elements.js";
 import { state, virtualRowHeight, virtualHeaderHeight, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
+import { columnIndexToLetters } from "./globals.js";
 import { formatSummaryNumber, number } from "./format.js";
-import { cellCount, clampIndex, selectionBoundsFor } from "./selection.js";
+import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
 import { formulaForCell, getCellValue } from "./cell-values.js";
 
 export function selectCell(row, column, options = {}) {
@@ -146,7 +147,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (options.updateInspector === false) return;
 	const formula = formulaForCell(activeRow, activeColumn);
 	const value = getCellValue(activeRow, activeColumn);
-	elements.reference.value = actions.currentSelectionReference();
+	elements.reference.value = currentSelectionReference();
 	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
 	elements.formula.classList.toggle("has-formula", Boolean(formula));
 	state.formulaEditing = false;
@@ -180,4 +181,10 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 
 export function selectedCellCount(bounds = selectionBounds()) {
 	return cellCount(bounds);
+}
+
+// currentSelectionReference names the selected range the way a spreadsheet does ("B3:D9").
+export function currentSelectionReference() {
+	if (!state.page?.rows.length || !state.page.columns.length) return "A1";
+	return rangeReference(selectionBounds(), columnIndexToLetters, actions.globalRowNumber);
 }

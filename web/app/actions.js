@@ -25,7 +25,6 @@ const known = [
 	"globalRowNumber",
 	"createQuerySnapshot",
 	"renderFormattingToolbar",
-	"currentSelectionReference",
 ];
 
 function call(name, args) {

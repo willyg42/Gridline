@@ -1,0 +1,147 @@
+// Moving around the result: the Go to dialog and cell references, back and
+// forward through earlier locations, and jumping a page up or down.
+import { parseGoToReference } from "./globals.js";
+import { elements } from "./elements.js";
+import { state, virtualRowHeight, virtualHeaderHeight, rollingPageLimit } from "./state.js";
+import { actions } from "./actions.js";
+import { number } from "./format.js";
+import { showToast } from "./toast.js";
+import { activeConnectedTable } from "./workbook-access.js";
+import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
+import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
+import { clampColumn, currentSelectionReference, renderSelection } from "./grid-selection.js";
+import { renderVirtualRows } from "./grid-render.js";
+import {
+	createRequestContext, getPageAtRow, invalidateAsyncRequests, loadRollingPage, rememberCursor, scrollToLoadedPage, setLoading, updateVisiblePageFromViewport,
+} from "./page-loading.js";
+
+export function updateLocationHistoryControls() {
+	elements.locationBack.disabled = state.locationBack.length === 0;
+	elements.locationForward.disabled = state.locationForward.length === 0;
+}
+
+export function showGoToDialog() {
+	if (!state.page?.rows.length) {
+		showToast("Open a worksheet before using Go To");
+		return;
+	}
+	if (elements.goToDialog.open) {
+		elements.goToInput.focus();
+		elements.goToInput.select();
+		return;
+	}
+	elements.goToHint.textContent = "Deep rows may take longer on large keyless sources.";
+	elements.goToHint.classList.remove("error");
+	elements.goToInput.value = currentSelectionReference();
+	elements.goToDialog.showModal();
+	elements.goToInput.focus();
+	elements.goToInput.select();
+}
+
+export async function goToReference(rawReference, options = {}) {
+	if (!state.page || !state.source) return false;
+	const destination = parseGoToReference(rawReference);
+	const fallbackColumn = clampColumn(state.selection.focusColumn);
+	const startColumn = destination.startColumn ?? fallbackColumn;
+	const endColumn = destination.endColumn ?? fallbackColumn;
+	if (endColumn >= state.page.columns.length) throw new Error(`This worksheet has ${number.format(state.page.columns.length)} visible columns`);
+	if (state.exactCount !== null && destination.endRow > state.exactCount) throw new Error(`This table has ${number.format(state.exactCount)} rows`);
+	if (destination.endRow - destination.startRow + 1 > rollingPageLimit * state.pageSize) throw new Error(`A Go To range can span at most ${number.format(rollingPageLimit * state.pageSize)} rows`);
+
+	const origin = currentSelectionReference();
+	let startIndex = state.pageRowNumbers.indexOf(destination.startRow);
+	let endIndex = state.pageRowNumbers.indexOf(destination.endRow);
+	if (startIndex < 0 || endIndex < 0) {
+		invalidateAsyncRequests();
+		const controller = new AbortController();
+		state.requestController = controller;
+		const context = createRequestContext();
+		const deep = destination.startRow > 1_000_000;
+		setLoading(true, deep ? `Locating row ${number.format(destination.startRow)} in Snowflake… Deep jumps may take longer.` : `Locating row ${number.format(destination.startRow)}…`);
+		try {
+			const page = await getPageAtRow(destination.startRow, controller.signal, context);
+			if (controller.signal.aborted || context.epoch !== state.requestEpoch) return false;
+			if (!page.rows.length) throw new Error(`Row ${number.format(destination.startRow)} is not available in this result`);
+			state.page = page;
+			const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
+			state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
+			normalizeColumnLayout();
+			applyColumnLayoutToPage();
+			const startRow = page.startRow || (Math.floor((destination.startRow - 1) / state.pageSize) * state.pageSize) + 1;
+			const pageIndex = Math.floor((startRow - 1) / state.pageSize) + 1;
+			const cursor = page.currentCursor || "";
+			state.pageIndex = pageIndex;
+			state.cursor = cursor;
+			state.cursorHistory = new Map([[pageIndex, cursor]]);
+			if (pageIndex > 1 && page.previousCursor !== undefined) rememberCursor(pageIndex - 1, page.previousCursor);
+			state.pageSegments = [{ cursor, pageIndex, page: state.page }];
+			state.pageRowNumbers = state.page.rows.map((_, index) => startRow + index);
+			state.selection = { mode: "cells", anchorRow: 0, anchorColumn: startColumn, focusRow: 0, focusColumn: startColumn };
+			state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
+			const table = activeConnectedTable();
+			if (table) {
+				table.lastRefreshedAt = new Date().toISOString();
+				table.lastQueryId = page.queryId || "";
+				table.lastElapsedMS = page.elapsedMs;
+				actions.persistWorkbook();
+			}
+			actions.render();
+		} finally {
+			if (state.requestController === controller) state.requestController = null;
+			setLoading(false);
+		}
+		while (destination.endRow > state.pageRowNumbers.at(-1) && state.pageSegments.length < rollingPageLimit && state.pageSegments.at(-1).page.nextCursor) {
+			if (!await loadRollingPage("next")) break;
+		}
+		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
+		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
+	}
+	if (startIndex < 0 || endIndex < 0) throw new Error("The requested range is outside the available result");
+	state.selection = { mode: "cells", anchorRow: startIndex, anchorColumn: startColumn, focusRow: endIndex, focusColumn: endColumn };
+	elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (startIndex * virtualRowHeight) - (elements.grid.clientHeight / 3));
+	state.lastGridScrollTop = elements.grid.scrollTop;
+	renderVirtualRows(true);
+	updateVisiblePageFromViewport();
+	renderSelection(true);
+	elements.grid.focus({ preventScroll: true });
+	if (options.recordHistory !== false && origin !== currentSelectionReference()) {
+		state.locationBack.push(origin);
+		if (state.locationBack.length > 50) state.locationBack.shift();
+		state.locationForward = [];
+	}
+	updateLocationHistoryControls();
+	return true;
+}
+
+export async function navigateLocationHistory(direction) {
+	const source = direction === "back" ? state.locationBack : state.locationForward;
+	const destination = source.pop();
+	if (!destination) return;
+	const opposite = direction === "back" ? state.locationForward : state.locationBack;
+	opposite.push(currentSelectionReference());
+	updateLocationHistoryControls();
+	try {
+		await goToReference(destination, { recordHistory: false });
+	} catch (error) {
+		opposite.pop();
+		source.push(destination);
+		updateLocationHistoryControls();
+		showToast(error.message);
+	}
+}
+
+export async function navigateToPreviousPage() {
+	if (!state.page || state.pageIndex <= 1 || state.edgeNavigationPending) return;
+	const targetPage = state.pageIndex - 1;
+	if (scrollToLoadedPage(targetPage)) return;
+	await loadRollingPage("previous");
+	scrollToLoadedPage(targetPage);
+}
+
+export async function navigateToNextPage() {
+	if (!state.page || state.edgeNavigationPending) return;
+	const targetPage = state.pageIndex + 1;
+	if (scrollToLoadedPage(targetPage)) return;
+	await loadRollingPage("next");
+	scrollToLoadedPage(targetPage);
+}

@@ -5,7 +5,7 @@ import { fakeActions, loadBrowserModules } from "./test-env.js";
 const [{ state }, { elements }, sel] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-selection.js"]);
 
 function setUp() {
-	const calls = fakeActions({ renderFormattingToolbar: () => {}, currentSelectionReference: () => "B2" });
+	const calls = fakeActions({ renderFormattingToolbar: () => {}, globalRowNumber: (row) => row + 1 });
 	state.availableColumns = [];
 	state.calculatedColumns = [];
 	state.page = {
@@ -112,7 +112,7 @@ test("rendering pulls an out-of-range selection back onto the page and refreshes
 	state.selection = { mode: "cells", anchorRow: 9, anchorColumn: 9, focusRow: 9, focusColumn: 9 };
 	sel.renderSelection();
 	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 3, anchorColumn: 2, focusRow: 3, focusColumn: 2 });
-	assert.equal(elements.reference.value, "B2");
+	assert.equal(elements.reference.value, "C4");
 	assert.equal(elements.formula.value, "1");
 	assert.equal(state.formulaEditing, false);
 	assert.equal(elements.selectionSummary.textContent, "Count 1  ·  Sum 1  ·  Average 1  ·  Min 1  ·  Max 1");
@@ -302,4 +302,15 @@ test("a text column that holds digits is not summed", () => {
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 };
 	sel.renderSelectionSummary();
 	assert.equal(elements.selectionSummary.textContent, "Count 1");
+});
+
+test("the selection is named like a spreadsheet range", () => {
+	setUp();
+	assert.equal(sel.currentSelectionReference(), "A1");
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 };
+	assert.equal(sel.currentSelectionReference(), "B2");
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 2, focusRow: 1, focusColumn: 0 };
+	assert.equal(sel.currentSelectionReference(), "A2:C4");
+	state.page.rows = [];
+	assert.equal(sel.currentSelectionReference(), "A1");
 });

@@ -12,7 +12,6 @@ function setUp({ bounds } = {}) {
 		globalRowNumber: (row) => 100 + row + 1,
 		createQuerySnapshot: () => ({}),
 		renderFormattingToolbar: () => {},
-		currentSelectionReference: () => "A1",
 	});
 	state.availableColumns = [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }];
 	state.calculatedColumns = [];
