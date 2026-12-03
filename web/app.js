@@ -10,13 +10,6 @@ import {
 	columnIndexToLetters,
 	parseGoToReference,
 	calculateFillTarget,
-	inferSeries,
-	parseTabularText,
-	projectSeries,
-	translateFormula,
-	validateMatrix,
-	commonFormatValue,
-	mergeCellFormat,
 } from "./app/globals.js";
 import { elements } from "./app/elements.js";
 import {
@@ -37,7 +30,6 @@ import { formatNumericValue, formatDateValue, compactNumber, number } from "./ap
 import { showToast } from "./app/toast.js";
 import { registerExportEvents } from "./app/export.js";
 import { loadAsyncExactCount, loadExactCount, renderPagination } from "./app/row-count.js";
-import { selectionToTSV } from "./app/clipboard.js";
 import {
 	buildQueryParams,
 	composeRollingPage as composeRollingSegments,
@@ -49,10 +41,8 @@ import {
 	rowNumberFor,
 } from "./app/paging.js";
 import {
-	cellCount,
 	rangeReference,
 	shiftedRows,
-	sourceCoordinateForFill,
 	visibleRowIndex as firstVisibleRow,
 } from "./app/selection.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
@@ -77,10 +67,10 @@ import { renderPivotGrid } from "./app/pivot-grid.js";
 import { registerChartEvents, renderCharts } from "./app/charts.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog, registerCalculatedColumnEvents, warehouseCalculatedColumnMetadata } from "./app/calculated-columns.js";
 import {
-	formatForCell, formulaCellKey, formulaForCell, getCellValue, overlayForCell, valueForCell,
+	formatForCell, formulaForCell, getCellValue, valueForCell,
 } from "./app/cell-values.js";
 import {
-	activeFormulaTarget, clearSelectionOverlays, commitEditAction, commitFormulaInput, focusFormulaBar, overlayFromInput, redoEdit, undoEdit,
+	clearSelectionOverlays, commitFormulaInput, focusFormulaBar, redoEdit, undoEdit,
 } from "./app/cell-edits.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./app/formula-assistant.js";
 import {
@@ -88,14 +78,15 @@ import {
 	clampRow,
 	extendCellSelection,
 	renderSelection,
-	renderSelectionSummary,
 	selectAllCells,
 	selectCell,
 	selectColumn,
 	selectRow,
-	selectedCellCount,
 	selectionBounds,
 } from "./app/grid-selection.js";
+import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting, renderFormattingToolbar, setFormattingControlsDisabled } from "./app/format-toolbar.js";
+import { applyPreparedPaste, gridRangeClipboardType, requestPaste, selectionClipboardPayload, selectionTSV } from "./app/clipboard-actions.js";
+import { applyFillPlan, fillSelection, renderFillPreview } from "./app/fill.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -954,328 +945,6 @@ function setCellContent(cell, value, type, format = "", cellFormat = null) {
     badge.textContent = value;
     cell.append(badge);
   } else cell.textContent = value;
-}
-
-function setFormattingControlsDisabled(disabled) {
-	elements.numberFormat.disabled = disabled;
-	elements.decreaseDecimals.disabled = disabled;
-	elements.increaseDecimals.disabled = disabled;
-	elements.clearFormatting.disabled = disabled;
-	for (const button of elements.alignmentButtons) button.disabled = disabled;
-}
-
-function renderFormattingToolbar(bounds = selectionBounds()) {
-	const cells = selectedCellCount(bounds);
-	if (cells > 10000) {
-		setFormattingControlsDisabled(true);
-		elements.numberFormat.value = "mixed";
-		elements.formattingStatus.textContent = "Selection exceeds the 10,000-cell format limit";
-		for (const button of elements.alignmentButtons) button.classList.remove("active");
-		return;
-	}
-	setFormattingControlsDisabled(false);
-	const formats = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) formats.push(formatForCell(row, column));
-	}
-	const numberFormat = commonFormatValue(formats, "numberFormat", "automatic");
-	const alignment = commonFormatValue(formats, "alignment", "default");
-	const decimals = commonFormatValue(formats, "decimals", "default");
-	elements.numberFormat.value = numberFormat;
-	for (const button of elements.alignmentButtons) button.classList.toggle("active", button.dataset.alignment === alignment);
-	const explicitlyFormatted = formats.filter(Boolean).length;
-	if (!explicitlyFormatted) elements.formattingStatus.textContent = "Source defaults";
-	else if ([numberFormat, alignment, decimals].includes("mixed")) elements.formattingStatus.textContent = "Mixed formatting";
-	else {
-		const parts = [numberFormat === "automatic" ? "Automatic" : numberFormat[0].toUpperCase() + numberFormat.slice(1)];
-		if (decimals !== "default") parts.push(`${decimals} decimal${decimals === 1 ? "" : "s"}`);
-		if (alignment !== "default") parts.push(`${alignment} aligned`);
-		elements.formattingStatus.textContent = parts.join(" · ");
-	}
-}
-
-function applySelectionFormat(patch, label = "Format range") {
-	if (state.groupResult || state.pivotResult || !state.page?.rows.length) return false;
-	const bounds = selectionBounds();
-	const cells = selectedCellCount(bounds);
-	if (cells > 10000) {
-		showToast("Formatting is limited to 10,000 cells at a time");
-		return false;
-	}
-	const changes = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const previous = formatForCell(row, column);
-			changes.push({ key: formulaCellKey(row, column), previous, next: mergeCellFormat(previous, patch) });
-		}
-	}
-	if (!commitEditAction(label, changes, "format")) {
-		showToast("Formatting is already applied");
-		return false;
-	}
-	persistWorkbook();
-	render();
-	showToast(`${number.format(changes.length)} cells formatted`);
-	return true;
-}
-
-function clearSelectionFormatting() {
-	if (state.groupResult || state.pivotResult || !state.page?.rows.length) return;
-	const bounds = selectionBounds();
-	if (selectedCellCount(bounds) > 10000) {
-		showToast("Formatting is limited to 10,000 cells at a time");
-		return;
-	}
-	const changes = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const previous = formatForCell(row, column);
-			changes.push({ key: formulaCellKey(row, column), previous, next: null });
-		}
-	}
-	if (!commitEditAction("Clear formatting", changes, "format")) {
-		showToast("The selection already uses source defaults");
-		return;
-	}
-	persistWorkbook();
-	render();
-	showToast(`${number.format(changes.length)} cells restored to source defaults`);
-}
-
-function defaultDecimalsForActiveCell() {
-	const { row, column } = activeFormulaTarget();
-	const format = formatForCell(row, column);
-	if (Number.isInteger(format?.decimals)) return format.decimals;
-	const kind = format?.numberFormat || state.page.columns[column]?.type;
-	if (kind === "currency") return 2;
-	if (kind === "percent") return 1;
-	return 0;
-}
-
-function adjustSelectionDecimals(delta) {
-	const next = Math.max(0, Math.min(6, defaultDecimalsForActiveCell() + delta));
-	applySelectionFormat({ decimals: next }, delta > 0 ? "Increase decimals" : "Decrease decimals");
-}
-
-async function copySelection() {
-	if (!state.page?.rows.length) return;
-	const { text, cells } = selectionTSV();
-	try {
-		await navigator.clipboard.writeText(text);
-		showToast(`${number.format(cells)} cells copied`);
-	} catch {
-		showToast("Clipboard access was unavailable");
-	}
-}
-
-function selectionTSV() {
-	return selectionToTSV(selectionBounds(), (row, column) => getCellValue(row, column));
-}
-
-const gridRangeClipboardType = "application/x-gridline-range+json";
-
-function selectionClipboardPayload() {
-	const bounds = selectionBounds();
-	const matrix = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		const values = [];
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const overlay = overlayForCell(row, column);
-			if (overlay?.kind === "formula") values.push({ formula: overlay.value.expression });
-			else values.push({ value: getCellValue(row, column) });
-		}
-		matrix.push(values);
-	}
-	return { version: 1, startGlobalRow: globalRowNumber(bounds.startRow), startColumn: bounds.startColumn, matrix };
-}
-
-function preparePaste(text, encodedPayload = "") {
-	const target = activeFormulaTarget();
-	let payload = null;
-	if (encodedPayload) {
-		try {
-			const parsed = JSON.parse(encodedPayload);
-			if (parsed?.version === 1 && Array.isArray(parsed.matrix)) payload = parsed;
-		} catch { /* fall back to plain text */ }
-	}
-	const matrix = payload?.matrix || parseTabularText(text).map((row) => row.map((value) => ({ value })));
-	const dimensions = validateMatrix(matrix, target.row, target.column, state.page.rows.length, state.page.columns.length);
-	const changes = [];
-	const preview = [];
-	for (let rowOffset = 0; rowOffset < matrix.length; rowOffset += 1) {
-		const previewRow = [];
-		for (let columnOffset = 0; columnOffset < matrix[rowOffset].length; columnOffset += 1) {
-			const row = target.row + rowOffset;
-			const column = target.column + columnOffset;
-			const source = matrix[rowOffset][columnOffset] || { value: "" };
-			let input;
-			if (typeof source.formula === "string") {
-				const sourceGlobalRow = Number(payload.startGlobalRow) + rowOffset;
-				const targetGlobalRow = globalRowNumber(row);
-				input = translateFormula(source.formula, targetGlobalRow - sourceGlobalRow, column - (Number(payload.startColumn) + columnOffset));
-			} else input = source.value ?? "";
-			const next = typeof input === "string" && input.startsWith("=")
-				? overlayFromInput(input, state.page.columns[column], true)
-				: (typeof input === "number" ? { kind: "value", value: input } : overlayFromInput(String(input), state.page.columns[column], true));
-			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
-			previewRow.push(next.kind === "formula" ? next.value.expression : String(next.value ?? ""));
-		}
-		preview.push(previewRow);
-	}
-	return { target, dimensions, changes, preview };
-}
-
-function requestPaste(text, encodedPayload = "") {
-	let prepared;
-	try {
-		prepared = preparePaste(text, encodedPayload);
-	} catch (error) {
-		showToast(error.message || "The pasted range is invalid");
-		return;
-	}
-	if (prepared.dimensions.cells === 1) {
-		applyPreparedPaste(prepared);
-		return;
-	}
-	state.pendingPaste = prepared;
-	elements.pastePreviewSummary.textContent = `${number.format(prepared.dimensions.rows)} rows × ${number.format(prepared.dimensions.columns)} columns · ${number.format(prepared.dimensions.cells)} cells`;
-	const start = prepared.target;
-	const endRow = start.row + prepared.dimensions.rows - 1;
-	const endColumn = start.column + prepared.dimensions.columns - 1;
-	elements.pastePreviewRange.textContent = `${columnIndexToLetters(start.column)}${globalRowNumber(start.row)}:${columnIndexToLetters(endColumn)}${globalRowNumber(endRow)}`;
-	elements.pastePreviewTable.replaceChildren();
-	for (const previewRow of prepared.preview.slice(0, 8)) {
-		const row = document.createElement("tr");
-		for (const value of previewRow.slice(0, 6)) {
-			const cell = document.createElement("td");
-			cell.textContent = value;
-			row.append(cell);
-		}
-		elements.pastePreviewTable.append(row);
-	}
-	elements.pastePreviewDialog.showModal();
-	elements.confirmPastePreview.focus();
-}
-
-function applyPreparedPaste(prepared) {
-	if (!prepared || !commitEditAction("Paste", prepared.changes)) {
-		showToast("Paste made no changes");
-		return;
-	}
-	const endRow = prepared.target.row + prepared.dimensions.rows - 1;
-	const endColumn = prepared.target.column + prepared.dimensions.columns - 1;
-	state.selection = { mode: "cells", anchorRow: prepared.target.row, anchorColumn: prepared.target.column, focusRow: endRow, focusColumn: endColumn };
-	persistWorkbook();
-	render();
-	showToast(`${number.format(prepared.dimensions.cells)} cells pasted`);
-}
-
-function seriesForFill(sourceBounds, direction, row, column, cache) {
-	const cacheKey = direction === "up" || direction === "down" ? `column:${column}` : `row:${row}`;
-	let descriptor = cache.get(cacheKey);
-	if (descriptor === undefined) {
-		const coordinates = [];
-		if (direction === "up" || direction === "down") {
-			for (let sourceRow = sourceBounds.startRow; sourceRow <= sourceBounds.endRow; sourceRow += 1) coordinates.push({ row: sourceRow, column });
-		} else {
-			for (let sourceColumn = sourceBounds.startColumn; sourceColumn <= sourceBounds.endColumn; sourceColumn += 1) coordinates.push({ row, column: sourceColumn });
-		}
-		descriptor = coordinates.some((coordinate) => overlayForCell(coordinate.row, coordinate.column)?.kind === "formula")
-			? null
-			: inferSeries(coordinates.map((coordinate) => getCellValue(coordinate.row, coordinate.column)));
-		cache.set(cacheKey, descriptor || false);
-	}
-	const targetIndex = direction === "up" || direction === "down" ? row - sourceBounds.startRow : column - sourceBounds.startColumn;
-	return projectSeries(descriptor || null, targetIndex);
-}
-
-function prepareFillChanges(plan) {
-	const { sourceBounds, fillBounds, direction } = plan;
-	const cellCount = (fillBounds.endRow - fillBounds.startRow + 1) * (fillBounds.endColumn - fillBounds.startColumn + 1);
-	if (cellCount > 10000) throw new Error("Range edits are limited to 10,000 cells at a time");
-	const changes = [];
-	const seriesCache = new Map();
-	for (let row = fillBounds.startRow; row <= fillBounds.endRow; row += 1) {
-		for (let column = fillBounds.startColumn; column <= fillBounds.endColumn; column += 1) {
-			const source = sourceCoordinateForFill(sourceBounds, direction, row, column);
-			const sourceOverlay = overlayForCell(source.row, source.column);
-			let next;
-			if (sourceOverlay?.kind === "formula") {
-				const expression = translateFormula(
-					sourceOverlay.value.expression,
-					globalRowNumber(row) - globalRowNumber(source.row),
-					column - source.column,
-				);
-				next = overlayFromInput(expression, state.page.columns[column], true);
-			} else {
-				const series = seriesForFill(sourceBounds, direction, row, column, seriesCache);
-				const value = series === null ? getCellValue(source.row, source.column) : series;
-				next = overlayFromInput(value, state.page.columns[column], true);
-			}
-			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
-		}
-	}
-	return changes;
-}
-
-function applyFillPlan(plan, label = "Fill range") {
-	let changes;
-	try {
-		changes = prepareFillChanges(plan);
-	} catch (error) {
-		showToast(error.message || "The selected range cannot be filled");
-		renderSelection(false);
-		return false;
-	}
-	if (!commitEditAction(label, changes)) {
-		showToast("Fill made no changes");
-		renderSelection(false);
-		return false;
-	}
-	const bounds = plan.selectionBounds;
-	state.selection = { mode: "cells", anchorRow: bounds.startRow, anchorColumn: bounds.startColumn, focusRow: bounds.endRow, focusColumn: bounds.endColumn };
-	persistWorkbook();
-	render();
-	showToast(`${number.format(changes.length)} cells filled`);
-	return true;
-}
-
-function fillSelection(direction) {
-	const bounds = selectionBounds();
-	let sourceBounds;
-	let fillBounds;
-	if (direction === "down" && bounds.endRow > bounds.startRow) {
-		sourceBounds = { ...bounds, endRow: bounds.startRow };
-		fillBounds = { ...bounds, startRow: bounds.startRow + 1 };
-	} else if (direction === "right" && bounds.endColumn > bounds.startColumn) {
-		sourceBounds = { ...bounds, endColumn: bounds.startColumn };
-		fillBounds = { ...bounds, startColumn: bounds.startColumn + 1 };
-	} else {
-		showToast(direction === "down" ? "Select at least two rows to fill down" : "Select at least two columns to fill right");
-		return;
-	}
-	applyFillPlan({ direction, sourceBounds, fillBounds, selectionBounds: bounds }, direction === "down" ? "Fill down" : "Fill right");
-}
-
-function renderFillPreview(plan) {
-	document.querySelectorAll("#dataGrid .fill-preview").forEach((element) => element.classList.remove("fill-preview"));
-	if (!plan) {
-		renderSelectionSummary();
-		return;
-	}
-	elements.body.querySelectorAll("td[data-row][data-column]").forEach((cell) => {
-		const row = Number(cell.dataset.row);
-		const column = Number(cell.dataset.column);
-		if (row >= plan.fillBounds.startRow && row <= plan.fillBounds.endRow && column >= plan.fillBounds.startColumn && column <= plan.fillBounds.endColumn) cell.classList.add("fill-preview");
-	});
-	const cells = (plan.fillBounds.endRow - plan.fillBounds.startRow + 1) * (plan.fillBounds.endColumn - plan.fillBounds.startColumn + 1);
-	elements.selectionSummary.textContent = `Fill ${currentRangeReference(plan.selectionBounds)}  ·  ${number.format(cells)} new cells`;
-}
-
-function currentRangeReference(bounds) {
-	const start = `${columnIndexToLetters(bounds.startColumn)}${globalRowNumber(bounds.startRow)}`;
-	const end = `${columnIndexToLetters(bounds.endColumn)}${globalRowNumber(bounds.endRow)}`;
-	return start === end ? start : `${start}:${end}`;
 }
 
 function scrollToLoadedPage(pageIndex) {
