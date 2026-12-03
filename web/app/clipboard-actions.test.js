@@ -1,0 +1,230 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ state }, { elements }, clip] = await loadBrowserModules(["./state.js", "./elements.js", "./clipboard-actions.js"]);
+const sep = "\u001f";
+const key = (id, column) => `${id}${sep}${column}`;
+
+const toasts = [];
+
+function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 }) {
+	const calls = fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {}, currentSelectionReference: () => "A1" });
+	state.availableColumns = [];
+	state.calculatedColumns = [];
+	state.groupResult = null;
+	state.page = {
+		columns: [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }, { key: "qty", label: "Qty", type: "number" }],
+		rows: [{ net: 10, name: "x", qty: 1 }, { net: 20, name: "y", qty: 2 }, { net: 30, name: "z", qty: 3 }],
+		rowIds: ["a", "b", "c"],
+	};
+	state.pageRowNumbers = [101, 102, 103];
+	state.selection = { mode: "cells", ...selection };
+	state.virtualWindow = { start: 0, end: 0 };
+	state.virtualColumnWindow = { renderedIndices: [] };
+	state.formulas = {};
+	state.values = {};
+	state.formats = {};
+	state.editUndo = [];
+	state.editRedo = [];
+	state.pendingPaste = null;
+	state.formulaValueCache = new Map();
+	state.calculatedColumnCache = new Map();
+	toasts.length = 0;
+	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.pastePreviewSummary = { textContent: "" };
+	elements.pastePreviewRange = { textContent: "" };
+	elements.pastePreviewTable = { rows: [], replaceChildren() { this.rows = []; }, append(row) { this.rows.push(row); } };
+	elements.pastePreviewDialog = { opened: 0, showModal() { this.opened += 1; } };
+	elements.confirmPastePreview = { focused: 0, focus() { this.focused += 1; } };
+	return calls;
+}
+
+const named = (calls, name) => calls.filter((call) => call[0] === name);
+const toast = () => toasts;
+
+test("copying a range gives tab and CRLF separated text and counts the cells", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 1 });
+	assert.deepEqual(clip.selectionTSV(), { text: "10\tx\r\n20\ty", cells: 4 });
+});
+
+test("the rich payload carries formulas as formulas and everything else as values", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 1 });
+	state.formulas[key("b", "net")] = { expression: "=A101*2", bindings: {}, ranges: {} };
+	const payload = clip.selectionClipboardPayload();
+	assert.deepEqual(payload, { version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ value: 10 }, { value: "x" }], [{ formula: "=A101*2" }, { value: "y" }]] });
+});
+
+test("the rich payload remembers where the range started", () => {
+	setUp({ anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 2 });
+	const payload = clip.selectionClipboardPayload();
+	assert.equal(payload.startGlobalRow, 103);
+	assert.equal(payload.startColumn, 1);
+});
+
+test("a single pasted value is applied straight away", () => {
+	const calls = setUp({ anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 });
+	clip.requestPaste("99");
+	assert.equal(state.values[key("b", "net")], 99);
+	assert.equal(elements.pastePreviewDialog.opened, 0);
+	assert.deepEqual(toast(calls), ["1 cells pasted"]);
+	assert.equal(named(calls, "persistWorkbook").length, 1);
+	assert.equal(named(calls, "render").length, 1);
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 });
+});
+
+test("a pasted block waits for confirmation and shows a preview", () => {
+	const calls = setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	clip.requestPaste("p\t5\nq\t6");
+	assert.equal(elements.pastePreviewDialog.opened, 1);
+	assert.equal(elements.confirmPastePreview.focused, 1);
+	assert.equal(elements.pastePreviewSummary.textContent, "2 rows × 2 columns · 4 cells");
+	assert.equal(elements.pastePreviewRange.textContent, "B101:C102");
+	assert.equal(elements.pastePreviewTable.rows.length, 2);
+	assert.equal(Object.keys(state.values).length, 0, "nothing is written before confirming");
+	assert.equal(state.pendingPaste.dimensions.cells, 4);
+	assert.equal(named(calls, "persistWorkbook").length, 0);
+	clip.applyPreparedPaste(state.pendingPaste);
+	assert.equal(state.values[key("a", "name")], "p");
+	assert.equal(state.values[key("b", "qty")], 6);
+	assert.deepEqual(state.selection, { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 1, focusColumn: 2 });
+	assert.deepEqual(toast(calls), ["4 cells pasted"]);
+});
+
+test("the preview shows at most eight rows of six columns", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	state.page.rows = Array.from({ length: 12 }, () => ({}));
+	state.page.rowIds = state.page.rows.map((_, index) => `r${index}`);
+	state.page.columns = Array.from({ length: 8 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
+	clip.requestPaste(Array.from({ length: 10 }, () => Array.from({ length: 7 }, () => "v").join("\t")).join("\n"));
+	assert.equal(elements.pastePreviewTable.rows.length, 8);
+	assert.equal(elements.pastePreviewSummary.textContent, "10 rows × 7 columns · 70 cells");
+});
+
+test("a paste that does not fit says why and changes nothing", () => {
+	const calls = setUp({ anchorRow: 2, anchorColumn: 2, focusRow: 2, focusColumn: 2 });
+	clip.requestPaste("1\t2\n3\t4");
+	assert.equal(toast(calls).length, 1);
+	assert.notEqual(toast(calls)[0], "");
+	assert.equal(elements.pastePreviewDialog.opened, 0);
+	assert.equal(state.pendingPaste, null);
+	assert.equal(state.editUndo.length, 0);
+});
+
+test("a rich paste shifts formulas by how far the range moved", () => {
+	setUp({ anchorRow: 2, anchorColumn: 2, focusRow: 2, focusColumn: 2 });
+	const payload = JSON.stringify({ version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ formula: "=A100+B101" }]] });
+	const prepared = clip.requestPaste("ignored", payload);
+	assert.equal(prepared, undefined);
+	assert.equal(state.formulas[key("c", "qty")].expression, "=C102+D103");
+});
+
+test("a damaged rich payload falls back to the plain text", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("42", "{not json");
+	assert.equal(state.values[key("a", "net")], 42);
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("43", JSON.stringify({ version: 2, matrix: [[{ value: 1 }]] }));
+	assert.equal(state.values[key("a", "net")], 43, "an unknown version is ignored");
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("44", JSON.stringify({ version: 1, matrix: "nope" }));
+	assert.equal(state.values[key("a", "net")], 44);
+});
+
+test("a rich paste of plain values keeps numbers as numbers", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("", JSON.stringify({ version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ value: 7 }]] }));
+	assert.equal(state.values[key("a", "net")], 7);
+});
+
+test("pasting an unchanged value says nothing was changed", () => {
+	const calls = setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	state.values[key("a", "name")] = "same";
+	clip.requestPaste("same");
+	assert.deepEqual(toast(calls), ["Paste made no changes"]);
+	assert.equal(state.editUndo.length, 0);
+	clip.applyPreparedPaste(null);
+	assert.deepEqual(toast(calls).slice(-1), ["Paste made no changes"]);
+});
+
+test("a paste is one undoable edit", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("5");
+	assert.equal(state.editUndo.length, 1);
+	assert.equal(state.editUndo[0].label, "Paste");
+});
+
+test("text that cannot be held by the column is refused with a message", () => {
+	const calls = setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("not a number");
+	assert.deepEqual(toast(calls), ["Net requires a numeric value"]);
+	assert.equal(state.editUndo.length, 0);
+});
+
+const rich = (matrix, startGlobalRow = 101, startColumn = 0) => JSON.stringify({ version: 1, startGlobalRow, startColumn, matrix });
+
+test("every formula in a block moves by the same distance, so a block pasted in place is unchanged", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("", rich([[{ formula: "=C101" }, { formula: "=C101" }], [{ formula: "=C101" }, { formula: "=C101" }]]));
+	clip.applyPreparedPaste(state.pendingPaste);
+	for (const [id, column] of [["a", "net"], ["a", "name"], ["b", "net"], ["b", "name"]]) assert.equal(state.formulas[key(id, column)].expression, "=C101");
+	setUp({ anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 });
+	clip.requestPaste("", rich([[{ formula: "=A101" }, { formula: "=A101" }]]));
+	clip.applyPreparedPaste(state.pendingPaste);
+	assert.equal(state.formulas[key("b", "name")].expression, "=B102");
+	assert.equal(state.formulas[key("b", "qty")].expression, "=B102");
+});
+
+test("empty and missing pasted cells become blanks", () => {
+	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	clip.requestPaste("", rich([[null, {}]]));
+	clip.applyPreparedPaste(state.pendingPaste);
+	assert.deepEqual(toast(), ["2 cells pasted"]);
+	assert.equal(state.values[key("a", "name")], "");
+	assert.equal(state.values[key("a", "qty")], "");
+});
+
+test("a pasted number stays a number even in a text column", () => {
+	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	clip.requestPaste("", rich([[{ value: 7 }]]));
+	assert.strictEqual(state.values[key("a", "name")], 7);
+});
+
+test("typed text starting with an equals sign becomes a formula", () => {
+	setUp({ anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 });
+	clip.requestPaste("=A101+1");
+	assert.equal(state.formulas[key("b", "net")].expression, "=A101+1");
+	assert.equal(key("b", "net") in state.values, false);
+});
+
+test("the preview text shows values and formulas as they will be stored", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	clip.requestPaste("", rich([[{ value: 3 }, { formula: "=C101" }]]));
+	assert.deepEqual(state.pendingPaste.preview, [["3", "=C101"]]);
+	assert.equal(state.pendingPaste.changes[0].previous, null);
+	state.values[key("a", "net")] = 1;
+	clip.requestPaste("", rich([[{ value: 3 }, { formula: "=C101" }]]));
+	assert.deepEqual({ ...state.pendingPaste.changes[0].previous }, { kind: "value", value: 1 }, "the replaced contents are remembered for undo");
+});
+
+test("a block that does not fit gives the reason", () => {
+	setUp({ anchorRow: 2, anchorColumn: 0, focusRow: 2, focusColumn: 0 });
+	clip.requestPaste("1\n2");
+	assert.deepEqual(toast(), ["The pasted range must fit inside the currently loaded worksheet window"]);
+	assert.equal(Object.keys(state.values).length, 0);
+});
+
+test("opening the preview again starts from an empty table and shows only six columns", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	const created = [];
+	globalThis.document.createElement = () => { const node = { children: [], textContent: "", append(child) { node.children.push(child); } }; created.push(node); return node; };
+	state.page.columns = Array.from({ length: 8 }, (_, index) => ({ key: `c${index}`, label: `C${index}`, type: "text" }));
+	state.page.rows = [{}, {}];
+	state.page.rowIds = ["a", "b"];
+	const sevenWide = "1\t2\t3\t4\t5\t6\t7\n1\t2\t3\t4\t5\t6\t7";
+	clip.requestPaste(sevenWide);
+	clip.requestPaste(sevenWide);
+	assert.equal(elements.pastePreviewTable.rows.length, 2, "the first preview was cleared");
+	assert.equal(elements.pastePreviewTable.rows[0].children.length, 6);
+	assert.equal(elements.pastePreviewTable.rows[0].children[0].textContent, "1");
+});

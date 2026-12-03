@@ -41,6 +41,8 @@ export async function loadBrowserModules(paths) {
 export function fakeActions(overrides = {}) {
 	const calls = [];
 	const record = (name) => (...args) => { calls.push([name, ...args]); return overrides[name]?.(...args); };
+	globalThis.document.querySelectorAll = () => [];
+	globalThis.document.createElement = element;
 	resetActions();
 	registerActions(Object.fromEntries(["render", "persistWorkbook", "showToast", "globalRowNumber", "createQuerySnapshot", "renderFormattingToolbar", "currentSelectionReference", "renderVirtualRows"].map((name) => [name, record(name)])));
 	return calls;

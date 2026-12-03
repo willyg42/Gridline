@@ -23,6 +23,8 @@ function setUp() {
 	state.formulaValueCache = new Map();
 	state.calculatedColumnCache = new Map();
 	state.formulaEditing = true;
+	elements.body = { querySelector: () => null };
+	elements.head = { querySelector: () => null };
 	elements.grid.focus = () => {};
 	elements.selectionSummary = { textContent: "" };
 	elements.reference = { value: "" };
