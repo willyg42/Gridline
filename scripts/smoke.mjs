@@ -1069,6 +1069,149 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
 	});
 
+	await step("shows, edits, moves, resizes, drills through, and deletes pivot charts", async () => {
+		const cards = "[...document.querySelectorAll('#chartLayer .chart-card')]";
+		const cardText = (index) => page.eval(`${cards}[${index}].querySelector('.chart-card-body').textContent`);
+		// The chart from the earlier step outlived its pivot, so it says so.
+		assert(/linked pivot is not available/.test(await cardText(0)), "a chart without its pivot explains itself");
+		assert(await page.eval("document.querySelector('#chartLayer .chart-card-header strong').textContent") === "Smoke chart", "a chart without its pivot keeps its title");
+		assert(await page.eval("$('chartButton').classList.contains('active')"), "the Chart button is lit while charts exist");
+		// A new chart needs a pivot.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("/Build a pivot table before creating a chart/.test(document.body.textContent) && !$('chartDialog').open", "the reminder to build a pivot first");
+		// Build a pivot: rows Region, columns Status, counting rows.
+		await page.eval(`(async () => { $('pivotButton').click(); await wait(150); ${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#chartLayer rect.chart-mark').length === 6", "the existing chart to pick up the pivot");
+		const marks = await page.eval("({ rects: document.querySelectorAll('#chartLayer rect.chart-mark').length, labels: [...document.querySelectorAll('#chartLayer svg text.chart-axis-label')].map((t) => t.textContent), legend: [...document.querySelectorAll('#chartLayer .chart-legend b')].map((b) => b.textContent), title: document.querySelector('#chartLayer .chart-card-header strong').textContent })");
+		assert(marks.title === "Smoke chart" && marks.legend.length === 3 && marks.labels.includes("Central") && marks.labels.includes("West"), `bars per region and status, a legend, and the saved title: ${JSON.stringify(marks)}`);
+		assert(await page.eval("document.querySelectorAll('#chartLayer .chart-data-label').length") === 0, "data labels are off by default");
+		const fills = await page.eval("[...new Set([...document.querySelectorAll('#chartLayer rect.chart-mark')].map((r) => r.getAttribute('fill')))].length");
+		assert(fills === 3, `each series has its own colour: ${fills}`);
+		assert(await page.eval("document.querySelector('#chartLayer svg').getAttribute('aria-label')") === "Smoke chart", "the plot is named for assistive tools");
+		assert(await page.eval("[...document.querySelectorAll('#chartLayer svg text.chart-axis-label')].some((t) => /^[0-9]/.test(t.textContent))"), "the value axis is labelled");
+		assert(await page.eval("[...document.querySelectorAll('#chartLayer rect.chart-mark title')].every((t) => / · /.test(t.textContent)) && document.querySelectorAll('#chartLayer rect.chart-mark title').length === 6"), "each bar has hover text");
+		// Edit it: the dialog shows the saved settings; switch to a line chart with labels.
+		await page.eval("document.querySelector('#chartLayer .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Edit chart' && !$('deleteChartButton').hidden", "the edit dialog");
+		const dialog = await page.eval("({ title: $('chartTitle').value, type: $('chartType').value, legend: $('chartShowLegend').checked, labels: $('chartShowLabels').checked, categories: $('chartCategories').textContent, series: $('chartSeries').textContent, measures: [...$('chartMeasure').options].map((o) => o.textContent) })");
+		assert(dialog.title === "Smoke chart" && dialog.type === "bar" && dialog.legend && !dialog.labels && dialog.categories === "Region" && dialog.series === "Status" && dialog.measures.join() === "Count of Rows", `the dialog shows the chart's settings: ${JSON.stringify(dialog)}`);
+		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); true");
+		assert(await page.eval("$('chartShowLegend').disabled && $('chartShowLabels').disabled"), "a number tile has no legend or labels");
+		// First a bar chart with labels and no legend, saved untitled.
+		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartShowLabels').checked = true; $('chartShowLegend').checked = false; $('chartTitle').value = ''; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer .chart-data-label').length === 6 && document.querySelectorAll('#chartLayer .chart-legend').length === 0", "a bar chart with data labels and no legend");
+		await page.until("(localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"showLabels\":true') && (localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"name\":\"Pivot chart\"')", "the edit to be saved with a fallback name");
+		// Reopening shows what was saved, then switch to a line chart with the legend back.
+		await page.eval("document.querySelector('#chartLayer .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the dialog again");
+		const reopened = await page.eval("({ type: $('chartType').value, legend: $('chartShowLegend').checked, labels: $('chartShowLabels').checked })");
+		assert(reopened.type === "bar" && !reopened.legend && reopened.labels, `the dialog restores the saved settings: ${JSON.stringify(reopened)}`);
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartShowLegend').checked = true; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer path').length === 3 && document.querySelectorAll('#chartLayer circle.chart-mark').length === 6 && document.querySelectorAll('#chartLayer .chart-data-label').length === 6", "a line chart with data labels");
+		assert(/Count of Rows by Region/.test(await page.eval("document.querySelector('#chartLayer .chart-card-header strong').textContent")), "an untitled chart is named from its value and rows");
+		assert(await page.eval("document.querySelectorAll('#chartLayer .chart-card').length") === 1, "editing keeps one chart");
+		assert(await page.eval("document.querySelectorAll('#chartLayer circle.chart-mark title').length") === 6, "each point has hover text");
+		await page.eval("document.querySelector('#chartLayer .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the dialog for a line chart");
+		assert(await page.eval("$('chartType').value") === "line", "the dialog restores a line chart");
+		await page.eval("$('cancelChartButton').click(); true");
+		await page.until("!$('chartDialog').open", "cancel to close the dialog");
+		// Drill through from a point.
+		const drill = async (trigger, label, charts) => {
+			await page.eval(trigger + "; true");
+			await page.until("$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
+			const chips = await page.eval("$('filterChips').textContent");
+			await page.eval("$('deleteSheetButton').click(); true");
+			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+			await page.until(`$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden && document.querySelectorAll('#chartLayer .chart-card').length === ${charts}`, "the charts and pivot to still be on the first worksheet");
+			return chips;
+		};
+		const pointChips = await drill("document.querySelector('#chartLayer circle.chart-mark').dispatchEvent(new MouseEvent('click', { bubbles: true }))", "a point", 1);
+		assert(/Region/.test(pointChips) && /Status/.test(pointChips), `a point drills into its region and status: ${pointChips}`);
+		// A second chart: a number tile showing the grand total.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Create chart' && $('deleteChartButton').hidden && $('chartType').value === 'bar'", "the create dialog");
+		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); $('chartTitle').value = 'Total rows'; $('chartForm').requestSubmit(); true");
+		await page.until("document.querySelectorAll('#chartLayer .chart-card').length === 2 && document.querySelectorAll('#chartLayer .chart-kpi').length === 1", "the number tile");
+		const kpi = await page.eval("({ value: document.querySelector('#chartLayer .chart-kpi strong').textContent, label: document.querySelector('#chartLayer .chart-kpi span').textContent })");
+		assert(kpi.value === "100,000" && kpi.label === "Count of Rows", `the tile shows the grand total: ${JSON.stringify(kpi)}`);
+		const first = await page.eval("({ left: document.querySelectorAll('#chartLayer .chart-card')[0].style.left, top: document.querySelectorAll('#chartLayer .chart-card')[0].style.top })");
+		const second = await page.eval("({ left: document.querySelectorAll('#chartLayer .chart-card')[1].style.left, top: document.querySelectorAll('#chartLayer .chart-card')[1].style.top })");
+		assert(second.left !== first.left && second.top !== first.top, `a new chart is placed offset from the others: ${JSON.stringify([first, second])}`);
+		const tileChips = await drill("document.querySelector('#chartLayer .chart-kpi').click()", "the number tile", 2);
+		assert(tileChips.trim() === "", `the tile drills into every row: ${tileChips}`);
+		// Move and resize with the pointer.
+		const pointer = (target, type, x, y) => `(() => { const el = ${target}; el.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, { bubbles: true, button: 0, clientX: ${x}, clientY: ${y} })); return true; })()`;
+		const geometry = () => page.eval("(() => { const card = document.querySelectorAll('#chartLayer .chart-card')[1]; return { left: parseInt(card.style.left), top: parseInt(card.style.top), width: parseInt(card.style.width), height: parseInt(card.style.height) }; })()");
+		const before = await geometry();
+		const header = "document.querySelectorAll('#chartLayer .chart-card')[1].querySelector('header')";
+		await page.eval(pointer(header, "pointerdown", 300, 300));
+		await page.eval(pointer("window", "pointermove", 340, 320));
+		await page.eval(pointer("window", "pointerup", 340, 320));
+		const moved = await geometry();
+		// The chart stays inside its layer, so a short layer limits vertical movement.
+		assert(moved.left === before.left + 40 && moved.top >= 0 && moved.top <= before.top + 20, `dragging the header moves the chart: ${JSON.stringify([before, moved])}`);
+		await page.eval(pointer("window", "pointermove", 999, 999)); // no effect once released
+		assert((await geometry()).left === moved.left, "a released chart stops following the pointer");
+		await page.eval(pointer(header, "pointerdown", 300, 300));
+		await page.eval(pointer("window", "pointermove", -5000, -5000));
+		await page.eval(pointer("window", "pointerup", -5000, -5000));
+		const corner = await geometry();
+		assert(corner.left === 0 && corner.top === 0, `a chart cannot be dragged off the top-left: ${JSON.stringify(corner)}`);
+		const handle = "document.querySelectorAll('#chartLayer .chart-card')[1].querySelector('.chart-resize-handle')";
+		await page.eval(pointer(handle, "pointerdown", 500, 500));
+		await page.eval(pointer("window", "pointermove", 540, 520));
+		await page.eval(pointer("window", "pointerup", 540, 520));
+		const size = await geometry();
+		assert(size.width === corner.width + 40 && size.height >= 220 && size.height <= corner.height + 20, `dragging the corner resizes the chart: ${JSON.stringify([corner, size])}`);
+		await page.eval(pointer(handle, "pointerdown", 500, 500));
+		await page.eval(pointer("window", "pointermove", -9000, -9000));
+		await page.eval(pointer("window", "pointerup", -9000, -9000));
+		const small = await geometry();
+		assert(small.width === 320 && small.height === 220, `a chart has a minimum size: ${JSON.stringify(small)}`);
+		await page.until("(localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"width\":320,\"height\":220')", "the size to be saved");
+		// Saving an edit keeps the size and position the chart was given.
+		const beforeEdit = await geometry();
+		await page.eval("document.querySelectorAll('#chartLayer .chart-card-header button')[1].click(); true");
+		await page.until("$('chartDialog').open", "the dialog for the tile");
+		await page.eval("$('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open", "the tile edit to be saved");
+		assert(JSON.stringify(await geometry()) === JSON.stringify(beforeEdit), "an edit keeps the chart's size and position");
+		// A press on the edit button, or with another mouse button, does not drag.
+		const edit = "document.querySelectorAll('#chartLayer .chart-card')[1].querySelector('button')";
+		const rest = await geometry();
+		await page.eval(pointer(edit, "pointerdown", 300, 300));
+		await page.eval(pointer("window", "pointermove", 360, 340));
+		await page.eval(pointer("window", "pointerup", 360, 340));
+		assert(JSON.stringify(await geometry()) === JSON.stringify(rest), "pressing the edit button does not move the chart");
+		await page.eval(`document.querySelectorAll('#chartLayer .chart-card')[1].querySelector('header').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2, clientX: 300, clientY: 300 })); true`);
+		await page.eval(pointer("window", "pointermove", 360, 340));
+		await page.eval(pointer("window", "pointerup", 360, 340));
+		assert(JSON.stringify(await geometry()) === JSON.stringify(rest), "a right-button press does not move the chart");
+		// Shrinking a plot redraws it at the new size.
+		const plotWidth = () => page.eval("document.querySelector('#chartLayer .chart-card svg').getAttribute('viewBox')");
+		const plotBefore = await plotWidth();
+		const firstHandle = "document.querySelectorAll('#chartLayer .chart-card')[0].querySelector('.chart-resize-handle')";
+		await page.eval(pointer(firstHandle, "pointerdown", 500, 500));
+		await page.eval(pointer("window", "pointermove", -9000, -9000));
+		await page.eval(pointer("window", "pointerup", -9000, -9000));
+		assert(await plotWidth() !== plotBefore, "a resized chart is drawn again at its new size");
+		// Delete both charts through their dialogs, the second one first.
+		await page.eval("document.querySelectorAll('#chartLayer .chart-card-header button')[1].click(); true");
+		await page.until("$('chartDialog').open", "the edit dialog for the second chart");
+		await page.eval("$('deleteChartButton').click(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer .chart-card').length === 1 && /Chart deleted/.test($('toast').textContent)", "the second chart to be deleted with a notice");
+		assert(await page.eval("document.querySelector('#chartLayer .chart-kpi')") === null, "the number tile is the one removed");
+		await page.eval("document.querySelector('#chartLayer .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the edit dialog for the first chart");
+		await page.eval("$('deleteChartButton').click(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer .chart-card').length === 0", "the last chart to be deleted");
+		assert(!(await page.eval("$('chartButton').classList.contains('active')")), "the Chart button goes dark with no charts");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("edits a cell, then undoes and redoes the edit", async () => {
 		const original = await page.eval("smokePick(1, 3); cellText(1, 3)");
 		await page.eval(`(async () => {
