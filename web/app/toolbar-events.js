@@ -139,7 +139,14 @@ export function onDocumentKeydown(event) {
 	}
 }
 
+// searchShortcutLabel is the key hint for focusing the search box: Command on
+// Apple platforms, Control elsewhere.
+export function searchShortcutLabel(platform) {
+	return /mac|iphone|ipad/i.test(String(platform || "")) ? "⌘ K" : "Ctrl K";
+}
+
 export function registerToolbarEvents() {
+	elements.searchShortcut.textContent = searchShortcutLabel(globalThis.navigator?.platform);
 	elements.search.addEventListener("input", onSearchInput);
 	elements.previous.addEventListener("click", () => {
 		navigateToPreviousPage();

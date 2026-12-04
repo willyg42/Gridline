@@ -86,6 +86,7 @@ export function render() {
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();
 	renderSourceLabels();
+	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.groupResult || state.pivotResult));
 	elements.groupBanner.hidden = !state.groupResult;
 	elements.pivotBanner.hidden = !state.pivotResult;
 	if (state.groupResult) {

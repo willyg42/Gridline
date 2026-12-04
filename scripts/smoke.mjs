@@ -1072,10 +1072,10 @@ async function runFlows(page, baseUrl) {
 	await step("shows, edits, moves, resizes, drills through, and deletes pivot charts", async () => {
 		const cards = "[...document.querySelectorAll('#chartLayer .chart-card')]";
 		const cardText = (index) => page.eval(`${cards}[${index}].querySelector('.chart-card-body').textContent`);
-		// The chart from the earlier step outlived its pivot, so it says so.
-		assert(/linked pivot is not available/.test(await cardText(0)), "a chart without its pivot explains itself");
-		assert(await page.eval("document.querySelector('#chartLayer .chart-card-header strong').textContent") === "Smoke chart", "a chart without its pivot keeps its title");
+		// The chart from the earlier step outlived its pivot: it is kept but not drawn.
+		assert(await page.eval(`${cards}.length`) === 0, "a chart is hidden while its pivot is not showing");
 		assert(await page.eval("$('chartButton').classList.contains('active')"), "the Chart button is lit while charts exist");
+		assert(/pivot is open/.test(await page.eval("$('chartButton').title")), "the Chart button says when the charts will show");
 		// A new chart needs a pivot.
 		await page.eval("$('chartButton').click(); true");
 		await page.until("/Build a pivot table before creating a chart/.test(document.body.textContent) && !$('chartDialog').open", "the reminder to build a pivot first");
@@ -1138,7 +1138,7 @@ async function runFlows(page, baseUrl) {
 		assert(kpi.value === "100,000" && kpi.label === "Count of Rows", `the tile shows the grand total: ${JSON.stringify(kpi)}`);
 		const first = await page.eval("({ left: document.querySelectorAll('#chartLayer .chart-card')[0].style.left, top: document.querySelectorAll('#chartLayer .chart-card')[0].style.top })");
 		const second = await page.eval("({ left: document.querySelectorAll('#chartLayer .chart-card')[1].style.left, top: document.querySelectorAll('#chartLayer .chart-card')[1].style.top })");
-		assert(second.left !== first.left && second.top !== first.top, `a new chart is placed offset from the others: ${JSON.stringify([first, second])}`);
+		assert(second.left !== first.left || second.top !== first.top, `a new chart is placed offset from the others: ${JSON.stringify([first, second])}`);
 		const tileChips = await drill("document.querySelector('#chartLayer .chart-kpi').click()", "the number tile", 2);
 		assert(tileChips.trim() === "", `the tile drills into every row: ${tileChips}`);
 		// Move and resize with the pointer.

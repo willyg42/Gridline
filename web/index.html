@@ -16,10 +16,6 @@
     <aside class="rail" aria-label="Workspace navigation">
       <div class="brand-mark" aria-label="Gridline">S</div>
       <button class="rail-button active" title="Data explorer" aria-label="Data explorer">▦</button>
-      <button class="rail-button" title="Saved views" aria-label="Saved views">◇</button>
-      <button class="rail-button" title="Query history" aria-label="Query history">◷</button>
-      <div class="rail-spacer"></div>
-      <div class="avatar">EG</div>
     </aside>
 
     <main class="workspace">
@@ -34,7 +30,6 @@
         <div class="topbar-actions">
           <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
           <button class="button ghost" id="exportButton">Export view</button>
-          <button class="button primary">Share</button>
         </div>
       </header>
 
@@ -52,7 +47,7 @@
         <div class="metric">
           <span>Compute</span>
           <strong id="warehouse">—</strong>
-          <small class="healthy">● Healthy</small>
+          <small>Query warehouse</small>
         </div>
         <div class="metric insight">
           <span>Active view</span>
@@ -87,18 +82,15 @@
             <button class="tool-button" id="groupButton"><span>≡</span> Group</button>
 			<button class="tool-button" id="pivotButton"><span>▦</span> Pivot</button>
 			<button class="tool-button" id="chartButton"><span>▥</span> Chart</button>
-            <button class="tool-button"><span>↕</span> Sort</button>
             <div class="divider"></div>
             <label class="search">
               <span>⌕</span>
               <input id="searchInput" type="search" placeholder="Search this dataset" autocomplete="off">
-              <kbd>⌘ K</kbd>
+              <kbd id="searchShortcut">Ctrl K</kbd>
             </label>
           </div>
           <div class="toolbar-right">
-            <span class="live-pill"><i></i> Live</span>
             <button class="icon-button" id="refreshButton" title="Refresh">↻</button>
-            <button class="icon-button" title="More options">•••</button>
           </div>
         </div>
 
