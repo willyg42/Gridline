@@ -127,7 +127,7 @@ func TestQuerySessionExpires(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := store.create(sessionID, spec, providerSession)
+	session, err := store.create(sessionID, localPrincipalID, spec, providerSession)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,12 +150,12 @@ func TestQuerySessionClonesDefinitionAndIgnoresCreationCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := store.create(sessionID, spec, newCompatibilityQuerySession(DemoProvider{}, spec))
+	session, err := store.create(sessionID, localPrincipalID, spec, newCompatibilityQuerySession(DemoProvider{}, spec))
 	if err != nil {
 		t.Fatal(err)
 	}
 	spec.Columns[0] = "mutated"
-	stored, ok := store.get(session.ID)
+	stored, ok := store.get(session.ID, localPrincipalID)
 	if !ok {
 		t.Fatal("query session was not stored")
 	}
@@ -207,14 +207,14 @@ func TestQuerySessionStoreRejectsCapacityWithoutEviction(t *testing.T) {
 	store := newQuerySessionStore()
 	store.maximum = 1
 	firstProvider := newCompatibilityQuerySession(DemoProvider{}, QuerySpec{Limit: 25, Direction: "asc"})
-	if _, err := store.create("first", QuerySpec{Limit: 25, Direction: "asc"}, firstProvider); err != nil {
+	if _, err := store.create("first", localPrincipalID, QuerySpec{Limit: 25, Direction: "asc"}, firstProvider); err != nil {
 		t.Fatal(err)
 	}
 	secondProvider := newCompatibilityQuerySession(DemoProvider{}, QuerySpec{Limit: 25, Direction: "asc"})
-	if _, err := store.create("second", QuerySpec{Limit: 25, Direction: "asc"}, secondProvider); !errors.Is(err, errQuerySessionCapacity) {
+	if _, err := store.create("second", localPrincipalID, QuerySpec{Limit: 25, Direction: "asc"}, secondProvider); !errors.Is(err, errQuerySessionCapacity) {
 		t.Fatalf("capacity error = %v", err)
 	}
-	if _, found := store.get("first"); !found {
+	if _, found := store.get("first", localPrincipalID); !found {
 		t.Fatal("existing session was evicted")
 	}
 	if firstProvider.Status().State != querySessionReady {
@@ -225,7 +225,7 @@ func TestQuerySessionStoreRejectsCapacityWithoutEviction(t *testing.T) {
 func TestQuerySessionEndpointReportsCapacity(t *testing.T) {
 	store := newQuerySessionStore()
 	store.maximum = 1
-	if _, err := store.create("existing", QuerySpec{Limit: 25, Direction: "asc"}, newCompatibilityQuerySession(DemoProvider{}, QuerySpec{Limit: 25, Direction: "asc"})); err != nil {
+	if _, err := store.create("existing", localPrincipalID, QuerySpec{Limit: 25, Direction: "asc"}, newCompatibilityQuerySession(DemoProvider{}, QuerySpec{Limit: 25, Direction: "asc"})); err != nil {
 		t.Fatal(err)
 	}
 	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), sessions: store}
