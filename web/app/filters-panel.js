@@ -38,6 +38,8 @@ function renderFilterGroupOptions(selected = "group-1") {
 	elements.filterGroup.append(new Option("＋ New group", "__new__"));
 	elements.filterGroup.value = selected;
 	elements.filterGroupLogic.value = groupLogic(state.filters, selected);
+	// Groups only matter once there is a condition to combine with.
+	elements.filterGroupControls.hidden = state.filters.length === 0;
 }
 
 // openFilterPanel opens the panel to add a condition (optionally on a given

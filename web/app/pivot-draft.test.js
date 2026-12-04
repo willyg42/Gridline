@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	decimalsFromInput, draftFromPivot, draftProblem, limitMessage, measureFormat, measureLabel, newPivotDraft, normalizeMeasure, pivotBannerText,
+	decimalsFromInput, draftFromPivot, draftProblem, limitMessage, measureFormat, measureLabel, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 
@@ -188,4 +188,17 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
 	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);
+});
+
+test("clicking a Total header ranks largest first, then smallest first, then clears", () => {
+	const first = nextHeaderRule(null, 1);
+	assert.deepEqual(first, { measureIndex: 1, direction: "desc", limit: 0, operator: "", value: 0 });
+	const second = nextHeaderRule(first, 1);
+	assert.deepEqual(second, { measureIndex: 1, direction: "asc", limit: 0, operator: "", value: 0 });
+	assert.equal(nextHeaderRule(second, 1), null);
+});
+
+test("clicking another value's Total header switches to it and keeps the limit and filter", () => {
+	const rule = { measureIndex: 0, direction: "asc", limit: 5, operator: "greater_than", value: 100 };
+	assert.deepEqual(nextHeaderRule(rule, 2), { measureIndex: 2, direction: "desc", limit: 5, operator: "greater_than", value: 100 });
 });
