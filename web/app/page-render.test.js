@@ -211,3 +211,19 @@ test("grouped and pivot views turn the formatting toolbar off", () => {
 	render();
 	assert.equal(elements.numberFormat.disabled, true);
 });
+
+test("the cell tools are hidden in grouped and pivot views and back in detail rows", () => {
+	setUp();
+	render();
+	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), false);
+	state.groupResult = { rows: [], elapsedMs: 1, queryId: "g", warehouse: "W", truncated: false, dimensions: [], measures: [], columns: [] };
+	render();
+	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), true);
+	state.groupResult = null;
+	state.pivotResult = pivot();
+	render();
+	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), true);
+	state.pivotResult = null;
+	render();
+	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), false);
+});

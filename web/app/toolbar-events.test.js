@@ -380,3 +380,11 @@ test("the toolbar buttons apply formats, step history and refresh the query", ()
 	assert.deepEqual(state.locationBack, []);
 	assert.equal(state.locationForward.length, 1);
 });
+
+test("the search shortcut hint is Command on Apple platforms and Control elsewhere", () => {
+	assert.equal(events.searchShortcutLabel("MacIntel"), "⌘ K");
+	assert.equal(events.searchShortcutLabel("iPad"), "⌘ K");
+	assert.equal(events.searchShortcutLabel("Win32"), "Ctrl K");
+	assert.equal(events.searchShortcutLabel("Linux x86_64"), "Ctrl K");
+	assert.equal(events.searchShortcutLabel(undefined), "Ctrl K");
+});
