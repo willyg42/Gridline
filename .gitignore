@@ -15,3 +15,22 @@ coverage.out
 gridline
 gridline.exe
 dist/
+
+# Credentials and private settings. The live-test folder lives in the home
+# directory, outside the repository; these rules are a second layer. Keep
+# .env.example, which holds placeholders only.
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+rsa_key*
+*.rendered.sql
+.gridline-dev/
+live.env
+*.tfstate
+*.tfstate.backup

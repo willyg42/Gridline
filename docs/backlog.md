@@ -52,3 +52,9 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
   Snowflake.
 - Conditional formatting rules per column.
 - macOS and Linux desktop builds have not been run by a maintainer.
+
+## Development account
+
+- Run `devtest/` against a trial account: warehouse tests first (`scripts\devtest.ps1 init`, run the rendered SQL, `scripts\devtest.ps1 test`), then decide on the optional hosted-identity probe. Live tests are written and compile but have never run; fix whatever the first run finds.
+- Enable GitHub secret scanning and push protection on the public repository (a setting only the owner changes).
+- Extend the live tests to the second person in the application handler once a per-person connection source exists.

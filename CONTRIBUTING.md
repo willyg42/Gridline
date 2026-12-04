@@ -20,6 +20,8 @@ go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check
 
 `scripts/test.ps1` also runs a browser smoke test (`scripts/smoke.mjs`) that drives the real UI in headless Edge or Chrome against the demo data: it opens a worksheet, sorts, filters, searches, groups, pivots, charts, edits with undo and redo, pastes, manages worksheets, and checks the workbook survives a reload. It skips itself when no browser is installed; run it directly with `node scripts/smoke.mjs` (add `--headed` to watch, or `--browser PATH` to choose one). When a step fails it prints what was on screen and saves a screenshot.
 
+`scripts/test.ps1` and CI also run `scripts/check-secrets.mjs`, which fails on credentials, private keys, real Snowflake account hosts and forbidden file names (it never prints the text it matched). Enable the commit hook once with `git config core.hooksPath .githooks`. To test against a real Snowflake account, see `devtest/README.md`: the account, keys and settings stay in your home folder, outside the repository.
+
 When you move code between frontend files, run `node scripts/check-names.mjs web/app.js --against <the file before your change>` (for example `git show main:web/app.js > /tmp/before.js`). It reports any function or constant that is still used but is no longer defined or imported, which otherwise only fails at runtime on the path that uses it.
 
 For frontend work use `.\scripts\dev.ps1` (or `GRIDLINE_WEB_DIR=web go run .`). It serves `web/` straight from disk, so edits to JavaScript, CSS, and HTML show up on a browser refresh without rebuilding. Go changes still need a restart.
