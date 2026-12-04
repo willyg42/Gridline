@@ -23,7 +23,7 @@ button { cursor: pointer; }
 .app-shell { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 68px minmax(0, 1fr); overflow: hidden; }
 .rail { background: var(--nav); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 0; }
 .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 20px; border-radius: 11px; background: linear-gradient(145deg, #51d7f3, #3478f6); color: white; font-weight: 800; box-shadow: 0 8px 20px #0b5abf55; }
-.rail-button { width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: #8794aa; font-size: 20px; }
+.rail-button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #8794aa; font-size: 20px; }
 .rail-button:hover, .rail-button.active { color: white; background: #ffffff17; }
 
 .workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 18px 32px 28px; overflow: hidden; }
