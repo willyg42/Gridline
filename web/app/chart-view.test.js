@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex,
-	defaultChartSize, dialogOptions, dockCardSize, legendVisible, linePoints, markTitle, paletteColor, resizedWidth, truncationText,
+	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendVisible, linePoints, markTitle, paletteColor, resizedWidth, truncationText,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -222,17 +222,17 @@ test("hover text names the category, series and value", () => {
 });
 
 test("a card is drawn at its saved width, as tall as the dock allows", () => {
-	assert.deepEqual(dockCardSize({ size: { width: 500, height: 300 } }, { width: 1200, height: 300 }), { width: 500, height: 280 });
+	assert.deepEqual(dockCardSize({ size: { width: 500, height: 300 } }, { width: 1200, height: 300 }), { width: 500, height: 290 });
 });
 
 test("a card is never wider than the dock or narrower than the minimum", () => {
-	assert.deepEqual(dockCardSize({ size: { width: 900, height: 300 } }, { width: 600, height: 300 }), { width: 580, height: 280 });
-	assert.deepEqual(dockCardSize({ size: { width: 400, height: 300 } }, { width: 200, height: 300 }), { width: 320, height: 280 }, "the minimum wins in a very narrow dock");
+	assert.deepEqual(dockCardSize({ size: { width: 900, height: 300 } }, { width: 600, height: 300 }), { width: 580, height: 290 });
+	assert.deepEqual(dockCardSize({ size: { width: 400, height: 300 } }, { width: 200, height: 300 }), { width: 320, height: 290 }, "the minimum wins in a very narrow dock");
 });
 
 test("a short dock still gives a usable card, and an unmeasured dock leaves the saved width alone", () => {
 	assert.deepEqual(dockCardSize({ size: { width: 480, height: 300 } }, { width: 1000, height: 120 }), { width: 480, height: 160 });
-	assert.deepEqual(dockCardSize({ size: { width: 480, height: 300 } }, { width: 0, height: 0 }), { width: 480, height: 200 });
+	assert.deepEqual(dockCardSize({ size: { width: 480, height: 300 } }, { width: 0, height: 0 }), { width: 480, height: 210 });
 });
 
 test("resizing the width follows the pointer within the minimum and maximum", () => {
@@ -256,4 +256,9 @@ test("a saved value choice is kept inside the pivot's current values", () => {
 	assert.equal(clampedMeasureIndex(5, 3), 2);
 	assert.equal(clampedMeasureIndex(undefined, 3), 0);
 	assert.equal(clampedMeasureIndex(2, 0), 0);
+});
+
+test("the dock's button names the charts and which way it will go", () => {
+	assert.equal(dockToggleLabel(2, false), "▾ Charts (2)");
+	assert.equal(dockToggleLabel(1, true), "▸ Charts (1)");
 });

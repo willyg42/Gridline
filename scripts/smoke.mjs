@@ -1143,6 +1143,15 @@ async function runFlows(page, baseUrl) {
 		const layout = await page.eval("(() => { const cards = [...document.querySelectorAll('#chartDock .chart-card')].map((c) => c.getBoundingClientRect()); const dock = $('chartDock').getBoundingClientRect(); const grid = $('gridWrap').getBoundingClientRect(); return { dockVisible: !$('chartDock').hidden, firstRight: cards[0].right, secondLeft: cards[1].left, sameRow: Math.abs(cards[0].top - cards[1].top) < 1, gridBottom: grid.bottom, dockTop: dock.top }; })()");
 		assert(layout.dockVisible && layout.sameRow && layout.secondLeft >= layout.firstRight, `charts sit side by side in the dock: ${JSON.stringify(layout)}`);
 		assert(layout.gridBottom <= layout.dockTop + 1, `the dock sits below the pivot, not over it: ${JSON.stringify(layout)}`);
+		// The dock collapses to its button, giving the pivot the room back, and expands again.
+		const gridHeight = () => page.eval("Math.round($('gridWrap').getBoundingClientRect().height)");
+		const heightWithDock = await gridHeight();
+		await page.eval("$('chartDockToggle').click(); true");
+		await page.until("$('chartDockToggle').getAttribute('aria-expanded') === 'false' && document.querySelectorAll('#chartDock .chart-card').length === 0 && /Charts \\(2\\)/.test($('chartDockToggle').textContent)", "the dock to collapse");
+		assert(await gridHeight() > heightWithDock, "collapsing the dock gives the pivot more room");
+		await page.eval("$('chartDockToggle').click(); true");
+		await page.until("$('chartDockToggle').getAttribute('aria-expanded') === 'true' && document.querySelectorAll('#chartDock .chart-card').length === 2", "the dock to expand with both charts");
+		assert(await gridHeight() === heightWithDock, "expanding the dock restores the layout");
 		const tileChips = await drill("document.querySelector('#chartDock .chart-kpi').click()", "the number tile", 2);
 		assert(tileChips.trim() === "", `the tile drills into every row: ${tileChips}`);
 		// Resize a card's width with the pointer; cards are not dragged around.

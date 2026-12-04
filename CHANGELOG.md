@@ -1,9 +1,9 @@
 # Changelog
 
 All notable changes are listed here, newest first. Versions follow the release
-tags; the unreleased section describes what is on `main` now.
+tags.
 
-## Unreleased
+## 0.1.2
 
 ### Fixed
 - macOS desktop builds failed to link (missing UniformTypeIdentifiers framework).
@@ -18,6 +18,7 @@ tags; the unreleased section describes what is on `main` now.
 - Charts are drawn only while their pivot is showing, and sit side by side in a
   dock below the pivot instead of floating over it. Their width can be dragged;
   they can no longer be moved around.
+  The dock collapses to a slim "Charts" bar to give the pivot the room back.
   Each chart card has a delete button.
 - Grouped and pivot results hide the formula bar and format toolbar, which do
   not apply to them. The header tiles take less height.
