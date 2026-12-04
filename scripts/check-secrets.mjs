@@ -17,7 +17,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 const maxFileBytes = 4 * 1024 * 1024;
 
@@ -127,6 +127,10 @@ function candidateFiles(mode, directory) {
 	return [...new Set([...git(["ls-files"]).split("\n"), ...git(["ls-files", "-o", "--exclude-standard"]).split("\n")])].filter(Boolean);
 }
 
+// The scanner's own source and tests have to describe what they look for.
+const scannerFiles = /(^|\/)scripts\/check-secrets(\.test)?\.mjs$/;
+const isScannerFile = (file) => scannerFiles.test(file.replace(/\\/g, "/"));
+
 function looksBinary(buffer) {
 	return buffer.subarray(0, 8000).includes(0);
 }
@@ -139,6 +143,7 @@ function scanHistory(report) {
 	for (const line of log.split("\n")) {
 		if (line.startsWith("commit ")) { commit = line.slice(7, 19); continue; }
 		if (line.startsWith("+++ b/")) { file = line.slice(6); continue; }
+		if (isScannerFile(file) && !line.startsWith("diff --git ")) continue;
 		const name = line.startsWith("diff --git ") ? forbiddenName(line.split(" b/").pop()) : null;
 		if (name) report(`commit ${commit}: ${line.split(" b/").pop()}`, 0, name);
 		if (!line.startsWith("+") || line.startsWith("+++")) continue;
@@ -178,7 +183,7 @@ function main() {
 				buffer = fs.readFileSync(file);
 			} catch { continue; }
 			const binary = looksBinary(buffer);
-			if (!binary && file !== fileURLToPath(import.meta.url) && !file.replace(/\\/g, "/").endsWith("scripts/check-secrets.test.mjs")) {
+			if (!binary && !isScannerFile(file)) {
 				for (const finding of scanText(buffer.toString("utf8"))) report(file, finding.line, finding.rule);
 			}
 			for (const label of scanForValues(buffer, values)) report(file, 0, `contains the value of ${label}`);
