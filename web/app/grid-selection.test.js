@@ -314,3 +314,16 @@ test("the selection is named like a spreadsheet range", () => {
 	state.page.rows = [];
 	assert.equal(sel.currentSelectionReference(), "A1");
 });
+
+test("the Freeze through label follows the selection while the columns panel is open", () => {
+	setUp();
+	elements.freezeToSelection = { textContent: "" };
+	elements.columnsPanel = { hidden: false };
+	sel.selectCell(1, 2);
+	assert.equal(elements.freezeToSelection.textContent, "Freeze through C");
+	sel.selectCell(1, 0);
+	assert.equal(elements.freezeToSelection.textContent, "Freeze through A");
+	elements.columnsPanel.hidden = true;
+	sel.selectCell(1, 1);
+	assert.equal(elements.freezeToSelection.textContent, "Freeze through A", "a closed panel is not touched");
+});

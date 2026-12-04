@@ -80,7 +80,13 @@ export function renderCharts() {
 		edit.title = "Edit chart";
 		edit.setAttribute("aria-label", `Edit ${title.textContent}`);
 		edit.addEventListener("click", () => openChartDialog(chart));
-		header.append(title, edit);
+		const close = document.createElement("button");
+		close.type = "button";
+		close.textContent = "×";
+		close.title = "Delete chart";
+		close.setAttribute("aria-label", `Delete ${title.textContent}`);
+		close.addEventListener("click", () => removeChart(chart.id));
+		header.append(title, edit, close);
 		header.addEventListener("pointerdown", (event) => startChartPointerInteraction(event, chart, card, "move"));
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
@@ -157,17 +163,24 @@ function saveChart(event) {
 	renderCharts();
 }
 
-function deleteEditingChart() {
+// removeChart deletes a chart from the open worksheet and redraws.
+function removeChart(chartId) {
 	const sheet = activeWorksheet();
-	const index = sheet?.objects?.findIndex((object) => object.type === "chart" && object.id === state.editingChartId) ?? -1;
-	if (index < 0) return;
+	const index = sheet?.objects?.findIndex((object) => object.type === "chart" && object.id === chartId) ?? -1;
+	if (index < 0) return false;
 	sheet.objects.splice(index, 1);
 	state.selectedChartId = "";
-	state.editingChartId = "";
-	elements.chartDialog.close();
 	actions.persistWorkbook();
 	renderCharts();
 	actions.showToast("Chart deleted");
+	return true;
+}
+
+function deleteEditingChart() {
+	const editing = state.editingChartId;
+	state.editingChartId = "";
+	if (!removeChart(editing)) return;
+	elements.chartDialog.close();
 }
 
 export function registerChartEvents() {

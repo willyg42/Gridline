@@ -7,6 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
+import { renderFilterControls } from "./filters-panel.js";
 import { loadAsyncExactCount } from "./row-count.js";
 import { newCursorHistory } from "./paging.js";
 import { freshRuntime, isGroupingActive, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
@@ -125,7 +126,13 @@ function showWorksheet(sheet) {
 	} else if (state.source) {
 		elements.sourceSetup.hidden = true;
 		actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });
-	} else actions.showSourceSetup();
+	} else {
+		// Nothing to draw yet: clear the previous worksheet's banners and filter chips.
+		elements.groupBanner.hidden = true;
+		elements.pivotBanner.hidden = true;
+		renderFilterControls();
+		actions.showSourceSetup();
+	}
 }
 
 export function switchWorksheet(id) {

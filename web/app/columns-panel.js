@@ -100,6 +100,12 @@ export function closeColumnsPanel() {
 	elements.columnsButton.classList.remove("active");
 }
 
+// renderFreezeLabel names the column "Freeze through selection" will pin to,
+// so it follows the selection while the panel is open.
+export function renderFreezeLabel() {
+	elements.freezeToSelection.textContent = `Freeze through ${columnIndexToLetters(clampIndex(state.selection.focusColumn, state.page.columns.length))}`;
+}
+
 export function renderColumnPanel() {
 	if (!state.availableColumns.length) return;
 	const query = elements.columnSearch.value.trim().toLowerCase();
@@ -163,7 +169,7 @@ export function renderColumnPanel() {
 		elements.columnList.append(item);
 	});
 	elements.columnsPanelSummary.textContent = `${number.format(visibleColumnCount(state.columnLayout))} of ${number.format(state.availableColumns.length)} visible`;
-	elements.freezeToSelection.textContent = `Freeze through ${columnIndexToLetters(clampIndex(state.selection.focusColumn, state.page.columns.length))}`;
+	renderFreezeLabel();
 	elements.unfreezeColumns.disabled = state.columnLayout.pinned.length === 0;
 	if (!elements.columnList.children.length) {
 		const empty = document.createElement("div");

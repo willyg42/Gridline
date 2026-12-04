@@ -57,6 +57,7 @@ export const elements = {
 	filterForm: document.querySelector("#filterForm"),
 	filterGroup: document.querySelector("#filterGroup"),
 	filterGroupLogic: document.querySelector("#filterGroupLogic"),
+	filterGroupControls: document.querySelector("#filterGroupControls"),
 	filterColumn: document.querySelector("#filterColumn"),
 	filterOperator: document.querySelector("#filterOperator"),
 	filterValue: document.querySelector("#filterValue"),
