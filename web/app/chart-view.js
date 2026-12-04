@@ -144,16 +144,19 @@ export const markTitle = (data, categoryIndex, seriesIndex, value) => `${data.ca
 // dockPadding is the space around the cards inside the chart dock.
 export const dockPadding = 10;
 
-// dockCardSize is the size a card is drawn at inside the dock: its saved width,
-// but never wider than the dock or narrower than the minimum, and as tall as the
-// dock allows.
-export function dockCardSize(chart, dock) {
-	const room = (dock.width || chart.size.width + dockPadding * 2) - dockPadding * 2;
+// dockCardSize is the size a card is drawn at inside the dock's card area: its
+// saved width, but never wider than the area or narrower than the minimum, and as
+// tall as the area allows.
+export function dockCardSize(chart, area) {
+	const room = (area.width || chart.size.width + dockPadding * 2) - dockPadding * 2;
 	return {
 		width: Math.max(minimumChartSize.width, Math.min(chart.size.width, room)),
-		height: Math.max(minimumChartSize.height - 60, (dock.height || minimumChartSize.height) - dockPadding * 2),
+		height: Math.max(minimumChartSize.height - 60, (area.height || minimumChartSize.height) - dockPadding),
 	};
 }
+
+// dockToggleLabel is the text of the button that collapses and expands the dock.
+export const dockToggleLabel = (count, collapsed) => `${collapsed ? "▸" : "▾"} Charts (${count})`;
 
 // resizedWidth is a card's width after dragging its right edge, within the allowed range.
 export function resizedWidth(startWidth, deltaX) {
