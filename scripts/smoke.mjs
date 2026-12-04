@@ -371,9 +371,12 @@ async function runFlows(page, baseUrl) {
 		const regions = await page.eval(regionsOnScreen);
 		assert(regions.length >= 3, `the demo data should show at least three regions: ${regions}`);
 		const [first, second, third] = regions;
+		// The group controls stay out of the way until there is a condition to combine with.
+		assert(await page.eval("$('filterChips').hidden && $('filterGroupControls').hidden"), "no group controls before the first condition");
 		// Group 1 matches any of two regions.
 		await submit("region", "equals", first, { logic: "or" });
 		await page.until(`$('filterChips').textContent.includes('Group 1 · Any') && dataRows().length > 3 && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the first region only");
+		assert(await page.eval("(async () => { $('filterButton').click(); await wait(150); const shown = !$('filterGroupControls').hidden; $('closeFilterButton').click(); return shown; })()"), "the group controls appear once a condition exists");
 		await submit("region", "equals", second, { logic: "or" });
 		await page.until(`${regionsOnScreen}.join() === ${JSON.stringify([first, second].join())} && document.querySelectorAll('#filterChips .filter-chip').length === 2`, "rows from either region");
 		// A second group is combined with the first by AND.
@@ -1173,7 +1176,7 @@ async function runFlows(page, baseUrl) {
 		await page.until("(localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"width\":320,\"height\":220')", "the size to be saved");
 		// Saving an edit keeps the size and position the chart was given.
 		const beforeEdit = await geometry();
-		await page.eval("document.querySelectorAll('#chartLayer .chart-card-header button')[1].click(); true");
+		await page.eval("document.querySelectorAll('#chartLayer .chart-card')[1].querySelector('.chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the dialog for the tile");
 		await page.eval("$('chartForm').requestSubmit(); true");
 		await page.until("!$('chartDialog').open", "the tile edit to be saved");
@@ -1198,7 +1201,7 @@ async function runFlows(page, baseUrl) {
 		await page.eval(pointer("window", "pointerup", -9000, -9000));
 		assert(await plotWidth() !== plotBefore, "a resized chart is drawn again at its new size");
 		// Delete both charts through their dialogs, the second one first.
-		await page.eval("document.querySelectorAll('#chartLayer .chart-card-header button')[1].click(); true");
+		await page.eval("document.querySelectorAll('#chartLayer .chart-card')[1].querySelector('.chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the edit dialog for the second chart");
 		await page.eval("$('deleteChartButton').click(); true");
 		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartLayer .chart-card').length === 1 && /Chart deleted/.test($('toast').textContent)", "the second chart to be deleted with a notice");
@@ -1397,10 +1400,10 @@ async function runFlows(page, baseUrl) {
 
 		// A new worksheet starts clean, with its own page size.
 		await page.eval("$('addSheetButton').click(); true");
-		await page.until("!$('sourceSetup').hidden && !$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0", "the new worksheet's picker");
+		await page.until("!$('sourceSetup').hidden && !$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0 && $('filterChips').hidden && $('filterChips').textContent.trim() === ''", "the new worksheet's picker, without the previous worksheet's filter chips");
 		await page.eval("$('openWorksheetButton').click(); true");
-		// The previous worksheet's rows (and, briefly, its filter chips) stay on screen
-		// until the new worksheet's first page arrives, so wait for the settled state.
+		// The previous worksheet's rows stay on screen until the new worksheet's first
+		// page arrives, so wait for the settled state.
 		await page.until("$('sourceSetup').hidden && dataRows().length > 5 && $('filterChips').textContent.trim() === '' && cellText(0, 0) === 'ORD-0000000001' && !/[\u2191\u2193]/.test([...document.querySelectorAll('#gridHead th .column-label')].map((l) => l.textContent).join(''))", "worksheet 2 to load with its own clean view (no filter, default order, no sort arrow)");
 		await page.eval("$('pageSize').value = '100'; fire($('pageSize'), 'change'); true");
 		await page.until("$('pageSize').value === '100' && /Page 1/.test($('visibleRows').textContent)", "worksheet 2 at 100 rows per page");

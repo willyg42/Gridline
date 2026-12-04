@@ -110,6 +110,16 @@ export function rowRuleFromControls(controls, measureCount) {
 	};
 }
 
+// nextHeaderRule is the ranking after a click on a value's Total header: the
+// first click sorts largest first, the next smallest first, the next clears the
+// ranking (including any top/bottom limit and value filter, which need a
+// ranked value). A click on a different value starts at largest first and keeps
+// the limit and value filter already set.
+export function nextHeaderRule(rule, measureIndex) {
+	if (rule && rule.measureIndex === measureIndex) return rule.direction === "desc" ? { ...rule, direction: "asc" } : null;
+	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0 };
+}
+
 // rowRuleForControls is the rule the controls should show, or null if none applies.
 export function rowRuleForControls(draft) {
 	return draft.rowRule && draft.measures[draft.rowRule.measureIndex] ? draft.rowRule : null;

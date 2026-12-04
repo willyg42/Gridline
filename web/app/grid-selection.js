@@ -7,6 +7,7 @@ import { columnIndexToLetters } from "./globals.js";
 import { formatSummaryNumber, number } from "./format.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
 import { formulaForCell, getCellValue } from "./cell-values.js";
+import { renderFreezeLabel } from "./columns-panel.js";
 
 export function selectCell(row, column, options = {}) {
 	if (!state.page?.rows.length) return;
@@ -96,6 +97,7 @@ export function renderSelection(scroll = false, options = {}) {
 	state.selection.focusRow = clampRow(state.selection.focusRow);
 	state.selection.anchorColumn = clampColumn(state.selection.anchorColumn);
 	state.selection.focusColumn = clampColumn(state.selection.focusColumn);
+	if (elements.columnsPanel?.hidden === false) renderFreezeLabel();
 	if (scroll && (state.selection.focusRow < state.virtualWindow.start || state.selection.focusRow >= state.virtualWindow.end)) {
 		elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (state.selection.focusRow * virtualRowHeight) - (elements.grid.clientHeight / 2));
 		state.lastGridScrollTop = elements.grid.scrollTop;

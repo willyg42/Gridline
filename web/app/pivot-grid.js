@@ -6,7 +6,17 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
-import { measureFormat, pivotBannerText, pivotRowHeading } from "./pivot-draft.js";
+import { measureFormat, nextHeaderRule, pivotBannerText, pivotRowHeading } from "./pivot-draft.js";
+
+// sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
+// first, smallest first, and off, and asks Snowflake for the new order.
+export function sortPivotRows(measureIndex) {
+	if (measureIndex < 0) return;
+	state.pivot = { ...state.pivot, rowRule: nextHeaderRule(state.pivot.rowRule, measureIndex) };
+	state.pivotResult = null;
+	actions.persistWorkbook();
+	actions.loadPivot();
+}
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
 export function drillThroughPivot(path) {
@@ -36,8 +46,12 @@ export function renderPivotGrid() {
 	for (const measure of matrix.measures) {
 		const key = matrix.aggregateKey(measure);
 		const cell = document.createElement("th");
-		cell.className = "pivot-total-cell";
-		cell.textContent = `Total · ${measureMetadata.get(key)?.label || key}`;
+		cell.className = "pivot-total-cell sortable";
+		const measureIndex = state.pivot.measures.indexOf(measure);
+		const ranked = state.pivot.rowRule?.measureIndex === measureIndex ? state.pivot.rowRule.direction : "";
+		cell.textContent = `Total · ${measureMetadata.get(key)?.label || key}${ranked === "desc" ? " ↓" : ranked === "asc" ? " ↑" : ""}`;
+		cell.title = "Sort rows by this total";
+		cell.addEventListener("click", () => sortPivotRows(measureIndex));
 		header.append(cell);
 	}
 	elements.head.replaceChildren(header);
