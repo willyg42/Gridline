@@ -170,8 +170,18 @@ export function resizedSize(startSize, delta) {
 	};
 }
 
-// newChartAnchor staggers each new chart so it does not cover the last one.
-export const newChartAnchor = (existingCount) => ({ x: 24 + existingCount * 26, y: 24 + existingCount * 22 });
+// newChartAnchor places a new chart in the bottom-right corner of the chart
+// layer, where it is least likely to cover the pivot's row labels, and staggers
+// each further chart so it does not cover the last one. Without a layer size it
+// falls back to the top-left corner.
+export function newChartAnchor(existingCount, layer = null, size = null) {
+	const step = { x: existingCount * 26, y: existingCount * 22 };
+	if (!layer || !size) return { x: 24 + step.x, y: 24 + step.y };
+	return {
+		x: Math.max(0, layer.width - size.width - 24 - step.x),
+		y: Math.max(0, layer.height - size.height - 24 - step.y),
+	};
+}
 
 // dialogOptions: a number tile has neither legend nor data labels.
 export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" });

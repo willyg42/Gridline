@@ -14,6 +14,7 @@ export const elements = {
   next: document.querySelector("#nextButton"),
 	pageSize: document.querySelector("#pageSize"),
   search: document.querySelector("#searchInput"),
+  searchShortcut: document.querySelector("#searchShortcut"),
   refresh: document.querySelector("#refreshButton"),
   formula: document.querySelector("#formulaValue"),
 	cellFormulaAssistant: document.querySelector("#cellFormulaAssistant"),

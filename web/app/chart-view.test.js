@@ -254,6 +254,9 @@ test("resizing follows the pointer within the minimum and maximum", () => {
 });
 
 test("new charts are staggered", () => {
+	assert.deepEqual(newChartAnchor(0, { width: 1000, height: 600 }, { width: 400, height: 300 }), { x: 576, y: 276 }, "bottom-right of the layer");
+	assert.deepEqual(newChartAnchor(2, { width: 1000, height: 600 }, { width: 400, height: 300 }), { x: 524, y: 232 }, "each further chart steps up and left");
+	assert.deepEqual(newChartAnchor(0, { width: 200, height: 100 }, { width: 400, height: 300 }), { x: 0, y: 0 }, "never off the layer");
 	assert.deepEqual(newChartAnchor(0), { x: 24, y: 24 });
 	assert.deepEqual(newChartAnchor(2), { x: 76, y: 68 });
 	assert.deepEqual(defaultChartSize, { width: 640, height: 360 });

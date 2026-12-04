@@ -52,10 +52,13 @@ function startChartPointerInteraction(event, chart, card, mode) {
 	window.addEventListener("pointerup", finish, { once: true });
 }
 
-// renderCharts redraws every chart card for the open worksheet.
+// renderCharts redraws the chart cards for the open worksheet. Charts belong to
+// the pivot, so they are drawn only while the pivot is showing; they are kept in
+// the workbook and come back when the pivot does.
 export function renderCharts() {
-	const charts = activeCharts();
+	const allCharts = activeCharts();
 	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
+	const charts = matrix ? allCharts : [];
 	const fragment = document.createDocumentFragment();
 	for (const chart of charts) {
 		const size = displaySize(chart, { width: elements.chartLayer.clientWidth, height: elements.chartLayer.clientHeight });
@@ -94,7 +97,8 @@ export function renderCharts() {
 		fragment.append(card);
 	}
 	elements.chartLayer.replaceChildren(fragment);
-	elements.chartButton.classList.toggle("active", charts.length > 0);
+	elements.chartButton.classList.toggle("active", allCharts.length > 0);
+	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
 
 function openChartDialog(chart = null) {
@@ -135,7 +139,7 @@ function saveChart(event) {
 		name: elements.chartTitle.value.trim() || "Pivot chart",
 		title: elements.chartTitle.value.trim(),
 		sourceObjectId: activeConnectedTable()?.id || "",
-		anchor: existing?.anchor || newChartAnchor(activeCharts().length),
+		anchor: existing?.anchor || newChartAnchor(activeCharts().length, { width: elements.chartLayer.clientWidth, height: elements.chartLayer.clientHeight }, defaultChartSize),
 		size: existing?.size || { ...defaultChartSize },
 		config: {
 			type: elements.chartType.value,
