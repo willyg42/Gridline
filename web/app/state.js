@@ -94,6 +94,7 @@ export const state = {
 	pendingPaste: null,
 	editingChartId: "",
 	selectedChartId: "",
+	chartDockCollapsed: false,
 };
 
 export const pageCacheLimit = 10;

@@ -10,7 +10,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
 import {
-	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, needsPivotMessage, resizedWidth,
+	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedWidth,
 } from "./chart-view.js";
 
 const columnLabel = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
@@ -52,11 +52,16 @@ export function renderCharts() {
 	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
 	const charts = matrix ? allCharts : [];
 	elements.chartDock.hidden = charts.length === 0;
+	elements.chartDock.classList.toggle("collapsed", state.chartDockCollapsed);
+	elements.chartDockToggle.textContent = dockToggleLabel(charts.length, state.chartDockCollapsed);
+	elements.chartDockToggle.setAttribute("aria-expanded", String(!state.chartDockCollapsed));
+	elements.chartDockToggle.title = state.chartDockCollapsed ? "Show charts" : "Hide charts";
 	const fragment = document.createDocumentFragment();
-	// The dock is measured once it is visible, so the cards fit it.
-	const dock = { width: elements.chartDock.clientWidth, height: elements.chartDock.clientHeight };
-	for (const chart of charts) {
-		const size = dockCardSize(chart, dock);
+	// The card area is measured once it is visible, so the cards fit it. A
+	// collapsed dock draws nothing and redraws when it is expanded.
+	const area = { width: elements.chartCards.clientWidth, height: elements.chartCards.clientHeight };
+	for (const chart of state.chartDockCollapsed ? [] : charts) {
+		const size = dockCardSize(chart, area);
 		const card = document.createElement("article");
 		card.className = `chart-card${state.selectedChartId === chart.id ? " selected" : ""}`;
 		card.dataset.chartId = chart.id;
@@ -89,12 +94,12 @@ export function renderCharts() {
 		resize.addEventListener("pointerdown", (event) => startChartResize(event, chart, card));
 		card.addEventListener("pointerdown", () => {
 			state.selectedChartId = chart.id;
-			for (const sibling of elements.chartDock.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
+			for (const sibling of elements.chartCards.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
 		});
 		card.append(header, body, resize);
 		fragment.append(card);
 	}
-	elements.chartDock.replaceChildren(fragment);
+	elements.chartCards.replaceChildren(fragment);
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
@@ -149,6 +154,7 @@ function saveChart(event) {
 	else sheet.objects.push(chart);
 	state.selectedChartId = chart.id;
 	state.editingChartId = "";
+	state.chartDockCollapsed = false;
 	elements.chartDialog.close();
 	actions.persistWorkbook();
 	renderCharts();
@@ -183,6 +189,10 @@ export function registerChartEvents() {
 		elements.chartDialog.close();
 	});
 	elements.deleteChart.addEventListener("click", deleteEditingChart);
+	elements.chartDockToggle.addEventListener("click", () => {
+		state.chartDockCollapsed = !state.chartDockCollapsed;
+		renderCharts();
+	});
 	// The cards are drawn to fit the dock, so redraw them when the window changes size.
 	let resizeFrame = 0;
 	window.addEventListener("resize", () => {

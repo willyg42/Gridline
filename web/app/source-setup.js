@@ -17,7 +17,7 @@ import {
 export async function showSourceSetup() {
 	actions.closeColumnsPanel();
 	actions.closeFilterPanel();
-	elements.chartDock.replaceChildren();
+	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	elements.sourceSetup.hidden = false;
 	renderWorksheetName();

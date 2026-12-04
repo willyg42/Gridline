@@ -105,6 +105,8 @@ export const elements = {
 	exitPivot: document.querySelector("#exitPivotButton"),
 	chartButton: document.querySelector("#chartButton"),
 	chartDock: document.querySelector("#chartDock"),
+	chartDockToggle: document.querySelector("#chartDockToggle"),
+	chartCards: document.querySelector("#chartCards"),
 	chartDialog: document.querySelector("#chartDialog"),
 	chartForm: document.querySelector("#chartForm"),
 	chartDialogTitle: document.querySelector("#chartDialogTitle"),

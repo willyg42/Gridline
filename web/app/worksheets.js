@@ -92,7 +92,7 @@ function captureActiveRuntime() {
 function showWorksheet(sheet) {
 	state.activeWorksheetId = sheet.id;
 	state.selectedChartId = "";
-	elements.chartDock.replaceChildren();
+	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	const table = connectedTableForWorksheet(sheet);
 	state.worksheetName = sheet.name;

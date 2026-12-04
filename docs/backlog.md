@@ -6,8 +6,8 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 
 ## Release
 
-- [ ] Cut v0.1.2 after the next feature. v0.1.1 has no macOS desktop builds
-  (the link fix is on `main`); the Intel macOS desktop build is still unverified.
+- [x] v0.1.2 cut with the macOS desktop link fix. The Intel macOS desktop build
+  is still unverified until a maintainer runs it.
 - [x] `CHANGELOG.md` added. Copy the matching section into each release's notes.
 
 ## Interface polish
@@ -22,8 +22,9 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - [x] The "Freeze through" label follows the selection while the panel is open.
 - [x] A new worksheet no longer shows the previous worksheet's filter chips and banners.
 - [x] Charts are docked below the pivot instead of floating over it.
-- [ ] The chart dock cannot be collapsed or resized in height; with a short window
-  it leaves the pivot only a few rows.
+- [x] The chart dock collapses to a slim bar.
+- [ ] The chart dock's height cannot be dragged, and its collapsed state is not
+  saved with the workbook.
 - [x] The left rail's single "Data explorer" mark is no longer a button.
 
 ## Known quirks
