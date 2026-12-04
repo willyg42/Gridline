@@ -21,9 +21,9 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - [x] Chart cards have a delete button.
 - [x] The "Freeze through" label follows the selection while the panel is open.
 - [x] A new worksheet no longer shows the previous worksheet's filter chips and banners.
-- [ ] A new chart can still cover the right-hand pivot columns. The pivot table
-  stretches to the full width, so measuring free space beside or below it does
-  not work; the real fix is a docked chart area (a layout decision).
+- [x] Charts are docked below the pivot instead of floating over it.
+- [ ] The chart dock cannot be collapsed or resized in height; with a short window
+  it leaves the pivot only a few rows.
 - [x] The left rail's single "Data explorer" mark is no longer a button.
 
 ## Known quirks

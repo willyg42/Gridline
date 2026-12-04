@@ -1,6 +1,6 @@
 // The numbers and decisions behind drawing a pivot chart: value text, the
 // plot's scale, where each bar, point and label goes, what to say when there is
-// nothing to draw, and how a card is placed, moved and resized. Pure functions;
+// nothing to draw, and how a card is sized in the chart dock. Pure functions;
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
@@ -9,7 +9,7 @@ export const paletteColor = (index) => chartPalette[index % chartPalette.length]
 
 export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
-export const defaultChartSize = { width: 640, height: 360 };
+export const defaultChartSize = { width: 560, height: 300 };
 export const maximumChartCategories = 30;
 export const maximumChartSeries = 12;
 
@@ -141,46 +141,23 @@ export function categoryLabels(data, scale) {
 // markTitle is the hover text of a bar or point.
 export const markTitle = (data, categoryIndex, seriesIndex, value) => `${data.categories[categoryIndex].label} · ${data.series[seriesIndex].label}: ${chartValueText(value, data.measure)}`;
 
-// displaySize is the size a card is drawn at: its saved size, but never more than
-// fits in the layer from where it sits, and never below the minimum.
-export function displaySize(chart, available) {
-	const width = available.width || chart.size.width;
-	const height = available.height || chart.size.height;
+// dockPadding is the space around the cards inside the chart dock.
+export const dockPadding = 10;
+
+// dockCardSize is the size a card is drawn at inside the dock: its saved width,
+// but never wider than the dock or narrower than the minimum, and as tall as the
+// dock allows.
+export function dockCardSize(chart, dock) {
+	const room = (dock.width || chart.size.width + dockPadding * 2) - dockPadding * 2;
 	return {
-		width: Math.max(minimumChartSize.width, Math.min(chart.size.width, width - Math.min(chart.anchor.x, Math.max(0, width - minimumChartSize.width)))),
-		height: Math.max(minimumChartSize.height, Math.min(chart.size.height, height - Math.min(chart.anchor.y, Math.max(0, height - minimumChartSize.height)))),
+		width: Math.max(minimumChartSize.width, Math.min(chart.size.width, room)),
+		height: Math.max(minimumChartSize.height - 60, (dock.height || minimumChartSize.height) - dockPadding * 2),
 	};
 }
 
-// movedAnchor is a card's position after dragging, kept inside the layer.
-export function movedAnchor(startAnchor, delta, layer, card) {
-	const maxX = Math.max(0, layer.width - card.width);
-	const maxY = Math.max(0, layer.height - card.height);
-	return {
-		x: Math.round(Math.max(0, Math.min(maxX, startAnchor.x + delta.x))),
-		y: Math.round(Math.max(0, Math.min(maxY, startAnchor.y + delta.y))),
-	};
-}
-
-// resizedSize is a card's size after dragging its corner, within the allowed range.
-export function resizedSize(startSize, delta) {
-	return {
-		width: Math.round(Math.max(minimumChartSize.width, Math.min(maximumChartSize.width, startSize.width + delta.x))),
-		height: Math.round(Math.max(minimumChartSize.height, Math.min(maximumChartSize.height, startSize.height + delta.y))),
-	};
-}
-
-// newChartAnchor places a new chart in the bottom-right corner of the chart
-// layer, where it is least likely to cover the pivot's row labels, and staggers
-// each further chart so it does not cover the last one. Without a layer size it
-// falls back to the top-left corner.
-export function newChartAnchor(existingCount, layer = null, size = null) {
-	const step = { x: existingCount * 26, y: existingCount * 22 };
-	if (!layer || !size) return { x: 24 + step.x, y: 24 + step.y };
-	return {
-		x: Math.max(0, layer.width - size.width - 24 - step.x),
-		y: Math.max(0, layer.height - size.height - 24 - step.y),
-	};
+// resizedWidth is a card's width after dragging its right edge, within the allowed range.
+export function resizedWidth(startWidth, deltaX) {
+	return Math.round(Math.max(minimumChartSize.width, Math.min(maximumChartSize.width, startWidth + deltaX)));
 }
 
 // dialogOptions: a number tile has neither legend nor data labels.

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex,
-	defaultChartSize, dialogOptions, displaySize, legendVisible, linePoints, markTitle, movedAnchor, newChartAnchor, paletteColor, resizedSize, truncationText,
+	defaultChartSize, dialogOptions, dockCardSize, legendVisible, linePoints, markTitle, paletteColor, resizedWidth, truncationText,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -221,45 +221,29 @@ test("hover text names the category, series and value", () => {
 	assert.equal(markTitle(data({ measure: {} }), 0, 1, 20), "Central · Watch: 20.00");
 });
 
-test("a card is drawn at its saved size when it fits", () => {
-	assert.deepEqual(displaySize({ size: { width: 500, height: 300 }, anchor: { x: 0, y: 0 } }, { width: 1200, height: 800 }), { width: 500, height: 300 });
+test("a card is drawn at its saved width, as tall as the dock allows", () => {
+	assert.deepEqual(dockCardSize({ size: { width: 500, height: 300 } }, { width: 1200, height: 300 }), { width: 500, height: 280 });
 });
 
-test("a card is drawn smaller when the layer is short or it sits far right, but never below the minimum", () => {
-	assert.deepEqual(displaySize({ size: { width: 640, height: 360 }, anchor: { x: 100, y: 50 } }, { width: 600, height: 320 }), { width: 500, height: 270 });
-	assert.deepEqual(displaySize({ size: { width: 640, height: 360 }, anchor: { x: 590, y: 300 } }, { width: 600, height: 320 }), { width: 320, height: 220 });
+test("a card is never wider than the dock or narrower than the minimum", () => {
+	assert.deepEqual(dockCardSize({ size: { width: 900, height: 300 } }, { width: 600, height: 300 }), { width: 580, height: 280 });
+	assert.deepEqual(dockCardSize({ size: { width: 400, height: 300 } }, { width: 200, height: 300 }), { width: 320, height: 280 }, "the minimum wins in a very narrow dock");
 });
 
-test("an unmeasured layer leaves the saved size alone", () => {
-	assert.deepEqual(displaySize({ size: { width: 640, height: 360 }, anchor: { x: 24, y: 24 } }, { width: 0, height: 0 }), { width: 616, height: 336 });
+test("a short dock still gives a usable card, and an unmeasured dock leaves the saved width alone", () => {
+	assert.deepEqual(dockCardSize({ size: { width: 480, height: 300 } }, { width: 1000, height: 120 }), { width: 480, height: 160 });
+	assert.deepEqual(dockCardSize({ size: { width: 480, height: 300 } }, { width: 0, height: 0 }), { width: 480, height: 200 });
 });
 
-test("dragging moves a card, and keeps it inside the layer", () => {
-	const layer = { width: 1000, height: 600 };
-	const card = { width: 400, height: 300 };
-	assert.deepEqual(movedAnchor({ x: 100, y: 100 }, { x: 40, y: -20 }, layer, card), { x: 140, y: 80 });
-	assert.deepEqual(movedAnchor({ x: 100, y: 100 }, { x: -500, y: -500 }, layer, card), { x: 0, y: 0 });
-	assert.deepEqual(movedAnchor({ x: 100, y: 100 }, { x: 5000, y: 5000 }, layer, card), { x: 600, y: 300 });
-	assert.deepEqual(movedAnchor({ x: 0, y: 0 }, { x: 10.4, y: 10.6 }, layer, card), { x: 10, y: 11 });
+test("resizing the width follows the pointer within the minimum and maximum", () => {
+	assert.equal(resizedWidth(480, 40), 520);
+	assert.equal(resizedWidth(480, -9000), 320);
+	assert.equal(resizedWidth(480, 9000), 1600);
+	assert.equal(resizedWidth(480, 10.6), 491);
 });
 
-test("a card larger than its layer sits at the corner", () => {
-	assert.deepEqual(movedAnchor({ x: 5, y: 5 }, { x: 50, y: 50 }, { width: 300, height: 200 }, { width: 400, height: 300 }), { x: 0, y: 0 });
-});
-
-test("resizing follows the pointer within the minimum and maximum", () => {
-	assert.deepEqual(resizedSize({ width: 640, height: 360 }, { x: 40, y: 20 }), { width: 680, height: 380 });
-	assert.deepEqual(resizedSize({ width: 640, height: 360 }, { x: -9000, y: -9000 }), { width: 320, height: 220 });
-	assert.deepEqual(resizedSize({ width: 640, height: 360 }, { x: 9000, y: 9000 }), { width: 1600, height: 1000 });
-});
-
-test("new charts are staggered", () => {
-	assert.deepEqual(newChartAnchor(0, { width: 1000, height: 600 }, { width: 400, height: 300 }), { x: 576, y: 276 }, "bottom-right of the layer");
-	assert.deepEqual(newChartAnchor(2, { width: 1000, height: 600 }, { width: 400, height: 300 }), { x: 524, y: 232 }, "each further chart steps up and left");
-	assert.deepEqual(newChartAnchor(0, { width: 200, height: 100 }, { width: 400, height: 300 }), { x: 0, y: 0 }, "never off the layer");
-	assert.deepEqual(newChartAnchor(0), { x: 24, y: 24 });
-	assert.deepEqual(newChartAnchor(2), { x: 76, y: 68 });
-	assert.deepEqual(defaultChartSize, { width: 640, height: 360 });
+test("new charts start at a width that fits several in a row", () => {
+	assert.deepEqual(defaultChartSize, { width: 560, height: 300 });
 });
 
 test("a number tile turns off the legend and labels options", () => {

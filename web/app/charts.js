@@ -1,7 +1,7 @@
-// Pivot charts as cards on the worksheet: drawing the cards, moving and
-// resizing them with the pointer, and the dialog to create, edit and delete
-// one. Geometry and decisions are in chart-view.js and the drawing inside a card
-// is in chart-render.js; this file reads and writes the live state and the DOM.
+// Pivot charts as cards in a dock below the pivot: drawing the cards, resizing
+// their width with the pointer, and the dialog to create, edit and delete one.
+// Sizes and decisions are in chart-view.js and the drawing inside a card is in
+// chart-render.js; this file reads and writes the live state and the DOM.
 import { buildPivotMatrix, buildChartData, normalizeChartObject } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
@@ -10,7 +10,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
 import {
-	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, displaySize, movedAnchor, needsPivotMessage, newChartAnchor, resizedSize,
+	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, needsPivotMessage, resizedWidth,
 } from "./chart-view.js";
 
 const columnLabel = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
@@ -21,58 +21,51 @@ function activeCharts() {
 	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id);
 }
 
-// startChartPointerInteraction follows a drag on a card's header (move) or its
-// corner (resize), saving when the pointer is released.
-function startChartPointerInteraction(event, chart, card, mode) {
-	if (event.button !== 0 || event.target.closest("button")) return;
+// startChartResize follows a drag on a card's right edge, saving the new width
+// when the pointer is released.
+function startChartResize(event, chart, card) {
+	if (event.button !== 0) return;
 	event.preventDefault();
 	state.selectedChartId = chart.id;
 	card.classList.add("selected");
-	const cardBounds = card.getBoundingClientRect();
-	const start = { x: event.clientX, y: event.clientY, anchor: { ...chart.anchor }, size: { width: cardBounds.width, height: cardBounds.height } };
+	const startX = event.clientX;
+	const startWidth = card.getBoundingClientRect().width;
 	const move = (moveEvent) => {
-		const delta = { x: moveEvent.clientX - start.x, y: moveEvent.clientY - start.y };
-		if (mode === "move") {
-			chart.anchor = movedAnchor(start.anchor, delta, { width: elements.chartLayer.clientWidth, height: elements.chartLayer.clientHeight }, cardBounds);
-			card.style.left = `${chart.anchor.x}px`;
-			card.style.top = `${chart.anchor.y}px`;
-		} else {
-			chart.size = resizedSize(start.size, delta);
-			card.style.width = `${chart.size.width}px`;
-			card.style.height = `${chart.size.height}px`;
-		}
+		chart.size = { ...chart.size, width: resizedWidth(startWidth, moveEvent.clientX - startX) };
+		card.style.width = `${chart.size.width}px`;
 	};
 	const finish = () => {
 		window.removeEventListener("pointermove", move);
 		window.removeEventListener("pointerup", finish);
 		actions.persistWorkbook();
-		if (mode === "resize") renderCharts();
+		renderCharts();
 	};
 	window.addEventListener("pointermove", move);
 	window.addEventListener("pointerup", finish, { once: true });
 }
 
 // renderCharts redraws the chart cards for the open worksheet. Charts belong to
-// the pivot, so they are drawn only while the pivot is showing; they are kept in
-// the workbook and come back when the pivot does.
+// the pivot, so the dock is shown only while the pivot is showing; the charts are
+// kept in the workbook and come back when the pivot does.
 export function renderCharts() {
 	const allCharts = activeCharts();
 	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
 	const charts = matrix ? allCharts : [];
+	elements.chartDock.hidden = charts.length === 0;
 	const fragment = document.createDocumentFragment();
+	// The dock is measured once it is visible, so the cards fit it.
+	const dock = { width: elements.chartDock.clientWidth, height: elements.chartDock.clientHeight };
 	for (const chart of charts) {
-		const size = displaySize(chart, { width: elements.chartLayer.clientWidth, height: elements.chartLayer.clientHeight });
+		const size = dockCardSize(chart, dock);
 		const card = document.createElement("article");
 		card.className = `chart-card${state.selectedChartId === chart.id ? " selected" : ""}`;
 		card.dataset.chartId = chart.id;
-		card.style.left = `${chart.anchor.x}px`;
-		card.style.top = `${chart.anchor.y}px`;
 		card.style.width = `${size.width}px`;
 		card.style.height = `${size.height}px`;
 		const header = document.createElement("header");
 		header.className = "chart-card-header";
 		const title = document.createElement("strong");
-		const data = matrix ? buildChartData(matrix, chart.config) : null;
+		const data = buildChartData(matrix, chart.config);
 		title.textContent = data ? chartTitleText(chart, pivotMeasureLabel(data.measure), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
 		const edit = document.createElement("button");
 		edit.type = "button";
@@ -87,22 +80,21 @@ export function renderCharts() {
 		close.setAttribute("aria-label", `Delete ${title.textContent}`);
 		close.addEventListener("click", () => removeChart(chart.id));
 		header.append(title, edit, close);
-		header.addEventListener("pointerdown", (event) => startChartPointerInteraction(event, chart, card, "move"));
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
 		const resize = document.createElement("div");
 		resize.className = "chart-resize-handle";
-		resize.setAttribute("aria-label", "Resize chart");
-		resize.addEventListener("pointerdown", (event) => startChartPointerInteraction(event, chart, card, "resize"));
+		resize.setAttribute("aria-label", "Resize chart width");
+		resize.addEventListener("pointerdown", (event) => startChartResize(event, chart, card));
 		card.addEventListener("pointerdown", () => {
 			state.selectedChartId = chart.id;
-			for (const sibling of elements.chartLayer.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
+			for (const sibling of elements.chartDock.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
 		});
 		card.append(header, body, resize);
 		fragment.append(card);
 	}
-	elements.chartLayer.replaceChildren(fragment);
+	elements.chartDock.replaceChildren(fragment);
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
@@ -145,7 +137,6 @@ function saveChart(event) {
 		name: elements.chartTitle.value.trim() || "Pivot chart",
 		title: elements.chartTitle.value.trim(),
 		sourceObjectId: activeConnectedTable()?.id || "",
-		anchor: existing?.anchor || newChartAnchor(activeCharts().length, { width: elements.chartLayer.clientWidth, height: elements.chartLayer.clientHeight }, defaultChartSize),
 		size: existing?.size || { ...defaultChartSize },
 		config: {
 			type: elements.chartType.value,
@@ -192,4 +183,10 @@ export function registerChartEvents() {
 		elements.chartDialog.close();
 	});
 	elements.deleteChart.addEventListener("click", deleteEditingChart);
+	// The cards are drawn to fit the dock, so redraw them when the window changes size.
+	let resizeFrame = 0;
+	window.addEventListener("resize", () => {
+		cancelAnimationFrame(resizeFrame);
+		resizeFrame = requestAnimationFrame(renderCharts);
+	});
 }
