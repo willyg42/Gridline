@@ -15,8 +15,9 @@ tags; the unreleased section describes what is on `main` now.
 - CSV file names collapse runs of hyphens and trim them from both ends.
 
 ### Changed
-- Charts are drawn only while their pivot is showing, and start in the bottom-right
-  corner so they no longer cover row labels.
+- Charts are drawn only while their pivot is showing, and sit side by side in a
+  dock below the pivot instead of floating over it. Their width can be dragged;
+  they can no longer be moved around.
   Each chart card has a delete button.
 - Grouped and pivot results hide the formula bar and format toolbar, which do
   not apply to them. The header tiles take less height.
