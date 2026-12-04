@@ -14,7 +14,7 @@ export function buildCsv(headers, rows) {
 
 // csvFileName makes a safe file name from a worksheet name.
 export function csvFileName(worksheetName) {
-	const safe = worksheetName.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-|-$/g, "") || "page-1";
+	const safe = worksheetName.replace(/[^a-z0-9_-]+/gi, "-").replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "") || "page-1";
 	return `${safe}.csv`;
 }
 

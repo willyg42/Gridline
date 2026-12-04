@@ -34,7 +34,9 @@ test("file names are made safe and fall back when nothing is left", () => {
 	assert.equal(csvFileName("Q4 / North & South"), "Q4-North-South.csv");
 	assert.equal(csvFileName("!!!"), "page-1.csv", "nothing usable left");
 	assert.equal(csvFileName(""), "page-1.csv");
-	assert.equal(csvFileName("  --  "), "--.csv", "only one leading and one trailing hyphen are trimmed (kept as is)");
+	assert.equal(csvFileName("  --  "), "page-1.csv", "hyphens alone leave nothing usable");
+	assert.equal(csvFileName("A - B"), "A-B.csv", "runs of hyphens collapse to one");
+	assert.equal(csvFileName("-- draft --"), "draft.csv", "hyphens at both ends are trimmed");
 	assert.equal(csvFileName("keep_this-and_that"), "keep_this-and_that.csv");
 });
 

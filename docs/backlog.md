@@ -8,8 +8,7 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 
 - [ ] Cut v0.1.2 after the next feature. v0.1.1 has no macOS desktop builds
   (the link fix is on `main`); the Intel macOS desktop build is still unverified.
-- [ ] Write a `CHANGELOG.md` and release notes; releases currently carry only
-  generated notes.
+- [x] `CHANGELOG.md` added. Copy the matching section into each release's notes.
 
 ## Interface polish
 
@@ -22,16 +21,19 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - [x] Chart cards have a delete button.
 - [x] The "Freeze through" label follows the selection while the panel is open.
 - [x] A new worksheet no longer shows the previous worksheet's filter chips and banners.
-- [ ] A new chart can still overlap the right-hand pivot columns; consider
-  docking charts beside or below the pivot.
-- [ ] The left rail holds one non-interactive "Data explorer" button.
+- [ ] A new chart can still cover the right-hand pivot columns. The pivot table
+  stretches to the full width, so measuring free space beside or below it does
+  not work; the real fix is a docked chart area (a layout decision).
+- [x] The left rail's single "Data explorer" mark is no longer a button.
 
-## Known quirks (recorded, not fixed)
+## Known quirks
 
-- [ ] The CSV file name trims leading and trailing hyphens from a worksheet name.
-- [ ] Prefetch cache keys use the query snapshot from before column layout
-  normalization.
-- [ ] The background row count can sit on "Counting…" when idle.
+- [x] CSV file names collapse hyphen runs and trim them from both ends.
+- [x] Prefetch cache keys: reviewed, not a bug. A page is stored under the key of
+  the query that produced it, so the only cost is one extra fetch right after
+  the first load.
+- [x] Background count showing "Counting…" while idle: reviewed, by design. An
+  idle count requests the job immediately, so the label is accurate.
 
 ## Ideas
 
