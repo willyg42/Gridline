@@ -47,6 +47,11 @@ jobs:
         run: for f in web/*.js web/app/*.js; do node --check "$f"; done
       - name: JavaScript tests
         run: node --test --test-isolation=none web/*.test.js web/app/*.test.js
+      - name: Script tests
+        run: node --test scripts/*.test.mjs
+      - name: Scan for credentials and account details
+        if: matrix.os == 'ubuntu-latest'
+        run: node scripts/check-secrets.mjs
       - name: Browser smoke test
         if: matrix.os == 'ubuntu-latest'
         run: node scripts/smoke.mjs --require
@@ -57,3 +62,15 @@ jobs:
           name: smoke-screenshots
           path: /tmp/gridline-smoke-*.png
           if-no-files-found: ignore
+
+  secrets:
+    # Looks through every commit, not only the current files.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-secrets.mjs --history

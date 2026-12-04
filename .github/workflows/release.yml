@@ -10,7 +10,22 @@ permissions:
   contents: read
 
 jobs:
+  # Nothing is built or published unless the checked-out source and its whole
+  # history are free of credentials and account details.
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-secrets.mjs
+      - run: node scripts/check-secrets.mjs --history
+
   build:
+    needs: secret-scan
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +56,7 @@ jobs:
           if [ "$GOOS" = "windows" ]; then binary=gridline.exe; fi
           go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$name/$binary" .
           cp LICENSE NOTICE README.md "dist/$name/"
+          node scripts/check-secrets.mjs --dir "dist/$name"
           cd dist
           if [ "$GOOS" = "windows" ]; then
             7z a "$name.zip" "$name" > /dev/null
@@ -58,6 +74,7 @@ jobs:
   # opens no network port. They are best-effort: a failure here does not block
   # the release of the browser-based binaries above.
   build-desktop:
+    needs: secret-scan
     continue-on-error: true
     strategy:
       fail-fast: false

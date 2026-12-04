@@ -1,0 +1,11 @@
+#!/bin/sh
+# Blocks a commit that stages a credential or an account detail. Enable it once:
+#   git config core.hooksPath .githooks
+# If the private live-test settings exist, their literal values are checked for too.
+root="$(git rev-parse --show-toplevel)"
+cd "$root" || exit 1
+private="${GRIDLINE_DEV_HOME:-$HOME/.gridline-dev}/live.env"
+if [ -f "$private" ]; then
+  exec node scripts/check-secrets.mjs --staged --values "$private"
+fi
+exec node scripts/check-secrets.mjs --staged
