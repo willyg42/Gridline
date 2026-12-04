@@ -53,7 +53,7 @@ Completed November 2, 2026. This chunk turned bounded pivot results into movable
 
 Exit criteria:
 
-- A user can create a chart from a pivot, move and resize it, reload the browser, and recover the same chart definition and layout.
+- A user can create a chart from a pivot, resize its width, reload the browser, and recover the same chart definition and width.
 - Bar and line marks use the pivot row path as categories, pivot columns as series, and one selected pivot measure.
 - KPI charts show the selected full-source pivot total.
 - Pivot or worksheet refresh updates every linked chart without storing query results in the workbook.

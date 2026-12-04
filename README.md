@@ -19,7 +19,7 @@ Gridline is an independent open-source project and is not affiliated with, endor
 - A shared provider boundary with deterministic demo and live Snowflake implementations
 - Snowflake service-identity modes using RSA key-pair authentication locally or a rotating Snowflake OAuth token in Snowpark Container Services
 - Snowflake-executed pivot tables with row-total sorting, Top/Bottom N ranking, numeric value thresholds, per-measure formatting, accurate independent source totals, and drill-through
-- Pivot-linked bar, line, and KPI chart objects with measure selection, titles, legends, data labels, drill-through, and persisted drag-and-resize placement
+- Pivot-linked bar, line, and KPI chart objects with measure selection, titles, legends, data labels, drill-through, and persisted widths, shown side by side in a dock below the pivot
 
 ## Run it
 
