@@ -36,6 +36,14 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - [x] Background count showing "Counting…" while idle: reviewed, by design. An
   idle count requests the job immediately, so the label is accurate.
 
+## Hosted identity (see docs/principal-and-caches-design.md)
+
+- [x] Principal, identity resolver, per-owner query sessions, per-person aggregate cache keys.
+- [ ] Run the caller's-rights probe in a test account and record the results.
+- [ ] Per-person connection source and hosted resolver (off by default).
+- [ ] Per-person source discovery and column metadata.
+- [ ] Per-person exact counts and a policy for background work.
+
 ## Ideas
 
 - Saved views: export and import a worksheet's query definition.

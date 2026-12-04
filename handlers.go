@@ -16,6 +16,8 @@ type application struct {
 	logger      *slog.Logger
 	sessions    *querySessionStore
 	aggregates  *aggregateResultCache
+	// identify resolves who made a request; nil means one local identity.
+	identify identityResolver
 }
 
 // currentProvider returns the active data provider. When a connection manager
@@ -180,7 +182,16 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
-		next.ServeHTTP(w, r)
+		identify := app.identify
+		if identify == nil {
+			identify = localIdentity
+		}
+		principal, err := identify(r)
+		if err != nil || principal.ID == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to continue"})
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(withPrincipal(r.Context(), principal)))
 		app.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(started))
 	})
 }
