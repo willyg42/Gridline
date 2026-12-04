@@ -53,7 +53,10 @@ type querySessionProvider interface {
 }
 
 type querySession struct {
-	ID        string
+	ID string
+	// Owner is the principal that opened the session. Only that person can read,
+	// cancel or close it.
+	Owner     string
 	Spec      QuerySpec
 	CreatedAt time.Time
 	ExpiresAt time.Time
@@ -85,10 +88,11 @@ func newQuerySessionID() (string, error) {
 	return hex.EncodeToString(identifier), nil
 }
 
-func (store *querySessionStore) create(id string, spec QuerySpec, provider providerQuerySession) (querySession, error) {
+func (store *querySessionStore) create(id, owner string, spec QuerySpec, provider providerQuerySession) (querySession, error) {
 	now := store.now().UTC()
 	session := querySession{
 		ID:        id,
+		Owner:     owner,
 		Spec:      cloneQuerySpec(spec),
 		CreatedAt: now,
 		ExpiresAt: now.Add(store.ttl),
@@ -107,11 +111,16 @@ func (store *querySessionStore) create(id string, spec QuerySpec, provider provi
 	return session, nil
 }
 
-func (store *querySessionStore) get(id string) (querySession, bool) {
+// get returns a session only to the principal that opened it. Anyone else gets
+// the same answer as for an unknown id, so a session id reveals nothing.
+func (store *querySessionStore) get(id, owner string) (querySession, bool) {
 	now := store.now().UTC()
 	store.mu.Lock()
 	removed := store.removeExpiredLocked(now)
 	session, ok := store.sessions[id]
+	if ok && session.Owner != owner {
+		session, ok = querySession{}, false
+	}
 	store.mu.Unlock()
 	closeQuerySessions(removed)
 	return session, ok
@@ -129,9 +138,14 @@ func (store *querySessionStore) reset() {
 	closeQuerySessions(removed)
 }
 
-func (store *querySessionStore) delete(id string) (querySession, bool) {
+// delete removes a session, but only for the principal that opened it.
+func (store *querySessionStore) delete(id, owner string) (querySession, bool) {
 	store.mu.Lock()
 	session, ok := store.sessions[id]
+	if ok && session.Owner != owner {
+		store.mu.Unlock()
+		return querySession{}, false
+	}
 	delete(store.sessions, id)
 	store.mu.Unlock()
 	return session, ok
@@ -214,7 +228,7 @@ func (app application) handleCreateQuerySession(w http.ResponseWriter, r *http.R
 		app.writeProviderError(w, "open query session", err)
 		return
 	}
-	session, err := app.sessions.create(sessionID, spec, providerSession)
+	session, err := app.sessions.create(sessionID, principalFrom(r.Context()).ID, spec, providerSession)
 	if err != nil {
 		_ = providerSession.Close()
 		if errors.Is(err, errQuerySessionCapacity) {
@@ -232,7 +246,7 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/query-sessions/")
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	if len(parts) == 1 && r.Method == http.MethodDelete {
-		if session, ok := app.sessions.delete(parts[0]); ok && session.Provider != nil {
+		if session, ok := app.sessions.delete(parts[0], principalFrom(r.Context()).ID); ok && session.Provider != nil {
 			if err := session.Provider.Close(); err != nil {
 				app.logger.Error("close query session", "session_id", session.ID, "error", err)
 			}
@@ -241,7 +255,7 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(parts) == 1 && r.Method == http.MethodGet {
-		session, ok := app.sessions.get(parts[0])
+		session, ok := app.sessions.get(parts[0], principalFrom(r.Context()).ID)
 		if !ok {
 			writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
 			return
@@ -250,7 +264,7 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(parts) == 2 && parts[1] == "cancel" && r.Method == http.MethodPost {
-		session, ok := app.sessions.get(parts[0])
+		session, ok := app.sessions.get(parts[0], principalFrom(r.Context()).ID)
 		if !ok {
 			writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
 			return
@@ -266,7 +280,7 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "query session endpoint not found"})
 		return
 	}
-	session, ok := app.sessions.get(parts[0])
+	session, ok := app.sessions.get(parts[0], principalFrom(r.Context()).ID)
 	if !ok {
 		writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
 		return

@@ -109,8 +109,14 @@ func (cache *aggregateResultCache) reset() {
 	cache.mu.Unlock()
 }
 
-func aggregateCacheKey(spec AggregateSpec) ([32]byte, error) {
-	encoded, err := json.Marshal(spec)
+// aggregateCacheKey identifies a cached aggregate by who asked and what was
+// asked. The person is part of the key because Snowflake row-access and masking
+// policies can make the same query return different rows to different people.
+func aggregateCacheKey(principal Principal, spec AggregateSpec) ([32]byte, error) {
+	encoded, err := json.Marshal(struct {
+		Principal string
+		Spec      AggregateSpec
+	}{principal.ID, spec})
 	if err != nil {
 		return [32]byte{}, err
 	}
@@ -253,7 +259,7 @@ func (app application) aggregate(ctx context.Context, spec AggregateSpec) (Aggre
 	if err := validateAggregateSpec(&spec); err != nil {
 		return AggregateResult{}, err
 	}
-	key, err := aggregateCacheKey(spec)
+	key, err := aggregateCacheKey(principalFrom(ctx), spec)
 	if err != nil {
 		return AggregateResult{}, err
 	}
@@ -324,7 +330,7 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 	}
 	requests := pivotAggregateRequests(spec)
 	if spec.RowRule == nil {
-		if result, found := app.cachedPivot(requests, spec); found {
+		if result, found := app.cachedPivot(r.Context(), requests, spec); found {
 			writeJSON(w, http.StatusOK, result)
 			return
 		}
@@ -336,7 +342,7 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if spec.RowRule == nil {
-			app.cachePivot(requests, result)
+			app.cachePivot(r.Context(), requests, result)
 		}
 		writeJSON(w, http.StatusOK, result)
 		return
@@ -422,13 +428,13 @@ func pivotAggregateRequests(spec PivotSpec) []AggregateSpec {
 	}
 }
 
-func (app application) cachedPivot(requests []AggregateSpec, spec PivotSpec) (PivotResult, bool) {
+func (app application) cachedPivot(ctx context.Context, requests []AggregateSpec, spec PivotSpec) (PivotResult, bool) {
 	if app.aggregates == nil {
 		return PivotResult{}, false
 	}
 	results := make([]AggregateResult, len(requests))
 	for index, request := range requests {
-		key, err := aggregateCacheKey(request)
+		key, err := aggregateCacheKey(principalFrom(ctx), request)
 		if err != nil {
 			return PivotResult{}, false
 		}
@@ -441,14 +447,14 @@ func (app application) cachedPivot(requests []AggregateSpec, spec PivotSpec) (Pi
 	return PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}, true
 }
 
-func (app application) cachePivot(requests []AggregateSpec, result PivotResult) {
+func (app application) cachePivot(ctx context.Context, requests []AggregateSpec, result PivotResult) {
 	if app.aggregates == nil {
 		return
 	}
 	results := []AggregateResult{result.Leaf, result.RowTotals, result.ColumnTotals, result.GrandTotal}
 	now := time.Now()
 	for index, request := range requests {
-		key, err := aggregateCacheKey(request)
+		key, err := aggregateCacheKey(principalFrom(ctx), request)
 		if err == nil {
 			app.aggregates.put(key, results[index], now)
 		}
