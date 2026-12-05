@@ -11,7 +11,7 @@ import { isPivotActive } from "./worksheet-state.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
-	pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -38,6 +38,30 @@ export const pivotMeasureLabel = (measure) => measureLabel(measure, state.availa
 // pivotMeasureFormat is the cell format a value asks for, or null for automatic.
 const pivotMeasureFormat = measureFormat;
 
+// Live update. The choice is remembered on this computer; until it is made, a
+// source of 100 million rows or more stays manual.
+const livePreferenceKey = "gridline:pivot-live";
+let liveTimer = 0;
+
+function liveUpdateEnabled() {
+	let preference = "";
+	try { preference = localStorage.getItem(livePreferenceKey) || ""; } catch { /* storage unavailable: use the default */ }
+	return liveUpdateOn(preference, state.exactCount ?? state.page?.approximateRows);
+}
+
+// draftChanged redraws the panel and, with live update on, applies the draft
+// shortly after the last change.
+function draftChanged() {
+	renderPivotPanel();
+	clearTimeout(liveTimer);
+	if (!liveUpdateEnabled()) return;
+	liveTimer = setTimeout(() => {
+		const draft = state.pivotDraft;
+		if (!draft || draftProblem(draft) || draftIsApplied(draft, state.pivot)) return;
+		applyPivot({ keepOpen: true });
+	}, liveUpdateDelayMs);
+}
+
 function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");
@@ -63,7 +87,7 @@ function addPivotField(axis, key, targetIndex = null) {
 	}
 	draft.rows = placed.rows;
 	draft.columns = placed.columns;
-	renderPivotPanel();
+	draftChanged();
 }
 
 // toggleFieldUse is the field list's checkbox: a number becomes a Sum in Values,
@@ -78,7 +102,7 @@ function toggleFieldUse(column, key, checked) {
 		return;
 	}
 	Object.assign(draft, next);
-	renderPivotPanel();
+	draftChanged();
 }
 
 function renderPivotPanel() {
@@ -133,13 +157,13 @@ function renderPivotPanel() {
 			remove.title = `Remove ${label.textContent}`;
 			remove.addEventListener("click", () => {
 				draft[axis].splice(index, 1);
-				renderPivotPanel();
+				draftChanged();
 			});
 			const { column: baseKey, bucket } = splitDimension(key);
 			const baseColumn = state.availableColumns.find((column) => column.key === baseKey);
 			if (baseColumn?.type === "date") {
 				label.textContent = baseColumn.label;
-				item.append(label, bucketSelect(baseColumn.label, bucket, (next) => { draft[axis][index] = keyWithBucket(baseKey, next); renderPivotPanel(); }), remove);
+				item.append(label, bucketSelect(baseColumn.label, bucket, (next) => { draft[axis][index] = keyWithBucket(baseKey, next); draftChanged(); }), remove);
 			} else item.append(label, remove);
 			container.append(item);
 		});
@@ -153,6 +177,9 @@ function renderPivotPanel() {
 	elements.pivotSubtotals.checked = layout.subtotals;
 	elements.addPivotMeasure.disabled = draft.measures.length >= maximumPivotMeasures;
 	elements.pivotHint.textContent = pivotHint(draft);
+	elements.pivotLive.checked = liveUpdateEnabled();
+	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && Number(state.exactCount ?? state.page?.approximateRows) >= largeSourceRows) elements.pivotHint.textContent = "Large source: automatic updates are off. Change fields, then click Update.";
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.
@@ -176,7 +203,7 @@ function buildPivotMeasureControl(measure, index) {
 	remove.title = "Remove value";
 	remove.addEventListener("click", () => {
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
-		renderPivotPanel();
+		draftChanged();
 	});
 	row.append(name, settings, remove);
 	return row;
@@ -208,7 +235,7 @@ function openValueSettings(measure) {
 	};
 	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals]) control.onchange = sync;
 	sync();
-	dialog.onclose = () => renderPivotPanel();
+	dialog.onclose = () => draftChanged();
 	dialog.showModal();
 }
 
@@ -235,7 +262,7 @@ function updatePivotRowRule() {
 		operator: elements.pivotValueOperator.value,
 		value: elements.pivotValueThreshold.value,
 	}, draft.measures.length);
-	renderPivotPanel();
+	draftChanged();
 }
 
 // loadPivot asks Snowflake for the applied pivot.
@@ -276,23 +303,23 @@ export async function loadPivot() {
 	}
 }
 
-function applyPivot() {
+function applyPivot({ keepOpen = false } = {}) {
+	clearTimeout(liveTimer);
 	const draft = state.pivotDraft;
 	const problem = draftProblem(draft);
 	if (problem) {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
-	state.pivot = structuredClone(draft);
-	// A ranking orders row groups, so it means nothing without row fields.
-	if (!state.pivot.rows.length) state.pivot.rowRule = null;
+	state.pivot = appliedShape(draft);
 	state.pivotResult = null;
 	actions.persistWorkbook();
-	closePivotPanel();
+	if (!keepOpen) closePivotPanel();
 	loadPivot();
 }
 
 function clearPivot() {
+	clearTimeout(liveTimer);
 	state.pivotController?.abort();
 	state.pivot = { rows: [], columns: [], measures: [] };
 	state.pivotResult = null;
@@ -317,7 +344,7 @@ export function registerPivotEvents() {
 	elements.addPivotMeasure.addEventListener("click", () => {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
 		state.pivotDraft.measures.push({ function: "count", column: "" });
-		renderPivotPanel();
+		draftChanged();
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {
 		zone.addEventListener("dragover", (event) => {
@@ -338,7 +365,11 @@ export function registerPivotEvents() {
 			else state.pivotDraft[field] = false;
 		});
 	}
-	elements.applyPivot.addEventListener("click", applyPivot);
+	elements.pivotLive.addEventListener("change", () => {
+		try { localStorage.setItem(livePreferenceKey, elements.pivotLive.checked ? "on" : "off"); } catch { /* not remembered */ }
+		draftChanged();
+	});
+	elements.applyPivot.addEventListener("click", () => applyPivot());
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
 }

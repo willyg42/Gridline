@@ -212,3 +212,32 @@ export function untickField(draft, column) {
 		...result,
 	};
 }
+
+// Live update: the pivot re-runs a moment after each change to the panel. Every
+// run is a warehouse query, so on a very large source it stays manual until the
+// person turns it on.
+export const liveUpdateDelayMs = 700;
+export const largeSourceRows = 100_000_000;
+
+// liveUpdateOn says whether changes apply by themselves. preference is "on",
+// "off" or anything else for "not chosen", which means on unless the source is large.
+export function liveUpdateOn(preference, sourceRows) {
+	if (preference === "on") return true;
+	if (preference === "off") return false;
+	return !(Number(sourceRows) >= largeSourceRows);
+}
+
+// appliedShape is a draft as it is stored once applied, for comparing with the
+// pivot in force: a ranking means nothing without row fields.
+export function appliedShape(draft) {
+	const shape = structuredClone(draft);
+	if (!shape.rows.length) shape.rowRule = null;
+	return shape;
+}
+
+// draftIsApplied is true when applying the draft would change nothing.
+export function draftIsApplied(draft, pivot) {
+	if (!draft || !pivot) return false;
+	const clean = (value) => JSON.stringify(value, (key, item) => (key === "rowRule" && !item ? undefined : item));
+	return clean(appliedShape(draft)) === clean(pivot);
+}

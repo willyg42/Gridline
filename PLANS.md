@@ -38,6 +38,14 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Live pivot updates
+
+Completed December 5, 2026 (phase 5 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] Debounced apply on every draft change, with the panel kept open and stale runs aborted.
+- [x] "Update automatically" switch, remembered per computer; large sources (100 million rows or more) start manual.
+- [ ] The guard uses table size, not an estimated query time; cancellation at Snowflake relies on the existing request abort and was not measured live.
+
 ## Completed build chunk — Workbook files
 
 Completed December 5, 2026.
