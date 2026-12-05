@@ -38,6 +38,14 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Pivot filters
+
+Completed December 5, 2026 (phase 6 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] `pivotFilters` on the pivot request, validated by the same filter validator, at most ten, ANDed with worksheet filters.
+- [x] Filters section in the panel with chips, a value picker backed by distinct values, live update, workbook file support and drill-through.
+- [ ] Not verified against live Snowflake (fake database and demo data only); suggestions ignore the other filters.
+
 ## Completed build chunk — Live pivot updates
 
 Completed December 5, 2026 (phase 5 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).

@@ -1069,6 +1069,29 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("narrows a pivot with its own filter and drills through with it, then removes the filter", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody .pivot-row-label').length > 2", "the pivot by region");
+		await page.eval(`(async () => {
+			$('pivotFilterColumn').value = 'region'; fire($('pivotFilterColumn'), 'change');
+			$('pivotFilterOperator').value = 'equals'; fire($('pivotFilterOperator'), 'change');
+			$('pivotFilterValue').value = 'Central';
+			$('addPivotFilterButton').click();
+			return true;
+		})()`);
+		assert((await page.eval("$('pivotFilterList').textContent")).includes("Central"), "the filter shows as a chip");
+		await page.until("$('pivotBannerText').textContent.includes('1 filter') && [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join() === 'Central'", "only Central to remain in the pivot");
+		await page.eval("document.querySelector('#pivotFilterList .pivot-filter-chip button').click(); true");
+		await page.until("!$('pivotBannerText').textContent.includes('1 filter') && document.querySelectorAll('#gridBody .pivot-row-label').length > 3", "all regions to return when the filter is removed");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);

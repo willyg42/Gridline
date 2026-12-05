@@ -55,11 +55,16 @@
 			operator: ["", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"].includes(rawRule.operator) ? rawRule.operator : "",
 			value: Number.isFinite(Number(rawRule.value)) ? Number(rawRule.value) : 0,
 		} : null;
+		const pivotFilters = Array.isArray(source.filters) ? source.filters
+			.filter((filter) => filter && typeof filter.column === "string" && filter.column && typeof filter.operator === "string" && filter.operator)
+			.slice(0, 10)
+			.map((filter) => ({ column: filter.column, operator: filter.operator, value: String(filter.value ?? ""), ...(filter.valueTo ? { valueTo: String(filter.valueTo) } : {}) })) : [];
 		return {
 			rows,
 			columns: columns.slice(0, Math.max(0, 4 - rows.length)),
 			measures,
 			...(rowRule ? { rowRule } : {}),
+			...(pivotFilters.length ? { filters: pivotFilters } : {}),
 			...(source.grandTotalRow === false ? { grandTotalRow: false } : {}),
 			...(source.grandTotalColumn === false ? { grandTotalColumn: false } : {}),
 			...(source.subtotals === false ? { subtotals: false } : {}),

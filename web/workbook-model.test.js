@@ -233,3 +233,22 @@ test("files that are not usable workbooks say so", () => {
 	const empty = workbookFromFileText(workbookToFileText(normalizeWorkbook(null, sequentialIDs())));
 	assert.equal(empty.worksheets.length, 1);
 });
+
+test("normalizes pivot filters, dropping unusable ones and keeping at most ten", () => {
+	const filters = [
+		{ column: "region", operator: "equals", value: "West" },
+		{ column: "sales", operator: "between", value: 1, valueTo: 9 },
+		{ column: "", operator: "equals", value: "x" },
+		{ operator: "equals" },
+		"junk",
+		...Array.from({ length: 12 }, (_, index) => ({ column: `c${index}`, operator: "is_blank" })),
+	];
+	const build = (pivotFilters) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
+		id: "table", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }], filters: pivotFilters } },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated").worksheets[0].objects[0].view.pivot;
+	const pivot = build(filters);
+	assert.equal(pivot.filters.length, 10);
+	assert.deepEqual(pivot.filters.slice(0, 2), [{ column: "region", operator: "equals", value: "West" }, { column: "sales", operator: "between", value: "1", valueTo: "9" }]);
+	assert.equal("filters" in build([]), false, "an empty list is not stored");
+	assert.equal("filters" in build("nope"), false);
+});

@@ -135,7 +135,7 @@ a smoke step, merged only on green CI.
 5. **Live update. Done** (700 ms debounce, newer runs abort older ones, manual switch remembered per computer, large-source guard at 100 million rows by table size, no cost estimate in seconds yet; the freshness and spend stamps already follow each run). Original plan: Debounced apply, abort and cancel stale runs, a "Manual
    update" switch, the cost guard for large sources, and the freshness and
    spend stamps updated per run.
-6. **Filters well.** New `filters` on the pivot definition, validated by the
+6. **Filters well. Done** (a Filters section with chips and a value picker, `pivotFilters` ANDed with worksheet filters, up to ten, kept in files and drill-through). Original plan: New `filters` on the pivot definition, validated by the
    same filter validator as the grid; picker reuses distinct values.
 7. **Pivot worksheet.** A worksheet kind `pivot` linked to a source definition,
    "Insert pivot" action, linked charts move to it, remove "Show detail rows".
