@@ -107,8 +107,8 @@ type snowflakeExport struct {
 }
 
 func (provider *SnowflakeProvider) exportSpec(spec QuerySpec, limit int64) (QuerySpec, error) {
-	if limit < 1 || limit > exportRowLimit {
-		return QuerySpec{}, fmt.Errorf("an export is limited to %d rows", exportRowLimit)
+	if limit < 1 || limit > maxExportRowLimit {
+		return QuerySpec{}, fmt.Errorf("an export is limited to %d rows", maxExportRowLimit)
 	}
 	spec.Cursor = ""
 	spec.Limit = int(limit)

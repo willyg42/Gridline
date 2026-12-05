@@ -60,3 +60,10 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - Extend the live tests to the second person in the application handler once a per-person connection source exists.
 - Per-person providers are built and live-tested but not yet wired to a setting; next is the hosted connector (needs the probe results) and keying the async count cache table by person.
 - Matching counts: consider counting automatically for small tables or when a cheap estimate is available, and show it in a pivot or group summary header. The count currently runs only on request.
+
+## Exports
+
+- Staged asynchronous exports for results beyond a few million rows: Snowflake writes Parquet or compressed CSV files with `COPY INTO` to a separate, controlled stage in parallel, and the server hands out signed download links. Needs a stage and write access outside the read-only source, plus lifecycle cleanup of staged files.
+- Export the grid's edits and typed cell formulas as a separate sheet or file (cell, value, formula); promote translatable formula columns to warehouse calculated columns so they export with the data.
+- Tell the browser when an export was cut at the row cap (the headers are sent first, so today it is only logged).
+- Parquet: typed integers, decimals and dates once the providers expose exact column types.

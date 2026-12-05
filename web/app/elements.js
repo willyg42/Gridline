@@ -41,6 +41,7 @@ export const elements = {
 	dataGrid: document.querySelector("#dataGrid"),
   export: document.querySelector("#exportButton"),
   exportAll: document.querySelector("#exportAllButton"),
+  exportFormat: document.querySelector("#exportFormat"),
   toast: document.querySelector("#toast"),
 	sheetTabs: document.querySelector("#sheetTabs"),
 	sheetNameInput: document.querySelector("#sheetNameInput"),

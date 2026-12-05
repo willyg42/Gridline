@@ -30,7 +30,16 @@
         <div class="topbar-actions">
           <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
           <button class="button ghost" id="exportButton">Export view</button>
-          <button class="button ghost" id="exportAllButton" type="button" title="Download every row the current search and filters select, as a CSV file">Export all rows</button>
+          <span class="export-all">
+            <button class="button ghost" id="exportAllButton" type="button" title="Download every row the current search and filters select">Export all rows</button>
+            <select id="exportFormat" aria-label="Export file type" title="File type">
+              <option value="csv">CSV</option>
+              <option value="xlsx">Excel (.xlsx)</option>
+              <option value="parquet">Parquet</option>
+              <option value="jsonl">JSON Lines</option>
+              <option value="tsv">TSV</option>
+            </select>
+          </span>
         </div>
       </header>
 

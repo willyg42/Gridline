@@ -8,6 +8,7 @@ package main
 // goes through redactLive so the account name never reaches a log.
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/apache/arrow-go/v18/parquet/file"
 )
 
 type livePerson struct {
@@ -284,6 +287,16 @@ func TestLiveTwoPeopleThroughOneServer(t *testing.T) {
 	}
 	if rows, _ := exported("ben", "West"); rows != 0 {
 		t.Errorf("ben must export nothing from West, got %d rows", rows)
+	}
+
+	// The same rows as a Parquet file.
+	parquetBody := `{"source":` + fmt.Sprintf("%q", liveSource) + `,"format":"parquet","columns":["ORDER_ID","REGION"],"filters":[{"column":"REGION","operator":"equals","value":"West"}]}`
+	parquetTicket := do(handler, "ana", http.MethodPost, "/api/v1/exports", parquetBody)
+	var parquetExport exportResponse
+	_ = json.Unmarshal(parquetTicket.Body.Bytes(), &parquetExport)
+	parquetDownload := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+parquetExport.ID+"/download", "")
+	if reader, err := file.NewParquetReader(bytes.NewReader(parquetDownload.Body.Bytes())); err != nil || reader.NumRows() != 250000 {
+		t.Errorf("ana's West Parquet export should hold 250000 rows: %v", err)
 	}
 
 	// A query session belongs to the person who opened it.

@@ -1,0 +1,372 @@
+package main
+
+import (
+	"archive/zip"
+	"bufio"
+	"encoding/csv"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"math"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/apache/arrow-go/v18/parquet"
+	"github.com/apache/arrow-go/v18/parquet/compress"
+	"github.com/apache/arrow-go/v18/parquet/file"
+	"github.com/apache/arrow-go/v18/parquet/schema"
+)
+
+// Export file formats. Each writes rows as they arrive; none holds the result.
+// Parquet keeps one bounded row group in memory at a time.
+
+// rowSink receives an export's rows and writes one file format.
+type rowSink interface {
+	WriteRow(row []any) error
+	// Flush pushes buffered bytes toward the browser. It may do nothing.
+	Flush() error
+	// Finish completes the file: footers, directory records, final flush.
+	Finish() error
+}
+
+type exportFormat struct {
+	Name        string
+	Extension   string
+	ContentType string
+	// MaxRows is a limit the format itself imposes; 0 means none.
+	MaxRows int64
+	Open    func(w io.Writer, columns []ExportColumn) (rowSink, error)
+}
+
+// xlsxMaxRows is a worksheet's row limit minus the header row.
+const xlsxMaxRows = 1_048_575
+
+var exportFormats = map[string]exportFormat{
+	"csv":     {Name: "csv", Extension: ".csv", ContentType: "text/csv; charset=utf-8", Open: func(w io.Writer, c []ExportColumn) (rowSink, error) { return newDelimitedSink(w, c, ',') }},
+	"tsv":     {Name: "tsv", Extension: ".tsv", ContentType: "text/tab-separated-values; charset=utf-8", Open: func(w io.Writer, c []ExportColumn) (rowSink, error) { return newDelimitedSink(w, c, '\t') }},
+	"jsonl":   {Name: "jsonl", Extension: ".jsonl", ContentType: "application/x-ndjson; charset=utf-8", Open: newJSONLinesSink},
+	"parquet": {Name: "parquet", Extension: ".parquet", ContentType: "application/vnd.apache.parquet", Open: newParquetSink},
+	"xlsx":    {Name: "xlsx", Extension: ".xlsx", ContentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", MaxRows: xlsxMaxRows, Open: newXLSXSink},
+}
+
+// numericValue returns a finite number for a value a number column holds.
+func numericValue(value any) (float64, bool) {
+	switch typed := value.(type) {
+	case int:
+		return float64(typed), true
+	case int64:
+		return float64(typed), true
+	case float32:
+		return float64(typed), !math.IsNaN(float64(typed)) && !math.IsInf(float64(typed), 0)
+	case float64:
+		return typed, !math.IsNaN(typed) && !math.IsInf(typed, 0)
+	case string:
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(typed), 64)
+		return parsed, err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) && strings.TrimSpace(typed) != ""
+	}
+	return 0, false
+}
+
+// ---- CSV and TSV ---------------------------------------------------------
+
+// delimitedSink writes CSV or TSV. A byte-order mark lets spreadsheet programs
+// read non-ASCII text; line endings follow RFC 4180. Text that would run as a
+// formula is neutralized.
+type delimitedSink struct {
+	writer  *csv.Writer
+	columns []ExportColumn
+	record  []string
+}
+
+func newDelimitedSink(w io.Writer, columns []ExportColumn, comma rune) (rowSink, error) {
+	if _, err := w.Write([]byte("\xef\xbb\xbf")); err != nil {
+		return nil, err
+	}
+	sink := &delimitedSink{writer: csv.NewWriter(w), columns: columns, record: make([]string, len(columns))}
+	sink.writer.Comma = comma
+	sink.writer.UseCRLF = true
+	header := make([]string, len(columns))
+	for index, column := range columns {
+		header[index] = neutralizeCSV(column.Header, "text")
+	}
+	return sink, sink.writer.Write(header)
+}
+
+func (sink *delimitedSink) WriteRow(row []any) error {
+	for index, value := range row {
+		sink.record[index] = neutralizeCSV(csvValue(value), sink.columns[index].Type)
+	}
+	return sink.writer.Write(sink.record)
+}
+
+func (sink *delimitedSink) Flush() error {
+	sink.writer.Flush()
+	return sink.writer.Error()
+}
+
+func (sink *delimitedSink) Finish() error { return sink.Flush() }
+
+// ---- JSON Lines ----------------------------------------------------------
+
+type jsonLinesSink struct {
+	out     *bufio.Writer
+	keys    [][]byte
+	columns []ExportColumn
+}
+
+func newJSONLinesSink(w io.Writer, columns []ExportColumn) (rowSink, error) {
+	keys := make([][]byte, len(columns))
+	for index, column := range columns {
+		encoded, err := json.Marshal(column.Header)
+		if err != nil {
+			return nil, err
+		}
+		keys[index] = encoded
+	}
+	return &jsonLinesSink{out: bufio.NewWriterSize(w, 64*1024), keys: keys, columns: columns}, nil
+}
+
+func (sink *jsonLinesSink) WriteRow(row []any) error {
+	sink.out.WriteByte('{')
+	for index, value := range row {
+		if index > 0 {
+			sink.out.WriteByte(',')
+		}
+		sink.out.Write(sink.keys[index])
+		sink.out.WriteByte(':')
+		encoded := []byte("null")
+		if value != nil {
+			if sink.columns[index].Type == "number" {
+				if number, ok := numericValue(value); ok {
+					// Keep the warehouse's own digits when it sent them as text.
+					if text, isText := value.(string); isText {
+						encoded = []byte(strings.TrimSpace(text))
+					} else {
+						encoded = []byte(strconv.FormatFloat(number, 'f', -1, 64))
+					}
+				} else {
+					encoded, _ = json.Marshal(csvValue(value))
+				}
+			} else if typed, ok := value.(bool); ok {
+				encoded = []byte(strconv.FormatBool(typed))
+			} else {
+				encoded, _ = json.Marshal(csvValue(value))
+			}
+		}
+		sink.out.Write(encoded)
+	}
+	sink.out.WriteString("}\n")
+	return nil
+}
+
+func (sink *jsonLinesSink) Flush() error  { return sink.out.Flush() }
+func (sink *jsonLinesSink) Finish() error { return sink.out.Flush() }
+
+// ---- Parquet -------------------------------------------------------------
+
+const parquetRowGroupRows = 20_000
+
+// parquetSink writes number columns as DOUBLE and everything else as UTF-8
+// text, buffering one row group of rows at a time.
+type parquetSink struct {
+	writer    *file.Writer
+	columns   []ExportColumn
+	numeric   []bool
+	numbers   [][]float64
+	texts     [][]parquet.ByteArray
+	defLevels [][]int16
+	buffered  int
+}
+
+func newParquetSink(w io.Writer, columns []ExportColumn) (rowSink, error) {
+	fields := make(schema.FieldList, len(columns))
+	numeric := make([]bool, len(columns))
+	for index, column := range columns {
+		name := column.Header
+		if name == "" {
+			name = fmt.Sprintf("column_%d", index+1)
+		}
+		var node schema.Node
+		var err error
+		if column.Type == "number" {
+			numeric[index] = true
+			node, err = schema.NewPrimitiveNode(name, parquet.Repetitions.Optional, parquet.Types.Double, -1, -1)
+		} else {
+			node, err = schema.NewPrimitiveNodeLogical(name, parquet.Repetitions.Optional, schema.StringLogicalType{}, parquet.Types.ByteArray, -1, -1)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("column %q cannot be written as Parquet: %w", column.Header, err)
+		}
+		fields[index] = node
+	}
+	root, err := schema.NewGroupNode("schema", parquet.Repetitions.Required, fields, -1)
+	if err != nil {
+		return nil, err
+	}
+	props := parquet.NewWriterProperties(parquet.WithCompression(compress.Codecs.Snappy), parquet.WithMaxRowGroupLength(parquetRowGroupRows))
+	sink := &parquetSink{
+		writer: file.NewParquetWriter(w, root, file.WithWriterProps(props)), columns: columns, numeric: numeric,
+		numbers: make([][]float64, len(columns)), texts: make([][]parquet.ByteArray, len(columns)), defLevels: make([][]int16, len(columns)),
+	}
+	return sink, nil
+}
+
+func (sink *parquetSink) WriteRow(row []any) error {
+	for index, value := range row {
+		var level int16
+		if value != nil {
+			level = 1
+			if sink.numeric[index] {
+				if number, ok := numericValue(value); ok {
+					sink.numbers[index] = append(sink.numbers[index], number)
+				} else {
+					level = 0
+				}
+			} else {
+				sink.texts[index] = append(sink.texts[index], parquet.ByteArray(csvValue(value)))
+			}
+		}
+		sink.defLevels[index] = append(sink.defLevels[index], level)
+	}
+	sink.buffered++
+	if sink.buffered >= parquetRowGroupRows {
+		return sink.writeGroup()
+	}
+	return nil
+}
+
+func (sink *parquetSink) writeGroup() error {
+	if sink.buffered == 0 {
+		return nil
+	}
+	group := sink.writer.AppendRowGroup()
+	for index := range sink.columns {
+		column, err := group.NextColumn()
+		if err != nil {
+			return err
+		}
+		if sink.numeric[index] {
+			_, err = column.(*file.Float64ColumnChunkWriter).WriteBatch(sink.numbers[index], sink.defLevels[index], nil)
+		} else {
+			_, err = column.(*file.ByteArrayColumnChunkWriter).WriteBatch(sink.texts[index], sink.defLevels[index], nil)
+		}
+		if err != nil {
+			return err
+		}
+		if err := column.Close(); err != nil {
+			return err
+		}
+		sink.numbers[index], sink.texts[index], sink.defLevels[index] = sink.numbers[index][:0], sink.texts[index][:0], sink.defLevels[index][:0]
+	}
+	sink.buffered = 0
+	return group.Close()
+}
+
+func (sink *parquetSink) Flush() error { return nil }
+
+func (sink *parquetSink) Finish() error {
+	if err := sink.writeGroup(); err != nil {
+		return err
+	}
+	return sink.writer.Close()
+}
+
+// ---- Excel workbook ------------------------------------------------------
+
+// xlsxSink streams a one-sheet workbook. Text goes in as inline strings, which
+// a spreadsheet never evaluates as formulas, so no neutralizing is needed.
+type xlsxSink struct {
+	zip     *zip.Writer
+	sheet   io.Writer
+	out     *bufio.Writer
+	columns []ExportColumn
+}
+
+const (
+	xlsxHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
+	xlsxTypes  = xlsxHeader + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`
+	xlsxRels   = xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`
+	xlsxBook   = xlsxHeader + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Export" sheetId="1" r:id="rId1"/></sheets></workbook>`
+	xlsxBookRe = xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
+	// Style 1 is the bold header.
+	xlsxStyles = xlsxHeader + `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>`
+)
+
+func newXLSXSink(w io.Writer, columns []ExportColumn) (rowSink, error) {
+	archive := zip.NewWriter(w)
+	for _, part := range []struct{ name, body string }{
+		{"[Content_Types].xml", xlsxTypes}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", xlsxBook},
+		{"xl/_rels/workbook.xml.rels", xlsxBookRe}, {"xl/styles.xml", xlsxStyles},
+	} {
+		entry, err := archive.Create(part.name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := io.WriteString(entry, part.body); err != nil {
+			return nil, err
+		}
+	}
+	sheet, err := archive.Create("xl/worksheets/sheet1.xml")
+	if err != nil {
+		return nil, err
+	}
+	sink := &xlsxSink{zip: archive, sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns}
+	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+	for _, column := range columns {
+		sink.text(column.Header, true)
+	}
+	sink.out.WriteString("</row>")
+	return sink, nil
+}
+
+func xmlText(text string) string {
+	text = strings.Map(func(r rune) rune {
+		if r == utf8.RuneError || (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0xFFFE || r == 0xFFFF {
+			return -1
+		}
+		return r
+	}, text)
+	var builder strings.Builder
+	_ = xml.EscapeText(&builder, []byte(text))
+	return builder.String()
+}
+
+func (sink *xlsxSink) text(value string, header bool) {
+	style := ""
+	if header {
+		style = ` s="1"`
+	}
+	sink.out.WriteString(`<c t="inlineStr"` + style + `><is><t xml:space="preserve">` + xmlText(value) + `</t></is></c>`)
+}
+
+func (sink *xlsxSink) WriteRow(row []any) error {
+	sink.out.WriteString("<row>")
+	for index, value := range row {
+		switch {
+		case value == nil:
+			sink.out.WriteString("<c/>")
+		case sink.columns[index].Type == "number":
+			if number, ok := numericValue(value); ok {
+				sink.out.WriteString("<c><v>" + strconv.FormatFloat(number, 'g', -1, 64) + "</v></c>")
+			} else {
+				sink.text(csvValue(value), false)
+			}
+		default:
+			sink.text(csvValue(value), false)
+		}
+	}
+	_, err := sink.out.WriteString("</row>")
+	return err
+}
+
+func (sink *xlsxSink) Flush() error { return sink.out.Flush() }
+
+func (sink *xlsxSink) Finish() error {
+	sink.out.WriteString("</sheetData></worksheet>")
+	if err := sink.out.Flush(); err != nil {
+		return err
+	}
+	return sink.zip.Close()
+}
