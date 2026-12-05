@@ -1,21 +1,54 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix } from "./globals.js";
+import { buildPivotMatrix, showAsFraction, sortRowNodes } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
-import { measureFormat, nextHeaderRule, pivotBannerText, pivotRowHeading } from "./pivot-draft.js";
+import { measureFormat, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel } from "./pivot-draft.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
 export function sortPivotRows(measureIndex) {
 	if (measureIndex < 0) return;
-	state.pivot = { ...state.pivot, rowRule: nextHeaderRule(state.pivot.rowRule, measureIndex) };
+	const { labelSort, ...rest } = state.pivot;
+	state.pivot = { ...rest, rowRule: nextHeaderRule(state.pivot.rowRule, measureIndex) };
 	state.pivotResult = null;
 	actions.persistWorkbook();
 	actions.loadPivot();
+}
+
+// sortPivotLabels cycles the row heading's sort (ascending, descending, off).
+// It orders the rows already returned; a ranking is dropped, since the two
+// orders cannot both apply.
+export function sortPivotLabels() {
+	const next = nextLabelSort(state.pivot.labelSort);
+	const { labelSort, ...rest } = state.pivot;
+	const hadRule = Boolean(state.pivot.rowRule);
+	state.pivot = { ...rest, rowRule: null, ...(next ? { labelSort: next } : {}) };
+	actions.persistWorkbook();
+	if (hadRule) {
+		state.pivotResult = null;
+		actions.loadPivot();
+	} else actions.render();
+}
+
+// fillValue writes one value into a cell: its own number, or a share of the
+// grand, row or column total when the value is shown as a percentage.
+function fillValue(cell, measure, key, value, totals, type) {
+	if (value === undefined || value === null) {
+		cell.textContent = "—";
+		return;
+	}
+	const format = measureFormat(measure);
+	if (measure.showAs && measure.showAs !== "normal") {
+		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
+		if (fraction === null) cell.textContent = "—";
+		else actions.setCellContent(cell, fraction, "percent", "", { numberFormat: "percent", ...(format?.decimals !== undefined ? { decimals: format.decimals } : {}) });
+		return;
+	}
+	actions.setCellContent(cell, value, type, "", format);
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -26,46 +59,62 @@ export function drillThroughPivot(path) {
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
+	const typeOf = (key) => measureMetadata.get(key)?.type || "number";
 	const rowFieldLabel = pivotRowHeading(matrix.rowFields, state.availableColumns);
-	// Rows only: the totals are the values, so the per-column block is skipped.
-	// Columns only: one row of totals, so the separate grand total row is skipped.
+	const layout = pivotLayout(state.pivot);
+	// Rows only: the totals are the values, so the per-column block is skipped and the
+	// total column cannot be hidden. Columns only: one row of totals, so the separate
+	// grand total row is skipped.
 	const rowsOnly = !matrix.columnFields.length;
 	const columnsOnly = !matrix.rowFields.length;
 	const valueColumns = rowsOnly ? [] : matrix.columns;
+	const showTotalColumn = rowsOnly || layout.grandTotalColumn;
+	const heading = (measure, key) => `${measureMetadata.get(key)?.label || key}${showAsLabel(measure) ? ` (${showAsLabel(measure)})` : ""}`;
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
 	corner.className = "row-number";
 	corner.textContent = "#";
 	const rowHeader = document.createElement("th");
 	rowHeader.className = "pivot-row-label";
-	rowHeader.textContent = rowFieldLabel;
+	const labelSort = state.pivot.labelSort;
+	rowHeader.textContent = `${rowFieldLabel}${labelSort === "asc" ? " ↑" : labelSort === "desc" ? " ↓" : ""}`;
+	if (!columnsOnly) {
+		rowHeader.title = "Sort rows by label";
+		rowHeader.addEventListener("click", sortPivotLabels);
+	}
 	header.append(corner, rowHeader);
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
-			cell.textContent = `${column.label} · ${measureMetadata.get(key)?.label || key}`;
+			cell.textContent = `${column.label} · ${heading(measure, key)}`;
 			header.append(cell);
 		}
 	}
-	for (const measure of matrix.measures) {
-		const key = matrix.aggregateKey(measure);
-		const cell = document.createElement("th");
-		cell.className = "pivot-total-cell sortable";
-		const measureIndex = state.pivot.measures.indexOf(measure);
-		const ranked = state.pivot.rowRule?.measureIndex === measureIndex ? state.pivot.rowRule.direction : "";
-		cell.textContent = `${rowsOnly ? "" : "Total · "}${measureMetadata.get(key)?.label || key}${ranked === "desc" ? " ↓" : ranked === "asc" ? " ↑" : ""}`;
-		cell.title = "Sort rows by this total";
-		cell.addEventListener("click", () => sortPivotRows(measureIndex));
-		header.append(cell);
+	if (showTotalColumn) {
+		for (const measure of matrix.measures) {
+			const key = matrix.aggregateKey(measure);
+			const cell = document.createElement("th");
+			cell.className = "pivot-total-cell sortable";
+			const measureIndex = state.pivot.measures.indexOf(measure);
+			const ranked = state.pivot.rowRule?.measureIndex === measureIndex ? state.pivot.rowRule.direction : "";
+			cell.textContent = `${rowsOnly ? "" : "Total · "}${heading(measure, key)}${ranked === "desc" ? " ↓" : ranked === "asc" ? " ↑" : ""}`;
+			cell.title = "Sort rows by this total";
+			cell.addEventListener("click", () => sortPivotRows(measureIndex));
+			header.append(cell);
+		}
 	}
 	elements.head.replaceChildren(header);
 	const fragment = document.createDocumentFragment();
+	const grand = matrix.grandTotal;
 	let visibleIndex = 0;
 	const appendRows = (nodes) => {
 		for (const node of nodes) {
 			const row = document.createElement("tr");
-			if (node.children.length) row.className = "pivot-parent-row";
+			const parent = node.children.length > 0;
+			if (parent) row.className = "pivot-parent-row";
+			// An outer row shows its subtotals unless the switch is off.
+			const showValues = !parent || layout.subtotals;
 			const numberCell = document.createElement("td");
 			numberCell.className = "row-number";
 			numberCell.textContent = number.format(++visibleIndex);
@@ -74,7 +123,7 @@ export function renderPivotGrid() {
 			const label = document.createElement("div");
 			label.className = "pivot-label";
 			label.style.paddingLeft = `${node.level * 18}px`;
-			if (node.children.length) {
+			if (parent) {
 				const toggle = document.createElement("button");
 				toggle.type = "button";
 				toggle.textContent = state.pivotCollapsed.has(node.key) ? "▶" : "▼";
@@ -98,15 +147,14 @@ export function renderPivotGrid() {
 			label.append(drill);
 			labelCell.append(label);
 			row.append(numberCell, labelCell);
+			const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
 			for (const column of valueColumns) {
 				const source = node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`);
 				for (const measure of matrix.measures) {
 					const key = matrix.aggregateKey(measure);
 					const cell = document.createElement("td");
 					cell.className = "pivot-value";
-					const value = source?.[key];
-					if (value === undefined || value === null) cell.textContent = "—";
-					else actions.setCellContent(cell, value, measureMetadata.get(key)?.type || "number", "", measureFormat(measure));
+					if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key));
 					if (source && node.leaf) {
 						cell.title = "Double-click to show underlying rows";
 						cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -114,23 +162,22 @@ export function renderPivotGrid() {
 					row.append(cell);
 				}
 			}
-			const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
-			for (const measure of matrix.measures) {
-				const key = matrix.aggregateKey(measure);
-				const cell = document.createElement("td");
-				cell.className = "pivot-value pivot-total-cell";
-				const value = total?.[key];
-				if (value === undefined || value === null) cell.textContent = "—";
-				else actions.setCellContent(cell, value, measureMetadata.get(key)?.type || "number", "", measureFormat(measure));
-				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
-				row.append(cell);
+			if (showTotalColumn) {
+				for (const measure of matrix.measures) {
+					const key = matrix.aggregateKey(measure);
+					const cell = document.createElement("td");
+					cell.className = "pivot-value pivot-total-cell";
+					if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key));
+					if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
+					row.append(cell);
+				}
 			}
 			fragment.append(row);
-			if (node.children.length && !state.pivotCollapsed.has(node.key)) appendRows(node.children);
+			if (parent && !state.pivotCollapsed.has(node.key)) appendRows(node.children);
 		}
 	};
-	appendRows(matrix.rows);
-	if (columnsOnly) return finishPivotGrid(fragment, header, visibleIndex, matrix);
+	appendRows(sortRowNodes(matrix.rows, labelSort));
+	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header, visibleIndex, matrix);
 	const totalRow = document.createElement("tr");
 	totalRow.className = "pivot-total-row";
 	const totalNumber = document.createElement("td");
@@ -140,23 +187,25 @@ export function renderPivotGrid() {
 	totalLabel.textContent = "Grand total";
 	totalRow.append(totalNumber, totalLabel);
 	for (const column of valueColumns) {
-		const total = matrix.columnTotals.get(column.key);
+		const columnTotal = matrix.columnTotals.get(column.key);
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value";
-			actions.setCellContent(cell, total?.[key], measureMetadata.get(key)?.type || "number", "", measureFormat(measure));
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key));
 			cell.addEventListener("dblclick", () => drillThroughPivot(column.path));
 			totalRow.append(cell);
 		}
 	}
-	for (const measure of matrix.measures) {
-		const key = matrix.aggregateKey(measure);
-		const cell = document.createElement("td");
-		cell.className = "pivot-value pivot-total-cell";
-		actions.setCellContent(cell, matrix.grandTotal[key], measureMetadata.get(key)?.type || "number", "", measureFormat(measure));
-		cell.addEventListener("dblclick", () => drillThroughPivot([]));
-		totalRow.append(cell);
+	if (showTotalColumn) {
+		for (const measure of matrix.measures) {
+			const key = matrix.aggregateKey(measure);
+			const cell = document.createElement("td");
+			cell.className = "pivot-value pivot-total-cell";
+			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key));
+			cell.addEventListener("dblclick", () => drillThroughPivot([]));
+			totalRow.append(cell);
+		}
 	}
 	fragment.append(totalRow);
 	finishPivotGrid(fragment, header, visibleIndex + 1, matrix);

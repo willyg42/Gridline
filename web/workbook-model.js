@@ -30,6 +30,8 @@
 		};
 	}
 
+	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn"];
+
 	function normalizePivot(pivot) {
 		const source = pivot && typeof pivot === "object" ? pivot : {};
 		const rows = Array.isArray(source.rows) ? source.rows.filter((key) => typeof key === "string" && key).slice(0, 3) : [];
@@ -40,6 +42,7 @@
 			.map((measure) => {
 				const normalized = { function: measure.function, column: typeof measure.column === "string" ? measure.column : "" };
 				if (["automatic", "number", "currency", "percent"].includes(measure.format)) normalized.format = measure.format;
+				if (showAsKinds.includes(measure.showAs) && measure.showAs !== "normal") normalized.showAs = measure.showAs;
 				if (measure.decimals !== null && measure.decimals !== "" && Number.isInteger(Number(measure.decimals)) && Number(measure.decimals) >= 0 && Number(measure.decimals) <= 6) normalized.decimals = Number(measure.decimals);
 				return normalized;
 			}) : [];
@@ -57,6 +60,10 @@
 			columns: columns.slice(0, Math.max(0, 4 - rows.length)),
 			measures,
 			...(rowRule ? { rowRule } : {}),
+			...(source.grandTotalRow === false ? { grandTotalRow: false } : {}),
+			...(source.grandTotalColumn === false ? { grandTotalColumn: false } : {}),
+			...(source.subtotals === false ? { subtotals: false } : {}),
+			...(source.labelSort === "asc" || source.labelSort === "desc" ? { labelSort: source.labelSort } : {}),
 		};
 	}
 

@@ -13,6 +13,22 @@ export const maximumLeafCells = 500;
 export const maximumDecimals = 6;
 export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"]];
 
+// "Show values as": a value can be its own number or a share of a total.
+export const showAsOptions = [["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"]];
+
+// showAsLabel is the short note added to a value's heading, or "" for normal.
+export const showAsLabel = (measure) => showAsOptions.find(([value]) => value === measure?.showAs && value !== "normal")?.[1] || "";
+
+// pivotLayout reads the total and subtotal switches; each is on unless saved off.
+export const pivotLayout = (pivot) => ({
+	grandTotalRow: pivot?.grandTotalRow !== false,
+	grandTotalColumn: pivot?.grandTotalColumn !== false,
+	subtotals: pivot?.subtotals !== false,
+});
+
+// nextLabelSort cycles the row label sort: ascending, descending, off.
+export const nextLabelSort = (current) => (current === "asc" ? "desc" : current === "desc" ? "" : "asc");
+
 export function newPivotDraft() {
 	return { rows: [], columns: [], measures: [{ function: "count", column: "" }] };
 }
@@ -64,6 +80,7 @@ export function draftProblem(draft) {
 // normalizeMeasure fills in the display settings a value may lack (older saved pivots).
 export function normalizeMeasure(measure) {
 	if (!measure.format) measure.format = "automatic";
+	if (!measure.showAs) measure.showAs = "normal";
 	if (!Number.isInteger(Number(measure.decimals))) measure.decimals = null;
 	return measure;
 }

@@ -94,8 +94,8 @@ test("a pivot needs a row or column field and a value, and numeric values need a
 });
 
 test("a value without display settings gets automatic formatting and automatic decimals", () => {
-	assert.deepEqual(normalizeMeasure({ function: "count", column: "" }), { function: "count", column: "", format: "automatic", decimals: null });
-	assert.deepEqual(normalizeMeasure({ function: "sum", column: "x", format: "currency", decimals: 2 }), { function: "sum", column: "x", format: "currency", decimals: 2 });
+	assert.deepEqual(normalizeMeasure({ function: "count", column: "" }), { function: "count", column: "", format: "automatic", showAs: "normal", decimals: null });
+	assert.deepEqual(normalizeMeasure({ function: "sum", column: "x", format: "currency", decimals: 2 }), { function: "sum", column: "x", format: "currency", showAs: "normal", decimals: 2 });
 	assert.equal(normalizeMeasure({ decimals: "abc" }).decimals, null);
 });
 
@@ -239,4 +239,14 @@ test("unticking removes a column everywhere and keeps the ranking on its value",
 	assert.deepEqual(untickField(draft, "region").rows, []);
 	assert.deepEqual(untickField(draft, "status").columns, []);
 	assert.equal(untickField({ ...draft, rowRule: { ...draft.rowRule, measureIndex: 1 } }, "net_sales").rowRule, null, "a rule on a removed value goes");
+});
+
+test("show-as labels, layout switches and the label sort cycle", async () => {
+	const { showAsLabel, pivotLayout, nextLabelSort } = await import("./pivot-draft.js");
+	assert.equal(showAsLabel({ showAs: "percentOfRow" }), "% of row total");
+	assert.equal(showAsLabel({ showAs: "normal" }), "");
+	assert.equal(showAsLabel({}), "");
+	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true });
+	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false });
+	assert.deepEqual(["", "asc", "desc"].map(nextLabelSort), ["asc", "desc", ""]);
 });
