@@ -1,6 +1,6 @@
 # Pivot redesign: one pivot, built the way spreadsheet users expect
 
-Status: **phases 1 to 7 done** (2026-12-05); phase 8 is planned. Written 2026-12-05 after a review
+Status: **phases 1 to 7 done** (2026-12-05); phase 8 is partly done. Written 2026-12-05 after a review
 of the current Group and Pivot features against how a desktop spreadsheet
 pivot behaves. Finding ids refer to [desktop-audit.md](desktop-audit.md).
 
@@ -140,7 +140,7 @@ a smoke step, merged only on green CI.
 7. **Pivot worksheet. Done** (Pivot inserts a worksheet copying the source, filters, search and calculated columns, with no pivot; charts live there; "Show detail rows" became "Remove pivot"; no separate worksheet kind, so it does not follow later filter changes on the data worksheet). Original plan: A worksheet kind `pivot` linked to a source definition,
    "Insert pivot" action, linked charts move to it, remove "Show detail rows".
    The largest change; do it after the panel is settled.
-8. **Top N action and limits.** Move ranking to a field action, add the visible
+8. **Top N action and limits. Partly done** (values 5 to 8, a 500 to 5,000 cell limit with a truncation message, a Top 10 button on the first row field; field limits, a cost estimate and a full-pivot export are not done). Original plan: Move ranking to a field action, add the visible
    leaf-cap setting and truncation banner with export, measure and raise field
    and value limits.
 

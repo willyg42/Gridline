@@ -186,7 +186,8 @@ test("row fields are joined with slashes, falling back to the key", () => {
 test("the banner lists rows by columns, the ranking, truncation, and an empty result", () => {
 	const base = { rowFields: ["region"], columnFields: ["status", "net_sales"], pivot: { measures: [] }, result: { leaf: { truncated: false } }, empty: false };
 	assert.equal(pivotBannerText(base, columns, format), "Pivot: Region by Status → Net sales · totals cover the full filtered source");
-	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· first 500 leaf cells · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· only the first 500 cells are shown \(raise the cell limit in the Pivot panel\) · totals/);
+	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells are shown \(add a filter to narrow it\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
 	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);
@@ -219,7 +220,7 @@ test("ticking a number adds a Sum, ticking anything else adds a row", async () =
 	const number = tickField(empty, "net_sales", "net_sales", true);
 	assert.deepEqual(number.measures, [{ function: "count", column: "" }, { function: "sum", column: "net_sales" }]);
 	assert.deepEqual(tickField(empty, "region", "region", false).rows, ["region"]);
-	assert.equal(tickField({ ...empty, measures: Array(5).fill({ function: "count", column: "" }) }, "net_sales", "net_sales", true).refused, valueLimitMessage);
+	assert.equal(tickField({ ...empty, measures: Array(8).fill({ function: "count", column: "" }) }, "net_sales", "net_sales", true).refused, valueLimitMessage);
 	assert.ok(tickField({ rows: ["a", "b", "c"], columns: [], measures: [] }, "d", "d", false).refused, "the row limit still applies");
 	assert.equal(fieldUsage({ rows: ["day@month"], columns: [], measures: [] }, "day"), "rows");
 	assert.equal(fieldUsage(number, "net_sales"), "values");
@@ -287,4 +288,26 @@ test("pivot filters are sent one group each, bounded, and count in the banner an
 	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [one] }, pivot), false);
 	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [one] }, { ...structuredClone(pivot), filters: [one] }), true);
 	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: [], pivot: { ...pivot, filters: [one] }, result: { leaf: {} } }, columns, format), /· 1 filter · totals/);
+});
+
+test("the cell limit is a choice of four, stored only when it is not the default", async () => {
+	const { leafCap, appliedShape, draftIsApplied } = await import("./pivot-draft.js");
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "count", column: "", format: "automatic", showAs: "normal", decimals: null }] };
+	assert.equal(leafCap(pivot), 500);
+	assert.equal(leafCap({ leafLimit: 2000 }), 2000);
+	assert.equal(leafCap({ leafLimit: 123 }), 500, "an unknown limit falls back to the default");
+	assert.equal("leafLimit" in appliedShape({ ...structuredClone(pivot), leafLimit: 500 }), false);
+	assert.equal(appliedShape({ ...structuredClone(pivot), leafLimit: 5000 }).leafLimit, 5000);
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), leafLimit: 1000 }, pivot), false, "changing the limit needs a new run");
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), leafLimit: 1000 }, { ...structuredClone(pivot), leafLimit: 1000 }), true);
+});
+
+test("Top 10 on the row field ranks by the first value and a second use removes it", async () => {
+	const { toggleTopRows } = await import("./pivot-draft.js");
+	const draft = { rows: ["restaurant"], columns: [], measures: [{ function: "sum", column: "net_sales" }] };
+	assert.deepEqual(toggleTopRows(draft).rowRule, { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0 });
+	assert.equal(toggleTopRows({ ...draft, rowRule: { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0 } }).rowRule, null);
+	const keepsThreshold = toggleTopRows({ ...draft, rowRule: { measureIndex: 1, direction: "asc", limit: 0, operator: "greater_than", value: 50 } }).rowRule;
+	assert.deepEqual(keepsThreshold, { measureIndex: 0, direction: "desc", limit: 10, operator: "greater_than", value: 50 });
+	assert.match(toggleTopRows({ rows: [], columns: ["status"], measures: draft.measures }).refused, /Add a value/);
 });

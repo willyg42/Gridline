@@ -252,3 +252,12 @@ test("normalizes pivot filters, dropping unusable ones and keeping at most ten",
 	assert.equal("filters" in build([]), false, "an empty list is not stored");
 	assert.equal("filters" in build("nope"), false);
 });
+
+test("keeps a raised pivot cell limit and drops any other value", () => {
+	const build = (leafLimit) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
+		id: "table", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }], leafLimit } },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated").worksheets[0].objects[0].view.pivot;
+	assert.equal(build(2000).leafLimit, 2000);
+	assert.equal("leafLimit" in build(500), false, "the default is not stored");
+	assert.equal("leafLimit" in build(77), false);
+});

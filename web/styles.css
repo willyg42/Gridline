@@ -570,3 +570,6 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .pivot-filter-form input, .pivot-filter-form select { min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: white; font-size: 10px; }
 .pivot-filter-form input[hidden] { display: none; }
 .pivot-filter-form button { border: 1px solid var(--line); border-radius: 6px; background: #fafbfd; font-size: 10px; font-weight: 700; padding: 0 10px; }
+.pivot-row-rules > summary { cursor: pointer; list-style: revert; }
+.pivot-axis-field .pivot-top { border: 1px solid #dbe2ed; border-radius: 10px; background: #fafbfd; font-size: 9px; padding: 1px 6px; color: #4f5b70; }
+.pivot-axis-field .pivot-top.active { background: #e8f0ff; border-color: #9db8f0; color: #1f4fbf; }

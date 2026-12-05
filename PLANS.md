@@ -38,6 +38,16 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Pivot limits and Top N
+
+Completed December 5, 2026 (phase 8 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] Up to eight values; a visible cell limit (500 to 5,000) with matching total bounds and a truncation message in the banner.
+- [x] Top 10 action on the first row field; the full ranking controls kept in a collapsed section.
+- [ ] Field limits (3 rows, 2 columns, 4 combined) not raised: needs timing of 5 and 6 combined fields on a real warehouse.
+- [ ] No export beyond the shown cells: a pivot export is the bounded result on screen. Top N is fixed at 10 from the button (the section edits it); there is no per-field Top N for second or third row fields.
+- [ ] Cost estimate next to the cell limit not built; the existing spend stamp follows each run.
+
 ## Completed build chunk — Pivot worksheets
 
 Completed December 5, 2026 (phase 7 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).

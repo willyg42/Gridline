@@ -1120,6 +1120,24 @@ async function runFlows(page, baseUrl) {
 		await page.eval("dropExtraSheets()");
 	});
 
+	await step("keeps the ten largest rows with Top 10 on a row field, and raises the cell limit", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Restaurant').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "more than ten restaurants");
+		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
+		await page.until("$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length === 10", "ten rows with the ranking");
+		assert(await page.eval("document.querySelector('#pivotRows .pivot-top').classList.contains('active')"), "the action shows it is on");
+		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
+		await page.until("!$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "all rows again");
+		await page.eval("$('pivotLeafLimit').value = '2000'; fire($('pivotLeafLimit'), 'change'); true");
+		await page.until("$('pivotHint').textContent.includes('at most 2000 leaf cells')", "the hint to state the raised limit");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
@@ -1192,23 +1210,23 @@ async function runFlows(page, baseUrl) {
 		assert(await hint() === "Use at most three row fields, two column fields, and four fields combined." && (await page.eval(pivotUi.axis("pivotRows"))).length === 3, "a fourth row field is refused with an explanation");
 		await page.eval(pivotUi.field("Transactions", "Column"));
 		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status", "the four-field limit also stops a second column field");
-		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field button')[2].click(); true");
+		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field button')[3].click(); true");
 		assert((await page.eval(pivotUi.axis("pivotRows"))).join() === "Region,Restaurant", "removing a field takes it off its axis");
 		await page.eval(pivotUi.field("Transactions", "Column"));
 		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Transactions", "room again after a removal");
-		// Values: five at most; each has a format and decimals.
+		// Values: eight at most; each has a format and decimals.
 		assert((await page.eval(pivotUi.measures)).length === 1 && (await page.eval(pivotUi.measures))[0].format === "automatic" && (await page.eval(pivotUi.measures))[0].decimals === "", "a new pivot counts rows, with automatic formatting");
 		await page.eval(pivotUi.setMeasure(0, "sum", "", "currency", 0));
 		const sum = (await page.eval(pivotUi.measures))[0];
 		assert(sum.fn === "sum" && sum.column === "net_sales" && sum.format === "currency" && sum.decimals === "0", `a value takes a function, column, format and decimals: ${JSON.stringify(sum)}`);
-		for (let i = 0; i < 4; i += 1) await page.eval("$('addPivotMeasureButton').click(); true");
-		assert((await page.eval(pivotUi.measures)).length === 5 && await page.eval("$('addPivotMeasureButton').disabled"), "five values is the limit");
+		for (let i = 0; i < 7; i += 1) await page.eval("$('addPivotMeasureButton').click(); true");
+		assert((await page.eval(pivotUi.measures)).length === 8 && await page.eval("$('addPivotMeasureButton').disabled"), "eight values is the limit");
 		// A ranking rule follows the value it ranks, even when earlier values are removed.
 		assert(await page.eval("$('pivotSortDirection').disabled && $('pivotRankLimit').disabled && $('pivotValueOperator').disabled && $('pivotValueThreshold').disabled"), "ranking controls are off until a value is chosen");
 		await page.eval("$('pivotSortMeasure').value = '2'; fire($('pivotSortMeasure'), 'change'); true");
 		assert(await page.eval("!$('pivotSortDirection').disabled && !$('pivotRankLimit').disabled && $('pivotSortMeasure').value === '2'"), "choosing a value to rank enables the controls");
 		await page.eval("document.querySelectorAll('#pivotMeasures .pivot-measure')[0].lastElementChild.click(); true");
-		assert((await page.eval(pivotUi.measures)).length === 4 && await page.eval("$('pivotSortMeasure').value") === "1", "removing an earlier value moves the ranking down with it");
+		assert((await page.eval(pivotUi.measures)).length === 7 && await page.eval("$('pivotSortMeasure').value") === "1", "removing an earlier value moves the ranking down with it");
 		await page.eval("document.querySelectorAll('#pivotMeasures .pivot-measure')[1].lastElementChild.click(); true");
 		assert(await page.eval("$('pivotSortMeasure').value") === "-1" && await page.eval("$('pivotSortDirection').disabled"), "removing the ranked value clears the ranking");
 		await page.eval("$('closePivotButton').click(); true");

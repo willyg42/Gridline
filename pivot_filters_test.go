@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -58,4 +59,18 @@ func TestPivotFiltersAreValidatedAndBounded(t *testing.T) {
 	if tooMany.Code != 400 {
 		t.Fatalf("too many pivot filters should be refused, got %d", tooMany.Code)
 	}
+}
+
+func pivotFilterRowsWithLimit(t *testing.T, limit int) (int, int) {
+	t.Helper()
+	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), aggregates: newAggregateResultCache()}
+	response := do(app.routes(), "", "POST", "/api/v1/pivot", fmt.Sprintf(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["restaurant"],"columns":["status"],"measures":[{"function":"count"}],"limit":%d}`, limit))
+	if response.Code != 200 {
+		t.Fatalf("expected 200, got %d: %s", response.Code, response.Body.String())
+	}
+	var result PivotResult
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil {
+		t.Fatal(err)
+	}
+	return len(result.Leaf.Rows), len(result.RowTotals.Rows)
 }

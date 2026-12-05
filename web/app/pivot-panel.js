@@ -13,7 +13,7 @@ import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, o
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, toggleTopRows, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -222,6 +222,26 @@ function addPivotFilterFromForm() {
 	draftChanged();
 }
 
+// topRowsButton is the Top 10 action on the first row field.
+function topRowsButton(draft) {
+	const button = document.createElement("button");
+	button.type = "button";
+	const active = draft.rowRule?.limit > 0;
+	button.className = active ? "pivot-top active" : "pivot-top";
+	button.textContent = active ? `Top ${draft.rowRule.limit}` : "Top 10";
+	button.title = active ? "Show all rows again" : "Keep only the ten rows with the largest first value";
+	button.addEventListener("click", () => {
+		const next = toggleTopRows(draft);
+		if (next.refused) {
+			elements.pivotHint.textContent = next.refused;
+			return;
+		}
+		draft.rowRule = next.rowRule;
+		draftChanged();
+	});
+	return button;
+}
+
 function renderPivotPanel() {
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	elements.pivotFields.replaceChildren();
@@ -282,6 +302,7 @@ function renderPivotPanel() {
 				label.textContent = baseColumn.label;
 				item.append(label, bucketSelect(baseColumn.label, bucket, (next) => { draft[axis][index] = keyWithBucket(baseKey, next); draftChanged(); }), remove);
 			} else item.append(label, remove);
+			if (axis === "rows" && index === 0) item.append(topRowsButton(draft));
 			container.append(item);
 		});
 	}
@@ -296,6 +317,7 @@ function renderPivotPanel() {
 	elements.addPivotMeasure.disabled = draft.measures.length >= maximumPivotMeasures;
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
+	elements.pivotLeafLimit.value = String(leafCap(draft));
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
 	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && Number(state.exactCount ?? state.page?.approximateRows) >= largeSourceRows) elements.pivotHint.textContent = "Large source: automatic updates are off. Change fields, then click Update.";
 }
@@ -367,6 +389,7 @@ function renderPivotRowRule(draft) {
 	elements.pivotValueOperator.value = rule?.operator || "";
 	elements.pivotValueThreshold.value = String(rule?.value || 0);
 	elements.pivotSortMeasure.disabled = !draft.rows.length;
+	if (rule) elements.pivotRankingDetails.open = true;
 	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) control.disabled = !rule;
 }
 
@@ -403,7 +426,7 @@ export async function loadPivot() {
 				source: state.source, search: state.search, filters: state.filters,
 				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 				pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
-					rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: 500,
+					rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
 			}),
 			signal: controller.signal,
 			fallbackMessage: "Pivot table failed",
@@ -494,6 +517,13 @@ export function registerPivotEvents() {
 	elements.pivotFilterValue.addEventListener("input", suggestFilterValues);
 	elements.pivotFilterValue.addEventListener("keydown", (event) => { if (event.key === "Enter") addPivotFilterFromForm(); });
 	elements.addPivotFilter.addEventListener("click", addPivotFilterFromForm);
+	elements.pivotLeafLimit.addEventListener("change", () => {
+		if (!state.pivotDraft) return;
+		const limit = Number(elements.pivotLeafLimit.value);
+		if (limit === 500) delete state.pivotDraft.leafLimit;
+		else state.pivotDraft.leafLimit = limit;
+		draftChanged();
+	});
 	elements.applyPivot.addEventListener("click", () => applyPivot());
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
