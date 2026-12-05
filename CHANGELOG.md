@@ -7,8 +7,13 @@ tags.
 
 ### Added
 - Export all rows: an "Export all rows" button downloads every row the current
-  search and filters select, in the current column order, as a CSV file
-  (UTF-8 with a byte-order mark, CRLF line endings). The browser sends the same
+  search and filters select, in the current column order. A file-type picker
+  offers CSV, Excel (.xlsx, at most 1,048,575 rows), Parquet (numbers as DOUBLE,
+  everything else as text, Snappy-compressed, 20,000-row groups), JSON Lines and
+  TSV. The row cap and time limit are settings
+  (`GRIDLINE_EXPORT_MAX_ROWS`, default 1,000,000, ceiling 50,000,000;
+  `GRIDLINE_EXPORT_MAX_MINUTES`, default 15). CSV is UTF-8 with a byte-order
+  mark and CRLF line endings. The browser sends the same
   structured definition as the grid; the server validates it and returns a
   one-time, two-minute, per-person download link, then streams the rows from
   Snowflake straight to the file, so nothing is buffered in the server or the

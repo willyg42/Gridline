@@ -3,12 +3,12 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -30,9 +30,13 @@ import (
 // export per person, a small number overall, and an audit log line per export.
 
 const (
-	exportRowLimit        = 1_000_000
+	// Defaults; operators change them with GRIDLINE_EXPORT_MAX_ROWS and
+	// GRIDLINE_EXPORT_MAX_MINUTES. Streaming through this server suits results up
+	// to a few million rows; larger ones need staged files in the warehouse.
+	defaultExportRowLimit = 1_000_000
+	maxExportRowLimit     = 50_000_000
+	defaultExportTimeout  = 15 * time.Minute
 	exportTicketTTL       = 2 * time.Minute
-	exportTimeout         = 15 * time.Minute
 	exportMaxTickets      = 256
 	exportMaxActive       = 4
 	exportFlushEveryRows  = 500
@@ -69,12 +73,15 @@ type RowExporter interface {
 type exportRequest struct {
 	QuerySpec
 	FileName string `json:"fileName"`
+	Format   string `json:"format"`
 }
 
 type exportTicket struct {
 	owner    string
 	spec     QuerySpec
 	fileName string
+	format   exportFormat
+	rowLimit int64
 	expires  time.Time
 }
 
@@ -86,15 +93,34 @@ type exportStore struct {
 	active  map[string]int
 	running int
 	now     func() time.Time
+	// rowLimit and timeout bound every export.
+	rowLimit int64
+	timeout  time.Duration
 }
 
 func newExportStore() *exportStore {
-	return &exportStore{tickets: make(map[string]exportTicket), active: make(map[string]int), now: time.Now}
+	store := &exportStore{tickets: make(map[string]exportTicket), active: make(map[string]int), now: time.Now,
+		rowLimit: defaultExportRowLimit, timeout: defaultExportTimeout}
+	if value, err := strconv.ParseInt(os.Getenv("GRIDLINE_EXPORT_MAX_ROWS"), 10, 64); err == nil && value > 0 {
+		store.rowLimit = min(value, maxExportRowLimit)
+	}
+	if value, err := strconv.Atoi(os.Getenv("GRIDLINE_EXPORT_MAX_MINUTES")); err == nil && value > 0 {
+		store.timeout = time.Duration(min(value, 24*60)) * time.Minute
+	}
+	return store
+}
+
+// limitFor is the most rows an export in this format may hold.
+func (store *exportStore) limitFor(format exportFormat) int64 {
+	if format.MaxRows > 0 {
+		return min(store.rowLimit, format.MaxRows)
+	}
+	return store.rowLimit
 }
 
 var errExportCapacity = errors.New("too many exports are waiting; try again shortly")
 
-func (store *exportStore) create(owner string, spec QuerySpec, fileName string) (string, time.Time, error) {
+func (store *exportStore) create(owner string, spec QuerySpec, fileName string, format exportFormat) (string, time.Time, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	now := store.now()
@@ -112,7 +138,7 @@ func (store *exportStore) create(owner string, spec QuerySpec, fileName string) 
 	}
 	id := hex.EncodeToString(raw)
 	expires := now.Add(exportTicketTTL)
-	store.tickets[id] = exportTicket{owner: owner, spec: spec, fileName: fileName, expires: expires}
+	store.tickets[id] = exportTicket{owner: owner, spec: spec, fileName: fileName, format: format, rowLimit: store.limitFor(format), expires: expires}
 	return id, expires, nil
 }
 
@@ -157,8 +183,8 @@ func (store *exportStore) acquire(owner string) (release func(), ok bool) {
 var unsafeFileName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
 
 // exportFileName makes a download name from a worksheet name, whatever the
-// browser sent.
-func exportFileName(name string) string {
+// browser sent, with the format's extension.
+func exportFileName(name string, format exportFormat) string {
 	safe := strings.Trim(unsafeFileName.ReplaceAllString(name, "-"), "-")
 	for strings.Contains(safe, "--") {
 		safe = strings.ReplaceAll(safe, "--", "-")
@@ -169,7 +195,7 @@ func exportFileName(name string) string {
 	if safe == "" {
 		safe = "export"
 	}
-	return safe + ".csv"
+	return safe + format.Extension
 }
 
 type exportResponse struct {
@@ -177,6 +203,7 @@ type exportResponse struct {
 	RowLimit int64     `json:"rowLimit"`
 	Expires  time.Time `json:"expiresAt"`
 	FileName string    `json:"fileName"`
+	Format   string    `json:"format"`
 }
 
 func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
@@ -208,13 +235,21 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		app.writeProviderError(w, "validate export", err)
 		return
 	}
-	fileName := exportFileName(request.FileName)
-	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, fileName)
+	if request.Format == "" {
+		request.Format = "csv"
+	}
+	format, ok := exportFormats[request.Format]
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "choose an export format: csv, tsv, jsonl, parquet or xlsx"})
+		return
+	}
+	fileName := exportFileName(request.FileName, format)
+	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, fileName, format)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusCreated, exportResponse{ID: id, RowLimit: exportRowLimit, Expires: expires, FileName: fileName})
+	writeJSON(w, http.StatusCreated, exportResponse{ID: id, RowLimit: app.exports.limitFor(format), Expires: expires, FileName: fileName, Format: format.Name})
 }
 
 type countingWriter struct {
@@ -251,22 +286,22 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), exportTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), app.exports.timeout)
 	defer cancel()
 	started := time.Now()
-	stream, err := exporter.OpenExport(ctx, ticket.spec, exportRowLimit)
+	stream, err := exporter.OpenExport(ctx, ticket.spec, ticket.rowLimit)
 	if err != nil {
 		app.writeProviderError(w, "open export", err)
 		return
 	}
 	defer stream.Close()
 
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Type", ticket.format.ContentType)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ticket.fileName+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	out := &countingWriter{ResponseWriter: w}
-	rows, truncated, streamErr := writeExportCSV(ctx, out, stream, func() {
+	rows, truncated, streamErr := writeExport(ctx, out, stream, ticket.format, func() {
 		extendWriteDeadline(w)
 	})
 	outcome := "complete"
@@ -276,7 +311,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	case truncated:
 		outcome = "truncated"
 	}
-	app.logger.Info("export", "person", who.ID, "source", ticket.spec.Source, "rows", rows, "bytes", out.bytes,
+	app.logger.Info("export", "person", who.ID, "source", ticket.spec.Source, "format", ticket.format.Name, "rows", rows, "bytes", out.bytes,
 		"outcome", outcome, "queryId", stream.QueryID(), "duration", time.Since(started))
 	if streamErr != nil {
 		app.logger.Error("export stopped", "person", who.ID, "error", streamErr)
@@ -290,28 +325,17 @@ func extendWriteDeadline(w http.ResponseWriter) {
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(exportWriteDeadline))
 }
 
-// writeExportCSV streams the header and every row. A byte-order mark lets
-// spreadsheet programs read non-ASCII text correctly; line endings follow
-// RFC 4180. It returns how many data rows were written.
-func writeExportCSV(ctx context.Context, w http.ResponseWriter, stream ExportStream, extend func()) (rows int64, truncated bool, err error) {
+// writeExport streams every row in the chosen format. It returns how many data
+// rows were written.
+func writeExport(ctx context.Context, w http.ResponseWriter, stream ExportStream, format exportFormat, extend func()) (rows int64, truncated bool, err error) {
 	flusher, _ := w.(http.Flusher)
-	if _, err := w.Write([]byte("\xef\xbb\xbf")); err != nil {
-		return 0, false, err
-	}
-	writer := csv.NewWriter(w)
-	writer.UseCRLF = true
 	columns := stream.Columns()
-	header := make([]string, len(columns))
-	for index, column := range columns {
-		header[index] = neutralizeCSV(column.Header, "text")
-	}
-	if err := writer.Write(header); err != nil {
+	sink, err := format.Open(w, columns)
+	if err != nil {
 		return 0, false, err
 	}
-	record := make([]string, len(columns))
 	flush := func() error {
-		writer.Flush()
-		if err := writer.Error(); err != nil {
+		if err := sink.Flush(); err != nil {
 			return err
 		}
 		if flusher != nil {
@@ -326,7 +350,6 @@ func writeExportCSV(ctx context.Context, w http.ResponseWriter, stream ExportStr
 	for {
 		row, ok, err := stream.Next()
 		if err != nil {
-			writer.Flush()
 			return rows, false, err
 		}
 		if !ok {
@@ -335,10 +358,7 @@ func writeExportCSV(ctx context.Context, w http.ResponseWriter, stream ExportStr
 		if len(row) != len(columns) {
 			return rows, false, errors.New("an exported row did not match its columns")
 		}
-		for index, value := range row {
-			record[index] = neutralizeCSV(csvValue(value), columns[index].Type)
-		}
-		if err := writer.Write(record); err != nil {
+		if err := sink.WriteRow(row); err != nil {
 			return rows, false, err
 		}
 		rows++
@@ -347,6 +367,9 @@ func writeExportCSV(ctx context.Context, w http.ResponseWriter, stream ExportStr
 				return rows, false, err
 			}
 		}
+	}
+	if err := sink.Finish(); err != nil {
+		return rows, false, err
 	}
 	if err := flush(); err != nil {
 		return rows, false, err

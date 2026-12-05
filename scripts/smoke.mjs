@@ -656,6 +656,12 @@ async function runFlows(page, baseUrl) {
 			const region = header.indexOf("region");
 			assert(region >= 0, "the export should include the region column");
 			assert(lines.slice(1).every((line) => line.split(",")[region] === "Central"), "every exported row should match the filter");
+			// The file type picker changes what the server writes.
+			await page.until("!$('exportAllButton').disabled", "the export button to be ready again", 5000);
+			await page.eval("window.__exportLink = null; $('exportFormat').value = 'parquet'; $('exportAllButton').click(); true");
+			const parquetLink = await page.until("window.__exportLink", "the Parquet download link");
+			assert(parquetLink && await page.eval("fetch(" + JSON.stringify(parquetLink) + ").then((r) => r.arrayBuffer()).then((b) => String.fromCharCode(...new Uint8Array(b).slice(0, 4)))") === "PAR1", "a Parquet export should start with the Parquet signature");
+			await page.eval("$('exportFormat').value = 'csv'; true");
 		} finally {
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
 		}

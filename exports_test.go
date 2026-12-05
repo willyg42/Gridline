@@ -1,10 +1,15 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
+	"github.com/apache/arrow-go/v18/parquet/file"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -41,7 +46,7 @@ func TestExportCSVQuotingBOMAndLineEndings(t *testing.T) {
 		rows:    [][]any{{"Café, \"Bar\"", -12.5, "line1\nline2"}, {"=SUM(A1)", int64(7), nil}},
 	}
 	recorder := httptest.NewRecorder()
-	rows, truncated, err := writeExportCSV(context.Background(), recorder, stream, func() {})
+	rows, truncated, err := writeExport(context.Background(), recorder, stream, exportFormats["csv"], func() {})
 	if err != nil || rows != 2 || truncated {
 		t.Fatalf("rows=%d truncated=%v err=%v", rows, truncated, err)
 	}
@@ -75,7 +80,7 @@ func TestNeutralizeCSV(t *testing.T) {
 
 func TestExportCSVReportsStreamFailure(t *testing.T) {
 	stream := &fakeExport{columns: []ExportColumn{{"a", "text"}}, rows: [][]any{{"1"}, {"2"}, {"3"}}, failAt: 2}
-	_, _, err := writeExportCSV(context.Background(), httptest.NewRecorder(), stream, func() {})
+	_, _, err := writeExport(context.Background(), httptest.NewRecorder(), stream, exportFormats["csv"], func() {})
 	if err == nil {
 		t.Fatal("a failed stream must not look like a complete file")
 	}
@@ -85,7 +90,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	store := newExportStore()
 	now := time.Now()
 	store.now = func() time.Time { return now }
-	id, _, err := store.create("ana", QuerySpec{Source: "s"}, "f.csv")
+	id, _, err := store.create("ana", QuerySpec{Source: "s"}, "f.csv", exportFormats["csv"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +103,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	if _, ok := store.take(id, "ana"); ok {
 		t.Fatal("a ticket works once")
 	}
-	id, _, _ = store.create("ana", QuerySpec{}, "f.csv")
+	id, _, _ = store.create("ana", QuerySpec{}, "f.csv", exportFormats["csv"])
 	now = now.Add(exportTicketTTL + time.Second)
 	if _, ok := store.take(id, "ana"); ok {
 		t.Fatal("an expired ticket must not work")
@@ -131,7 +136,7 @@ func TestExportGateLimitsPerPersonAndOverall(t *testing.T) {
 
 func TestExportFileNameIsSafe(t *testing.T) {
 	for in, want := range map[string]string{"": "export.csv", "Q3 Sales!": "Q3-Sales.csv", "../../etc/passwd": "etc-passwd.csv", "a\"b\r\nc": "a-b-c.csv"} {
-		if got := exportFileName(in); got != want {
+		if got := exportFileName(in, exportFormats["csv"]); got != want {
 			t.Errorf("%q -> %q want %q", in, got, want)
 		}
 	}
@@ -217,4 +222,164 @@ type failingExporter struct{ DemoProvider }
 func (failingExporter) ValidateExport(context.Context, QuerySpec) error { return nil }
 func (failingExporter) OpenExport(context.Context, QuerySpec, int64) (ExportStream, error) {
 	return &fakeExport{columns: []ExportColumn{{"a", "text"}}, rows: [][]any{{"1"}, {"2"}}, failAt: 1}, nil
+}
+
+func formatSample() *fakeExport {
+	return &fakeExport{
+		columns: []ExportColumn{{"name", "text"}, {"amount", "number"}, {"day", "date"}},
+		rows:    [][]any{{"Café \"A\", <b>", 12.5, "2024-01-02"}, {"=1+1", "9007199254740993", nil}, {nil, nil, "2024-01-03"}},
+	}
+}
+
+func exportBytes(t *testing.T, format string) []byte {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	rows, _, err := writeExport(context.Background(), recorder, formatSample(), exportFormats[format], func() {})
+	if err != nil || rows != 3 {
+		t.Fatalf("%s: rows=%d err=%v", format, rows, err)
+	}
+	return recorder.Body.Bytes()
+}
+
+func TestExportTSVUsesTabs(t *testing.T) {
+	records, err := func() ([][]string, error) {
+		r := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(exportBytes(t, "tsv")), "\xef\xbb\xbf")))
+		r.Comma = '\t'
+		return r.ReadAll()
+	}()
+	if err != nil || len(records) != 4 || records[1][0] != "Café \"A\", <b>" || records[1][1] != "12.5" {
+		t.Fatalf("%v %v", err, records)
+	}
+}
+
+func TestExportJSONLinesKeepsTypes(t *testing.T) {
+	lines := strings.Split(strings.TrimSpace(string(exportBytes(t, "jsonl"))), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("lines: %v", lines)
+	}
+	var first, second, third map[string]any
+	for line, target := range map[int]*map[string]any{0: &first, 1: &second, 2: &third} {
+		decoder := json.NewDecoder(strings.NewReader(lines[line]))
+		decoder.UseNumber()
+		if err := decoder.Decode(target); err != nil {
+			t.Fatalf("line %d is not JSON: %v: %s", line, err, lines[line])
+		}
+	}
+	if first["amount"].(json.Number).String() != "12.5" || first["name"] != "Café \"A\", <b>" {
+		t.Errorf("first: %v", first)
+	}
+	// A number the warehouse sent as text keeps every digit, and a formula is plain text.
+	if second["amount"].(json.Number).String() != "9007199254740993" || second["name"] != "=1+1" || second["day"] != nil {
+		t.Errorf("second: %v", second)
+	}
+	if third["name"] != nil || third["amount"] != nil {
+		t.Errorf("third: %v", third)
+	}
+}
+
+func TestExportParquetReadsBack(t *testing.T) {
+	data := exportBytes(t, "parquet")
+	reader, err := file.NewParquetReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatalf("not a Parquet file: %v", err)
+	}
+	defer reader.Close()
+	if reader.NumRows() != 3 || reader.MetaData().Schema.NumColumns() != 3 {
+		t.Fatalf("rows=%d columns=%d", reader.NumRows(), reader.MetaData().Schema.NumColumns())
+	}
+	column, err := reader.RowGroup(0).Column(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := make([]float64, 3)
+	defs := make([]int16, 3)
+	_, read, err := column.(*file.Float64ColumnChunkReader).ReadBatch(3, values, defs, nil)
+	if err != nil || read != 2 || values[0] != 12.5 || defs[0] != 1 || defs[2] != 0 {
+		t.Fatalf("amount column: read=%d values=%v defs=%v err=%v", read, values, defs, err)
+	}
+}
+
+func TestExportParquetSpansRowGroups(t *testing.T) {
+	stream := &fakeExport{columns: []ExportColumn{{"n", "number"}, {"s", "text"}}}
+	for i := 0; i < parquetRowGroupRows+5; i++ {
+		stream.rows = append(stream.rows, []any{int64(i), "x"})
+	}
+	recorder := httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), recorder, stream, exportFormats["parquet"], func() {}); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := file.NewParquetReader(bytes.NewReader(recorder.Body.Bytes()))
+	if err != nil || reader.NumRows() != int64(parquetRowGroupRows+5) || reader.NumRowGroups() != 2 {
+		t.Fatalf("expected two row groups: %v", err)
+	}
+}
+
+func TestExportExcelWorkbookIsWellFormed(t *testing.T) {
+	data := exportBytes(t, "xlsx")
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("not a zip: %v", err)
+	}
+	var sheet string
+	for _, entry := range archive.File {
+		handle, err := entry.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(handle)
+		handle.Close()
+		if err := xml.NewDecoder(bytes.NewReader(body)).Decode(new(struct{ XMLName xml.Name })); err != nil {
+			t.Errorf("%s is not well-formed XML: %v", entry.Name, err)
+		}
+		if entry.Name == "xl/worksheets/sheet1.xml" {
+			sheet = string(body)
+		}
+	}
+	for _, want := range []string{"Café &#34;A&#34;, &lt;b&gt;", "<v>12.5</v>", "=1+1", `t="inlineStr"`} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("sheet is missing %q", want)
+		}
+	}
+	if strings.Contains(sheet, "<f>") {
+		t.Error("no cell may hold a formula")
+	}
+}
+
+func TestExportFormatsAndLimits(t *testing.T) {
+	handler := identityApp().routes()
+	for name, extension := range map[string]string{"csv": ".csv", "tsv": ".tsv", "jsonl": ".jsonl", "parquet": ".parquet", "xlsx": ".xlsx"} {
+		code, created, text := createExport(handler, "ana", `{"source":"`+demoSource+`","fileName":"Sheet","format":"`+name+`","columns":["order_id","region"],"search":"West"}`)
+		if code != http.StatusCreated || !strings.HasSuffix(created.FileName, extension) || created.Format != name {
+			t.Fatalf("%s: %d %s", name, code, text)
+		}
+		recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+		if recorder.Code != http.StatusOK || recorder.Body.Len() == 0 || recorder.Header().Get("Content-Type") != exportFormats[name].ContentType {
+			t.Errorf("%s download: %d %q", name, recorder.Code, recorder.Header().Get("Content-Type"))
+		}
+	}
+	if code, _, _ := createExport(handler, "ana", `{"source":"`+demoSource+`","format":"pdf"}`); code != http.StatusBadRequest {
+		t.Errorf("an unknown format must be refused: %d", code)
+	}
+	store := newExportStore()
+	store.rowLimit = 5_000_000
+	if store.limitFor(exportFormats["xlsx"]) != xlsxMaxRows || store.limitFor(exportFormats["parquet"]) != 5_000_000 {
+		t.Error("a workbook is limited to a sheet; other formats follow the configured cap")
+	}
+}
+
+func TestExportLimitsComeFromTheEnvironment(t *testing.T) {
+	t.Setenv("GRIDLINE_EXPORT_MAX_ROWS", "2500000")
+	t.Setenv("GRIDLINE_EXPORT_MAX_MINUTES", "45")
+	store := newExportStore()
+	if store.rowLimit != 2_500_000 || store.timeout != 45*time.Minute {
+		t.Errorf("got %d rows, %v", store.rowLimit, store.timeout)
+	}
+	t.Setenv("GRIDLINE_EXPORT_MAX_ROWS", "999999999999")
+	if newExportStore().rowLimit != maxExportRowLimit {
+		t.Error("the cap must have a ceiling")
+	}
+	t.Setenv("GRIDLINE_EXPORT_MAX_ROWS", "junk")
+	if newExportStore().rowLimit != defaultExportRowLimit {
+		t.Error("junk falls back to the default")
+	}
 }

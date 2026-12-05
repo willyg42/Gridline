@@ -41,10 +41,10 @@ function exportCSV() {
 
 // exportDefinition is the structured query the server exports: the same
 // definition the grid shows, without paging. Never SQL.
-export function exportDefinition(snapshot, fileName) {
+export function exportDefinition(snapshot, fileName, format = "csv") {
 	const { pageSize, ...definition } = snapshot;
 	void pageSize;
-	return { ...definition, fileName };
+	return { ...definition, fileName, format };
 }
 
 // exportAll asks the server for a one-time download link and lets the browser
@@ -56,7 +56,7 @@ async function exportAll() {
 		const response = await fetch("/api/v1/exports", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(exportDefinition(actions.createQuerySnapshot(), state.worksheetName)),
+			body: JSON.stringify(exportDefinition(actions.createQuerySnapshot(), state.worksheetName, elements.exportFormat.value)),
 		});
 		const body = await response.json().catch(() => ({}));
 		if (!response.ok) {
