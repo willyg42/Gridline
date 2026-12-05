@@ -13,6 +13,7 @@ import { renderSelection } from "./grid-selection.js";
 import { setFormattingControlsDisabled } from "./format-toolbar.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows } from "./grid-render.js";
+import { renderFreshness } from "./freshness.js";
 
 function renderSourceLabels() {
 	const source = state.page.source || {};
@@ -31,7 +32,7 @@ function renderGroupedSummary() {
 	renderGroupedGrid();
 	elements.queryTime.textContent = `${state.groupResult.elapsedMs} ms`;
 	elements.queryId.textContent = `Query ${state.groupResult.queryId}`;
-	elements.warehouse.textContent = state.groupResult.warehouse;
+	renderFreshness();
 	elements.activeColumnCount.textContent = `${number.format(state.groupResult.rows.length)} grouped results`;
 	elements.previous.disabled = true;
 	elements.next.disabled = true;
@@ -48,7 +49,7 @@ function renderPivotSummary() {
 	const elapsed = results.reduce((total, result) => total + Number(result?.elapsedMs || 0), 0);
 	elements.queryTime.textContent = `${number.format(elapsed)} ms`;
 	elements.queryId.textContent = `Query ${state.pivotResult.leaf.queryId}`;
-	elements.warehouse.textContent = state.pivotResult.leaf.warehouse;
+	renderFreshness();
 	elements.activeColumnCount.textContent = `${number.format(state.pivotResult.leaf.rows.length)} pivot cells`;
 	elements.previous.disabled = true;
 	elements.next.disabled = true;
@@ -106,7 +107,7 @@ export function render() {
 	renderRowCount();
 	elements.queryTime.textContent = `${state.page.elapsedMs} ms`;
 	elements.queryId.textContent = `Query ${state.page.queryId}`;
-	elements.warehouse.textContent = state.page.warehouse;
+	renderFreshness();
 	renderColumnStatus();
 	renderPagination();
 	renderFilterControls();

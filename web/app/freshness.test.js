@@ -1,0 +1,73 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { loadBrowserModules } from "./test-env.js";
+
+const [{ state }, fresh] = await loadBrowserModules(["./state.js", "./freshness.js"]);
+const saved = { source: state.source, spend: state.spend };
+after(() => { state.source = saved.source; state.spend = saved.spend; });
+
+test("credits follow query time and the size's hourly rate", () => {
+	assert.equal(fresh.creditsFor(3_600_000, 1), 1);
+	assert.equal(fresh.creditsFor(1800, 4), 0.002);
+	assert.equal(fresh.creditsFor(1000, 0), null);
+	assert.equal(fresh.creditsFor(Number.NaN, 1), null);
+});
+
+test("credits are shown with sensible precision", () => {
+	assert.equal(fresh.formatCredits(0), "0 credits");
+	assert.equal(fresh.formatCredits(0.00002), "<0.0001 credits");
+	assert.equal(fresh.formatCredits(0.00123), "0.0012 credits");
+	assert.equal(fresh.formatCredits(0.456), "0.456 credits");
+	assert.equal(fresh.formatCredits(12.345), "12.35 credits");
+});
+
+test("ages read as people say them", () => {
+	const now = Date.parse("2026-12-04T12:00:00Z");
+	assert.equal(fresh.agoText(now, now - 10_000), "just now");
+	assert.equal(fresh.agoText(now, now - 5 * 60_000), "5 min ago");
+	assert.equal(fresh.agoText(now, now - 3 * 3_600_000), "3 h ago");
+	assert.equal(fresh.agoText(now, now - 72 * 3_600_000), "3 d ago");
+});
+
+test("a table that changed after it was read is flagged as stale", () => {
+	const now = Date.parse("2026-12-04T12:00:00Z");
+	const base = { readAt: "2026-12-04T11:00:00Z", nowMs: now };
+	const same = fresh.freshnessDisplay({ ...base, info: { type: "BASE TABLE", lastChangedAt: "2026-12-03T10:00:00Z" } });
+	assert.equal(same.value, "Read 1 h ago");
+	assert.match(same.detail, /^Table changed 26 h ago$/);
+	assert.ok(!same.stale);
+	const stale = fresh.freshnessDisplay({ ...base, info: { type: "BASE TABLE", lastChangedAt: "2026-12-04T11:30:00Z" } });
+	assert.equal(stale.stale, true);
+	assert.match(stale.detail, /refresh/i);
+});
+
+test("views, unknown change times and unread tables say so", () => {
+	const base = { readAt: "2026-12-04T11:59:00Z", nowMs: Date.parse("2026-12-04T12:00:00Z") };
+	assert.match(fresh.freshnessDisplay({ ...base, info: { type: "VIEW" } }).detail, /View/);
+	assert.match(fresh.freshnessDisplay({ ...base, info: { type: "BASE TABLE" } }).detail, /unavailable/);
+	assert.match(fresh.freshnessDisplay({ ...base, info: null }).detail, /Checking/);
+	assert.equal(fresh.freshnessDisplay({ readAt: "", info: null, nowMs: 0 }).detail, "Not queried yet");
+});
+
+test("compute shows size, this query and the session as estimates", () => {
+	const out = fresh.computeDisplay({ warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2 }, lastMs: 1800, spend: { queries: 3, elapsedMs: 3_600_000 } });
+	assert.equal(out.value, "WH");
+	assert.equal(out.detail, "Small · ≈0.0010 credits · session ≈2.00 credits");
+	assert.match(out.title, /shared/);
+	const hidden = fresh.computeDisplay({ warehouse: "WH", info: { warehouse: "WH" }, lastMs: 100, spend: null });
+	assert.equal(hidden.detail, "Query warehouse");
+	assert.match(hidden.title, /not visible/);
+});
+
+test("the session tally counts uncached warehouse time once and restarts per source", () => {
+	state.source = "A";
+	state.spend = null;
+	fresh.observeResult("/api/v1/aggregate", { elapsedMs: 100 });
+	fresh.observeResult("/api/v1/aggregate", { elapsedMs: 100, cached: true });
+	fresh.observeResult("/api/v1/counts?source=A", { elapsedMs: 999 });
+	fresh.observeResult("/api/v1/pivot", { leaf: { elapsedMs: 10 }, rowTotals: { elapsedMs: 20, cached: true }, columnTotals: { elapsedMs: 30 }, grandTotal: { elapsedMs: 40 } });
+	assert.deepEqual({ queries: state.spend.queries, ms: state.spend.elapsedMs }, { queries: 4, ms: 180 });
+	state.source = "B";
+	fresh.recordSpend(5);
+	assert.deepEqual({ source: state.spend.source, queries: state.spend.queries, ms: state.spend.elapsedMs }, { source: "B", queries: 1, ms: 5 });
+});

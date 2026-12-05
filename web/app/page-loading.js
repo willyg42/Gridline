@@ -22,6 +22,7 @@ import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
 import { selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
+import { loadSourceInfo, recordSpend } from "./freshness.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -71,6 +72,7 @@ export async function loadPage(cursor = "", options = {}) {
 		table.lastQueryId = page.queryId || "";
 		table.lastElapsedMS = page.elapsedMs;
 		actions.persistWorkbook();
+		loadSourceInfo();
 	}
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	actions.render();
@@ -141,6 +143,7 @@ async function getPageData(cursor, key, signal, context) {
 	const existingPrefetch = context.prefetches.get(key);
 	if (existingPrefetch) return existingPrefetch;
 	const page = await querySessionClient.page(context.query, cursor, signal, context.epoch);
+	recordSpend(page.elapsedMs);
 	if (context.epoch === state.requestEpoch && context.cache === state.pageCache) rememberPage(context.cache, key, page);
 	return page;
 }

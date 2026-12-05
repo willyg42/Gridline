@@ -299,6 +299,20 @@ func TestLiveTwoPeopleThroughOneServer(t *testing.T) {
 		t.Errorf("ana's West Parquet export should hold 250000 rows: %v", err)
 	}
 
+	// The stamps read the warehouse size and the source's type for each person.
+	for _, who := range []string{"ana", "ben"} {
+		code, body := get(who, "/api/v1/source-info?source="+source)
+		var info SourceInfo
+		_ = json.Unmarshal([]byte(body), &info)
+		if code != http.StatusOK || !strings.EqualFold(info.Warehouse, liveWarehouse) || info.Type == "" {
+			t.Errorf("%s: source info returned %d: %s", who, code, body)
+		}
+		if info.WarehouseSize != "" && info.CreditsPerHour <= 0 {
+			t.Errorf("%s: a visible warehouse size must carry a rate: %+v", who, info)
+		}
+		t.Logf("%s sees warehouse size %q and source type %q", who, info.WarehouseSize, info.Type)
+	}
+
 	// A query session belongs to the person who opened it.
 	created := do(handler, "ana", http.MethodPost, "/api/v1/query-sessions", `{"source":`+fmt.Sprintf("%q", liveSource)+`,"limit":25,"sort":"ORDER_ID","direction":"asc"}`)
 	if created.Code != http.StatusCreated {

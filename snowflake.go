@@ -50,6 +50,7 @@ type SnowflakeProvider struct {
 	sourcesMu        sync.Mutex
 	scopedProviders  map[string]*SnowflakeProvider
 	catalogs         map[string][]DataSource
+	infoCache        sourceInfoCache
 }
 
 type snowflakeColumn struct {

@@ -162,7 +162,7 @@ by "who can get a container service approved".
    governed, plus "copy to a desktop spreadsheet" for what is on screen.
 4. **Install and sign-in without ceremony.** Native-app packaging, SSO, a
    dataset home screen, and saved connections.
-5. **Show cost and freshness.** Per-query and per-workbook credit estimates,
+5. **Show cost and freshness.** (Built as estimates: the Data freshness and Compute tiles. Per-workbook budgets, per-role limits and billed figures remain.) Per-query and per-workbook credit estimates,
    a data-freshness stamp, and per-role limits. This is what lets data teams
    say yes.
 6. **Close the "can't do my normal thing" gaps.** Date buckets in pivots and

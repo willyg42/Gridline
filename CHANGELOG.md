@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Added
+- Freshness and cost stamps: a "Data freshness" tile shows how long ago the data on screen was read and, for a table, when it last changed (flagged when it changed after the read; a view reads current data each time). The Compute tile adds the warehouse size and an estimated cost for the last query and for the session (query time x the size's hourly credit rate; labelled an estimate because billing is per second with a one-minute minimum and the warehouse is shared). A new `GET /api/v1/source-info` reads the table's change time and the warehouse size (cached two minutes); a role that cannot see the size simply gets no cost estimate. The session tally is not saved with the workbook.
 - Export all rows: an "Export all rows" button downloads every row the current
   search and filters select, in the current column order. A file-type picker
   offers CSV, Excel (.xlsx, at most 1,048,575 rows), Parquet (numbers as DOUBLE,

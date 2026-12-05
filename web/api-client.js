@@ -10,7 +10,10 @@
 	//
 	// Options are fetch options plus:
 	//   fallbackMessage  message used when the server gives no usable error
-	function createApi(fetchImpl) {
+	//
+	// `hooks.onResult(url, payload)`, when set, sees every successful body; the
+	// freshness stamps use it to tally warehouse time.
+	function createApi(fetchImpl, hooks = {}) {
 		return async function api(url, options = {}) {
 			const { fallbackMessage = "Request failed", ...init } = options;
 			const response = await fetchImpl(url, init);
@@ -18,7 +21,9 @@
 				const payload = await response.json().catch(() => ({}));
 				throw new Error(payload?.error || fallbackMessage);
 			}
-			return response.json();
+			const payload = await response.json();
+			try { hooks.onResult?.(url, payload); } catch { /* a stamp must never fail a request */ }
+			return payload;
 		};
 	}
 

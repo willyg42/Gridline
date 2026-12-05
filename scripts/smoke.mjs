@@ -667,6 +667,12 @@ async function runFlows(page, baseUrl) {
 		}
 	});
 
+	await step("stamps how fresh the data is and what the warehouse time is estimated to cost", async () => {
+		await page.until("/^Read /.test($('freshness').textContent)", "the freshness stamp");
+		await page.until("/X-Small/.test($('warehouseDetail').textContent) && /credits/.test($('warehouseDetail').textContent)", "the warehouse size and cost estimate");
+		assert(/estimate|Estimated/.test(await page.eval("$('warehouseMetric').title")), "the cost must be labelled as an estimate");
+	});
+
 	await step("follows a background row count from idle through queued and running to ready", async () => {
 		// The demo counts rows synchronously, so the background-count path (used by
 		// hosted deployments) never runs on its own. Load the real module from the
