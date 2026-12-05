@@ -36,6 +36,9 @@ export const state = {
 	// The count of rows the current search and filters select. Runtime only: it
 	// belongs to one query definition and is discarded whenever that changes.
 	matchingCount: null,
+	sourceInfo: null,
+	sourceInfoController: null,
+	spend: null,
 	matchingState: "idle",
 	matchingController: null,
 	worksheetName: initialWorksheet.name,

@@ -44,3 +44,15 @@ test("network failures propagate unchanged", async () => {
 	const api = createApi(async () => { throw new TypeError("Failed to fetch"); });
 	await assert.rejects(api("/x"), { name: "TypeError" });
 });
+
+test("a result hook sees each successful body, and a failing hook never fails the request", async () => {
+	const seen = [];
+	const api = createApi(async () => response(200, { rows: 1 }), { onResult: (url, payload) => seen.push([url, payload]) });
+	assert.deepEqual(await api("/api/v1/count"), { rows: 1 });
+	assert.deepEqual(seen, [["/api/v1/count", { rows: 1 }]]);
+	const throwing = createApi(async () => response(200, { rows: 2 }), { onResult: () => { throw new Error("boom"); } });
+	assert.deepEqual(await throwing("/api/v1/count"), { rows: 2 });
+	const failing = createApi(async () => response(500, { error: "no" }), { onResult: () => seen.push("failure") });
+	await assert.rejects(failing("/api/v1/count"), /no/);
+	assert.equal(seen.length, 1);
+});

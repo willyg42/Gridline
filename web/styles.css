@@ -40,12 +40,14 @@ h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; background: white; color: #354057; }
 .button.primary { border-color: #1d4ed8; background: var(--blue); color: white; box-shadow: 0 4px 10px #2563eb2e; }
 
-.metrics { display: grid; grid-template-columns: 1.1fr .9fr .9fr 1.25fr; gap: 12px; margin-bottom: 10px; }
+.metrics { display: grid; grid-template-columns: 1.1fr .8fr 1.2fr 1.1fr 1.1fr; gap: 12px; margin-bottom: 10px; }
 .metric { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 15px; box-shadow: 0 1px 2px #17203308; }
 .metric > span { display: block; color: var(--muted); font-size: 11px; font-weight: 600; }
 .metric strong { display: block; margin: 2px 0 1px; font-size: 17px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .metric small { color: #9aa3b3; font-size: 10px; }
-.metrics.with-matching { grid-template-columns: 1.1fr 1fr .8fr .8fr 1.1fr; }
+.metrics.with-matching { grid-template-columns: 1.1fr 1fr .8fr 1.1fr 1fr 1fr; }
+.metric small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric.stale small { color: #b45309; font-weight: 700; }
 .matching-metric strong { color: var(--blue); }
 .metric-link { border: 0; background: none; padding: 0; font: inherit; font-size: 10px; font-weight: 700; color: var(--blue); cursor: pointer; text-decoration: underline; }
 .metric-link:disabled { color: #9aa3b3; cursor: default; text-decoration: none; }
