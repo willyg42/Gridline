@@ -138,6 +138,20 @@ func (store *querySessionStore) reset() {
 	closeQuerySessions(removed)
 }
 
+// deleteOwner closes every session a person opened, used when their provider is released.
+func (store *querySessionStore) deleteOwner(owner string) {
+	store.mu.Lock()
+	removed := make([]querySession, 0)
+	for id, session := range store.sessions {
+		if session.Owner == owner {
+			removed = append(removed, session)
+			delete(store.sessions, id)
+		}
+	}
+	store.mu.Unlock()
+	closeQuerySessions(removed)
+}
+
 // delete removes a session, but only for the principal that opened it.
 func (store *querySessionStore) delete(id, owner string) (querySession, bool) {
 	store.mu.Lock()
@@ -310,10 +324,14 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 }
 
 func (app application) openProviderQuerySession(ctx context.Context, sessionID string, spec QuerySpec) (providerQuerySession, error) {
-	if provider, ok := app.currentProvider().(querySessionProvider); ok {
+	base, err := app.providerFor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if provider, ok := base.(querySessionProvider); ok {
 		return provider.OpenQuerySession(ctx, sessionID, cloneQuerySpec(spec))
 	}
-	return newCompatibilityQuerySession(app.currentProvider(), spec), nil
+	return newCompatibilityQuerySession(base, spec), nil
 }
 
 type compatibilityQuerySession struct {

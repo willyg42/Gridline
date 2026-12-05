@@ -9,7 +9,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -158,5 +161,88 @@ func TestLiveFilterCombinesWithPolicy(t *testing.T) {
 	}
 	if len(page.Rows) != 0 {
 		t.Fatalf("South is outside Ana's policy, but %d rows came back", len(page.Rows))
+	}
+}
+
+// Two people use one Gridline process through the real HTTP handlers. Each is
+// connected as their own Snowflake user the first time they ask, and nothing
+// one of them computes is visible to the other.
+func TestLiveTwoPeopleThroughOneServer(t *testing.T) {
+	account := liveAccount(t)
+	people := map[string]livePerson{"ana": liveAna, "ben": liveBen}
+	private := []string{account, os.Getenv(liveAna.keyFile), os.Getenv(liveBen.keyFile)}
+	pool := newPersonProviders(func(ctx context.Context, who Principal) (TableProvider, error) {
+		person, ok := people[who.ID]
+		if !ok {
+			return nil, fmt.Errorf("unknown person")
+		}
+		if err := liveTargetError(account, liveDatabase, liveWarehouse, person.user); err != nil {
+			return nil, err
+		}
+		return newSnowflakeProvider(snowflakeSettings{
+			AuthMode: "key_pair", Account: account, User: person.user, PrivateKeyFile: os.Getenv(person.keyFile),
+			Database: liveDatabase, Warehouse: liveWarehouse, Role: person.role,
+			CursorColumns: "ORDER_ID", CountMode: "exact",
+		})
+	})
+	t.Cleanup(pool.Close)
+	app := identityApp()
+	app.provider = nil
+	app.people = pool
+	handler := app.routes()
+	source := url.QueryEscape(liveSource)
+
+	get := func(who, path string) (int, string) {
+		recorder := do(handler, who, http.MethodGet, path, "")
+		return recorder.Code, redactLive(recorder.Body.String(), private...)
+	}
+	for who, want := range map[string]int64{"ana": 500000, "ben": 250000} {
+		code, body := get(who, "/api/v1/count?source="+source)
+		var result struct {
+			Count int64 `json:"count"`
+			Rows  int64 `json:"rows"`
+		}
+		_ = json.Unmarshal([]byte(body), &result)
+		if code != http.StatusOK || (result.Count != want && result.Rows != want) {
+			t.Errorf("%s: exact count should be %d, got %d: %s", who, want, code, body)
+		}
+	}
+	if pool.count() != 2 {
+		t.Errorf("each person should hold their own connection, found %d", pool.count())
+	}
+
+	// The same aggregate asked by both people is computed twice, never shared.
+	aggregate := `{"source":` + fmt.Sprintf("%q", liveSource) + `,"dimensions":["REGION"],"measures":[{"function":"count"}],"limit":20}`
+	regions := func(who string) (int, bool) {
+		recorder := do(handler, who, http.MethodPost, "/api/v1/aggregate", aggregate)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: aggregate returned %d: %s", who, recorder.Code, redactLive(recorder.Body.String(), private...))
+		}
+		var result AggregateResult
+		_ = json.Unmarshal(recorder.Body.Bytes(), &result)
+		return len(result.Rows), result.Cached
+	}
+	if rows, cached := regions("ana"); rows != 2 || cached {
+		t.Errorf("ana: expected 2 fresh regions, got %d (cached %v)", rows, cached)
+	}
+	if rows, cached := regions("ben"); rows != 1 || cached {
+		t.Errorf("ben: expected 1 fresh region, got %d (cached %v)", rows, cached)
+	}
+	if _, cached := regions("ana"); !cached {
+		t.Error("ana's repeat should come from her own cache")
+	}
+
+	// A query session belongs to the person who opened it.
+	created := do(handler, "ana", http.MethodPost, "/api/v1/query-sessions", `{"source":`+fmt.Sprintf("%q", liveSource)+`,"limit":25,"sort":"ORDER_ID","direction":"asc"}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("ana's session: %d %s", created.Code, redactLive(created.Body.String(), private...))
+	}
+	var session createQuerySessionResponse
+	_ = json.Unmarshal(created.Body.Bytes(), &session)
+	if code, _ := get("ana", "/api/v1/query-sessions/"+session.ID+"/pages"); code != http.StatusOK {
+		t.Errorf("ana should read her own session, got %d", code)
+	}
+	if code, _ := get("ben", "/api/v1/query-sessions/"+session.ID+"/pages"); code != http.StatusGone {
+		t.Errorf("ben must not read ana's session, got %d", code)
 	}
 }
