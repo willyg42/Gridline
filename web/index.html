@@ -216,7 +216,7 @@
 				  <label><input type="checkbox" id="pivotSubtotals" checked> Subtotals</label>
 				</div>
 			  </section>
-			  <section class="pivot-row-rules"><strong>Row ranking and filter</strong><span>Based on row totals</span>
+			  <details class="pivot-row-rules" id="pivotRankingDetails"><summary><strong>Row ranking and filter</strong> <span>Based on row totals; use Top 10 on a row field for the common case</span></summary>
 				<div class="pivot-rule-grid">
 				  <label>Measure<select id="pivotSortMeasure"></select></label>
 				  <label>Order<select id="pivotSortDirection"><option value="desc">Largest first</option><option value="asc">Smallest first</option></select></label>
@@ -224,12 +224,13 @@
 				  <label>Value filter<select id="pivotValueOperator"><option value="">None</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
 				  <label>Threshold<input id="pivotValueThreshold" type="number" step="any" value="0"></label>
 				</div>
-			  </section>
+			  </details>
 			</div>
 		  </div>
 		  <div class="pivot-panel-actions">
 			<button class="button ghost" id="clearPivotButton" type="button">Clear pivot</button>
 			<label class="pivot-live" title="Re-run the pivot a moment after each change"><input type="checkbox" id="pivotLive"> Update automatically</label>
+			<label class="pivot-live" title="How many cells Snowflake returns; totals are always exact">Cell limit <select id="pivotLeafLimit"><option value="500">500</option><option value="1000">1,000</option><option value="2000">2,000</option><option value="5000">5,000</option></select></label>
 			<span id="pivotHint">Choose row, column, and value fields.</span>
 			<button class="button primary" id="applyPivotButton" type="button">Apply</button>
 		  </div>

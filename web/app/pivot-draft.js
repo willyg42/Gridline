@@ -8,8 +8,12 @@ import { dimensionLabel, splitDimension } from "./field-keys.js";
 export const maximumPivotRows = 3;
 export const maximumPivotColumns = 2;
 export const maximumPivotFields = 4;
-export const maximumPivotMeasures = 5;
+export const maximumPivotMeasures = 8;
 export const maximumLeafCells = 500;
+// The cell limit a person may choose: how many leaf cells Snowflake returns
+// (totals are always exact). Only a non-default choice is stored.
+export const leafLimitChoices = [500, 1000, 2000, 5000];
+export const leafCap = (pivot) => (leafLimitChoices.includes(pivot?.leafLimit) ? pivot.leafLimit : maximumLeafCells);
 export const maximumDecimals = 6;
 export const maximumPivotFilters = 10;
 export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"]];
@@ -79,7 +83,7 @@ export function placeField(draft, axis, key, targetIndex = null) {
 export function pivotHint(draft) {
 	if (!draft.rows.length && !draft.columns.length) return "Add a row or column field.";
 	if (!draft.measures.length) return "Add at least one value.";
-	return `Snowflake returns at most ${maximumLeafCells} leaf cells plus accurate totals.`;
+	return `Snowflake returns at most ${leafCap(draft)} leaf cells plus accurate totals.`;
 }
 
 // draftProblem is why a draft cannot be applied, or "" if it can.
@@ -181,7 +185,7 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty 
 	const rule = ruleDescription(pivot, columns, formatNumber);
 	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
 	const filterCount = pivot?.filters?.length || 0;
-	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
+	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · only the first ${leafCap(pivot)} cells are shown${leafCap(pivot) < leafLimitChoices.at(-1) ? " (raise the cell limit in the Pivot panel)" : " (add a filter to narrow it)"}` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;
@@ -245,6 +249,7 @@ export function liveUpdateOn(preference, sourceRows) {
 export function appliedShape(draft) {
 	const shape = structuredClone(draft);
 	if (!shape.filters?.length) delete shape.filters;
+	if (shape.leafLimit === maximumLeafCells || !leafLimitChoices.includes(shape.leafLimit)) delete shape.leafLimit;
 	if (!shape.rows.length) shape.rowRule = null;
 	return shape;
 }
@@ -254,4 +259,13 @@ export function draftIsApplied(draft, pivot) {
 	if (!draft || !pivot) return false;
 	const clean = (value) => JSON.stringify(value, (key, item) => ((key === "rowRule" && !item) || (key === "filters" && !item?.length) ? undefined : item));
 	return clean(appliedShape(draft)) === clean(pivot);
+}
+
+// toggleTopRows is the Top 10 action on a row field: it ranks rows by the
+// first value, largest first, and keeps the ten largest; used again it removes
+// the ranking. It is the same row rule the ranking section edits.
+export function toggleTopRows(draft) {
+	if (!draft.rows.length || !draft.measures.length) return { refused: "Add a value to rank by first." };
+	if (draft.rowRule?.limit > 0) return { rowRule: null };
+	return { rowRule: { measureIndex: 0, direction: "desc", limit: 10, operator: draft.rowRule?.operator || "", value: draft.rowRule?.value || 0 } };
 }

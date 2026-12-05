@@ -129,9 +129,9 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 		}
 		rankLimit := rule.Limit
 		if rankLimit == 0 {
-			rankLimit = maximumAggregateRows
+			rankLimit = pivotCap(spec.Limit)
 		}
-		args = append(args, rankLimit, maximumAggregateRows+1)
+		args = append(args, rankLimit, pivotCap(spec.Limit)+1)
 		eligibleProjection := append([]string(nil), rowSQL...)
 		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (ORDER BY %s %s NULLS LAST, %s) AS %s", measureAlias, strings.ToUpper(rule.Direction), strings.Join(rowSQL, ", "), quoteSnowflakeIdentifier("__row_rank")))
 		joins := make([]string, len(rowSQL))
@@ -172,7 +172,7 @@ ORDER BY p.%s, COALESCE(e.%s, 0), %s`,
 			strings.Join(prefixedProjection, ", "), strings.Join(joins, " AND "), groupingAlias, rowMask, rowMask|columnMask, quoteSnowflakeIdentifier("__row_rank"),
 			groupingAlias, quoteSnowflakeIdentifier("__row_rank"), strings.Join(prefixedDimensions, ", "), groupingAlias, quoteSnowflakeIdentifier("__row_rank"), strings.Join(prefixedDimensions, ", "))
 	} else {
-		args = append(args, maximumAggregateRows+1)
+		args = append(args, pivotCap(spec.Limit)+1)
 	}
 	return pivotQueryPlan{
 		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns,
@@ -274,8 +274,8 @@ func (provider *SnowflakeProvider) executePivotQueryPlan(parent context.Context,
 	}
 	return PivotResult{
 		Leaf:         buildResult(plan.LeafMask, append(append([]string(nil), spec.Rows...), spec.Columns...), spec.Limit),
-		RowTotals:    buildResult(plan.RowTotalMask, spec.Rows, maximumAggregateRows),
-		ColumnTotals: buildResult(plan.ColumnTotalMask, spec.Columns, maximumAggregateRows),
+		RowTotals:    buildResult(plan.RowTotalMask, spec.Rows, pivotCap(spec.Limit)),
+		ColumnTotals: buildResult(plan.ColumnTotalMask, spec.Columns, pivotCap(spec.Limit)),
 		GrandTotal:   buildResult(plan.GrandTotalMask, nil, 1),
 		Rows:         spec.Rows, Columns: spec.Columns,
 	}, nil
