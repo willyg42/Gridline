@@ -169,6 +169,7 @@ function renderPivotRowRule(draft) {
 	elements.pivotRankLimit.value = String(rule?.limit || 0);
 	elements.pivotValueOperator.value = rule?.operator || "";
 	elements.pivotValueThreshold.value = String(rule?.value || 0);
+	elements.pivotSortMeasure.disabled = !draft.rows.length;
 	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) control.disabled = !rule;
 }
 
@@ -235,6 +236,8 @@ function applyPivot() {
 	state.groupResult = null;
 	elements.groupButton.classList.remove("active");
 	state.pivot = structuredClone(draft);
+	// A ranking orders row groups, so it means nothing without row fields.
+	if (!state.pivot.rows.length) state.pivot.rowRule = null;
 	state.pivotResult = null;
 	actions.persistWorkbook();
 	closePivotPanel();

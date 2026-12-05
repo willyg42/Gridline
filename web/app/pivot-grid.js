@@ -27,6 +27,11 @@ export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
 	const rowFieldLabel = pivotRowHeading(matrix.rowFields, state.availableColumns);
+	// Rows only: the totals are the values, so the per-column block is skipped.
+	// Columns only: one row of totals, so the separate grand total row is skipped.
+	const rowsOnly = !matrix.columnFields.length;
+	const columnsOnly = !matrix.rowFields.length;
+	const valueColumns = rowsOnly ? [] : matrix.columns;
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
 	corner.className = "row-number";
@@ -35,7 +40,7 @@ export function renderPivotGrid() {
 	rowHeader.className = "pivot-row-label";
 	rowHeader.textContent = rowFieldLabel;
 	header.append(corner, rowHeader);
-	for (const column of matrix.columns) {
+	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
@@ -49,7 +54,7 @@ export function renderPivotGrid() {
 		cell.className = "pivot-total-cell sortable";
 		const measureIndex = state.pivot.measures.indexOf(measure);
 		const ranked = state.pivot.rowRule?.measureIndex === measureIndex ? state.pivot.rowRule.direction : "";
-		cell.textContent = `Total · ${measureMetadata.get(key)?.label || key}${ranked === "desc" ? " ↓" : ranked === "asc" ? " ↑" : ""}`;
+		cell.textContent = `${rowsOnly ? "" : "Total · "}${measureMetadata.get(key)?.label || key}${ranked === "desc" ? " ↓" : ranked === "asc" ? " ↑" : ""}`;
 		cell.title = "Sort rows by this total";
 		cell.addEventListener("click", () => sortPivotRows(measureIndex));
 		header.append(cell);
@@ -93,7 +98,7 @@ export function renderPivotGrid() {
 			label.append(drill);
 			labelCell.append(label);
 			row.append(numberCell, labelCell);
-			for (const column of matrix.columns) {
+			for (const column of valueColumns) {
 				const source = node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : null;
 				for (const measure of matrix.measures) {
 					const key = matrix.aggregateKey(measure);
@@ -125,6 +130,7 @@ export function renderPivotGrid() {
 		}
 	};
 	appendRows(matrix.rows);
+	if (columnsOnly) return finishPivotGrid(fragment, header, visibleIndex, matrix);
 	const totalRow = document.createElement("tr");
 	totalRow.className = "pivot-total-row";
 	const totalNumber = document.createElement("td");
@@ -133,7 +139,7 @@ export function renderPivotGrid() {
 	totalLabel.className = "pivot-row-label";
 	totalLabel.textContent = "Grand total";
 	totalRow.append(totalNumber, totalLabel);
-	for (const column of matrix.columns) {
+	for (const column of valueColumns) {
 		const total = matrix.columnTotals.get(column.key);
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
@@ -153,8 +159,12 @@ export function renderPivotGrid() {
 		totalRow.append(cell);
 	}
 	fragment.append(totalRow);
+	finishPivotGrid(fragment, header, visibleIndex + 1, matrix);
+}
+
+function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
-	elements.dataGrid.setAttribute("aria-rowcount", String(visibleIndex + 2));
+	elements.dataGrid.setAttribute("aria-rowcount", String(bodyRows + 1));
 	elements.dataGrid.setAttribute("aria-colcount", String(header.children.length));
 	elements.pivotBanner.hidden = false;
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));

@@ -297,7 +297,7 @@ Source tables remain read-only. User-entered values and formats are sparse workb
 
 - [x] Add pivot sorting, top and bottom filters, value filters, and measure formatting.
 - [ ] Add reusable pivot layouts and configurable subtotals.
-- [ ] Redesign Group and Pivot into one spreadsheet-style pivot (rows-only pivots, field list, live update, Filters well, show values as, pivot worksheet). Planned in `docs/pivot-redesign.md`; not started.
+- [ ] Redesign Group and Pivot into one spreadsheet-style pivot (rows-only pivots, field list, live update, Filters well, show values as, pivot worksheet). Planned in `docs/pivot-redesign.md`; phase 1 (rows-only and columns-only pivots) is done, the rest not started.
 - Add spreadsheet-native slicers that update connected groups, pivots, and charts through structured filters.
 - [x] Create chart objects backed by bounded aggregate definitions rather than downloaded raw rows.
 - Support core line, bar, stacked bar, area, scatter, and KPI presentations.

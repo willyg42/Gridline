@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,11 +86,19 @@ func (provider *SnowflakeProvider) buildPivotQueryPlan(spec PivotSpec) (pivotQue
 	columnSQL := dimensionSQL[len(spec.Rows):]
 	columnMask := int64((1 << len(spec.Columns)) - 1)
 	rowMask := int64(((1 << len(spec.Rows)) - 1) << len(spec.Columns))
-	groupingSets := []string{
+	// With an empty axis some grouping sets coincide (rows only: the leaf and the
+	// row totals, the column totals and the grand total); list each once so no
+	// row is returned twice.
+	var groupingSets []string
+	for _, set := range []string{
 		"(" + strings.Join(dimensionSQL, ", ") + ")",
 		"(" + strings.Join(rowSQL, ", ") + ")",
 		"(" + strings.Join(columnSQL, ", ") + ")",
 		"()",
+	} {
+		if !slices.Contains(groupingSets, set) {
+			groupingSets = append(groupingSets, set)
+		}
 	}
 	groupingAlias := quoteSnowflakeIdentifier("__grouping_id")
 	innerProjection := append(append([]string(nil), dimensionSQL...), measureSQL...)

@@ -60,5 +60,5 @@ export function isGroupingActive(grouping) {
 }
 
 export function isPivotActive(pivot) {
-	return Boolean(pivot?.rows?.length && pivot?.columns?.length && pivot?.measures?.length);
+	return Boolean((pivot?.rows?.length || pivot?.columns?.length) && pivot?.measures?.length);
 }

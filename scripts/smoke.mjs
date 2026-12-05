@@ -1049,6 +1049,28 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("pivots with only rows, then with only columns", async () => {
+		const build = (axis) => page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === '${axis}').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await build("Row");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && document.querySelectorAll('#gridBody tr').length > 3 && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "a rows-only pivot: one row per region and a grand total");
+		const rowsOnlyHeaders = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		assert(rowsOnlyHeaders.length === 3 && !rowsOnlyHeaders.some((text) => text.startsWith('Total')), `one value column, no Total block: ${rowsOnlyHeaders}`);
+		const grand = await page.eval("[...document.querySelectorAll('#gridBody tr:last-child td')].map((td) => td.textContent.replace(/[^0-9]/g, ''))");
+		assert(grand[2] === '100000', `the grand total covers the demo rows: ${grand}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		await build("Column");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: by Region') && document.querySelectorAll('#gridBody tr').length === 1", "a columns-only pivot: a single row of totals");
+		assert((await page.eval("document.querySelector('#gridBody tr .pivot-label').textContent")).includes('Total'), "the one row is labelled Total");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with a date column bucketed by quarter", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);
@@ -1095,11 +1117,11 @@ async function runFlows(page, baseUrl) {
 	await step("limits the pivot choices, moves fields, and keeps row rules in step with the values", async () => {
 		const hint = () => page.eval(pivotUi.hint);
 		await page.eval("$('pivotButton').click(); true");
-		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add at least one row field.'", "the empty pivot panel");
+		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add a row or column field.'", "the empty pivot panel");
 		await page.eval("$('applyPivotButton').click(); true");
-		assert(await hint() === "Choose at least one row field, column field, and value." && await page.eval("!$('pivotPanel').hidden"), "applying an empty pivot explains and stays open");
+		assert(await hint() === "Choose at least one row or column field, and a value." && await page.eval("!$('pivotPanel').hidden"), "applying an empty pivot explains and stays open");
 		await page.eval(pivotUi.field("Region", "Row"));
-		assert(await hint() === "Add at least one column field.", "rows alone still need a column field");
+		assert(await hint() === "Add at least one value." || (await hint()).startsWith("Snowflake returns"), "rows alone are a complete pivot");
 		await page.eval(pivotUi.field("Status", "Column"));
 		assert(await hint() === "Snowflake returns at most 500 leaf cells plus accurate totals.", "a complete pivot states the limit");
 		// Searching narrows the field list.
@@ -1140,7 +1162,7 @@ async function runFlows(page, baseUrl) {
 		assert(await page.eval("$('pivotSortMeasure').value") === "-1" && await page.eval("$('pivotSortDirection').disabled"), "removing the ranked value clears the ranking");
 		await page.eval("$('closePivotButton').click(); true");
 		await page.eval("$('pivotButton').click(); true");
-		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add at least one row field.'", "an unapplied draft to be discarded");
+		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add a row or column field.'", "an unapplied draft to be discarded");
 		await page.eval("$('closePivotButton').click(); true");
 	});
 

@@ -281,11 +281,15 @@ func (app application) aggregate(ctx context.Context, spec AggregateSpec) (Aggre
 }
 
 func validatePivotSpec(spec *PivotSpec) error {
-	if len(spec.Rows) < 1 || len(spec.Rows) > 3 {
-		return errors.New("pivot tables require between one and three row fields")
+	// Either axis may be empty (rows only, or columns only), but not both.
+	if len(spec.Rows) > 3 {
+		return errors.New("pivot tables support at most three row fields")
 	}
-	if len(spec.Columns) < 1 || len(spec.Columns) > 2 {
-		return errors.New("pivot tables require one or two column fields")
+	if len(spec.Columns) > 2 {
+		return errors.New("pivot tables support at most two column fields")
+	}
+	if len(spec.Rows)+len(spec.Columns) < 1 {
+		return errors.New("pivot tables require at least one row or column field")
 	}
 	if len(spec.Rows)+len(spec.Columns) > maximumAggregateDimensions {
 		return fmt.Errorf("pivot tables support at most %d combined row and column fields", maximumAggregateDimensions)
@@ -303,6 +307,9 @@ func validatePivotSpec(spec *PivotSpec) error {
 	spec.Limit = aggregateSpec.Limit
 	if spec.RowRule != nil {
 		rule := *spec.RowRule
+		if len(spec.Rows) == 0 {
+			return errors.New("a row ranking needs at least one row field")
+		}
 		if rule.MeasureIndex < 0 || rule.MeasureIndex >= len(spec.Measures) {
 			return errors.New("pivot row rule requires a configured measure")
 		}

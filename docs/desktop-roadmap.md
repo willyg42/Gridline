@@ -82,7 +82,7 @@ Ranked by impact on adoption.
 9. **Pivot redesign** (G3, G8). One pivot instead of Group and Pivot, rows-only pivots,
    a field list with auto-placement, live update, Filters well, show values as,
    totals toggles, header sorting, Top N, and a pivot worksheet beside the data.
-   Plan and phases in [pivot-redesign.md](pivot-redesign.md); nothing built yet.
+   Plan and phases in [pivot-redesign.md](pivot-redesign.md); phase 1 (rows-only and columns-only pivots) is done.
 10. **Multi-column sort, header menus, column stats** (G2, G4). Sort stack,
    right-click header menu (sort, filter, group, hide, freeze, format), a
    quick profile on a column (distinct, nulls, min/max, top values) computed

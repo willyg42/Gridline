@@ -49,15 +49,14 @@ export function placeField(draft, axis, key, targetIndex = null) {
 
 // pivotHint is the line under the panel while a pivot is being built.
 export function pivotHint(draft) {
-	if (!draft.rows.length) return "Add at least one row field.";
-	if (!draft.columns.length) return "Add at least one column field.";
+	if (!draft.rows.length && !draft.columns.length) return "Add a row or column field.";
 	if (!draft.measures.length) return "Add at least one value.";
 	return `Snowflake returns at most ${maximumLeafCells} leaf cells plus accurate totals.`;
 }
 
 // draftProblem is why a draft cannot be applied, or "" if it can.
 export function draftProblem(draft) {
-	if (!draft?.rows.length || !draft.columns.length || !draft.measures.length) return "Choose at least one row field, column field, and value.";
+	if (!draft || (!draft.rows.length && !draft.columns.length) || !draft.measures.length) return "Choose at least one row or column field, and a value.";
 	if (draft.measures.some((measure) => measure.function !== "count" && !measure.column)) return "Numeric values require a column.";
 	return "";
 }
@@ -151,5 +150,6 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty 
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
-	return `Pivot: ${rows} by ${columnsText}${rule ? ` · ${rule}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
+	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
+	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
 }
