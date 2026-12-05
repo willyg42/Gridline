@@ -1,4 +1,5 @@
 // Naming and ordering rules for worksheets. Pure functions.
+import { splitDimension } from "./group-draft.js";
 
 // nextWorksheetNumber is one more than the highest "Worksheet N" in use, so a
 // new sheet never collides with an existing default name. Renamed sheets do not
@@ -32,9 +33,29 @@ export function drillDetailName(path) {
 
 // drillDetailFilters turns a drill path into the filters that select its rows.
 export function drillDetailFilters(path) {
-	return path.map(({ dimension, value }) => (isBlank(value)
-		? { column: dimension, operator: "is_blank", value: "" }
-		: { column: dimension, operator: "equals", value: String(value) }));
+	return path.flatMap(({ dimension, value }) => {
+		const { column, bucket } = splitDimension(dimension);
+		if (isBlank(value)) return [{ column, operator: "is_blank", value: "" }];
+		if (bucket) {
+			const range = bucketRange(String(value), bucket);
+			if (range) return [{ column, operator: "between", value: range[0], valueTo: range[1] }];
+		}
+		return [{ column, operator: "equals", value: String(value) }];
+	});
+}
+
+// bucketRange is the first and last day (ISO dates) of the bucket that starts on
+// the given date, or null when the value is not a date.
+export function bucketRange(value, bucket) {
+	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+	if (!match) return null;
+	const start = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+	const months = { month: 1, quarter: 3, year: 12 }[bucket];
+	const end = new Date(start);
+	if (bucket === "week") end.setUTCDate(end.getUTCDate() + 6);
+	else if (months) { end.setUTCMonth(end.getUTCMonth() + months); end.setUTCDate(end.getUTCDate() - 1); }
+	const iso = (day) => day.toISOString().slice(0, 10);
+	return [iso(start), iso(end)];
 }
 
 // renamedWorksheetName is the trimmed new name, or null when the input is blank

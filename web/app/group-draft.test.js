@@ -90,3 +90,18 @@ test("the label column's heading joins the group columns with slashes", () => {
 	assert.equal(groupHeaderText({ dimensions: ["region", "orders"] }, columns), "Region / Orders");
 	assert.equal(groupHeaderText({ dimensions: ["gone"] }, columns), "gone");
 });
+
+test("date columns can be grouped by a bucket, replacing the exact column", async () => {
+	const { splitDimension, withDimension, withBucket, dimensionFor, dimensionDisabled, dimensionLabel } = await import("./group-draft.js");
+	assert.deepEqual(splitDimension("day@month"), { column: "day", bucket: "month" });
+	assert.deepEqual(splitDimension("owner@home"), { column: "owner@home", bucket: "" });
+	let dimensions = withDimension(["region"], "business_date", true);
+	dimensions = withBucket(dimensions, "business_date", "quarter");
+	assert.deepEqual(dimensions, ["region", "business_date@quarter"]);
+	assert.equal(dimensionFor(dimensions, "business_date"), "business_date@quarter");
+	assert.deepEqual(withBucket(dimensions, "business_date", ""), ["region", "business_date"]);
+	assert.deepEqual(withDimension(dimensions, "business_date", false), ["region"], "unticking removes it whatever its bucket");
+	assert.equal(dimensionDisabled({ dimensions: ["a", "b", "c@year"] }, "c"), false, "a ticked column stays available at the limit");
+	assert.equal(dimensionDisabled({ dimensions: ["a", "b", "c"] }, "d"), true);
+	assert.equal(dimensionLabel([{ key: "business_date", label: "Business date" }], "business_date@month"), "Business date (month)");
+});

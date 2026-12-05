@@ -76,3 +76,19 @@ test("after a delete the sheet that took its place is shown, or the last one", (
 	assert.equal(worksheetAfterDelete(remaining, 3).name, "C", "deleting the last shows the new last");
 	assert.equal(worksheetAfterDelete(sheets("Only"), 5).name, "Only");
 });
+
+test("drilling into a date bucket selects the whole bucket", async () => {
+	const { drillDetailFilters, bucketRange } = await import("./worksheet-names.js");
+	assert.deepEqual(bucketRange("2026-10-01", "month"), ["2026-10-01", "2026-10-31"]);
+	assert.deepEqual(bucketRange("2026-02-01", "month"), ["2026-02-01", "2026-02-28"]);
+	assert.deepEqual(bucketRange("2026-10-01", "quarter"), ["2026-10-01", "2026-12-31"]);
+	assert.deepEqual(bucketRange("2026-01-01", "year"), ["2026-01-01", "2026-12-31"]);
+	assert.deepEqual(bucketRange("2026-10-26", "week"), ["2026-10-26", "2026-11-01"]);
+	assert.deepEqual(bucketRange("2026-10-28", "day"), ["2026-10-28", "2026-10-28"]);
+	assert.equal(bucketRange("soon", "month"), null);
+	assert.deepEqual(drillDetailFilters([{ dimension: "business_date@month", value: "2026-10-01" }, { dimension: "region", value: "West" }]), [
+		{ column: "business_date", operator: "between", value: "2026-10-01", valueTo: "2026-10-31" },
+		{ column: "region", operator: "equals", value: "West" },
+	]);
+	assert.deepEqual(drillDetailFilters([{ dimension: "business_date@year", value: null }]), [{ column: "business_date", operator: "is_blank", value: "" }]);
+});
