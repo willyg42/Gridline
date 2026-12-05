@@ -3,7 +3,7 @@ module github.com/willyg42/gridline
 go 1.26.0
 
 require (
-	github.com/snowflakedb/gosnowflake/v2 v2.2.0
+	github.com/snowflakedb/gosnowflake/v2 v2.4.0
 	github.com/wailsapp/wails/v2 v2.17.1
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
 )
