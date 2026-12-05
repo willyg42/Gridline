@@ -99,7 +99,7 @@ export function renderPivotGrid() {
 			labelCell.append(label);
 			row.append(numberCell, labelCell);
 			for (const column of valueColumns) {
-				const source = node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : null;
+				const source = node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`);
 				for (const measure of matrix.measures) {
 					const key = matrix.aggregateKey(measure);
 					const cell = document.createElement("td");
@@ -107,14 +107,14 @@ export function renderPivotGrid() {
 					const value = source?.[key];
 					if (value === undefined || value === null) cell.textContent = "—";
 					else actions.setCellContent(cell, value, measureMetadata.get(key)?.type || "number", "", measureFormat(measure));
-					if (source) {
+					if (source && node.leaf) {
 						cell.title = "Double-click to show underlying rows";
 						cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 					}
 					row.append(cell);
 				}
 			}
-			const total = node.leaf ? matrix.rowTotals.get(node.key) : null;
+			const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
 			for (const measure of matrix.measures) {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
@@ -122,7 +122,7 @@ export function renderPivotGrid() {
 				const value = total?.[key];
 				if (value === undefined || value === null) cell.textContent = "—";
 				else actions.setCellContent(cell, value, measureMetadata.get(key)?.type || "number", "", measureFormat(measure));
-				if (total) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
+				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 				row.append(cell);
 			}
 			fragment.append(row);

@@ -1,12 +1,11 @@
-// Whole-page render: the connected table header, the grid in its detail,
-// grouped or pivot form, the row count, query stats and side panels.
+// Whole-page render: the connected table header, the grid in its detail
+// or pivot form, the row count, query stats and side panels.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { compactNumber, number } from "./format.js";
 import { renderMatchingCount, renderPagination } from "./row-count.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
-import { renderGroupedGrid } from "./grouped-grid.js";
 import { renderPivotGrid } from "./pivot-grid.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
@@ -25,21 +24,6 @@ function renderSourceLabels() {
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled(true);
 	elements.formattingStatus.textContent = "Formatting is available in detail rows";
-}
-
-function renderGroupedSummary() {
-	renderCharts();
-	renderGroupedGrid();
-	elements.queryTime.textContent = `${state.groupResult.elapsedMs} ms`;
-	elements.queryId.textContent = `Query ${state.groupResult.queryId}`;
-	renderFreshness();
-	elements.activeColumnCount.textContent = `${number.format(state.groupResult.rows.length)} grouped results`;
-	elements.previous.disabled = true;
-	elements.next.disabled = true;
-	elements.visibleRows.textContent = `${number.format(state.groupResult.rows.length)} leaf groups${state.groupResult.truncated ? " · first 500 shown" : ""}`;
-	elements.selectionSummary.textContent = "Grouped view · expand or collapse rows";
-	disableFormattingForSummary();
-	renderFilterControls();
 }
 
 function renderPivotSummary() {
@@ -88,13 +72,8 @@ export function render() {
 	renderConnectedTableHeader();
 	renderSourceLabels();
 	renderMatchingCount();
-	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.groupResult || state.pivotResult));
-	elements.groupBanner.hidden = !state.groupResult;
+	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult));
 	elements.pivotBanner.hidden = !state.pivotResult;
-	if (state.groupResult) {
-		renderGroupedSummary();
-		return;
-	}
 	if (state.pivotResult) {
 		renderPivotSummary();
 		return;

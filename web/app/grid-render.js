@@ -14,7 +14,7 @@ import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cel
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 
 export function renderVirtualRows(force = false) {
-	if (!state.page || state.groupResult || state.pivotResult) return;
+	if (!state.page || state.pivotResult) return;
 	const nextRowWindow = calculateVirtualWindow({
 		rowCount: state.page.rows.length,
 		rowHeight: virtualRowHeight,

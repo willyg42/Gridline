@@ -12,7 +12,6 @@ const known = [
 	"getCellValue",
 	"invalidateAsyncRequests",
 	"renderVirtualRows",
-	"loadGrouping",
 	"loadPivot",
 	"showSourceSetup",
 	"updateLocationHistoryControls",

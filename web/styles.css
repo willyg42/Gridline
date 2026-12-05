@@ -136,7 +136,7 @@ h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
 kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; background: white; color: #8b94a5; font: 9px "DM Sans"; }
 
 .filter-panel { position: absolute; z-index: 8; top: 47px; left: 92px; width: 390px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: white; box-shadow: 0 18px 50px #1720332b; }
-.filter-panel[hidden], .filter-chips[hidden], .columns-panel[hidden], .group-panel[hidden], .group-banner[hidden], .pivot-panel[hidden], .pivot-banner[hidden] { display: none; }
+.filter-panel[hidden], .filter-chips[hidden], .columns-panel[hidden], .pivot-panel[hidden], .pivot-banner[hidden] { display: none; }
 .filter-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 13px; }
 .filter-panel-heading strong, .filter-panel-heading span { display: block; }
 .filter-panel-heading strong { font-size: 13px; }
@@ -158,27 +158,6 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .filter-panel-secondary { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #edf0f4; padding-top: 9px; color: var(--muted); font-size: 9px; }
 .filter-panel-secondary button { border: 0; background: transparent; color: #b34e58; font-size: 9px; font-weight: 700; }
 .filter-chips { flex: 0 0 auto; min-height: 38px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: #fbfcfe; }
-.group-panel { position: absolute; z-index: 31; top: 55px; left: 158px; width: min(620px, calc(100% - 175px)); padding: 14px; border: 1px solid var(--line); border-radius: 0 0 12px 12px; background: white; box-shadow: 0 16px 34px #19243b24; }
-.group-panel-heading, .group-panel-section, .group-panel-actions { display: flex; align-items: center; gap: 10px; }
-.group-panel-heading { justify-content: space-between; margin-bottom: 12px; }
-.group-panel-heading div { display: flex; flex-direction: column; }
-.group-panel-heading span, .group-panel-section span, .group-panel-actions span { color: var(--muted); font-size: 9px; }
-.group-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
-.group-panel-section { min-height: 30px; }
-.group-panel-section span { flex: 1; }
-.group-panel-section button { border: 0; background: transparent; color: var(--blue); font-size: 10px; font-weight: 700; }
-.group-dimensions { display: flex; flex-wrap: wrap; gap: 6px; max-height: 110px; margin-bottom: 10px; overflow-y: auto; }
-.group-dimension { display: flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #dce2ec; border-radius: 7px; background: #fafbfd; font-size: 9px; }
-.group-dimension:has(input:checked) { border-color: #9ebbf8; background: #eef4ff; color: var(--blue); }
-.group-measures { display: grid; gap: 6px; margin-bottom: 12px; }
-.group-measure { display: grid; grid-template-columns: 130px minmax(0, 1fr) 28px; gap: 6px; }
-.group-measure select { min-width: 0; height: 31px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; background: white; font-size: 10px; }
-.group-measure button { border: 1px solid #ead6d6; border-radius: 7px; background: #fffafa; color: #b45252; }
-.group-panel-actions { border-top: 1px solid #edf0f4; padding-top: 12px; }
-.group-panel-actions span { flex: 1; }
-.group-banner { min-height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid #cbdaf5; background: #eef4ff; color: #33527f; font-size: 10px; font-weight: 600; }
-.group-banner span { flex: 1; }
-.group-banner button { border: 0; background: transparent; color: var(--blue); font-size: 10px; font-weight: 700; }
 .pivot-panel { position: absolute; z-index: 32; top: 55px; left: 210px; width: min(760px, calc(100% - 228px)); padding: 14px; border: 1px solid var(--line); border-radius: 0 0 12px 12px; background: white; box-shadow: 0 16px 34px #19243b24; }
 .pivot-panel-heading, .pivot-panel-actions { display: flex; align-items: center; gap: 10px; }
 .pivot-panel-heading { justify-content: space-between; margin-bottom: 10px; }
@@ -403,16 +382,6 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .data-grid td.calculated-add-cell { width: 150px; min-width: 150px; padding: 0; background: #fbfcfe; border-right: 0; }
 .data-grid .virtual-column-spacer { padding: 0; border-right: 0; background: white; pointer-events: none; }
 .data-grid th.virtual-column-spacer { background: #f7f8fa; }
-.data-grid .group-label-cell { position: sticky; left: 52px; z-index: 3; min-width: 280px; background: white; font-weight: 600; }
-.group-label { display: flex; align-items: center; gap: 7px; }
-.group-label button { width: 20px; height: 20px; border: 0; border-radius: 4px; background: #edf2fa; color: #53647e; font-size: 9px; }
-.group-label .group-drill-button { margin-left: auto; opacity: 0; background: transparent; color: var(--blue); font-size: 12px; transition: opacity .12s ease, background .12s ease; }
-.group-label:hover .group-drill-button, .group-drill-button:focus-visible { opacity: 1; }
-.group-label .group-drill-button:hover { background: #e4edff; }
-.group-label .leaf-spacer { width: 20px; }
-.group-level-0 td { background: #f7f9fd; font-weight: 700; }
-.group-level-1 td { background: #fbfcfe; }
-.group-value-muted { color: #a0a9b7; }
 .data-grid .pivot-row-label { position: sticky; left: 52px; z-index: 3; min-width: 220px; background: white; font-weight: 600; }
 .pivot-label { display: flex; align-items: center; gap: 6px; }
 .pivot-label button { width: 20px; height: 20px; border: 0; border-radius: 4px; background: #edf2fa; color: #53647e; font-size: 9px; }
@@ -575,5 +544,4 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .sql-dialog pre.empty { color: #7d899b; font-family: inherit; }
 .sql-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .sql-dialog-actions span { margin-right: auto; color: #258362; font-size: 11px; }
-.group-dimension .group-bucket { margin-left: auto; height: 22px; padding: 0 4px; border: 1px solid #d9e0ea; border-radius: 5px; background: white; color: #4f5b70; font-size: 10px; }
 .pivot-field .pivot-bucket, .pivot-axis-field .pivot-bucket { height: 22px; padding: 0 3px; border: 1px solid #d9e0ea; border-radius: 5px; background: white; color: #4f5b70; font-size: 10px; }

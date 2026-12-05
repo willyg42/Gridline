@@ -16,7 +16,6 @@ import { shiftedRows, visibleRowIndex as firstVisibleRow } from "./selection.js"
 import { activeConnectedTable } from "./workbook-access.js";
 import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
-import { groupingActive, loadGrouping } from "./grouping-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
 import { selectCell } from "./grid-selection.js";
@@ -64,7 +63,6 @@ export async function loadPage(cursor = "", options = {}) {
 	state.pageIndex = targetPage;
 	state.cursorHistory = targetHistory;
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
-	state.groupResult = null;
 	state.pivotResult = null;
 	if (!cachedPage) {
 		const table = activeConnectedTable();
@@ -91,8 +89,7 @@ export async function loadPage(cursor = "", options = {}) {
 	if (state.page.countMode === "exact" && state.exactCount === null) loadExactCount();
 	else if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(true);
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
-	if (groupingActive()) await loadGrouping();
-	else if (pivotActive()) await loadPivot();
+	if (pivotActive()) await loadPivot();
   } catch (error) {
 	if (error.name !== "AbortError" && state.layoutReady && !options.projectionFallback && error.message.includes("unknown projected column")) {
 		state.columnLayout = { order: [], hidden: [], pinned: [], widths: {} };
@@ -279,7 +276,6 @@ export function invalidateAsyncRequests() {
 	state.countController?.abort();
 	clearTimeout(state.countPollTimer);
 	state.countPollTimer = 0;
-	state.groupController?.abort();
 	state.pivotController?.abort();
 	state.distinctValueController?.abort();
 	clearTimeout(state.distinctValueTimer);
@@ -325,7 +321,6 @@ function clearEdgeLoading() {
 
 export function resetPaging(message, options = {}) {
 	invalidateAsyncRequests();
-	state.groupResult = null;
 	state.pivotResult = null;
 	state.querySession = null;
 	state.prefetchGeneration += 1;

@@ -9,7 +9,6 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { persistWorkbook } from "./workbook-persistence.js";
 import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
-import { closeGroupPanel } from "./grouping-panel.js";
 import { commitFormulaInput } from "./cell-edits.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
@@ -128,7 +127,6 @@ export function onDocumentKeydown(event) {
 	if (event.key === "Escape") {
 		if (!elements.filterPanel.hidden) closeFilterPanel();
 		if (!elements.columnsPanel.hidden) closeColumnsPanel();
-		if (!elements.groupPanel.hidden) closeGroupPanel();
 	}
 	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
 		event.preventDefault();

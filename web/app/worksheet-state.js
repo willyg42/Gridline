@@ -13,7 +13,7 @@ export function defaultSelection() {
 }
 
 // freshRuntime is the state of a worksheet that has not been shown yet: nothing
-// loaded, empty caches and history, and the saved view (sort, filters, grouping,
+// loaded, empty caches and history, and the saved view (sort, filters,
 // pivot, page size). `layoutReady` is true only if the table already has a
 // column layout to apply.
 export function freshRuntime({ view, columnLayout }) {
@@ -23,7 +23,7 @@ export function freshRuntime({ view, columnLayout }) {
 		prefetchGeneration: 0, availableColumns: [], layoutReady: columnLayout.order.length > 0,
 		editUndo: [], editRedo: [], formulaEditing: false, querySession: null, gridScrollTop: 0,
 		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [],
-		groupResult: null, groupCollapsed: new Set(), pivotResult: null, pivotCollapsed: new Set(),
+		pivotResult: null, pivotCollapsed: new Set(),
 	};
 }
 
@@ -45,20 +45,13 @@ export function snapshotRuntime(state, gridScrollTop) {
 		pageRowNumbers: state.pageRowNumbers,
 		locationBack: state.locationBack,
 		locationForward: state.locationForward,
-		grouping: state.grouping,
-		groupResult: state.groupResult,
-		groupCollapsed: state.groupCollapsed,
 		pivot: state.pivot,
 		pivotResult: state.pivotResult,
 		pivotCollapsed: state.pivotCollapsed,
 	};
 }
 
-// A worksheet is grouped (or pivoted) only when it has everything needed to run it.
-export function isGroupingActive(grouping) {
-	return Boolean(grouping?.dimensions?.length && grouping?.measures?.length);
-}
-
+// A worksheet is pivoted only when it has everything needed to run it.
 export function isPivotActive(pivot) {
 	return Boolean((pivot?.rows?.length || pivot?.columns?.length) && pivot?.measures?.length);
 }

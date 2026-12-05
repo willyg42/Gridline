@@ -100,7 +100,6 @@ test("opening a source resets everything that belonged to the previous data", ()
 	assert.deepEqual(next.values, {});
 	assert.deepEqual(next.calculatedColumns, []);
 	assert.deepEqual(next.editUndo, []);
-	assert.equal(next.groupResult, null);
 	assert.equal(next.pivotResult, null);
 	assert.equal(next.querySession, null);
 	assert.equal(next.formulaEditing, false);
@@ -116,7 +115,7 @@ test("opening a source keeps the search, filters, page size, and selection", () 
 test("each source change gets its own containers", () => {
 	const first = sourceChangeState({ source: "s", columns, selectedKeys: new Set() });
 	const second = sourceChangeState({ source: "s", columns, selectedKeys: new Set() });
-	for (const key of ["pageCache", "pageSegments", "pageRowNumbers", "groupCollapsed", "pivotCollapsed", "formulas", "values", "formats", "editUndo", "editRedo", "calculatedColumns"]) {
+	for (const key of ["pageCache", "pageSegments", "pageRowNumbers", "pivotCollapsed", "formulas", "values", "formats", "editUndo", "editRedo", "calculatedColumns"]) {
 		assert.notEqual(first[key], second[key], `${key} must be a new container`);
 	}
 });
@@ -126,7 +125,7 @@ test("each source change gets its own containers", () => {
 // silently does nothing.
 test("every field a source change resets is one a worksheet carries", () => {
 	const known = new Set([
-		...Object.keys(freshRuntime({ view: { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, grouping: {}, pivot: {} }, columnLayout: { order: [] } })),
+		...Object.keys(freshRuntime({ view: { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, pivot: {} }, columnLayout: { order: [] } })),
 		"source", "columnLayout", "formulas", "values", "formats", "calculatedColumns",
 	]);
 	const reset = Object.keys(sourceChangeState({ source: "s", columns, selectedKeys: new Set() }));

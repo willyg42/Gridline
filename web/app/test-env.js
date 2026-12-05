@@ -15,7 +15,6 @@ const scripts = {
 	GridlineFormulaAuthoring: "formula-authoring.js",
 	GridlineVirtualGrid: "grid-virtualization.js",
 	GridlineNavigation: "grid-navigation.js",
-	GridlineGrouping: "grouping-model.js",
 	GridlinePivot: "pivot-model.js",
 	GridlineCharts: "chart-model.js",
 	GridlineQuerySessions: "query-session-client.js",

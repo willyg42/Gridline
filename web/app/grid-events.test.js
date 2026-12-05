@@ -58,7 +58,7 @@ function setUp() {
 		source: "DB.S.T", pageSize: 4, sort: "", direction: "asc", search: "", filters: [], calculatedColumns: [], pageIndex: 1, cursor: "",
 		cursorHistory: new Map([[1, ""]]), pageCache: new Map(), prefetches: new Map(), prefetchControllers: new Set(), prefetchGeneration: 0,
 		requestEpoch: 0, requestController: null, edgeNavigationPending: false, exactCount: null, layoutReady: false,
-		columnLayout: { order: [], hidden: [], pinned: [], widths: {} }, groupResult: null, pivotResult: null,
+		columnLayout: { order: [], hidden: [], pinned: [], widths: {} }, pivotResult: null,
 		virtualWindow: { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 },
 		virtualColumnWindow: { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" },
 		formulas: {}, values: {}, formats: {}, formulaValueCache: new Map(), calculatedColumnCache: new Map(),
@@ -101,12 +101,9 @@ test("scrolling records the position and renders once per frame", () => {
 	assert.equal(frames.length, 2);
 });
 
-test("scrolling does nothing in grouped and pivot views", () => {
+test("scrolling does nothing in pivot views", () => {
 	setUp();
-	state.groupResult = { rows: [] };
 	elements.grid.scrollTop = 40;
-	events.onGridScroll();
-	state.groupResult = null;
 	state.pivotResult = { leaf: {} };
 	events.onGridScroll();
 	assert.equal(frames.length, 0);
@@ -291,16 +288,12 @@ test("Ctrl+D and Ctrl+R fill the selection down and right", () => {
 	assert.ok(named("persistWorkbook").length + named("showToast").length >= 1, "fill ran and reported");
 });
 
-test("keyboard shortcuts are ignored in grouped and pivot views", () => {
+test("keyboard shortcuts are ignored in pivot views", () => {
 	setUp();
-	state.groupResult = { rows: [] };
 	const event = key("ArrowDown");
-	events.onGridKeydown(event);
-	assert.equal(event.prevented, 0);
-	assert.deepEqual(focus(), { row: 0, column: 0 });
-	state.groupResult = null;
 	state.pivotResult = { leaf: {} };
 	events.onGridKeydown(event);
+	assert.deepEqual(focus(), { row: 0, column: 0 });
 	assert.equal(event.prevented, 0);
 });
 
@@ -343,11 +336,11 @@ test("copy, cut and paste step aside without data, a clipboard, or in summary vi
 		const noClipboard = { prevented: 0, preventDefault() { this.prevented += 1; }, clipboardData: null };
 		handler(noClipboard);
 		assert.equal(noClipboard.prevented, 0);
-		state.groupResult = { rows: [] };
-		const grouped = clipboardEvent("x");
-		handler(grouped);
-		assert.equal(grouped.prevented, 0);
-		state.groupResult = null;
+		state.pivotResult = { leaf: {} };
+		const pivoted = clipboardEvent("x");
+		handler(pivoted);
+		assert.equal(pivoted.prevented, 0);
+		state.pivotResult = null;
 		state.page = { ...state.page, rows: [] };
 		const empty = clipboardEvent("x");
 		handler(empty);

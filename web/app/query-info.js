@@ -22,7 +22,7 @@ export function queryInfo(result) {
 }
 
 export function activeResult() {
-	return state.groupResult || state.pivotResult?.leaf || state.page;
+	return state.pivotResult?.leaf || state.page;
 }
 
 export function describeQuery(info) {

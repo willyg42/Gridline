@@ -102,7 +102,7 @@ export function renderFreshness() {
 	elements.freshnessMetric.title = fresh.title;
 	elements.freshnessMetric.classList.toggle("stale", Boolean(fresh.stale));
 	const spend = state.spend?.source === state.source ? state.spend : null;
-	const active = state.groupResult || state.pivotResult?.leaf || state.page;
+	const active = state.pivotResult?.leaf || state.page;
 	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend });
 	elements.warehouse.textContent = compute.value;
 	elements.warehouseDetail.textContent = compute.detail;

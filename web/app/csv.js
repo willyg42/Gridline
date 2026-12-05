@@ -19,9 +19,8 @@ export function csvFileName(worksheetName) {
 }
 
 // exportQualifier says when an export holds only part of the view, because the
-// server caps group and pivot results.
-export function exportQualifier({ groupTruncated, pivotTruncated }) {
-	if (groupTruncated) return " (first 500 groups)";
+// server caps pivot results.
+export function exportQualifier({ pivotTruncated }) {
 	if (pivotTruncated) return " (first 500 pivot cells)";
 	return "";
 }

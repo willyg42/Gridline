@@ -42,6 +42,29 @@
 		return roots;
 	}
 
+	function leafKeys(node) {
+		return node.children.length ? node.children.flatMap(leafKeys) : [node.key];
+	}
+
+	// rollup combines the values of child rows for a parent row. Counts and sums
+	// add up, minimum and maximum take the extreme; an average cannot be rebuilt
+	// from averages, so it is left blank rather than shown wrong.
+	function rollup(rows, measures) {
+		const totals = {};
+		for (const measure of measures) {
+			const key = aggregateKey(measure);
+			const values = rows.map((row) => Number(row?.[key])).filter(Number.isFinite);
+			if (!values.length) continue;
+			switch (String(measure.function).toLowerCase()) {
+			case "count":
+			case "sum": totals[key] = values.reduce((total, value) => total + value, 0); break;
+			case "min": totals[key] = Math.min(...values); break;
+			case "max": totals[key] = Math.max(...values); break;
+			}
+		}
+		return totals;
+	}
+
 	function buildPivotMatrix(result, config) {
 		const rowFields = Array.isArray(config?.rows) ? config.rows : [];
 		const columnFields = Array.isArray(config?.columns) ? config.columns : [];
@@ -70,11 +93,30 @@
 		const rowTotals = new Map((result?.rowTotals?.rows || []).map((row) => [tupleKey(rowFields.map((field) => row[field] ?? null)), row]));
 		const columnTotals = new Map((result?.columnTotals?.rows || []).map((row) => [tupleKey(columnFields.map((field) => row[field] ?? null)), row]));
 		const columns = [...columnTupleMap.entries()].map(([key, tuple]) => ({ key, tuple, path: columnFields.map((field, index) => ({ dimension: field, value: tuple[index] })), label: columnFields.length ? labelFor(pathFor(columnFields, Object.fromEntries(columnFields.map((field, index) => [field, tuple[index]])))) : "Total" }));
+		const rows = buildRowTree([...rowTupleMap.values()], rowFields);
+		// Parent rows (the outer levels of an outline) show the rolled-up values of
+		// their children, unless the result was cut short and would add up wrong.
+		const complete = !result?.leaf?.truncated && !result?.rowTotals?.truncated;
+		const parentTotals = new Map();
+		const parentCells = new Map();
+		const summarize = (nodes) => {
+			for (const node of nodes) {
+				if (!node.children.length) continue;
+				summarize(node.children);
+				if (!complete) continue;
+				const keys = leafKeys(node);
+				parentTotals.set(node.key, rollup(keys.map((key) => rowTotals.get(key)), measures));
+				for (const column of columns) parentCells.set(`${node.key}\u001f${column.key}`, rollup(keys.map((key) => cells.get(`${key}\u001f${column.key}`)), measures));
+			}
+		};
+		summarize(rows);
 		return {
 			rowFields,
 			columnFields,
 			measures,
-			rows: buildRowTree([...rowTupleMap.values()], rowFields),
+			rows,
+			parentTotals,
+			parentCells,
 			columns,
 			cells,
 			rowTotals,

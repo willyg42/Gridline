@@ -38,6 +38,15 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Group folded into Pivot
+
+Completed December 5, 2026 (phase 2 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] Remove the Group button, panel, grid and saved `grouping` state; share helpers through `field-keys.js`.
+- [x] Migrate saved groupings to rows-only pivots when a workbook loads (workbook version 3).
+- [x] Show subtotals on outer pivot rows when the result is complete.
+- [x] Keep the exported pivot CSV free of expand and drill arrows.
+
 ## Completed build chunk — Pivot-linked chart objects
 
 Completed November 2, 2026. This chunk turned bounded pivot results into movable worksheet presentations without downloading source rows.

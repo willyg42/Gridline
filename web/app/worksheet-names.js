@@ -1,5 +1,5 @@
 // Naming and ordering rules for worksheets. Pure functions.
-import { splitDimension } from "./group-draft.js";
+import { splitDimension } from "./field-keys.js";
 
 // nextWorksheetNumber is one more than the highest "Worksheet N" in use, so a
 // new sheet never collides with an existing default name. Renamed sheets do not

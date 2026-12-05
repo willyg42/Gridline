@@ -8,8 +8,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { isPivotActive } from "./worksheet-state.js";
-import { buildGroupMeasureControl } from "./grouping-panel.js";
-import { dateBuckets, dimensionLabel, splitDimension } from "./group-draft.js";
+import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
 	pivotMeasureFormats, placeField, rowRuleForControls, rowRuleFromControls, withoutMeasure,
@@ -132,13 +131,35 @@ function renderPivotPanel() {
 	elements.pivotHint.textContent = pivotHint(draft);
 }
 
-// buildPivotMeasureControl is a value row: the group summary controls plus a
-// number format and decimals.
+// buildPivotMeasureControl is a value row: function, column, number format,
+// decimals and remove.
 function buildPivotMeasureControl(measure, index) {
 	normalizeMeasure(measure);
-	const row = buildGroupMeasureControl(measure, index);
+	const row = document.createElement("div");
 	row.className = "pivot-measure";
-	const remove = row.lastElementChild;
+	const functionSelect = document.createElement("select");
+	aggregateFunctions.forEach(([value, label]) => functionSelect.append(new Option(label, value)));
+	functionSelect.value = measure.function;
+	const columnSelect = document.createElement("select");
+	const numeric = numericColumns(state.availableColumns);
+	columnSelect.append(new Option("Rows", ""));
+	numeric.forEach((column) => columnSelect.append(new Option(column.label, column.key)));
+	columnSelect.value = measure.column || "";
+	const sync = () => {
+		const reconciled = reconcileMeasure({ function: functionSelect.value, column: columnSelect.value }, numeric.map((column) => column.key));
+		measure.function = reconciled.function;
+		columnSelect.options[0].disabled = reconciled.rowsDisabled;
+		columnSelect.value = reconciled.column;
+		measure.column = reconciled.column;
+	};
+	functionSelect.addEventListener("change", sync);
+	columnSelect.addEventListener("change", sync);
+	sync();
+	const remove = document.createElement("button");
+	remove.type = "button";
+	remove.textContent = "×";
+	remove.title = "Remove value";
+	row.append(functionSelect, columnSelect, remove);
 	const format = document.createElement("select");
 	for (const [value, label] of pivotMeasureFormats) format.append(new Option(label, value));
 	format.value = measure.format;
@@ -152,8 +173,7 @@ function buildPivotMeasureControl(measure, index) {
 	decimals.addEventListener("change", () => { measure.decimals = decimalsFromInput(decimals.value); });
 	row.insertBefore(format, remove);
 	row.insertBefore(decimals, remove);
-	remove.replaceWith(remove.cloneNode(true));
-	row.lastElementChild.addEventListener("click", () => {
+	remove.addEventListener("click", () => {
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
 		renderPivotPanel();
 	});
@@ -231,10 +251,6 @@ function applyPivot() {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
-	state.groupController?.abort();
-	state.grouping = { dimensions: [], measures: [] };
-	state.groupResult = null;
-	elements.groupButton.classList.remove("active");
 	state.pivot = structuredClone(draft);
 	// A ranking orders row groups, so it means nothing without row fields.
 	if (!state.pivot.rows.length) state.pivot.rowRule = null;

@@ -1,5 +1,5 @@
 // "Export view": downloads what is on screen as a CSV file. Only the current,
-// bounded view is exported (the loaded detail rows, the group table, or the
+// bounded view is exported (the loaded detail rows or the
 // pivot grid) — never the full source table.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
@@ -7,17 +7,20 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportQualifier } from "./csv.js";
 
+// cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
+function cellText(cell) {
+	const copy = cell.cloneNode(true);
+	copy.querySelectorAll("button").forEach((button) => button.remove());
+	return copy.textContent ?? "";
+}
+
 // collectView returns the headers and rows of whatever the grid is showing.
 function collectView() {
-	if (state.groupResult) {
-		const { columns, rows } = state.groupResult;
-		return { headers: columns.map((column) => column.label), rows: rows.map((row) => columns.map((column) => row[column.key] ?? "")) };
-	}
 	if (state.pivotResult) {
 		// The pivot is laid out from several levels of totals, so export it as shown.
 		return {
 			headers: [...elements.head.querySelectorAll("th")].slice(1).map((cell) => cell.textContent),
-			rows: [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td")].slice(1).map((cell) => cell.textContent ?? "")),
+			rows: [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td")].slice(1).map(cellText)),
 		};
 	}
 	const { columns, rows } = state.page;
@@ -35,7 +38,7 @@ function exportCSV() {
 	link.download = csvFileName(state.worksheetName);
 	link.click();
 	URL.revokeObjectURL(link.href);
-	const qualifier = exportQualifier({ groupTruncated: state.groupResult?.truncated, pivotTruncated: state.pivotResult?.leaf?.truncated });
+	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated });
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }
 

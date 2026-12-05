@@ -25,7 +25,7 @@ function setUp() {
 	fakeActions({ globalRowNumber: (row) => row + 1, renderFormattingToolbar: () => {} });
 	// Other test files share this module and leave their own stand-ins behind.
 	for (const name of Object.keys(elements)) elements[name] = Object.assign(node(), { value: "" });
-	for (const name of ["sourceLocation", "sourceTable", "groupBanner", "pivotBanner", "dataGrid", "queryTime", "queryId", "warehouse", "activeColumnCount", "previous", "next", "visibleRows", "selectionSummary", "formattingStatus", "rowCount", "columnsPanel"]) {
+	for (const name of ["sourceLocation", "sourceTable", "pivotBanner", "dataGrid", "queryTime", "queryId", "warehouse", "activeColumnCount", "previous", "next", "visibleRows", "selectionSummary", "formattingStatus", "rowCount", "columnsPanel"]) {
 		elements[name] = node();
 	}
 	elements.columnsPanel.hidden = true;
@@ -42,7 +42,7 @@ function setUp() {
 	globalThis.requestAnimationFrame = () => 0;
 	Object.assign(state, {
 		source: "DB.S.T", pageSize: 4, sort: "", direction: "asc", search: "", filters: [], calculatedColumns: [], pageIndex: 1, cursor: "", cursorHistory: new Map([[1, ""]]),
-		exactCount: null, countState: "idle", groupResult: null, pivotResult: null, formulaValueCache: new Map([["x", 1]]),
+		exactCount: null, countState: "idle", pivotResult: null, formulaValueCache: new Map([["x", 1]]),
 		virtualWindow: { start: 5, end: 5, topSpacer: 1, bottomSpacer: 1 }, virtualColumnWindow: null, formulas: {}, values: {}, formats: {},
 		columnLayout: { order: [], hidden: [], pinned: [], widths: {} }, availableColumns: columns, calculatedColumns: [],
 		worksheets: [{ id: "w1", objects: [{ type: "connectedTable", id: "t1", name: "Orders" }], activeObjectId: "t1" }], activeWorksheetId: "w1",
@@ -102,7 +102,6 @@ test("detail rows fill the source labels, query stats and grid dimensions", () =
 	assert.equal(elements.warehouse.textContent, "WH");
 	assert.equal(elements.dataGrid.attributes["aria-rowcount"], "3");
 	assert.equal(elements.dataGrid.attributes["aria-colcount"], "3");
-	assert.equal(elements.groupBanner.hidden, true);
 	assert.equal(elements.pivotBanner.hidden, true);
 	assert.equal(elements.rowCount.textContent, "Unavailable");
 	assert.equal(state.formulaValueCache.size, 0, "stale formula results are dropped");
@@ -134,30 +133,6 @@ test("the columns panel is refreshed with the page only while it is open", () =>
 	assert.equal(reads, 1);
 });
 
-test("a grouped result replaces the detail stats and disables formatting", () => {
-	setUp();
-	state.groupResult = { rows: [{}, {}, {}], elapsedMs: 40, queryId: "g-1", warehouse: "GW", truncated: false, dimensions: [], measures: [], columns: [] };
-	try { render(); } catch (error) { assert.fail(`render failed: ${error.stack}`); }
-	assert.equal(elements.groupBanner.hidden, false);
-	assert.equal(elements.pivotBanner.hidden, true);
-	assert.equal(elements.queryTime.textContent, "40 ms");
-	assert.equal(elements.queryId.textContent, "Query g-1");
-	assert.equal(elements.warehouse.textContent, "GW");
-	assert.equal(elements.activeColumnCount.textContent, "3 grouped results");
-	assert.equal(elements.previous.disabled, true);
-	assert.equal(elements.next.disabled, true);
-	assert.equal(elements.visibleRows.textContent, "3 leaf groups");
-	assert.equal(elements.selectionSummary.textContent, "Grouped view · expand or collapse rows");
-	assert.equal(elements.formattingStatus.textContent, "Formatting is available in detail rows");
-});
-
-test("a truncated group result says only the first 500 are shown", () => {
-	setUp();
-	state.groupResult = { rows: [{}], elapsedMs: 1, queryId: "g", warehouse: "W", truncated: true, dimensions: [], measures: [], columns: [] };
-	render();
-	assert.equal(elements.visibleRows.textContent, "1 leaf groups · first 500 shown");
-});
-
 const pivot = (extra = {}) => ({
 	leaf: { rows: [{}, {}], columns: [], elapsedMs: 10, queryId: "p-1", warehouse: "PW", truncated: false, ...extra },
 	rowTotals: { elapsedMs: 5 }, columnTotals: { elapsedMs: 7 }, grandTotal: { elapsedMs: 3 }, rowDimensions: [], columnDimensions: [], measures: [],
@@ -168,7 +143,6 @@ test("a pivot result totals the elapsed time across its queries", () => {
 	state.pivotResult = pivot();
 	render();
 	assert.equal(elements.pivotBanner.hidden, false);
-	assert.equal(elements.groupBanner.hidden, true);
 	assert.equal(elements.queryTime.textContent, "25 ms");
 	assert.equal(elements.queryId.textContent, "Query p-1");
 	assert.equal(elements.warehouse.textContent, "PW");
@@ -188,38 +162,21 @@ test("a pivot with missing totals and a truncated leaf is summarised honestly", 
 	assert.equal(elements.visibleRows.textContent, "2 leaf cells · first 500 shown");
 });
 
-test("grouped results win over a stale pivot result", () => {
-	setUp();
-	state.groupResult = { rows: [], elapsedMs: 1, queryId: "g", warehouse: "W", truncated: false, dimensions: [], measures: [], columns: [] };
-	state.pivotResult = pivot();
-	render();
-	assert.equal(elements.activeColumnCount.textContent, "0 grouped results");
-});
-
-test("grouped and pivot views turn the formatting toolbar off", () => {
+test("pivot views turn the formatting toolbar off", () => {
 	setUp();
 	elements.numberFormat = { disabled: false };
 	elements.alignmentButtons = [{ disabled: false }];
 	for (const name of ["decreaseDecimals", "increaseDecimals", "clearFormatting"]) elements[name] = { disabled: false };
-	state.groupResult = { rows: [], elapsedMs: 1, queryId: "g", warehouse: "W", truncated: false, dimensions: [], measures: [], columns: [] };
-	render();
-	assert.equal(elements.numberFormat.disabled, true);
-	assert.equal(elements.alignmentButtons[0].disabled, true);
-	elements.numberFormat.disabled = false;
-	state.groupResult = null;
 	state.pivotResult = pivot();
 	render();
 	assert.equal(elements.numberFormat.disabled, true);
+	assert.equal(elements.alignmentButtons[0].disabled, true);
 });
 
-test("the cell tools are hidden in grouped and pivot views and back in detail rows", () => {
+test("the cell tools are hidden in pivot views and back in detail rows", () => {
 	setUp();
 	render();
 	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), false);
-	state.groupResult = { rows: [], elapsedMs: 1, queryId: "g", warehouse: "W", truncated: false, dimensions: [], measures: [], columns: [] };
-	render();
-	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), true);
-	state.groupResult = null;
 	state.pivotResult = pivot();
 	render();
 	assert.equal(elements.connectedTableFrame.classes.has("summary-view"), true);
