@@ -1,0 +1,113 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { loadBrowserModules, fakeActions } from "./test-env.js";
+
+const [{ elements }, { state }, rowCount] = await loadBrowserModules(["./elements.js", "./state.js", "./row-count.js"]);
+
+class Tile {
+	constructor() { this.hidden = true; this.textContent = ""; this.title = ""; this.disabled = false; this.classList = { toggle() {}, add() {}, remove() {}, contains: () => false }; }
+	addEventListener() {}
+}
+
+// The elements and the state are shared by every test file that runs in this
+// process, so put back what this file replaced.
+const tileKeys = ["datasetMetrics", "matchingMetric", "matchingCount", "matchingDetail", "matchingCountButton", "rowCount"];
+const originals = Object.fromEntries(tileKeys.map((key) => [key, elements[key]]));
+const originalFetch = globalThis.fetch;
+const stateKeys = ["source", "search", "filters", "calculatedColumns", "exactCount", "matchingCount", "matchingController", "page"];
+const originalState = Object.fromEntries(stateKeys.map((key) => [key, state[key]]));
+after(() => {
+	Object.assign(elements, originals);
+	globalThis.fetch = originalFetch;
+	Object.assign(state, originalState);
+});
+
+function setUp({ search = "", filters = [] } = {}) {
+	const calls = fakeActions();
+	for (const key of tileKeys) elements[key] = new Tile();
+	Object.assign(state, {
+		source: "DB.S.T", search, filters, calculatedColumns: [], exactCount: null,
+		matchingCount: null, matchingController: null, page: null,
+	});
+	return calls;
+}
+
+function fakeFetch(handler) {
+	const requests = [];
+	globalThis.fetch = async (url, init) => {
+		requests.push({ url, body: init.body ? JSON.parse(init.body) : null });
+		return handler(requests.at(-1), init);
+	};
+	return requests;
+}
+
+const answer = (payload, ok = true) => ({ ok, json: async () => payload });
+const filter = { column: "REGION", operator: "equals", value: "West" };
+
+test("counting sends the structured definition and shows the exact answer", async () => {
+	setUp({ filters: [filter] });
+	const requests = fakeFetch(() => answer({ rows: 42, exact: true, elapsedMs: 9 }));
+	rowCount.renderMatchingCount();
+	assert.equal(elements.matchingMetric.hidden, false);
+	assert.equal(elements.matchingCountButton.textContent, "Count matches");
+	await rowCount.loadMatchingCount();
+	assert.equal(requests.length, 1);
+	assert.equal(requests[0].url, "/api/v1/matching-count");
+	assert.deepEqual(requests[0].body.filters, [filter]);
+	assert.equal(requests[0].body.source, "DB.S.T");
+	assert.ok(!JSON.stringify(requests[0].body).toLowerCase().includes("select "), "the browser never sends SQL");
+	assert.equal(elements.matchingCount.textContent, "42");
+	assert.equal(rowCount.currentMatching().rows, 42);
+});
+
+test("nothing is counted while no search or filter applies, and the tile is hidden", async () => {
+	setUp();
+	const requests = fakeFetch(() => answer({ rows: 1 }));
+	await rowCount.loadMatchingCount();
+	rowCount.renderMatchingCount();
+	assert.equal(requests.length, 0);
+	assert.equal(elements.matchingMetric.hidden, true);
+});
+
+test("changing a filter discards the number it counted", async () => {
+	setUp({ filters: [filter] });
+	fakeFetch(() => answer({ rows: 42, exact: true, elapsedMs: 1 }));
+	await rowCount.loadMatchingCount();
+	state.filters = [{ ...filter, value: "East" }];
+	rowCount.renderMatchingCount();
+	assert.equal(rowCount.currentMatching().status, "idle");
+	assert.equal(elements.matchingCount.textContent, "—");
+	assert.equal(elements.matchingCountButton.textContent, "Count matches");
+});
+
+test("an answer that arrives after the definition changed is dropped", async () => {
+	setUp({ filters: [filter] });
+	let release;
+	fakeFetch(() => new Promise((resolve) => { release = () => resolve(answer({ rows: 999, exact: true, elapsedMs: 1 })); }));
+	const pending = rowCount.loadMatchingCount();
+	assert.equal(elements.matchingCountButton.disabled, true, "counting disables the button");
+	state.filters = [{ ...filter, value: "East" }];
+	release();
+	await pending;
+	rowCount.renderMatchingCount();
+	assert.equal(rowCount.currentMatching().status, "idle", "the old count must not describe the new filter");
+	assert.notEqual(elements.matchingCount.textContent, "999");
+});
+
+test("a failure shows Unavailable, offers a retry, and tells the person", async () => {
+	const calls = setUp({ filters: [filter] });
+	fakeFetch(() => answer({ error: "Snowflake request failed" }, false));
+	await rowCount.loadMatchingCount();
+	assert.equal(elements.matchingCount.textContent, "Unavailable");
+	assert.equal(elements.matchingCountButton.textContent, "Retry");
+	assert.ok(calls.some(([name]) => name === "showToast"));
+});
+
+test("the table count is a separate figure and is not touched", async () => {
+	setUp({ filters: [filter] });
+	state.exactCount = 1000;
+	fakeFetch(() => answer({ rows: 250, exact: true, elapsedMs: 1 }));
+	await rowCount.loadMatchingCount();
+	assert.equal(state.exactCount, 1000);
+	assert.equal(elements.matchingDetail.textContent, "25% of table");
+});

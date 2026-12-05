@@ -86,3 +86,42 @@ test("the server's retry hint is kept between one and ten seconds", () => {
 	assert.equal(interpretAsyncCount({ state: "running", retryAfterMs: 60000 }).poll.delayMs, 10000);
 	assert.equal(interpretAsyncCount({ state: "running", retryAfterMs: "soon" }).poll.delayMs, 2000);
 });
+
+import { matchingDisplay } from "./count.js";
+
+test("the matching tile is hidden unless a search or filter applies", () => {
+	assert.equal(matchingDisplay({ filtered: false, status: "ready", rows: 5 }).visible, false);
+	assert.equal(matchingDisplay({ filtered: true, status: "idle" }).visible, true);
+});
+
+test("the matching tile offers a count, shows progress, the answer, or a retry", () => {
+	assert.deepEqual(
+		(({ text, button, buttonDisabled }) => ({ text, button, buttonDisabled }))(matchingDisplay({ filtered: true, status: "idle" })),
+		{ text: "—", button: "Count matches", buttonDisabled: false },
+	);
+	const counting = matchingDisplay({ filtered: true, status: "counting" });
+	assert.equal(counting.buttonDisabled, true);
+	assert.equal(counting.text, "Counting…");
+	const ready = matchingDisplay({ filtered: true, status: "ready", rows: 1234567, tableRows: 12345670, elapsedMs: 820 });
+	assert.equal(ready.text, "1,234,567");
+	assert.equal(ready.detail, "10% of table");
+	assert.match(ready.title, /exact matching rows/);
+	assert.equal(ready.button, "Recount");
+	assert.equal(matchingDisplay({ filtered: true, status: "failed", error: "boom" }).button, "Retry");
+});
+
+test("a matching count of zero is shown as zero, not as missing", () => {
+	assert.equal(matchingDisplay({ filtered: true, status: "ready", rows: 0 }).text, "0");
+});
+
+test("no share of the table is claimed when the table count is unknown or smaller", () => {
+	assert.equal(matchingDisplay({ filtered: true, status: "ready", rows: 50, tableRows: null }).detail, "Exact");
+	assert.equal(matchingDisplay({ filtered: true, status: "ready", rows: 50, tableRows: 10 }).detail, "Exact");
+});
+
+test("a known matching count gives a filtered result its page total", () => {
+	assert.equal(pageStatus({ ...base, unfiltered: false, matchingRows: 1000 }), "Page 1 of 4");
+	assert.equal(pageStatus({ ...base, unfiltered: false, matchingRows: 0 }), "Page 1 of 1");
+	assert.equal(pageStatus({ ...base, unfiltered: false, exactCount: 99999 }), "Page 1", "the table count never describes a filtered result");
+	assert.equal(pageStatus({ ...base, unfiltered: true, matchingRows: 1000, exactCount: 500 }), "Page 1 of 2");
+});

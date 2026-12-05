@@ -59,3 +59,4 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - Enable GitHub secret scanning and push protection on the public repository (a setting only the owner changes).
 - Extend the live tests to the second person in the application handler once a per-person connection source exists.
 - Per-person providers are built and live-tested but not yet wired to a setting; next is the hosted connector (needs the probe results) and keying the async count cache table by person.
+- Matching counts: consider counting automatically for small tables or when a cheap estimate is available, and show it in a pivot or group summary header. The count currently runs only on request.

@@ -15,6 +15,7 @@ import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-ass
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
+import { loadMatchingCount } from "./row-count.js";
 import {
 	goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
@@ -148,6 +149,7 @@ export function searchShortcutLabel(platform) {
 export function registerToolbarEvents() {
 	elements.searchShortcut.textContent = searchShortcutLabel(globalThis.navigator?.platform);
 	elements.search.addEventListener("input", onSearchInput);
+	elements.matchingCountButton.addEventListener("click", loadMatchingCount);
 	elements.previous.addEventListener("click", () => {
 		navigateToPreviousPage();
 	});

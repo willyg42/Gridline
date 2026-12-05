@@ -3,6 +3,20 @@
 All notable changes are listed here, newest first. Versions follow the release
 tags.
 
+## Unreleased
+
+### Added
+- Matching-row counts: while a search or filter applies, a "Matching rows" tile
+  offers "Count matches". It runs one exact `COUNT` in Snowflake over the same
+  validated definition as the grid (`POST /api/v1/matching-count`), shows the
+  share of the table when the table count is known, and gives the filtered
+  result its page total. The count is on request, cancelled and forgotten
+  whenever the search, filters, calculated columns, worksheet or source change,
+  and kept separate from the full-table count. Results are cached per person.
+- Development Snowflake setup (`devtest/`) with a capped warehouse, live tests,
+  and secret-leak guards (`scripts/check-secrets.mjs`).
+- Per-person providers behind the handlers (not yet enabled by any setting).
+
 ## 0.1.2
 
 ### Fixed

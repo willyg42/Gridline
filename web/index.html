@@ -33,11 +33,16 @@
         </div>
       </header>
 
-      <section class="metrics" aria-label="Dataset status">
+      <section class="metrics" id="datasetMetrics" aria-label="Dataset status">
         <div class="metric primary-metric">
           <span>Rows available</span>
           <strong id="rowCount">—</strong>
           <small>Full source table</small>
+        </div>
+        <div class="metric matching-metric" id="matchingMetric" hidden>
+          <span>Matching rows</span>
+          <strong id="matchingCount">—</strong>
+          <small><span id="matchingDetail">Search or filters applied</span> <button class="metric-link" id="matchingCountButton" type="button">Count matches</button></small>
         </div>
         <div class="metric">
           <span>Query time</span>

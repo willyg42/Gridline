@@ -6,9 +6,11 @@ import { number } from "./format.js";
 // makes sense while the result is the whole table: once a search or filter
 // applies, the table's count no longer describes it. An exact count is
 // preferred over the provider's approximate one.
-export function pageStatus({ pageIndex, pageSize, exactCount, approximateRows, unfiltered }) {
+export function pageStatus({ pageIndex, pageSize, exactCount, approximateRows, unfiltered, matchingRows = null }) {
 	let status = `Page ${number.format(pageIndex)}`;
-	if (exactCount !== null && unfiltered) {
+	if (!unfiltered && matchingRows !== null) {
+		status += ` of ${number.format(Math.max(1, Math.ceil(matchingRows / pageSize)))}`;
+	} else if (exactCount !== null && unfiltered) {
 		status += ` of ${number.format(Math.max(1, Math.ceil(exactCount / pageSize)))}`;
 	} else if (approximateRows > 0 && unfiltered) {
 		status += ` of ~${number.format(Math.max(1, Math.ceil(approximateRows / pageSize)))}`;
@@ -62,4 +64,29 @@ export function interpretAsyncCount(result, formatDateTime = defaultDateTime) {
 		},
 		poll: { request: false, delayMs: retryAfter },
 	};
+}
+
+// matchingDisplay is what the "Matching rows" tile shows. The tile exists only
+// while a search or filter applies, and its number is always the count of
+// exactly that definition, never the page or the table.
+//   filtered    whether a search or filter applies
+//   status      idle | counting | ready | failed
+//   rows        the matching count once ready
+//   tableRows   the exact table count when known, for a share
+export function matchingDisplay({ filtered, status, rows = null, tableRows = null, cached = false, elapsedMs = 0, error = "" }) {
+	if (!filtered) return { visible: false };
+	if (status === "counting") {
+		return { visible: true, text: "Counting…", detail: "Counting in Snowflake", title: "Counting the rows that match the search and filters", button: "Counting…", buttonDisabled: true };
+	}
+	if (status === "ready" && rows !== null) {
+		const share = tableRows > 0 && rows <= tableRows ? `${number.format(Math.round((rows / tableRows) * 1000) / 10)}% of table` : "";
+		return {
+			visible: true, text: number.format(rows), detail: share || "Exact", button: "Recount", buttonDisabled: false,
+			title: `${number.format(rows)} exact matching rows · ${cached ? "from a recent count" : `counted in ${number.format(elapsedMs)} ms`}`,
+		};
+	}
+	if (status === "failed") {
+		return { visible: true, text: "Unavailable", detail: "Could not count", title: error || "The matching count failed", button: "Retry", buttonDisabled: false };
+	}
+	return { visible: true, text: "—", detail: "Not counted", title: "Count the rows that match the search and filters", button: "Count matches", buttonDisabled: false };
 }
