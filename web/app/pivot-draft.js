@@ -3,6 +3,8 @@
 // the applied pivot is described. Pure functions; the panel and grid that use
 // them live in pivot-panel.js and pivot-grid.js.
 
+import { dimensionLabel, splitDimension } from "./group-draft.js";
+
 export const maximumPivotRows = 3;
 export const maximumPivotColumns = 2;
 export const maximumPivotFields = 4;
@@ -33,8 +35,10 @@ export const limitMessage = "Use at most three row fields, two column fields, an
 // broken, or null when the request does not make sense.
 export function placeField(draft, axis, key, targetIndex = null) {
 	if (!draft || !["rows", "columns"].includes(axis)) return null;
-	const rows = draft.rows.filter((field) => field !== key);
-	const columns = draft.columns.filter((field) => field !== key);
+	// A date column can sit on the pivot once, whatever its bucket.
+	const base = splitDimension(key).column;
+	const rows = draft.rows.filter((field) => splitDimension(field).column !== base);
+	const columns = draft.columns.filter((field) => splitDimension(field).column !== base);
 	const target = axis === "rows" ? rows : columns;
 	const maximum = axis === "rows" ? maximumPivotRows : maximumPivotColumns;
 	if (target.length >= maximum || rows.length + columns.length >= maximumPivotFields) return { refused: limitMessage };
@@ -135,7 +139,7 @@ export function ruleDescription(pivot, columns, formatNumber) {
 	return parts.join(" · ");
 }
 
-const labelOf = (columns, key) => columns.find((column) => column.key === key)?.label || key;
+const labelOf = dimensionLabel;
 
 // pivotRowHeading is the heading of the row label column: "Region / Status".
 export function pivotRowHeading(rowFields, columns) {

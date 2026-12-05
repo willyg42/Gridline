@@ -202,3 +202,11 @@ test("clicking another value's Total header switches to it and keeps the limit a
 	const rule = { measureIndex: 0, direction: "asc", limit: 5, operator: "greater_than", value: 100 };
 	assert.deepEqual(nextHeaderRule(rule, 2), { measureIndex: 2, direction: "desc", limit: 5, operator: "greater_than", value: 100 });
 });
+
+test("a date column sits on the pivot once, whatever its bucket, and is labelled with it", async () => {
+	const { placeField, pivotRowHeading } = await import("./pivot-draft.js");
+	const placed = placeField({ rows: ["region", "business_date@month"], columns: [] }, "columns", "business_date@year");
+	assert.deepEqual(placed, { rows: ["region"], columns: ["business_date@year"] });
+	const columns = [{ key: "region", label: "Region" }, { key: "business_date", label: "Business date" }];
+	assert.equal(pivotRowHeading(["region", "business_date@quarter"], columns), "Region / Business date (quarter)");
+});

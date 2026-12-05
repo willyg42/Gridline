@@ -9,12 +9,29 @@ import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { buildGroupMeasureControl } from "./grouping-panel.js";
+import { dateBuckets, dimensionLabel, splitDimension } from "./group-draft.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
 	pivotMeasureFormats, placeField, rowRuleForControls, rowRuleFromControls, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
+
+// The bucket chosen for each date column in the field list, used when it is added.
+const fieldBuckets = new Map();
+const keyWithBucket = (column, bucket) => (bucket ? `${column}@${bucket}` : column);
+
+// bucketSelect is the "group dates by" picker for a date field.
+function bucketSelect(label, value, onChange) {
+	const select = document.createElement("select");
+	select.className = "pivot-bucket";
+	select.setAttribute("aria-label", `Group ${label} by`);
+	select.append(new Option("Exact date", ""), ...dateBuckets.map(([bucket, text]) => new Option(text, bucket)));
+	select.value = value;
+	select.addEventListener("change", () => onChange(select.value));
+	select.addEventListener("mousedown", (event) => event.stopPropagation());
+	return select;
+}
 
 // pivotMeasureLabel names a value of the applied (or drafted) pivot, such as "Sum of Net sales".
 export const pivotMeasureLabel = (measure) => measureLabel(measure, state.availableColumns);
@@ -57,20 +74,23 @@ function renderPivotPanel() {
 		const field = document.createElement("div");
 		field.className = "pivot-field";
 		field.draggable = true;
-		field.addEventListener("dragstart", () => { state.pivotDraggedField = column.key; });
+		const pickedKey = () => keyWithBucket(column.key, fieldBuckets.get(column.key) || "");
+		field.addEventListener("dragstart", () => { state.pivotDraggedField = pickedKey(); });
 		const name = document.createElement("span");
 		name.textContent = column.label;
 		const rowButton = document.createElement("button");
 		rowButton.type = "button";
 		rowButton.textContent = "Row";
 		rowButton.title = `Add ${column.label} to rows`;
-		rowButton.addEventListener("click", () => addPivotField("rows", column.key));
+		rowButton.addEventListener("click", () => addPivotField("rows", pickedKey()));
 		const columnButton = document.createElement("button");
 		columnButton.type = "button";
 		columnButton.textContent = "Column";
 		columnButton.title = `Add ${column.label} to columns`;
-		columnButton.addEventListener("click", () => addPivotField("columns", column.key));
-		field.append(name, rowButton, columnButton);
+		columnButton.addEventListener("click", () => addPivotField("columns", pickedKey()));
+		field.append(name);
+		if (column.type === "date") field.append(bucketSelect(column.label, fieldBuckets.get(column.key) || "", (bucket) => fieldBuckets.set(column.key, bucket)));
+		field.append(rowButton, columnButton);
 		elements.pivotFields.append(field);
 	}
 	for (const [axis, container] of [["rows", elements.pivotRows], ["columns", elements.pivotColumns]]) {
@@ -87,7 +107,7 @@ function renderPivotPanel() {
 				addPivotField(axis, state.pivotDraggedField, index);
 			});
 			const label = document.createElement("span");
-			label.textContent = state.availableColumns.find((column) => column.key === key)?.label || key;
+			label.textContent = dimensionLabel(state.availableColumns, key);
 			const remove = document.createElement("button");
 			remove.type = "button";
 			remove.textContent = "×";
@@ -96,7 +116,12 @@ function renderPivotPanel() {
 				draft[axis].splice(index, 1);
 				renderPivotPanel();
 			});
-			item.append(label, remove);
+			const { column: baseKey, bucket } = splitDimension(key);
+			const baseColumn = state.availableColumns.find((column) => column.key === baseKey);
+			if (baseColumn?.type === "date") {
+				label.textContent = baseColumn.label;
+				item.append(label, bucketSelect(baseColumn.label, bucket, (next) => { draft[axis][index] = keyWithBucket(baseKey, next); renderPivotPanel(); }), remove);
+			} else item.append(label, remove);
 			container.append(item);
 		});
 	}

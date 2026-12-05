@@ -82,7 +82,7 @@ Severity: **High** blocks the "default tool" goal for a typical business user;
 | - | --- | --- |
 | G1 | Vertical space: the header, five status tiles, toolbar, connected-table strip and formatting bar left about ten visible rows at 900 px high, and rows are 43 px tall. The grid is the product and should own the screen. *Status tiles are now a single line and rows default to 30 px (about 18 rows at 900 px); the connected-table strip and formatting bar now share one row on wide windows (about 20 rows at 900 px).* | High |
 | G2 | Sorting is one column. There is no multi-column sort and no sort from the header menu with a clear indicator of the active sort across columns. | Medium |
-| G3 | *Addressed for groups; pivots pending in the UI.* No date bucketing (day, week, month, quarter, year) in groups and pivots, the most common spreadsheet analysis on business data. | High |
+| G3 | *Addressed for groups and pivots.* No date bucketing (day, week, month, quarter, year) in groups and pivots, the most common spreadsheet analysis on business data. | High |
 | G4 | No conditional formatting, no number-format presets beyond a few, no column statistics bar. | Medium |
 | G5 | No find-in-results and no go-to-next-match. The search box filters rows rather than finding a value. | Low |
 | G6 | No keyboard shortcut reference and no command palette. Discoverability depends on knowing spreadsheet habits. | Medium |

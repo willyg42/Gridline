@@ -1049,6 +1049,20 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("pivots with a date column bucketed by quarter", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			const bucket = field('Business date').querySelector('select'); bucket.value = 'quarter'; fire(bucket, 'change');
+			[...field('Business date').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (quarter)') && $('gridHead').textContent.includes('Total')", "the pivot with quarters");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("builds a pivot and a linked chart", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);
