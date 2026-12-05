@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,15 +20,22 @@ type application struct {
 	aggregates  *aggregateResultCache
 	// identify resolves who made a request; nil means one local identity.
 	identify identityResolver
+	// people, when set, gives each verified person their own provider so every
+	// query runs under that person's Snowflake identity.
+	people *personProviders
 }
 
-// currentProvider returns the active data provider. When a connection manager
-// is present it owns the provider so the browser can switch accounts at runtime.
-func (app application) currentProvider() TableProvider {
-	if app.connections != nil {
-		return app.connections.Provider()
+// providerFor returns the data provider for whoever made the request. With
+// per-person connections that is their own provider; otherwise a connection
+// manager owns the provider so the browser can switch accounts at runtime.
+func (app application) providerFor(ctx context.Context) (TableProvider, error) {
+	if app.people != nil {
+		return app.people.For(ctx, principalFrom(ctx))
 	}
-	return app.provider
+	if app.connections != nil {
+		return app.connections.Provider(), nil
+	}
+	return app.provider, nil
 }
 
 func (app application) routes() http.Handler {
@@ -41,6 +50,10 @@ func (app application) routes() http.Handler {
 				aggregates.reset()
 			}
 		})
+	}
+	if app.people != nil {
+		sessions := app.sessions
+		app.people.onEvict = func(who Principal) { sessions.deleteOwner(who.ID) }
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -64,7 +77,12 @@ func (app application) routes() http.Handler {
 }
 
 func (app application) handleCount(w http.ResponseWriter, r *http.Request) {
-	counter, ok := app.currentProvider().(ExactRowCounter)
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	counter, ok := provider.(ExactRowCounter)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "exact row count is not enabled"})
 		return
@@ -79,7 +97,12 @@ func (app application) handleCount(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app application) handleCountStatus(w http.ResponseWriter, r *http.Request) {
-	counter, ok := app.currentProvider().(AsyncExactRowCounter)
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	counter, ok := provider.(AsyncExactRowCounter)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "background exact row counts are not enabled"})
 		return
@@ -93,7 +116,12 @@ func (app application) handleCountStatus(w http.ResponseWriter, r *http.Request)
 }
 
 func (app application) handleCountRequest(w http.ResponseWriter, r *http.Request) {
-	counter, ok := app.currentProvider().(AsyncExactRowCounter)
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	counter, ok := provider.(AsyncExactRowCounter)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "background exact row counts are not enabled"})
 		return
@@ -111,15 +139,19 @@ func (app application) handleCountRequest(w http.ResponseWriter, r *http.Request
 }
 
 func (app application) handleSources(w http.ResponseWriter, r *http.Request) {
-	catalog, ok := app.currentProvider().(SourceCatalog)
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	catalog, ok := provider.(SourceCatalog)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "source selection is not enabled"})
 		return
 	}
 	var sources []DataSource
-	var err error
 	if database := r.URL.Query().Get("database"); database != "" {
-		browser, ok := app.currentProvider().(DatabaseCatalog)
+		browser, ok := provider.(DatabaseCatalog)
 		if !ok {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "database selection is not enabled"})
 			return
@@ -136,7 +168,12 @@ func (app application) handleSources(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app application) handleDatabases(w http.ResponseWriter, r *http.Request) {
-	browser, ok := app.currentProvider().(DatabaseCatalog)
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	browser, ok := provider.(DatabaseCatalog)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "database selection is not enabled"})
 		return
@@ -150,7 +187,12 @@ func (app application) handleDatabases(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app application) handleSourceColumns(w http.ResponseWriter, r *http.Request) {
-	catalog, ok := app.currentProvider().(SourceCatalog)
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	catalog, ok := provider.(SourceCatalog)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "source selection is not enabled"})
 		return
@@ -167,6 +209,10 @@ func (app application) writeProviderError(w http.ResponseWriter, operation strin
 	message := err.Error()
 	status := http.StatusBadRequest
 	app.logger.Error("provider request failed", "operation", operation, "error", err)
+	if errors.Is(err, errTooManyPeople) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		return
+	}
 	if strings.Contains(strings.ToLower(message), "snowflake") {
 		message = "Snowflake request failed; check the server logs for details"
 		status = http.StatusBadGateway
@@ -190,6 +236,9 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 		if err != nil || principal.ID == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to continue"})
 			return
+		}
+		if app.people != nil {
+			app.people.Touch(principal.ID)
 		}
 		next.ServeHTTP(w, r.WithContext(withPrincipal(r.Context(), principal)))
 		app.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(started))

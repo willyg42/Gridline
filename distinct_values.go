@@ -63,7 +63,12 @@ func validateDistinctValueSpec(spec *DistinctValueSpec) error {
 }
 
 func (app application) handleDistinctValues(w http.ResponseWriter, r *http.Request) {
-	provider, ok := app.currentProvider().(TableDistinctValuer)
+	base, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	provider, ok := base.(TableDistinctValuer)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "filter value discovery is not enabled for this data provider"})
 		return

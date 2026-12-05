@@ -252,7 +252,11 @@ func (app application) handleAggregate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app application) aggregate(ctx context.Context, spec AggregateSpec) (AggregateResult, error) {
-	aggregator, ok := app.currentProvider().(TableAggregator)
+	provider, err := app.providerFor(ctx)
+	if err != nil {
+		return AggregateResult{}, err
+	}
+	aggregator, ok := provider.(TableAggregator)
 	if !ok {
 		return AggregateResult{}, errors.New("aggregation is not enabled for this data provider")
 	}
@@ -335,7 +339,12 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if pivoter, ok := app.currentProvider().(TablePivoter); ok {
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	if pivoter, ok := provider.(TablePivoter); ok {
 		result, err := pivoter.Pivot(r.Context(), spec)
 		if err != nil {
 			app.writeProviderError(w, "build pivot table", err)

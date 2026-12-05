@@ -38,13 +38,34 @@ optimization that needs a policy-equivalence check.
 No resolver other than the local one exists yet. Nothing in this change can be
 turned on by an operator.
 
+## Done next: a provider per person (`providers.go`)
+
+- `personProviders` gives each verified person their own provider, created on
+  first use by a `personConnector` that receives the request context (so a hosted
+  connector can read that request's credential). The provider carries that
+  person's connection pool, source catalog, column metadata and exact-count
+  cache, so none of those is shared.
+- Concurrent first requests connect once; a failed connection is not remembered
+  and its detail is logged, never sent to the browser; the pool is bounded (64
+  people, answered with 503 beyond that); every request by a person keeps their
+  provider alive; people idle for 45 minutes (longer than a query session
+  lives) are closed together with their query sessions; `Close` releases all.
+- Handlers ask `application.providerFor(ctx)`. With no pool configured the
+  behavior is the same as before.
+- Tested with fakes (separation, single connect, failure, bound, idle eviction,
+  session release, mutation-checked) and live: two people through one server
+  against a real account, each on their own Snowflake user, with different
+  counts, aggregates and masking and no shared cache or session.
+- Not wired to any setting yet. The remaining piece is the connector for hosted
+  deployments (reading the caller token), which waits for the probe results.
+
 ## Still keyed to one identity (not yet changed)
 
 | Where | What it holds | Risk with several people | Change |
 | --- | --- | --- | --- |
-| `SnowflakeProvider.db` (`snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | A connection source per person: a connector that reads the current request's caller token, pooled per person with a short idle lifetime. |
-| `SnowflakeProvider.catalogs`, `scopedProviders`, `columns` | Source lists and column metadata discovered once. | One person's view of what exists (including masked or hidden objects) is shown to everyone. | Discover per person, or cache per person. |
-| Exact counts (`exact_counts.go`, a Snowflake cache table) | A full-table count, shared. | Ignores row policies, so it tells a restricted person how large the hidden data is. | Count per person (or per verified role set); keep the shared count only for sources known to have no row policy. |
+| `SnowflakeProvider.db` (`snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | **Done for the pool** (a provider per person). Still needed: the hosted connector that reads the caller token. |
+| `SnowflakeProvider.catalogs`, `scopedProviders`, `columns` | Source lists and column metadata discovered once. | One person's view of what exists is shown to everyone. | **Done**: they live on each person's own provider. |
+| Exact counts (`exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | `exact` is per person now. Key the `async` cache table by person before enabling it with several people. |
 | Background work (counts, prefetch, later exports) | Runs outside a request. | A caller token lasts 120 seconds by default. | Decide per job type: open the connection while the token is valid and keep it; raise the validity; or run only policy-free work as the service. |
 | Distinct-value suggestions (`distinct_values.go`) | Not cached today. | None now. | Keep uncached, or key by person if cached later. |
 | Browser workbook storage | Per browser. | None for execution. | Becomes a repository keyed by the verified person (see the strategy). |
@@ -73,9 +94,10 @@ why the pool is per person and the probe records connect times.
 
 1. Run the probe and settle the open questions in the spike (default role,
    caller-grant burden, token behaviour).
-2. Add the connection source and the hosted resolver behind a setting that is off
-   by default, with a fake Snowflake in tests for the token handling.
-3. Make source discovery and column metadata per person.
+2. ~~Add the per-person provider pool~~ (done). Add the hosted resolver and the
+   connector behind a setting that is off by default, with a fake Snowflake in
+   tests for the token handling.
+3. ~~Make source discovery and column metadata per person~~ (done with the pool).
 4. Make exact counts per person, then the background-work policy.
 5. Add a second deployment test with two people on policy-restricted data and
    assert they see different rows and counts (this needs a real account, so it
