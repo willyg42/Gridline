@@ -139,6 +139,7 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 			return connectionInfo{}, connectionError{err.Error()}
 		}
 		request = mergeProfileRequest(loaded, request)
+		request.Profile = loaded.Name
 	}
 	settings, err := settingsFromConnectionRequest(request)
 	if err != nil {
@@ -168,6 +169,11 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 		if err := manager.profiles.Save(request); err != nil {
 			return info, connectionError{"connected, but the connection could not be saved: " + err.Error()}
 		}
+		request.Profile = profileNameFor(request)
+	}
+	if request.Profile != "" && manager.profiles != nil {
+		// A failure to remember it must not fail a connection that worked.
+		_ = manager.profiles.SetLast(request.Profile)
 	}
 	return info, nil
 }
@@ -176,6 +182,10 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 func (manager *connectionManager) Disconnect() (connectionInfo, error) {
 	if manager.Info().Managed {
 		return connectionInfo{}, errConnectionManaged
+	}
+	if manager.profiles != nil {
+		// Disconnecting is a choice: do not offer to reconnect on the next launch.
+		manager.profiles.ClearLast()
 	}
 	manager.mu.Lock()
 	previous := manager.provider
@@ -267,6 +277,9 @@ func (app application) handleConnection(w http.ResponseWriter, r *http.Request) 
 		response := map[string]any{"connection": app.connections.Info()}
 		if app.connections.profiles != nil {
 			response["profiles"] = app.connections.profiles.List()
+			if last := app.connections.profiles.Last(); last != "" {
+				response["lastProfile"] = last
+			}
 		}
 		writeJSON(w, http.StatusOK, response)
 	case http.MethodPost:

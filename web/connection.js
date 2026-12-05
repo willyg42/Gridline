@@ -58,7 +58,7 @@
 	// the person dismisses it: as the whole first screen when no worksheet has a
 	// table yet ("first"), or as a slim reconnect card above a worksheet ("banner")
 	// when they have saved connections.
-	function welcomeModel({ current, profiles, dismissed, pickerOpen }) {
+	function welcomeModel({ current, profiles, dismissed, pickerOpen, lastProfile = "" }) {
 		const none = { visible: false, mode: "", cards: [] };
 		if (!current || current.state === "connected" || current.managed || dismissed) return none;
 		const cards = (profiles || []).map((profile) => ({
@@ -66,10 +66,36 @@
 			title: profile.name,
 			detail: [profile.user, profile.account].filter(Boolean).join(" @ ") || profile.account || "",
 			method: methodLabels[profile.authMethod] || "",
+			last: profile.name === lastProfile,
 		}));
+		// The connection used last comes first.
+		cards.sort((a, b) => Number(b.last) - Number(a.last));
 		if (pickerOpen) return { visible: true, mode: "first", cards };
 		if (cards.length) return { visible: true, mode: "banner", cards };
 		return none;
+	}
+
+	// sentence makes a server message read as a sentence: capital first, ending in punctuation.
+	function sentence(message) {
+		const text = String(message || "").trim();
+		if (!text) return "";
+		const capital = text[0].toUpperCase() + text.slice(1);
+		return /[.!?]$/.test(capital) ? capital : capital + ".";
+	}
+
+	// Sign-in methods that need nothing from the person once the secret is in the
+	// keychain. Single sign-on opens a browser and a password may need a fresh MFA
+	// code, so those are offered, not started.
+	const silentMethods = ["key_pair", "pat"];
+
+	// reconnectPlan says which saved connection to reopen on launch, if any: the
+	// one used last, when it can sign in silently, the app is on the demo, the
+	// person has not dismissed the welcome card, and it was not already tried in
+	// this session (so a failure is never retried in a loop).
+	function reconnectPlan({ current, profiles, lastProfile, dismissed, attempted }) {
+		if (!current || current.state !== "demo" || current.managed || dismissed || attempted || !lastProfile) return null;
+		const profile = (profiles || []).find((item) => item.name === lastProfile);
+		return profile && silentMethods.includes(profile.authMethod) ? profile.name : null;
 	}
 
 	function mount(document, fetchImpl, storage, reload) {
@@ -82,6 +108,7 @@
 		const status = $("connectionStatus");
 		const submit = $("connectionConnect");
 		let profiles = [];
+		let lastProfile = "";
 		let current = { state: "demo" };
 
 		const valuesFromForm = () => ({
@@ -111,7 +138,7 @@
 			// chosen yet. Adding a worksheet later must show the picker.
 			const tabs = $("sheetTabs");
 			const firstRun = Boolean(picker && !picker.hidden && (!tabs || tabs.children.length <= 1));
-			const model = welcomeModel({ current, profiles, dismissed: dismissed(), pickerOpen: firstRun });
+			const model = welcomeModel({ current, profiles, lastProfile, dismissed: dismissed(), pickerOpen: firstRun });
 			welcome.hidden = !model.visible;
 			welcome.dataset.mode = model.mode;
 			if (!model.visible) return;
@@ -127,7 +154,7 @@
 				const detail = document.createElement("span");
 				detail.textContent = card.detail;
 				const method = document.createElement("small");
-				method.textContent = card.method;
+				method.textContent = card.last ? `${card.method} · last used` : card.method;
 				item.append(title, detail, method);
 				item.addEventListener("click", () => connectProfile(card.name));
 				return item;
@@ -143,16 +170,16 @@
 
 		// connectProfile signs in with a saved connection in one click. Secrets come
 		// from the system keychain; single sign-on opens the browser.
-		async function connectProfile(name) {
+		async function connectProfile(name, automatic = false) {
 			const profile = profiles.find((item) => item.name === name);
 			setWelcomeStatus(profile?.authMethod === "external_browser"
 				? "Complete sign-in in the browser window Snowflake just opened…"
-				: `Connecting to ${name}…`, false);
+				: automatic ? `Reconnecting to ${name}…` : `Connecting to ${name}…`, false);
 			welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = true; });
 			try {
 				finish(await send("POST", { profile: name }));
 			} catch (error) {
-				setWelcomeStatus(`${error.message} Use "Connect to Snowflake" to edit this connection.`, true);
+				setWelcomeStatus(`${sentence(error.message)} Use "Connect to Snowflake" to edit this connection.`, true);
 				welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = false; });
 			}
 		}
@@ -204,6 +231,7 @@
 				const payload = await (await fetchImpl("/api/v1/connection")).json();
 				current = payload.connection || payload;
 				profiles = payload.profiles || [];
+				lastProfile = payload.lastProfile || "";
 			} catch {
 				current = { state: "demo" };
 			}
@@ -289,8 +317,15 @@
 		}
 
 		syncVisibility();
-		refresh();
+		const reconnectKey = "gridline:reconnect-attempted";
+		refresh().then(() => {
+			const attempted = (() => { try { return sessionStore?.getItem(reconnectKey) === "1"; } catch { return true; } })();
+			const name = reconnectPlan({ current, profiles, lastProfile, dismissed: dismissed(), attempted });
+			if (!name) return;
+			try { sessionStore?.setItem(reconnectKey, "1"); } catch { return; }
+			connectProfile(name, true);
+		});
 	}
 
-	return { connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels };
+	return { connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
 });

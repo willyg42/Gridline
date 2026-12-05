@@ -65,7 +65,7 @@ Severity: **High** blocks the "default tool" goal for a typical business user;
 | C2 | The server already normalizes a pasted account URL (`normalizeAccountIdentifier`), but the form's placeholder only shows `myorg-myaccount`, does not say a URL works, and does not show the normalized value back. Locators with a region (`xy12345.us-east-1`) are passed through unchecked. | Medium |
 | C3 | The warehouse field is prefilled with `COMPUTE_WH`, which may not exist for this person. Role is optional but blank, so the default role decides what they see and nothing explains that. | Medium |
 | C4 | No "Test connection" with a human-readable diagnosis (wrong account, no warehouse, role lacks usage, SSO popup blocked). Errors surface after Connect. | Medium |
-| C5 | *Partly addressed: saved connections are now one-click cards on the welcome card.* Recent worksheets and tables are still not listed, and the connection resets to the demo on each launch. | High |
+| C5 | *Partly addressed: saved connections are now one-click cards on the welcome card.* Recent worksheets and tables are still not listed. The last connection is now remembered and reopened on launch when it signs in silently. | High |
 | C6 | Single sign-on opens the system browser and the person must come back. There is no status ("waiting for your browser…") with a cancel and retry. *Unverified.* | Medium |
 
 ### Finding data

@@ -47,9 +47,10 @@ Ranked by impact on adoption.
    use the warehouse, SSO window closed).
 2. **A real start screen** (C1, C5). *Started: a welcome card with saved
    connections as one-click cards, "Connect", and "Explore the demo data".*
-   Next: recent worksheets and tables, "Open a table" search, and remembering
-   the last connection so launching the app reconnects (single sign-on needs a
-   click, key pair and keychain connections can go straight in).
+   *Also done: the last connection is remembered and reopened on launch when
+   it signs in silently (key pair, access token); single sign-on and password
+   connections show as a "last used" card.* Next: recent worksheets and
+   tables, and an "Open a table" search.
 3. **Find data by typing** (D1, D2, D3). One search box over every database,
    schema, table and column the person can see, with recents, favorites,
    row-count and last-changed hints, and a column preview with sample values.
@@ -138,7 +139,7 @@ governance. Neither path forks the product.
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
 2. Done: welcome card with saved connections, thin status bar, compact rows.
-   Next: recent worksheets and tables, reconnect on launch, merged toolbar.
+   Done: reconnect on launch. Next: recent worksheets and tables, merged toolbar.
 3. Catalog search (3), then show-the-SQL (8) and date buckets (7).
 4. Files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.

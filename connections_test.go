@@ -331,3 +331,63 @@ func TestListenAddress(t *testing.T) {
 		t.Error("loopback detection wrong")
 	}
 }
+
+func TestLastConnectionIsRememberedUntilDisconnectOrDelete(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	if manager.profiles.Last() != "" {
+		t.Fatal("nothing has been used yet")
+	}
+	if _, err := manager.Connect(connectionRequest{Name: "prod", Remember: true, Account: "org-acct", User: "ada", AuthMethod: "key_pair", PrivateKey: "-----BEGIN PRIVATE KEY-----\nx"}); err != nil {
+		t.Fatal(err)
+	}
+	if manager.profiles.Last() != "prod" {
+		t.Fatalf("saving and connecting should remember the connection, got %q", manager.profiles.Last())
+	}
+	if _, err := manager.Disconnect(); err != nil {
+		t.Fatal(err)
+	}
+	if manager.profiles.Last() != "" {
+		t.Fatal("disconnecting is a choice and must not be undone on the next launch")
+	}
+	if _, err := manager.Connect(connectionRequest{Profile: "prod"}); err != nil {
+		t.Fatal(err)
+	}
+	if manager.profiles.Last() != "prod" {
+		t.Fatal("connecting through a saved profile should remember it")
+	}
+	if err := manager.profiles.Delete("prod"); err != nil {
+		t.Fatal(err)
+	}
+	if manager.profiles.Last() != "" {
+		t.Fatal("a deleted connection must not be offered again")
+	}
+}
+
+func TestLastConnectionFileHoldsNoSecrets(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	if _, err := manager.Connect(connectionRequest{Name: "prod", Remember: true, Account: "org-acct", User: "ada", AuthMethod: "password", Password: "hunter2-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(manager.profiles.lastPath())
+	if err != nil || string(data) != "prod" {
+		t.Fatalf("last-connection file = %q, %v", data, err)
+	}
+}
+
+func TestConnectionEndpointReportsTheLastProfile(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	if _, err := manager.Connect(connectionRequest{Name: "prod", Remember: true, Account: "org-acct", User: "ada", AuthMethod: "key_pair", PrivateKey: "-----BEGIN PRIVATE KEY-----\nx"}); err != nil {
+		t.Fatal(err)
+	}
+	manager.Disconnect()
+	if _, err := manager.Connect(connectionRequest{Profile: "prod"}); err != nil {
+		t.Fatal(err)
+	}
+	manager.mu.Lock()
+	manager.provider, manager.info = DemoProvider{}, connectionInfo{State: "demo"}
+	manager.mu.Unlock()
+	recorder := do(application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes(), "", http.MethodGet, "/api/v1/connection", "")
+	if !strings.Contains(recorder.Body.String(), `"lastProfile":"prod"`) {
+		t.Fatalf("expected the last profile in the response: %s", recorder.Body.String())
+	}
+}
