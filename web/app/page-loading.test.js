@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state, querySessionClient, rollingPageLimit }, { elements }, load] = await loadBrowserModules(["./state.js", "./elements.js", "./page-loading.js"]);
+const [{ state, querySessionClient, rollingPageLimit, setVirtualRowHeight }, { elements }, load] = await loadBrowserModules(["./state.js", "./elements.js", "./page-loading.js"]);
+// These tests work out scroll positions from a 43 px row, whatever the app's default density is.
+setVirtualRowHeight(43);
 
 const toasts = [];
 const nodeList = [];

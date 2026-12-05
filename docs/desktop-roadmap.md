@@ -45,17 +45,18 @@ Ranked by impact on adoption.
    filled after connecting, never prefilled guesses. A "Test" step explains
    failures in plain language (account not found, no warehouse, role cannot
    use the warehouse, SSO window closed).
-2. **A real start screen** (C1, C5). Recent connections as one-click cards,
-   recent worksheets, "Open a table", "Try the demo". Replace the demo picker
-   as the first thing a new user sees.
+2. **A real start screen** (C1, C5). *Started: a welcome card with saved
+   connections as one-click cards, "Connect", and "Explore the demo data".*
+   Next: recent worksheets and tables, "Open a table" search, and remembering
+   the last connection so launching the app reconnects (single sign-on needs a
+   click, key pair and keychain connections can go straight in).
 3. **Find data by typing** (D1, D2, D3). One search box over every database,
    schema, table and column the person can see, with recents, favorites,
    row-count and last-changed hints, and a column preview with sample values.
    Cache the catalog and refresh in the background.
 4. **A grid that owns the screen** (G1, Q2). *Started: the status tiles are one
    thin line by default, with a Details toggle (10 to 12 visible rows at 900
-   px).* Next: a compact row height (rows are 43 px; the virtual-grid constant
-   and CSS must change together), merge the connected-table strip and the
+   px).* *Done: compact 30 px rows by default with a toggle.* Next: merge the connected-table strip and the
    formatting bar into one toolbar, and target 25 visible rows at 900 px.
 5. **Signed installers and updates** (I1, I2, I3). Windows installer (MSI or
    MSIX) with signing, macOS notarized dmg, Linux AppImage or deb; winget,
@@ -136,8 +137,8 @@ governance. Neither path forks the product.
 ## Order of work
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
-2. Start screen with recent connections and worksheets; thin status bar and
-   taller grid (items 2 and 4).
+2. Done: welcome card with saved connections, thin status bar, compact rows.
+   Next: recent worksheets and tables, reconnect on launch, merged toolbar.
 3. Catalog search (3), then show-the-SQL (8) and date buckets (7).
 4. Files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.

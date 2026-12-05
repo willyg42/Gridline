@@ -51,6 +51,27 @@
 		return body;
 	}
 
+	const methodLabels = { external_browser: "Single sign-on", password: "Password", key_pair: "Key pair", pat: "Access token" };
+
+	// welcomeModel decides whether the welcome card shows and what is on it. It
+	// shows while the app is on the demo data and not managed by a deployment, until
+	// the person dismisses it: as the whole first screen when no worksheet has a
+	// table yet ("first"), or as a slim reconnect card above a worksheet ("banner")
+	// when they have saved connections.
+	function welcomeModel({ current, profiles, dismissed, pickerOpen }) {
+		const none = { visible: false, mode: "", cards: [] };
+		if (!current || current.state === "connected" || current.managed || dismissed) return none;
+		const cards = (profiles || []).map((profile) => ({
+			name: profile.name,
+			title: profile.name,
+			detail: [profile.user, profile.account].filter(Boolean).join(" @ ") || profile.account || "",
+			method: methodLabels[profile.authMethod] || "",
+		}));
+		if (pickerOpen) return { visible: true, mode: "first", cards };
+		if (cards.length) return { visible: true, mode: "banner", cards };
+		return none;
+	}
+
 	function mount(document, fetchImpl, storage, reload) {
 		const $ = (id) => document.getElementById(id);
 		const button = $("connectionButton");
@@ -76,6 +97,64 @@
 			});
 			$("conn_cacheRow").hidden = fields.countMode.value !== "async";
 			$("conn_nameRow").hidden = !$("conn_remember").checked;
+		}
+
+		const welcome = $("welcome");
+		const dismissedKey = "gridline:welcome-dismissed";
+		const sessionStore = (() => { try { return document.defaultView?.sessionStorage; } catch { return null; } })();
+		const dismissed = () => { try { return sessionStore?.getItem(dismissedKey) === "1"; } catch { return false; } };
+
+		function renderWelcome() {
+			if (!welcome) return;
+			const picker = $("sourceSetup");
+			// The welcome replaces the picker only on a true first run: one worksheet and no table
+			// chosen yet. Adding a worksheet later must show the picker.
+			const tabs = $("sheetTabs");
+			const firstRun = Boolean(picker && !picker.hidden && (!tabs || tabs.children.length <= 1));
+			const model = welcomeModel({ current, profiles, dismissed: dismissed(), pickerOpen: firstRun });
+			welcome.hidden = !model.visible;
+			welcome.dataset.mode = model.mode;
+			if (!model.visible) return;
+			$("welcomeDemo").textContent = model.mode === "first" ? "Explore the demo data" : "Not now";
+			const list = $("welcomeProfiles");
+			list.replaceChildren(...model.cards.map((card) => {
+				const item = document.createElement("button");
+				item.type = "button";
+				item.className = "welcome-card";
+				item.dataset.profile = card.name;
+				const title = document.createElement("strong");
+				title.textContent = card.title;
+				const detail = document.createElement("span");
+				detail.textContent = card.detail;
+				const method = document.createElement("small");
+				method.textContent = card.method;
+				item.append(title, detail, method);
+				item.addEventListener("click", () => connectProfile(card.name));
+				return item;
+			}));
+			$("welcomeSaved").hidden = model.cards.length === 0;
+		}
+
+		function setWelcomeStatus(message, isError) {
+			const element = $("welcomeStatus");
+			element.textContent = message;
+			element.dataset.error = isError ? "true" : "false";
+		}
+
+		// connectProfile signs in with a saved connection in one click. Secrets come
+		// from the system keychain; single sign-on opens the browser.
+		async function connectProfile(name) {
+			const profile = profiles.find((item) => item.name === name);
+			setWelcomeStatus(profile?.authMethod === "external_browser"
+				? "Complete sign-in in the browser window Snowflake just opened…"
+				: `Connecting to ${name}…`, false);
+			welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = true; });
+			try {
+				finish(await send("POST", { profile: name }));
+			} catch (error) {
+				setWelcomeStatus(`${error.message} Use "Connect to Snowflake" to edit this connection.`, true);
+				welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = false; });
+			}
 		}
 
 		function renderButton() {
@@ -130,6 +209,7 @@
 			}
 			renderButton();
 			renderProfiles();
+			renderWelcome();
 		}
 
 		function setStatus(message, isError) {
@@ -196,9 +276,21 @@
 			}
 		});
 
+		if (welcome) {
+			$("welcomeConnect").addEventListener("click", () => button.click());
+			$("welcomeDemo").addEventListener("click", () => {
+				try { sessionStore?.setItem(dismissedKey, "1"); } catch { /* dismissed for now only */ }
+				renderWelcome();
+			});
+			// The picker opens and closes after this script runs; follow it.
+			const picker = $("sourceSetup");
+			const Observer = document.defaultView?.MutationObserver;
+			if (picker && Observer) new Observer(renderWelcome).observe(picker, { attributes: true, attributeFilter: ["hidden"] });
+		}
+
 		syncVisibility();
 		refresh();
 	}
 
-	return { connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey };
+	return { connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels };
 });

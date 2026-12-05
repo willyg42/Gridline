@@ -61,11 +61,11 @@ Severity: **High** blocks the "default tool" goal for a typical business user;
 
 | # | Finding | Severity |
 | - | --- | --- |
-| C1 | First run lands on a demo worksheet picker ("Choose data for this worksheet" for a demo table) with empty status tiles. The first screen does not say what to do or invite connecting. | High |
+| C1 | *Addressed: a welcome card now leads first run.* First run landed on a demo worksheet picker ("Choose data for this worksheet" for a demo table) with empty status tiles. The first screen does not say what to do or invite connecting. | High |
 | C2 | The server already normalizes a pasted account URL (`normalizeAccountIdentifier`), but the form's placeholder only shows `myorg-myaccount`, does not say a URL works, and does not show the normalized value back. Locators with a region (`xy12345.us-east-1`) are passed through unchecked. | Medium |
 | C3 | The warehouse field is prefilled with `COMPUTE_WH`, which may not exist for this person. Role is optional but blank, so the default role decides what they see and nothing explains that. | Medium |
 | C4 | No "Test connection" with a human-readable diagnosis (wrong account, no warehouse, role lacks usage, SSO popup blocked). Errors surface after Connect. | Medium |
-| C5 | Saved connections exist but are only reachable inside the dialog. There is no start screen listing recent connections and recent worksheets. | High |
+| C5 | *Partly addressed: saved connections are now one-click cards on the welcome card.* Recent worksheets and tables are still not listed, and the connection resets to the demo on each launch. | High |
 | C6 | Single sign-on opens the system browser and the person must come back. There is no status ("waiting for your browser…") with a cancel and retry. *Unverified.* | Medium |
 
 ### Finding data
@@ -80,7 +80,7 @@ Severity: **High** blocks the "default tool" goal for a typical business user;
 
 | # | Finding | Severity |
 | - | --- | --- |
-| G1 | Vertical space: the header, five status tiles, toolbar, connected-table strip and formatting bar left about ten visible rows at 900 px high, and rows are 43 px tall. The grid is the product and should own the screen. *Status tiles are now a single line by default (12 rows); row height and the two toolbars remain.* | High |
+| G1 | Vertical space: the header, five status tiles, toolbar, connected-table strip and formatting bar left about ten visible rows at 900 px high, and rows are 43 px tall. The grid is the product and should own the screen. *Status tiles are now a single line and rows default to 30 px (about 18 rows at 900 px); the connected-table strip and the two toolbars remain.* | High |
 | G2 | Sorting is one column. There is no multi-column sort and no sort from the header menu with a clear indicator of the active sort across columns. | Medium |
 | G3 | No date bucketing (day, week, month, quarter, year) in groups and pivots, the most common spreadsheet analysis on business data. | High |
 | G4 | No conditional formatting, no number-format presets beyond a few, no column statistics bar. | Medium |

@@ -107,7 +107,9 @@ export const state = {
 
 export const pageCacheLimit = 10;
 export const prefetchDepth = 2;
-export const virtualRowHeight = 43;
+// Changes with the row density setting (see row-density.js); importers see the live value.
+export let virtualRowHeight = 30;
+export function setVirtualRowHeight(height) { virtualRowHeight = height; }
 export const virtualHeaderHeight = 38;
 export const virtualOverscan = 8;
 export const virtualColumnOverscan = 320;
