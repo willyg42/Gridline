@@ -12,6 +12,7 @@ tags.
 - Compact rows (30 px) are the default, with a toolbar button for comfortable rows (43 px); the choice is remembered. Row height for virtual scrolling and the CSS row height change together.
 
 ### Changed
+- At 1180 px and wider, the connected-table strip and the cell-formatting bar share one row, giving the grid another 34 px (about 20 visible rows at 900 px). Narrower windows stack them as before.
 - The status tiles (rows, query time, compute, freshness) are one thin line by default so the grid has more room; a Details toggle restores the cards and the choice is remembered.
 
 ### Fixed

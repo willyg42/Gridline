@@ -80,7 +80,7 @@ Severity: **High** blocks the "default tool" goal for a typical business user;
 
 | # | Finding | Severity |
 | - | --- | --- |
-| G1 | Vertical space: the header, five status tiles, toolbar, connected-table strip and formatting bar left about ten visible rows at 900 px high, and rows are 43 px tall. The grid is the product and should own the screen. *Status tiles are now a single line and rows default to 30 px (about 18 rows at 900 px); the connected-table strip and the two toolbars remain.* | High |
+| G1 | Vertical space: the header, five status tiles, toolbar, connected-table strip and formatting bar left about ten visible rows at 900 px high, and rows are 43 px tall. The grid is the product and should own the screen. *Status tiles are now a single line and rows default to 30 px (about 18 rows at 900 px); the connected-table strip and formatting bar now share one row on wide windows (about 20 rows at 900 px).* | High |
 | G2 | Sorting is one column. There is no multi-column sort and no sort from the header menu with a clear indicator of the active sort across columns. | Medium |
 | G3 | No date bucketing (day, week, month, quarter, year) in groups and pivots, the most common spreadsheet analysis on business data. | High |
 | G4 | No conditional formatting, no number-format presets beyond a few, no column statistics bar. | Medium |
