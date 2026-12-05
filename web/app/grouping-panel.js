@@ -9,7 +9,7 @@ import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { isGroupingActive } from "./worksheet-state.js";
 import {
-	aggregateFunctions, dimensionDisabled, draftFromGrouping, draftProblem, groupHint, groupableColumns, maximumGroupMeasures, numericColumns,
+	aggregateFunctions, dateBuckets, dimensionDisabled, dimensionFor, splitDimension, withBucket, draftFromGrouping, draftProblem, groupHint, groupableColumns, maximumGroupMeasures, numericColumns,
 	reconcileMeasure, withDimension,
 } from "./group-draft.js";
 
@@ -37,13 +37,26 @@ function renderGroupPanel() {
 		label.className = "group-dimension";
 		const checkbox = document.createElement("input");
 		checkbox.type = "checkbox";
-		checkbox.checked = draft.dimensions.includes(column.key);
+		const chosen = dimensionFor(draft.dimensions, column.key);
+		checkbox.checked = Boolean(chosen);
 		checkbox.disabled = dimensionDisabled(draft, column.key);
 		checkbox.addEventListener("change", () => {
 			draft.dimensions = withDimension(draft.dimensions, column.key, checkbox.checked);
 			renderGroupPanel();
 		});
 		label.append(checkbox, document.createTextNode(column.label));
+		if (column.type === "date" && chosen) {
+			const bucket = document.createElement("select");
+			bucket.className = "group-bucket";
+			bucket.setAttribute("aria-label", `Group ${column.label} by`);
+			bucket.append(new Option("Exact date", ""), ...dateBuckets.map(([value, text]) => new Option(text, value)));
+			bucket.value = splitDimension(chosen).bucket;
+			bucket.addEventListener("change", () => {
+				draft.dimensions = withBucket(draft.dimensions, column.key, bucket.value);
+				renderGroupPanel();
+			});
+			label.append(bucket);
+		}
 		elements.groupDimensions.append(label);
 	});
 	elements.groupMeasures.replaceChildren();

@@ -57,12 +57,12 @@ func (provider *SnowflakeProvider) buildPivotQueryPlan(spec PivotSpec) (pivotQue
 	dimensionColumns := make([]snowflakeColumn, len(dimensionKeys))
 	dimensionSQL := make([]string, len(dimensionKeys))
 	for index, key := range dimensionKeys {
-		column, found := provider.resolveColumn(key)
-		if !found {
-			return pivotQueryPlan{}, fmt.Errorf("unknown pivot dimension %q", key)
+		column, expression, err := provider.resolveDimension(key)
+		if err != nil {
+			return pivotQueryPlan{}, err
 		}
-		dimensionColumns[index] = column
-		dimensionSQL[index] = quoteSnowflakeIdentifier(column.name)
+		dimensionColumns[index] = snowflakeColumn{ui: column}
+		dimensionSQL[index] = expression
 	}
 
 	measureSQL := make([]string, len(spec.Measures))

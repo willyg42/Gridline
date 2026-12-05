@@ -25,14 +25,37 @@ export function draftFromGrouping(grouping, active) {
 	return structuredClone(active ? grouping : newGroupDraft());
 }
 
+// Date columns can be grouped by day, week, month, quarter or year. A bucketed
+// dimension is the column key plus "@" and the bucket, for example
+// "business_date@month"; the server turns it into DATE_TRUNC in Snowflake.
+export const dateBuckets = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]];
+const bucketNames = dateBuckets.map(([name]) => name);
+
+// splitDimension separates a dimension key into its column and bucket ("" if none).
+export function splitDimension(key) {
+	const position = String(key).lastIndexOf("@");
+	if (position > 0 && bucketNames.includes(key.slice(position + 1))) return { column: key.slice(0, position), bucket: key.slice(position + 1) };
+	return { column: key, bucket: "" };
+}
+
+// dimensionFor is the draft entry for a column, whatever its bucket, or undefined.
+export const dimensionFor = (dimensions, column) => dimensions.find((item) => splitDimension(item).column === column);
+
 // withDimension returns the group columns after ticking or unticking one.
 export function withDimension(dimensions, key, checked) {
-	return checked ? [...dimensions, key] : dimensions.filter((item) => item !== key);
+	const base = splitDimension(key).column;
+	const others = dimensions.filter((item) => splitDimension(item).column !== base);
+	return checked ? [...others, key] : others;
+}
+
+// withBucket changes how an already chosen date column is grouped, keeping its place.
+export function withBucket(dimensions, column, bucket) {
+	return dimensions.map((item) => (splitDimension(item).column === column ? (bucket ? `${column}@${bucket}` : column) : item));
 }
 
 // dimensionDisabled: once the limit is reached, only ticked columns stay available.
 export function dimensionDisabled(draft, key) {
-	return !draft.dimensions.includes(key) && draft.dimensions.length >= maximumGroupDimensions;
+	return !dimensionFor(draft.dimensions, splitDimension(key).column) && draft.dimensions.length >= maximumGroupDimensions;
 }
 
 // reconcileMeasure applies the rule that only a count may use "Rows": any other
@@ -58,7 +81,14 @@ export function draftProblem(draft) {
 }
 
 // dimensionLabel is a group column's display name, or its key if it no longer exists.
-export const dimensionLabel = (columns, key) => columns.find((column) => column.key === key)?.label || key;
+export function dimensionLabel(columns, key) {
+	const exact = columns.find((column) => column.key === key);
+	if (exact) return exact.label;
+	const { column, bucket } = splitDimension(key);
+	const base = columns.find((item) => item.key === column);
+	if (!base) return key;
+	return bucket ? `${base.label} (${bucket})` : base.label;
+}
 
 export function groupBannerText(result, columns) {
 	const labels = result.dimensions.map((key) => dimensionLabel(columns, key));

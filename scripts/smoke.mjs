@@ -1027,6 +1027,28 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('groupBanner').hidden && $('groupPanel').hidden && dataRows().length > 6 && !$('groupButton').classList.contains('active')", "the detail grid to return");
 	});
 
+	await step("groups a date column by month and drills into one month", async () => {
+		await page.eval(`(async () => {
+			$('groupButton').click(); await wait(150);
+			const row = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Business date'));
+			const box = row.querySelector('input'); box.checked = true; fire(box, 'change'); await wait(50);
+			const bucket = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Business date')).querySelector('select');
+			bucket.value = 'month'; fire(bucket, 'change');
+			$('applyGroupingButton').click(); return true;
+		})()`);
+		await page.until("!$('groupBanner').hidden && $('groupBannerText').textContent === 'Grouped by Business date (month)' && document.querySelectorAll('#gridBody tr.group-level-0').length > 1", "groups by month");
+		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr.group-level-0 .group-label > span:not(.leaf-spacer)')].map((s) => s.textContent)");
+		assert(labels.every((label) => /-01$/.test(label)), `every month group starts on the first: ${labels.slice(0, 3)}`);
+		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-drill-button').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && $('groupBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 1 && !$('groupBanner').hidden", "the grouping to still be on the first worksheet");
+		await page.eval("$('exitGroupingButton').click(); true");
+		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("builds a pivot and a linked chart", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);

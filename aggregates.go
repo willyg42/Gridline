@@ -502,9 +502,16 @@ func (provider DemoProvider) Aggregate(_ context.Context, spec AggregateSpec) (A
 	}
 	dimensions := make([]Column, len(spec.Dimensions))
 	for index, key := range spec.Dimensions {
-		column, ok := demoColumn(key)
+		baseKey, bucket := splitDimension(key)
+		column, ok := demoColumn(baseKey)
 		if !ok {
 			return AggregateResult{}, fmt.Errorf("unknown group column %q", key)
+		}
+		if bucket != "" {
+			if column.Type != "date" {
+				return AggregateResult{}, fmt.Errorf("column %q is not a date and cannot be grouped by %s", baseKey, bucket)
+			}
+			column = bucketedColumn(column, key, bucket)
 		}
 		dimensions[index] = column
 	}
@@ -535,8 +542,15 @@ func (provider DemoProvider) Aggregate(_ context.Context, spec AggregateSpec) (A
 		parts := make([]string, len(dimensions))
 		values := make(map[string]any, len(dimensions)+len(spec.Measures))
 		for index, dimension := range dimensions {
-			parts[index] = fmt.Sprint(row[dimension.Key])
-			values[dimension.Key] = row[dimension.Key]
+			baseKey, bucket := splitDimension(dimension.Key)
+			value := row[baseKey]
+			if bucket != "" {
+				if truncated, ok := bucketDateText(fmt.Sprint(value), bucket); ok {
+					value = truncated
+				}
+			}
+			parts[index] = fmt.Sprint(value)
+			values[dimension.Key] = value
 		}
 		key := strings.Join(parts, "\x1f")
 		group := groups[key]
@@ -641,14 +655,13 @@ func (provider *SnowflakeProvider) buildAggregateQueryPlan(spec AggregateSpec) (
 	groupSQL := make([]string, len(spec.Dimensions))
 	resultColumns := make([]Column, 0, len(spec.Dimensions)+len(spec.Measures))
 	for index, key := range spec.Dimensions {
-		column, found := provider.resolveColumn(key)
-		if !found {
-			return aggregateQueryPlan{}, fmt.Errorf("unknown group column %q", key)
+		column, expression, err := provider.resolveDimension(key)
+		if err != nil {
+			return aggregateQueryPlan{}, err
 		}
-		identifier := quoteSnowflakeIdentifier(column.name)
-		projection = append(projection, identifier)
-		groupSQL[index] = identifier
-		resultColumns = append(resultColumns, column.ui)
+		projection = append(projection, expression)
+		groupSQL[index] = expression
+		resultColumns = append(resultColumns, column)
 	}
 	for index, measure := range spec.Measures {
 		expression, measureColumn, err := provider.aggregateMeasureExpression(measure)

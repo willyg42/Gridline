@@ -575,3 +575,4 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .sql-dialog pre.empty { color: #7d899b; font-family: inherit; }
 .sql-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .sql-dialog-actions span { margin-right: auto; color: #258362; font-size: 11px; }
+.group-dimension .group-bucket { margin-left: auto; height: 22px; padding: 0 4px; border: 1px solid #d9e0ea; border-radius: 5px; background: white; color: #4f5b70; font-size: 10px; }
