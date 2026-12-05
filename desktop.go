@@ -5,11 +5,13 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Desktop builds (go build -tags desktop,production) show Gridline in a native
@@ -20,7 +22,49 @@ func init() {
 	desktopRunner = runDesktop
 }
 
+// DesktopFiles is the window's file capability: native save and open dialogs
+// for workbook files. It is bound into the page as window.go.main.DesktopFiles;
+// the page falls back to a download and a file picker when it is absent, so the
+// same code runs in a browser. It holds no product logic.
+type DesktopFiles struct {
+	ctx context.Context
+}
+
+var workbookFilter = wailsruntime.FileFilter{DisplayName: "Gridline workbooks (*" + workbookFileExtension + ")", Pattern: "*" + workbookFileExtension}
+
+// SaveWorkbook asks where to save and writes the workbook text there. It
+// returns the saved path, or "" if the person cancelled.
+func (files *DesktopFiles) SaveWorkbook(suggestedName, content string) (string, error) {
+	path, err := wailsruntime.SaveFileDialog(files.ctx, wailsruntime.SaveDialogOptions{
+		Title:           "Save workbook",
+		DefaultFilename: suggestedName,
+		Filters:         []wailsruntime.FileFilter{workbookFilter},
+	})
+	if err != nil || path == "" {
+		return "", err
+	}
+	return writeWorkbookFile(path, content)
+}
+
+// OpenWorkbook asks which workbook file to open and returns its path and text,
+// or empty values if the person cancelled.
+func (files *DesktopFiles) OpenWorkbook() (map[string]string, error) {
+	path, err := wailsruntime.OpenFileDialog(files.ctx, wailsruntime.OpenDialogOptions{
+		Title:   "Open workbook",
+		Filters: []wailsruntime.FileFilter{workbookFilter},
+	})
+	if err != nil || path == "" {
+		return map[string]string{}, err
+	}
+	content, err := readWorkbookFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"name": filepath.Base(path), "content": content}, nil
+}
+
 func runDesktop(app gridlineRuntime) error {
+	files := &DesktopFiles{}
 	// The window serves requests under a synthetic host name; allow it in
 	// addition to the loopback names the local-only guard already accepts.
 	hosts := append([]string{"wails.localhost"}, strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ",")...)
@@ -34,6 +78,8 @@ func runDesktop(app gridlineRuntime) error {
 			Handler: localGuard(hosts, app.handler),
 		},
 		BackgroundColour: &options.RGBA{R: 244, G: 246, B: 250, A: 255},
+		Bind:             []interface{}{files},
+		OnStartup:        func(ctx context.Context) { files.ctx = ctx },
 		OnShutdown: func(_ context.Context) {
 			closeProvider(app.manager.Provider())
 		},
