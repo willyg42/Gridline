@@ -38,6 +38,14 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Pivot show values as, totals and label sort
+
+Completed December 5, 2026 (phase 4 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] Show each value as normal, % of grand total, % of row total or % of column total.
+- [x] Switches for the grand total row, grand total column and subtotals, saved with the pivot.
+- [x] Sort rows by label from the row heading (client-side over the returned rows).
+
 ## Completed build chunk — Pivot field list and value settings
 
 Completed December 5, 2026 (phase 3 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).

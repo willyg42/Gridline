@@ -195,6 +195,13 @@
 			  <section><strong>Rows</strong><span>Up to three</span><div class="pivot-drop-zone" id="pivotRows" data-axis="rows"></div></section>
 			  <section><strong>Columns</strong><span>Up to two</span><div class="pivot-drop-zone" id="pivotColumns" data-axis="columns"></div></section>
 			  <section><strong>Values</strong><button type="button" id="addPivotMeasureButton">+ Add value</button><div class="pivot-measures" id="pivotMeasures"></div></section>
+			  <section class="pivot-layout"><strong>Layout</strong>
+				<div class="pivot-layout-options">
+				  <label><input type="checkbox" id="pivotGrandTotalRow" checked> Grand total row</label>
+				  <label><input type="checkbox" id="pivotGrandTotalColumn" checked> Grand total column</label>
+				  <label><input type="checkbox" id="pivotSubtotals" checked> Subtotals</label>
+				</div>
+			  </section>
 			  <section class="pivot-row-rules"><strong>Row ranking and filter</strong><span>Based on row totals</span>
 				<div class="pivot-rule-grid">
 				  <label>Measure<select id="pivotSortMeasure"></select></label>
@@ -312,6 +319,7 @@
 		<label>Summarize with<select id="pivotValueFunction"></select></label>
 		<label>Of<select id="pivotValueColumn"></select></label>
 		<label>Number format<select id="pivotValueFormat"></select></label>
+		<label>Show values as<select id="pivotValueShowAs"></select></label>
 		<label>Decimals<input id="pivotValueDecimals" type="number" min="0" max="6" placeholder="Automatic"></label>
 		<div class="value-dialog-actions"><button class="button primary" id="pivotValueDone" type="submit">Done</button></div>
 	  </form>

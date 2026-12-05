@@ -183,3 +183,17 @@ test("normalizes and serializes chart definitions without aggregate runtime resu
 	assert.equal(saved.config.type, "line");
 	assert.equal("runtime" in saved, false);
 });
+
+test("pivot display options are kept only when they differ from the default", () => {
+	const load = (pivot) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot } }] }] }, sequentialIDs()).worksheets[0]).view.pivot;
+	const base = { rows: ["a"], columns: [], measures: [{ function: "count", column: "" }] };
+	assert.deepEqual(load(base), base);
+	const custom = load({ ...base, measures: [{ function: "count", column: "", showAs: "percentOfRow" }, { function: "sum", column: "x", showAs: "bogus" }], grandTotalRow: false, grandTotalColumn: true, subtotals: false, labelSort: "desc" });
+	assert.equal(custom.measures[0].showAs, "percentOfRow");
+	assert.equal(custom.measures[1].showAs, undefined);
+	assert.equal(custom.grandTotalRow, false);
+	assert.equal(custom.grandTotalColumn, undefined);
+	assert.equal(custom.subtotals, false);
+	assert.equal(custom.labelSort, "desc");
+	assert.equal(load({ ...base, labelSort: "sideways" }).labelSort, undefined);
+});

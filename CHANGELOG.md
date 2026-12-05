@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Added
+- Pivot display options, all worked out in the browser from the totals Snowflake already returns: each value can be shown as a share of the grand, row or column total; the grand total row, the grand total column and outer-row subtotals can each be switched off (a Layout section in the panel); and clicking the row heading sorts rows by label (ascending, descending, off). Label sort orders the rows already returned, so on a result cut at 500 rows it does not reach rows Snowflake left out; clicking a value's Total header still ranks in Snowflake and replaces the label sort.
 - The pivot field list has a checkbox per field: ticking a number adds a Sum to Values and ticking anything else adds a row; unticking removes the field everywhere it is used. The Row and Column buttons stay for choosing an axis. Each value is now a line with a settings button that opens a dialog for the summary, column, number format and decimals.
 - Pivots no longer need both axes: a pivot can have only row fields (one value column and a grand total row) or only column fields (a single Total row). Charts follow. A row ranking needs at least one row field and is dropped otherwise.
 - `docs/pivot-redesign.md`: a phased plan to turn Group and Pivot into one spreadsheet-style pivot (phases 1 and 2 are built).

@@ -80,3 +80,25 @@ test("outer rows roll up their children, except averages and truncated results",
 	const cut = buildPivotMatrix({ ...result, leaf: { rows: [], truncated: true } }, { rows: ["region", "market"], columns: [], measures });
 	assert.equal(cut.parentTotals.size, 0, "a cut-short result would add up wrong");
 });
+
+test("a value can be shown as a share of the grand, row or column total", () => {
+	const { showAsFraction } = require("./pivot-model.js");
+	const totals = { grand: 200, row: 50, column: 100 };
+	assert.equal(showAsFraction("percentOfGrand", 20, totals), 0.1);
+	assert.equal(showAsFraction("percentOfRow", 25, totals), 0.5);
+	assert.equal(showAsFraction("percentOfColumn", 25, totals), 0.25);
+	assert.equal(showAsFraction("percentOfRow", 5, { ...totals, row: 0 }), null, "no share of a zero total");
+	assert.equal(showAsFraction("percentOfGrand", 5, {}), null, "no share without a total");
+	assert.equal(showAsFraction("normal", 5, totals), null);
+});
+
+test("rows sort by label at every level, with Blank last, or keep the server order", () => {
+	const { sortRowNodes } = require("./pivot-model.js");
+	const node = (label, children = []) => ({ key: label, label, children });
+	const tree = [node("b", [node("y"), node("x")]), node("Blank"), node("a"), node("10"), node("9")];
+	assert.deepEqual(sortRowNodes(tree, "asc").map((n) => n.label), ["9", "10", "a", "b", "Blank"]);
+	assert.deepEqual(sortRowNodes(tree, "desc").map((n) => n.label), ["b", "a", "10", "9", "Blank"]);
+	assert.deepEqual(sortRowNodes(tree, "asc").find((n) => n.label === "b").children.map((n) => n.label), ["x", "y"]);
+	assert.equal(sortRowNodes(tree, ""), tree);
+	assert.equal(tree[0].label, "b", "the input is left alone");
+});

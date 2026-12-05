@@ -1007,6 +1007,40 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("shows values as a share of the total, hides totals, and sorts rows by label", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(20);
+			$('pivotValueShowAs').value = 'percentOfGrand'; fire($('pivotValueShowAs'), 'change'); $('pivotValueDialog').close(); await wait(30);
+			$('pivotGrandTotalColumn').checked = false; fire($('pivotGrandTotalColumn'), 'change');
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "the pivot with shares");
+		const head = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		assert(!head.some((text) => text.startsWith("Total")) && head.some((text) => text.includes("% of grand total")), `no total column, and headings say how values are shown: ${head}`);
+		const shares = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value')].map((td) => td.textContent).filter((text) => text !== '—')");
+		assert(shares.length > 3 && shares.every((text) => /%$/.test(text)), `values are percentages: ${shares.slice(0, 4)}`);
+		const labels = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
+		const original = await labels();
+		await page.eval("document.querySelector('#gridHead th.pivot-row-label').click(); true");
+		await page.until("document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓') === false && document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↑')", "the heading to sort ascending");
+		const ascending = await labels();
+		assert(JSON.stringify(ascending) === JSON.stringify([...original].sort((a, b) => a.localeCompare(b))), `rows ascend by label: ${ascending}`);
+		await page.eval("document.querySelector('#gridHead th.pivot-row-label').click(); true");
+		await page.until("document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓')", "the heading to sort descending");
+		assert(JSON.stringify(await labels()) === JSON.stringify([...ascending].reverse()), "rows descend by label");
+		// Turning off the grand total row removes it, and the sort survives reopening.
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		await page.eval("$('pivotGrandTotalRow').checked = false; fire($('pivotGrandTotalRow'), 'change'); $('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && !document.querySelector('#gridBody').textContent.includes('Grand total') && document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓')", "the pivot without a grand total row, still sorted");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);

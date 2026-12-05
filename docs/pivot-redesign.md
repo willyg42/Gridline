@@ -1,6 +1,6 @@
 # Pivot redesign: one pivot, built the way spreadsheet users expect
 
-Status: **phases 1 to 3 done** (2026-12-05); phases 4 to 8 are planned. Written 2026-12-05 after a review
+Status: **phases 1 to 4 done** (2026-12-05); phases 5 to 8 are planned. Written 2026-12-05 after a review
 of the current Group and Pivot features against how a desktop spreadsheet
 pivot behaves. Finding ids refer to [desktop-audit.md](desktop-audit.md).
 
@@ -129,7 +129,7 @@ a smoke step, merged only on green CI.
 3. **Field list with auto-placement and a Values well. Done** (except a custom value name, which needs the name carried through grid headers and charts, and dragging a field into Values). Ticking a number adds a Sum, anything else a row; each value has a settings dialog (summary, column, format, decimals). Original plan: Replaces the Row and
    Column button list; Values gets the settings dialog (name, function, format,
    decimals, show as).
-4. **Show values as, totals and subtotal toggles, header sorting.** All
+4. **Show values as, totals and subtotal toggles, header sorting. Done** (percent of grand, row and column total; grand total row and column and subtotal switches; label sort on the row heading; charts still plot the plain values). Original plan: All
    client-side over data already returned; one phase because they share the
    rendering code.
 5. **Live update.** Debounced apply, abort and cancel stale runs, a "Manual

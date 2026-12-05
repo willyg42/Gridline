@@ -11,7 +11,7 @@ import { isPivotActive } from "./worksheet-state.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
-	pivotMeasureFormats, placeField, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -147,6 +147,10 @@ function renderPivotPanel() {
 	elements.pivotMeasures.replaceChildren();
 	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
 	renderPivotRowRule(draft);
+	const layout = pivotLayout(draft);
+	elements.pivotGrandTotalRow.checked = layout.grandTotalRow;
+	elements.pivotGrandTotalColumn.checked = layout.grandTotalColumn;
+	elements.pivotSubtotals.checked = layout.subtotals;
 	elements.addPivotMeasure.disabled = draft.measures.length >= maximumPivotMeasures;
 	elements.pivotHint.textContent = pivotHint(draft);
 }
@@ -185,6 +189,8 @@ function openValueSettings(measure) {
 	const dialog = elements.pivotValueDialog;
 	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...numeric.map((column) => new Option(column.label, column.key)));
+	elements.pivotValueShowAs.replaceChildren(...showAsOptions.map(([value, label]) => new Option(label, value)));
+	elements.pivotValueShowAs.value = measure.showAs;
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueFunction.value = measure.function;
 	elements.pivotValueColumn.value = measure.column || "";
@@ -197,9 +203,10 @@ function openValueSettings(measure) {
 		elements.pivotValueColumn.options[0].disabled = reconciled.rowsDisabled;
 		elements.pivotValueColumn.value = reconciled.column;
 		measure.format = elements.pivotValueFormat.value;
+		measure.showAs = elements.pivotValueShowAs.value;
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
 	};
-	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueDecimals]) control.onchange = sync;
+	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals]) control.onchange = sync;
 	sync();
 	dialog.onclose = () => renderPivotPanel();
 	dialog.showModal();
@@ -322,6 +329,13 @@ export function registerPivotEvents() {
 			event.preventDefault();
 			zone.classList.remove("drag-over");
 			addPivotField(zone.dataset.axis, state.pivotDraggedField);
+		});
+	}
+	for (const [control, field] of [[elements.pivotGrandTotalRow, "grandTotalRow"], [elements.pivotGrandTotalColumn, "grandTotalColumn"], [elements.pivotSubtotals, "subtotals"]]) {
+		control.addEventListener("change", () => {
+			if (!state.pivotDraft) return;
+			if (control.checked) delete state.pivotDraft[field];
+			else state.pivotDraft[field] = false;
 		});
 	}
 	elements.applyPivot.addEventListener("click", applyPivot);

@@ -65,6 +65,29 @@
 		return totals;
 	}
 
+	// showAsFraction turns a value into its share of a total, for "show values as":
+	// "percentOfGrand", "percentOfRow" or "percentOfColumn". The totals are the
+	// grand total, the row's total and the column's total of the same value.
+	// It returns null when the share is undefined (no total, or a total of zero).
+	function showAsFraction(kind, value, totals) {
+		const denominator = Number({ percentOfGrand: totals?.grand, percentOfRow: totals?.row, percentOfColumn: totals?.column }[kind]);
+		const number = Number(value);
+		if (!Number.isFinite(number) || !Number.isFinite(denominator) || denominator === 0) return null;
+		return number / denominator;
+	}
+
+	// sortRowNodes orders the row hierarchy by label at every level ("asc" or
+	// "desc"); any other direction keeps the server's order. Blank sorts last.
+	function sortRowNodes(nodes, direction) {
+		if (direction !== "asc" && direction !== "desc") return nodes;
+		const sign = direction === "asc" ? 1 : -1;
+		const blank = (node) => node.label === "Blank";
+		return [...nodes].sort((a, b) => {
+			if (blank(a) !== blank(b)) return blank(a) ? 1 : -1;
+			return sign * a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
+		}).map((node) => (node.children.length ? { ...node, children: sortRowNodes(node.children, direction) } : node));
+	}
+
 	function buildPivotMatrix(result, config) {
 		const rowFields = Array.isArray(config?.rows) ? config.rows : [];
 		const columnFields = Array.isArray(config?.columns) ? config.columns : [];
@@ -126,5 +149,5 @@
 		};
 	}
 
-	return { aggregateKey, buildPivotMatrix, labelFor, tupleKey };
+	return { aggregateKey, buildPivotMatrix, labelFor, showAsFraction, sortRowNodes, tupleKey };
 });
