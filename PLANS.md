@@ -38,6 +38,14 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Pivot worksheets
+
+Completed December 5, 2026 (phase 7 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] Pivot inserts a new worksheet (copy of the source definition, no pivot) and opens the panel there; the data worksheet is untouched.
+- [x] Charts live on the pivot worksheet; "Show detail rows" became "Remove pivot".
+- [ ] Not a separate worksheet kind: a pivot worksheet is an ordinary worksheet whose table has a pivot, and a pivot worksheet does not follow later changes to its data worksheet's filters.
+
 ## Completed build chunk — Pivot filters
 
 Completed December 5, 2026 (phase 6 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).

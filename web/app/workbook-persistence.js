@@ -45,3 +45,21 @@ export function drillThroughPath(path, options = {}) {
 	if (options.truncated) showToast("The summary is truncated; opening the selected cell’s complete detail rows");
 	switchWorksheet(sheet.id);
 }
+
+// insertPivotWorksheet adds a worksheet beside the current one with the same
+// source, filters and calculated columns, and no pivot yet, and shows it. The
+// current worksheet is left as it was.
+export function insertPivotWorksheet() {
+	const names = state.worksheets.map((worksheet) => worksheet.name);
+	const sheet = createDetailWorksheet({
+		index: nextWorksheetNumber(state.worksheets),
+		name: uniqueWorksheetName("Pivot", names),
+		tableName: `${activeConnectedTable()?.name || "Connected table"} pivot`,
+		source: state.source,
+		columnLayout: state.columnLayout,
+		view: { ...defaultWorksheetView(), sort: state.sort, direction: state.direction, search: state.search, filters: structuredClone(state.filters), pageSize: state.pageSize },
+		calculatedColumns: state.calculatedColumns,
+	});
+	state.worksheets.push(sheet);
+	switchWorksheet(sheet.id);
+}

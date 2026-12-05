@@ -243,6 +243,20 @@ const helpers = `
 	};
 	window.pressKey = (key, init) => (document.activeElement || document.body).dispatchEvent(
 		new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...(init || {}) }));
+	// Opening a pivot from a data worksheet inserts a worksheet for it; wait for its panel.
+	window.pivotReady = async () => { for (let i = 0; i < 150 && $('pivotPanel').hidden; i++) await new Promise((resolve) => setTimeout(resolve, 100)); };
+	// dropExtraSheets deletes every worksheet but the first, and shows the first.
+	window.dropExtraSheets = async () => {
+		const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+		for (let guard = 0; guard < 12 && $('sheetTabs').children.length > 1; guard++) {
+			$('sheetTabs').children[$('sheetTabs').children.length - 1].click(); await pause(250);
+			$('deleteSheetButton').click(); await pause(100);
+			$('confirmDeleteWorksheetButton').click(); await pause(250);
+		}
+		const first = $('sheetTabs').children[0];
+		if (first && !first.classList.contains('active')) { first.click(); await pause(250); }
+		return true;
+	};
 	window.money = (text) => Number(String(text).replace(/[^0-9.\\-]/g, ""));
 	true;
 `;
@@ -253,10 +267,12 @@ async function step(name, fn) {
 	const started = Date.now();
 	try {
 		await fn();
+		if (!/worksheet|linked chart/i.test(name) && activePage) await activePage.eval("dropExtraSheets()");
 		results.push({ name, ok: true, ms: Date.now() - started });
 		console.log(`  ok   ${name} (${Date.now() - started} ms)`);
 	} catch (error) {
 		results.push({ name, ok: false, ms: Date.now() - started, error });
+		if (!/worksheet/i.test(name) && activePage) await activePage.eval("dropExtraSheets()").catch(() => {});
 		console.log(`  FAIL ${name}\n       ${String(error.message).split("\n").join("\n       ")}`);
 		if (activePage) {
 			const { summary, file } = await activePage.snapshot(name);
@@ -563,7 +579,7 @@ async function runFlows(page, baseUrl) {
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel");
 		assert(!(await page.eval("$('pivotFields').textContent")).includes("Double transactions") && (await page.eval("$('pivotFields').textContent")).includes("Region"), "calculated columns cannot be pivoted");
-		await page.eval("$('closePivotButton').click(); true");
+		await page.eval("$('closePivotButton').click(); dropExtraSheets()");
 		// Give the column an edited cell and a pin, so deleting has something to forget.
 		const columnIndex = await page.eval("Number(document.querySelector('#gridBody td[data-column-key=\"' + document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey + '\"]').dataset.column)");
 		await page.eval(`(async () => { smokePick(0, ${columnIndex}); await wait(50); const input = $('formulaValue'); input.focus(); input.value = '777'; fire(input, 'input'); pressKey('Enter'); await wait(100); return true; })()`);
@@ -794,7 +810,7 @@ async function runFlows(page, baseUrl) {
 
 		// With a pivot the export is the pivot grid as shown, with the column labels.
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
 			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			await wait(100); $('applyPivotButton').click(); return true;
@@ -934,7 +950,7 @@ async function runFlows(page, baseUrl) {
 
 	await step("rolls a two-level rows-only pivot up into subtotals, collapses, drills through and reopens", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			for (const name of ['Status', 'Region']) [...field(name).querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			await wait(100); $('applyPivotButton').click(); return true;
@@ -955,11 +971,11 @@ async function runFlows(page, baseUrl) {
 		// Drilling through a status row opens its rows in a new worksheet; the pivot stays on the first.
 		const status = await page.eval("[...document.querySelector('#gridBody tr.pivot-parent-row .pivot-label').querySelectorAll(':scope > span')].pop().textContent");
 		await page.eval("document.querySelector('#gridBody tr.pivot-parent-row .pivot-drill').click(); true");
-		await page.until(`$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, "the detail worksheet for that status");
+		await page.until(`$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, "the detail worksheet for that status");
 		await page.eval("$('deleteSheetButton').click(); true");
 		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-		await page.until("$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "the pivot to still be on the first worksheet");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "the pivot to still be on the first worksheet");
 		// Reopening shows the pivot in force.
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel");
@@ -970,7 +986,7 @@ async function runFlows(page, baseUrl) {
 
 	await step("pivots a date column by month and drills into one month", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = field.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
 			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
@@ -980,11 +996,11 @@ async function runFlows(page, baseUrl) {
 		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
 		assert(labels.every((label) => /-01$/.test(label)), `every month starts on the first: ${labels.slice(0, 3)}`);
 		await page.eval("document.querySelector('#gridBody tr:not(.pivot-total-row) .pivot-drill').click(); true");
-		await page.until("$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
+		await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
 		await page.eval("$('deleteSheetButton').click(); true");
 		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-		await page.until("$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -1013,7 +1029,7 @@ async function runFlows(page, baseUrl) {
 
 	await step("shows values as a share of the total, hides totals, and sorts rows by label", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
@@ -1048,7 +1064,7 @@ async function runFlows(page, baseUrl) {
 	await step("updates the pivot by itself while fields change, until that is turned off", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			return true;
@@ -1072,7 +1088,7 @@ async function runFlows(page, baseUrl) {
 	await step("narrows a pivot with its own filter and drills through with it, then removes the filter", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
 			return true;
 		})()`);
@@ -1092,9 +1108,21 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("inserts a pivot on a worksheet of its own and leaves the data worksheet as it was", async () => {
+		await page.eval("$('filterChips').textContent; true");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotPanel').hidden && $('sheetTabs').querySelector('.active').textContent.trim().startsWith('Pivot')", "a Pivot worksheet with its panel open");
+		await page.eval(`(async () => { ${"[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click()"}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region')", "the pivot on the new worksheet");
+		// The data worksheet is untouched: no pivot, its rows still there.
+		await page.eval("$('sheetTabs').children[0].click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && $('sheetTabs').children[0].classList.contains('active')", "the data worksheet without a pivot");
+		await page.eval("dropExtraSheets()");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
 			[...field.querySelectorAll('button')].find((b) => b.textContent === '${axis}').click();
 			await wait(100); $('applyPivotButton').click(); return true;
@@ -1116,7 +1144,7 @@ async function runFlows(page, baseUrl) {
 
 	await step("pivots with a date column bucketed by quarter", async () => {
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
+			$('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			const bucket = field('Business date').querySelector('select'); bucket.value = 'quarter'; fire(bucket, 'change');
 			[...field('Business date').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
@@ -1124,23 +1152,6 @@ async function runFlows(page, baseUrl) {
 			await wait(100); $('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (quarter)') && $('gridHead').textContent.includes('Total')", "the pivot with quarters");
-		await page.eval("$('exitPivotButton').click(); true");
-		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
-	});
-
-	await step("builds a pivot and a linked chart", async () => {
-		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(200);
-			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
-			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
-			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
-			await wait(100); $('applyPivotButton').click(); return true;
-		})()`);
-		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Total')", "the pivot");
-		await page.eval("$('chartButton').click(); true");
-		await page.until("$('chartDialog').open", "the chart dialog");
-		await page.eval("$('chartTitle').value = 'Smoke chart'; $('chartForm').requestSubmit(); true");
-		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock rect').length >= 6 && $('chartDock').textContent.includes('Central')", "bars labelled by region");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -1209,16 +1220,16 @@ async function runFlows(page, baseUrl) {
 	await step("builds a ranked pivot with accurate totals, drills through, reopens, filters, and exits", async () => {
 		const sheetsAfter = async (trigger, label) => {
 			await page.eval(trigger + "; true");
-			await page.until("$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
+			await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
 			const chips = await page.eval("$('filterChips').textContent");
 			await page.eval("$('deleteSheetButton').click(); true");
 			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-			await page.until("$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
+			await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
 			return chips;
 		};
 		await page.eval(`(async () => {
-			$('pivotButton').click(); await wait(150);
+			$('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
 			$('addPivotMeasureButton').click();
 			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
@@ -1271,6 +1282,23 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
 	});
 
+	await step("builds a pivot and a linked chart", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Total')", "the pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartTitle').value = 'Smoke chart'; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock rect').length >= 6 && $('chartDock').textContent.includes('Central')", "bars labelled by region");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("shows, edits, moves, resizes, drills through, and deletes pivot charts", async () => {
 		const cards = "[...document.querySelectorAll('#chartDock .chart-card')]";
 		const cardText = (index) => page.eval(`${cards}[${index}].querySelector('.chart-card-body').textContent`);
@@ -1282,7 +1310,7 @@ async function runFlows(page, baseUrl) {
 		await page.eval("$('chartButton').click(); true");
 		await page.until("/Build a pivot table before creating a chart/.test(document.body.textContent) && !$('chartDialog').open", "the reminder to build a pivot first");
 		// Build a pivot: rows Region, columns Status, counting rows.
-		await page.eval(`(async () => { $('pivotButton').click(); await wait(150); ${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")}; $('applyPivotButton').click(); return true; })()`);
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#chartDock rect.chart-mark').length === 6", "the existing chart to pick up the pivot");
 		const marks = await page.eval("({ rects: document.querySelectorAll('#chartDock rect.chart-mark').length, labels: [...document.querySelectorAll('#chartDock svg text.chart-axis-label')].map((t) => t.textContent), legend: [...document.querySelectorAll('#chartDock .chart-legend b')].map((b) => b.textContent), title: document.querySelector('#chartDock .chart-card-header strong').textContent })");
 		assert(marks.title === "Smoke chart" && marks.legend.length === 3 && marks.labels.includes("Central") && marks.labels.includes("West"), `bars per region and status, a legend, and the saved title: ${JSON.stringify(marks)}`);
@@ -1321,12 +1349,12 @@ async function runFlows(page, baseUrl) {
 		// Drill through from a point.
 		const drill = async (trigger, label, charts) => {
 			await page.eval(trigger + "; true");
-			await page.until("$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
+			await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
 			const chips = await page.eval("$('filterChips').textContent");
 			await page.eval("$('deleteSheetButton').click(); true");
 			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-			await page.until(`$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden && document.querySelectorAll('#chartDock .chart-card').length === ${charts}`, "the charts and pivot to still be on the first worksheet");
+			await page.until(`$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden && document.querySelectorAll('#chartDock .chart-card').length === ${charts}`, "the charts and pivot to still be on the first worksheet");
 			return chips;
 		};
 		const pointChips = await drill("document.querySelector('#chartDock circle.chart-mark').dispatchEvent(new MouseEvent('click', { bubbles: true }))", "a point", 1);

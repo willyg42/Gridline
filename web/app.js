@@ -21,7 +21,7 @@ import { renderFormattingToolbar } from "./app/format-toolbar.js";
 import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, resetPaging, setLoading } from "./app/page-loading.js";
 import { updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
-import { drillThroughPath, persistWorkbook } from "./app/workbook-persistence.js";
+import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/workbook-persistence.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
 import { registerToolbarEvents } from "./app/toolbar-events.js";
@@ -44,6 +44,7 @@ registerActions({
 	setLoading,
 	setCellContent,
 	drillThroughPath,
+	insertPivotWorksheet,
 	globalRowNumber,
 	createQuerySnapshot,
 	renderFormattingToolbar,

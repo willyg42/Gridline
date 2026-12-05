@@ -7,6 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
+import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
@@ -61,6 +62,20 @@ function draftChanged() {
 		if (!draft || draftProblem(draft) || draftIsApplied(draft, state.pivot)) return;
 		applyPivot({ keepOpen: true });
 	}, liveUpdateDelayMs);
+}
+
+// insertPivotSheet puts a new pivot on a worksheet of its own beside the data,
+// and opens the panel there once the new worksheet has its columns.
+// A worksheet with charts is already a pivot worksheet (its pivot may have been
+// removed); the panel edits it in place instead of inserting another.
+const hasCharts = () => (activeWorksheet()?.objects || []).some((object) => object.type === "chart");
+
+async function insertPivotSheet() {
+	closeOtherPanels("pivot");
+	actions.insertPivotWorksheet();
+	const sheetId = state.activeWorksheetId;
+	for (let waited = 0; !state.page && waited < 15000; waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+	if (state.page && state.activeWorksheetId === sheetId) openPivotPanel();
 }
 
 function openPivotPanel() {
@@ -437,8 +452,9 @@ function clearPivot() {
 export function registerPivotEvents() {
 	registerPanel("pivot", closePivotPanel);
 	elements.pivotButton.addEventListener("click", () => {
-		if (elements.pivotPanel.hidden) openPivotPanel();
-		else closePivotPanel();
+		if (!elements.pivotPanel.hidden) closePivotPanel();
+		else if (state.page && !pivotActive() && !hasCharts()) insertPivotSheet();
+		else openPivotPanel();
 	});
 	elements.closePivot.addEventListener("click", closePivotPanel);
 	elements.pivotFieldSearch.addEventListener("input", renderPivotPanel);
