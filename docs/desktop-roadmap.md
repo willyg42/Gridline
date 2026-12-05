@@ -77,7 +77,7 @@ Ranked by impact on adoption.
    in groups and pivots, executed as `DATE_TRUNC` in Snowflake.
 8. **Show the SQL** (T1). A "Query" drawer: the exact parameterized SQL, the
    query id with a copy link to Snowflake's history, timing, bytes scanned,
-   and "copy as SQL". Honors the invariant that the browser never sends SQL;
+   and "copy as SQL". *Started: a SQL button shows the statement, query ID, timing and warehouse with Copy; bytes scanned and a link to Snowflake history are not done.* Honors the invariant that the browser never sends SQL;
    this is read-only display of what the server built.
 9. **Multi-column sort, header menus, column stats** (G2, G4). Sort stack,
    right-click header menu (sort, filter, group, hide, freeze, format), a
@@ -140,7 +140,7 @@ governance. Neither path forks the product.
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
 2. Done: welcome card with saved connections, thin status bar, compact rows.
-   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Next: show-the-SQL.
+   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Done: show-the-SQL (basic). Next: date buckets.
 3. Catalog search (3, started), then show-the-SQL (8) and date buckets (7).
 4. Files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.

@@ -261,7 +261,7 @@ func (provider *SnowflakeProvider) executePivotQueryPlan(parent context.Context,
 			}
 		}
 		columns = append(columns, plan.MeasureColumns...)
-		return AggregateResult{Columns: columns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, ElapsedMS: elapsed, Warehouse: provider.warehouse, Truncated: truncated, Dimensions: dimensions, Measures: spec.Measures}
+		return AggregateResult{Columns: columns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: elapsed, Warehouse: provider.warehouse, Truncated: truncated, Dimensions: dimensions, Measures: spec.Measures}
 	}
 	return PivotResult{
 		Leaf:         buildResult(plan.LeafMask, append(append([]string(nil), spec.Rows...), spec.Columns...), spec.Limit),

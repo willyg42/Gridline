@@ -304,6 +304,15 @@ async function runFlows(page, baseUrl) {
 		assert(headers === 8, `expected 8 sortable columns, got ${headers}`);
 	});
 
+	await step("shows what SQL ran, or says there is none for demo data", async () => {
+		await page.eval("$('sqlButton').click(); true");
+		await page.until("$('sqlDialog').open", "the query dialog");
+		assert((await page.eval("$('sqlText').textContent")).includes("not produced by a SQL query"), "demo data has no SQL to show");
+		assert(await page.eval("$('sqlCopy').disabled"), "copy should be disabled with no SQL");
+		await page.eval("$('sqlClose').click(); true");
+		await page.until("!$('sqlDialog').open", "the query dialog to close");
+	});
+
 	await step("compact rows are the default and the toggle restores comfortable rows", async () => {
 		const height = () => page.eval("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height)");
 		assert(await height() === 30, "rows should be 30 px tall by default");

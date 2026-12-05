@@ -44,6 +44,9 @@ func TestQueryCurrentSeekReturnsPageAndCursor(t *testing.T) {
 	if page.QueryID != "unavailable" {
 		t.Fatalf("query id = %q", page.QueryID)
 	}
+	if !strings.Contains(page.SQL, `FROM "DB"."S"."ORDERS"`) || strings.Contains(page.SQL, "?") || !strings.HasSuffix(strings.TrimSpace(page.SQL), "LIMIT 3") {
+		t.Fatalf("the page should report readable SQL with its arguments inlined: %s", page.SQL)
+	}
 }
 
 func TestQueryCurrentSeekLastPageHasNoNextCursor(t *testing.T) {

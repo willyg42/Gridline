@@ -565,3 +565,13 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 	.chart-dock { grid-column: 1 / -1; grid-row: 4; }
 	.connected-table-frame.summary-view .connected-table-header { grid-column: 1 / -1; }
 }
+
+.sql-dialog { width: min(760px, calc(100vw - 32px)); padding: 0; border: 1px solid #d7deea; border-radius: 13px; color: #2c3850; box-shadow: 0 24px 70px #17213a38; }
+.sql-dialog::backdrop { background: #17213a44; backdrop-filter: blur(2px); }
+.sql-dialog-body { display: grid; gap: 12px; padding: 20px; }
+.sql-dialog-body h2 { margin: 0 0 3px; font-size: 18px; }
+.sql-dialog-body #sqlMeta { color: #7d899b; font-size: 11px; }
+.sql-dialog pre { max-height: 50vh; margin: 0; padding: 12px; overflow: auto; border: 1px solid #dfe5ee; border-radius: 8px; background: #f7f9fc; font: 11px/1.5 "JetBrains Mono", monospace; white-space: pre-wrap; word-break: break-word; }
+.sql-dialog pre.empty { color: #7d899b; font-family: inherit; }
+.sql-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.sql-dialog-actions span { margin-right: auto; color: #258362; font-size: 11px; }
