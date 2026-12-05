@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+- A welcome card on first run (demo mode, one worksheet, no table chosen yet): connect, or explore the demo data. When saved connections exist it lists them as one-click cards (name, user at account, sign-in method) that connect with the keychain's secrets or open your browser for single sign-on, and shows as a slim reconnect card above a worksheet until dismissed for the session.
+- Compact rows (30 px) are the default, with a toolbar button for comfortable rows (43 px); the choice is remembered. Row height for virtual scrolling and the CSS row height change together.
+
 ### Changed
 - The status tiles (rows, query time, compute, freshness) are one thin line by default so the grid has more room; a Details toggle restores the cards and the choice is remembered.
 

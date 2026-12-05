@@ -278,6 +278,14 @@ async function runFlows(page, baseUrl) {
 		await page.until("!$('sourceSetup').hidden && $('sourceDatabase').value === 'DEMO' && document.querySelectorAll('#sourceColumnList input').length > 0", "the source picker");
 	});
 
+	await step("welcomes a first-time visitor and reaches the demo picker", async () => {
+		await page.until("!$('welcome').hidden && $('welcome').dataset.mode === 'first'", "the welcome card on first run");
+		assert(await page.eval("getComputedStyle(document.querySelector('.sheet-card')).display") === "none", "the grid area should wait behind the welcome card");
+		assert((await page.eval("$('welcomeConnect').textContent")).includes("Connect"), "the card should offer to connect");
+		await page.eval("$('welcomeDemo').click(); true");
+		await page.until("$('welcome').hidden && !$('sourceSetup').hidden && getComputedStyle(document.querySelector('.sheet-card')).display !== 'none'", "the demo picker after dismissing the welcome card");
+	});
+
 	await step("opens a worksheet with rows and an exact count", async () => {
 		await page.eval("$('openWorksheetButton').click(); true");
 		await page.until("dataRows().length > 5", "rows in the grid");
@@ -285,6 +293,15 @@ async function runFlows(page, baseUrl) {
 		assert(/^[\d,]+$/.test(count), `row count looks wrong: ${count}`);
 		const headers = await page.eval("[...document.querySelectorAll('#gridHead th.sortable')].length");
 		assert(headers === 8, `expected 8 sortable columns, got ${headers}`);
+	});
+
+	await step("compact rows are the default and the toggle restores comfortable rows", async () => {
+		const height = () => page.eval("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height)");
+		assert(await height() === 30, "rows should be 30 px tall by default");
+		await page.eval("$('densityButton').click(); true");
+		await page.until("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height) === 43", "comfortable rows");
+		await page.eval("$('densityButton').click(); true");
+		await page.until("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height) === 30", "compact rows again");
 	});
 
 	await step("sorts by a column in both directions", async () => {

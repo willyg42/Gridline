@@ -78,3 +78,31 @@ test("remembering a connection sends its name", () => {
 test("async counts send the cache table", () => {
 	assert.equal(requestBody({ ...base, countMode: "async" }).countCacheTable, "X.Y.Z");
 });
+
+const { welcomeModel } = require("./connection.js");
+const saved = [{ name: "Prod", account: "org-acct", user: "ada", authMethod: "external_browser" }, { name: "Batch", account: "org-b", authMethod: "key_pair" }];
+
+test("the welcome card is the first screen when no worksheet has a table", () => {
+	const model = welcomeModel({ current: { state: "demo" }, profiles: [], dismissed: false, pickerOpen: true });
+	assert.deepEqual({ visible: model.visible, mode: model.mode, cards: model.cards.length }, { visible: true, mode: "first", cards: 0 });
+});
+
+test("saved connections become one-click cards with who and how", () => {
+	const model = welcomeModel({ current: { state: "demo" }, profiles: saved, dismissed: false, pickerOpen: true });
+	assert.deepEqual(model.cards[0], { name: "Prod", title: "Prod", detail: "ada @ org-acct", method: "Single sign-on" });
+	assert.deepEqual(model.cards[1], { name: "Batch", title: "Batch", detail: "org-b", method: "Key pair" });
+});
+
+test("with saved connections but a worksheet open, it is a slim reconnect card", () => {
+	assert.equal(welcomeModel({ current: { state: "demo" }, profiles: saved, dismissed: false, pickerOpen: false }).mode, "banner");
+});
+
+test("it stays away when connected, managed, dismissed, or with nothing to offer", () => {
+	for (const input of [
+		{ current: { state: "connected" }, profiles: saved, dismissed: false, pickerOpen: true },
+		{ current: { state: "demo", managed: true }, profiles: saved, dismissed: false, pickerOpen: true },
+		{ current: { state: "demo" }, profiles: saved, dismissed: true, pickerOpen: true },
+		{ current: { state: "demo" }, profiles: [], dismissed: false, pickerOpen: false },
+		{ current: null, profiles: saved, dismissed: false, pickerOpen: true },
+	]) assert.equal(welcomeModel(input).visible, false, JSON.stringify(input));
+});

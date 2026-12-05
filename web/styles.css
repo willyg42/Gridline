@@ -10,7 +10,7 @@
   --blue: #2563eb;
   --blue-soft: #edf4ff;
   --aqua: #12b8aa;
-  --row-height: 43px;
+  --row-height: 30px;
   font-family: "DM Sans", system-ui, sans-serif;
 }
 
@@ -54,6 +54,24 @@ h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
 .primary-metric { background: linear-gradient(135deg, #13213c, #1b3158); border-color: #1e365f; color: white; }
 .primary-metric > span, .primary-metric small { color: #9fb0cc; }
 .metrics-toggle { display: none; }
+.welcome { display: grid; gap: 14px; margin: 0 0 12px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(135deg, #f5f9ff, #ffffff); box-shadow: 0 1px 2px #17203308; }
+.welcome[hidden] { display: none; }
+.welcome h2 { margin: 4px 0 6px; font-size: 22px; letter-spacing: -.02em; }
+.welcome p { margin: 0; max-width: 620px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.welcome-saved strong { display: block; margin-bottom: 8px; font-size: 12px; }
+.welcome-profiles { display: flex; flex-wrap: wrap; gap: 10px; }
+.welcome-card { display: grid; gap: 2px; min-width: 190px; padding: 10px 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: white; text-align: left; cursor: pointer; font: inherit; color: var(--ink); }
+.welcome-card:hover:not(:disabled) { border-color: var(--blue); box-shadow: 0 2px 10px #2563eb22; }
+.welcome-card:disabled { opacity: .6; cursor: default; }
+.welcome-card span { color: var(--muted); font-size: 11px; }
+.welcome-card small { color: #8590a3; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.welcome-status { color: var(--muted); font-size: 12px; }
+.welcome-status[data-error="true"] { color: #b43647; }
+/* On first run the welcome card is the whole screen; with saved connections it is a card above the grid. */
+.welcome[data-mode="first"] ~ .sheet-card { display: none; }
+.welcome[data-mode="banner"] { padding: 12px 18px; gap: 8px; }
+.welcome[data-mode="banner"] .welcome-copy { display: none; }
 /* One thin line of status instead of cards: the grid gets the room. */
 .metrics.compact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 22px; margin: 0 0 6px; padding: 0 2px; }
 .metrics.compact .metric, .metrics.compact .primary-metric { display: flex; align-items: baseline; gap: 6px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); }

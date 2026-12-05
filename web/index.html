@@ -77,6 +77,23 @@
         <button class="metrics-toggle" id="metricsToggle" type="button" aria-controls="datasetMetrics" aria-expanded="false">Details</button>
       </section>
 
+      <section class="welcome" id="welcome" hidden aria-labelledby="welcomeTitle">
+        <div class="welcome-copy">
+          <span class="setup-step">WELCOME</span>
+          <h2 id="welcomeTitle">Work with your Snowflake data like a spreadsheet</h2>
+          <p>Connect with your own Snowflake sign-in. Queries run as you, so your roles and policies apply, and nothing is sent anywhere except to Snowflake.</p>
+        </div>
+        <div class="welcome-saved" id="welcomeSaved" hidden>
+          <strong>Your saved connections</strong>
+          <div class="welcome-profiles" id="welcomeProfiles"></div>
+        </div>
+        <div class="welcome-actions">
+          <button class="button primary" id="welcomeConnect" type="button">Connect to Snowflake</button>
+          <button class="button ghost" id="welcomeDemo" type="button">Explore the demo data</button>
+          <span class="welcome-status" id="welcomeStatus" role="status"></span>
+        </div>
+      </section>
+
       <section class="sheet-card">
 		<div class="source-setup" id="sourceSetup" hidden>
 		  <div class="source-setup-card">
@@ -111,6 +128,7 @@
             </label>
           </div>
           <div class="toolbar-right">
+            <button class="icon-button" id="densityButton" type="button" aria-pressed="true" title="Compact rows (click for comfortable)">☰</button>
             <button class="icon-button" id="refreshButton" title="Refresh">↻</button>
           </div>
         </div>
