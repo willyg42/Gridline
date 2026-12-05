@@ -306,6 +306,16 @@
       </section>
     </main>
   </div>
+	<dialog class="value-dialog" id="pivotValueDialog" aria-labelledby="pivotValueTitle">
+	  <form method="dialog" class="value-dialog-body" id="pivotValueForm">
+		<h2 id="pivotValueTitle">Value settings</h2>
+		<label>Summarize with<select id="pivotValueFunction"></select></label>
+		<label>Of<select id="pivotValueColumn"></select></label>
+		<label>Number format<select id="pivotValueFormat"></select></label>
+		<label>Decimals<input id="pivotValueDecimals" type="number" min="0" max="6" placeholder="Automatic"></label>
+		<div class="value-dialog-actions"><button class="button primary" id="pivotValueDone" type="submit">Done</button></div>
+	  </form>
+	</dialog>
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">
 	  <div class="sql-dialog-body">
 		<div class="chart-dialog-heading"><div><h2 id="sqlDialogTitle">Query</h2><span id="sqlMeta"></span></div></div>

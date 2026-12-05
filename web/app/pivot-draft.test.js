@@ -212,3 +212,31 @@ test("a date column sits on the pivot once, whatever its bucket, and is labelled
 	const columns = [{ key: "region", label: "Region" }, { key: "business_date", label: "Business date" }];
 	assert.equal(pivotRowHeading(["region", "business_date@quarter"], columns), "Region / Business date (quarter)");
 });
+
+test("ticking a number adds a Sum, ticking anything else adds a row", async () => {
+	const { tickField, untickField, fieldUsage, valueLimitMessage } = await import("./pivot-draft.js");
+	const empty = { rows: [], columns: [], measures: [{ function: "count", column: "" }] };
+	const number = tickField(empty, "net_sales", "net_sales", true);
+	assert.deepEqual(number.measures, [{ function: "count", column: "" }, { function: "sum", column: "net_sales" }]);
+	assert.deepEqual(tickField(empty, "region", "region", false).rows, ["region"]);
+	assert.equal(tickField({ ...empty, measures: Array(5).fill({ function: "count", column: "" }) }, "net_sales", "net_sales", true).refused, valueLimitMessage);
+	assert.ok(tickField({ rows: ["a", "b", "c"], columns: [], measures: [] }, "d", "d", false).refused, "the row limit still applies");
+	assert.equal(fieldUsage({ rows: ["day@month"], columns: [], measures: [] }, "day"), "rows");
+	assert.equal(fieldUsage(number, "net_sales"), "values");
+	assert.equal(fieldUsage(number, "region"), "");
+});
+
+test("unticking removes a column everywhere and keeps the ranking on its value", async () => {
+	const { untickField } = await import("./pivot-draft.js");
+	const draft = {
+		rows: ["region"], columns: ["status"],
+		measures: [{ function: "count", column: "" }, { function: "sum", column: "net_sales" }, { function: "max", column: "net_sales" }, { function: "sum", column: "orders" }],
+		rowRule: { measureIndex: 3, direction: "desc", limit: 5, operator: "", value: 0 },
+	};
+	const result = untickField(draft, "net_sales");
+	assert.deepEqual(result.measures.map((measure) => measure.column), ["", "orders"]);
+	assert.equal(result.rowRule.measureIndex, 1, "the rule follows the Orders value");
+	assert.deepEqual(untickField(draft, "region").rows, []);
+	assert.deepEqual(untickField(draft, "status").columns, []);
+	assert.equal(untickField({ ...draft, rowRule: { ...draft.rowRule, measureIndex: 1 } }, "net_sales").rowRule, null, "a rule on a removed value goes");
+});

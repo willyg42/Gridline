@@ -985,6 +985,28 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("builds a pivot by ticking fields, and unticking removes them", async () => {
+		const tick = (name, on) => page.eval(`(() => { const f = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === ${JSON.stringify(name)}); const box = f.querySelector('input[type=checkbox]'); box.checked = ${on}; fire(box, 'change'); return true; })()`);
+		const ticked = () => page.eval("[...$('pivotFields').querySelectorAll('.pivot-field')].filter((f) => f.querySelector('input').checked).map((f) => f.querySelector('span').textContent)");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		await tick("Region", true);
+		await tick("Net sales", true);
+		assert((await page.eval("[...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((s) => s.textContent)")).join() === "Region", "ticking a text field adds a row");
+		assert((await page.eval("[...$('pivotMeasures').querySelectorAll('.pivot-measure > span')].map((s) => s.textContent)")).join() === "Count of Rows,Sum of Net sales", "ticking a number adds a Sum");
+		assert((await ticked()).join() === "Region,Net sales", `the ticked fields: ${await ticked()}`);
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && $('gridHead').textContent.includes('Sum of Net sales')", "the pivot with a Sum of Net sales");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel to reopen");
+		await tick("Net sales", false);
+		assert((await page.eval("[...$('pivotMeasures').querySelectorAll('.pivot-measure > span')].map((s) => s.textContent)")).join() === "Count of Rows", "unticking a number removes its values");
+		await tick("Region", false);
+		assert((await page.eval("$('pivotRows').children.length")) === 0 && (await ticked()).length === 0, "unticking a text field removes the row");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);
@@ -1042,8 +1064,8 @@ async function runFlows(page, baseUrl) {
 	const pivotUi = {
 		field: (name, button) => `(() => { const f = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === ${JSON.stringify(name)}); [...f.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(button)}).click(); return true; })()`,
 		axis: (id) => `[...$(${JSON.stringify(id)}).querySelectorAll('.pivot-axis-field span')].map((s) => s.textContent)`,
-		measures: "[...$('pivotMeasures').querySelectorAll('.pivot-measure')].map((row) => { const [fn, column, format] = row.querySelectorAll('select'); const decimals = row.querySelector('input'); return { fn: fn.value, column: column.value, format: format.value, decimals: decimals.value }; })",
-		setMeasure: (index, fn, column, format, decimals) => `(() => { const row = $('pivotMeasures').querySelectorAll('.pivot-measure')[${index}]; const [f, c, fo] = row.querySelectorAll('select'); const d = row.querySelector('input'); f.value = ${JSON.stringify(fn)}; fire(f, 'change'); ${column ? `c.value = ${JSON.stringify(column)}; fire(c, 'change');` : ""} ${format ? `fo.value = ${JSON.stringify(format)}; fire(fo, 'change');` : ""} ${decimals !== undefined ? `d.value = ${JSON.stringify(String(decimals))}; fire(d, 'change');` : ""} return true; })()`,
+		measures: `(async () => { const out = []; const count = $('pivotMeasures').querySelectorAll('.pivot-measure').length; for (let i = 0; i < count; i += 1) { $('pivotMeasures').querySelectorAll('.pivot-measure-settings')[i].click(); await wait(20); out.push({ fn: $('pivotValueFunction').value, column: $('pivotValueColumn').value, format: $('pivotValueFormat').value, decimals: $('pivotValueDecimals').value }); $('pivotValueDialog').close(); await wait(20); } return out; })()`,
+		setMeasure: (index, fn, column, format, decimals) => `(async () => { $('pivotMeasures').querySelectorAll('.pivot-measure-settings')[${index}].click(); await wait(20); const f = $('pivotValueFunction'), c = $('pivotValueColumn'), fo = $('pivotValueFormat'), d = $('pivotValueDecimals'); f.value = ${JSON.stringify(fn)}; fire(f, 'change'); ${column ? `c.value = ${JSON.stringify(column)}; fire(c, 'change');` : ""} ${format ? `fo.value = ${JSON.stringify(format)}; fire(fo, 'change');` : ""} ${decimals !== undefined ? `d.value = ${JSON.stringify(String(decimals))}; fire(d, 'change');` : ""} $('pivotValueDialog').close(); await wait(20); return true; })()`,
 		hint: "$('pivotHint').textContent",
 	};
 
@@ -1114,7 +1136,7 @@ async function runFlows(page, baseUrl) {
 			$('pivotButton').click(); await wait(150);
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
 			$('addPivotMeasureButton').click();
-			${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
+			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
 			$('pivotSortMeasure').value = '1'; fire($('pivotSortMeasure'), 'change');
 			$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change');
 			$('applyPivotButton').click(); return true;
