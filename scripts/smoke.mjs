@@ -928,6 +928,10 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('columnsPanel').hidden", "the Columns button to toggle its panel closed");
 	});
 
+	await step("keeps automatic pivot updates off for the steps that apply by hand", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
 	await step("rolls a two-level rows-only pivot up into subtotals, collapses, drills through and reopens", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await wait(200);
@@ -1038,6 +1042,30 @@ async function runFlows(page, baseUrl) {
 		await page.eval("$('pivotGrandTotalRow').checked = false; fire($('pivotGrandTotalRow'), 'change'); $('applyPivotButton').click(); true");
 		await page.until("!$('pivotBanner').hidden && !document.querySelector('#gridBody').textContent.includes('Grand total') && document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓')", "the pivot without a grand total row, still sorted");
 		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("updates the pivot by itself while fields change, until that is turned off", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			return true;
+		})()`);
+		assert(await page.eval("$('pivotLive').checked"), "the panel shows automatic updates on");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && !$('pivotPanel').hidden", "the pivot to appear with no Apply click, panel still open");
+		await page.eval("[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click(); true");
+		await page.until("$('pivotBannerText').textContent.startsWith('Pivot: Region by Status')", "the status column to appear by itself");
+		// Turning it off stops the updates; Update applies by hand.
+		await page.eval("$('pivotLive').checked = false; fire($('pivotLive'), 'change'); true");
+		assert(await page.eval("$('applyPivotButton').textContent") === "Update", "the button says Update when updates are manual");
+		await page.eval("document.querySelector('#pivotColumns .pivot-axis-field button').click(); true");
+		await page.eval("new Promise((resolve) => setTimeout(resolve, 1600)).then(() => true)");
+		assert((await page.eval("$('pivotBannerText').textContent")).startsWith("Pivot: Region by Status"), "nothing ran while updates were off");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("$('pivotPanel').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && !$('pivotBannerText').textContent.includes('by Status')", "Update to apply the change");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 

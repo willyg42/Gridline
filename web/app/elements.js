@@ -117,6 +117,7 @@ export const elements = {
 	pivotValueColumn: document.querySelector("#pivotValueColumn"),
 	pivotValueFormat: document.querySelector("#pivotValueFormat"),
 	pivotValueShowAs: document.querySelector("#pivotValueShowAs"),
+	pivotLive: document.querySelector("#pivotLive"),
 	pivotGrandTotalRow: document.querySelector("#pivotGrandTotalRow"),
 	pivotGrandTotalColumn: document.querySelector("#pivotGrandTotalColumn"),
 	pivotSubtotals: document.querySelector("#pivotSubtotals"),

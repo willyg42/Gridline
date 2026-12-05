@@ -1,6 +1,6 @@
 # Pivot redesign: one pivot, built the way spreadsheet users expect
 
-Status: **phases 1 to 4 done** (2026-12-05); phases 5 to 8 are planned. Written 2026-12-05 after a review
+Status: **phases 1 to 5 done** (2026-12-05); phases 6 to 8 are planned. Written 2026-12-05 after a review
 of the current Group and Pivot features against how a desktop spreadsheet
 pivot behaves. Finding ids refer to [desktop-audit.md](desktop-audit.md).
 
@@ -132,7 +132,7 @@ a smoke step, merged only on green CI.
 4. **Show values as, totals and subtotal toggles, header sorting. Done** (percent of grand, row and column total; grand total row and column and subtotal switches; label sort on the row heading; charts still plot the plain values). Original plan: All
    client-side over data already returned; one phase because they share the
    rendering code.
-5. **Live update.** Debounced apply, abort and cancel stale runs, a "Manual
+5. **Live update. Done** (700 ms debounce, newer runs abort older ones, manual switch remembered per computer, large-source guard at 100 million rows by table size, no cost estimate in seconds yet; the freshness and spend stamps already follow each run). Original plan: Debounced apply, abort and cancel stale runs, a "Manual
    update" switch, the cost guard for large sources, and the freshness and
    spend stamps updated per run.
 6. **Filters well.** New `filters` on the pivot definition, validated by the

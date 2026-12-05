@@ -250,3 +250,25 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false });
 	assert.deepEqual(["", "asc", "desc"].map(nextLabelSort), ["asc", "desc", ""]);
 });
+
+test("live update is on unless turned off, or the source is very large and nothing was chosen", async () => {
+	const { liveUpdateOn, largeSourceRows } = await import("./pivot-draft.js");
+	assert.equal(liveUpdateOn("", 1000), true);
+	assert.equal(liveUpdateOn("", undefined), true);
+	assert.equal(liveUpdateOn("", largeSourceRows - 1), true);
+	assert.equal(liveUpdateOn("", largeSourceRows), false);
+	assert.equal(liveUpdateOn("on", largeSourceRows * 10), true, "a person's choice beats the guard");
+	assert.equal(liveUpdateOn("off", 10), false);
+});
+
+test("a draft equal to the pivot in force needs no new run", async () => {
+	const { draftIsApplied, appliedShape } = await import("./pivot-draft.js");
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "count", column: "", format: "automatic", showAs: "normal", decimals: null }] };
+	assert.equal(draftIsApplied(structuredClone(pivot), pivot), true);
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), rowRule: null }, pivot), true, "no rule is the same as an absent one");
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), columns: ["status"] }, pivot), false);
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), rowRule: { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 } }, pivot), false);
+	assert.equal(draftIsApplied(pivot, { rows: [], columns: [], measures: [] }), false);
+	assert.equal(draftIsApplied(null, pivot), false);
+	assert.equal(appliedShape({ rows: [], columns: ["a"], measures: [], rowRule: { measureIndex: 0 } }).rowRule, null, "a ranking is dropped without rows");
+});
