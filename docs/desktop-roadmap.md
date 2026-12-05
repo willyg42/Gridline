@@ -74,7 +74,7 @@ Ranked by impact on adoption.
 ## Tier 2: make the grid something people prefer
 
 7. **Date buckets and richer grouping** (G3). Day, week, month, quarter, year
-   in groups and pivots, executed as `DATE_TRUNC` in Snowflake. *Done for groups (picker, drill-through); the server accepts buckets in pivots but the Pivot panel and charts do not offer them yet.*
+   in groups and pivots, executed as `DATE_TRUNC` in Snowflake. *Done for groups and pivots (picker, drill-through).*
 8. **Show the SQL** (T1). A "Query" drawer: the exact parameterized SQL, the
    query id with a copy link to Snowflake's history, timing, bytes scanned,
    and "copy as SQL". *Started: a SQL button shows the statement, query ID, timing and warehouse with Copy; bytes scanned and a link to Snowflake history are not done.* Honors the invariant that the browser never sends SQL;
@@ -140,7 +140,7 @@ governance. Neither path forks the product.
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
 2. Done: welcome card with saved connections, thin status bar, compact rows.
-   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Done: show-the-SQL (basic), date buckets in groups. Next: buckets in the pivot panel, then files and native dialogs.
+   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Done: show-the-SQL (basic), date buckets in groups and pivots. Next: files and native dialogs.
 3. Catalog search (3, started), then show-the-SQL (8) and date buckets (7).
 4. Files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.
