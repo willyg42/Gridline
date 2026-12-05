@@ -79,46 +79,50 @@ Ranked by impact on adoption.
    query id with a copy link to Snowflake's history, timing, bytes scanned,
    and "copy as SQL". *Started: a SQL button shows the statement, query ID, timing and warehouse with Copy; bytes scanned and a link to Snowflake history are not done.* Honors the invariant that the browser never sends SQL;
    this is read-only display of what the server built.
-9. **Multi-column sort, header menus, column stats** (G2, G4). Sort stack,
+9. **Pivot redesign** (G3, G8). One pivot instead of Group and Pivot, rows-only pivots,
+   a field list with auto-placement, live update, Filters well, show values as,
+   totals toggles, header sorting, Top N, and a pivot worksheet beside the data.
+   Plan and phases in [pivot-redesign.md](pivot-redesign.md); nothing built yet.
+10. **Multi-column sort, header menus, column stats** (G2, G4). Sort stack,
    right-click header menu (sort, filter, group, hide, freeze, format), a
    quick profile on a column (distinct, nulls, min/max, top values) computed
    in Snowflake on demand.
-10. **Conditional formatting and number-format presets** (G4). Color scales,
+11. **Conditional formatting and number-format presets** (G4). Color scales,
     data bars, threshold rules; currency, percent, compact, date presets.
-11. **Keyboard and command palette** (G5, G6). `Ctrl+Shift+P` palette for every
+12. **Keyboard and command palette** (G5, G6). `Ctrl+Shift+P` palette for every
     action, a shortcut sheet, find-next in results, Excel-compatible keys.
-12. **Raise and explain limits** (G8, T3). Configurable pivot size with a cost
+13. **Raise and explain limits** (G8, T3). Configurable pivot size with a cost
     preview; every truncated result states why and offers the full path
     (export, narrower filter).
 
 ## Tier 3: trust, cost and safety
 
-13. **Cost guardrails** (T2). Daily and per-workbook estimates; a confirmation
+14. **Cost guardrails** (T2). Daily and per-workbook estimates; a confirmation
     before an action expected to scan a very large table; a visible warehouse
     suspend state; optional per-person limits when hosted.
-14. **Snapshots and freshness controls.** "Pin this result" (as-of time travel
+15. **Snapshots and freshness controls.** "Pin this result" (as-of time travel
     where the source supports it), refresh on open, refresh schedule, and a
     diff against the last refresh.
-15. **Edits that survive** (G7). Treat grid edits and typed formulas as a
+16. **Edits that survive** (G7). Treat grid edits and typed formulas as a
     workbook overlay saved in the file, exported as a separate sheet, and
     promote translatable formula columns to warehouse calculated columns.
     Writeback to a governed table remains an explicit, separate workflow.
-16. **Support bundle** (S7). One button collects version, redacted logs and
+17. **Support bundle** (S7). One button collects version, redacted logs and
     environment (never credentials), with a visible log folder.
 
 ## Tier 4: power and reach
 
-17. **Natural-language to definition.** "Show West region orders over $1,000
+18. **Natural-language to definition.** "Show West region orders over $1,000
     by month" produces a structured filter and group (never raw SQL from the
     browser), shown for review before it runs. Can use Snowflake's own AI
     functions so data stays in the account.
-18. **Multiple windows and connections** (S5). Open a second window on another
+19. **Multiple windows and connections** (S5). Open a second window on another
     table or account; drag a column between them; compare two result sets.
-19. **Charts that match what people paste into decks.** More chart types,
+20. **Charts that match what people paste into decks.** More chart types,
     PNG and SVG export, theme-aware.
-20. **Dark mode and accessibility** (S8, Q3). Follow the system theme,
+21. **Dark mode and accessibility** (S8, Q3). Follow the system theme,
     high-contrast mode, full keyboard operation, screen-reader pass.
-21. **Large-export path.** Staged warehouse exports to Parquet or compressed
+22. **Large-export path.** Staged warehouse exports to Parquet or compressed
     CSV with signed download links for results beyond a few million rows
     (see `docs/backlog.md`).
 
@@ -140,8 +144,8 @@ governance. Neither path forks the product.
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
 2. Done: welcome card with saved connections, thin status bar, compact rows.
-   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Done: show-the-SQL (basic), date buckets in groups and pivots. Next: files and native dialogs.
-3. Catalog search (3, started), then show-the-SQL (8) and date buckets (7).
-4. Files and native dialogs (6), then installers and updates (5) as soon as a
+   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Done: show-the-SQL (basic), date buckets in groups and pivots. Next: the pivot redesign (see below).
+3. Catalog search (3) continues with columns, favorites and previews.
+4. Pivot redesign phases 1 to 4, then files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.
 5. Everything else by measured demand.

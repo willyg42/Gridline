@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Added
+- `docs/pivot-redesign.md`: a phased plan to turn Group and Pivot into one spreadsheet-style pivot (not built yet).
 - Date buckets in groups: a date column can be grouped by day, week, month, quarter or year (a picker next to the ticked column in the Group panel). Snowflake runs it as `DATE_TRUNC` over the column; drilling into a bucket opens its rows with a date-range filter. Pivots take the same buckets: a date field in the Pivot panel has the same picker, before and after it is placed on rows or columns, and a date column sits on a pivot once whatever its bucket.
 - Show the SQL: a SQL button opens a read-only view of the statement Snowflake ran for what is on screen (rows, a group, or a pivot), with its values inlined so it can be pasted into another editor, plus the query ID, time and warehouse, and a Copy button. The browser still never sends SQL; the server reports it with each result. Demo data has no SQL and says so.
 - Find a table by typing: the table picker has a search box over every table and view in every database you can see (all words must match; exact and prefix names rank first). It searches up to 40 databases in parallel with a time limit and says when it did not cover them all (`GET /api/v1/source-search`). With the box empty it lists the tables you opened recently on this connection (up to 8, remembered per connection in the browser, names only).
