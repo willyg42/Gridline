@@ -10,9 +10,85 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { renderWorksheetName } from "./worksheets.js";
 import { newCursorHistory } from "./paging.js";
 import {
-	columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, schemaChoices,
-	selectionToggle, sourceChangeState, tableChoices,
+	addRecentSource, columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
+	schemaChoices, searchSummary, selectionToggle, sourceChangeState, tableChoices, writeRecentSources,
 } from "./source-picker.js";
+
+// Recently opened tables are remembered per connection, so a table from one
+// account is never offered against another.
+const activeConnectionId = () => { try { return localStorage.getItem("gridline:connection-id") || "demo"; } catch { return "demo"; } };
+
+function renderSearchResults(sources, summary) {
+	elements.sourceSearchStatus.textContent = summary;
+	elements.sourceSearchResults.replaceChildren(...sources.map((source) => {
+		const item = document.createElement("button");
+		item.type = "button";
+		item.className = "source-result";
+		item.setAttribute("role", "option");
+		const name = document.createElement("strong");
+		name.textContent = source.table;
+		const where = document.createElement("span");
+		where.textContent = [source.database, source.schema].filter(Boolean).join(" / ");
+		const kind = document.createElement("small");
+		kind.textContent = source.type || "TABLE";
+		item.append(name, where, kind);
+		item.addEventListener("click", () => chooseSource(source));
+		return item;
+	}));
+}
+
+// showRecentSources fills the results with recently opened tables when the box is empty.
+export function showRecentSources() {
+	const recents = readRecentSources(localStorage, activeConnectionId());
+	renderSearchResults(recents, searchSummary({ query: "", count: recents.length }));
+}
+
+let searchTimer = 0;
+async function runSourceSearch() {
+	const query = elements.sourceSearchInput.value.trim();
+	state.sourceSearchController?.abort();
+	if (query.length < 2) {
+		showRecentSources();
+		if (query) elements.sourceSearchStatus.textContent = "Keep typing to search";
+		return;
+	}
+	const controller = new AbortController();
+	state.sourceSearchController = controller;
+	elements.sourceSearchStatus.textContent = "Searching…";
+	try {
+		const result = await api(`/api/v1/source-search?${new URLSearchParams({ q: query })}`, { signal: controller.signal, fallbackMessage: "Search failed" });
+		if (controller.signal.aborted) return;
+		renderSearchResults(result.sources || [], searchSummary({ query, count: (result.sources || []).length, searched: result.databases, total: result.totalDatabases, partial: result.partial }));
+	} catch (error) {
+		if (error.name !== "AbortError") renderSearchResults([], error.message);
+	} finally {
+		if (state.sourceSearchController === controller) state.sourceSearchController = null;
+	}
+}
+
+// chooseSource points the pickers at a table found by search or from recents.
+async function chooseSource(source) {
+	try {
+		await loadDatabaseSources(source.database);
+	} catch (error) {
+		elements.sourceSetupStatus.textContent = error.message;
+		return;
+	}
+	if (!state.sources.some((candidate) => candidate.identifier === source.identifier)) {
+		elements.sourceSetupStatus.textContent = "That table is no longer available to you";
+		return;
+	}
+	renderSourceSelectors();
+	elements.sourceDatabase.value = source.database;
+	renderSourceSchemas();
+	elements.sourceSchema.value = source.schema;
+	renderSourceTables();
+	elements.sourceTableSelect.value = source.identifier;
+	loadSetupColumns();
+	elements.sourceSearchInput.value = "";
+	showRecentSources();
+	elements.sourceSetupStatus.textContent = `Selected ${source.table}`;
+}
 
 export async function showSourceSetup() {
 	actions.closeColumnsPanel();
@@ -21,6 +97,7 @@ export async function showSourceSetup() {
 	elements.chartDock.hidden = true;
 	elements.sourceSetup.hidden = false;
 	renderWorksheetName();
+	showRecentSources();
 	if (state.sources.length || state.databases.length) {
 		renderSourceSelectors();
 		return;
@@ -166,6 +243,10 @@ function openSelectedSource() {
 	const table = activeConnectedTable();
 	const selectedSource = state.sources.find((candidate) => candidate.identifier === state.source);
 	table.name = connectedTableNameFor(table, selectedSource, state.source);
+	if (selectedSource) {
+		const id = activeConnectionId();
+		writeRecentSources(localStorage, id, addRecentSource(readRecentSources(localStorage, id), selectedSource));
+	}
 	// Saving the workbook writes the source, layout, and cell overlays onto the table.
 	actions.persistWorkbook();
 	elements.sourceSetup.hidden = true;
@@ -181,6 +262,10 @@ export function registerSourceSetupEvents() {
 			actions.showToast(error.message);
 		}
 		renderSourceSchemas();
+	});
+	elements.sourceSearchInput.addEventListener("input", () => {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(runSourceSearch, 250);
 	});
 	elements.sourceSchema.addEventListener("change", renderSourceTables);
 	elements.sourceTableSelect.addEventListener("change", loadSetupColumns);

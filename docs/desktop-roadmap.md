@@ -49,12 +49,13 @@ Ranked by impact on adoption.
    connections as one-click cards, "Connect", and "Explore the demo data".*
    *Also done: the last connection is remembered and reopened on launch when
    it signs in silently (key pair, access token); single sign-on and password
-   connections show as a "last used" card.* Next: recent worksheets and
-   tables, and an "Open a table" search.
+   connections show as a "last used" card.* Next: recent worksheets on the welcome card.
 3. **Find data by typing** (D1, D2, D3). One search box over every database,
    schema, table and column the person can see, with recents, favorites,
    row-count and last-changed hints, and a column preview with sample values.
-   Cache the catalog and refresh in the background.
+   Cache the catalog and refresh in the background. *Started: one search box over
+   every table and view in every database, plus recently opened tables.* Next:
+   columns in the search, favorites, row-count hints, column preview, cached catalog.
 4. **A grid that owns the screen** (G1, Q2). *Started: the status tiles are one
    thin line by default, with a Details toggle (10 to 12 visible rows at 900
    px).* *Done: compact 30 px rows by default with a toggle.* Next: merge the connected-table strip and the
@@ -139,8 +140,8 @@ governance. Neither path forks the product.
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
 2. Done: welcome card with saved connections, thin status bar, compact rows.
-   Done: reconnect on launch. Next: recent worksheets and tables, merged toolbar.
-3. Catalog search (3), then show-the-SQL (8) and date buckets (7).
+   Done: reconnect on launch. Done: table search and recent tables. Next: merged toolbar.
+3. Catalog search (3, started), then show-the-SQL (8) and date buckets (7).
 4. Files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.
 5. Everything else by measured demand.

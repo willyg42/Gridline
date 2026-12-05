@@ -132,3 +132,47 @@ test("every field a source change resets is one a worksheet carries", () => {
 	const reset = Object.keys(sourceChangeState({ source: "s", columns, selectedKeys: new Set() }));
 	assert.deepEqual(reset.filter((key) => !known.has(key)), [], "a field was renamed in one list but not the other");
 });
+
+const orders = { identifier: '"S"."P"."ORDERS"', database: "S", schema: "P", table: "ORDERS", type: "BASE TABLE", extra: "dropped" };
+const items = { identifier: '"S"."P"."ITEMS"', database: "S", schema: "P", table: "ITEMS" };
+
+test("a recently opened table moves to the front once, and only the newest few are kept", async () => {
+	const { addRecentSource, recentSourcesLimit } = await import("./source-picker.js");
+	let list = addRecentSource([], orders);
+	list = addRecentSource(list, items);
+	list = addRecentSource(list, orders);
+	assert.deepEqual(list.map((entry) => entry.table), ["ORDERS", "ITEMS"]);
+	assert.equal(list[0].extra, undefined, "only the fields the picker needs are stored");
+	assert.equal(list[1].type, "TABLE");
+	let long = [];
+	for (let index = 0; index < recentSourcesLimit + 3; index += 1) long = addRecentSource(long, { ...items, identifier: `x${index}`, table: `T${index}` });
+	assert.equal(long.length, recentSourcesLimit);
+	assert.equal(long[0].table, `T${recentSourcesLimit + 2}`);
+});
+
+test("recents are kept per connection and survive corrupt or missing storage", async () => {
+	const { readRecentSources, writeRecentSources, recentSourcesKey } = await import("./source-picker.js");
+	const data = new Map();
+	const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+	writeRecentSources(storage, "org|ada", [orders]);
+	assert.equal(readRecentSources(storage, "org|ada")[0].table, "ORDERS");
+	assert.deepEqual(readRecentSources(storage, "other"), []);
+	assert.notEqual(recentSourcesKey("a"), recentSourcesKey("b"));
+	data.set(recentSourcesKey("bad"), "{not json");
+	assert.deepEqual(readRecentSources(storage, "bad"), []);
+	data.set(recentSourcesKey("odd"), JSON.stringify([{ nope: 1 }, orders]));
+	assert.equal(readRecentSources(storage, "odd").length, 1);
+	assert.deepEqual(readRecentSources({ getItem: () => { throw new Error("blocked"); } }, "x"), []);
+	assert.doesNotThrow(() => writeRecentSources({ setItem: () => { throw new Error("blocked"); } }, "x", [orders]));
+});
+
+test("the search line says what was found and what was not covered", async () => {
+	const { searchSummary } = await import("./source-picker.js");
+	assert.equal(searchSummary({ query: "", count: 2 }), "Recently opened");
+	assert.equal(searchSummary({ query: "", count: 0 }), "");
+	assert.equal(searchSummary({ query: "ord", count: 1, searched: 3, total: 3 }), "1 match");
+	assert.equal(searchSummary({ query: "ord", count: 12, searched: 3, total: 3 }), "12 matches");
+	assert.equal(searchSummary({ query: "ord", count: 4, searched: 2, total: 3 }), "4 matches · searched 2 of 3 databases");
+	assert.equal(searchSummary({ query: "zz", count: 0, searched: 3, total: 3 }), "No matching tables or views");
+	assert.equal(searchSummary({ query: "zz", count: 0, searched: 40, total: 90, partial: true }), "No matches in the 40 of 90 databases searched");
+});

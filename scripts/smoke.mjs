@@ -286,6 +286,15 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('welcome').hidden && !$('sourceSetup').hidden && getComputedStyle(document.querySelector('.sheet-card')).display !== 'none'", "the demo picker after dismissing the welcome card");
 	});
 
+	await step("finds a table by typing and lists it as recent afterwards", async () => {
+		await page.eval("$('sourceSearchInput').value = 'restaur'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); true");
+		await page.until("document.querySelectorAll('#sourceSearchResults button').length === 1", "one search result for the demo table");
+		assert((await page.eval("$('sourceSearchResults').textContent")).includes("RESTAURANT_PERFORMANCE"), "the result should name the table");
+		await page.eval("document.querySelector('#sourceSearchResults button').click(); true");
+		await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE')", "the chosen table selected in the picker");
+		await page.until("!$('openWorksheetButton').disabled", "columns discovered for the chosen table");
+	});
+
 	await step("opens a worksheet with rows and an exact count", async () => {
 		await page.eval("$('openWorksheetButton').click(); true");
 		await page.until("dataRows().length > 5", "rows in the grid");

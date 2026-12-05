@@ -27,6 +27,42 @@ export function tableChoices(sources, database, schema) {
 		.map((source) => ({ value: source.identifier, label: `${source.table} · ${source.type || "TABLE"}` }));
 }
 
+// ---- Finding a table by typing, and recently opened tables ----
+
+export const recentSourcesLimit = 8;
+
+export function recentSourcesKey(connectionId) {
+	return `gridline:recent-sources:${connectionId || "demo"}`;
+}
+
+// addRecentSource puts a source first in the list, once, keeping the newest few.
+export function addRecentSource(recents, source, limit = recentSourcesLimit) {
+	const entry = { identifier: source.identifier, database: source.database, schema: source.schema, table: source.table, type: source.type || "TABLE" };
+	return [entry, ...recents.filter((item) => item.identifier !== entry.identifier)].slice(0, limit);
+}
+
+// readRecentSources tolerates anything: a missing, corrupt or foreign value is an empty list.
+export function readRecentSources(storage, connectionId) {
+	try {
+		const parsed = JSON.parse(storage.getItem(recentSourcesKey(connectionId)) || "[]");
+		return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.identifier === "string" && typeof item.table === "string").slice(0, recentSourcesLimit) : [];
+	} catch {
+		return [];
+	}
+}
+
+export function writeRecentSources(storage, connectionId, recents) {
+	try { storage.setItem(recentSourcesKey(connectionId), JSON.stringify(recents)); } catch { /* recents are a courtesy */ }
+}
+
+// searchSummary is the line under the search box.
+export function searchSummary({ query, count, searched, total, partial }) {
+	if (!query) return count ? "Recently opened" : "";
+	if (!count) return partial ? `No matches in the ${searched} of ${total} databases searched` : "No matching tables or views";
+	const matches = `${number.format(count)} match${count === 1 ? "" : "es"}`;
+	return partial || searched < total ? `${matches} · searched ${searched} of ${total} databases` : matches;
+}
+
 // keptSelection is the previously chosen value if it is still on offer, so
 // reloading a list does not reset the user's choice. Otherwise it is undefined
 // and the list falls back to its first entry.
