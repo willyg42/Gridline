@@ -604,6 +604,37 @@ async function runFlows(page, baseUrl) {
 		await page.until("/Page 1 of [\\d,]+$/.test($('visibleRows').textContent)", "the total to return after clearing the filter");
 	});
 
+	await step("counts the rows a filter matches on request, and forgets the count when the filter changes", async () => {
+		assert(await page.eval("$('matchingMetric').hidden"), "the matching tile should be hidden with no filter");
+		const applyRegion = (value) => page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(200); }
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = ${JSON.stringify(value)}; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		await applyRegion("Central");
+		try {
+			await page.until("!$('matchingMetric').hidden && $('matchingCount').textContent === '—'", "the matching tile, not yet counted");
+			assert(await page.eval("$('matchingCountButton').textContent") === "Count matches", "the tile should offer a count");
+			await page.eval("$('matchingCountButton').click(); true");
+			const text = await page.until("/^[\\d,]+$/.test($('matchingCount').textContent) && $('matchingCount').textContent", "the matching count", 45000);
+			const matching = Number(text.replace(/,/g, ""));
+			const table = Number((await page.eval("$('rowCount').textContent")).replace(/,/g, ""));
+			assert(matching > 0 && matching < table, `${matching} matching rows should be between 0 and the table's ${table}`);
+			const status = await page.until("/Page 1 of [\\d,]+$/.test($('visibleRows').textContent) && $('visibleRows').textContent", "a page total from the matching count");
+			assert(Number(status.match(/of ([\d,]+)$/)[1].replace(/,/g, "")) === Math.ceil(matching / 250), `the page total in "${status}" should follow ${matching} matching rows`);
+			assert(Number((await page.eval("$('rowCount').textContent")).replace(/,/g, "")) === table, "the table count must stay the table count");
+			// Adding a search changes the definition, so the old count must not stay on screen.
+			await page.eval("$('searchInput').value = 'Central'; fire($('searchInput'), 'input'); true");
+			await page.until("$('matchingCount').textContent === '—' && $('matchingCountButton').textContent === 'Count matches'", "the old count to be forgotten after the definition changed");
+			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		} finally {
+			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
+		}
+		await page.until("$('matchingMetric').hidden", "the matching tile to disappear with the filter");
+	});
+
 	await step("follows a background row count from idle through queued and running to ready", async () => {
 		// The demo counts rows synchronously, so the background-count path (used by
 		// hosted deployments) never runs on its own. Load the real module from the

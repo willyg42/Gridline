@@ -154,7 +154,7 @@ by "who can get a container service approved".
 
 1. **Share a view by link.** Durable workbooks with run-as-viewer links
    (section 4). Blocks the recipient persona entirely.
-2. **Answer "how many".** A matching-row count for the current search and
+2. **Answer "how many".** (Built: the Matching rows tile and `POST /api/v1/matching-count`.) A matching-row count for the current search and
    filters, on demand and cancellable, shown next to the full-table count.
    This does not violate the bounded-browser rule (it is one server-side
    `COUNT`), and the roadmap already separates it from the unfiltered count.

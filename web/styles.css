@@ -42,6 +42,10 @@ h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
 .metric > span { display: block; color: var(--muted); font-size: 11px; font-weight: 600; }
 .metric strong { display: block; margin: 2px 0 1px; font-size: 17px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .metric small { color: #9aa3b3; font-size: 10px; }
+.metrics.with-matching { grid-template-columns: 1.1fr 1fr .8fr .8fr 1.1fr; }
+.matching-metric strong { color: var(--blue); }
+.metric-link { border: 0; background: none; padding: 0; font: inherit; font-size: 10px; font-weight: 700; color: var(--blue); cursor: pointer; text-decoration: underline; }
+.metric-link:disabled { color: #9aa3b3; cursor: default; text-decoration: none; }
 .primary-metric { background: linear-gradient(135deg, #13213c, #1b3158); border-color: #1e365f; color: white; }
 .primary-metric > span, .primary-metric small { color: #9fb0cc; }
 .insight { background: linear-gradient(135deg, #f3fbfa, #fff); }

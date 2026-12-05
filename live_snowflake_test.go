@@ -232,6 +232,30 @@ func TestLiveTwoPeopleThroughOneServer(t *testing.T) {
 		t.Error("ana's repeat should come from her own cache")
 	}
 
+	// A matching count is the filter's rows within each person's own rows: West is
+	// 250000 rows for Ana and nothing for Ben, North the reverse.
+	matching := func(who, region string) (int64, bool) {
+		body := `{"source":` + fmt.Sprintf("%q", liveSource) + `,"filters":[{"column":"REGION","operator":"equals","value":"` + region + `"}]}`
+		recorder := do(handler, who, http.MethodPost, "/api/v1/matching-count", body)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("%s: matching count returned %d: %s", who, recorder.Code, redactLive(recorder.Body.String(), private...))
+		}
+		var result matchingCountResponse
+		_ = json.Unmarshal(recorder.Body.Bytes(), &result)
+		return result.Rows, result.Cached
+	}
+	for _, want := range []struct {
+		who, region string
+		rows        int64
+	}{{"ana", "West", 250000}, {"ana", "North", 0}, {"ben", "North", 250000}, {"ben", "West", 0}} {
+		if got, _ := matching(want.who, want.region); got != want.rows {
+			t.Errorf("%s filtering %s should match %d rows, got %d", want.who, want.region, want.rows, got)
+		}
+	}
+	if _, cached := matching("ana", "West"); !cached {
+		t.Error("ana's repeat count should come from her own cache")
+	}
+
 	// A query session belongs to the person who opened it.
 	created := do(handler, "ana", http.MethodPost, "/api/v1/query-sessions", `{"source":`+fmt.Sprintf("%q", liveSource)+`,"limit":25,"sort":"ORDER_ID","direction":"asc"}`)
 	if created.Code != http.StatusCreated {

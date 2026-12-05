@@ -33,6 +33,11 @@ export const state = {
 	pageSize: initialConnectedTable.view.pageSize,
 	exactCount: null,
 	countState: "idle",
+	// The count of rows the current search and filters select. Runtime only: it
+	// belongs to one query definition and is discarded whenever that changes.
+	matchingCount: null,
+	matchingState: "idle",
+	matchingController: null,
 	worksheetName: initialWorksheet.name,
 	source: initialConnectedTable.source,
 	selection: { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 },

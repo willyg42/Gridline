@@ -7,7 +7,7 @@ import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
-import { interpretAsyncCount, pageStatus, rowRangeText } from "./count.js";
+import { interpretAsyncCount, matchingDisplay, pageStatus, rowRangeText } from "./count.js";
 import { rowNumberFor } from "./paging.js";
 import { visibleRowIndex } from "./selection.js";
 
@@ -77,6 +77,82 @@ export async function loadAsyncExactCount(request = false) {
 	}
 }
 
+// The matching count belongs to one query definition. It is remembered with the
+// definition it counted, and shown only while that is still the current one, so
+// changing a filter, search, calculated column, worksheet or source can never
+// leave a stale number on screen.
+export function matchingFiltered() {
+	return Boolean(state.search) || state.filters.length > 0;
+}
+
+function matchingDefinition() {
+	return {
+		source: state.source, search: state.search, filters: state.filters,
+		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+	};
+}
+
+const matchingKey = () => JSON.stringify(matchingDefinition());
+
+export function currentMatching() {
+	const remembered = state.matchingCount;
+	return remembered && remembered.key === matchingKey() ? remembered : { status: "idle", rows: null };
+}
+
+export function renderMatchingCount() {
+	const remembered = state.matchingCount;
+	if (remembered && remembered.key !== matchingKey()) {
+		// The definition moved on: stop counting the old one and forget it.
+		state.matchingController?.abort();
+		state.matchingController = null;
+		state.matchingCount = null;
+	}
+	const current = currentMatching();
+	const display = matchingDisplay({
+		filtered: matchingFiltered() && Boolean(state.source), status: current.status, rows: current.rows,
+		tableRows: state.exactCount, cached: current.cached, elapsedMs: current.elapsedMs, error: current.error,
+	});
+	elements.matchingMetric.hidden = !display.visible;
+	elements.datasetMetrics.classList.toggle("with-matching", display.visible);
+	if (!display.visible) return;
+	elements.matchingCount.textContent = display.text;
+	elements.matchingCount.title = display.title;
+	elements.matchingDetail.textContent = display.detail;
+	elements.matchingCountButton.textContent = display.button;
+	elements.matchingCountButton.disabled = display.buttonDisabled;
+}
+
+// loadMatchingCount asks Snowflake how many rows the current search and
+// filters select. It runs only on request, because it scans the table.
+export async function loadMatchingCount() {
+	if (!state.source || !matchingFiltered()) return;
+	state.matchingController?.abort();
+	const controller = new AbortController();
+	state.matchingController = controller;
+	const key = matchingKey();
+	state.matchingCount = { key, status: "counting", rows: null };
+	renderMatchingCount();
+	try {
+		const result = await api("/api/v1/matching-count", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(matchingDefinition()),
+			signal: controller.signal,
+			fallbackMessage: "Matching count failed",
+		});
+		if (controller.signal.aborted || key !== matchingKey()) return;
+		state.matchingCount = { key, status: "ready", rows: result.rows, cached: Boolean(result.cached), elapsedMs: result.elapsedMs };
+		renderPagination();
+	} catch (error) {
+		if (error.name === "AbortError" || key !== matchingKey()) return;
+		state.matchingCount = { key, status: "failed", rows: null, error: error.message };
+		actions.showToast(error.message);
+	} finally {
+		if (state.matchingController === controller) state.matchingController = null;
+		renderMatchingCount();
+	}
+}
+
 export function renderPagination() {
 	if (!state.page) return;
 	const rowCount = state.page.rows.length;
@@ -91,6 +167,7 @@ export function renderPagination() {
 		exactCount: state.exactCount,
 		approximateRows: state.page.approximateRows,
 		unfiltered: !state.search && state.filters.length === 0,
+		matchingRows: currentMatching().status === "ready" ? currentMatching().rows : null,
 	});
 	elements.visibleRows.textContent = rowRangeText(rowStart, rowEnd, status);
 	const lastSegment = state.pageSegments.at(-1);

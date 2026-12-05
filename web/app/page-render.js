@@ -3,7 +3,7 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { compactNumber, number } from "./format.js";
-import { renderPagination } from "./row-count.js";
+import { renderMatchingCount, renderPagination } from "./row-count.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
 import { renderGroupedGrid } from "./grouped-grid.js";
@@ -86,6 +86,7 @@ export function render() {
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();
 	renderSourceLabels();
+	renderMatchingCount();
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.groupResult || state.pivotResult));
 	elements.groupBanner.hidden = !state.groupResult;
 	elements.pivotBanner.hidden = !state.pivotResult;
