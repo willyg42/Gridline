@@ -1,6 +1,6 @@
 # Pivot redesign: one pivot, built the way spreadsheet users expect
 
-Status: **phase 1 done** (2026-12-05); phases 2 to 8 are planned. Written 2026-12-05 after a review
+Status: **phases 1 and 2 done** (2026-12-05); phases 3 to 8 are planned. Written 2026-12-05 after a review
 of the current Group and Pivot features against how a desktop spreadsheet
 pivot behaves. Finding ids refer to [desktop-audit.md](desktop-audit.md).
 
@@ -120,7 +120,7 @@ a smoke step, merged only on green CI.
    grouping-sets plan when there are no column fields (row totals equal leaf
    cells), `isPivotActive`, `draftProblem`, grid rendering, linked charts.
    Smallest step, immediately removes the "why must I add a column" friction.
-2. **Fold Group into Pivot.** Group button opens the Pivot panel with columns
+2. **Fold Group into Pivot. Done.** The Group button, panel, grid and `grouping` state are removed; a saved `grouping` opens as a rows-only pivot (workbook version 3, covered by `workbook-model.test.js`), and outer pivot rows show client-side subtotals (count, sum, min, max; averages stay blank, and nothing is shown when the result was cut at 500). `/api/v1/aggregate` is still served and tested but the app no longer calls it; remove it with the next API cleanup. Original plan: Group button opens the Pivot panel with columns
    empty; migrate saved `grouping` into `pivot` on load (versioned workbook
    upgrade, covered by a persistence test); one renderer (keep the hierarchical
    one with collapsible levels and drill buttons); delete `grouping-panel`,

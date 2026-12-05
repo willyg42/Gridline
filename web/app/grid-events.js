@@ -18,7 +18,7 @@ import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 function summaryViewActive() {
-	return Boolean(state.groupResult || state.pivotResult);
+	return Boolean(state.pivotResult);
 }
 
 function clipboardEventUsable(event) {

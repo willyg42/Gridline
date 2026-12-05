@@ -187,7 +187,7 @@ class Page {
 			return JSON.stringify({
 				rows: document.querySelectorAll("#gridBody tr").length,
 				setupVisible: !document.getElementById("sourceSetup")?.hidden,
-				groupBanner: text("groupBannerText"), pivotBanner: text("pivotBannerText"),
+				pivotBanner: text("pivotBannerText"),
 				status: text("sourceSetupStatus"), toast: text("toast"), rowCount: text("rowCount"),
 				openDialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id),
 				activeTab: [...document.querySelectorAll("#sheetTabs .active")].map((t) => t.textContent.trim()).join(","),
@@ -559,11 +559,11 @@ async function runFlows(page, baseUrl) {
 		// The column can be hidden from the Columns panel like any other.
 		assert(/Double transactions/.test(await page.eval("$('columnList').textContent || (($('columnsButton').click(), $('columnList').textContent))")), "the Columns panel lists the calculated column");
 		await page.eval("if (!$('columnsPanel').hidden) $('closeColumnsButton').click(); true");
-		// A calculated column is not offered as a group column.
-		await page.eval("$('groupButton').click(); true");
-		await page.until("!$('groupPanel').hidden", "the group panel");
-		assert(!(await page.eval("$('groupDimensionsList').textContent")).includes("Double transactions") && (await page.eval("$('groupDimensionsList').textContent")).includes("Region"), "calculated columns cannot be grouped");
-		await page.eval("$('closeGroupButton').click(); true");
+		// A calculated column is not offered as a pivot field.
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		assert(!(await page.eval("$('pivotFields').textContent")).includes("Double transactions") && (await page.eval("$('pivotFields').textContent")).includes("Region"), "calculated columns cannot be pivoted");
+		await page.eval("$('closePivotButton').click(); true");
 		// Give the column an edited cell and a pin, so deleting has something to forget.
 		const columnIndex = await page.eval("Number(document.querySelector('#gridBody td[data-column-key=\"' + document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey + '\"]').dataset.column)");
 		await page.eval(`(async () => { smokePick(0, ${columnIndex}); await wait(50); const input = $('formulaValue'); input.focus(); input.value = '777'; fire(input, 'input'); pressKey('Enter'); await wait(100); return true; })()`);
@@ -772,7 +772,7 @@ async function runFlows(page, baseUrl) {
 		await page.until("/^[\\d,]+$/.test($('rowCount').textContent) && $('rowCount').textContent !== '4,242'", "the real row count to return");
 	});
 
-	await step("exports the current view as CSV, for detail rows and for groups", async () => {
+	await step("exports the current view as CSV, for detail rows and for a pivot", async () => {
 		// Capture the download instead of letting the browser save a file.
 		const capture = `(async (action) => {
 			const blobs = []; const names = [];
@@ -792,23 +792,24 @@ async function runFlows(page, baseUrl) {
 		assert(lines.every((line) => line.split('","').length >= 8), "every value must be quoted");
 		assert(/^[\d,]+ current-view rows exported$/.test(detail.toast), `toast: ${detail.toast}`);
 
-		// In grouping mode the export is the group table, with the column labels.
+		// With a pivot the export is the pivot grid as shown, with the column labels.
 		await page.eval(`(async () => {
-			$('groupButton').click(); await wait(200);
-			const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === 'Region').querySelector('input');
-			box.checked = true; fire(box, 'change'); $('applyGroupingButton').click(); return true;
+			$('pivotButton').click(); await wait(200);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
 		})()`);
 		try {
-			await page.until("!$('groupBanner').hidden && document.querySelectorAll('#gridBody tr').length === 6", "the groups");
-			const grouped = await page.eval(`${capture}(async () => $('exportButton').click())`);
-			const groupLines = grouped.csv.split("\n");
-			assert(groupLines.length === 7, `six groups plus a header, got ${groupLines.length} lines`);
-			assert(groupLines[0].startsWith('"Region"'), `group export should use column labels: ${groupLines[0]}`);
-			assert(groupLines.slice(1).every((line) => /^"[A-Za-z]+","\d+"$/.test(line)), `group rows should be quoted region and count pairs: ${groupLines.slice(1).join(" | ")}`);
-			assert(/^6 current-view rows exported/.test(grouped.toast), `toast: ${grouped.toast}`);
+			await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr').length === 7", "the pivot rows");
+			const pivoted = await page.eval(`${capture}(async () => $('exportButton').click())`);
+			const pivotLines = pivoted.csv.split("\n");
+			assert(pivotLines.length === 8, `six regions, a grand total and a header, got ${pivotLines.length} lines`);
+			assert(pivotLines[0].startsWith('"Region"'), `pivot export should use the grid's labels: ${pivotLines[0]}`);
+			assert(pivotLines.slice(1).every((line) => /^"[A-Za-z ]+","[\d,]+"$/.test(line)) && pivotLines[7].startsWith('"Grand total"'), `pivot rows should be quoted label and count pairs: ${pivotLines.slice(1).join(" | ")}`);
+			assert(/^7 current-view rows exported/.test(pivoted.toast), `toast: ${pivoted.toast}`);
 		} finally {
-			await page.eval("$('exitGroupingButton').click(); true");
-			await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
+			await page.eval("$('exitPivotButton').click(); true");
+			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		}
 	});
 
@@ -918,135 +919,70 @@ async function runFlows(page, baseUrl) {
 		await open("columnsButton", "columnsPanel");
 		await open("filterButton", "filterPanel");
 		assert(await hidden("columnsPanel"), "opening Filter should close Columns");
-		await open("groupButton", "groupPanel");
-		assert((await hidden("filterPanel")) && (await hidden("columnsPanel")), "opening Group should close Filter and Columns");
 		await open("pivotButton", "pivotPanel");
-		assert((await hidden("groupPanel")) && (await hidden("filterPanel")) && (await hidden("columnsPanel")), "opening Pivot should close the rest");
+		assert((await hidden("filterPanel")) && (await hidden("columnsPanel")), "opening Pivot should close the rest");
 		await open("columnsButton", "columnsPanel");
-		assert((await hidden("pivotPanel")) && (await hidden("groupPanel")) && (await hidden("filterPanel")), "opening Columns should close the rest");
+		assert((await hidden("pivotPanel")) && (await hidden("filterPanel")), "opening Columns should close the rest");
 		// A second click on the same button closes its panel.
 		await page.eval("$('columnsButton').click(); true");
 		await page.until("$('columnsPanel').hidden", "the Columns button to toggle its panel closed");
 	});
 
-	await step("groups rows by a column and leaves grouping", async () => {
+	await step("rolls a two-level rows-only pivot up into subtotals, collapses, drills through and reopens", async () => {
 		await page.eval(`(async () => {
-			$('groupButton').click(); await wait(200);
-			const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === 'Region').querySelector('input');
-			box.checked = true; fire(box, 'change');
-			$('applyGroupingButton').click(); return true;
+			$('pivotButton').click(); await wait(200);
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			for (const name of ['Status', 'Region']) [...field(name).querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('groupBanner').hidden && $('groupBannerText').textContent.includes('Region') && dataRows().length === 0 && document.querySelectorAll('#gridBody tr').length === 6", "six region groups");
-		const total = await page.eval("[...document.querySelectorAll('#gridBody tr')].reduce((sum, tr) => sum + Number(tr.lastElementChild.textContent.replace(/[^0-9]/g, '')), 0)");
-		assert(total === 100000, `group counts should add up to the 100,000 demo rows, got ${total}`);
-		await page.eval("$('exitGroupingButton').click(); true");
-		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
-	});
-
-	await step("limits the grouping choices and explains what is missing", async () => {
-		const tick = (label, on) => page.eval(`(() => { const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === ${JSON.stringify(label)}).querySelector('input'); box.checked = ${on}; fire(box, 'change'); return true; })()`);
-		const boxes = () => page.eval("[...$('groupDimensionsList').querySelectorAll('label')].map((l) => ({ label: l.textContent.trim(), checked: l.querySelector('input').checked, disabled: l.querySelector('input').disabled }))");
-		const measures = () => page.eval("[...$('groupMeasuresList').querySelectorAll('.group-measure')].map((row) => { const [fn, column] = row.querySelectorAll('select'); return { fn: fn.value, column: column.value, options: [...column.options].map((o) => [o.textContent, o.disabled]) }; })");
-		await page.eval("$('groupButton').click(); true");
-		await page.until("!$('groupPanel').hidden && $('groupHint').textContent === 'Choose at least one group column.'", "the empty group panel");
-		assert((await measures()).length === 1 && (await measures())[0].fn === "count" && (await measures())[0].column === "", "a new grouping starts with a row count");
-		await page.eval("$('applyGroupingButton').click(); true");
-		assert(await page.eval("$('groupHint').textContent") === "Choose at least one group column and one summary." && await page.eval("!$('groupPanel').hidden"), "applying with nothing chosen explains and keeps the panel open");
-		for (const label of ["Region", "Restaurant", "Status"]) await tick(label, true);
-		const full = await boxes();
-		assert(full.filter((b) => b.checked).length === 3 && full.filter((b) => !b.checked).every((b) => b.disabled) && full.filter((b) => b.checked).every((b) => !b.disabled), `three group columns is the limit: ${JSON.stringify(full)}`);
-		assert(await page.eval("$('groupHint').textContent") === "Results are limited to 500 leaf groups.", "the hint states the result limit");
-		await tick("Status", false);
-		assert((await boxes()).every((b) => !b.disabled), "unchecking one makes the others available again");
-		for (let i = 0; i < 4; i += 1) await page.eval("$('addGroupMeasureButton').click(); true");
-		assert((await measures()).length === 5 && await page.eval("$('addGroupMeasureButton').disabled"), "five summaries is the limit");
-		await page.eval("$('groupMeasuresList').querySelectorAll('.group-measure button')[4].click(); true");
-		assert((await measures()).length === 4 && await page.eval("!$('addGroupMeasureButton').disabled"), "removing a summary makes room again");
-		await page.eval("(() => { const [fn] = $('groupMeasuresList').querySelectorAll('.group-measure')[0].querySelectorAll('select'); fn.value = 'sum'; fire(fn, 'change'); return true; })()");
-		const sum = (await measures())[0];
-		assert(sum.fn === "sum" && sum.column === "net_sales" && sum.options[0][1] === true && sum.options.map((o) => o[0]).join() === "Rows,Net sales,Transactions,Labor %", `a sum needs a numeric column, and picks the first: ${JSON.stringify(sum)}`);
-		await page.eval("(() => { const [fn] = $('groupMeasuresList').querySelectorAll('.group-measure')[0].querySelectorAll('select'); fn.value = 'count'; fire(fn, 'change'); return true; })()");
-		assert((await measures())[0].options[0][1] === false, "counting rows is allowed again");
-		await page.eval("$('closeGroupButton').click(); true");
-		await page.until("$('groupPanel').hidden", "the panel to close");
-		await page.eval("$('groupButton').click(); true");
-		await page.until("!$('groupPanel').hidden && $('groupHint').textContent === 'Choose at least one group column.'", "an unapplied draft to be discarded");
-		await page.eval("$('closeGroupButton').click(); true");
-	});
-
-	await step("groups by two columns, collapses a group, drills through, and reopens with its settings", async () => {
-		await page.eval(`(async () => {
-			$('groupButton').click(); await wait(150);
-			for (const label of ['Status', 'Region']) { const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === label).querySelector('input'); box.checked = true; fire(box, 'change'); }
-			$('addGroupMeasureButton').click();
-			const [fn] = $('groupMeasuresList').querySelectorAll('.group-measure')[1].querySelectorAll('select'); fn.value = 'sum'; fire(fn, 'change');
-			$('applyGroupingButton').click(); return true;
-		})()`);
-		await page.until("!$('groupBanner').hidden && $('groupBannerText').textContent === 'Grouped by Status → Region' && document.querySelectorAll('#gridBody tr.group-level-0').length === 3 && document.querySelectorAll('#gridBody tr.group-level-1').length === 6", "two levels of groups");
-		await page.until("$('loadingState').classList.contains('hidden') && (localStorage.getItem(\"snowflake-spreadsheet:workbook-v2\") || \"\").includes('\"dimensions\":[\"status\",\"region\"]')", "the loading state to end and the grouping to be saved");
-		const indents = await page.eval("[0, 1].map((level) => parseInt(document.querySelector('#gridBody tr.group-level-' + level + ' .group-label').style.paddingLeft) || 0)");
-		assert(indents[0] === 0 && indents[1] > indents[0], `each level is indented further: ${indents}`);
-		assert((await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)")).length === 4 && await page.eval("document.querySelectorAll('#gridHead th')[1].textContent") === "Status / Region", "the header shows the group columns and both summaries");
-		const topTotal = await page.eval("[...document.querySelectorAll('#gridBody tr.group-level-0')].reduce((sum, tr) => sum + Number(tr.querySelector('td[data-measure=\"0\"]').textContent.replace(/[^0-9]/g, '')), 0)");
-		const leafTotal = await page.eval("[...document.querySelectorAll('#gridBody tr.group-level-1')].reduce((sum, tr) => sum + Number(tr.querySelector('td[data-measure=\"0\"]').textContent.replace(/[^0-9]/g, '')), 0)");
-		assert(topTotal === 100000 && leafTotal === 100000, `group totals add up at both levels: ${topTotal} / ${leafTotal}`);
-		// Collapse and expand the first group.
-		const leafCount = await page.eval("document.querySelectorAll('#gridBody tr.group-level-1').length");
-		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label button:not(.group-drill-button)').click(); true");
-		await page.until(`document.querySelectorAll('#gridBody tr.group-level-1').length < ${leafCount} && /^Expand/.test(document.querySelector('#gridBody tr.group-level-0 .group-label button').getAttribute('aria-label'))`, "the first group to collapse");
-		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label button:not(.group-drill-button)').click(); true");
-		await page.until(`document.querySelectorAll('#gridBody tr.group-level-1').length === ${leafCount}`, "the group to expand again");
-		// Applying again starts with every group expanded.
-		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label button:not(.group-drill-button)').click(); true");
-		await page.until(`document.querySelectorAll('#gridBody tr.group-level-1').length < ${leafCount}`, "a group to collapse");
-		await page.eval("$('groupButton').click(); true");
-		await page.until("!$('groupPanel').hidden", "the group panel");
-		await page.eval("$('applyGroupingButton').click(); true");
-		await page.until(`$('groupPanel').hidden && document.querySelectorAll('#gridBody tr.group-level-1').length === ${leafCount}`, "the regrouped result to be fully expanded");
-		// Reopening shows the grouping in force.
-		await page.eval("$('groupButton').click(); true");
-		await page.until("!$('groupPanel').hidden", "the group panel");
-		const reopened = await page.eval("({ checked: [...$('groupDimensionsList').querySelectorAll('label')].filter((l) => l.querySelector('input').checked).map((l) => l.textContent.trim()), measures: $('groupMeasuresList').querySelectorAll('.group-measure').length })");
-		assert(reopened.checked.join() === "Region,Status" && reopened.measures === 2, `the panel reopens with the current grouping: ${JSON.stringify(reopened)}`);
-		await page.eval("$('closeGroupButton').click(); true");
-		assert(await page.eval("$('groupButton').classList.contains('active')"), "the Group button stays lit while a grouping is applied");
-		// Drilling through (by the button, or by double-clicking the label) opens the group's rows in a new worksheet; the grouping stays on the first.
-		const status = await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-label > span:not(.leaf-spacer)').textContent");
-		for (const [how, trigger] of [["button", "document.querySelector('#gridBody tr.group-level-0 .group-drill-button').click()"], ["double-click", "document.querySelector('#gridBody tr.group-level-0 .group-label-cell').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))"]]) {
-			await page.eval(trigger + "; true");
-			await page.until(`$('sheetTabs').children.length === 2 && $('groupBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, `the detail worksheet for that group (${how})`);
-			await page.eval("$('deleteSheetButton').click(); true");
-			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
-			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-			await page.until("$('sheetTabs').children.length === 1 && !$('groupBanner').hidden && document.querySelectorAll('#gridBody tr.group-level-0').length === 3", "the grouping to still be on the first worksheet");
-		}
-		// Clearing from the panel returns to the detail rows.
-		await page.eval("$('groupButton').click(); true");
-		await page.until("!$('groupPanel').hidden", "the group panel");
-		await page.eval("$('clearGroupingButton').click(); true");
-		await page.until("$('groupBanner').hidden && $('groupPanel').hidden && dataRows().length > 6 && !$('groupButton').classList.contains('active')", "the detail grid to return");
-	});
-
-	await step("groups a date column by month and drills into one month", async () => {
-		await page.eval(`(async () => {
-			$('groupButton').click(); await wait(150);
-			const row = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Business date'));
-			const box = row.querySelector('input'); box.checked = true; fire(box, 'change'); await wait(50);
-			const bucket = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim().startsWith('Business date')).querySelector('select');
-			bucket.value = 'month'; fire(bucket, 'change');
-			$('applyGroupingButton').click(); return true;
-		})()`);
-		await page.until("!$('groupBanner').hidden && $('groupBannerText').textContent === 'Grouped by Business date (month)' && document.querySelectorAll('#gridBody tr.group-level-0').length > 1", "groups by month");
-		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr.group-level-0 .group-label > span:not(.leaf-spacer)')].map((s) => s.textContent)");
-		assert(labels.every((label) => /-01$/.test(label)), `every month group starts on the first: ${labels.slice(0, 3)}`);
-		await page.eval("document.querySelector('#gridBody tr.group-level-0 .group-drill-button').click(); true");
-		await page.until("$('sheetTabs').children.length === 2 && $('groupBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Status') && document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "three status rows with their region rows");
+		const sum = (selector) => page.eval(`[...document.querySelectorAll('${selector}')].reduce((total, td) => total + Number(td.textContent.replace(/[^0-9]/g, '')), 0)`);
+		const parentTotal = await sum("#gridBody tr.pivot-parent-row td.pivot-total-cell");
+		const leafTotal = await sum("#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row) td.pivot-total-cell");
+		assert(parentTotal === 100000 && leafTotal === 100000, `subtotals and leaves both add up to the demo rows: ${parentTotal} / ${leafTotal}`);
+		// Collapse and expand the first status.
+		const leafCount = await page.eval("document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length");
+		assert(leafCount > 3, `region rows under the statuses: ${leafCount}`);
+		const toggle = "document.querySelector('#gridBody tr.pivot-parent-row .pivot-label button:not(.pivot-drill)').click()";
+		await page.eval(toggle + "; true");
+		await page.until(`document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length < ${leafCount}`, "the first status to collapse");
+		await page.eval(toggle + "; true");
+		await page.until(`document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length === ${leafCount}`, "the status to expand again");
+		// Drilling through a status row opens its rows in a new worksheet; the pivot stays on the first.
+		const status = await page.eval("[...document.querySelector('#gridBody tr.pivot-parent-row .pivot-label').querySelectorAll(':scope > span')].pop().textContent");
+		await page.eval("document.querySelector('#gridBody tr.pivot-parent-row .pivot-drill').click(); true");
+		await page.until(`$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, "the detail worksheet for that status");
 		await page.eval("$('deleteSheetButton').click(); true");
 		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
-		await page.until("$('sheetTabs').children.length === 1 && !$('groupBanner').hidden", "the grouping to still be on the first worksheet");
-		await page.eval("$('exitGroupingButton').click(); true");
-		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		await page.until("$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "the pivot to still be on the first worksheet");
+		// Reopening shows the pivot in force.
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		assert((await page.eval("[...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((s) => s.textContent)")).join() === "Status,Region", "the panel reopens with the current rows");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && $('pivotPanel').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
+	});
+
+	await step("pivots a date column by month and drills into one month", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(200);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = field.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 2", "rows by month");
+		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
+		assert(labels.every((label) => /-01$/.test(label)), `every month starts on the first: ${labels.slice(0, 3)}`);
+		await page.eval("document.querySelector('#gridBody tr:not(.pivot-total-row) .pivot-drill').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && $('pivotBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
 	await step("pivots with only rows, then with only columns", async () => {
@@ -1098,11 +1034,8 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('chartDialog').open", "the chart dialog");
 		await page.eval("$('chartTitle').value = 'Smoke chart'; $('chartForm').requestSubmit(); true");
 		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock rect').length >= 6 && $('chartDock').textContent.includes('Central')", "bars labelled by region");
-		// Applying a grouping replaces the pivot.
-		await page.eval(`(async () => { $('groupButton').click(); await wait(150); const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === 'Region').querySelector('input'); box.checked = true; fire(box, 'change'); $('applyGroupingButton').click(); return true; })()`);
-		await page.until("!$('groupBanner').hidden && $('pivotBanner').hidden && !$('pivotButton').classList.contains('active')", "the grouping to replace the pivot");
-		await page.eval("$('exitGroupingButton').click(); true");
-		await page.until("$('groupBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
 	// Helpers shared by the pivot steps. They run inside the page.
@@ -1177,9 +1110,6 @@ async function runFlows(page, baseUrl) {
 			await page.until("$('sheetTabs').children.length === 1 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
 			return chips;
 		};
-		// Applying a pivot replaces a grouping.
-		await page.eval(`(async () => { $('groupButton').click(); await wait(150); const box = [...$('groupDimensionsList').querySelectorAll('label')].find((l) => l.textContent.trim() === 'Region').querySelector('input'); box.checked = true; fire(box, 'change'); $('applyGroupingButton').click(); return true; })()`);
-		await page.until("!$('groupBanner').hidden", "a grouping to be in force first");
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await wait(150);
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
@@ -1189,7 +1119,7 @@ async function runFlows(page, baseUrl) {
 			$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change');
 			$('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('largest Sum of') && $('groupBanner').hidden && $('pivotPanel').hidden", "the ranked pivot, replacing the grouping");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('largest Sum of') && $('pivotPanel').hidden", "the ranked pivot");
 		const rows = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')]";
 		assert(await page.eval(`${rows}.length`) === 5, "the ranking keeps the top five rows");
 		assert(await page.eval("document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent") === "Grand total", "a grand total row follows");

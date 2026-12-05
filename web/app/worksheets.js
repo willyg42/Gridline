@@ -10,7 +10,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { renderFilterControls } from "./filters-panel.js";
 import { loadAsyncExactCount } from "./row-count.js";
 import { newCursorHistory } from "./paging.js";
-import { freshRuntime, isGroupingActive, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
+import { freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
 import { nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 
 export function renderWorksheetName() {
@@ -68,7 +68,7 @@ export function saveWorksheetTable() {
 	if (table) {
 		table.source = state.source;
 		table.columnLayout = state.columnLayout;
-		table.view = { sort: state.sort, direction: state.direction, search: state.search, filters: state.filters, pageSize: state.pageSize, grouping: state.grouping, pivot: state.pivot };
+		table.view = { sort: state.sort, direction: state.direction, search: state.search, filters: state.filters, pageSize: state.pageSize, pivot: state.pivot };
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;
@@ -122,14 +122,12 @@ function showWorksheet(sheet) {
 		state.lastGridScrollTop = elements.grid.scrollTop;
 		actions.renderVirtualRows(true);
 		if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(state.countState === "idle");
-		if (isGroupingActive(state.grouping) && !state.groupResult) actions.loadGrouping();
-		else if (isPivotActive(state.pivot) && !state.pivotResult) actions.loadPivot();
+		if (isPivotActive(state.pivot) && !state.pivotResult) actions.loadPivot();
 	} else if (state.source) {
 		elements.sourceSetup.hidden = true;
 		actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });
 	} else {
 		// Nothing to draw yet: clear the previous worksheet's banners and filter chips.
-		elements.groupBanner.hidden = true;
 		elements.pivotBanner.hidden = true;
 		renderFilterControls();
 		actions.showSourceSetup();

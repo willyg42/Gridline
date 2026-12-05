@@ -74,7 +74,6 @@ function setUp({ pageSize = 3 } = {}) {
 	state.columnLayout = { order: [], hidden: [], pinned: [], widths: {} };
 	state.availableColumns = [];
 	state.connectedTableError = "";
-	state.groupResult = null;
 	state.pivotResult = null;
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
@@ -319,7 +318,6 @@ test("an edge load shows a spinner row at the edge until the page arrives", asyn
 test("resetting the paging forgets the results and loads the first page again", async () => {
 	setUp();
 	serve({ "": makePage(1, 3) });
-	state.groupResult = {};
 	state.pivotResult = {};
 	state.querySession = { id: "s" };
 	state.locationBack = ["A1"];
@@ -329,7 +327,6 @@ test("resetting the paging forgets the results and loads the first page again", 
 	const generation = state.prefetchGeneration;
 	const epoch = state.requestEpoch;
 	load.resetPaging("Sorting…", { clearCache: true });
-	assert.equal(state.groupResult, null);
 	assert.equal(state.pivotResult, null);
 	assert.equal(state.querySession, null);
 	assert.deepEqual([state.locationBack, state.locationForward], [[], []]);
@@ -358,7 +355,6 @@ test("cancelling everything bumps the epoch and aborts what is running", () => {
 	const controller = (name) => ({ abort: () => aborted.push(name) });
 	state.requestController = controller("request");
 	state.countController = controller("count");
-	state.groupController = controller("group");
 	state.pivotController = controller("pivot");
 	state.distinctValueController = controller("distinct");
 	const prefetch = controller("prefetch");
@@ -369,7 +365,7 @@ test("cancelling everything bumps the epoch and aborts what is running", () => {
 	let cancelledFrame = 0;
 	globalThis.cancelAnimationFrame = (frame) => { cancelledFrame = frame; };
 	load.invalidateAsyncRequests();
-	assert.deepEqual(aborted.sort(), ["count", "distinct", "group", "pivot", "prefetch", "request"]);
+	assert.deepEqual(aborted.sort(), ["count", "distinct", "pivot", "prefetch", "request"]);
 	assert.equal(state.requestEpoch, 1);
 	assert.equal(state.countPollTimer, 0);
 	assert.equal(state.edgeNavigationPending, false);
@@ -627,13 +623,11 @@ test("a successful load clears an earlier error and resets what the page showed"
 	setUp();
 	serve({ "": makePage(1, 3) });
 	state.connectedTableError = "old";
-	state.groupResult = {};
 	state.pivotResult = {};
 	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
 	state.edgeNavigationPending = true;
 	await load.loadPage("", { pageIndex: 1 });
 	assert.equal(state.connectedTableError, "");
-	assert.equal(state.groupResult, null);
 	assert.equal(state.pivotResult, null);
 	assert.equal(state.selection.focusRow, 0);
 	assert.equal(state.edgeNavigationPending, false);

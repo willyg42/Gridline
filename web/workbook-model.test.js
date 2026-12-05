@@ -40,7 +40,7 @@ test("migrates version 1 worksheets into connected table objects", () => {
 	assert.deepEqual(table.anchor, { row: 1, column: 1 });
 	assert.equal(table.source, "PROD.ANALYTICS.ORDERS");
 	assert.equal(table.view.pageSize, 500);
-	assert.deepEqual(table.view.grouping, { dimensions: [], measures: [] });
+	assert.equal(table.view.grouping, undefined);
 	assert.deepEqual(table.view.pivot, { rows: [], columns: [], measures: [] });
 	assert.equal(table.formulas["row-1\u001fnet_sales"].expression, "=1+1");
 	assert.deepEqual(table.values, {});
@@ -63,22 +63,33 @@ test("creates an independent filtered detail worksheet", () => {
 	assert.equal(sheet.name, "Central · Watch");
 	assert.equal(table.source, "PROD.ANALYTICS.SALES");
 	assert.equal(table.view.filters[0].value, "Central");
-	assert.deepEqual(table.view.grouping, { dimensions: [], measures: [] });
+	assert.equal(table.view.grouping, undefined);
 	assert.deepEqual(table.formulas, {});
 	assert.deepEqual(table.values, {});
 	assert.deepEqual(table.formats, {});
 	assert.equal(table.calculatedColumns[0].name, "Margin");
 });
 
-test("normalizes and persists grouping configuration", () => {
-	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ objects: [{
+test("migrates a saved grouping into a rows-only pivot", () => {
+	const workbook = normalizeWorkbook({ version: 2, worksheets: [{ objects: [{
 		id: "table-1", type: "connectedTable", source: "DEMO.PUBLIC.SALES",
 		view: { grouping: { dimensions: ["region", "status"], measures: [{ function: "sum", column: "sales" }] } },
 	}] }] }, sequentialIDs());
 	const table = connectedTableForWorksheet(workbook.worksheets[0]);
-	assert.deepEqual(table.view.grouping, { dimensions: ["region", "status"], measures: [{ function: "sum", column: "sales" }] });
+	assert.deepEqual(table.view.pivot, { rows: ["region", "status"], columns: [], measures: [{ function: "sum", column: "sales" }] });
+	assert.equal(table.view.grouping, undefined);
 	const serialized = serializeWorkbook(workbook);
-	assert.deepEqual(serialized.worksheets[0].objects[0].view.grouping, table.view.grouping);
+	assert.equal(serialized.version, WORKBOOK_VERSION);
+	assert.equal(serialized.worksheets[0].objects[0].view.grouping, undefined);
+	assert.deepEqual(serialized.worksheets[0].objects[0].view.pivot, table.view.pivot);
+});
+
+test("keeps an existing pivot over a leftover grouping and ignores an incomplete grouping", () => {
+	const pivot = { rows: ["status"], columns: ["region"], measures: [{ function: "count", column: "" }] };
+	const both = normalizeWorkbook({ version: 2, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot, grouping: { dimensions: ["region"], measures: [{ function: "count", column: "" }] } } }] }] }, sequentialIDs());
+	assert.deepEqual(connectedTableForWorksheet(both.worksheets[0]).view.pivot, pivot);
+	const incomplete = normalizeWorkbook({ version: 2, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { grouping: { dimensions: ["region"], measures: [] } } }] }] }, sequentialIDs());
+	assert.deepEqual(connectedTableForWorksheet(incomplete.worksheets[0]).view.pivot, { rows: [], columns: [], measures: [] });
 });
 
 test("normalizes and persists pivot configuration", () => {

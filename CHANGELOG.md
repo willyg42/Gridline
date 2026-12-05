@@ -7,8 +7,8 @@ tags.
 
 ### Added
 - Pivots no longer need both axes: a pivot can have only row fields (one value column and a grand total row) or only column fields (a single Total row). Charts follow. A row ranking needs at least one row field and is dropped otherwise.
-- `docs/pivot-redesign.md`: a phased plan to turn Group and Pivot into one spreadsheet-style pivot (not built yet).
-- Date buckets in groups: a date column can be grouped by day, week, month, quarter or year (a picker next to the ticked column in the Group panel). Snowflake runs it as `DATE_TRUNC` over the column; drilling into a bucket opens its rows with a date-range filter. Pivots take the same buckets: a date field in the Pivot panel has the same picker, before and after it is placed on rows or columns, and a date column sits on a pivot once whatever its bucket.
+- `docs/pivot-redesign.md`: a phased plan to turn Group and Pivot into one spreadsheet-style pivot (phases 1 and 2 are built).
+- Date buckets in groups: a date column can be grouped by day, week, month, quarter or year (a picker next to the field in the Pivot panel). Snowflake runs it as `DATE_TRUNC` over the column; drilling into a bucket opens its rows with a date-range filter. Pivots take the same buckets: a date field in the Pivot panel has the same picker, before and after it is placed on rows or columns, and a date column sits on a pivot once whatever its bucket.
 - Show the SQL: a SQL button opens a read-only view of the statement Snowflake ran for what is on screen (rows, a group, or a pivot), with its values inlined so it can be pasted into another editor, plus the query ID, time and warehouse, and a Copy button. The browser still never sends SQL; the server reports it with each result. Demo data has no SQL and says so.
 - Find a table by typing: the table picker has a search box over every table and view in every database you can see (all words must match; exact and prefix names rank first). It searches up to 40 databases in parallel with a time limit and says when it did not cover them all (`GET /api/v1/source-search`). With the box empty it lists the tables you opened recently on this connection (up to 8, remembered per connection in the browser, names only).
 - Reconnect on launch: the app remembers the saved connection you used last (a profile name in a `last-connection` file beside the saved connections, never a secret). On the next launch it reconnects automatically when that connection signs in silently (key pair or access token from the keychain), showing "Reconnecting to ...". Single sign-on and password connections are offered as a "last used" card that comes first instead of starting a browser or needing an MFA code unasked. Disconnecting clears it, a deleted connection is never offered, and a failed attempt is explained once and not retried in a loop this session.
@@ -16,10 +16,12 @@ tags.
 - Compact rows (30 px) are the default, with a toolbar button for comfortable rows (43 px); the choice is remembered. Row height for virtual scrolling and the CSS row height change together.
 
 ### Changed
+- Group is now part of Pivot: the Group button and panel are gone, and a pivot with only row fields is the grouped view. Saved groupings in existing workbooks open as rows-only pivots (the workbook format is version 3; nothing is lost). Outer rows of a multi-level pivot show subtotals for counts, sums, minimums and maximums (averages stay blank on outer rows, and no subtotals are shown when the result was cut at 500 leaf rows).
 - At 1180 px and wider, the connected-table strip and the cell-formatting bar share one row, giving the grid another 34 px (about 20 visible rows at 900 px). Narrower windows stack them as before.
 - The status tiles (rows, query time, compute, freshness) are one thin line by default so the grid has more room; a Details toggle restores the cards and the choice is remembered.
 
 ### Fixed
+- Exporting a pivot as CSV no longer includes the expand and drill arrows in the row labels.
 - The README's run and test commands contained stray control characters.
 
 ### Added

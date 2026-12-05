@@ -46,7 +46,6 @@ function setUp() {
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };
-	state.groupResult = null;
 	state.pivotResult = null;
 	state.formulas = {};
 	state.values = {};
@@ -146,11 +145,8 @@ test("drawing the grid fills the header and the body with the visible rows", () 
 	assert.equal(bodyRows[0].attributes["aria-rowindex"], "2");
 });
 
-test("nothing is drawn for grouped or pivot views or with no page", () => {
+test("nothing is drawn for pivot views or with no page", () => {
 	setUp();
-	state.groupResult = {};
-	render.renderVirtualRows(true);
-	state.groupResult = null;
 	state.pivotResult = {};
 	render.renderVirtualRows(true);
 	state.pivotResult = null;

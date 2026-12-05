@@ -62,3 +62,21 @@ test("a pivot with only rows has one column of totals, and one with only columns
 	assert.equal(columnsOnly.cells.get(`[]\u001f["Strong"]`)[key], 7);
 	assert.equal(columnsOnly.rowTotals.get("[]")[key], 10);
 });
+
+test("outer rows roll up their children, except averages and truncated results", () => {
+	const measures = [{ function: "sum", column: "sales" }, { function: "max", column: "sales" }, { function: "average", column: "sales" }, { function: "count", column: "" }];
+	const [sum, max, average, count] = measures.map(aggregateKey);
+	const rowTotals = { rows: [
+		{ region: "East", market: "A", [sum]: 10, [max]: 6, [average]: 5, [count]: 2 },
+		{ region: "East", market: "B", [sum]: 30, [max]: 20, [average]: 15, [count]: 2 },
+		{ region: "West", market: "C", [sum]: 7, [max]: 7, [average]: 7, [count]: 1 },
+	] };
+	const result = { leaf: { rows: [], truncated: false }, rowTotals, columnTotals: { rows: [] }, grandTotal: { rows: [] } };
+	const matrix = buildPivotMatrix(result, { rows: ["region", "market"], columns: [], measures });
+	const east = matrix.rows[0];
+	assert.deepEqual(matrix.parentTotals.get(east.key), { [sum]: 40, [max]: 20, [count]: 4 }, "no average, which cannot be rebuilt");
+	assert.equal(matrix.parentTotals.get(matrix.rows[1].key)[sum], 7);
+	assert.equal(matrix.parentTotals.has(east.children[0].key), false, "leaf rows use their own totals");
+	const cut = buildPivotMatrix({ ...result, leaf: { rows: [], truncated: true } }, { rows: ["region", "market"], columns: [], measures });
+	assert.equal(cut.parentTotals.size, 0, "a cut-short result would add up wrong");
+});

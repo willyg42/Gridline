@@ -49,7 +49,7 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 }
 
 export function applySelectionFormat(patch, label = "Format range") {
-	if (state.groupResult || state.pivotResult || !state.page?.rows.length) return false;
+	if (state.pivotResult || !state.page?.rows.length) return false;
 	const bounds = selectionBounds();
 	const cells = selectedCellCount(bounds);
 	if (cells > 10000) {
@@ -74,7 +74,7 @@ export function applySelectionFormat(patch, label = "Format range") {
 }
 
 export function clearSelectionFormatting() {
-	if (state.groupResult || state.pivotResult || !state.page?.rows.length) return;
+	if (state.pivotResult || !state.page?.rows.length) return;
 	const bounds = selectionBounds();
 	if (selectedCellCount(bounds) > 10000) {
 		showToast("Formatting is limited to 10,000 cells at a time");

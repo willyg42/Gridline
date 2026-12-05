@@ -109,7 +109,7 @@ export function connectedTableNameFor(table, selectedSource, source) {
 
 // sourceChangeState is the worksheet state to apply when a source is opened:
 // the new source and layout, and everything that belonged to the previous data
-// (loaded pages, counts, grouping, pivots, cell edits, undo history) cleared.
+// (loaded pages, counts, pivots, cell edits, undo history) cleared.
 // The search, filters, and page size are kept.
 export function sourceChangeState({ source, columns, selectedKeys }) {
 	return {
@@ -123,9 +123,6 @@ export function sourceChangeState({ source, columns, selectedKeys }) {
 		pageSegments: [],
 		pageRowNumbers: [],
 		querySession: null,
-		grouping: { dimensions: [], measures: [] },
-		groupResult: null,
-		groupCollapsed: new Set(),
 		pivot: { rows: [], columns: [], measures: [] },
 		pivotResult: null,
 		pivotCollapsed: new Set(),

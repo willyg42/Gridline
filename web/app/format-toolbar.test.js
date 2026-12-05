@@ -10,7 +10,6 @@ function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 1, focusCo
 	const calls = fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {} });
 	state.availableColumns = [];
 	state.calculatedColumns = [];
-	state.groupResult = null;
 	state.pivotResult = null;
 	state.page = {
 		columns: [{ key: "net", label: "Net", type: "number" }, { key: "pct", label: "Pct", type: "percent" }, { key: "cur", label: "Cur", type: "currency" }],
@@ -139,19 +138,12 @@ test("applying a format that is already there changes nothing", () => {
 	assert.deepEqual(toasts, ["Formatting is already applied"]);
 });
 
-test("formatting is refused in grouped and pivot views and with no rows", () => {
+test("formatting is refused in pivot views and with no rows", () => {
 	const calls = setUp();
-	state.groupResult = {};
-	assert.equal(toolbar.applySelectionFormat({ alignment: "left" }), false);
-	state.groupResult = null;
 	state.pivotResult = {};
 	assert.equal(toolbar.applySelectionFormat({ alignment: "left" }), false);
 	state.pivotResult = null;
 	state.formats[key("a", "net")] = { alignment: "left" };
-	state.groupResult = {};
-	toolbar.clearSelectionFormatting();
-	assert.deepEqual({ ...state.formats[key("a", "net")] }, { alignment: "left" }, "grouped views are left alone");
-	state.groupResult = null;
 	state.pivotResult = {};
 	toolbar.clearSelectionFormatting();
 	assert.deepEqual({ ...state.formats[key("a", "net")] }, { alignment: "left" }, "pivot views are left alone");

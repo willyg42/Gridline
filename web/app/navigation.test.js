@@ -70,7 +70,6 @@ function setUp({ pageSize = 4 } = {}) {
 	state.exactCount = null;
 	state.layoutReady = false;
 	state.columnLayout = { order: [], hidden: [], pinned: [], widths: {} };
-	state.groupResult = null;
 	state.pivotResult = null;
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };

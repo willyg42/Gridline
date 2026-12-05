@@ -20,7 +20,6 @@ export const {
 } = window.GridlineWorkbook;
 export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
 export const { columnIndexToLetters, parseGoToReference } = window.GridlineNavigation;
-export const { buildGroupedNodes } = window.GridlineGrouping;
 export const { buildPivotMatrix } = window.GridlinePivot;
 export const { buildChartData, normalizeChartObject } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;

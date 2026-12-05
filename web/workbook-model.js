@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function workbookModelFactory() {
 	"use strict";
 
-	const WORKBOOK_VERSION = 2;
+	const WORKBOOK_VERSION = 3;
 
 	function defaultID() {
 		return globalThis.crypto?.randomUUID?.() || `gridline-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -16,17 +16,17 @@
 	}
 
 	function defaultWorksheetView() {
-		return { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, grouping: { dimensions: [], measures: [] }, pivot: { rows: [], columns: [], measures: [] } };
+		return { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, pivot: { rows: [], columns: [], measures: [] } };
 	}
 
-	function normalizeGrouping(grouping) {
+	// A grouping (version 2 workbooks) is a pivot with rows and no columns; it is
+	// read here only to migrate it into the pivot.
+	function groupingAsPivot(grouping) {
 		const source = grouping && typeof grouping === "object" ? grouping : {};
 		return {
-			dimensions: Array.isArray(source.dimensions) ? source.dimensions.filter((key) => typeof key === "string" && key).slice(0, 3) : [],
-			measures: Array.isArray(source.measures) ? source.measures
-				.filter((measure) => measure && typeof measure.function === "string")
-				.slice(0, 5)
-				.map((measure) => ({ function: measure.function, column: typeof measure.column === "string" ? measure.column : "" })) : [],
+			rows: source.dimensions,
+			columns: [],
+			measures: source.measures,
 		};
 	}
 
@@ -71,15 +71,19 @@
 	}
 
 	function normalizeView(view) {
-		const source = view && typeof view === "object" ? view : {};
+		const { grouping, ...source } = view && typeof view === "object" ? view : {};
 		const pageSize = [100, 250, 500].includes(Number(source.pageSize)) ? Number(source.pageSize) : 250;
+		let pivot = normalizePivot(source.pivot);
+		if (!pivot.measures.length || !(pivot.rows.length || pivot.columns.length)) {
+			const migrated = normalizePivot(groupingAsPivot(grouping));
+			if (migrated.rows.length && migrated.measures.length) pivot = migrated;
+		}
 		return {
 			...defaultWorksheetView(),
 			...source,
 			direction: source.direction === "desc" ? "desc" : "asc",
 			filters: Array.isArray(source.filters) ? source.filters.map((filter) => ({ ...filter })) : [],
-			grouping: normalizeGrouping(source.grouping),
-			pivot: normalizePivot(source.pivot),
+			pivot,
 			pageSize,
 		};
 	}
@@ -127,7 +131,7 @@
 		table.name = typeof options.tableName === "string" && options.tableName.trim() ? options.tableName.trim() : table.name;
 		table.source = typeof options.source === "string" ? options.source : "";
 		table.columnLayout = normalizeColumnLayout(options.columnLayout);
-		table.view = normalizeView({ ...(options.view || {}), grouping: { dimensions: [], measures: [] }, pivot: { rows: [], columns: [], measures: [] } });
+		table.view = normalizeView({ ...(options.view || {}), pivot: { rows: [], columns: [], measures: [] } });
 		table.formulas = {};
 		table.values = {};
 		table.formats = {};

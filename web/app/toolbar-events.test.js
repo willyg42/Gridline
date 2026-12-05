@@ -31,10 +31,9 @@ function setUp() {
 		goToDialog: { closed: 0, close() { this.closed += 1; } }, goToInput: field(), goToHint: field(),
 		formula: field(), 
 		grid: Object.assign(field(), { focus() { focused += 1; } }),
-		filterPanel: panel("filter"), columnsPanel: panel("columns"), groupPanel: panel("group"),
+		filterPanel: panel("filter"), columnsPanel: panel("columns"),
 		filterButton: { classList: { add() {}, remove() { panelLog.push("filter"); }, toggle() {} } },
 		columnsButton: { classList: { add() {}, remove() { panelLog.push("columns"); }, toggle() {} } },
-		groupButton: { classList: { add() {}, remove() {}, toggle() { panelLog.push("group"); } } },
 		selectionSummary: { textContent: "" },
 		loadingLabel: { set textContent(text) { loadMessages.push(text); } }, loading: { classList: { toggle() {} } },
 		connectedTableRefreshState: { textContent: "", className: "" },
@@ -42,7 +41,7 @@ function setUp() {
 	elements.cellFormulaAssistant = assistant;
 	elements.grid.setAttribute = () => {};
 	Object.assign(state, {
-		search: "", pageSize: 50, formulaEditing: false, page: null, source: "DB.S.T", groupResult: null, pivotResult: null, groupDraft: null,
+		search: "", pageSize: 50, formulaEditing: false, page: null, source: "DB.S.T", pivotResult: null,
 		worksheets: [{ id: "w1", objects: [{ type: "connectedTable", id: "t1", name: "Orders" }], activeObjectId: "t1" }], activeWorksheetId: "w1",
 		selection: { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 },
 		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [], filters: [], calculatedColumns: [], sort: "", direction: "asc",
@@ -246,10 +245,9 @@ test("Escape closes whichever side panels are open", () => {
 	setUp();
 	elements.filterPanel.hidden = false;
 	elements.columnsPanel.hidden = false;
-	elements.groupPanel.hidden = false;
 	events.onDocumentKeydown(key("Escape"));
-	assert.deepEqual([elements.filterPanel.hidden, elements.columnsPanel.hidden, elements.groupPanel.hidden], [true, true, true]);
-	assert.deepEqual(panelLog, ["filter", "columns", "group"]);
+	assert.deepEqual([elements.filterPanel.hidden, elements.columnsPanel.hidden], [true, true]);
+	assert.deepEqual(panelLog, ["filter", "columns"]);
 	panelLog.length = 0;
 	events.onDocumentKeydown(key("Escape"));
 	assert.deepEqual(panelLog, [], "closed panels are left alone");

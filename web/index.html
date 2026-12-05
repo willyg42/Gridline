@@ -122,7 +122,6 @@
           <div class="toolbar-left">
             <button class="tool-button" id="columnsButton"><span>▤</span> Columns</button>
             <button class="tool-button" id="filterButton"><span>⌁</span> Filter</button>
-            <button class="tool-button" id="groupButton"><span>≡</span> Group</button>
 			<button class="tool-button" id="pivotButton"><span>▦</span> Pivot</button>
 			<button class="tool-button" id="chartButton"><span>▥</span> Chart</button>
             <div class="divider"></div>
@@ -184,22 +183,6 @@
 
 		<div class="filter-chips" id="filterChips" aria-label="Active filters" hidden></div>
 
-		<div class="group-panel" id="groupPanel" hidden>
-		  <div class="group-panel-heading">
-			<div><strong>Group and summarize</strong><span>Aggregated in Snowflake</span></div>
-			<button type="button" id="closeGroupButton" aria-label="Close grouping panel">×</button>
-		  </div>
-		  <div class="group-panel-section"><strong>Group by</strong><span>Choose up to three columns</span></div>
-		  <div class="group-dimensions" id="groupDimensionsList"></div>
-		  <div class="group-panel-section"><strong>Summaries</strong><button type="button" id="addGroupMeasureButton">+ Add summary</button></div>
-		  <div class="group-measures" id="groupMeasuresList"></div>
-		  <div class="group-panel-actions">
-			<button class="button ghost" id="clearGroupingButton" type="button">Clear grouping</button>
-			<span id="groupHint">Choose a group column and summary.</span>
-			<button class="button primary" id="applyGroupingButton" type="button">Apply</button>
-		  </div>
-		</div>
-
 		<div class="pivot-panel" id="pivotPanel" hidden>
 		  <div class="pivot-panel-heading">
 			<div><strong>Pivot table</strong><span>Summarized in Snowflake</span></div>
@@ -230,10 +213,6 @@
 		  </div>
 		</div>
 
-		<div class="group-banner" id="groupBanner" hidden>
-		  <span id="groupBannerText"></span>
-		  <button type="button" id="exitGroupingButton">Show detail rows</button>
-		</div>
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="exitPivotButton">Show detail rows</button>
@@ -475,7 +454,6 @@
 	<script src="/formula-authoring.js" defer></script>
   <script src="/grid-virtualization.js" defer></script>
   <script src="/grid-navigation.js" defer></script>
-  <script src="/grouping-model.js" defer></script>
 	<script src="/pivot-model.js" defer></script>
 	<script src="/chart-model.js" defer></script>
 	<script src="/query-session-client.js" defer></script>

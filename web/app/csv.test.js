@@ -42,7 +42,5 @@ test("file names are made safe and fall back when nothing is left", () => {
 
 test("only capped results get a qualifier, and groups take precedence", () => {
 	assert.equal(exportQualifier({}), "");
-	assert.equal(exportQualifier({ groupTruncated: true }), " (first 500 groups)");
 	assert.equal(exportQualifier({ pivotTruncated: true }), " (first 500 pivot cells)");
-	assert.equal(exportQualifier({ groupTruncated: true, pivotTruncated: true }), " (first 500 groups)");
 });

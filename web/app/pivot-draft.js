@@ -3,7 +3,7 @@
 // the applied pivot is described. Pure functions; the panel and grid that use
 // them live in pivot-panel.js and pivot-grid.js.
 
-import { dimensionLabel, splitDimension } from "./group-draft.js";
+import { dimensionLabel, splitDimension } from "./field-keys.js";
 
 export const maximumPivotRows = 3;
 export const maximumPivotColumns = 2;

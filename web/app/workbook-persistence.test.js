@@ -18,7 +18,7 @@ function setUp({ storage } = {}) {
 	Object.assign(state, {
 		source: "DB.S.T", sort: "a", direction: "desc", search: "acme", filters: [{ column: "a", operator: "equals", value: "1" }], pageSize: 100,
 		columnLayout: { order: ["a"], hidden: [], pinned: [], widths: {} }, calculatedColumns: [], formulas: {}, values: {}, formats: {},
-		worksheetName: "Sheet 1", grouping: null, pivot: null, activeWorksheetId: "w1",
+		worksheetName: "Sheet 1", pivot: null, activeWorksheetId: "w1",
 		worksheets: [{ id: "w1", name: "Sheet 1", objects: [{ type: "connectedTable", id: "t1", name: "Orders", source: "OLD" }], activeObjectId: "t1" }],
 	});
 }
@@ -103,7 +103,7 @@ test("drilling with no connected table still names the detail worksheet", () => 
 test("the saved workbook carries the current format version", () => {
 	setUp();
 	persistence.persistWorkbook();
-	assert.equal(JSON.parse(stored[0][1]).version, 2);
+	assert.equal(JSON.parse(stored[0][1]).version, 3);
 });
 
 test("the detail worksheet gets its own copies of the layout, columns and filters", () => {

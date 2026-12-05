@@ -12,7 +12,6 @@ function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 0, focusCo
 	const calls = fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({}), renderFormattingToolbar: () => {} });
 	state.availableColumns = [];
 	state.calculatedColumns = [];
-	state.groupResult = null;
 	state.page = {
 		columns: [{ key: "net", label: "Net", type: "number" }, { key: "name", label: "Name", type: "text" }, { key: "qty", label: "Qty", type: "number" }],
 		rows: [{ net: 10, name: "x", qty: 1 }, { net: 20, name: "y", qty: 2 }, { net: 30, name: "z", qty: 3 }],
