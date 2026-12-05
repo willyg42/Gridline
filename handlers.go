@@ -54,6 +54,7 @@ func (app application) routes() http.Handler {
 	if app.people != nil {
 		sessions := app.sessions
 		app.people.onEvict = func(who Principal) { sessions.deleteOwner(who.ID) }
+		app.people.startJanitor(time.Minute)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {

@@ -46,6 +46,7 @@ type personProviders struct {
 	entries map[string]*personEntry
 	closed  bool
 	stop    chan struct{}
+	started sync.Once
 }
 
 func newPersonProviders(connect personConnector) *personProviders {
@@ -57,18 +58,20 @@ func newPersonProviders(connect personConnector) *personProviders {
 
 // startJanitor closes idle people's providers in the background until Close.
 func (people *personProviders) startJanitor(every time.Duration) {
-	go func() {
-		ticker := time.NewTicker(every)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-people.stop:
-				return
-			case <-ticker.C:
-				people.evictIdle()
-			}
+	people.started.Do(func() { go people.runJanitor(every) })
+}
+
+func (people *personProviders) runJanitor(every time.Duration) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-people.stop:
+			return
+		case <-ticker.C:
+			people.evictIdle()
 		}
-	}()
+	}
 }
 
 // For returns the person's provider, connecting on first use. A failed attempt
