@@ -150,11 +150,57 @@ func profileSecrets(request connectionRequest) map[string]string {
 	}
 }
 
-func (store *profileStore) Save(request connectionRequest) error {
+// profileNameFor is the name a request is saved under.
+func profileNameFor(request connectionRequest) string {
 	name := strings.TrimSpace(request.Name)
 	if name == "" {
 		name = strings.TrimSpace(request.User) + "@" + normalizeAccountIdentifier(request.Account)
 	}
+	return name
+}
+
+// The last connection used is remembered in a small file beside the profiles so
+// the app can offer to pick up where the person left off. It holds only a
+// profile name, never a secret.
+func (store *profileStore) lastPath() string {
+	return filepath.Join(filepath.Dir(store.path), "last-connection")
+}
+
+// Last returns the name of the saved connection used most recently, or "" when
+// there is none, it was cleared by disconnecting, or it has since been deleted.
+func (store *profileStore) Last() string {
+	data, err := os.ReadFile(store.lastPath())
+	if err != nil {
+		return ""
+	}
+	name := strings.TrimSpace(string(data))
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	profiles, err := store.read()
+	if err != nil {
+		return ""
+	}
+	for _, profile := range profiles {
+		if strings.EqualFold(profile.Name, name) {
+			return profile.Name
+		}
+	}
+	return ""
+}
+
+func (store *profileStore) SetLast(name string) error {
+	if err := os.MkdirAll(filepath.Dir(store.path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(store.lastPath(), []byte(name), 0o600)
+}
+
+func (store *profileStore) ClearLast() {
+	_ = os.Remove(store.lastPath())
+}
+
+func (store *profileStore) Save(request connectionRequest) error {
+	name := profileNameFor(request)
 	if !profileNamePattern.MatchString(name) {
 		return errors.New("connection names may use letters, numbers, spaces, and . _ @ -")
 	}

@@ -89,8 +89,8 @@ test("the welcome card is the first screen when no worksheet has a table", () =>
 
 test("saved connections become one-click cards with who and how", () => {
 	const model = welcomeModel({ current: { state: "demo" }, profiles: saved, dismissed: false, pickerOpen: true });
-	assert.deepEqual(model.cards[0], { name: "Prod", title: "Prod", detail: "ada @ org-acct", method: "Single sign-on" });
-	assert.deepEqual(model.cards[1], { name: "Batch", title: "Batch", detail: "org-b", method: "Key pair" });
+	assert.deepEqual(model.cards[0], { name: "Prod", title: "Prod", detail: "ada @ org-acct", method: "Single sign-on", last: false });
+	assert.deepEqual(model.cards[1], { name: "Batch", title: "Batch", detail: "org-b", method: "Key pair", last: false });
 });
 
 test("with saved connections but a worksheet open, it is a slim reconnect card", () => {
@@ -105,4 +105,42 @@ test("it stays away when connected, managed, dismissed, or with nothing to offer
 		{ current: { state: "demo" }, profiles: [], dismissed: false, pickerOpen: false },
 		{ current: null, profiles: saved, dismissed: false, pickerOpen: true },
 	]) assert.equal(welcomeModel(input).visible, false, JSON.stringify(input));
+});
+
+const { reconnectPlan } = require("./connection.js");
+const mixed = [
+	{ name: "Prod SSO", account: "org-a", user: "ada", authMethod: "external_browser" },
+	{ name: "Batch", account: "org-b", user: "svc", authMethod: "key_pair" },
+	{ name: "Token", account: "org-c", user: "bot", authMethod: "pat" },
+	{ name: "Legacy", account: "org-d", user: "old", authMethod: "password" },
+];
+const demo = { state: "demo" };
+
+test("the last used connection leads the welcome cards and is marked", () => {
+	const model = welcomeModel({ current: demo, profiles: mixed, lastProfile: "Token", dismissed: false, pickerOpen: false });
+	assert.equal(model.cards[0].name, "Token");
+	assert.equal(model.cards[0].last, true);
+	assert.deepEqual(model.cards.slice(1).map((card) => card.name), ["Prod SSO", "Batch", "Legacy"]);
+});
+
+test("only silent sign-in methods reconnect on launch", () => {
+	for (const [name, want] of [["Batch", "Batch"], ["Token", "Token"], ["Prod SSO", null], ["Legacy", null]]) {
+		assert.equal(reconnectPlan({ current: demo, profiles: mixed, lastProfile: name, dismissed: false, attempted: false }), want, name);
+	}
+});
+
+test("reconnecting is skipped when connected, managed, dismissed, already tried, or nothing was used", () => {
+	const base = { current: demo, profiles: mixed, lastProfile: "Batch", dismissed: false, attempted: false };
+	assert.equal(reconnectPlan(base), "Batch");
+	for (const change of [{ current: { state: "connected" } }, { current: { state: "demo", managed: true } }, { dismissed: true }, { attempted: true }, { lastProfile: "" }, { lastProfile: "Gone" }, { current: null }]) {
+		assert.equal(reconnectPlan({ ...base, ...change }), null, JSON.stringify(change));
+	}
+});
+
+const { sentence } = require("./connection.js");
+test("server messages read as sentences", () => {
+	assert.equal(sentence("set a private key"), "Set a private key.");
+	assert.equal(sentence("Account not found."), "Account not found.");
+	assert.equal(sentence("  is it up? "), "Is it up?");
+	assert.equal(sentence(""), "");
 });
