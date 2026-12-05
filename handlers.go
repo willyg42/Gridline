@@ -23,6 +23,8 @@ type application struct {
 	// people, when set, gives each verified person their own provider so every
 	// query runs under that person's Snowflake identity.
 	people *personProviders
+	// exports holds pending download tickets; created on first use.
+	exports *exportStore
 }
 
 // providerFor returns the data provider for whoever made the request. With
@@ -51,6 +53,9 @@ func (app application) routes() http.Handler {
 			}
 		})
 	}
+	if app.exports == nil {
+		app.exports = newExportStore()
+	}
 	if app.people != nil {
 		sessions := app.sessions
 		app.people.onEvict = func(who Principal) { sessions.deleteOwner(who.ID) }
@@ -69,6 +74,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/databases", app.handleDatabases)
 	mux.HandleFunc("GET /api/v1/source-columns", app.handleSourceColumns)
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
+	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
+	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
 	mux.HandleFunc("POST /api/v1/aggregate", app.handleAggregate)
 	mux.HandleFunc("POST /api/v1/pivot", app.handlePivot)
 	mux.HandleFunc("POST /api/v1/distinct-values", app.handleDistinctValues)

@@ -635,6 +635,32 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('matchingMetric').hidden", "the matching tile to disappear with the filter");
 	});
 
+	await step("exports every matching row as a CSV file through a download link", async () => {
+		await page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(200); }
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		try {
+			await page.until("!$('matchingMetric').hidden", "the filter to apply");
+			// Capture the download link instead of letting the browser save a file.
+			await page.eval("window.__exportLink = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.href.includes('/api/v1/exports/')) { window.__exportLink = this.href; return; } return click.call(this); }; true");
+			await page.eval("$('exportAllButton').click(); true");
+			const link = await page.until("window.__exportLink", "the export download link");
+			const text = await page.eval(`fetch(${JSON.stringify(link)}).then((r) => r.text())`);
+			const lines = text.replace(/^\uFEFF/, "").split("\r\n").filter(Boolean);
+			assert(lines.length > 1, "the export should hold the header and some rows");
+			const header = lines[0].split(",");
+			const region = header.indexOf("region");
+			assert(region >= 0, "the export should include the region column");
+			assert(lines.slice(1).every((line) => line.split(",")[region] === "Central"), "every exported row should match the filter");
+		} finally {
+			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
+		}
+	});
+
 	await step("follows a background row count from idle through queued and running to ready", async () => {
 		// The demo counts rows synchronously, so the background-count path (used by
 		// hosted deployments) never runs on its own. Load the real module from the
