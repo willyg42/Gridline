@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Added
+- The pivot field list has a checkbox per field: ticking a number adds a Sum to Values and ticking anything else adds a row; unticking removes the field everywhere it is used. The Row and Column buttons stay for choosing an axis. Each value is now a line with a settings button that opens a dialog for the summary, column, number format and decimals.
 - Pivots no longer need both axes: a pivot can have only row fields (one value column and a grand total row) or only column fields (a single Total row). Charts follow. A row ranking needs at least one row field and is dropped otherwise.
 - `docs/pivot-redesign.md`: a phased plan to turn Group and Pivot into one spreadsheet-style pivot (phases 1 and 2 are built).
 - Date buckets in groups: a date column can be grouped by day, week, month, quarter or year (a picker next to the field in the Pivot panel). Snowflake runs it as `DATE_TRUNC` over the column; drilling into a bucket opens its rows with a date-range filter. Pivots take the same buckets: a date field in the Pivot panel has the same picker, before and after it is placed on rows or columns, and a date column sits on a pivot once whatever its bucket.

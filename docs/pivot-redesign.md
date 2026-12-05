@@ -1,6 +1,6 @@
 # Pivot redesign: one pivot, built the way spreadsheet users expect
 
-Status: **phases 1 and 2 done** (2026-12-05); phases 3 to 8 are planned. Written 2026-12-05 after a review
+Status: **phases 1 to 3 done** (2026-12-05); phases 4 to 8 are planned. Written 2026-12-05 after a review
 of the current Group and Pivot features against how a desktop spreadsheet
 pivot behaves. Finding ids refer to [desktop-audit.md](desktop-audit.md).
 
@@ -126,7 +126,7 @@ a smoke step, merged only on green CI.
    one with collapsible levels and drill buttons); delete `grouping-panel`,
    `group-draft` duplicates and the `/api/v1/aggregate` grouping path once the
    pivot path covers it (keep `/aggregate` if the chart code still needs it).
-3. **Field list with auto-placement and a Values well.** Replaces the Row and
+3. **Field list with auto-placement and a Values well. Done** (except a custom value name, which needs the name carried through grid headers and charts, and dragging a field into Values). Ticking a number adds a Sum, anything else a row; each value has a settings dialog (summary, column, format, decimals). Original plan: Replaces the Row and
    Column button list; Values gets the settings dialog (name, function, format,
    decimals, show as).
 4. **Show values as, totals and subtotal toggles, header sorting.** All

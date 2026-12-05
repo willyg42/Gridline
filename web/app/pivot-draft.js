@@ -153,3 +153,45 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty 
 	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
 	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
 }
+
+export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;
+
+// fieldUsage says where a column is used in a draft: "rows", "columns", "values"
+// (a sum, average and so on of it) or "" if it is unused. A date column counts
+// whatever its bucket.
+export function fieldUsage(draft, column) {
+	const base = (key) => splitDimension(key).column;
+	if (draft.rows.some((key) => base(key) === column)) return "rows";
+	if (draft.columns.some((key) => base(key) === column)) return "columns";
+	if (draft.measures.some((measure) => measure.column === column)) return "values";
+	return "";
+}
+
+// ticking a field in the list places it where a spreadsheet would: a number
+// becomes a Sum in Values, anything else becomes a row. key is the column key
+// with its date bucket, if any. Returns { rows, columns, measures } or
+// { refused: message }.
+export function tickField(draft, column, key, isNumber) {
+	if (isNumber) {
+		if (draft.measures.length >= maximumPivotMeasures) return { refused: valueLimitMessage };
+		return { rows: draft.rows, columns: draft.columns, measures: [...draft.measures, { function: "sum", column }] };
+	}
+	const placed = placeField(draft, "rows", key);
+	if (placed?.refused) return placed;
+	return { rows: placed.rows, columns: placed.columns, measures: draft.measures };
+}
+
+// untickField removes a column from the rows, the columns and every value that
+// uses it, and returns the new rows, columns, measures and row rule.
+export function untickField(draft, column) {
+	const base = (key) => splitDimension(key).column;
+	let result = { measures: draft.measures, rowRule: draft.rowRule };
+	for (let index = draft.measures.length - 1; index >= 0; index -= 1) {
+		if (draft.measures[index].column === column) result = withoutMeasure({ measures: result.measures, rowRule: result.rowRule }, index);
+	}
+	return {
+		rows: draft.rows.filter((key) => base(key) !== column),
+		columns: draft.columns.filter((key) => base(key) !== column),
+		...result,
+	};
+}

@@ -10,8 +10,8 @@ import { closeOtherPanels, registerPanel } from "./panels.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
-	decimalsFromInput, draftFromPivot, draftProblem, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
-	pivotMeasureFormats, placeField, rowRuleForControls, rowRuleFromControls, withoutMeasure,
+	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
+	pivotMeasureFormats, placeField, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -66,6 +66,21 @@ function addPivotField(axis, key, targetIndex = null) {
 	renderPivotPanel();
 }
 
+// toggleFieldUse is the field list's checkbox: a number becomes a Sum in Values,
+// anything else a row; unticking removes the field wherever it is used.
+function toggleFieldUse(column, key, checked) {
+	const draft = state.pivotDraft;
+	if (!draft) return;
+	const next = checked ? tickField(draft, column.key, key, numericColumns([column]).length > 0) : untickField(draft, column.key);
+	if (next.refused) {
+		renderPivotPanel();
+		elements.pivotHint.textContent = next.refused;
+		return;
+	}
+	Object.assign(draft, next);
+	renderPivotPanel();
+}
+
 function renderPivotPanel() {
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	elements.pivotFields.replaceChildren();
@@ -87,7 +102,12 @@ function renderPivotPanel() {
 		columnButton.textContent = "Column";
 		columnButton.title = `Add ${column.label} to columns`;
 		columnButton.addEventListener("click", () => addPivotField("columns", pickedKey()));
-		field.append(name);
+		const tick = document.createElement("input");
+		tick.type = "checkbox";
+		tick.checked = Boolean(fieldUsage(draft, column.key));
+		tick.setAttribute("aria-label", `Use ${column.label}`);
+		tick.addEventListener("change", () => toggleFieldUse(column, pickedKey(), tick.checked));
+		field.append(tick, name);
 		if (column.type === "date") field.append(bucketSelect(column.label, fieldBuckets.get(column.key) || "", (bucket) => fieldBuckets.set(column.key, bucket)));
 		field.append(rowButton, columnButton);
 		elements.pivotFields.append(field);
@@ -131,53 +151,58 @@ function renderPivotPanel() {
 	elements.pivotHint.textContent = pivotHint(draft);
 }
 
-// buildPivotMeasureControl is a value row: function, column, number format,
-// decimals and remove.
+// buildPivotMeasureControl is a value row: its name, a settings button and remove.
 function buildPivotMeasureControl(measure, index) {
 	normalizeMeasure(measure);
 	const row = document.createElement("div");
 	row.className = "pivot-measure";
-	const functionSelect = document.createElement("select");
-	aggregateFunctions.forEach(([value, label]) => functionSelect.append(new Option(label, value)));
-	functionSelect.value = measure.function;
-	const columnSelect = document.createElement("select");
-	const numeric = numericColumns(state.availableColumns);
-	columnSelect.append(new Option("Rows", ""));
-	numeric.forEach((column) => columnSelect.append(new Option(column.label, column.key)));
-	columnSelect.value = measure.column || "";
-	const sync = () => {
-		const reconciled = reconcileMeasure({ function: functionSelect.value, column: columnSelect.value }, numeric.map((column) => column.key));
-		measure.function = reconciled.function;
-		columnSelect.options[0].disabled = reconciled.rowsDisabled;
-		columnSelect.value = reconciled.column;
-		measure.column = reconciled.column;
-	};
-	functionSelect.addEventListener("change", sync);
-	columnSelect.addEventListener("change", sync);
-	sync();
+	const name = document.createElement("span");
+	name.textContent = pivotMeasureLabel(measure);
+	name.title = name.textContent;
+	const settings = document.createElement("button");
+	settings.type = "button";
+	settings.className = "pivot-measure-settings";
+	settings.textContent = "⚙";
+	settings.title = "Value settings";
+	settings.setAttribute("aria-label", `Settings for ${name.textContent}`);
+	settings.addEventListener("click", () => openValueSettings(measure));
 	const remove = document.createElement("button");
 	remove.type = "button";
 	remove.textContent = "×";
 	remove.title = "Remove value";
-	row.append(functionSelect, columnSelect, remove);
-	const format = document.createElement("select");
-	for (const [value, label] of pivotMeasureFormats) format.append(new Option(label, value));
-	format.value = measure.format;
-	format.addEventListener("change", () => { measure.format = format.value; });
-	const decimals = document.createElement("input");
-	decimals.type = "number";
-	decimals.min = "0";
-	decimals.max = "6";
-	decimals.placeholder = "Decimals";
-	decimals.value = measure.decimals ?? "";
-	decimals.addEventListener("change", () => { measure.decimals = decimalsFromInput(decimals.value); });
-	row.insertBefore(format, remove);
-	row.insertBefore(decimals, remove);
 	remove.addEventListener("click", () => {
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
 		renderPivotPanel();
 	});
+	row.append(name, settings, remove);
 	return row;
+}
+
+// openValueSettings edits one value live: each change is written to the draft
+// value, and the panel is redrawn when the dialog closes.
+function openValueSettings(measure) {
+	const numeric = numericColumns(state.availableColumns);
+	const dialog = elements.pivotValueDialog;
+	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
+	elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...numeric.map((column) => new Option(column.label, column.key)));
+	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
+	elements.pivotValueFunction.value = measure.function;
+	elements.pivotValueColumn.value = measure.column || "";
+	elements.pivotValueFormat.value = measure.format;
+	elements.pivotValueDecimals.value = measure.decimals ?? "";
+	const sync = () => {
+		const reconciled = reconcileMeasure({ function: elements.pivotValueFunction.value, column: elements.pivotValueColumn.value }, numeric.map((column) => column.key));
+		measure.function = reconciled.function;
+		measure.column = reconciled.column;
+		elements.pivotValueColumn.options[0].disabled = reconciled.rowsDisabled;
+		elements.pivotValueColumn.value = reconciled.column;
+		measure.format = elements.pivotValueFormat.value;
+		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
+	};
+	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueDecimals]) control.onchange = sync;
+	sync();
+	dialog.onclose = () => renderPivotPanel();
+	dialog.showModal();
 }
 
 function renderPivotRowRule(draft) {

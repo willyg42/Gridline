@@ -38,6 +38,14 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Pivot field list and value settings
+
+Completed December 5, 2026 (phase 3 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
+
+- [x] Checkbox per field: a number adds a Sum, anything else a row; unticking removes it everywhere.
+- [x] Value settings dialog (summary, column, format, decimals) replaces the inline controls.
+- [ ] Custom value names and dragging a field into Values are not built.
+
 ## Completed build chunk — Group folded into Pivot
 
 Completed December 5, 2026 (phase 2 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).
