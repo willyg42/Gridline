@@ -22,6 +22,8 @@
 	}
 
 	function buildRowTree(rowTuples, fields) {
+		// With no row fields (columns only) there is one row holding the totals.
+		if (!fields.length) return [{ key: tupleKey([]), level: 0, label: "Total", path: [], children: [], leaf: true }];
 		const roots = [];
 		for (const tuple of rowTuples) {
 			let siblings = roots;
@@ -67,7 +69,7 @@
 		}
 		const rowTotals = new Map((result?.rowTotals?.rows || []).map((row) => [tupleKey(rowFields.map((field) => row[field] ?? null)), row]));
 		const columnTotals = new Map((result?.columnTotals?.rows || []).map((row) => [tupleKey(columnFields.map((field) => row[field] ?? null)), row]));
-		const columns = [...columnTupleMap.entries()].map(([key, tuple]) => ({ key, tuple, path: columnFields.map((field, index) => ({ dimension: field, value: tuple[index] })), label: labelFor(pathFor(columnFields, Object.fromEntries(columnFields.map((field, index) => [field, tuple[index]])))) }));
+		const columns = [...columnTupleMap.entries()].map(([key, tuple]) => ({ key, tuple, path: columnFields.map((field, index) => ({ dimension: field, value: tuple[index] })), label: columnFields.length ? labelFor(pathFor(columnFields, Object.fromEntries(columnFields.map((field, index) => [field, tuple[index]])))) : "Total" }));
 		return {
 			rowFields,
 			columnFields,

@@ -38,3 +38,27 @@ test("preserves server-ranked row totals and column totals when no leaf cells ma
 	assert.deepEqual(matrix.rows.map((row) => row.label), ["West", "Central"]);
 	assert.equal(matrix.columns[0].label, "Open");
 });
+
+test("a pivot with only rows has one column of totals, and one with only columns has one row of totals", () => {
+	const measure = { function: "count", column: "" };
+	const key = "__aggregate__count__rows";
+	const rowsOnly = buildPivotMatrix({
+		leaf: { rows: [{ region: "East", [key]: 5 }, { region: "West", [key]: 7 }] },
+		rowTotals: { rows: [{ region: "East", [key]: 5 }, { region: "West", [key]: 7 }] },
+		columnTotals: { rows: [{ [key]: 12 }] }, grandTotal: { rows: [{ [key]: 12 }] },
+	}, { rows: ["region"], columns: [], measures: [measure] });
+	assert.deepEqual(rowsOnly.rows.map((row) => row.label), ["East", "West"]);
+	assert.equal(rowsOnly.columns.length, 1);
+	assert.equal(rowsOnly.columns[0].label, "Total");
+	assert.equal(rowsOnly.grandTotal[key], 12);
+	const columnsOnly = buildPivotMatrix({
+		leaf: { rows: [{ status: "Strong", [key]: 7 }, { status: "Watch", [key]: 3 }] },
+		rowTotals: { rows: [{ [key]: 10 }] },
+		columnTotals: { rows: [{ status: "Strong", [key]: 7 }, { status: "Watch", [key]: 3 }] }, grandTotal: { rows: [{ [key]: 10 }] },
+	}, { rows: [], columns: ["status"], measures: [measure] });
+	assert.equal(columnsOnly.rows.length, 1);
+	assert.equal(columnsOnly.rows[0].label, "Total");
+	assert.deepEqual(columnsOnly.columns.map((column) => column.label), ["Strong", "Watch"]);
+	assert.equal(columnsOnly.cells.get(`[]\u001f["Strong"]`)[key], 7);
+	assert.equal(columnsOnly.rowTotals.get("[]")[key], 10);
+});

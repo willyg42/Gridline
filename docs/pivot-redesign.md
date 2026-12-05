@@ -1,8 +1,16 @@
 # Pivot redesign: one pivot, built the way spreadsheet users expect
 
-Status: **plan only.** Nothing here is built. Written 2026-12-05 after a review
+Status: **phase 1 done** (2026-12-05); phases 2 to 8 are planned. Written 2026-12-05 after a review
 of the current Group and Pivot features against how a desktop spreadsheet
 pivot behaves. Finding ids refer to [desktop-audit.md](desktop-audit.md).
+
+## Decisions (2026-12-05)
+
+Taken by the maintainer as "whatever feels most familiar":
+
+- **Live update is the default**, with a Manual update switch and a cost guard for large sources.
+- **Insert pivot creates a new worksheet** beside the data (phase 7).
+- **Group disappears as a separate feature**; its saved groupings migrate into pivots (phase 2).
 
 ## Why
 
@@ -18,7 +26,7 @@ What differs today (verified in the code):
 | A pivot must have at least one row **and** one column field (`validatePivotSpec`, `draftProblem`, `isPivotActive`). | Rows plus values is the most common pivot. |
 | **Group** and **Pivot** are two panels, two result grids and two saved states (`grouping`, `pivot`) for nearly the same job. | One pivot feature; "group by" is a pivot with no columns. |
 | Build a draft in a panel, press **Apply**; the result replaces the detail grid until you click "Show detail rows". | The pivot updates as you tick and drag fields, and lives beside the data. |
-| No page filters, no "show values as", no toggles for grand totals or subtotals, no sorting from a header, value settings are format and decimals only. | All of these. |
+| No page filters, no "show values as", no toggles for grand totals or subtotals, no sorting by row label (clicking a value's Total header already ranks rows), value settings are format and decimals only. | All of these. |
 | Limits: 3 row fields, 2 column fields, 4 combined, 5 values, 500 leaf cells. | No such limits. |
 | Row ranking is five permanent controls ("Row ranking and filter"). | Top N is an action on a field. |
 
@@ -108,7 +116,7 @@ column and grand totals the server already returns, so they need no new query.
 Each phase is a separate change that leaves the product working, with tests and
 a smoke step, merged only on green CI.
 
-1. **Allow rows-only (and columns-only) pivots.** Server validation, the
+1. **Allow rows-only (and columns-only) pivots. Done.** Rows only shows one value column and a grand total row (no duplicate Total block); columns only shows a single Total row. A row ranking is dropped when there are no row fields. Server, grid, charts and the Pivot panel all handle it; the old rule is covered by Go, JS and smoke tests. Server validation, the
    grouping-sets plan when there are no column fields (row totals equal leaf
    cells), `isPivotActive`, `draftProblem`, grid rendering, linked charts.
    Smallest step, immediately removes the "why must I add a column" friction.

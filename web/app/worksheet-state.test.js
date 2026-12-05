@@ -118,6 +118,9 @@ test("grouping and pivot are active only when fully configured", () => {
 	assert.equal(isGroupingActive({ dimensions: [], measures: [{ function: "count" }] }), false);
 	assert.equal(isGroupingActive(undefined), false);
 	assert.equal(isPivotActive({ rows: ["a"], columns: ["b"], measures: [{ function: "count" }] }), true);
-	assert.equal(isPivotActive({ rows: ["a"], columns: [], measures: [{ function: "count" }] }), false);
+	assert.equal(isPivotActive({ rows: ["a"], columns: [], measures: [{ function: "count" }] }), true, "rows only");
+	assert.equal(isPivotActive({ rows: [], columns: ["b"], measures: [{ function: "count" }] }), true, "columns only");
+	assert.equal(isPivotActive({ rows: [], columns: [], measures: [{ function: "count" }] }), false);
+	assert.equal(isPivotActive({ rows: ["a"], columns: [], measures: [] }), false);
 	assert.equal(isPivotActive(null), false);
 });

@@ -75,19 +75,21 @@ test("placing does not modify the draft", () => {
 });
 
 test("the hint says what is missing, then the limit", () => {
-	assert.equal(pivotHint({ rows: [], columns: [], measures: [] }), "Add at least one row field.");
-	assert.equal(pivotHint({ rows: ["a"], columns: [], measures: [] }), "Add at least one column field.");
+	assert.equal(pivotHint({ rows: [], columns: [], measures: [] }), "Add a row or column field.");
+	assert.equal(pivotHint({ rows: ["a"], columns: [], measures: [] }), "Add at least one value.");
+	assert.equal(pivotHint({ rows: [], columns: ["b"], measures: [] }), "Add at least one value.");
 	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [] }), "Add at least one value.");
 	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [{}] }), "Snowflake returns at most 500 leaf cells plus accurate totals.");
 });
 
-test("a pivot needs rows, columns and a value, and numeric values need a column", () => {
+test("a pivot needs a row or column field and a value, and numeric values need a column", () => {
 	const ok = { rows: ["a"], columns: ["b"], measures: [{ function: "count", column: "" }] };
 	assert.equal(draftProblem(ok), "");
-	assert.match(draftProblem({ ...ok, rows: [] }), /^Choose at least one row field/);
-	assert.match(draftProblem({ ...ok, columns: [] }), /^Choose at least one row field/);
-	assert.match(draftProblem({ ...ok, measures: [] }), /^Choose at least one row field/);
-	assert.match(draftProblem(null), /^Choose at least one row field/);
+	assert.equal(draftProblem({ ...ok, rows: [] }), "", "columns only is allowed");
+	assert.equal(draftProblem({ ...ok, columns: [] }), "", "rows only is allowed");
+	assert.match(draftProblem({ ...ok, rows: [], columns: [] }), /^Choose at least one row or column field/);
+	assert.match(draftProblem({ ...ok, measures: [] }), /^Choose at least one row or column field/);
+	assert.match(draftProblem(null), /^Choose at least one row or column field/);
 	assert.equal(draftProblem({ ...ok, measures: [{ function: "sum", column: "" }] }), "Numeric values require a column.");
 });
 
