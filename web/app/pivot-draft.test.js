@@ -272,3 +272,19 @@ test("a draft equal to the pivot in force needs no new run", async () => {
 	assert.equal(draftIsApplied(null, pivot), false);
 	assert.equal(appliedShape({ rows: [], columns: ["a"], measures: [], rowRule: { measureIndex: 0 } }).rowRule, null, "a ranking is dropped without rows");
 });
+
+test("pivot filters are sent one group each, bounded, and count in the banner and comparison", async () => {
+	const { pivotFiltersForRequest, withPivotFilter, maximumPivotFilters, draftIsApplied } = await import("./pivot-draft.js");
+	const one = { column: "region", operator: "equals", value: "West" };
+	const two = { column: "net_sales", operator: "greater_than", value: "5" };
+	assert.deepEqual(pivotFiltersForRequest([one, two]).map((filter) => [filter.group, filter.groupLogic]), [["pivot-1", "and"], ["pivot-2", "and"]]);
+	assert.deepEqual(pivotFiltersForRequest(undefined), []);
+	assert.deepEqual(withPivotFilter(undefined, one).filters, [one]);
+	assert.match(withPivotFilter([], { column: "", operator: "equals" }).refused, /Choose a field/);
+	assert.match(withPivotFilter(Array(maximumPivotFilters).fill(one), two).refused, /at most 10/);
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "count", column: "", format: "automatic", showAs: "normal", decimals: null }] };
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [] }, pivot), true, "no filters is the same as an absent list");
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [one] }, pivot), false);
+	assert.equal(draftIsApplied({ ...structuredClone(pivot), filters: [one] }, { ...structuredClone(pivot), filters: [one] }), true);
+	assert.match(pivotBannerText({ rowFields: ["region"], columnFields: [], pivot: { ...pivot, filters: [one] }, result: { leaf: {} } }, columns, format), /· 1 filter · totals/);
+});

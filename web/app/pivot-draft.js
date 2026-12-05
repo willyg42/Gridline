@@ -11,6 +11,7 @@ export const maximumPivotFields = 4;
 export const maximumPivotMeasures = 5;
 export const maximumLeafCells = 500;
 export const maximumDecimals = 6;
+export const maximumPivotFilters = 10;
 export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"]];
 
 // "Show values as": a value can be its own number or a share of a total.
@@ -42,6 +43,17 @@ export function draftFromPivot(pivot, active) {
 export function pivotFields(columns, query) {
 	const needle = String(query || "").trim().toLowerCase();
 	return columns.filter((field) => !field.calculated && (!needle || field.label.toLowerCase().includes(needle)));
+}
+
+// pivotFiltersForRequest is the pivot's own filters as the server takes them:
+// each in a group of its own, so every one narrows the pivot (AND).
+export const pivotFiltersForRequest = (filters) => (filters || []).map((filter, index) => ({ ...filter, group: `pivot-${index + 1}`, groupLogic: "and" }));
+
+// withPivotFilter adds a filter to a draft's filters, or says why it cannot.
+export function withPivotFilter(filters, filter) {
+	if ((filters || []).length >= maximumPivotFilters) return { refused: `Use at most ${maximumPivotFilters} filters.` };
+	if (!filter?.column || !filter.operator) return { refused: "Choose a field and a condition." };
+	return { filters: [...(filters || []), filter] };
 }
 
 export const limitMessage = "Use at most three row fields, two column fields, and four fields combined.";
@@ -168,7 +180,8 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty 
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
 	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
-	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
+	const filterCount = pivot?.filters?.length || 0;
+	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · first ${maximumLeafCells} leaf cells` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;
@@ -231,6 +244,7 @@ export function liveUpdateOn(preference, sourceRows) {
 // pivot in force: a ranking means nothing without row fields.
 export function appliedShape(draft) {
 	const shape = structuredClone(draft);
+	if (!shape.filters?.length) delete shape.filters;
 	if (!shape.rows.length) shape.rowRule = null;
 	return shape;
 }
@@ -238,6 +252,6 @@ export function appliedShape(draft) {
 // draftIsApplied is true when applying the draft would change nothing.
 export function draftIsApplied(draft, pivot) {
 	if (!draft || !pivot) return false;
-	const clean = (value) => JSON.stringify(value, (key, item) => (key === "rowRule" && !item ? undefined : item));
+	const clean = (value) => JSON.stringify(value, (key, item) => ((key === "rowRule" && !item) || (key === "filters" && !item?.length) ? undefined : item));
 	return clean(appliedShape(draft)) === clean(pivot);
 }

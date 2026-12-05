@@ -198,6 +198,17 @@
 			  <section><strong>Rows</strong><span>Up to three</span><div class="pivot-drop-zone" id="pivotRows" data-axis="rows"></div></section>
 			  <section><strong>Columns</strong><span>Up to two</span><div class="pivot-drop-zone" id="pivotColumns" data-axis="columns"></div></section>
 			  <section><strong>Values</strong><button type="button" id="addPivotMeasureButton">+ Add value</button><div class="pivot-measures" id="pivotMeasures"></div></section>
+			  <section class="pivot-filters"><strong>Filters</strong><span>Narrow this pivot only</span>
+				<div class="pivot-filter-list" id="pivotFilterList"></div>
+				<div class="pivot-filter-form">
+				  <select id="pivotFilterColumn" aria-label="Filter field"></select>
+				  <select id="pivotFilterOperator" aria-label="Filter condition"></select>
+				  <input id="pivotFilterValue" list="pivotFilterSuggestions" aria-label="Filter value" autocomplete="off">
+				  <input id="pivotFilterValueTo" aria-label="Filter upper value" autocomplete="off" hidden>
+				  <button type="button" id="addPivotFilterButton">Add</button>
+				  <datalist id="pivotFilterSuggestions"></datalist>
+				</div>
+			  </section>
 			  <section class="pivot-layout"><strong>Layout</strong>
 				<div class="pivot-layout-options">
 				  <label><input type="checkbox" id="pivotGrandTotalRow" checked> Grand total row</label>

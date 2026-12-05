@@ -61,9 +61,13 @@ type AggregateResult struct {
 }
 
 type PivotSpec struct {
-	Source            string                 `json:"source"`
-	Search            string                 `json:"search"`
-	Filters           []Filter               `json:"filters"`
+	Source  string   `json:"source"`
+	Search  string   `json:"search"`
+	Filters []Filter `json:"filters"`
+	// PivotFilters narrow the pivot without changing the worksheet's own
+	// filters. They are folded into Filters (as groups of their own, combined
+	// by AND) before anything else sees the spec.
+	PivotFilters      []Filter               `json:"pivotFilters,omitempty"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 	Rows              []string               `json:"rows"`
 	Columns           []string               `json:"columns"`
@@ -280,7 +284,29 @@ func (app application) aggregate(ctx context.Context, spec AggregateSpec) (Aggre
 	return result, nil
 }
 
+// maximumPivotFilters bounds the filters a pivot adds on top of its worksheet's.
+const maximumPivotFilters = 10
+
+// foldPivotFilters adds the pivot's own filters to the spec's filters. Each
+// keeps its AND/OR group but under a pivot-only name, so it can never join a
+// worksheet filter's group, and the whole spec then validates and runs exactly
+// like one with a single filter list.
+func foldPivotFilters(spec *PivotSpec) error {
+	if len(spec.PivotFilters) > maximumPivotFilters {
+		return fmt.Errorf("a pivot can have at most %d filters", maximumPivotFilters)
+	}
+	for _, filter := range spec.PivotFilters {
+		filter.Group = "pivot:" + normalizedFilterGroup(filter)
+		spec.Filters = append(spec.Filters, filter)
+	}
+	spec.PivotFilters = nil
+	return nil
+}
+
 func validatePivotSpec(spec *PivotSpec) error {
+	if err := foldPivotFilters(spec); err != nil {
+		return err
+	}
 	// Either axis may be empty (rows only, or columns only), but not both.
 	if len(spec.Rows) > 3 {
 		return errors.New("pivot tables support at most three row fields")

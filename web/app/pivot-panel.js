@@ -8,10 +8,11 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -105,6 +106,107 @@ function toggleFieldUse(column, key, checked) {
 	draftChanged();
 }
 
+// The Filters well: chips for the pivot's filters, and a small form to add one.
+// Suggestions for the value come from the warehouse (the most common values).
+let suggestionController = null;
+let filterColumnSignature = "";
+
+function filterColumns() {
+	return state.availableColumns.filter((column) => !column.calculated);
+}
+
+function renderPivotFilters(draft) {
+	const columns = filterColumns();
+	elements.pivotFilterList.replaceChildren();
+	(draft.filters || []).forEach((filter, index) => {
+		const chip = document.createElement("span");
+		chip.className = "pivot-filter-chip";
+		const text = document.createElement("span");
+		text.textContent = describeFilter(filter, columns.find((column) => column.key === filter.column));
+		const remove = document.createElement("button");
+		remove.type = "button";
+		remove.textContent = "×";
+		remove.setAttribute("aria-label", `Remove filter ${text.textContent}`);
+		remove.addEventListener("click", () => {
+			draft.filters.splice(index, 1);
+			if (!draft.filters.length) delete draft.filters;
+			draftChanged();
+		});
+		chip.append(text, remove);
+		elements.pivotFilterList.append(chip);
+	});
+	const selected = elements.pivotFilterColumn.value;
+	const signature = columns.map((column) => column.key).join("");
+	if (signature !== filterColumnSignature) {
+		filterColumnSignature = signature;
+		elements.pivotFilterColumn.replaceChildren(...columns.map((column) => new Option(column.label, column.key)));
+		if (columns.some((column) => column.key === selected)) elements.pivotFilterColumn.value = selected;
+		refreshFilterForm();
+	}
+	elements.addPivotFilter.disabled = (draft.filters || []).length >= maximumPivotFilters;
+}
+
+// refreshFilterForm matches the condition list and inputs to the chosen field.
+function refreshFilterForm() {
+	const column = filterColumns().find((item) => item.key === elements.pivotFilterColumn.value);
+	const operator = elements.pivotFilterOperator.value;
+	const operators = operatorsFor(column?.type);
+	elements.pivotFilterOperator.replaceChildren(...operators.map(([value, label]) => new Option(label, value)));
+	elements.pivotFilterOperator.value = operators.some(([value]) => value === operator) ? operator : operators[0][0];
+	const current = elements.pivotFilterOperator.value;
+	elements.pivotFilterValue.hidden = !filterNeedsValue(current);
+	elements.pivotFilterValue.type = inputTypeFor(column?.type, current) === "text" ? "text" : inputTypeFor(column?.type, current);
+	elements.pivotFilterValueTo.hidden = !filterUsesRangeInput(current);
+	elements.pivotFilterValueTo.type = elements.pivotFilterValue.type;
+}
+
+async function suggestFilterValues() {
+	suggestionController?.abort();
+	elements.pivotFilterSuggestions.replaceChildren();
+	const column = filterColumns().find((item) => item.key === elements.pivotFilterColumn.value);
+	if (!column || column.type !== "text" || !state.source) return;
+	const controller = new AbortController();
+	suggestionController = controller;
+	try {
+		const response = await api("/api/v1/distinct-values", {
+			method: "POST",
+			signal: controller.signal,
+			headers: { "Content-Type": "application/json" },
+			fallbackMessage: "Could not load values",
+			body: JSON.stringify({ source: state.source, column: column.key, search: elements.pivotFilterValue.value, filters: [], limit: 20, calculatedColumns: [] }),
+		});
+		if (controller.signal.aborted) return;
+		elements.pivotFilterSuggestions.replaceChildren(...(response.values || []).map((item) => new Option(String(item.value))));
+	} catch { /* suggestions are optional */ }
+}
+
+function addPivotFilterFromForm() {
+	const draft = state.pivotDraft;
+	if (!draft) return;
+	const operator = elements.pivotFilterOperator.value;
+	const filter = { column: elements.pivotFilterColumn.value, operator, value: filterNeedsValue(operator) ? elements.pivotFilterValue.value.trim() : "" };
+	if (filterNeedsValue(operator) && filter.value === "") {
+		elements.pivotHint.textContent = "Enter a value for the filter.";
+		return;
+	}
+	if (filterUsesRangeInput(operator)) {
+		filter.valueTo = elements.pivotFilterValueTo.value.trim();
+		if (!filter.valueTo) {
+			elements.pivotHint.textContent = "Enter both values for the filter.";
+			return;
+		}
+	}
+	const next = withPivotFilter(draft.filters, filter);
+	if (next.refused) {
+		elements.pivotHint.textContent = next.refused;
+		return;
+	}
+	draft.filters = next.filters;
+	elements.pivotFilterValue.value = "";
+	elements.pivotFilterValueTo.value = "";
+	draftChanged();
+}
+
 function renderPivotPanel() {
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	elements.pivotFields.replaceChildren();
@@ -171,6 +273,7 @@ function renderPivotPanel() {
 	elements.pivotMeasures.replaceChildren();
 	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
 	renderPivotRowRule(draft);
+	renderPivotFilters(draft);
 	const layout = pivotLayout(draft);
 	elements.pivotGrandTotalRow.checked = layout.grandTotalRow;
 	elements.pivotGrandTotalColumn.checked = layout.grandTotalColumn;
@@ -284,7 +387,8 @@ export async function loadPivot() {
 			body: JSON.stringify({
 				source: state.source, search: state.search, filters: state.filters,
 				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
-				rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: 500,
+				pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
+					rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: 500,
 			}),
 			signal: controller.signal,
 			fallbackMessage: "Pivot table failed",
@@ -369,6 +473,11 @@ export function registerPivotEvents() {
 		try { localStorage.setItem(livePreferenceKey, elements.pivotLive.checked ? "on" : "off"); } catch { /* not remembered */ }
 		draftChanged();
 	});
+	elements.pivotFilterColumn.addEventListener("change", () => { refreshFilterForm(); suggestFilterValues(); });
+	elements.pivotFilterOperator.addEventListener("change", refreshFilterForm);
+	elements.pivotFilterValue.addEventListener("input", suggestFilterValues);
+	elements.pivotFilterValue.addEventListener("keydown", (event) => { if (event.key === "Enter") addPivotFilterFromForm(); });
+	elements.addPivotFilter.addEventListener("click", addPivotFilterFromForm);
 	elements.applyPivot.addEventListener("click", () => applyPivot());
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);

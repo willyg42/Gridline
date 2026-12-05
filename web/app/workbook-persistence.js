@@ -3,6 +3,7 @@
 import { WORKBOOK_VERSION, createDetailWorksheet, defaultWorksheetView, serializeWorkbook } from "./globals.js";
 import { workbookStorageKey, state } from "./state.js";
 import { showToast } from "./toast.js";
+import { pivotFiltersForRequest } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
@@ -35,7 +36,7 @@ export function drillThroughPath(path, options = {}) {
 			sort: state.sort,
 			direction: state.direction,
 			search: state.search,
-			filters: [...structuredClone(state.filters), ...detailFilters],
+			filters: [...structuredClone(state.filters), ...pivotFiltersForRequest(state.pivot?.filters), ...detailFilters],
 			pageSize: state.pageSize,
 		},
 		calculatedColumns: state.calculatedColumns,
