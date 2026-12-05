@@ -93,7 +93,7 @@ Severity: **High** blocks the "default tool" goal for a typical business user;
 
 | # | Finding | Severity |
 | - | --- | --- |
-| T1 | There is no "show me the SQL" view or query inspector. Data people trust a tool they can verify, and they use the SQL to reproduce results elsewhere. | High |
+| T1 | *Addressed in part: a SQL button shows the statement and query ID.* There was no "show me the SQL" view or query inspector. Data people trust a tool they can verify, and they use the SQL to reproduce results elsewhere. | High |
 | T2 | Cost is shown as an estimate per query and session but not per workbook or per day, and there is no warning before an expensive action (a pivot over a billion rows). | Medium |
 | T3 | No explanation when a result is a prefix (export row cap, 500-group cap) beyond a toast. | Medium |
 

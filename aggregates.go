@@ -51,6 +51,7 @@ type AggregateResult struct {
 	Rows       []map[string]any   `json:"rows"`
 	Source     DataSource         `json:"source"`
 	QueryID    string             `json:"queryId"`
+	SQL        string             `json:"sql,omitempty"`
 	ElapsedMS  int64              `json:"elapsedMs"`
 	Warehouse  string             `json:"warehouse"`
 	Truncated  bool               `json:"truncated"`
@@ -700,5 +701,5 @@ func (provider *SnowflakeProvider) executeAggregateQueryPlan(parent context.Cont
 		resultRows = resultRows[:spec.Limit]
 	}
 	queryID := receivedQueryID(queryIDs)
-	return AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
+	return AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
 }

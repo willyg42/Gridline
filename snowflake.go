@@ -869,7 +869,7 @@ func (provider *SnowflakeProvider) queryCurrent(parent context.Context, spec Que
 	page := QueryPage{
 		Columns: uiColumns(plan.Selected), AvailableColumns: provider.uiColumns(), Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source:  provider.sourceMetadata,
-		QueryID: receivedQueryID(queryIDs), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
+		QueryID: receivedQueryID(queryIDs), SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
 		CountMode: provider.countMode, SupportsWarehouseFormulas: true,
 	}
 	if hasMore && len(scanned) > 0 {
@@ -957,7 +957,7 @@ func (provider *SnowflakeProvider) queryOffsetCurrent(parent context.Context, sp
 	availableColumns := append(provider.uiColumns(), calculatedUIColumns(plan.Calculations)...)
 	page := QueryPage{
 		Columns: returnedColumns, AvailableColumns: availableColumns, Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
-		Source: provider.sourceMetadata, QueryID: queryID, ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
+		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
 		CountMode: provider.countMode, SupportsWarehouseFormulas: true,
 	}
 	if plan.Cursor.Offset > 0 {

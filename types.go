@@ -50,6 +50,7 @@ type QueryPage struct {
 	StartRow                  int64            `json:"startRow,omitempty"`
 	ApproximateRows           int64            `json:"approximateRows"`
 	QueryID                   string           `json:"queryId"`
+	SQL                       string           `json:"sql,omitempty"`
 	ElapsedMS                 int64            `json:"elapsedMs"`
 	Warehouse                 string           `json:"warehouse"`
 	CountMode                 string           `json:"countMode,omitempty"`
