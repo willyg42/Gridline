@@ -49,7 +49,7 @@ Ranked by impact on adoption.
    connections as one-click cards, "Connect", and "Explore the demo data".*
    *Also done: the last connection is remembered and reopened on launch when
    it signs in silently (key pair, access token); single sign-on and password
-   connections show as a "last used" card.* Next: recent worksheets on the welcome card.
+   connections show as a "last used" card.* Recent tables are listed in the picker once connected (the welcome card only shows before connecting, so it does not list them).
 3. **Find data by typing** (D1, D2, D3). One search box over every database,
    schema, table and column the person can see, with recents, favorites,
    row-count and last-changed hints, and a column preview with sample values.
@@ -140,7 +140,7 @@ governance. Neither path forks the product.
 
 1. This change: audit and roadmap, README command fix, one-line status strip.
 2. Done: welcome card with saved connections, thin status bar, compact rows.
-   Done: reconnect on launch. Done: table search and recent tables. Next: merged toolbar.
+   Done: reconnect on launch. Done: table search, recent tables, one-row table and format toolbar. Next: show-the-SQL.
 3. Catalog search (3, started), then show-the-SQL (8) and date buckets (7).
 4. Files and native dialogs (6), then installers and updates (5) as soon as a
    signing certificate is available.

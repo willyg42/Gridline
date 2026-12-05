@@ -552,3 +552,16 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 /* Grouped and pivot results have no cells to edit or format. */
 .connected-table-frame.summary-view .formula-bar,
 .connected-table-frame.summary-view .format-bar { display: none; }
+
+/* One toolbar row: the connected-table identity on the left, cell formatting on the right.
+   Narrow windows stack them again. */
+@media (min-width: 1180px) {
+	.connected-table-frame { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; }
+	.connected-table-header { grid-column: 1; grid-row: 1; flex-basis: auto; min-height: 36px; height: 36px; }
+	.connected-table-icon { width: 22px; height: 22px; font-size: 12px; }
+	.format-bar { grid-column: 2; grid-row: 1; flex-basis: auto; min-height: 36px; height: 36px; background: linear-gradient(90deg, #fbfcfe, #fbfcfe); }
+	.formula-bar { grid-column: 1 / -1; grid-row: 2; }
+	.grid-wrap { grid-column: 1 / -1; grid-row: 3; min-height: 0; }
+	.chart-dock { grid-column: 1 / -1; grid-row: 4; }
+	.connected-table-frame.summary-view .connected-table-header { grid-column: 1 / -1; }
+}
