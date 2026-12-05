@@ -39,9 +39,14 @@ function Read-Settings {
 
 function New-Key([string]$name) {
     $key = Join-Path $privateRoot "$name.p8"
-    if (-not (Test-Path -LiteralPath $key)) {
-        & openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $key 2>$null
-        if ($LASTEXITCODE -ne 0) { throw 'openssl is needed to make keys (it ships with Git for Windows).' }
+    if (-not (Test-Path -LiteralPath $key) -or (Get-Item -LiteralPath $key).Length -eq 0) {
+        # openssl reports progress on stderr, which Windows PowerShell treats as an error.
+        $previous = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        & openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $key 2>&1 | Out-Null
+        $status = $LASTEXITCODE
+        $ErrorActionPreference = $previous
+        if ($status -ne 0 -or (Get-Item -LiteralPath $key).Length -eq 0) { throw 'openssl could not make a key (it ships with Git for Windows).' }
         Protect-Private $key
     }
     $public = & openssl pkey -in $key -pubout

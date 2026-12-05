@@ -2,10 +2,10 @@
 
 A disposable setup for testing Gridline against real Snowflake, with a spending
 cap and nothing sensitive in this repository. It exists to answer questions the
-demo provider and the unit tests cannot: that row-access and masking policies
+demo provider and the unit tests cannot: that per-role row limits and masking
 separate two people, that exact counts and deep paging work on a million rows,
-and (optionally) that hosted identity works. Status: the scripts and live tests
-are written and compile; they have not yet been run against an account.
+and (optionally) that hosted identity works. Status: the five live tests
+pass against a Standard-edition trial account.
 
 ## What it costs
 
@@ -32,7 +32,7 @@ suspended trial. Check the credit amount and the sign-up terms yourself.
    refuses to use a folder inside the repository.
 3. Open `setup.rendered.sql` in a Snowflake worksheet and run it as
    `ACCOUNTADMIN`. It contains public keys only. It creates the capped warehouse,
-   two test people, a million-row table, a row-access policy and a masking policy.
+   two test people, a million-row table, and a secure view that limits rows and masks emails by role.
 4. Run the live tests:
 
    ```powershell
@@ -41,6 +41,13 @@ suspended trial. Check the credit amount and the sign-up terms yourself.
 
 5. When finished, run `devtest/teardown.sql` as `ACCOUNTADMIN`. It drops every
    object this setup created, including the compute pool if you made one.
+
+## Edition
+
+This works on a Standard account: row-access and masking policies need Enterprise
+edition, so the setup uses a secure view keyed on the querying role, which gives
+the same per-person results. It does not test real policies. A trial created as
+Enterprise could, and the live tests would not need to change.
 
 ## What the live tests check
 
