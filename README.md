@@ -26,7 +26,7 @@ Gridline is an independent open-source project and is not affiliated with, endor
 Download a prebuilt binary for Windows or Linux from the [releases page](https://github.com/willyg42/Gridline/releases) and run it, or build from source (requires Go 1.26 or later). On macOS, build from source for now; signed macOS binaries are planned.
 
 ```powershell
-.\scriptsun.ps1
+.\scripts\run.ps1
 ```
 
 Gridline starts on `127.0.0.1:8080` and opens your browser. With no configuration it shows the built-in demo dataset. Set `PORT` to change the port, or `GRIDLINE_OPEN_BROWSER=false` to skip opening the browser.
@@ -44,7 +44,7 @@ or, on any platform, `go build -tags desktop,production -o gridline-desktop .` (
 Run tests:
 
 ```powershell
-.\scripts	est.ps1
+.\scripts\test.ps1
 ```
 
 The scripts keep Go's cache and workspace settings local to this project, which also avoids conflicts with machine-level Go configuration.
@@ -72,7 +72,7 @@ When `APP_DATA_MODE=snowflake`, the connection comes from `SNOWFLAKE_*` environm
 
 1. Register the public RSA key on the Snowflake user and grant its role access only to the intended warehouse, database, schema, and view. A starting template is in [docs/snowflake-setup.sql](docs/snowflake-setup.sql).
 2. Keep secrets in a deployment secret store or a protected mounted file. Do not put them in this repository.
-3. Copy `.env.example` to `.env`, set `APP_DATA_MODE=snowflake`, and start the app with `.\scriptsun.ps1`.
+3. Copy `.env.example` to `.env`, set `APP_DATA_MODE=snowflake`, and start the app with `.\scripts\run.ps1`.
 
 The app pings Snowflake during startup and exits instead of silently falling back to demo data when live configuration or authentication fails. Containers should set `GRIDLINE_LISTEN_ADDR=0.0.0.0:8080` (the provided Dockerfile does).
 

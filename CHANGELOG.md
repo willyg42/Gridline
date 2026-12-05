@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Changed
+- The status tiles (rows, query time, compute, freshness) are one thin line by default so the grid has more room; a Details toggle restores the cards and the choice is remembered.
+
+### Fixed
+- The README's run and test commands contained stray control characters.
+
+### Added
+- `docs/desktop-audit.md` and `docs/desktop-roadmap.md`.
+
 ## 0.1.3 - 2026-12-04
 
 ### Added
