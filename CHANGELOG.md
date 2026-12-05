@@ -6,6 +6,18 @@ tags.
 ## Unreleased
 
 ### Added
+- Export all rows: an "Export all rows" button downloads every row the current
+  search and filters select, in the current column order, as a CSV file
+  (UTF-8 with a byte-order mark, CRLF line endings). The browser sends the same
+  structured definition as the grid; the server validates it and returns a
+  one-time, two-minute, per-person download link, then streams the rows from
+  Snowflake straight to the file, so nothing is buffered in the server or the
+  browser. Limits: 1,000,000 rows, 15 minutes, one running export per person and
+  four overall. Text that begins with a formula character is prefixed with an
+  apostrophe so spreadsheet programs do not run it. A failed stream ends the
+  connection so a partial file is not mistaken for a whole one. Each export is
+  written to the server log with the person, row count, and query id. The demo
+  data exports at most 5,000 rows.
 - Matching-row counts: while a search or filter applies, a "Matching rows" tile
   offers "Count matches". It runs one exact `COUNT` in Snowflake over the same
   validated definition as the grid (`POST /api/v1/matching-count`), shows the

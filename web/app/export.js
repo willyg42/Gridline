@@ -39,6 +39,45 @@ function exportCSV() {
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }
 
+// exportDefinition is the structured query the server exports: the same
+// definition the grid shows, without paging. Never SQL.
+export function exportDefinition(snapshot, fileName) {
+	const { pageSize, ...definition } = snapshot;
+	void pageSize;
+	return { ...definition, fileName };
+}
+
+// exportAll asks the server for a one-time download link and lets the browser
+// stream the file to disk, so no rows pass through page memory.
+async function exportAll() {
+	if (!state.page || elements.exportAll.disabled) return;
+	elements.exportAll.disabled = true;
+	try {
+		const response = await fetch("/api/v1/exports", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(exportDefinition(actions.createQuerySnapshot(), state.worksheetName)),
+		});
+		const body = await response.json().catch(() => ({}));
+		if (!response.ok) {
+			actions.showToast(body.error || "The export could not be started");
+			return;
+		}
+		const link = document.createElement("a");
+		link.href = `/api/v1/exports/${encodeURIComponent(body.id)}/download`;
+		link.download = body.fileName || "export.csv";
+		document.body.append(link);
+		link.click();
+		link.remove();
+		actions.showToast(`Export started: every matching row, up to ${number.format(body.rowLimit)}, downloads as ${body.fileName}`);
+	} catch {
+		actions.showToast("The export could not be started");
+	} finally {
+		setTimeout(() => { elements.exportAll.disabled = false; }, 1500);
+	}
+}
+
 export function registerExportEvents() {
 	elements.export.addEventListener("click", exportCSV);
+	elements.exportAll.addEventListener("click", exportAll);
 }

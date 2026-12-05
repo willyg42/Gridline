@@ -158,7 +158,7 @@ by "who can get a container service approved".
    filters, on demand and cancellable, shown next to the full-table count.
    This does not violate the bounded-browser rule (it is one server-side
    `COUNT`), and the roadmap already separates it from the unfiltered count.
-3. **Get the data out.** Full filtered result export, asynchronous and
+3. **Get the data out.** (Built, synchronous and capped: "Export all rows" streams the filtered result as CSV; staged asynchronous exports and native spreadsheet files remain.) Full filtered result export, asynchronous and
    governed, plus "copy to a desktop spreadsheet" for what is on screen.
 4. **Install and sign-in without ceremony.** Native-app packaging, SSO, a
    dataset home screen, and saved connections.

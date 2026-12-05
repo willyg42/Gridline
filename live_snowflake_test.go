@@ -9,6 +9,7 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -254,6 +255,35 @@ func TestLiveTwoPeopleThroughOneServer(t *testing.T) {
 	}
 	if _, cached := matching("ana", "West"); !cached {
 		t.Error("ana's repeat count should come from her own cache")
+	}
+
+	// An export streams every row the filter selects within the person's own rows.
+	exported := func(who, region string) (int, int) {
+		body := `{"source":` + fmt.Sprintf("%q", liveSource) + `,"fileName":"live","columns":["ORDER_ID","REGION"],"filters":[{"column":"REGION","operator":"equals","value":"` + region + `"}]}`
+		created := do(handler, who, http.MethodPost, "/api/v1/exports", body)
+		if created.Code != http.StatusCreated {
+			t.Fatalf("%s: export returned %d: %s", who, created.Code, redactLive(created.Body.String(), private...))
+		}
+		var ticket exportResponse
+		_ = json.Unmarshal(created.Body.Bytes(), &ticket)
+		download := do(handler, who, http.MethodGet, "/api/v1/exports/"+ticket.ID+"/download", "")
+		records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(download.Body.String(), string(rune(0xFEFF))))).ReadAll()
+		if err != nil || len(records) == 0 {
+			t.Fatalf("%s: the export is not a CSV file: %v", who, err)
+		}
+		wrong := 0
+		for _, record := range records[1:] {
+			if record[1] != region {
+				wrong++
+			}
+		}
+		return len(records) - 1, wrong
+	}
+	if rows, wrong := exported("ana", "West"); rows != 250000 || wrong != 0 {
+		t.Errorf("ana's West export should hold 250000 matching rows, got %d with %d wrong", rows, wrong)
+	}
+	if rows, _ := exported("ben", "West"); rows != 0 {
+		t.Errorf("ben must export nothing from West, got %d rows", rows)
 	}
 
 	// A query session belongs to the person who opened it.
