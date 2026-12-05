@@ -16,6 +16,7 @@ export const elements = {
   warehouse: document.querySelector("#warehouse"),
   warehouseDetail: document.querySelector("#warehouseDetail"),
   warehouseMetric: document.querySelector("#warehouseMetric"),
+  metricsToggle: document.querySelector("#metricsToggle"),
   freshness: document.querySelector("#freshness"),
   freshnessDetail: document.querySelector("#freshnessDetail"),
   freshnessMetric: document.querySelector("#freshnessMetric"),
