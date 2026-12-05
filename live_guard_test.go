@@ -15,7 +15,7 @@ import (
 const (
 	liveDatabase  = "GRIDLINE_DEV"
 	liveWarehouse = "GRIDLINE_DEV_WH"
-	liveSource    = "GRIDLINE_DEV.SALES.ORDERS"
+	liveSource    = `"GRIDLINE_DEV"."SALES"."ORDERS"` // as the catalog names it
 )
 
 // liveTargetError returns why a live test must not run against this target.
