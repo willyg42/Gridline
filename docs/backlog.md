@@ -6,6 +6,7 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 
 ## Release
 
+- [x] v0.1.3 cut with matching counts, full exports (CSV, Excel, Parquet, JSON Lines, TSV), freshness and cost stamps, and per-person providers.
 - [x] v0.1.2 cut with the macOS desktop link fix. The Intel macOS desktop build
   is still unverified until a maintainer runs it.
 - [x] `CHANGELOG.md` added. Copy the matching section into each release's notes.
