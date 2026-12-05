@@ -102,6 +102,11 @@
 			  <h2>Choose data for this worksheet</h2>
 			  <p>Select an accessible Snowflake table or view, then choose the columns to load. You can change visibility and ordering later.</p>
 			</div>
+			<div class="source-search">
+			  <label class="source-column-search"><span>⌕</span><input id="sourceSearchInput" type="search" placeholder="Search every table and view you can see…" autocomplete="off" aria-controls="sourceSearchResults"></label>
+			  <div class="source-search-status" id="sourceSearchStatus" role="status"></div>
+			  <div class="source-results" id="sourceSearchResults" role="listbox" aria-label="Matching tables and views"></div>
+			</div>
 			<div class="source-selectors">
 			  <label>Database<select id="sourceDatabase"></select></label>
 			  <label>Schema<select id="sourceSchema"></select></label>

@@ -38,6 +38,7 @@ export const state = {
 	matchingCount: null,
 	sourceInfo: null,
 	sourceInfoController: null,
+	sourceSearchController: null,
 	spend: null,
 	matchingState: "idle",
 	matchingController: null,
