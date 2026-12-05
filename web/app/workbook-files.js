@@ -1,0 +1,102 @@
+// Save and open workbook files. In the desktop window the dialogs are native
+// (window.go.main.DesktopFiles); in a browser, saving downloads a file and
+// opening uses a file picker. Opening replaces the workbook in this window: the
+// new workbook is stored where the app loads it from and the page reloads, which
+// is also what clears every cache and in-flight request from the old one.
+import { workbookFromFileText, workbookToFileText, serializeWorkbook, WORKBOOK_VERSION } from "./globals.js";
+import { elements } from "./elements.js";
+import { state, workbookStorageKey } from "./state.js";
+import { actions } from "./actions.js";
+import { workbookFileName } from "./file-names.js";
+
+const maximumFileBytes = 20 * 1024 * 1024;
+
+const nativeFiles = () => window.go?.main?.DesktopFiles || null;
+
+export async function saveWorkbookFile() {
+	actions.persistWorkbook();
+	const text = workbookToFileText({ version: WORKBOOK_VERSION, activeWorksheetId: state.activeWorksheetId, worksheets: state.worksheets });
+	const name = workbookFileName(state.worksheets[0]?.name);
+	const native = nativeFiles();
+	try {
+		if (native) {
+			const path = await native.SaveWorkbook(name, text);
+			if (path) actions.showToast(`Saved ${path.split(/[\\/]/).pop()}`);
+			return;
+		}
+		const link = document.createElement("a");
+		link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+		link.download = name;
+		link.click();
+		URL.revokeObjectURL(link.href);
+		actions.showToast(`Saved ${name}`);
+	} catch (error) {
+		actions.showToast(String(error?.message || error || "The workbook could not be saved"));
+	}
+}
+
+// adoptWorkbookText replaces the open workbook with a file's, after the person
+// agrees. The old workbook is kept under a second storage key in case it is needed.
+export function adoptWorkbookText(name, text) {
+	let workbook;
+	try {
+		workbook = workbookFromFileText(text);
+	} catch (error) {
+		actions.showToast(error.message);
+		return false;
+	}
+	if (!window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
+	try {
+		const previous = localStorage.getItem(workbookStorageKey);
+		if (previous) localStorage.setItem(`${workbookStorageKey}:before-open`, previous);
+		localStorage.setItem(workbookStorageKey, JSON.stringify(serializeWorkbook(workbook)));
+	} catch {
+		actions.showToast("This workbook is too large for browser storage");
+		return false;
+	}
+	location.reload();
+	return true;
+}
+
+export async function openWorkbookFile() {
+	const native = nativeFiles();
+	if (!native) {
+		elements.openWorkbookInput.click();
+		return;
+	}
+	try {
+		const opened = await native.OpenWorkbook();
+		if (opened?.content) adoptWorkbookText(opened.name, opened.content);
+	} catch (error) {
+		actions.showToast(String(error?.message || error || "The file could not be opened"));
+	}
+}
+
+async function adoptFile(file) {
+	if (!file) return;
+	if (file.size > maximumFileBytes) {
+		actions.showToast("That file is too large to be a workbook");
+		return;
+	}
+	adoptWorkbookText(file.name, await file.text());
+}
+
+export function registerWorkbookFileEvents() {
+	elements.saveWorkbook.addEventListener("click", saveWorkbookFile);
+	elements.openWorkbook.addEventListener("click", openWorkbookFile);
+	elements.openWorkbookInput.addEventListener("change", async () => {
+		const [file] = elements.openWorkbookInput.files;
+		elements.openWorkbookInput.value = "";
+		await adoptFile(file);
+	});
+	// Dropping a workbook file anywhere on the window opens it.
+	document.addEventListener("dragover", (event) => {
+		if ([...(event.dataTransfer?.types || [])].includes("Files")) event.preventDefault();
+	});
+	document.addEventListener("drop", async (event) => {
+		const file = [...(event.dataTransfer?.files || [])].find((candidate) => /\.(gridline|json)$/i.test(candidate.name));
+		if (!file) return;
+		event.preventDefault();
+		await adoptFile(file);
+	});
+}

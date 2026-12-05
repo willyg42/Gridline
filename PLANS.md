@@ -38,6 +38,15 @@ Gridline currently provides:
 
 The largest near-term adoption gaps are deeper spreadsheet editing, richer formula authoring, more capable pivots, and shareable analytical output. Durable team workbooks and multi-instance infrastructure remain planned, but are not the next investment for small-team deployments.
 
+## Completed build chunk — Workbook files
+
+Completed December 5, 2026.
+
+- [x] Versioned `.gridline` file: the serialized workbook in a labelled envelope, with no results or credentials.
+- [x] Save and Open buttons, drag-and-drop open, a confirmation before replacing, and the previous workbook kept under a second storage key.
+- [x] Native dialogs through a `DesktopFiles` binding (atomic write, 20 MB read cap), browser download and file picker otherwise.
+- [ ] Recent files, autosave to a user folder, and "Show in folder" are not built; the native dialogs have not been run in a live window.
+
 ## Completed build chunk — Pivot show values as, totals and label sort
 
 Completed December 5, 2026 (phase 4 of [docs/pivot-redesign.md](docs/pivot-redesign.md)).

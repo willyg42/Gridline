@@ -17,6 +17,8 @@ export const {
 	emptyColumnLayout,
 	normalizeWorkbook,
 	serializeWorkbook,
+	workbookFromFileText,
+	workbookToFileText,
 } = window.GridlineWorkbook;
 export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
 export const { columnIndexToLetters, parseGoToReference } = window.GridlineNavigation;

@@ -197,3 +197,39 @@ test("pivot display options are kept only when they differ from the default", ()
 	assert.equal(custom.labelSort, "desc");
 	assert.equal(load({ ...base, labelSort: "sideways" }).labelSort, undefined);
 });
+
+test("a workbook survives a round trip through a file", () => {
+	const { workbookToFileText, workbookFromFileText } = require("./workbook-model.js");
+	const workbook = normalizeWorkbook({ version: 3, activeWorksheetId: "s1", worksheets: [{ id: "s1", name: "Plan", objects: [{
+		id: "t1", type: "connectedTable", name: "Sales", source: "DB.S.SALES",
+		view: { sort: "region", filters: [{ column: "a", operator: "equals", value: "1" }], pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] } },
+		formulas: { "row-1\u001fnet": { expression: "=1+1" } }, values: { "row-1\u001fnet": "7" }, formats: { "row-1\u001fnet": { alignment: "left" } },
+		calculatedColumns: [{ key: "__calculated__x", name: "X", expression: "=[a]*2", type: "number" }],
+	}] }] }, sequentialIDs());
+	const text = workbookToFileText(workbook, new Date("2026-12-05T10:00:00Z"));
+	const file = JSON.parse(text);
+	assert.equal(file.format, "gridline-workbook");
+	assert.equal(file.savedAt, "2026-12-05T10:00:00.000Z");
+	assert.ok(!/password|token|secret|privateKey/i.test(text), "no credential field is written");
+	const back = workbookFromFileText(text);
+	const table = connectedTableForWorksheet(back.worksheets[0]);
+	assert.equal(back.worksheets[0].name, "Plan");
+	assert.equal(table.source, "DB.S.SALES");
+	assert.equal(table.view.sort, "region");
+	assert.deepEqual(table.view.pivot.rows, ["region"]);
+	assert.equal(table.formulas["row-1\u001fnet"].expression, "=1+1");
+	assert.equal(table.values["row-1\u001fnet"], "7");
+	assert.equal(table.formats["row-1\u001fnet"].alignment, "left");
+	assert.equal(table.calculatedColumns[0].name, "X");
+});
+
+test("files that are not usable workbooks say so", () => {
+	const { workbookToFileText, workbookFromFileText, WORKBOOK_VERSION } = require("./workbook-model.js");
+	assert.throws(() => workbookFromFileText("not json"), /not a Gridline workbook/);
+	assert.throws(() => workbookFromFileText("{}"), /not a Gridline workbook/);
+	assert.throws(() => workbookFromFileText(JSON.stringify({ format: "other", version: 1, workbook: {} })), /not a Gridline workbook/);
+	assert.throws(() => workbookFromFileText(JSON.stringify({ format: "gridline-workbook", version: WORKBOOK_VERSION + 1, workbook: {} })), /newer version/);
+	assert.throws(() => workbookFromFileText(JSON.stringify({ format: "gridline-workbook", workbook: {} })), /newer version/, "a file without a version is refused rather than guessed");
+	const empty = workbookFromFileText(workbookToFileText(normalizeWorkbook(null, sequentialIDs())));
+	assert.equal(empty.worksheets.length, 1);
+});

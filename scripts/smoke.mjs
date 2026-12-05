@@ -1693,6 +1693,40 @@ async function runFlows(page, baseUrl) {
 		await page.until("$('sheetTabs').children.length === 1 && dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 with its data");
 	});
 
+	await step("saves the workbook to a file, then opens a file in its place", async () => {
+		const saved = await page.eval(`(async () => {
+			const blobs = []; const names = [];
+			const originalCreate = URL.createObjectURL; const originalClick = HTMLAnchorElement.prototype.click;
+			URL.createObjectURL = (blob) => { blobs.push(blob); return 'blob:smoke'; };
+			HTMLAnchorElement.prototype.click = function () { names.push(this.download); };
+			try { $('saveWorkbookButton').click(); await wait(250); } finally { URL.createObjectURL = originalCreate; HTMLAnchorElement.prototype.click = originalClick; }
+			return { name: names[0], text: blobs[0] ? await blobs[0].text() : null };
+		})()`);
+		assert(/\.gridline$/.test(saved.name || ""), `a .gridline file is offered: ${saved.name}`);
+		const file = JSON.parse(saved.text);
+		assert(file.format === "gridline-workbook" && file.workbook.worksheets.length >= 1, "the file holds the workbook");
+		assert(saved.text.includes("Edited") && saved.text.includes("RESTAURANT_PERFORMANCE"), "the file holds the edited cells and the source");
+		assert(!/password|privateKey|token/i.test(saved.text), "the file holds no credentials");
+		const openFile = async (text) => {
+			await page.eval(`(() => { window.__beforeOpen = true; window.confirm = () => true; const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], 'plan.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()`);
+			await page.until("window.__beforeOpen === undefined && document.readyState === 'complete' && !!window.GridlineApi", "the page to reload with the opened workbook");
+			await page.eval(helpers);
+			await page.until("dataRows().length > 5", "rows from the opened workbook");
+		};
+		// A renamed copy replaces the workbook, and keeps the edits.
+		file.workbook.worksheets[0].name = "From file";
+		await openFile(JSON.stringify(file));
+		await page.until("document.getElementById('sheetTabs').textContent.includes('From file') && cellText(1, 3) === 'Edited'", "the opened workbook's name and edits");
+		// A file that is not a workbook is refused and nothing changes.
+		await page.eval("(() => { window.__beforeOpen = true; window.confirm = () => true; const dt = new DataTransfer(); dt.items.add(new File(['not a workbook'], 'bad.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()");
+		await page.until("$('toast').textContent.includes('not a Gridline workbook')", "the refusal");
+		assert(await page.eval("window.__beforeOpen === true && document.getElementById('sheetTabs').textContent.includes('From file')"), "a refused file leaves the workbook in place");
+		// Put the original back.
+		file.workbook.worksheets[0].name = JSON.parse(saved.text).workbook.worksheets[0].name;
+		await openFile(JSON.stringify(file));
+		await page.until("!document.getElementById('sheetTabs').textContent.includes('From file')", "the original name to return");
+	});
+
 	await step("restores the workbook after a reload", async () => {
 		const sources = await page.eval(`(() => {
 			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");

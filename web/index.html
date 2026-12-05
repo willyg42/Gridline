@@ -29,6 +29,9 @@
         </div>
         <div class="topbar-actions">
           <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
+          <button class="button ghost" id="openWorkbookButton" type="button" title="Open a workbook file">Open</button>
+          <button class="button ghost" id="saveWorkbookButton" type="button" title="Save this workbook as a file">Save</button>
+          <input type="file" id="openWorkbookInput" accept=".gridline,application/json" hidden>
           <button class="button ghost" id="exportButton">Export view</button>
           <span class="export-all">
             <button class="button ghost" id="exportAllButton" type="button" title="Download every row the current search and filters select">Export all rows</button>

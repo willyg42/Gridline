@@ -329,7 +329,31 @@
 		};
 	}
 
+	// A workbook file is the serialized workbook (definitions, layouts, formulas,
+	// edited cells, formats, charts) in a labelled envelope. It never holds query
+	// results or credentials; opening it re-queries as the person who opens it.
+	const FILE_FORMAT = "gridline-workbook";
+
+	function workbookToFileText(workbook, now = new Date()) {
+		return JSON.stringify({ format: FILE_FORMAT, version: WORKBOOK_VERSION, savedAt: now.toISOString(), workbook: serializeWorkbook(workbook) }, null, 1);
+	}
+
+	// workbookFromFileText reads a workbook file. It throws an Error with a
+	// message fit to show when the text is not a usable workbook.
+	function workbookFromFileText(text, idFactory = defaultID) {
+		let file;
+		try {
+			file = JSON.parse(String(text));
+		} catch {
+			throw new Error("This file is not a Gridline workbook.");
+		}
+		if (!file || file.format !== FILE_FORMAT || !file.workbook || typeof file.workbook !== "object") throw new Error("This file is not a Gridline workbook.");
+		if (!Number.isInteger(file.version) || file.version > WORKBOOK_VERSION) throw new Error("This workbook was made with a newer version of Gridline. Update the app to open it.");
+		return normalizeWorkbook(file.workbook, idFactory);
+	}
+
 	return {
+		FILE_FORMAT,
 		WORKBOOK_VERSION,
 		connectedTableForWorksheet,
 		createConnectedTable,
@@ -339,5 +363,7 @@
 		emptyColumnLayout,
 		normalizeWorkbook,
 		serializeWorkbook,
+		workbookFromFileText,
+		workbookToFileText,
 	};
 });
