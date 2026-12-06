@@ -35,16 +35,6 @@ func newRecentWorkbooks(storage string) *recentWorkbooks {
 	return recent
 }
 
-// defaultRecentStorage is where the list lives, or "" when the platform has no
-// per-user config folder.
-func defaultRecentStorage() string {
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
-		return ""
-	}
-	return filepath.Join(dir, "Gridline", "recent-workbooks.json")
-}
-
 func (recent *recentWorkbooks) saveLocked() {
 	if recent.storage == "" {
 		return
@@ -189,13 +179,4 @@ func (recent *recentWorkbooks) openRecent(path string) (map[string]string, error
 	}
 	recent.offer(path)
 	return map[string]string{"name": filepath.Base(path), "content": content}, nil
-}
-
-// recentEntries is the list shown in the page: names and paths only.
-func (recent *recentWorkbooks) recentEntries() []map[string]string {
-	entries := []map[string]string{}
-	for _, path := range recent.list() {
-		entries = append(entries, map[string]string{"name": filepath.Base(path), "path": path})
-	}
-	return entries
 }

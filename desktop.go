@@ -87,7 +87,7 @@ func (files *DesktopFiles) BindOpenedWorkbook() (string, error) {
 
 // RecentWorkbooks lists the recent files that still exist.
 func (files *DesktopFiles) RecentWorkbooks() []map[string]string {
-	return files.recent.recentEntries()
+	return recentEntries(files.recent)
 }
 
 // CurrentWorkbook is the file this window autosaves to: its name and path, or
@@ -109,6 +109,25 @@ func (files *DesktopFiles) AutosaveWorkbook(content string) (string, error) {
 // ShowWorkbookInFolder reveals the bound file in the system file manager.
 func (files *DesktopFiles) ShowWorkbookInFolder() error {
 	return revealInFolder(files.recent.currentPath())
+}
+
+// defaultRecentStorage is where the list lives, or "" when the platform has no
+// per-user config folder.
+func defaultRecentStorage() string {
+	dir, err := os.UserConfigDir()
+	if err != nil || dir == "" {
+		return ""
+	}
+	return filepath.Join(dir, "Gridline", "recent-workbooks.json")
+}
+
+// recentEntries is the list shown in the page: names and paths only.
+func recentEntries(recent *recentWorkbooks) []map[string]string {
+	entries := []map[string]string{}
+	for _, path := range recent.list() {
+		entries = append(entries, map[string]string{"name": filepath.Base(path), "path": path})
+	}
+	return entries
 }
 
 func runDesktop(app gridlineRuntime) error {
