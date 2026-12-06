@@ -1,0 +1,182 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sync"
+)
+
+const maximumRecentWorkbooks = 10
+
+// recentWorkbooks remembers the workbook files the person saved or opened, and
+// which one the window is bound to. Binding is what lets the window autosave:
+// the page never supplies a path to write, it can only ask to save to the file
+// the person already chose. The list is stored as JSON in the user's config
+// folder; it holds file paths only, never workbook content.
+type recentWorkbooks struct {
+	mu      sync.Mutex
+	storage string   // JSON file holding the list; empty keeps it in memory only
+	paths   []string // most recent first
+	offered string   // chosen by an open dialog or the recent list, not yet bound
+	current string   // the file this window autosaves to
+}
+
+func newRecentWorkbooks(storage string) *recentWorkbooks {
+	recent := &recentWorkbooks{storage: storage}
+	if storage != "" {
+		if data, err := os.ReadFile(storage); err == nil {
+			_ = json.Unmarshal(data, &recent.paths)
+		}
+	}
+	return recent
+}
+
+func (recent *recentWorkbooks) saveLocked() {
+	if recent.storage == "" {
+		return
+	}
+	data, err := json.Marshal(recent.paths)
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(recent.storage), 0o700) != nil {
+		return
+	}
+	_ = os.WriteFile(recent.storage, data, 0o600)
+}
+
+func (recent *recentWorkbooks) addLocked(path string) {
+	kept := []string{path}
+	for _, existing := range recent.paths {
+		if existing != path && len(kept) < maximumRecentWorkbooks {
+			kept = append(kept, existing)
+		}
+	}
+	recent.paths = kept
+	recent.saveLocked()
+}
+
+// record notes a file the person just saved to and binds the window to it.
+func (recent *recentWorkbooks) record(path string) {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	recent.current = path
+	recent.offered = ""
+	recent.addLocked(path)
+}
+
+// list returns the recent files that still exist, most recent first, and drops
+// the ones that were moved or deleted.
+func (recent *recentWorkbooks) list() []string {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	kept := make([]string, 0, len(recent.paths))
+	for _, path := range recent.paths {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			kept = append(kept, path)
+		}
+	}
+	if len(kept) != len(recent.paths) {
+		recent.paths = kept
+		recent.saveLocked()
+	}
+	return append([]string(nil), kept...)
+}
+
+// offer remembers a file chosen to open. It is bound only when the person
+// confirms replacing the workbook, so cancelling can never make the window
+// autosave over a file it did not open.
+func (recent *recentWorkbooks) offer(path string) {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	recent.offered = path
+}
+
+// bindOffered makes the offered file the window's file and returns it.
+func (recent *recentWorkbooks) bindOffered() (string, error) {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	if recent.offered == "" {
+		return "", errors.New("no workbook file is waiting to be opened")
+	}
+	recent.current = recent.offered
+	recent.offered = ""
+	recent.addLocked(recent.current)
+	return recent.current, nil
+}
+
+// openable reports whether path is in the recent list, so the page can only
+// open files the person already chose.
+func (recent *recentWorkbooks) openable(path string) bool {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	for _, existing := range recent.paths {
+		if existing == path {
+			return true
+		}
+	}
+	return false
+}
+
+func (recent *recentWorkbooks) currentPath() string {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	return recent.current
+}
+
+// revealArguments is the command that shows a file in the system file manager.
+func revealArguments(goos, path string) (string, []string) {
+	switch goos {
+	case "windows":
+		return "explorer", []string{"/select," + path}
+	case "darwin":
+		return "open", []string{"-R", path}
+	default:
+		return "xdg-open", []string{filepath.Dir(path)}
+	}
+}
+
+func revealInFolder(path string) error {
+	if path == "" {
+		return errors.New("this workbook has not been saved to a file yet")
+	}
+	if _, err := os.Stat(path); err != nil {
+		return errors.New("the file is no longer where it was saved")
+	}
+	name, args := revealArguments(runtime.GOOS, path)
+	// explorer exits non-zero even when it opens the folder, so only a failure
+	// to start is reported.
+	command := exec.Command(name, args...)
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go func() { _ = command.Wait() }()
+	return nil
+}
+
+// autosave writes content to the window's file and returns its path, or "" when
+// the window is not bound to a file.
+func (recent *recentWorkbooks) autosave(content string) (string, error) {
+	path := recent.currentPath()
+	if path == "" {
+		return "", nil
+	}
+	return writeWorkbookFile(path, content)
+}
+
+// openRecent reads a file from the recent list and offers it for opening.
+func (recent *recentWorkbooks) openRecent(path string) (map[string]string, error) {
+	if !recent.openable(path) {
+		return nil, errors.New("that file is not in the recent list")
+	}
+	content, err := readWorkbookFile(path)
+	if err != nil {
+		return nil, err
+	}
+	recent.offer(path)
+	return map[string]string{"name": filepath.Base(path), "content": content}, nil
+}

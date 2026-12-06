@@ -1824,6 +1824,40 @@ async function runFlows(page, baseUrl) {
 		await page.until("!document.getElementById('sheetTabs').textContent.includes('From file')", "the original name to return");
 	});
 
+	await step("keeps recent files and autosaves to the file chosen in the desktop window", async () => {
+		const hiddenInBrowser = await page.eval("document.getElementById('fileTools').hidden === true");
+		assert(hiddenInBrowser, "the recent-files controls are hidden outside the desktop window");
+		const result = await page.eval(`(async () => {
+			const writes = [];
+			window.go = { main: { DesktopFiles: {
+				CurrentWorkbook: async () => ({ name: 'plan.gridline', path: 'C:/plans/plan.gridline' }),
+				RecentWorkbooks: async () => [{ name: 'plan.gridline', path: 'C:/plans/plan.gridline' }, { name: 'older.gridline', path: 'C:/plans/older.gridline' }],
+				AutosaveWorkbook: async (text) => { writes.push(text); return 'C:/plans/plan.gridline'; },
+				ShowWorkbookInFolder: async () => { window.__revealed = true; },
+			} } };
+			const autosave = await import('/app/workbook-autosave.js');
+			await autosave.registerAutosave(async () => true, () => {});
+			const shown = { tools: !document.getElementById('fileTools').hidden, status: document.getElementById('autosaveState').textContent, reveal: !document.getElementById('showInFolderButton').hidden };
+			document.querySelector('#recentMenu summary').click();
+			await wait(200);
+			shown.recent = [...document.querySelectorAll('#recentList .recent-item')].map((item) => item.textContent);
+			$('saveWorkbookButton').click();
+			await wait(300);
+			shown.writes = writes.length;
+			shown.hasWorkbook = writes[0]?.includes('RESTAURANT_PERFORMANCE') === true;
+			$('showInFolderButton').click();
+			await wait(100);
+			shown.revealed = window.__revealed === true;
+			return JSON.stringify(shown);
+		})()`);
+		const shown = JSON.parse(result);
+		assert(shown.tools && shown.status === "Autosaving to plan.gridline" && shown.reveal, `the desktop controls appear: ${result}`);
+		assert(shown.recent.join() === "plan.gridline,older.gridline,Save as…", `the recent list: ${result}`);
+		assert(shown.writes === 1 && shown.hasWorkbook, "Save writes straight to the chosen file");
+		assert(shown.revealed, "Show in folder reaches the window");
+		await page.eval("(() => { delete window.go; document.getElementById('fileTools').hidden = true; return true; })()");
+	});
+
 	await step("restores the workbook after a reload", async () => {
 		const sources = await page.eval(`(() => {
 			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");

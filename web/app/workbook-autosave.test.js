@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadBrowserModules } from "./test-env.js";
+
+const [autosave, { state }, { elements }] = await loadBrowserModules(["./workbook-autosave.js", "./state.js", "./elements.js"]);
+
+test("autosave status names the bound file and reports failures", () => {
+	assert.equal(autosave.describeAutosave({ name: "" }), "");
+	assert.equal(autosave.describeAutosave({ name: "plan.gridline" }), "Autosaving to plan.gridline");
+	assert.equal(autosave.describeAutosave({ name: "plan.gridline", failed: true }), "Could not save plan.gridline");
+});
+
+test("changes write once to the bound file, and nothing is written before a file is bound", async () => {
+	const writes = [];
+	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async (text) => { writes.push(text); return "x"; }, CurrentWorkbook: async () => ({ name: "plan.gridline" }), RecentWorkbooks: async () => [] } } };
+	Object.assign(state, { activeWorksheetId: "w1", worksheets: [{ id: "w1", name: "Sheet 1", objects: [], activeObjectId: "" }] });
+	const scheduled = [];
+	const realSetTimeout = globalThis.setTimeout;
+	globalThis.setTimeout = (callback, delay) => { scheduled.push({ callback, delay }); return scheduled.length; };
+	try {
+		autosave.scheduleAutosave();
+		assert.equal(scheduled.length, 0, "unbound windows never schedule a write");
+		autosave.noteBoundFile("plan.gridline");
+		autosave.scheduleAutosave();
+		autosave.scheduleAutosave();
+		assert.equal(scheduled.length, 2);
+		assert.equal(scheduled[1].delay, autosave.autosaveDelayMilliseconds);
+		await scheduled[1].callback();
+		assert.equal(writes.length, 1);
+		assert.ok(writes[0].includes("Sheet 1"), "the written text is the workbook");
+	} finally {
+		globalThis.setTimeout = realSetTimeout;
+		autosave.noteBoundFile("");
+		delete globalThis.window.go;
+	}
+});
+
+test("a failed write is shown, and the next success clears it", async () => {
+	let fail = true;
+	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async () => { if (fail) throw new Error("disk full"); return "x"; } } } };
+	const status = { textContent: "", title: "", hidden: true, classList: { toggle() {} } };
+	elements.autosaveState = status;
+	const realSetTimeout = globalThis.setTimeout;
+	let pending;
+	globalThis.setTimeout = (callback) => { pending = callback; return 1; };
+	try {
+		autosave.noteBoundFile("plan.gridline");
+		autosave.scheduleAutosave();
+		await pending();
+		assert.equal(status.textContent, "Could not save plan.gridline");
+		assert.equal(status.title, "disk full");
+		fail = false;
+		autosave.scheduleAutosave();
+		await pending();
+		assert.equal(status.textContent, "Autosaving to plan.gridline");
+	} finally {
+		globalThis.setTimeout = realSetTimeout;
+		autosave.noteBoundFile("");
+		elements.autosaveState = undefined;
+		delete globalThis.window.go;
+	}
+});

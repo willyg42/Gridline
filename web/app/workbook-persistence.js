@@ -7,6 +7,7 @@ import { pivotFiltersForRequest } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
+import { scheduleAutosave } from "./workbook-autosave.js";
 
 export function persistWorkbook() {
 	saveWorksheetTable();
@@ -16,6 +17,7 @@ export function persistWorkbook() {
 			activeWorksheetId: state.activeWorksheetId,
 			worksheets: state.worksheets,
 		})));
+		scheduleAutosave();
 	} catch (error) {
 		console.warn("Workbook persistence failed", error);
 		showToast("This workbook is too large for browser storage. Recent layout or formula changes may not persist.");

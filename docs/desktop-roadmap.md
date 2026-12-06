@@ -66,8 +66,7 @@ Ranked by impact on adoption.
    with a visible "Update available" and a one-click restart. This is the
    single biggest gate for company laptops; it needs signing certificates the
    maintainer must obtain.
-6. **Real files** (S3, S4, S6). *Done: native save and open dialogs (desktop) with a browser fallback, and `.gridline` workbook files with drag-and-drop open; the native dialogs compile and are covered by Go file tests but have not been exercised in a running window.* Still to do: recent files;
-   autosave to a user folder, not just webview storage; drag a CSV or workbook
+6. **Real files** (S3, S4, S6). *Done: native save and open dialogs (desktop) with a browser fallback, and `.gridline` workbook files with drag-and-drop open; the native dialogs compile and are covered by Go file tests but have not been exercised in a running window.* *Also done: a Recent menu, autosave to the chosen workbook file, and Show in folder for it (untested in a live window).* Still to do: drag a CSV
    onto the window; "Show in folder" after an export.
 
 ## Tier 2: make the grid something people prefer
