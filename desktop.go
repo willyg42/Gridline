@@ -23,17 +23,22 @@ func init() {
 }
 
 // DesktopFiles is the window's file capability: native save and open dialogs
-// for workbook files. It is bound into the page as window.go.main.DesktopFiles;
-// the page falls back to a download and a file picker when it is absent, so the
-// same code runs in a browser. It holds no product logic.
+// for workbook files, a recent-files list, autosave to the file the person
+// chose, and "Show in folder". It is bound into the page as
+// window.go.main.DesktopFiles; the page falls back to a download and a file
+// picker when it is absent, so the same code runs in a browser. It holds no
+// product logic, and the page can never name a path to write: autosave goes to
+// the file bound by a save or a confirmed open.
 type DesktopFiles struct {
-	ctx context.Context
+	ctx    context.Context
+	recent *recentWorkbooks
 }
 
 var workbookFilter = wailsruntime.FileFilter{DisplayName: "Gridline workbooks (*" + workbookFileExtension + ")", Pattern: "*" + workbookFileExtension}
 
-// SaveWorkbook asks where to save and writes the workbook text there. It
-// returns the saved path, or "" if the person cancelled.
+// SaveWorkbook asks where to save and writes the workbook text there, then
+// binds the window to that file. It returns the saved path, or "" if the
+// person cancelled.
 func (files *DesktopFiles) SaveWorkbook(suggestedName, content string) (string, error) {
 	path, err := wailsruntime.SaveFileDialog(files.ctx, wailsruntime.SaveDialogOptions{
 		Title:           "Save workbook",
@@ -43,11 +48,16 @@ func (files *DesktopFiles) SaveWorkbook(suggestedName, content string) (string, 
 	if err != nil || path == "" {
 		return "", err
 	}
-	return writeWorkbookFile(path, content)
+	saved, err := writeWorkbookFile(path, content)
+	if err == nil {
+		files.recent.record(saved)
+	}
+	return saved, err
 }
 
-// OpenWorkbook asks which workbook file to open and returns its path and text,
-// or empty values if the person cancelled.
+// OpenWorkbook asks which workbook file to open and returns its name and text,
+// or empty values if the person cancelled. The file is bound for autosave only
+// when the page confirms with BindOpenedWorkbook.
 func (files *DesktopFiles) OpenWorkbook() (map[string]string, error) {
 	path, err := wailsruntime.OpenFileDialog(files.ctx, wailsruntime.OpenDialogOptions{
 		Title:   "Open workbook",
@@ -60,11 +70,49 @@ func (files *DesktopFiles) OpenWorkbook() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	files.recent.offer(path)
 	return map[string]string{"name": filepath.Base(path), "content": content}, nil
 }
 
+// OpenRecentWorkbook reads a file from the recent list, offered like OpenWorkbook.
+func (files *DesktopFiles) OpenRecentWorkbook(path string) (map[string]string, error) {
+	return files.recent.openRecent(path)
+}
+
+// BindOpenedWorkbook binds the file last offered by an open, once the person
+// has agreed to replace the workbook.
+func (files *DesktopFiles) BindOpenedWorkbook() (string, error) {
+	return files.recent.bindOffered()
+}
+
+// RecentWorkbooks lists the recent files that still exist.
+func (files *DesktopFiles) RecentWorkbooks() []map[string]string {
+	return files.recent.recentEntries()
+}
+
+// CurrentWorkbook is the file this window autosaves to: its name and path, or
+// empty values before the first save or open.
+func (files *DesktopFiles) CurrentWorkbook() map[string]string {
+	path := files.recent.currentPath()
+	if path == "" {
+		return map[string]string{}
+	}
+	return map[string]string{"name": filepath.Base(path), "path": path}
+}
+
+// AutosaveWorkbook writes the workbook to the bound file. It returns "" and
+// does nothing when the window has no file yet.
+func (files *DesktopFiles) AutosaveWorkbook(content string) (string, error) {
+	return files.recent.autosave(content)
+}
+
+// ShowWorkbookInFolder reveals the bound file in the system file manager.
+func (files *DesktopFiles) ShowWorkbookInFolder() error {
+	return revealInFolder(files.recent.currentPath())
+}
+
 func runDesktop(app gridlineRuntime) error {
-	files := &DesktopFiles{}
+	files := &DesktopFiles{recent: newRecentWorkbooks(defaultRecentStorage())}
 	// The window serves requests under a synthetic host name; allow it in
 	// addition to the loopback names the local-only guard already accepts.
 	hosts := append([]string{"wails.localhost"}, strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ",")...)

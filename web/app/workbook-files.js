@@ -3,25 +3,40 @@
 // opening uses a file picker. Opening replaces the workbook in this window: the
 // new workbook is stored where the app loads it from and the page reloads, which
 // is also what clears every cache and in-flight request from the old one.
-import { workbookFromFileText, workbookToFileText, serializeWorkbook, WORKBOOK_VERSION } from "./globals.js";
+import { workbookFromFileText, serializeWorkbook } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
 import { workbookFileName } from "./file-names.js";
+import { flushAutosave, noteBoundFile, registerAutosave, workbookFileText } from "./workbook-autosave.js";
 
 const maximumFileBytes = 20 * 1024 * 1024;
 
 const nativeFiles = () => window.go?.main?.DesktopFiles || null;
 
-export async function saveWorkbookFile() {
+// saveWorkbookFile saves to the file this desktop window is bound to without
+// asking again; otherwise (or with chooseFile) it asks where to save, and the
+// window then autosaves to that file.
+export async function saveWorkbookFile({ chooseFile = false } = {}) {
 	actions.persistWorkbook();
-	const text = workbookToFileText({ version: WORKBOOK_VERSION, activeWorksheetId: state.activeWorksheetId, worksheets: state.worksheets });
+	const text = workbookFileText();
 	const name = workbookFileName(state.worksheets[0]?.name);
 	const native = nativeFiles();
 	try {
 		if (native) {
+			if (!chooseFile) {
+				const written = await native.AutosaveWorkbook(text);
+				if (written) {
+					actions.showToast(`Saved ${written.split(/[\\/]/).pop()}`);
+					return;
+				}
+			}
 			const path = await native.SaveWorkbook(name, text);
-			if (path) actions.showToast(`Saved ${path.split(/[\\/]/).pop()}`);
+			if (path) {
+				const savedName = path.split(/[\\/]/).pop();
+				noteBoundFile(savedName);
+				actions.showToast(`Saved ${savedName}`);
+			}
 			return;
 		}
 		const link = document.createElement("a");
@@ -37,7 +52,7 @@ export async function saveWorkbookFile() {
 
 // adoptWorkbookText replaces the open workbook with a file's, after the person
 // agrees. The old workbook is kept under a second storage key in case it is needed.
-export function adoptWorkbookText(name, text) {
+export async function adoptWorkbookText(name, text, { bindOpened = false } = {}) {
 	let workbook;
 	try {
 		workbook = workbookFromFileText(text);
@@ -54,6 +69,16 @@ export function adoptWorkbookText(name, text) {
 		actions.showToast("This workbook is too large for browser storage");
 		return false;
 	}
+	// A file opened in the desktop window becomes the one the window autosaves to.
+	if (bindOpened) {
+		try {
+			await nativeFiles().BindOpenedWorkbook();
+		} catch (error) {
+			actions.showToast(String(error?.message || error || "The file could not be opened"));
+			return false;
+		}
+	}
+	await flushAutosave();
 	location.reload();
 	return true;
 }
@@ -66,7 +91,7 @@ export async function openWorkbookFile() {
 	}
 	try {
 		const opened = await native.OpenWorkbook();
-		if (opened?.content) adoptWorkbookText(opened.name, opened.content);
+		if (opened?.content) await adoptWorkbookText(opened.name, opened.content, { bindOpened: true });
 	} catch (error) {
 		actions.showToast(String(error?.message || error || "The file could not be opened"));
 	}
@@ -82,7 +107,8 @@ async function adoptFile(file) {
 }
 
 export function registerWorkbookFileEvents() {
-	elements.saveWorkbook.addEventListener("click", saveWorkbookFile);
+	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), () => saveWorkbookFile({ chooseFile: true }));
+	elements.saveWorkbook.addEventListener("click", () => saveWorkbookFile());
 	elements.openWorkbook.addEventListener("click", openWorkbookFile);
 	elements.openWorkbookInput.addEventListener("change", async () => {
 		const [file] = elements.openWorkbookInput.files;

@@ -79,7 +79,8 @@ Completed December 5, 2026.
 - [x] Versioned `.gridline` file: the serialized workbook in a labelled envelope, with no results or credentials.
 - [x] Save and Open buttons, drag-and-drop open, a confirmation before replacing, and the previous workbook kept under a second storage key.
 - [x] Native dialogs through a `DesktopFiles` binding (atomic write, 20 MB read cap), browser download and file picker otherwise.
-- [ ] Recent files, autosave to a user folder, and "Show in folder" are not built; the native dialogs have not been run in a live window.
+- [x] Desktop window: a Recent menu (last ten files, stored as paths only in the user's config folder; missing files drop off), Save writes straight to the bound file, autosave about two seconds after each change, and Show in folder. The window is bound to a file by a save or a confirmed open; the page never supplies a path to write, and an opened file is bound only after the person agrees to replace the workbook.
+- [ ] The native dialogs, autosave and Show in folder have not been run in a live window (the Go logic and the page behavior are tested with a stubbed bridge). Dropped files are not bound for autosave because the browser does not give their path.
 
 ## Completed build chunk — Pivot show values as, totals and label sort
 

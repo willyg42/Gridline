@@ -30,8 +30,13 @@
         <div class="topbar-actions">
           <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
           <button class="button ghost" id="openWorkbookButton" type="button" title="Open a workbook file">Open</button>
-          <button class="button ghost" id="saveWorkbookButton" type="button" title="Save this workbook as a file">Save</button>
+          <button class="button ghost" id="saveWorkbookButton" type="button" title="Save this workbook as a file (the desktop window then keeps saving to it)">Save</button>
           <input type="file" id="openWorkbookInput" accept=".gridline,application/json" hidden>
+          <span class="file-tools" id="fileTools" hidden>
+            <details class="recent-menu" id="recentMenu"><summary class="button ghost" title="Reopen a workbook you used lately">Recent</summary><div class="recent-list" id="recentList"></div></details>
+            <button class="button ghost" id="showInFolderButton" type="button" title="Show this workbook file in its folder" hidden>Show in folder</button>
+            <span class="autosave-state" id="autosaveState" hidden></span>
+          </span>
           <button class="button ghost" id="exportButton">Export view</button>
           <span class="export-all">
             <button class="button ghost" id="exportAllButton" type="button" title="Download every row the current search and filters select">Export all rows</button>
