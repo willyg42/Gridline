@@ -71,7 +71,27 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 - [ ] **7. Run the desktop file features in a real window.** *(S, needs a person)*
   Native save and open dialogs, Recent, autosave and Show in folder are tested
   only with a stubbed bridge. Walk through them on Windows and fix what breaks.
-  *Done when* each works in `gridline-desktop.exe`, with notes in the PR.
+  *Done when* each works in `gridline-desktop.exe`, with results recorded below.
+
+  Checklist (Windows, `dist\gridline-desktop.exe` built from main, demo data):
+
+  | Check | Expected | Result |
+  | --- | --- | --- |
+  | Save, first time | Native save dialog; file written; "Autosaving to NAME.gridline" and Show in folder appear | Not run |
+  | Save again | No dialog; toast "Saved NAME.gridline" | Not run |
+  | Autosave | An edit reaches the file about 2 s later (file time changes) | Not run |
+  | Close right after an edit | The edit is in the file after the window closes; closing takes at most 3 s | Not run |
+  | Recent | Lists the file, then Save as… | Not run |
+  | Show in folder | File Explorer opens with the file selected | Not run |
+  | Reopen from Recent | Asks before replacing; workbook loads; autosave continues to that file | Not run |
+  | Open dialog | Native open dialog filtered to `.gridline`; same as above | Not run |
+  | Cancel an open | Workbook unchanged; autosave still goes to the original file | Not run |
+
+  Status, 2026-12-07: not run yet. Driving the window needs computer use, which
+  must first be set up once in the Claude desktop app on the machine running the
+  session; the session was being used over Remote Control, which cannot do that
+  set-up. A fresh desktop build and an empty test folder
+  (`Documents\GridLine-desktop-test`) are ready.
 
 - [ ] **8. Put file actions in one File menu.** *(M)*
   The top bar has Open, Save, Recent, Export view, Export all rows and a format
