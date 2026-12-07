@@ -57,8 +57,20 @@ try {
         go build -tags "desktop,production" -o $desktopExe .
         if ($LASTEXITCODE -ne 0) { throw "Desktop build failed with exit code $LASTEXITCODE" }
         $env:GRIDLINE_DESKTOP_SELF_TEST = '1'
-        try { & $desktopExe | Select-String 'self-check' } finally { Remove-Item Env:GRIDLINE_DESKTOP_SELF_TEST }
-        if ($LASTEXITCODE -ne 0) { throw "Desktop self-check failed with exit code $LASTEXITCODE" }
+        $workbookDir = Join-Path ([System.IO.Path]::GetTempPath()) 'gridline-desktop-self-test'
+        New-Item -ItemType Directory -Force $workbookDir | Out-Null
+        $workbook = Join-Path $workbookDir 'plan.gridline'
+        Set-Content -Path $workbook -NoNewline -Value '{"format":"gridline-workbook","version":3,"workbook":{"worksheets":[{"name":"From file","objects":[]}]}}'
+        try {
+            & $desktopExe | Select-String 'self-check'
+            if ($LASTEXITCODE -ne 0) { throw "Desktop self-check failed with exit code $LASTEXITCODE" }
+            # Started with a workbook file, the way a double-click starts it.
+            & $desktopExe $workbook | Select-String 'self-check'
+            if ($LASTEXITCODE -ne 0) { throw "Desktop self-check with a workbook file failed with exit code $LASTEXITCODE" }
+        } finally {
+            Remove-Item Env:GRIDLINE_DESKTOP_SELF_TEST
+            Remove-Item -LiteralPath $workbookDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
         Remove-Item -LiteralPath $desktopExe -ErrorAction SilentlyContinue
     }
     Write-Host "All checks passed."

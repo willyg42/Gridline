@@ -89,6 +89,13 @@ func (files *DesktopFiles) BindOpenedWorkbook() (string, error) {
 	return files.recent.bindOffered()
 }
 
+// TakeRequestedWorkbook returns the name and text of a workbook file the
+// system asked this window to open (a double-clicked file), offered like
+// OpenWorkbook, or empty values when there is none. Each request is returned once.
+func (files *DesktopFiles) TakeRequestedWorkbook() (map[string]string, error) {
+	return files.recent.takeRequested()
+}
+
 // StartNewWorkbook unbinds the window from its file, once the person has agreed
 // to replace the workbook with a new one.
 func (files *DesktopFiles) StartNewWorkbook() {
@@ -155,6 +162,20 @@ func (files *DesktopFiles) beforeClose(ctx context.Context) bool {
 	return true
 }
 
+// handOver brings the window forward for a second launch and, when that
+// launch named a workbook file, asks the page to take it.
+func (files *DesktopFiles) handOver(path string) {
+	if files.ctx == nil {
+		return
+	}
+	wailsruntime.WindowUnminimise(files.ctx)
+	wailsruntime.WindowShow(files.ctx)
+	if path != "" {
+		files.recent.requestOpen(path)
+		wailsruntime.EventsEmit(files.ctx, "gridline:open-requested")
+	}
+}
+
 // ReadyToClose is called by the page once pending saves have finished.
 func (files *DesktopFiles) ReadyToClose() {
 	files.close.release()
@@ -164,8 +185,15 @@ func (files *DesktopFiles) ReadyToClose() {
 // DesktopSelfTest receives the self-check's report. It is bound into the page
 // only when GRIDLINE_DESKTOP_SELF_TEST=1.
 type DesktopSelfTest struct {
-	ctx    context.Context
-	result chan string
+	ctx      context.Context
+	result   chan string
+	expected string
+}
+
+// ExpectedWorkbook is the name of the workbook file the check was started
+// with, or "" when it was started without one.
+func (check *DesktopSelfTest) ExpectedWorkbook() string {
+	return check.expected
 }
 
 // Report records the page's result and closes the window.
@@ -191,11 +219,20 @@ func runDesktop(app gridlineRuntime) error {
 		storage = ""
 	}
 	files := &DesktopFiles{recent: newRecentWorkbooks(storage)}
+	// A double-clicked workbook file arrives as a command-line argument.
+	if workingDirectory, err := os.Getwd(); err == nil {
+		files.recent.requestOpen(requestedWorkbookPath(os.Args[1:], workingDirectory))
+	}
 	bound := []interface{}{files}
 	var check *DesktopSelfTest
 	windowsOptions := &windows.Options{}
 	if selfTest {
 		check = &DesktopSelfTest{result: make(chan string, 1)}
+		if workingDirectory, err := os.Getwd(); err == nil {
+			if path := requestedWorkbookPath(os.Args[1:], workingDirectory); path != "" {
+				check.expected = filepath.Base(path)
+			}
+		}
 		bound = append(bound, check)
 		// Page storage goes to a throwaway folder, so the check starts fresh and
 		// never touches the workbook kept in the person's window.
@@ -206,6 +243,20 @@ func runDesktop(app gridlineRuntime) error {
 		defer os.RemoveAll(pageStorage)
 		windowsOptions.WebviewUserDataPath = pageStorage
 	}
+	// One window per person: launching again (for example by double-clicking
+	// another workbook) hands the file to the open window. The self-check runs
+	// on its own so it never reaches a window someone is using.
+	var singleInstance *options.SingleInstanceLock
+	if !selfTest {
+		singleInstance = &options.SingleInstanceLock{
+			UniqueId: "gridline-desktop-0b6d6a52-9a1e-4a43-9a52-2f0b8f7c6e1d",
+			OnSecondInstanceLaunch: func(launch options.SecondInstanceData) {
+				files.handOver(requestedWorkbookPath(launch.Args, launch.WorkingDirectory))
+			},
+		}
+	}
+	// Temporary builds (including the local self-check's) never register.
+	registerWorkbookFileType(app.logger)
 	// The window serves requests under a synthetic host name; allow it in
 	// addition to the loopback names the local-only guard already accepts.
 	hosts := append([]string{"wails.localhost"}, strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ",")...)
@@ -218,9 +269,10 @@ func runDesktop(app gridlineRuntime) error {
 		AssetServer: &assetserver.Options{
 			Handler: localGuard(hosts, app.handler),
 		},
-		BackgroundColour: &options.RGBA{R: 244, G: 246, B: 250, A: 255},
-		Bind:             bound,
-		Windows:          windowsOptions,
+		BackgroundColour:   &options.RGBA{R: 244, G: 246, B: 250, A: 255},
+		Bind:               bound,
+		Windows:            windowsOptions,
+		SingleInstanceLock: singleInstance,
 		OnStartup: func(ctx context.Context) {
 			files.ctx = ctx
 			if check != nil {
@@ -248,7 +300,11 @@ func runDesktop(app gridlineRuntime) error {
 	}
 	select {
 	case result := <-check.result:
-		if err := judgeDesktopSelfTest(result); err != nil {
+		required := desktopSelfTestChecks
+		if check.expected != "" {
+			required = desktopSelfTestFileChecks
+		}
+		if err := judgeDesktopSelfTest(result, required); err != nil {
 			return err
 		}
 		app.logger.Info("desktop self-check passed", "report", result)
