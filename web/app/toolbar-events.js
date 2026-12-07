@@ -128,11 +128,12 @@ export function onDocumentKeydown(event) {
 		if (!elements.filterPanel.hidden) closeFilterPanel();
 		if (!elements.columnsPanel.hidden) closeColumnsPanel();
 	}
-	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+	const plainChord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
+	if (plainChord && event.key.toLowerCase() === "k") {
 		event.preventDefault();
 		elements.search.focus();
 	}
-	if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "g") {
+	if (plainChord && event.key.toLowerCase() === "g") {
 		event.preventDefault();
 		showGoToDialog();
 	}

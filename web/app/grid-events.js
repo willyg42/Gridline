@@ -76,27 +76,29 @@ export function onGridKeydown(event) {
 		else undoEdit();
 		return;
 	}
-	if (modifier && shortcutKey === "y") {
+	// Only Undo takes Shift (Ctrl+Shift+Z redoes); the rest act on the plain chord.
+	const plainChord = modifier && !event.shiftKey && !event.altKey;
+	if (plainChord && shortcutKey === "y") {
 		event.preventDefault();
 		redoEdit();
 		return;
 	}
-	if (modifier && shortcutKey === "d") {
+	if (plainChord && shortcutKey === "d") {
 		event.preventDefault();
 		fillSelection("down");
 		return;
 	}
-	if (modifier && shortcutKey === "r") {
+	if (plainChord && shortcutKey === "r") {
 		event.preventDefault();
 		fillSelection("right");
 		return;
 	}
-	const movement = { ...arrowMoves, Tab: [0, event.shiftKey ? -1 : 1], Enter: [1, 0] }[event.key];
+	const movement = { ...arrowMoves, Tab: [0, event.shiftKey ? -1 : 1], Enter: [event.shiftKey ? -1 : 1, 0] }[event.key];
 	if (movement) {
 		event.preventDefault();
 		moveSelection(movement, event.shiftKey && event.key.startsWith("Arrow"));
 	}
-	if (modifier && (shortcutKey === "a" || event.code === "KeyA")) {
+	if (plainChord && (shortcutKey === "a" || event.code === "KeyA")) {
 		event.preventDefault();
 		selectAllCells();
 	}

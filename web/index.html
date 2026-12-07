@@ -22,6 +22,7 @@
         </div>
         <div class="topbar-actions">
           <span class="autosave-state" id="autosaveState" hidden></span>
+          <button class="button ghost help-button" id="helpButton" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
           <details class="file-menu" id="fileMenu">
             <summary class="button ghost" id="fileMenuButton" aria-haspopup="menu">File</summary>
             <div class="file-menu-list" id="fileMenuList" role="menu" aria-label="File">
@@ -458,6 +459,14 @@
 		<button class="button primary" id="confirmPastePreviewButton" type="button">Paste range</button>
 	  </div>
 	</dialog>
+	<dialog class="shortcut-dialog" id="shortcutDialog" aria-labelledby="shortcutDialogTitle">
+	  <div class="shortcut-dialog-heading">
+		<h2 id="shortcutDialogTitle">Keyboard shortcuts</h2>
+		<button type="button" id="closeShortcutsButton" aria-label="Close keyboard shortcuts">×</button>
+	  </div>
+	  <div class="shortcut-list" id="shortcutList"></div>
+	</dialog>
+
 	<dialog class="go-to-dialog" id="goToDialog" aria-labelledby="goToDialogTitle">
 	  <form id="goToForm">
 		<h2 id="goToDialogTitle">Go to</h2>
