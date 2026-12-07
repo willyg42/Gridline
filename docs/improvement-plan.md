@@ -189,11 +189,18 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   strategy and identity-spike documents are in `docs/archive/`, marked as not
   kept up to date.
 
-- [ ] **19. Rewrite the README for business users.** *(M)*
+- [x] **19. Rewrite the README for business users.** *(M)*
   Lead with what you can do, with screenshots, then how to download and connect.
   Move paging, cursors and session details to `docs/architecture.md`.
   *Done when* the README's first screen answers "what is this and how do I try
   it" without technical terms.
+  *Done:* the README opens with one sentence and a screenshot, then what you can
+  do, a pivot-and-chart screenshot, how to try it and how to connect, with
+  administrator and developer links last (about 100 lines, from 144 dense ones).
+  Feature detail moved to a new `docs/user-guide.md`; managed mode, provider
+  settings, saved connections and the scaling contract moved to
+  `docs/architecture.md`. `scripts/screenshots.mjs` regenerates the images
+  from the demo data with the smoke test's browser driver.
 
 ## Phase 6: Code structure
 

@@ -1,0 +1,132 @@
+# User guide
+
+How Gridline's spreadsheet features work, in more detail than the
+[README](../README.md). Press `?` in the app (or Ctrl/Cmd+/) for every keyboard
+shortcut.
+
+Everything here works on governed Snowflake data without changing it: values
+you type, formulas and formats are kept in your workbook, never written back to
+the source table.
+
+## Browsing a table
+
+- Choose a table by typing part of its name, or pick a recent one. Tables and
+  views do not need a primary key.
+- The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
+  Only those rows are fetched; the rest stay in Snowflake.
+- **Columns** lets you search, hide, reorder, resize and freeze columns (up to
+  12 frozen), and restore the default layout.
+- **Filter** builds conditions by column type: text, lists, ranges, blanks and
+  relative dates, grouped with All or Any. Value suggestions show at most 100
+  matching values. Click a filter chip to edit it.
+- Click a column header to sort it. Sorting, filtering and search all run in
+  Snowflake over the whole table.
+- **Rows available** is the size of the whole table. While a search or filter
+  applies, **Matching rows** counts the rows it selects when you ask.
+
+### Jumping to a row or cell
+
+The name box takes a row number, a cell such as `B1000001`, or a range such as
+`A1000248:C1000255`. Ctrl/Cmd+G opens Go To. Gridline fetches only the rows
+around the destination. Very deep jumps can take longer, and Back and Forward
+remember up to 50 positions per worksheet.
+
+## Editing and formulas
+
+Select a cell and type a value, type `=`, or press `F2` to edit it in the
+formula bar. Typing a function name suggests functions with signatures,
+examples and checks; Tab or Enter inserts one. Enter commits and Escape cancels.
+
+- Cell formulas work on the rows currently loaded. They support cell references,
+  ranges, parentheses, comparisons, `+`, `-`, `*`, `/`, `^`, `&`, aggregates,
+  conditionals, logical, text and basic date functions.
+- Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
+  and is checked before anything changes.
+- Delete or Backspace clears a selection. Drag the fill handle at the
+  selection's lower-right corner in any direction to copy values or formulas;
+  two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and
+  Ctrl/Cmd+R fills right.
+- Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
+  cells within the loaded rows.
+- The status bar shows Count, Sum, Average, Min and Max for the selection.
+
+Typed values stay attached to the right rows. When a table has a verified row
+key they follow the row through sorts and filters; otherwise they belong to the
+current sort and filter, so a change can never move an edit onto a different
+row. A formula that refers to a row that is not loaded, or a hidden column,
+shows `#REF!`.
+
+### Formatting
+
+Select cells to show them as numbers, currency, percentages, dates or plain
+text, change decimal places and alignment, or clear formatting. Formatting
+changes only how values look.
+
+### Calculated columns
+
+**+ Add calculated column**, at the right edge of the grid, applies one formula
+to every row of the table, computed in Snowflake. Typing `=` suggests functions
+and typing `[` searches columns, for example
+`=ROUND([Net sales] / [Transactions], 2)`. Calculated columns can be renamed,
+formatted, hidden, reordered, resized, frozen, sorted, filtered and exported.
+
+Supported functions: comparisons, `&`, arithmetic, `IF`, `AND`, `OR`, `NOT`,
+`ROUND`, `ABS`, `COALESCE`, `YEAR`, `MONTH`, `DAY`, `UPPER`, `LOWER`, `TRIM`,
+`LEFT`, `RIGHT`, `LEN` and `CONCAT`. Division by zero gives a blank.
+
+## Pivots
+
+**Pivot** opens a new worksheet beside your data, with the same table, filters
+and calculated columns; the data worksheet is left as it was.
+
+- Tick fields to add them: text fields become rows, numbers become a Sum. Drag
+  fields between Rows and Columns, add pivot filters, and use up to eight
+  values (Count, Sum, Average, Min or Max), each with its own format and Show
+  as setting (% of grand, row or column total).
+- Snowflake computes the pivot over the whole filtered table and returns at
+  most 500 cells by default (raise it to 5,000 with Cell limit). Totals always
+  cover the whole filtered table.
+- Pivots update as you change fields; turn that off with Update automatically.
+  Very large tables start with it off.
+- Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
+  click, and filter rows by a threshold.
+- Date fields can be grouped by day, week, month, quarter or year.
+- Double-click any value or total to open the rows behind it in a new worksheet.
+
+## Charts
+
+**Chart** makes a bar, line or KPI chart from the pivot on the current
+worksheet. Rows become categories, columns become series, and you choose the
+value. Titles, legends, labels and widths are saved; the numbers are not, so a
+chart always shows the current pivot. A chart draws at most 30 categories and 12
+series, and says so when it leaves some out. Click a bar, point or KPI to see
+its rows.
+
+## Workbooks and files
+
+Your workbook (every worksheet, layout, filter, pivot, chart, formula and typed
+value) is saved as you work. In a browser it is kept in that browser; in the
+desktop app, after **File › Save**, it autosaves to that file.
+
+- **File** has New workbook, Open, Save, Save as, a Recent list and Show in
+  folder (desktop app), and the exports. Ctrl/Cmd+O, Ctrl/Cmd+S and
+  Ctrl/Cmd+Shift+S work anywhere.
+- Workbook files end in `.gridline`. They hold definitions only, never query
+  results or credentials. Drop one on the window to open it; on Windows,
+  double-click it.
+- **Export view as CSV** saves what is on screen. **Export all rows** streams
+  the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
+  Excel, up to 1,000,000 rows by default.
+
+Each Snowflake connection keeps its own workbooks, so switching accounts or to
+the demo data never opens worksheets against the wrong tables.
+
+## Knowing what you are looking at
+
+- **Data freshness** shows when the rows on screen were read and when the table
+  last changed.
+- **Compute** shows the warehouse and an estimated credit cost for the last
+  query and this session. It is an estimate, not a bill.
+- **SQL** shows the statement Snowflake ran for the current view, its query ID
+  and timing, with Copy. The app builds that SQL itself; the browser never sends
+  SQL.

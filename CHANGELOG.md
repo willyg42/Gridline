@@ -15,6 +15,7 @@ tags.
 - The label beside the title says where the workbook is kept: "Saved in this browser", or in the desktop window "Not saved to a file" until you save, after which the autosave status replaces it. If storing fails it says "Not saved" in red.
 
 ### Added
+- A README for people trying Gridline, with screenshots, and a user guide (`docs/user-guide.md`) covering every feature. Operator settings moved to `docs/architecture.md`. `node scripts/screenshots.mjs` regenerates the screenshots from the demo data.
 - Double-click to open: on Windows the desktop app registers `.gridline` files for the current user, so double-clicking a workbook opens it and autosaves to it. If the app is already open, the file goes to that window instead of starting a second one. The current workbook is replaced without a question when it is saved to a file or empty; otherwise you are asked first.
 - Desktop self-check: `GRIDLINE_DESKTOP_SELF_TEST=1` makes a desktop build open its window, open the demo table, call the file bridge and exit with the result. CI runs it on Windows, so a desktop build that cannot start or serve the page fails CI.
 - New workbook: replaces the workbook in this window with an empty one after a confirmation, keeping the previous one under the same backup key as Open. In the desktop window it stops autosaving to the old file until the new workbook is saved.

@@ -22,6 +22,8 @@ go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check
 
 On Windows, `scripts/test.ps1` and CI also build the desktop window and run its self-check (`GRIDLINE_DESKTOP_SELF_TEST=1`): the window opens for about two seconds with throwaway storage, opens the demo table, calls the file bridge and closes; it runs again with a `.gridline` file argument and checks the window opened that file and autosaves to it; exiting non-zero with the steps it reached if anything fails. Set `GRIDLINE_SKIP_DESKTOP=1` to skip it.
 
+After a visible change, `node scripts/screenshots.mjs` regenerates the README images in `docs/images` from the demo data, using the same browser driver as the smoke test.
+
 `scripts/test.ps1` and CI also run `scripts/check-secrets.mjs`, which fails on credentials, private keys, real Snowflake account hosts and forbidden file names (it never prints the text it matched). Enable the commit hook once with `git config core.hooksPath .githooks`. To test against a real Snowflake account, see `devtest/README.md`: the account, keys and settings stay in your home folder, outside the repository.
 
 When you move code between frontend files, run `node scripts/check-names.mjs web/app.js --against <the file before your change>` (for example `git show main:web/app.js > /tmp/before.js`). It reports any function or constant that is still used but is no longer defined or imported, which otherwise only fails at runtime on the path that uses it.

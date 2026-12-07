@@ -56,6 +56,80 @@ Each connected table owns an isolated bounded page cache, query session, and req
 
 The current process-local session store is a development adapter, not the multi-instance target. It rejects new sessions at its bounded capacity instead of evicting active work, and cancellation or expiry propagates to active page requests. The durable repository, leases, per-user concurrency controls, aggregate cache, identity layer, and server-owned workbooks listed under "Before multi-user production" in `PLANS.md` remain required for multi-user production. See `docs/current-state.md` for the maintained boundary between current guarantees and planned infrastructure.
 
+## Running with a fixed connection (managed mode)
+
+By default Gridline is local-first: it listens on the loopback interface only,
+and each person connects to their own Snowflake account from the browser. It
+rejects requests with an unexpected `Host` or a cross-origin `Origin`, so other
+machines and websites cannot use that connection; `GRIDLINE_ALLOWED_HOSTS` adds
+host names (for example behind a local reverse proxy). `PORT` changes the port
+and `GRIDLINE_OPEN_BROWSER=false` skips opening a browser.
+
+With `APP_DATA_MODE=snowflake` the connection comes from `SNOWFLAKE_*`
+environment variables and the browser cannot change it (the connection button
+shows "hosted"). This is how the Snowpark Container Services deployment works
+(see [spcs-deployment.md](spcs-deployment.md)). `SNOWFLAKE_AUTH_MODE` may be
+`key_pair`, `password`, `pat`, `external_browser` or `spcs_oauth`.
+
+1. Register the public RSA key on the Snowflake user and grant its role access
+   only to the intended warehouse, database, schema and view. A starting
+   template is in [snowflake-setup.sql](snowflake-setup.sql).
+2. Keep secrets in a deployment secret store or a protected mounted file, never
+   in the repository. Prefer `SNOWFLAKE_PRIVATE_KEY_FILE` with
+   `SNOWFLAKE_PRIVATE_KEY_PASSPHRASE_FILE` for an encrypted key; the inline key
+   and passphrase variables exist for secret managers that inject environment
+   variables, which can be more widely observable on some hosts.
+3. Copy `.env.example` to `.env`, set `APP_DATA_MODE=snowflake`, and start the
+   app with `.scriptsun.ps1`.
+
+The app pings Snowflake at startup and exits rather than silently falling back
+to demo data when configuration or authentication fails. Containers set
+`GRIDLINE_LISTEN_ADDR=0.0.0.0:8080` (the Dockerfile does).
+
+### Provider settings
+
+- `SNOWFLAKE_DATABASE` is the database people may browse. Leave
+  `SNOWFLAKE_SCHEMA` blank to expose every accessible non-system schema in it,
+  or set it to restrict the choice. Columns are discovered only once a source is
+  chosen.
+- `SNOWFLAKE_CURSOR_COLUMNS` names a verified stable, non-null dataset key
+  (comma-separated when composite) to switch from offset paging to seek paging.
+  `SNOWFLAKE_CURSOR_COLUMN` remains as a single-column alias.
+- `SNOWFLAKE_SEARCH_COLUMNS` is the allowlist of searchable columns; search is
+  off for a source with none. For substring search at scale, use Snowflake
+  Search Optimization Service on the governed source rather than widening the
+  list.
+- `SNOWFLAKE_COUNT_MODE`: `exact` (default) runs a read-only `COUNT(*)` of the
+  table; `async` runs it in a bounded background worker and keeps its state,
+  lease and result in `SNOWFLAKE_COUNT_CACHE_TABLE` (a table you own) until
+  `SNOWFLAKE_COUNT_CACHE_TTL`; `off` disables exact counts, and
+  `SNOWFLAKE_APPROXIMATE_ROWS` can supply an estimate instead. Full-table counts
+  never change with search or filters.
+- `GRIDLINE_EXPORT_MAX_ROWS` and `GRIDLINE_EXPORT_MAX_MINUTES` raise the
+  export limits (1,000,000 rows and 15 minutes by default).
+
+### Saved connections
+
+In local mode, **Remember this connection** saves the non-secret settings to
+`connections.json` in the user config folder and puts passwords, tokens and
+keys in the operating system's credential store (Windows Credential Manager,
+macOS Keychain, or the Secret Service or KWallet on Linux). Where none exists,
+settings are saved but secrets are not.
+
+## Scaling contract
+
+"One billion rows" is a query-planning constraint, not a browser-rendering
+target. A production provider should:
+
+1. Allow only governed datasets and an allowlist of columns and operators.
+2. Compile views into parameterized Snowflake SQL.
+3. Support bounded keyless paging for any source, use seek pagination where a
+   stable key exists, and never materialize a whole source merely to browse it.
+4. Push filters, sorts, joins and aggregations into Snowflake.
+5. Stream or stage large exports instead of passing them through the web process.
+6. Cache result metadata and small pages by query fingerprint and Snowflake query ID.
+7. Use Snowflake roles, row-access policies, masking policies and query tags for governance.
+
 ## Scale stages
 
 ### Stage 1 — read-only exploration
