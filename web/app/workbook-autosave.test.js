@@ -84,3 +84,39 @@ test("the window closes even when the last save fails", async () => {
 	await assert.rejects(autosave.finishBeforeClose(async () => { throw new Error("disk full"); }, { ReadyToClose: async () => { closed = true; } }));
 	assert.equal(closed, true);
 });
+
+test("a file handed over by the system opens, asking first only when the current workbook could be lost", async () => {
+	const adopted = [];
+	let waiting = [];
+	let current = {};
+	const native = {
+		CurrentWorkbook: async () => current,
+		RecentWorkbooks: async () => [],
+		TakeRequestedWorkbook: async () => waiting.shift() || {},
+	};
+	globalThis.window.go = { main: { DesktopFiles: native } };
+	const hadListener = "addEventListener" in globalThis.window;
+	globalThis.window.addEventListener ??= () => {};
+	let blank = false;
+	try {
+		// At launch: the double-clicked file is taken while the page starts.
+		waiting = [{ name: "plan.gridline", content: "{}" }];
+		await autosave.registerAutosave(async (name, text, options) => { adopted.push({ name, ...options }); return true; }, async () => {}, () => blank);
+		assert.deepEqual(adopted, [{ name: "plan.gridline", ask: true }], "an unsaved, non-empty workbook is protected by a question");
+		assert.equal(await autosave.openRequestedWorkbook(native), false, "each request is opened once");
+		waiting = [{ name: "next.gridline", content: "{}" }];
+		blank = true;
+		await autosave.openRequestedWorkbook(native, { blank: () => blank });
+		assert.deepEqual(adopted.at(-1), { name: "next.gridline", ask: false }, "an empty workbook is replaced without asking");
+		blank = false;
+		autosave.noteBoundFile("plan.gridline");
+		waiting = [{ name: "other.gridline", content: "{}" }];
+		await autosave.openRequestedWorkbook(native, { blank: () => blank });
+		assert.deepEqual(adopted.at(-1), { name: "other.gridline", ask: false }, "a workbook already saved to its file is replaced without asking");
+		assert.equal(await autosave.openRequestedWorkbook({}), false, "a browser has no files to hand over");
+	} finally {
+		autosave.noteBoundFile("");
+		delete globalThis.window.go;
+		if (!hadListener) delete globalThis.window.addEventListener;
+	}
+});

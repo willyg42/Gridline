@@ -9,6 +9,7 @@ import { workbookWritten } from "./workbook-persistence.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { workbookFileName } from "./file-names.js";
 import { flushAutosave, noteBoundFile, registerAutosave, workbookFileText } from "./workbook-autosave.js";
 
@@ -81,7 +82,7 @@ async function replaceWorkbook(workbook, rebind) {
 
 // adoptWorkbookText replaces the open workbook with a file's, after the person
 // agrees. A file opened in the desktop window becomes the one it autosaves to.
-export async function adoptWorkbookText(name, text, { bindOpened = false } = {}) {
+export async function adoptWorkbookText(name, text, { bindOpened = false, ask = true } = {}) {
 	let workbook;
 	try {
 		workbook = workbookFromFileText(text);
@@ -89,7 +90,7 @@ export async function adoptWorkbookText(name, text, { bindOpened = false } = {})
 		actions.showToast(error.message);
 		return false;
 	}
-	if (!window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
+	if (ask && !window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
 	return replaceWorkbook(workbook, bindOpened ? () => nativeFiles().BindOpenedWorkbook() : null);
 }
 
@@ -127,9 +128,15 @@ async function adoptFile(file) {
 	adoptWorkbookText(file.name, await file.text());
 }
 
+// workbookIsBlank: one worksheet and no table chosen, so nothing is lost by
+// replacing it.
+export function workbookIsBlank() {
+	return state.worksheets.length <= 1 && !activeConnectedTable()?.source;
+}
+
 export function registerWorkbookFileEvents() {
 	const saveAs = () => saveWorkbookFile({ chooseFile: true });
-	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), workbookWritten);
+	registerAutosave((name, text, { ask = true } = {}) => adoptWorkbookText(name, text, { bindOpened: true, ask }), workbookWritten, workbookIsBlank);
 	registerFileMenu({ open: openWorkbookFile, save: () => saveWorkbookFile(), saveAs });
 	elements.newWorkbook.addEventListener("click", newWorkbook);
 	elements.saveWorkbook.addEventListener("click", () => saveWorkbookFile());
