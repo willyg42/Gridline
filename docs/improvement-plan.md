@@ -58,7 +58,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 ## Phase 2: Ship
 
-- [x] **6. Release v0.2.0.** *(S)* Released 2026-12-07 for Windows and Linux; macOS release builds are paused (see step 17).
+- [x] **6. Release v0.2.0.** *(S)* Released 2026-12-07 for Windows and Linux only: GitHub had no macOS runners free. The next release waits for them.
   Everything since v0.1.3: the pivot redesign (live updates, value settings,
   filters, pivot worksheets, cell limits, Top 10), workbook files with native
   dialogs, Recent and autosave. Move the changelog's Unreleased section under
@@ -132,9 +132,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   *Done when* a signed v0.2.x installer updates itself to the next release.
 
 - [ ] **17. Verify the macOS and Linux desktop builds.** *(S, needs those machines)*
-  Neither has been run by a person. macOS builds were dropped from the release
-  workflow after v0.2.0 (runner queues held up the release); restore them in
-  `.github/workflows/release.yml` as part of this step.
+  Neither has been run by a person.
   *Done when* both open, connect and save a file, with notes in the backlog.
 
 ## Phase 5: Documentation and project hygiene
