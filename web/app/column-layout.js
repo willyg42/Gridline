@@ -102,13 +102,14 @@ export function withFrozen(layout, keys, visibleKeys, maximumPinned) {
 
 // layoutedColumns is the list of columns the grid shows: the layout's order,
 // without hidden columns, limited to those the server returned (or that are
-// calculated), carrying their width and whether they are pinned.
-export function layoutedColumns({ layout, returnedKeys, metadata }) {
+// calculated), carrying their width and whether they are pinned. A width set by
+// hand wins over a fitted one, which wins over the server's default.
+export function layoutedColumns({ layout, returnedKeys, metadata, fitted = {} }) {
 	const hidden = new Set(layout.hidden);
 	const pinned = new Set(layout.pinned);
 	return layout.order
 		.filter((key) => !hidden.has(key) && (returnedKeys.has(key) || metadata.get(key)?.calculated))
-		.map((key) => ({ ...metadata.get(key), width: layout.widths[key] || metadata.get(key).width, pinned: pinned.has(key) }));
+		.map((key) => ({ ...metadata.get(key), width: layout.widths[key] || fitted[key] || metadata.get(key).width, pinned: pinned.has(key) }));
 }
 
 // columnPinnedOffsets is how far from the left edge each pinned column sticks:

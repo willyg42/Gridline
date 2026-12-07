@@ -9,6 +9,7 @@ import { number } from "./format.js";
 import { isCalculatedColumnKey } from "./paging.js";
 import { clampIndex } from "./selection.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
+import { currentFittedWidths } from "./column-fit.js";
 import {
 	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
 	normalizeLayout, visibleColumnCount, withFrozen, withPinToggled, withVisibility,
@@ -31,6 +32,7 @@ export function applyColumnLayoutToPage() {
 		layout: state.columnLayout,
 		returnedKeys: new Set(state.page.columns.filter((column) => !column.calculated).map((column) => column.key)),
 		metadata: new Map(state.availableColumns.map((column) => [column.key, column])),
+		fitted: currentFittedWidths(),
 	});
 }
 

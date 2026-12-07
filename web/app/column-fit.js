@@ -1,0 +1,84 @@
+// Fitting default column widths to what they hold. The server's default widths
+// cut off names such as "Business date"; the first time a column of a table is
+// drawn, it is widened to fit its header and the values drawn with it, up to a
+// limit. Columns are drawn only as they scroll into view, so each is measured
+// when it first appears. Widths a person set by dragging always win, and
+// fitted widths are not saved: they belong to this window's view of the table,
+// like the page itself.
+import { state } from "./state.js";
+
+export const maximumFittedWidth = 360;
+// Room for the sort arrow, so sorting a fitted column does not cut its name.
+const sortArrowRoom = 14;
+
+// fittedWidths decides the widths: measured maps a column key to the width its
+// header and its values need. Only columns that need more than they have, and
+// that were not sized by hand, are returned.
+export function fittedWidths({ columns, handSet = {}, measured, maximum = maximumFittedWidth }) {
+	const widths = {};
+	for (const column of columns) {
+		if (handSet[column.key]) continue;
+		const need = measured.get(column.key) || 0;
+		const width = Math.min(Math.max(column.width, Math.ceil(need)), Math.max(column.width, maximum));
+		if (width > column.width) widths[column.key] = width;
+	}
+	return widths;
+}
+
+// fitKey names the table a fit belongs to: the worksheet and its source.
+export function fitKey() {
+	return `${state.activeWorksheetId}|${state.source || ""}`;
+}
+
+// currentFittedWidths are the fitted widths for the table on screen, if any.
+export function currentFittedWidths() {
+	return state.columnFit?.key === fitKey() ? state.columnFit.widths : {};
+}
+
+// measureGrid reads, from the drawn grid, the width each of the given columns
+// needs: its header's full name with the header's controls, and its widest
+// drawn value.
+function measureGrid(grid, keys) {
+	const measured = new Map();
+	const need = (key, width) => measured.set(key, Math.max(measured.get(key) || 0, width));
+	// The width of what an element holds, however wide the element is drawn
+	// (scrollWidth never reports less than the element's own width).
+	const contentWidth = (element) => {
+		const range = document.createRange();
+		range.selectNodeContents(element);
+		const handle = element.querySelector(".fill-handle");
+		if (handle) range.setEndBefore(handle);
+		return range.getBoundingClientRect().width;
+	};
+	for (const header of grid.querySelectorAll("thead th[data-column-key]")) {
+		const label = header.querySelector(".column-label");
+		if (!label || !keys.has(header.dataset.columnKey)) continue;
+		// Everything in the header but the name (letter, filter button, padding) stays.
+		const controls = header.offsetWidth - label.clientWidth;
+		need(header.dataset.columnKey, controls + contentWidth(label) + sortArrowRoom);
+	}
+	for (const cell of grid.querySelectorAll("tbody td[data-column-key]")) {
+		if (!keys.has(cell.dataset.columnKey)) continue;
+		const padding = cell.offsetWidth - cell.clientWidth + parseFloat(getComputedStyle(cell).paddingLeft) + parseFloat(getComputedStyle(cell).paddingRight);
+		need(cell.dataset.columnKey, contentWidth(cell) + padding);
+	}
+	return measured;
+}
+
+// fitNewColumns fits the drawn columns of the table on screen that have not been
+// measured yet, then calls relayout to redraw if any width changed.
+export function fitNewColumns(grid, relayout) {
+	if (!state.page || state.pivotResult || typeof grid?.querySelectorAll !== "function") return;
+	const key = fitKey();
+	if (state.columnFit?.key !== key) state.columnFit = { key, widths: {}, measured: new Set() };
+	const fit = state.columnFit;
+	const drawn = new Set([...grid.querySelectorAll("thead th[data-column-key]")].map((header) => header.dataset.columnKey));
+	// A column sized by hand is left for later: if its width is reset, it is fitted then.
+	const handSet = state.columnLayout?.widths || {};
+	const columns = state.page.columns.filter((column) => !column.calculated && !handSet[column.key] && drawn.has(column.key) && !fit.measured.has(column.key));
+	if (!columns.length) return;
+	const widths = fittedWidths({ columns, handSet, measured: measureGrid(grid, new Set(columns.map((column) => column.key))) });
+	for (const column of columns) fit.measured.add(column.key);
+	Object.assign(fit.widths, widths);
+	if (Object.keys(widths).length) relayout();
+}
