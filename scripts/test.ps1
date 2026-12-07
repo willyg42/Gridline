@@ -11,11 +11,14 @@ if (Test-Path -LiteralPath $localGo) { $env:PATH = "$localGo;$env:PATH" }
 
 Push-Location $projectRoot
 try {
-    $unformatted = gofmt -l (Get-ChildItem -Filter *.go | ForEach-Object Name)
+    $goFiles = Get-ChildItem -Recurse -Filter *.go |
+        Where-Object { $_.FullName -notmatch '\\\.(gopath|gocache|runtime)\\' } |
+        ForEach-Object FullName
+    $unformatted = gofmt -l $goFiles
     if ($unformatted) { throw "gofmt would change: $unformatted" }
     go vet ./...
     if ($LASTEXITCODE -ne 0) { throw "Go vet failed with exit code $LASTEXITCODE" }
-    go vet -tags "desktop,production" .
+    go vet -tags "desktop,production" ./...
     if ($LASTEXITCODE -ne 0) { throw "Go vet (desktop build) failed with exit code $LASTEXITCODE" }
     go test ./...
     if ($LASTEXITCODE -ne 0) { throw "Go tests failed with exit code $LASTEXITCODE" }

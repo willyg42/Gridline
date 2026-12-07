@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"log/slog"
 	"net"
@@ -12,48 +11,28 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/willyg42/gridline/internal/server"
 )
 
-//go:embed web/*
-var webFiles embed.FS
-
-// gridlineRuntime is everything a front end (the local web server or the
-// desktop window) needs to serve the application.
-type gridlineRuntime struct {
-	handler http.Handler
-	manager *connectionManager
-	logger  *slog.Logger
-	mode    string
-	managed bool
-}
-
-// desktopRunner is set by desktop.go in builds made with the desktop tag. It
+// desktopRunner is set by main_desktop.go in builds made with the desktop tag. It
 // shows the application in a native window instead of listening on a port.
-var desktopRunner func(gridlineRuntime) error
+var desktopRunner func(server.Runtime) error
 
-func newRuntime(logger *slog.Logger) (gridlineRuntime, error) {
+func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	provider, mode, err := providerFromEnvironment()
 	if err != nil {
-		return gridlineRuntime{}, err
-	}
-	if configurable, ok := provider.(interface{ SetLogger(*slog.Logger) }); ok {
-		configurable.SetLogger(logger)
+		return server.Runtime{}, err
 	}
 	// Environment-configured Snowflake deployments (for example Snowpark
 	// Container Services) are managed: their connection is fixed. Everything
 	// else is local-first and lets the browser connect to any Snowflake account.
 	managed := mode == "snowflake"
-	info := connectionInfo{State: "demo", Managed: managed}
-	if managed {
-		info.State = "connected"
-	}
-	var profiles *profileStore
+	var profiles *server.ProfileStore
 	if !managed {
 		profiles = openProfileStore(logger)
 	}
-	manager := newConnectionManager(provider, info, profiles)
-	app := application{connections: manager, logger: logger, aggregates: newAggregateResultCache()}
-	return gridlineRuntime{handler: app.routes(), manager: manager, logger: logger, mode: mode, managed: managed}, nil
+	return server.NewRuntime(provider, mode, managed, profiles, logger), nil
 }
 
 func main() {
@@ -71,17 +50,17 @@ func main() {
 			logger.Error("desktop window failed", "error", err)
 			os.Exit(1)
 		}
-		closeProvider(runtime.manager.Provider())
+		server.CloseProvider(runtime.Manager.Provider())
 		return
 	}
-	manager, mode, managed := runtime.manager, runtime.mode, runtime.managed
+	manager, mode, managed := runtime.Manager, runtime.Mode, runtime.Managed
 
 	address := listenAddress(managed)
-	handler := runtime.handler
-	if isLoopbackListen(address) {
-		handler = localGuard(strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ","), handler)
+	handler := runtime.Handler
+	if server.IsLoopbackListen(address) {
+		handler = server.LocalGuard(strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ","), handler)
 	}
-	server := &http.Server{
+	httpServer := &http.Server{
 		Addr:              address,
 		Handler:           handler,
 		ReadTimeout:       30 * time.Second,
@@ -98,9 +77,9 @@ func main() {
 	logger.Info("Gridline starting", "version", version, "address", address, "data_mode", mode, "managed", managed)
 	serverErrors := make(chan error, 1)
 	go func() {
-		serverErrors <- server.Serve(listener)
+		serverErrors <- httpServer.Serve(listener)
 	}()
-	if !managed && isLoopbackListen(address) && envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
+	if !managed && server.IsLoopbackListen(address) && envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
 		openBrowser("http://" + browserHost(listener.Addr()))
 	}
 
@@ -116,11 +95,11 @@ func main() {
 		logger.Info("shutdown requested", "signal", received.String())
 		shutdownContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		if err := server.Shutdown(shutdownContext); err != nil {
+		if err := httpServer.Shutdown(shutdownContext); err != nil {
 			logger.Error("graceful shutdown failed", "error", err)
 		}
 	}
-	closeProvider(manager.Provider())
+	server.CloseProvider(manager.Provider())
 }
 
 func envOr(key, fallback string) string {

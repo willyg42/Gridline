@@ -26,7 +26,7 @@ test("shortcut hints use the platform's modifier", () => {
 
 test("forgetting the file drops a pending autosave", async () => {
 	const writes = [];
-	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async (text) => { writes.push(text); return "x"; } } } };
+	globalThis.window.go = { desktop: { DesktopFiles: { AutosaveWorkbook: async (text) => { writes.push(text); return "x"; } } } };
 	const realSetTimeout = globalThis.setTimeout;
 	const realClearTimeout = globalThis.clearTimeout;
 	const pending = new Map();

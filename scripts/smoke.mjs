@@ -1882,7 +1882,7 @@ async function runFlows(page, baseUrl) {
 		assert(browserOnly === JSON.stringify({ recent: true, reveal: true, status: true }), `the desktop-only file items are hidden in a browser: ${browserOnly}`);
 		const result = await page.eval(`(async () => {
 			const writes = [];
-			window.go = { main: { DesktopFiles: {
+			window.go = { desktop: { DesktopFiles: {
 				CurrentWorkbook: async () => ({ name: 'plan.gridline', path: 'C:/plans/plan.gridline' }),
 				RecentWorkbooks: async () => [{ name: 'plan.gridline', path: 'C:/plans/plan.gridline' }, { name: 'older.gridline', path: 'C:/plans/older.gridline' }],
 				AutosaveWorkbook: async (text) => { writes.push(text); return 'C:/plans/plan.gridline'; },

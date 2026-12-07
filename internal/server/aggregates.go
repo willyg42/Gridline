@@ -1,0 +1,205 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+const aggregateCacheTTL = 5 * time.Minute
+
+const maximumAggregateCacheEntries = 64
+
+type aggregateCacheEntry struct {
+	result    model.AggregateResult
+	createdAt time.Time
+	expiresAt time.Time
+}
+
+type aggregateResultCache struct {
+	mu      sync.Mutex
+	entries map[[32]byte]aggregateCacheEntry
+	ttl     time.Duration
+	limit   int
+}
+
+func newAggregateResultCache() *aggregateResultCache {
+	return &aggregateResultCache{entries: make(map[[32]byte]aggregateCacheEntry), ttl: aggregateCacheTTL, limit: maximumAggregateCacheEntries}
+}
+
+func (cache *aggregateResultCache) reset() {
+	cache.mu.Lock()
+	cache.entries = make(map[[32]byte]aggregateCacheEntry)
+	cache.mu.Unlock()
+}
+
+// aggregateCacheKey identifies a cached aggregate by who asked and what was
+// asked. The person is part of the key because Snowflake row-access and masking
+// policies can make the same query return different rows to different people.
+func aggregateCacheKey(principal Principal, spec model.AggregateSpec) ([32]byte, error) {
+	encoded, err := json.Marshal(struct {
+		Principal string
+		Spec      model.AggregateSpec
+	}{principal.ID, spec})
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(encoded), nil
+}
+
+func (cache *aggregateResultCache) get(key [32]byte, now time.Time) (model.AggregateResult, bool) {
+	if cache == nil {
+		return model.AggregateResult{}, false
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	entry, found := cache.entries[key]
+	if !found || !now.Before(entry.expiresAt) {
+		delete(cache.entries, key)
+		return model.AggregateResult{}, false
+	}
+	result := entry.result
+	result.Cached = true
+	return result, true
+}
+
+func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResult, now time.Time) {
+	if cache == nil {
+		return
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	for existingKey, entry := range cache.entries {
+		if !now.Before(entry.expiresAt) {
+			delete(cache.entries, existingKey)
+		}
+	}
+	if len(cache.entries) >= cache.limit {
+		var oldestKey [32]byte
+		var oldestTime time.Time
+		for existingKey, entry := range cache.entries {
+			if oldestTime.IsZero() || entry.createdAt.Before(oldestTime) {
+				oldestKey, oldestTime = existingKey, entry.createdAt
+			}
+		}
+		delete(cache.entries, oldestKey)
+	}
+	result.Cached = false
+	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl)}
+}
+
+func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
+	provider, err := app.providerFor(ctx)
+	if err != nil {
+		return model.AggregateResult{}, err
+	}
+	aggregator, ok := provider.(model.TableAggregator)
+	if !ok {
+		return model.AggregateResult{}, errors.New("aggregation is not enabled for this data provider")
+	}
+	if err := model.ValidateAggregateSpec(&spec); err != nil {
+		return model.AggregateResult{}, err
+	}
+	key, err := aggregateCacheKey(principalFrom(ctx), spec)
+	if err != nil {
+		return model.AggregateResult{}, err
+	}
+	now := time.Now()
+	if result, found := app.aggregates.get(key, now); found {
+		return result, nil
+	}
+	result, err := aggregator.Aggregate(ctx, spec)
+	if err != nil {
+		return model.AggregateResult{}, err
+	}
+	app.aggregates.put(key, result, now)
+	return result, nil
+}
+
+func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
+	var spec model.PivotSpec
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	if err := decoder.Decode(&spec); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pivot table requires a valid JSON specification"})
+		return
+	}
+	if err := model.ValidatePivotSpec(&spec); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	requests := model.PivotAggregateRequests(spec)
+	if spec.RowRule == nil {
+		if result, found := app.cachedPivot(r.Context(), requests, spec); found {
+			writeJSON(w, http.StatusOK, result)
+			return
+		}
+	}
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return
+	}
+	if pivoter, ok := provider.(model.TablePivoter); ok {
+		result, err := pivoter.Pivot(r.Context(), spec)
+		if err != nil {
+			app.writeProviderError(w, "build pivot table", err)
+			return
+		}
+		if spec.RowRule == nil {
+			app.cachePivot(r.Context(), requests, result)
+		}
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+	results := make([]model.AggregateResult, len(requests))
+	for index, request := range requests {
+		result, err := app.aggregate(r.Context(), request)
+		if err != nil {
+			app.writeProviderError(w, "build pivot table", err)
+			return
+		}
+		results[index] = result
+	}
+	result := model.PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}
+	model.ApplyPivotRowRule(&result, spec)
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (app application) cachedPivot(ctx context.Context, requests []model.AggregateSpec, spec model.PivotSpec) (model.PivotResult, bool) {
+	if app.aggregates == nil {
+		return model.PivotResult{}, false
+	}
+	results := make([]model.AggregateResult, len(requests))
+	for index, request := range requests {
+		key, err := aggregateCacheKey(principalFrom(ctx), request)
+		if err != nil {
+			return model.PivotResult{}, false
+		}
+		result, found := app.aggregates.get(key, time.Now())
+		if !found {
+			return model.PivotResult{}, false
+		}
+		results[index] = result
+	}
+	return model.PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}, true
+}
+
+func (app application) cachePivot(ctx context.Context, requests []model.AggregateSpec, result model.PivotResult) {
+	if app.aggregates == nil {
+		return
+	}
+	results := []model.AggregateResult{result.Leaf, result.RowTotals, result.ColumnTotals, result.GrandTotal}
+	now := time.Now()
+	for index, request := range requests {
+		key, err := aggregateCacheKey(principalFrom(ctx), request)
+		if err == nil {
+			app.aggregates.put(key, results[index], now)
+		}
+	}
+}

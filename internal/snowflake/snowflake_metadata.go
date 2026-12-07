@@ -1,0 +1,412 @@
+package snowflake
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+func snowflakeSourceMetadata(database, schema, source string) model.DataSource {
+	parts := splitSnowflakeIdentifier(source)
+	metadata := model.DataSource{Database: unquoteSnowflakeIdentifier(database), Schema: unquoteSnowflakeIdentifier(schema)}
+	switch len(parts) {
+	case 3:
+		metadata.Database = unquoteSnowflakeIdentifier(parts[0])
+		metadata.Schema = unquoteSnowflakeIdentifier(parts[1])
+		metadata.Table = unquoteSnowflakeIdentifier(parts[2])
+	case 2:
+		metadata.Schema = unquoteSnowflakeIdentifier(parts[0])
+		metadata.Table = unquoteSnowflakeIdentifier(parts[1])
+	case 1:
+		metadata.Table = unquoteSnowflakeIdentifier(parts[0])
+	}
+	metadata.Identifier = qualifiedSourceIdentifier(metadata.Database, metadata.Schema, metadata.Table)
+	return metadata
+}
+
+func qualifiedSourceIdentifier(database, schema, table string) string {
+	if database == "" || schema == "" || table == "" {
+		return ""
+	}
+	return quoteSnowflakeIdentifier(database) + "." + quoteSnowflakeIdentifier(schema) + "." + quoteSnowflakeIdentifier(table)
+}
+
+func splitSnowflakeIdentifier(identifier string) []string {
+	parts := make([]string, 0, 3)
+	start, quoted := 0, false
+	for index := 0; index < len(identifier); index++ {
+		switch identifier[index] {
+		case '"':
+			if quoted && index+1 < len(identifier) && identifier[index+1] == '"' {
+				index++
+				continue
+			}
+			quoted = !quoted
+		case '.':
+			if !quoted {
+				parts = append(parts, identifier[start:index])
+				start = index + 1
+			}
+		}
+	}
+	return append(parts, identifier[start:])
+}
+
+func unquoteSnowflakeIdentifier(identifier string) string {
+	identifier = strings.TrimSpace(identifier)
+	if len(identifier) >= 2 && identifier[0] == '"' && identifier[len(identifier)-1] == '"' {
+		return strings.ReplaceAll(identifier[1:len(identifier)-1], `""`, `"`)
+	}
+	return identifier
+}
+
+// Sources lists the tables and views in the configured database.
+func (provider *Provider) Sources(parent context.Context) ([]model.DataSource, error) {
+	if unquoteSnowflakeIdentifier(provider.database) == "" {
+		return nil, errors.New("choose a database to list its tables")
+	}
+	return provider.SourcesIn(parent, provider.database)
+}
+
+// Databases lists the databases a user may browse. A configured database
+// restricts the list to itself so governed deployments cannot be widened.
+func (provider *Provider) Databases(parent context.Context) ([]string, error) {
+	if configured := unquoteSnowflakeIdentifier(provider.database); configured != "" {
+		return []string{configured}, nil
+	}
+	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
+	defer cancel()
+	rows, err := provider.db.QueryContext(ctx, "SHOW TERSE DATABASES")
+	if err != nil {
+		return nil, fmt.Errorf("list Snowflake databases: %w", err)
+	}
+	defer rows.Close()
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, fmt.Errorf("read Snowflake databases: %w", err)
+	}
+	nameIndex := -1
+	for index, column := range columns {
+		if strings.EqualFold(column, "name") {
+			nameIndex = index
+		}
+	}
+	if nameIndex < 0 {
+		return nil, errors.New("list Snowflake databases: unexpected result shape")
+	}
+	databases := make([]string, 0)
+	for rows.Next() {
+		values := make([]sql.NullString, len(columns))
+		targets := make([]any, len(columns))
+		for index := range values {
+			targets[index] = &values[index]
+		}
+		if err := rows.Scan(targets...); err != nil {
+			return nil, fmt.Errorf("scan Snowflake database: %w", err)
+		}
+		if name := values[nameIndex].String; name != "" {
+			databases = append(databases, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read Snowflake databases: %w", err)
+	}
+	sort.Strings(databases)
+	return databases, nil
+}
+
+// SourcesIn lists the tables and views in one database, caching the result.
+func (provider *Provider) SourcesIn(parent context.Context, requested string) ([]model.DataSource, error) {
+	database := unquoteSnowflakeIdentifier(requested)
+	if configured := unquoteSnowflakeIdentifier(provider.database); configured != "" && !strings.EqualFold(configured, database) {
+		return nil, errors.New("that database is outside this connection's scope")
+	}
+	if database == "" {
+		return nil, errors.New("choose a database to list its tables")
+	}
+	provider.sourcesMu.Lock()
+	defer provider.sourcesMu.Unlock()
+	if cached, ok := provider.catalogs[database]; ok {
+		return append([]model.DataSource(nil), cached...), nil
+	}
+	query := fmt.Sprintf(`SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
+FROM %s.INFORMATION_SCHEMA.TABLES
+WHERE TABLE_SCHEMA <> 'INFORMATION_SCHEMA'`, quoteSnowflakeIdentifier(database))
+	args := make([]any, 0, 1)
+	if provider.schema != "" && strings.EqualFold(unquoteSnowflakeIdentifier(provider.database), database) {
+		query += " AND TABLE_SCHEMA = ?"
+		args = append(args, unquoteSnowflakeIdentifier(provider.schema))
+	}
+	query += " ORDER BY TABLE_SCHEMA, TABLE_NAME LIMIT 1000"
+	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
+	defer cancel()
+	rows, err := provider.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list Snowflake sources: %w", err)
+	}
+	defer rows.Close()
+	sources := make([]model.DataSource, 0)
+	for rows.Next() {
+		var source model.DataSource
+		if err := rows.Scan(&source.Database, &source.Schema, &source.Table, &source.Type); err != nil {
+			return nil, fmt.Errorf("scan Snowflake source: %w", err)
+		}
+		source.Identifier = qualifiedSourceIdentifier(source.Database, source.Schema, source.Table)
+		sources = append(sources, source)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read Snowflake sources: %w", err)
+	}
+	if provider.catalogs == nil {
+		provider.catalogs = make(map[string][]model.DataSource)
+	}
+	provider.catalogs[database] = sources
+	return append([]model.DataSource(nil), sources...), nil
+}
+
+func (provider *Provider) SourceColumns(parent context.Context, source string) ([]model.Column, error) {
+	scoped, err := provider.providerForSource(parent, source)
+	if err != nil {
+		return nil, err
+	}
+	return scoped.uiColumns(), nil
+}
+
+func (provider *Provider) providerForSource(parent context.Context, source string) (*Provider, error) {
+	if source == "" {
+		if provider.source != "" {
+			return provider, nil
+		}
+		return nil, errors.New("select a Snowflake table or view")
+	}
+	sourceDatabase := provider.database
+	if parts := splitSnowflakeIdentifier(source); len(parts) == 3 {
+		sourceDatabase = parts[0]
+	}
+	sources, err := provider.SourcesIn(parent, sourceDatabase)
+	if err != nil {
+		return nil, err
+	}
+	var selected model.DataSource
+	for _, candidate := range sources {
+		if candidate.Identifier == source {
+			selected = candidate
+			break
+		}
+	}
+	if selected.Identifier == "" {
+		return nil, errors.New("selected Snowflake source is not in the accessible catalog")
+	}
+	if provider.sourceMetadata.Identifier == selected.Identifier && len(provider.columns) > 0 {
+		return provider, nil
+	}
+	provider.sourcesMu.Lock()
+	defer provider.sourcesMu.Unlock()
+	if scoped := provider.scopedProviders[selected.Identifier]; scoped != nil {
+		return scoped, nil
+	}
+	scoped := &Provider{
+		db: provider.db, source: selected.Identifier, sourceMetadata: selected,
+		approximateRows: provider.approximateRows, warehouse: provider.warehouse, countMode: provider.countMode,
+		countCoordinator: provider.countCoordinator,
+		database:         provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
+	}
+	if err := scoped.discoverSchema(parent, provider.cursorConfig, provider.searchConfig); err != nil {
+		return nil, err
+	}
+	provider.scopedProviders[selected.Identifier] = scoped
+	return scoped, nil
+}
+
+func (provider *Provider) discoverSchema(ctx context.Context, configuredCursor, configuredSearch string) error {
+	rows, err := provider.db.QueryContext(ctx, fmt.Sprintf("SELECT * FROM %s LIMIT 0", provider.source))
+	if err != nil {
+		return fmt.Errorf("discover Snowflake source schema: %w", err)
+	}
+	defer rows.Close()
+	types, err := rows.ColumnTypes()
+	if err != nil {
+		return fmt.Errorf("read Snowflake source columns: %w", err)
+	}
+	if len(types) == 0 {
+		return errors.New("Snowflake source has no visible columns")
+	}
+	provider.columns = make([]snowflakeColumn, 0, len(types))
+	for _, columnType := range types {
+		name := columnType.Name()
+		databaseType := strings.ToUpper(columnType.DatabaseTypeName())
+		_, scale, scaleKnown := columnType.DecimalSize()
+		provider.columns = append(provider.columns, snowflakeColumn{
+			name: name, databaseType: databaseType,
+			ui: model.Column{Key: name, Label: name, Type: snowflakeUIType(name, databaseType), Format: snowflakeUIFormat(databaseType, scale, scaleKnown), Width: snowflakeColumnWidth(name, databaseType)},
+		})
+	}
+
+	provider.cursorColumns = nil
+	for _, configured := range strings.Split(configuredCursor, ",") {
+		configured = strings.TrimSpace(configured)
+		if configured == "" {
+			continue
+		}
+		cursor, ok := provider.resolveColumn(configured)
+		if !ok || !isSnowflakeSortable(cursor.databaseType) {
+			return fmt.Errorf("cursor key column %q does not exist or cannot be ordered in %s", configured, provider.source)
+		}
+		provider.cursorColumns = appendColumnIfMissing(provider.cursorColumns, cursor)
+	}
+	for index := range provider.columns {
+		provider.columns[index].ui.Sortable = isSnowflakeSortable(provider.columns[index].databaseType)
+	}
+
+	if configuredSearch != "" {
+		for _, name := range strings.Split(configuredSearch, ",") {
+			column, found := provider.resolveColumn(strings.TrimSpace(name))
+			if found && isSnowflakeSearchable(column.databaseType) {
+				provider.searchColumns = append(provider.searchColumns, column)
+			}
+		}
+	}
+	return nil
+}
+
+func (provider *Provider) resolveColumn(configured string) (snowflakeColumn, bool) {
+	configured = strings.TrimSpace(configured)
+	if len(configured) >= 2 && configured[0] == '"' && configured[len(configured)-1] == '"' {
+		configured = strings.ReplaceAll(configured[1:len(configured)-1], `""`, `"`)
+		for _, column := range provider.columns {
+			if column.name == configured {
+				return column, true
+			}
+		}
+		return snowflakeColumn{}, false
+	}
+	for _, column := range provider.columns {
+		if strings.EqualFold(column.name, configured) {
+			return column, true
+		}
+	}
+	return snowflakeColumn{}, false
+}
+
+func (provider *Provider) uiColumns() []model.Column {
+	return uiColumns(provider.columns)
+}
+
+func uiColumns(columns []snowflakeColumn) []model.Column {
+	result := make([]model.Column, len(columns))
+	for index, column := range columns {
+		result[index] = column.ui
+	}
+	return result
+}
+
+func quoteSnowflakeIdentifier(value string) string {
+	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
+}
+
+func normalizeSnowflakeValue(value any) any {
+	switch typed := value.(type) {
+	case nil:
+		return nil
+	case []byte:
+		return string(typed)
+	case time.Time:
+		return typed.Format(time.RFC3339Nano)
+	default:
+		return typed
+	}
+}
+
+func snowflakeUIType(name, databaseType string) string {
+	name = strings.ToLower(name)
+	databaseType = strings.ToUpper(strings.TrimSpace(databaseType))
+	if strings.Contains(name, "status") {
+		return "status"
+	}
+	if strings.Contains(databaseType, "DATE") || strings.Contains(databaseType, "TIME") {
+		return "date"
+	}
+	if isSnowflakeNumericType(databaseType) {
+		return "number"
+	}
+	return "text"
+}
+
+func isSnowflakeNumericType(databaseType string) bool {
+	databaseType = strings.ToUpper(strings.TrimSpace(databaseType))
+	baseType := strings.TrimSpace(strings.SplitN(databaseType, "(", 2)[0])
+	if fields := strings.Fields(baseType); len(fields) > 0 {
+		baseType = fields[0]
+	}
+	switch baseType {
+	case "FIXED", "REAL", "NUMBER", "NUMERIC", "DECIMAL", "INT", "INTEGER", "BIGINT", "SMALLINT", "FLOAT", "FLOAT4", "FLOAT8", "DOUBLE":
+		return true
+	default:
+		return false
+	}
+}
+
+func snowflakeUIFormat(databaseType string, scale int64, scaleKnown bool) string {
+	if !isSnowflakeNumericType(databaseType) {
+		return ""
+	}
+	baseType := strings.TrimSpace(strings.SplitN(strings.ToUpper(databaseType), "(", 2)[0])
+	if fields := strings.Fields(baseType); len(fields) > 0 {
+		baseType = fields[0]
+	}
+	if baseType == "REAL" || baseType == "FLOAT" || baseType == "FLOAT4" || baseType == "FLOAT8" || baseType == "DOUBLE" {
+		return ""
+	}
+	if scaleKnown {
+		if scale == 0 {
+			return "plain"
+		}
+		return ""
+	}
+	switch baseType {
+	case "INT", "INTEGER", "BIGINT", "SMALLINT":
+		return "plain"
+	default:
+		return ""
+	}
+}
+
+func normalizeSnowflakeDisplayValue(value any, format string) any {
+	normalized := normalizeSnowflakeValue(value)
+	if normalized != nil && format == "plain" {
+		return fmt.Sprint(normalized)
+	}
+	return normalized
+}
+
+func snowflakeColumnWidth(name, databaseType string) int {
+	width := max(120, min(260, 30+len(name)*9))
+	if strings.Contains(databaseType, "TIME") {
+		width = max(width, 190)
+	}
+	return width
+}
+
+func isSnowflakeSearchable(databaseType string) bool {
+	for _, excluded := range []string{"BINARY", "OBJECT", "ARRAY", "GEOGRAPHY", "GEOMETRY"} {
+		if strings.Contains(databaseType, excluded) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSnowflakeSortable(databaseType string) bool {
+	for _, excluded := range []string{"BINARY", "OBJECT", "ARRAY", "GEOGRAPHY", "GEOMETRY"} {
+		if strings.Contains(databaseType, excluded) {
+			return false
+		}
+	}
+	return true
+}

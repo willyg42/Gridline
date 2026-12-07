@@ -45,6 +45,12 @@ Do not mention, compare with, or embed the names of other products in source cod
 - Make multi-instance deployment possible: process-local stores are acceptable only as replaceable development adapters, not as the final contract.
 - Preserve compatibility only where it does not compromise the target architecture. Clearly label temporary adapters and remove them once their replacement is verified.
 
+## Backend layout
+
+- The repository root is `package main` and holds startup only: environment settings, choosing the provider, and starting the web server or the desktop window.
+- `internal/model` has the query definitions, validation and provider interfaces and imports nothing else from Gridline. `internal/snowflake` and `internal/demo` implement those interfaces and import only `model`. `internal/server` is the HTTP API; `internal/desktop` is the native window. The table in `docs/architecture.md` lists what each package holds.
+- Keep a test in the package of the code it tests. Tests that need a scripted database use `internal/fakesql`.
+
 ## Frontend layout
 
 - `web/app.js` is startup wiring only: it registers the shared actions, calls each module's `register…Events()` and loads the first page. Keep it under 300 lines.

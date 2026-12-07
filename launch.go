@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+
+	"github.com/willyg42/gridline/internal/server"
 )
 
 // version is set at build time: -ldflags "-X main.version=v0.1.0".
@@ -71,16 +73,16 @@ func openBrowser(url string) {
 	_ = command.Start()
 }
 
-func openProfileStore(logger *slog.Logger) *profileStore {
-	path, err := defaultProfilePath()
+func openProfileStore(logger *slog.Logger) *server.ProfileStore {
+	path, err := server.DefaultProfilePath()
 	if err != nil {
 		logger.Warn("saved connections disabled: no user config directory", "error", err)
 		return nil
 	}
-	secrets, err := openOSKeyring()
+	secrets, err := server.OpenOSKeyring()
 	if err != nil {
 		logger.Warn("no operating-system credential store; connection secrets will not be saved", "error", err)
 		secrets = nil
 	}
-	return newProfileStore(path, secrets)
+	return server.NewProfileStore(path, secrets)
 }

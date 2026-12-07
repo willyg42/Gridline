@@ -12,7 +12,7 @@ test("autosave status names the bound file and reports failures", () => {
 
 test("changes write once to the bound file, and nothing is written before a file is bound", async () => {
 	const writes = [];
-	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async (text) => { writes.push(text); return "x"; }, CurrentWorkbook: async () => ({ name: "plan.gridline" }), RecentWorkbooks: async () => [] } } };
+	globalThis.window.go = { desktop: { DesktopFiles: { AutosaveWorkbook: async (text) => { writes.push(text); return "x"; }, CurrentWorkbook: async () => ({ name: "plan.gridline" }), RecentWorkbooks: async () => [] } } };
 	Object.assign(state, { activeWorksheetId: "w1", worksheets: [{ id: "w1", name: "Sheet 1", objects: [], activeObjectId: "" }] });
 	const scheduled = [];
 	const realSetTimeout = globalThis.setTimeout;
@@ -37,7 +37,7 @@ test("changes write once to the bound file, and nothing is written before a file
 
 test("a failed write is shown, and the next success clears it", async () => {
 	let fail = true;
-	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async () => { if (fail) throw new Error("disk full"); return "x"; } } } };
+	globalThis.window.go = { desktop: { DesktopFiles: { AutosaveWorkbook: async () => { if (fail) throw new Error("disk full"); return "x"; } } } };
 	const status = { textContent: "", title: "", hidden: true, classList: { toggle() {} } };
 	elements.autosaveState = status;
 	const realSetTimeout = globalThis.setTimeout;
@@ -63,7 +63,7 @@ test("a failed write is shown, and the next success clears it", async () => {
 
 test("closing the window writes pending changes first, then lets it close", async () => {
 	const order = [];
-	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async () => { order.push("file"); return "x"; } } } };
+	globalThis.window.go = { desktop: { DesktopFiles: { AutosaveWorkbook: async () => { order.push("file"); return "x"; } } } };
 	const realSetTimeout = globalThis.setTimeout;
 	globalThis.setTimeout = () => 1;
 	try {
@@ -94,7 +94,7 @@ test("a file handed over by the system opens, asking first only when the current
 		RecentWorkbooks: async () => [],
 		TakeRequestedWorkbook: async () => waiting.shift() || {},
 	};
-	globalThis.window.go = { main: { DesktopFiles: native } };
+	globalThis.window.go = { desktop: { DesktopFiles: native } };
 	const hadListener = "addEventListener" in globalThis.window;
 	globalThis.window.addEventListener ??= () => {};
 	let blank = false;

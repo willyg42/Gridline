@@ -1,0 +1,407 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
+	"github.com/willyg42/gridline/internal/snowflake"
+)
+
+// Connection methods accepted from the browser. They map onto the
+// SNOWFLAKE_AUTH_MODE values understood by snowflakeDriverConfig.
+var connectionAuthModes = map[string]string{
+	"external_browser": "external_browser",
+	"password":         "password",
+	"key_pair":         "key_pair",
+	"pat":              "pat",
+}
+
+var connectionCountModes = map[string]bool{"": true, "off": true, "exact": true, "async": true}
+
+// connectionRequest is the body of POST /api/v1/connection. Secrets in it are
+// used to open the connection and are never echoed back or logged.
+type connectionRequest struct {
+	Profile         string `json:"profile,omitempty"`
+	Name            string `json:"name,omitempty"`
+	Remember        bool   `json:"remember,omitempty"`
+	Account         string `json:"account"`
+	User            string `json:"user"`
+	AuthMethod      string `json:"authMethod"`
+	Password        string `json:"password,omitempty"`
+	Passcode        string `json:"passcode,omitempty"`
+	Token           string `json:"token,omitempty"`
+	PrivateKey      string `json:"privateKey,omitempty"`
+	PrivateKeyFile  string `json:"privateKeyFile,omitempty"`
+	Passphrase      string `json:"passphrase,omitempty"`
+	Warehouse       string `json:"warehouse"`
+	Role            string `json:"role"`
+	Database        string `json:"database"`
+	Schema          string `json:"schema"`
+	CountMode       string `json:"countMode,omitempty"`
+	CountCacheTable string `json:"countCacheTable,omitempty"`
+}
+
+// connectionInfo is the non-secret description of the active connection.
+type connectionInfo struct {
+	State      string `json:"state"` // "demo" or "connected"
+	Managed    bool   `json:"managed"`
+	Account    string `json:"account,omitempty"`
+	User       string `json:"user,omitempty"`
+	AuthMethod string `json:"authMethod,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Warehouse  string `json:"warehouse,omitempty"`
+	Database   string `json:"database,omitempty"`
+	Schema     string `json:"schema,omitempty"`
+	CountMode  string `json:"countMode,omitempty"`
+}
+
+var errConnectionManaged = errors.New("this deployment is configured by its environment; connections cannot be changed from the browser")
+
+var errConnectionBusy = errors.New("another connection attempt is already in progress")
+
+type connectionError struct{ message string }
+
+func (err connectionError) Error() string { return err.message }
+
+// providerFactory opens a Snowflake provider; replaced in tests.
+type providerFactory func(snowflake.Settings) (model.TableProvider, error)
+
+func defaultProviderFactory(settings snowflake.Settings) (model.TableProvider, error) {
+	provider, err := snowflake.NewProvider(settings)
+	if err != nil {
+		return nil, err
+	}
+	return provider, nil
+}
+
+// connectionManager owns the active data provider so the browser can switch
+// between the demo dataset and any Snowflake account while the server runs.
+type connectionManager struct {
+	mu         sync.RWMutex
+	provider   model.TableProvider
+	info       connectionInfo
+	connecting bool
+	onChange   func()
+	open       providerFactory
+	profiles   *ProfileStore
+}
+
+func newConnectionManager(provider model.TableProvider, info connectionInfo, profiles *ProfileStore) *connectionManager {
+	return &connectionManager{provider: provider, info: info, open: defaultProviderFactory, profiles: profiles}
+}
+
+func (manager *connectionManager) Provider() model.TableProvider {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+	return manager.provider
+}
+
+func (manager *connectionManager) Info() connectionInfo {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+	return manager.info
+}
+
+func (manager *connectionManager) setOnChange(fn func()) {
+	manager.mu.Lock()
+	manager.onChange = fn
+	manager.mu.Unlock()
+}
+
+// Connect opens a Snowflake connection from the request and swaps it in. The
+// previous provider keeps serving until the new one is verified.
+func (manager *connectionManager) Connect(request connectionRequest) (connectionInfo, error) {
+	if manager.Info().Managed {
+		return connectionInfo{}, errConnectionManaged
+	}
+	manager.mu.Lock()
+	if manager.connecting {
+		manager.mu.Unlock()
+		return connectionInfo{}, errConnectionBusy
+	}
+	manager.connecting = true
+	manager.mu.Unlock()
+	defer func() {
+		manager.mu.Lock()
+		manager.connecting = false
+		manager.mu.Unlock()
+	}()
+
+	if request.Profile != "" {
+		if manager.profiles == nil {
+			return connectionInfo{}, connectionError{"saved connections are not available"}
+		}
+		loaded, err := manager.profiles.Load(request.Profile)
+		if err != nil {
+			return connectionInfo{}, connectionError{err.Error()}
+		}
+		request = mergeProfileRequest(loaded, request)
+		request.Profile = loaded.Name
+	}
+	settings, err := settingsFromConnectionRequest(request)
+	if err != nil {
+		return connectionInfo{}, err
+	}
+	provider, err := manager.open(settings)
+	if err != nil {
+		return connectionInfo{}, friendlyConnectionError(err)
+	}
+	info := connectionInfo{
+		State: "connected", Account: settings.Account, User: settings.User, AuthMethod: request.AuthMethod,
+		Role: settings.Role, Warehouse: settings.Warehouse, Database: settings.Database, Schema: settings.Schema,
+		CountMode: settings.CountMode,
+	}
+
+	manager.mu.Lock()
+	previous := manager.provider
+	manager.provider, manager.info = provider, info
+	onChange := manager.onChange
+	manager.mu.Unlock()
+	if onChange != nil {
+		onChange()
+	}
+	CloseProvider(previous)
+
+	if request.Remember && manager.profiles != nil {
+		if err := manager.profiles.Save(request); err != nil {
+			return info, connectionError{"connected, but the connection could not be saved: " + err.Error()}
+		}
+		request.Profile = profileNameFor(request)
+	}
+	if request.Profile != "" && manager.profiles != nil {
+		// A failure to remember it must not fail a connection that worked.
+		_ = manager.profiles.SetLast(request.Profile)
+	}
+	return info, nil
+}
+
+// Disconnect closes the Snowflake connection and returns to the demo dataset.
+func (manager *connectionManager) Disconnect() (connectionInfo, error) {
+	if manager.Info().Managed {
+		return connectionInfo{}, errConnectionManaged
+	}
+	if manager.profiles != nil {
+		// Disconnecting is a choice: do not offer to reconnect on the next launch.
+		manager.profiles.ClearLast()
+	}
+	manager.mu.Lock()
+	previous := manager.provider
+	manager.provider, manager.info = demo.Provider{}, connectionInfo{State: "demo"}
+	info, onChange := manager.info, manager.onChange
+	manager.mu.Unlock()
+	if onChange != nil {
+		onChange()
+	}
+	CloseProvider(previous)
+	return info, nil
+}
+
+func CloseProvider(provider model.TableProvider) {
+	if closer, ok := provider.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
+}
+
+var accountSuffix = regexp.MustCompile(`(?i)\.snowflakecomputing\.com.*$`)
+
+// normalizeAccountIdentifier accepts what people actually paste: a full
+// https URL, a hostname, or the bare identifier.
+func normalizeAccountIdentifier(raw string) string {
+	account := strings.TrimSpace(raw)
+	if index := strings.Index(account, "://"); index >= 0 {
+		account = account[index+3:]
+	}
+	account = accountSuffix.ReplaceAllString(account, "")
+	return strings.Trim(account, "/ ")
+}
+
+var connectionFieldNames = strings.NewReplacer(
+	"SNOWFLAKE_ACCOUNT", "Account",
+	"SNOWFLAKE_USER", "User",
+	"SNOWFLAKE_PASSWORD", "Password",
+	"SNOWFLAKE_PAT", "Access token",
+	"SNOWFLAKE_PRIVATE_KEY_FILE or SNOWFLAKE_PRIVATE_KEY", "a private key",
+	"SNOWFLAKE_PRIVATE_KEY_PASSPHRASE_FILE or SNOWFLAKE_PRIVATE_KEY_PASSPHRASE", "the key passphrase",
+	"SNOWFLAKE_PRIVATE_KEY_PASSPHRASE", "the key passphrase",
+	"SNOWFLAKE_SOURCE", "Source",
+	"SNOWFLAKE_COUNT_MODE", "Count mode",
+	"SNOWFLAKE_COUNT_CACHE_TABLE", "Count cache table",
+)
+
+func friendlyConnectionError(err error) error {
+	message := err.Error()
+	if strings.Contains(message, "HTTP: 404") {
+		return connectionError{"Snowflake could not find that account. Check the account identifier (for example myorg-myaccount)."}
+	}
+	return connectionError{connectionFieldNames.Replace(message)}
+}
+
+func settingsFromConnectionRequest(request connectionRequest) (snowflake.Settings, error) {
+	mode, ok := connectionAuthModes[strings.TrimSpace(request.AuthMethod)]
+	if !ok {
+		return snowflake.Settings{}, connectionError{"Choose how to sign in: single sign-on, password, key pair, or access token."}
+	}
+	if !connectionCountModes[request.CountMode] {
+		return snowflake.Settings{}, connectionError{"Count mode must be off, exact, or async."}
+	}
+	settings := snowflake.Settings{
+		AuthMode: mode, Account: normalizeAccountIdentifier(request.Account), User: strings.TrimSpace(request.User),
+		Password: request.Password, Passcode: strings.TrimSpace(request.Passcode), AccessToken: strings.TrimSpace(request.Token),
+		PrivateKeyPEM: request.PrivateKey, PrivateKeyFile: strings.TrimSpace(request.PrivateKeyFile), Passphrase: request.Passphrase,
+		Warehouse: strings.TrimSpace(request.Warehouse), Role: strings.TrimSpace(request.Role),
+		Database: strings.TrimSpace(request.Database), Schema: strings.TrimSpace(request.Schema),
+		CountMode: strings.ToLower(strings.TrimSpace(request.CountMode)), CountCacheTable: strings.TrimSpace(request.CountCacheTable),
+		CountCacheTTL: "24h", CountTimeout: "30m",
+	}
+	if settings.CountMode == "" {
+		settings.CountMode = "exact"
+	}
+	if settings.PrivateKeyFile != "" && strings.TrimSpace(settings.PrivateKeyPEM) != "" {
+		settings.PrivateKeyPEM = ""
+	}
+	return settings, nil
+}
+
+// ---- HTTP handlers ----
+
+func (app application) handleConnection(w http.ResponseWriter, r *http.Request) {
+	if app.connections == nil {
+		writeJSON(w, http.StatusOK, connectionInfo{State: "demo", Managed: true})
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		response := map[string]any{"connection": app.connections.Info()}
+		if app.connections.profiles != nil {
+			response["profiles"] = app.connections.profiles.List()
+			if last := app.connections.profiles.Last(); last != "" {
+				response["lastProfile"] = last
+			}
+		}
+		writeJSON(w, http.StatusOK, response)
+	case http.MethodPost:
+		var request connectionRequest
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err := decoder.Decode(&request); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid connection request"})
+			return
+		}
+		info, err := app.connections.Connect(request)
+		app.writeConnectionResult(w, info, err)
+	case http.MethodDelete:
+		info, err := app.connections.Disconnect()
+		app.writeConnectionResult(w, info, err)
+	default:
+		w.Header().Set("Allow", "GET, POST, DELETE")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+	}
+}
+
+func (app application) writeConnectionResult(w http.ResponseWriter, info connectionInfo, err error) {
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"connection": info})
+	case errors.Is(err, errConnectionManaged):
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+	case errors.Is(err, errConnectionBusy):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	default:
+		// The connection itself may have succeeded (info set) even when saving
+		// the profile failed; report both so the UI can refresh.
+		status := http.StatusBadRequest
+		body := map[string]any{"error": err.Error()}
+		if info.State == "connected" {
+			status = http.StatusOK
+			body["connection"] = info
+			body["warning"] = err.Error()
+			delete(body, "error")
+		} else {
+			app.logger.Warn("connection attempt failed", "error", err)
+		}
+		writeJSON(w, status, body)
+	}
+}
+
+func (app application) handleConnectionProfile(w http.ResponseWriter, r *http.Request) {
+	if app.connections == nil || app.connections.profiles == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "saved connections are not available"})
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/api/v1/connection/profiles/")
+	if r.Method != http.MethodDelete || name == "" {
+		w.Header().Set("Allow", "DELETE")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	if err := app.connections.profiles.Delete(name); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": app.connections.profiles.List()})
+}
+
+// ---- local-only request protection ----
+
+// LocalGuard defends a server bound to the loopback interface against DNS
+// rebinding and cross-site requests: the browser must reach it through a
+// loopback host name, and state-changing requests must come from the same
+// origin. It is only installed when the listener is loopback-only.
+func LocalGuard(allowedHosts []string, next http.Handler) http.Handler {
+	allowed := map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true}
+	for _, host := range allowedHosts {
+		if host = strings.ToLower(strings.TrimSpace(host)); host != "" {
+			allowed[host] = true
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if stripped, _, err := net.SplitHostPort(host); err == nil {
+			host = stripped
+		}
+		host = strings.Trim(strings.ToLower(host), "[]")
+		if !allowed[host] {
+			http.Error(w, "unexpected host", http.StatusForbidden)
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			if origin := r.Header.Get("Origin"); origin != "" {
+				if !strings.EqualFold(strings.TrimPrefix(strings.TrimPrefix(origin, "http://"), "https://"), r.Host) {
+					http.Error(w, "cross-origin request refused", http.StatusForbidden)
+					return
+				}
+			}
+			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+				http.Error(w, "cross-site request refused", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func IsLoopbackListen(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func (info connectionInfo) String() string {
+	if info.State != "connected" {
+		return "demo"
+	}
+	return fmt.Sprintf("%s (%s)", info.Account, info.User)
+}

@@ -18,6 +18,23 @@ Every connected table opens an opaque, expiring query session. The session freez
 
 Snowflake pages with bounded queries. Arbitrary tables and views use an opaque offset cursor and do not need a primary key. When an application operator has verified a stable dataset key, the provider can instead use range predicates and seek cursors as a performance optimization. Each request transfers only the requested page plus one look-ahead row. Direct row navigation is an explicit bounded offset query within the immutable session definition and existing query timeout; it rebuilds the client window around the returned page instead of walking or materializing preceding pages. The application must not materialize a billion-row result merely to support navigation. Where snapshot consistency is required, prefer an as-of source strategy that preserves bounded page queries.
 
+## Code layout
+
+| Package | Holds | Imports |
+| --- | --- | --- |
+| `main` (repository root) | Startup only: reads the environment, picks the provider, starts the web server or the desktop window. | everything below |
+| `internal/model` | Query definitions, their validation, and the interfaces a provider implements. | nothing from Gridline |
+| `internal/snowflake` | The Snowflake provider: SQL generation, paging, pivots, exports, counts. | `model` |
+| `internal/demo` | The in-memory sample provider. | `model` |
+| `internal/server` | The HTTP API, query sessions, connections and saved profiles, and the embedded page. | `model`, `snowflake`, `demo`, `web` |
+| `internal/desktop` | The native window, file dialogs, recent files and the file association. | `server` |
+| `internal/fakesql` | A scripted database driver used by tests. | nothing from Gridline |
+| `web` | The browser application, embedded in the binary. | — |
+
+`server` reaches providers only through the `model` interfaces, except in
+`connections.go`, which opens a Snowflake connection from the connection form and
+returns to the demo data on disconnect.
+
 ## Snowflake provider
 
 The provider uses the official Snowflake Go driver. Local and conventional server deployments use an RSA key-pair service identity whose credentials stay in the deployment secret store. Snowpark Container Services deployments use the short-lived OAuth token mounted and rotated by Snowflake, so no private key is shipped in the image. The provider validates catalog-selected sources and columns, uses server-side projection, applies query timeouts, and generates opaque offset or seek cursors. It never accepts SQL from the browser. Snowflake query IDs are returned to the UI and request logs retain detailed provider errors while clients receive sanitized failures.
