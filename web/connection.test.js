@@ -17,23 +17,23 @@ test("connection ids are case-insensitive and demo when disconnected", () => {
 	assert.equal(connectionId({ state: "connected", account: "Org-Acct", user: "Ada", database: "SALES" }), "org-acct|ada|sales");
 });
 
-test("each connection keeps its own workbook", () => {
+test("each connection keeps its own workbook", async () => {
 	const storage = memoryStorage();
 	storage.setItem(workbookKey, "demo-workbook");
-	switchWorkbook(storage, "org|ada|sales");
+	await switchWorkbook(storage, "org|ada|sales");
 	assert.equal(storage.getItem(workbookKey), null, "a new connection starts with a fresh workbook");
 	storage.setItem(workbookKey, "sales-workbook");
-	switchWorkbook(storage, "demo");
+	await switchWorkbook(storage, "demo");
 	assert.equal(storage.getItem(workbookKey), "demo-workbook");
-	switchWorkbook(storage, "org|ada|sales");
+	await switchWorkbook(storage, "org|ada|sales");
 	assert.equal(storage.getItem(workbookKey), "sales-workbook");
 	assert.equal(storage.getItem(activeKey), "org|ada|sales");
 });
 
-test("switching to the same connection leaves the workbook alone", () => {
+test("switching to the same connection leaves the workbook alone", async () => {
 	const storage = memoryStorage();
 	storage.setItem(workbookKey, "w");
-	switchWorkbook(storage, "demo");
+	await switchWorkbook(storage, "demo");
 	assert.equal(storage.getItem(workbookKey), "w");
 });
 

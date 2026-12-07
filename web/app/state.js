@@ -1,21 +1,21 @@
 // The coordinator's single mutable state object, the loaded workbook, and the
 // tuning constants the paging and virtual-grid code share.
-import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
+import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient, workbookStore } from "./globals.js";
 
 export const workbookStorageKey = "snowflake-spreadsheet:workbook-v2";
 const legacyWorkbookStorageKey = "snowflake-spreadsheet:workbook-v1";
 
-function loadWorkbook() {
+async function loadWorkbook() {
 	for (const key of [workbookStorageKey, legacyWorkbookStorageKey]) {
 		try {
-			const stored = JSON.parse(localStorage.getItem(key) || "null");
+			const stored = JSON.parse((await workbookStore.getItem(key)) || "null");
 			if (stored?.worksheets?.length) return normalizeWorkbook(stored);
 		} catch { /* try the prior format, then start a fresh workbook */ }
 	}
 	return normalizeWorkbook(null);
 }
 
-export const workbook = loadWorkbook();
+export const workbook = await loadWorkbook();
 const initialWorksheet = workbook.worksheets.find((sheet) => sheet.id === workbook.activeWorksheetId) || workbook.worksheets[0];
 const initialConnectedTable = connectedTableForWorksheet(initialWorksheet);
 

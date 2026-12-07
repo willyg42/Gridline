@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -32,6 +33,7 @@ func init() {
 type DesktopFiles struct {
 	ctx    context.Context
 	recent *recentWorkbooks
+	close  closeGate
 }
 
 var workbookFilter = wailsruntime.FileFilter{DisplayName: "Gridline workbooks (*" + workbookFileExtension + ")", Pattern: "*" + workbookFileExtension}
@@ -130,6 +132,27 @@ func recentEntries(recent *recentWorkbooks) []map[string]string {
 	return entries
 }
 
+// beforeClose holds the first close request and asks the page to finish
+// saving; the page answers with ReadyToClose. If it does not answer within
+// closeWaitLimit the window closes anyway.
+func (files *DesktopFiles) beforeClose(ctx context.Context) bool {
+	if !files.close.hold() {
+		return false
+	}
+	wailsruntime.EventsEmit(ctx, "gridline:before-close")
+	time.AfterFunc(closeWaitLimit, func() {
+		files.close.release()
+		wailsruntime.Quit(ctx)
+	})
+	return true
+}
+
+// ReadyToClose is called by the page once pending saves have finished.
+func (files *DesktopFiles) ReadyToClose() {
+	files.close.release()
+	wailsruntime.Quit(files.ctx)
+}
+
 func runDesktop(app gridlineRuntime) error {
 	files := &DesktopFiles{recent: newRecentWorkbooks(defaultRecentStorage())}
 	// The window serves requests under a synthetic host name; allow it in
@@ -147,6 +170,7 @@ func runDesktop(app gridlineRuntime) error {
 		BackgroundColour: &options.RGBA{R: 244, G: 246, B: 250, A: 255},
 		Bind:             []interface{}{files},
 		OnStartup:        func(ctx context.Context) { files.ctx = ctx },
+		OnBeforeClose:    files.beforeClose,
 		OnShutdown: func(_ context.Context) {
 			closeProvider(app.manager.Provider())
 		},

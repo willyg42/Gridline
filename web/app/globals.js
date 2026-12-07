@@ -25,6 +25,7 @@ export const { columnIndexToLetters, parseGoToReference } = window.GridlineNavig
 export const { buildPivotMatrix, showAsFraction, sortRowNodes } = window.GridlinePivot;
 export const { buildChartData, normalizeChartObject } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
+export const workbookStore = window.GridlineWorkbookStore;
 export const apiHooks = { onResult: null };
 export const api = window.GridlineApi.createApi((...args) => fetch(...args), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
 export const { applyOverlayChanges, calculateFillTarget, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;

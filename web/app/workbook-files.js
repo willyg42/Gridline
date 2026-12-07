@@ -3,7 +3,8 @@
 // opening uses a file picker. Opening replaces the workbook in this window: the
 // new workbook is stored where the app loads it from and the page reloads, which
 // is also what clears every cache and in-flight request from the old one.
-import { workbookFromFileText, serializeWorkbook } from "./globals.js";
+import { workbookFromFileText, serializeWorkbook, workbookStore } from "./globals.js";
+import { workbookWritten } from "./workbook-persistence.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
@@ -62,11 +63,12 @@ export async function adoptWorkbookText(name, text, { bindOpened = false } = {})
 	}
 	if (!window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
 	try {
-		const previous = localStorage.getItem(workbookStorageKey);
-		if (previous) localStorage.setItem(`${workbookStorageKey}:before-open`, previous);
-		localStorage.setItem(workbookStorageKey, JSON.stringify(serializeWorkbook(workbook)));
+		await workbookWritten();
+		const previous = await workbookStore.getItem(workbookStorageKey);
+		if (previous) await workbookStore.setItem(`${workbookStorageKey}:before-open`, previous);
+		await workbookStore.setItem(workbookStorageKey, JSON.stringify(serializeWorkbook(workbook)));
 	} catch {
-		actions.showToast("This workbook is too large for browser storage");
+		actions.showToast("This workbook could not be stored in the browser");
 		return false;
 	}
 	// A file opened in the desktop window becomes the one the window autosaves to.
@@ -107,7 +109,7 @@ async function adoptFile(file) {
 }
 
 export function registerWorkbookFileEvents() {
-	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), () => saveWorkbookFile({ chooseFile: true }));
+	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), () => saveWorkbookFile({ chooseFile: true }), workbookWritten);
 	elements.saveWorkbook.addEventListener("click", () => saveWorkbookFile());
 	elements.openWorkbook.addEventListener("click", openWorkbookFile);
 	elements.openWorkbookInput.addEventListener("change", async () => {

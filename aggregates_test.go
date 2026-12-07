@@ -57,31 +57,15 @@ func TestValidatePivotSpec(t *testing.T) {
 	}
 }
 
-func TestAggregateEndpoint(t *testing.T) {
+// The grouping endpoint served the former Group view; grouped views are now
+// rows-only pivots, so it is gone.
+func TestTheGroupingEndpointIsGone(t *testing.T) {
 	app := application{provider: DemoProvider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), aggregates: newAggregateResultCache()}
-	body := bytes.NewBufferString(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","dimensions":["region"],"measures":[{"function":"count"}],"limit":20}`)
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/aggregate", body)
-	request.Header.Set("Content-Type", "application/json")
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/aggregate", bytes.NewBufferString(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","dimensions":["region"],"measures":[{"function":"count"}],"limit":20}`))
 	recorder := httptest.NewRecorder()
 	app.routes().ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
-	}
-	var result AggregateResult
-	if err := json.NewDecoder(recorder.Body).Decode(&result); err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Rows) != 6 || result.Dimensions[0] != "region" {
-		t.Fatalf("unexpected grouped result: %#v", result)
-	}
-	request = httptest.NewRequest(http.MethodPost, "/api/v1/aggregate", bytes.NewBufferString(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","dimensions":["region"],"measures":[{"function":"count"}],"limit":20}`))
-	recorder = httptest.NewRecorder()
-	app.routes().ServeHTTP(recorder, request)
-	if err := json.NewDecoder(recorder.Body).Decode(&result); err != nil {
-		t.Fatal(err)
-	}
-	if !result.Cached {
-		t.Fatal("expected the repeated aggregate to use the application cache")
+	if recorder.Code == http.StatusOK {
+		t.Fatalf("expected the grouping endpoint to be removed, got %d", recorder.Code)
 	}
 }
 

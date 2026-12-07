@@ -16,10 +16,14 @@ func TestPivotLeafCapCanBeRaisedButIsBounded(t *testing.T) {
 	}
 }
 
-func TestAggregateAPIKeepsItsOwnCap(t *testing.T) {
-	spec := AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: "count"}}, Limit: 1000}
-	if err := validateAggregateSpec(&spec); err == nil {
-		t.Fatal("the grouping API must stay at its default cap")
+func TestAggregateRequestsShareThePivotCellCap(t *testing.T) {
+	within := AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: "count"}}, Limit: maximumPivotLeafCells}
+	if err := validateAggregateSpec(&within); err != nil {
+		t.Fatalf("a pivot's largest cell limit should be accepted: %v", err)
+	}
+	beyond := AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: "count"}}, Limit: maximumPivotLeafCells + 1}
+	if err := validateAggregateSpec(&beyond); err == nil {
+		t.Fatal("no aggregate request may exceed the pivot cell cap")
 	}
 }
 

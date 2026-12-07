@@ -62,8 +62,6 @@ type AggregateSpec struct {
 	Dimensions        []string               `json:"dimensions"`
 	Measures          []AggregateMeasure     `json:"measures"`
 	Limit             int                    `json:"limit"`
-	// pivotLeaf lets a pivot's queries use its larger leaf cap; it is not part of the API.
-	pivotLeaf bool
 }
 
 type AggregateResult struct {
@@ -204,12 +202,8 @@ func validateAggregateSpec(spec *AggregateSpec) error {
 	if spec.Limit == 0 {
 		spec.Limit = maximumAggregateRows
 	}
-	cap := maximumAggregateRows
-	if spec.pivotLeaf {
-		cap = maximumPivotLeafCells
-	}
-	if spec.Limit < 1 || spec.Limit > cap {
-		return fmt.Errorf("aggregate limit must be between 1 and %d", cap)
+	if spec.Limit < 1 || spec.Limit > maximumPivotLeafCells {
+		return fmt.Errorf("aggregate limit must be between 1 and %d", maximumPivotLeafCells)
 	}
 	if len(spec.Dimensions) > maximumAggregateDimensions {
 		return fmt.Errorf("aggregation supports at most %d dimensions", maximumAggregateDimensions)
@@ -255,29 +249,6 @@ func validateAggregateSpec(spec *AggregateSpec) error {
 		return err
 	}
 	return nil
-}
-
-func (app application) handleAggregate(w http.ResponseWriter, r *http.Request) {
-	var spec AggregateSpec
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
-	if err := decoder.Decode(&spec); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "grouping requires a valid JSON specification"})
-		return
-	}
-	if err := validateAggregateSpec(&spec); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-	if len(spec.Dimensions) < 1 || len(spec.Dimensions) > 3 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "grouping requires between one and three dimensions"})
-		return
-	}
-	result, err := app.aggregate(r.Context(), spec)
-	if err != nil {
-		app.writeProviderError(w, "aggregate data", err)
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
 }
 
 func (app application) aggregate(ctx context.Context, spec AggregateSpec) (AggregateResult, error) {
@@ -346,7 +317,7 @@ func validatePivotSpec(spec *PivotSpec) error {
 	}
 	aggregateSpec := AggregateSpec{
 		Source: spec.Source, Search: spec.Search, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
-		Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: spec.Measures, Limit: spec.Limit, pivotLeaf: true,
+		Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: spec.Measures, Limit: spec.Limit,
 	}
 	if err := validateAggregateSpec(&aggregateSpec); err != nil {
 		return err
@@ -488,9 +459,9 @@ func applyPivotRowRule(result *PivotResult, spec PivotSpec) {
 func pivotAggregateRequests(spec PivotSpec) []AggregateSpec {
 	base := AggregateSpec{Source: spec.Source, Search: spec.Search, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns, Measures: spec.Measures}
 	return []AggregateSpec{
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: base.Measures, Limit: spec.Limit, pivotLeaf: true},
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Rows, Measures: base.Measures, Limit: pivotCap(spec.Limit), pivotLeaf: true},
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: pivotCap(spec.Limit), pivotLeaf: true},
+		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: base.Measures, Limit: spec.Limit},
+		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Rows, Measures: base.Measures, Limit: pivotCap(spec.Limit)},
+		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: pivotCap(spec.Limit)},
 		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1},
 	}
 }

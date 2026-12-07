@@ -1,6 +1,6 @@
 // Saving the workbook to browser storage, and opening a summary cell's detail
 // rows as a new worksheet.
-import { WORKBOOK_VERSION, createDetailWorksheet, defaultWorksheetView, serializeWorkbook } from "./globals.js";
+import { WORKBOOK_VERSION, createDetailWorksheet, defaultWorksheetView, serializeWorkbook, workbookStore } from "./globals.js";
 import { workbookStorageKey, state } from "./state.js";
 import { showToast } from "./toast.js";
 import { pivotFiltersForRequest } from "./pivot-draft.js";
@@ -9,19 +9,28 @@ import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorkshe
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
 import { scheduleAutosave } from "./workbook-autosave.js";
 
+let lastWrite = Promise.resolve();
+
+// persistWorkbook stores the workbook as it is now. The write finishes in the
+// background, in order with earlier writes; await workbookWritten() before
+// anything that reloads the page.
 export function persistWorkbook() {
 	saveWorksheetTable();
-	try {
-		localStorage.setItem(workbookStorageKey, JSON.stringify(serializeWorkbook({
-			version: WORKBOOK_VERSION,
-			activeWorksheetId: state.activeWorksheetId,
-			worksheets: state.worksheets,
-		})));
-		scheduleAutosave();
-	} catch (error) {
+	const text = JSON.stringify(serializeWorkbook({
+		version: WORKBOOK_VERSION,
+		activeWorksheetId: state.activeWorksheetId,
+		worksheets: state.worksheets,
+	}));
+	lastWrite = lastWrite.then(() => workbookStore.setItem(workbookStorageKey, text)).catch((error) => {
 		console.warn("Workbook persistence failed", error);
-		showToast("This workbook is too large for browser storage. Recent layout or formula changes may not persist.");
-	}
+		showToast("This workbook could not be stored in the browser. Recent layout or formula changes may not persist.");
+	});
+	scheduleAutosave();
+	return lastWrite;
+}
+
+export function workbookWritten() {
+	return lastWrite;
 }
 
 export function drillThroughPath(path, options = {}) {

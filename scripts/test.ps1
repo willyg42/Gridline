@@ -19,22 +19,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Go vet (desktop build) failed with exit code $LASTEXITCODE" }
     go test ./...
     if ($LASTEXITCODE -ne 0) { throw "Go tests failed with exit code $LASTEXITCODE" }
-    # Optional analyzers: install once with
-    #   go install honnef.co/go/tools/cmd/staticcheck@latest
-    #   go install golang.org/x/vuln/cmd/govulncheck@latest
-    $localBin = Join-Path $projectRoot '.gopath\bin'
-    if (Test-Path -LiteralPath $localBin) { $env:PATH = "$localBin;$env:PATH" }
-    if (Get-Command staticcheck -ErrorAction SilentlyContinue) {
-        staticcheck ./...
-        if ($LASTEXITCODE -ne 0) { throw "staticcheck reported problems" }
+    # The same analyzers CI runs, at the same versions (go run fetches them into
+    # the project's module cache on first use, so they need no separate install).
+    go run honnef.co/go/tools/cmd/staticcheck@latest ./...
+    if ($LASTEXITCODE -ne 0) { throw "staticcheck reported problems" }
+    # govulncheck reads the online vulnerability database; set
+    # GRIDLINE_SKIP_VULNCHECK=1 to skip it when working offline.
+    if ($env:GRIDLINE_SKIP_VULNCHECK -eq '1') {
+        Write-Host "govulncheck skipped (GRIDLINE_SKIP_VULNCHECK=1)."
     } else {
-        Write-Host "staticcheck not installed; skipping (see the comment above to install)."
-    }
-    if (Get-Command govulncheck -ErrorAction SilentlyContinue) {
-        govulncheck ./...
+        go run golang.org/x/vuln/cmd/govulncheck@latest ./...
         if ($LASTEXITCODE -ne 0) { throw "govulncheck found vulnerabilities" }
-    } else {
-        Write-Host "govulncheck not installed; skipping (see the comment above to install)."
     }
     foreach ($script in Get-ChildItem web -Recurse -Filter *.js) {
         node --check $script.FullName

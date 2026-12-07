@@ -216,15 +216,15 @@ func TestLiveTwoPeopleThroughOneServer(t *testing.T) {
 	}
 
 	// The same aggregate asked by both people is computed twice, never shared.
-	aggregate := `{"source":` + fmt.Sprintf("%q", liveSource) + `,"dimensions":["REGION"],"measures":[{"function":"count"}],"limit":20}`
+	pivot := `{"source":` + fmt.Sprintf("%q", liveSource) + `,"rows":["REGION"],"measures":[{"function":"count"}],"limit":20}`
 	regions := func(who string) (int, bool) {
-		recorder := do(handler, who, http.MethodPost, "/api/v1/aggregate", aggregate)
+		recorder := do(handler, who, http.MethodPost, "/api/v1/pivot", pivot)
 		if recorder.Code != http.StatusOK {
-			t.Fatalf("%s: aggregate returned %d: %s", who, recorder.Code, redactLive(recorder.Body.String(), private...))
+			t.Fatalf("%s: pivot returned %d: %s", who, recorder.Code, redactLive(recorder.Body.String(), private...))
 		}
-		var result AggregateResult
+		var result PivotResult
 		_ = json.Unmarshal(recorder.Body.Bytes(), &result)
-		return len(result.Rows), result.Cached
+		return len(result.Leaf.Rows), result.Leaf.Cached
 	}
 	if rows, cached := regions("ana"); rows != 2 || cached {
 		t.Errorf("ana: expected 2 fresh regions, got %d (cached %v)", rows, cached)

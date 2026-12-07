@@ -182,7 +182,8 @@ class Page {
 	// snapshot saves a screenshot and returns a short description of what is on
 	// screen, so a failing step can be diagnosed without re-running it by hand.
 	async snapshot(label) {
-		const summary = await this.eval(`(() => {
+		const summary = await this.eval(`(async () => {
+			const storedWorkbook = await window.GridlineWorkbookStore?.getItem("snowflake-spreadsheet:workbook-v2").catch(() => null);
 			const text = (id) => document.getElementById(id)?.textContent.trim().replace(/\\s+/g, " ").slice(0, 80);
 			return JSON.stringify({
 				rows: document.querySelectorAll("#gridBody tr").length,
@@ -193,7 +194,7 @@ class Page {
 				activeTab: [...document.querySelectorAll("#sheetTabs .active")].map((t) => t.textContent.trim()).join(","),
 				workbook: (() => {
 					try {
-						const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");
+						const saved = JSON.parse(storedWorkbook || "null");
 						return saved?.worksheets?.map((sheet) => ({
 							name: sheet.name,
 							objects: (sheet.objects || []).map((object) => object.type + ":" + (object.source || "(no source)")),
@@ -288,7 +289,7 @@ function assert(condition, message) {
 async function runFlows(page, baseUrl) {
 	await step("loads the app and lists the demo database", async () => {
 		await page.navigate(baseUrl);
-		await page.eval("localStorage.clear(); true");
+		await page.eval("localStorage.clear(); GridlineWorkbookStore.clear().then(() => true)");
 		await page.reload();
 		await page.eval(helpers);
 		await page.until("!$('sourceSetup').hidden && $('sourceDatabase').value === 'DEMO' && document.querySelectorAll('#sourceColumnList input').length > 0", "the source picker");
@@ -588,12 +589,12 @@ async function runFlows(page, baseUrl) {
 		await page.until("document.querySelector('#gridHead [data-calculated-column-key]').closest('th').classList.contains('pinned-column')", "the calculated column to be pinned");
 		// Deleting removes the column from the grid, the layout, and the saved workbook.
 		const deletedKey = await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey");
-		await page.until(`(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "").includes(${JSON.stringify(deletedKey)})`, "the column to be saved in the workbook");
+		await page.until(`GridlineWorkbookStore.getItem("snowflake-spreadsheet:workbook-v2").then((text) => (text || "").includes(${JSON.stringify(deletedKey)}))`, "the column to be saved in the workbook");
 		await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').click(); true");
 		await page.until("$('calculatedColumnDialog').open", "the dialog to open for deletion");
 		await page.eval("$('deleteCalculatedColumnButton').click(); true");
 		await page.until("!$('calculatedColumnDialog').open && !document.querySelector('#gridHead [data-calculated-column-key]') && !/Double transactions/.test($('gridHead').textContent) && dataRows().length > 3", "the column to be deleted");
-		await page.until(`!(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "").includes(${JSON.stringify(deletedKey)})`, "no trace of the deleted column in the saved workbook");
+		await page.until(`GridlineWorkbookStore.getItem("snowflake-spreadsheet:workbook-v2").then((text) => !(text || "").includes(${JSON.stringify(deletedKey)}))`, "no trace of the deleted column in the saved workbook");
 		// Adding a column with the same name starts fresh: no old edits, no old pin.
 		await open();
 		await page.until("$('calculatedColumnDialog').open", "the dialog to reopen");
@@ -893,8 +894,9 @@ async function runFlows(page, baseUrl) {
 		const resized = await page.eval(widthOf("region"));
 		assert(Math.abs(resized - before - 60) <= 0.5, `dragging the edge 60px should widen the column by about 60px: ${before} -> ${resized}`);
 		// It must be saved the moment the drag ends, not merely by some later save.
-		const savedWidth = await page.eval(`(() => {
-			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2"));
+		const savedWidth = await page.eval(`(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const saved = JSON.parse(await GridlineWorkbookStore.getItem("snowflake-spreadsheet:workbook-v2"));
 			return saved.worksheets[0].objects.find((object) => object.type === "connectedTable").columnLayout.widths.region;
 		})()`);
 		assert(Math.abs(savedWidth - resized) <= 1, `the new width should be saved when the drag ends, saved ${savedWidth} for ${resized}`);
@@ -1269,7 +1271,7 @@ async function runFlows(page, baseUrl) {
 		assert(await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].some((td) => td.textContent === '—')"), "combinations with no rows show a dash");
 		const bodyValue = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].filter((td) => td.textContent !== '—').map((td) => td.textContent)");
 		assert(bodyValue.some((text) => text.includes("$") && /[.][0-9]$/.test(text)) && bodyValue.some((text) => !text.includes("$")), `each value uses its own format: ${bodyValue}`);
-		await page.until("$('loadingState').classList.contains('hidden') && (localStorage.getItem(\"snowflake-spreadsheet:workbook-v2\") || \"\").includes('\"rows\":[\"region\"]')", "the loading state to end and the pivot to be saved");
+		await page.until("$('loadingState').classList.contains('hidden') && GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"rows\":[\"region\"]'))", "the loading state to end and the pivot to be saved");
 		const grandCount = await page.eval("Number(document.querySelector('#gridBody tr.pivot-total-row td.pivot-total-cell').textContent.replace(/[^0-9]/g, ''))");
 		assert(grandCount === 100000, `the grand total covers every row, not only the five shown: ${grandCount}`);
 		// Drill-through: a value cell, a row's button, a row total, and the grand total.
@@ -1348,7 +1350,7 @@ async function runFlows(page, baseUrl) {
 		// First a bar chart with labels and no legend, saved untitled.
 		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartShowLabels').checked = true; $('chartShowLegend').checked = false; $('chartTitle').value = ''; $('chartForm').requestSubmit(); true");
 		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock .chart-data-label').length === 6 && document.querySelectorAll('#chartDock .chart-legend').length === 0", "a bar chart with data labels and no legend");
-		await page.until("(localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"showLabels\":true') && (localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"name\":\"Pivot chart\"')", "the edit to be saved with a fallback name");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"showLabels\":true') && (text || '').includes('\"name\":\"Pivot chart\"'))", "the edit to be saved with a fallback name");
 		// Reopening shows what was saved, then switch to a line chart with the legend back.
 		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the dialog again");
@@ -1421,7 +1423,7 @@ async function runFlows(page, baseUrl) {
 		await page.eval(pointer("window", "pointerup", -9000, -9000));
 		const small = await geometry();
 		assert(small.width === 320, `a chart has a minimum width: ${JSON.stringify(small)}`);
-		await page.until("(localStorage.getItem('snowflake-spreadsheet:workbook-v2') || '').includes('\"width\":320')", "the width to be saved");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"width\":320'))", "the width to be saved");
 		// Saving an edit keeps the width the chart was given.
 		await page.eval("document.querySelectorAll('#chartDock .chart-card')[1].querySelector('.chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the dialog for the tile");
@@ -1858,9 +1860,23 @@ async function runFlows(page, baseUrl) {
 		await page.eval("(() => { delete window.go; document.getElementById('fileTools').hidden = true; return true; })()");
 	});
 
+	await step("keeps workbooks larger than local storage allows", async () => {
+		const result = await page.eval(`(async () => {
+			const store = window.GridlineWorkbookStore;
+			const large = "x".repeat(12 * 1024 * 1024);
+			await store.setItem("smoke:large", large);
+			const back = await store.getItem("smoke:large");
+			await store.removeItem("smoke:large");
+			return JSON.stringify({ indexed: await store.usesIndexedDB(), length: back?.length || 0 });
+		})()`);
+		const { indexed, length } = JSON.parse(result);
+		assert(indexed, "the browser store is IndexedDB");
+		assert(length === 12 * 1024 * 1024, `a 12 MB workbook is stored and read back: ${length}`);
+	});
+
 	await step("restores the workbook after a reload", async () => {
-		const sources = await page.eval(`(() => {
-			const saved = JSON.parse(localStorage.getItem("snowflake-spreadsheet:workbook-v2") || "null");
+		const sources = await page.eval(`(async () => {
+			const saved = JSON.parse((await GridlineWorkbookStore.getItem("snowflake-spreadsheet:workbook-v2")) || "null");
 			return JSON.stringify((saved?.worksheets || []).flatMap((sheet) => (sheet.objects || []).filter((object) => object.type === "connectedTable").map((object) => object.source || "")));
 		})()`);
 		assert(!JSON.parse(sources).includes(""), `a saved worksheet lost its source before the reload: ${sources}`);

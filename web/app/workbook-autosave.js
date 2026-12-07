@@ -115,9 +115,21 @@ async function openRecentWorkbook(path) {
 	}
 }
 
+// finishBeforeClose writes any pending change, waits for the browser copy too
+// (stored), and then lets the window close. Whatever fails, the window closes.
+export async function finishBeforeClose(stored, native = nativeFiles()) {
+	try {
+		await flushAutosave();
+		await stored?.();
+	} finally {
+		await native?.ReadyToClose?.();
+	}
+}
+
 // registerAutosave wires the controls. adopt(name, text) must resolve to true
-// once the person agreed to replace the workbook.
-export async function registerAutosave(adopt, chooseFile) {
+// once the person agreed to replace the workbook; stored() resolves once the
+// browser copy of the workbook is written.
+export async function registerAutosave(adopt, chooseFile, stored) {
 	const native = nativeFiles();
 	if (!native) return;
 	adoptOpened = adopt;
@@ -134,4 +146,7 @@ export async function registerAutosave(adopt, chooseFile) {
 	});
 	elements.showInFolder?.addEventListener("click", () => native.ShowWorkbookInFolder().catch((error) => window.alert(String(error?.message || error))));
 	window.addEventListener("beforeunload", () => { flushAutosave(); });
+	// The desktop window holds its first close request and sends this event, so
+	// the last edits reach the file before it closes.
+	window.runtime?.EventsOn?.("gridline:before-close", () => finishBeforeClose(stored, native));
 }

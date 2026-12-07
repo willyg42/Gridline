@@ -29,7 +29,7 @@ The current deployments serve small teams. Until adoption or operational evidenc
 Gridline currently provides:
 
 - Bounded Snowflake table and view browsing without requiring a primary key.
-- Multi-worksheet workbooks stored in browser storage.
+- Multi-worksheet workbooks stored in the browser's IndexedDB store and in `.gridline` workbook files.
 - Range, row, and column selection; keyboard navigation; TSV copy and paste; bounded fill handles; and selection summaries.
 - Server-side projection, type-aware filters, sorting, configured search, and exact background counts.
 - Column search, visibility, ordering, resizing, and pinning.

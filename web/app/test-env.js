@@ -23,6 +23,10 @@ const scripts = {
 	GridlineApi: "api-client.js",
 };
 
+// The workbook store is created from the module's factory over the local-storage
+// stub, as a browser without IndexedDB would.
+const factories = { GridlineWorkbookStore: ["workbook-store.js", (api) => api.createWorkbookStore({ localStorage: { getItem: (key) => globalThis.localStorage.getItem(key), setItem: (key, value) => globalThis.localStorage.setItem(key, value), removeItem: (key) => globalThis.localStorage.removeItem(key) } })] };
+
 const element = () => new Proxy({ style: {}, dataset: {}, querySelector: () => null, querySelectorAll: () => [], scrollIntoView() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, append() {}, replaceChildren() {} }, {
 	get: (target, key) => (key in target ? target[key] : undefined),
 	set: (target, key, value) => { target[key] = value; return true; },
@@ -32,6 +36,7 @@ export async function loadBrowserModules(paths) {
 	globalThis.window = globalThis;
 	for (const [name, file] of Object.entries(scripts)) globalThis[name] = web(file);
 	globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+	for (const [name, [file, create]] of Object.entries(factories)) globalThis[name] = create(web(file));
 	globalThis.document = { querySelector: element, querySelectorAll: () => [], createElement: element, addEventListener() {} };
 	return Promise.all(paths.map((path) => import(path)));
 }

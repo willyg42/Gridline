@@ -332,12 +332,13 @@ test("Ctrl+K works with the Meta key too, and plain G does not open Go To", () =
 	assert.deepEqual(toasts, []);
 });
 
-test("renaming the connected table writes the workbook to storage", () => {
+test("renaming the connected table writes the workbook to storage", async () => {
 	setUp();
 	const saved = [];
 	globalThis.localStorage = { getItem: () => null, setItem: (k, v) => saved.push(v), removeItem() {} };
 	elements.connectedTableName.value = "Renamed";
 	events.onConnectedTableRename();
+	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(saved.length, 1);
 	assert.match(saved[0], /Renamed/);
 });
