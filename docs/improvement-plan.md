@@ -1,0 +1,215 @@
+# Improvement plan
+
+The ordered plan that came out of a full review of the code, UI, documentation,
+tests and release state in December 2026. Steps are in the order they should be
+done. Each step says why it matters and when it counts as done. Check a step off
+in the pull request that completes it.
+
+The order follows four rules:
+
+1. Protect the work first: make local checks match CI, then fix the problems
+   that can lose or refuse a user's workbook.
+2. Ship what already works: 20 commits since v0.1.3 are not in any download.
+3. Make the app look and feel finished before asking people to test it.
+4. Then grow: structure, features, and finally multi-user hosting.
+
+Size: **S** is under a day, **M** one to three days, **L** a week or more.
+
+## Phase 1: Protect the work
+
+- [ ] **1. Make the local test script run every check CI runs.** *(S)*
+  `scripts/test.ps1` skips staticcheck and govulncheck when they are not
+  installed, so a change can pass locally and fail CI (it happened with the
+  recent-files change). Install both into the project's `.gopath` on first run,
+  or fail with the install command instead of skipping.
+  *Done when* a fresh clone runs the same checks locally as CI.
+
+- [ ] **2. Store workbooks in IndexedDB instead of local storage.** *(M)*
+  Local storage holds about 5 MB, but a workbook file may be up to 20 MB. Today a
+  workbook between those sizes saves to a file and then cannot be opened, and a
+  large workbook stops persisting with only a toast. IndexedDB holds far more and
+  is available in every supported browser and in the desktop webview. Migrate the
+  existing local-storage workbook once on first load, and keep the "before open"
+  copy there too.
+  *Done when* a 15 MB workbook file opens, persists across a reload, and the
+  migration is covered by tests.
+
+- [ ] **3. Finish autosave before the desktop window closes.** *(S)*
+  Autosave waits about two seconds after a change, and the save started on
+  close is not awaited, so the last edits can be lost. Use the window's
+  before-close hook to ask the page to flush, and close once it answers or after
+  a short timeout.
+  *Done when* an edit made just before closing is in the file.
+
+- [ ] **4. Remove the unused aggregate endpoint.** *(S)*
+  `POST /api/v1/aggregate` is no longer called by the page. It keeps a second
+  set of limits (500 cells) and code paths alive. Remove the route, its handler
+  and the `pivotLeaf` flag that exists only to tell the two apart; keep the
+  aggregate engine the pivot uses.
+  *Done when* the route returns 404, a test asserts it, and nothing else changes.
+
+- [ ] **5. Correct the documentation facts that are now wrong.** *(S)*
+  The README says pivots allow five values and 500 cells (now eight values and up
+  to 5,000 cells). `docs/current-state.md` says workbooks live only in browser
+  storage and pivots stop at 500 cells. `docs/code-review.md` still describes
+  `app.js` as 4,900 lines. The README does not mention workbook files, Recent,
+  autosave, the export formats or matching counts.
+  *Done when* every number and capability in these files matches the product.
+
+## Phase 2: Ship
+
+- [ ] **6. Release v0.2.0.** *(S)*
+  Everything since v0.1.3: the pivot redesign (live updates, value settings,
+  filters, pivot worksheets, cell limits, Top 10), workbook files with native
+  dialogs, Recent and autosave. Move the changelog's Unreleased section under
+  v0.2.0 and use it as the release notes.
+  *Done when* the release page has Windows, Linux and desktop downloads built
+  from the tag.
+
+## Phase 3: Look and feel finished
+
+- [ ] **7. Run the desktop file features in a real window.** *(S, needs a person)*
+  Native save and open dialogs, Recent, autosave and Show in folder are tested
+  only with a stubbed bridge. Walk through them on Windows and fix what breaks.
+  *Done when* each works in `gridline-desktop.exe`, with notes in the PR.
+
+- [ ] **8. Put file actions in one File menu.** *(M)*
+  The top bar has Open, Save, Recent, Export view, Export all rows and a format
+  picker side by side. Group them in a File menu (New, Open, Recent, Save, Save
+  as, Export view, Export all rows…), with the usual keyboard shortcuts
+  (Ctrl+O, Ctrl+S, Ctrl+Shift+S).
+  *Done when* the top bar shows one File menu and the connection button, and
+  smoke tests use the menu.
+
+- [ ] **9. Reduce the rows of controls above the grid.** *(M)*
+  Five rows (title, status strip, toolbar, table header with format controls,
+  formula bar) take about 250 px of a 900 px window. Merge the format controls
+  into the main toolbar, show the table name once, and let the status strip
+  collapse to one line of text.
+  *Done when* the first data row starts at least 80 px higher at 1440 × 900.
+
+- [ ] **10. Replace placeholders and misleading labels.** *(S)*
+  Before a table is chosen the header reads "DATABASE / SCHEMA" and "TABLE" and
+  the status tiles show dashes; say "No table chosen" instead. "Saved" means
+  saved in browser storage, not in a file; in the desktop window show the
+  autosave status there instead. Remove the left rail's single inactive icon or
+  give the rail a purpose.
+  *Done when* no placeholder text is visible in any state.
+
+- [ ] **11. Size columns to their headers.** *(S)*
+  Default widths cut off names such as "Business d…" and "Transac…". Size each
+  column to fit its header and its first page of values, within a maximum.
+  *Done when* the demo table shows every header in full at 1440 px wide.
+
+- [ ] **12. Add a keyboard shortcut sheet.** *(S)*
+  Show it with `?` or Ctrl+/ and from a help button: navigation, selection,
+  editing, fill, undo, Go to, File menu shortcuts.
+  *Done when* every shortcut the app handles is listed and the list is tested
+  against the handlers.
+
+- [ ] **13. Run the usability sessions.** *(needs people)*
+  Use `docs/pivot-usability-test.md` with five spreadsheet users, now that the
+  interface is cleaned up. Record results in that file.
+  *Done when* all five sessions are written up and the decisions list is
+  settled; any task fewer than three people finished becomes the next step.
+
+## Phase 4: Desktop app
+
+- [ ] **14. Open `.gridline` files from the system.** *(M)*
+  Double-clicking a workbook file should open it in Gridline. Register the file
+  type in the Windows build, read a file path passed at launch, and if the app is
+  already running, hand the file to the open window instead of starting another.
+  *Done when* double-clicking a file opens it, bound for autosave.
+
+- [ ] **15. Launch the desktop window in CI.** *(M)*
+  Build the desktop binary in CI on Windows, start it, check that the page loads
+  and the file bridge answers, and close it.
+  *Done when* a broken desktop build fails CI.
+
+- [ ] **16. Signed installers and automatic updates.** *(L, needs signing certificates)*
+  An installer per platform, signed so the system does not warn on first launch,
+  and an update check against the release page.
+  *Done when* a signed v0.2.x installer updates itself to the next release.
+
+- [ ] **17. Verify the macOS and Linux desktop builds.** *(S, needs those machines)*
+  Neither has been run by a person.
+  *Done when* both open, connect and save a file, with notes in the backlog.
+
+## Phase 5: Documentation and project hygiene
+
+- [ ] **18. Consolidate the planning documents.** *(M)*
+  Status is spread over `PLANS.md` (491 lines), `docs/backlog.md`,
+  `docs/desktop-roadmap.md`, `docs/desktop-audit.md`, `docs/pivot-redesign.md`,
+  `docs/default-tool-strategy.md`, `docs/code-review.md` and this file, which is
+  how stale numbers crept in. Keep `PLANS.md` short (outcome, current phase,
+  next steps), keep one backlog, and move finished design documents to
+  `docs/archive/`.
+  *Done when* each piece of status lives in exactly one place.
+
+- [ ] **19. Rewrite the README for business users.** *(M)*
+  Lead with what you can do, with screenshots, then how to download and connect.
+  Move paging, cursors and session details to `docs/architecture.md`.
+  *Done when* the README's first screen answers "what is this and how do I try
+  it" without technical terms.
+
+## Phase 6: Code structure
+
+- [ ] **20. Split `snowflake.go`.** *(M)*
+  It is 1,717 lines. Separate connection setup, page queries (offset and seek),
+  filter and search compilation, and metadata discovery into their own files.
+  *Done when* no Go file is over about 600 lines and tests are unchanged.
+
+- [ ] **21. Move the Go code into internal packages.** *(L)*
+  Everything is one `package main` of about 13,600 lines. Suggested seams: the
+  query model and validation, the Snowflake provider, the demo provider, HTTP
+  handlers, and the desktop shell.
+  *Done when* `main` only wires packages together and each package has its own
+  tests.
+
+- [ ] **22. Restructure the browser smoke test.** *(M)*
+  `scripts/smoke.mjs` is 1,961 lines and its steps depend on running in order.
+  Split it into files by feature, each starting from a known workbook state.
+  *Done when* any single feature file can run on its own and pass.
+
+## Phase 7: Features
+
+- [ ] **23. Column statistics.** *(M)*
+  Distinct count, blank count, minimum, maximum and a small histogram per
+  column, computed in Snowflake on request.
+
+- [ ] **24. Conditional formatting.** *(M)*
+  Rules per column (greater than, between, text contains, top N, color scale)
+  applied to loaded cells only, saved with the worksheet.
+
+- [ ] **25. More chart types.** *(M)*
+  Pie or donut, scatter and stacked bar, from the same bounded pivot results.
+
+- [ ] **26. Pivot follow-ups.** *(M each)*
+  Top N on any row field; export the full pivot result rather than only the
+  cells shown; time five and six combined fields on a real warehouse and raise
+  the field limits if it is fast enough; show an estimated cost beside the cell
+  limit.
+
+- [ ] **27. Custom value names and dragging fields into Values.** *(S)*
+  Left over from the pivot redesign.
+
+## Phase 8: Multi-user hosting
+
+These matter once teams share one hosted deployment; until then the single
+instance is acceptable.
+
+- [ ] **28. Per-person identity in hosted mode.** *(L)*
+  Run the caller's-rights probe, then wire the per-person connection source and
+  resolver already built (see `docs/principal-and-caches-design.md`).
+
+- [ ] **29. Shared query sessions and caches.** *(L)*
+  Move query sessions and the aggregate cache out of process so more than one
+  instance can run.
+
+- [ ] **30. Server-side workbooks.** *(L)*
+  Save, share read-only, and keep versions of workbooks on the server, with
+  autosave.
+
+- [ ] **31. Staged exports for very large results.** *(L)*
+  Snowflake writes files to a controlled stage and the server hands out
+  download links, for results beyond a few million rows.
