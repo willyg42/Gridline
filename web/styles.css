@@ -20,11 +20,7 @@ body { margin: 0; min-width: 920px; background: var(--canvas); color: var(--ink)
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 
-.app-shell { height: 100vh; height: 100dvh; display: grid; grid-template-columns: 68px minmax(0, 1fr); overflow: hidden; }
-.rail { background: var(--nav); display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 0; }
-.brand-mark { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 20px; border-radius: 11px; background: linear-gradient(145deg, #51d7f3, #3478f6); color: white; font-weight: 800; box-shadow: 0 8px 20px #0b5abf55; }
-.rail-button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #8794aa; font-size: 20px; }
-.rail-button:hover, .rail-button.active { color: white; background: #ffffff17; }
+.app-shell { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 
 .workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px 32px 28px; overflow: hidden; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
@@ -37,7 +33,14 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .table-title:focus { border-color: #8eb0f7; background: white; box-shadow: 0 0 0 2px #2563eb12; }
 .table-source { min-width: 0; overflow: hidden; color: #8c96a9; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .saved-state { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
-.saved-state span { width: 6px; height: 6px; background: #31b989; border-radius: 50%; }
+.saved-state > span:first-child { width: 6px; height: 6px; background: #31b989; border-radius: 50%; }
+.saved-state.unsaved > span:first-child { background: #c9a227; }
+.saved-state.failed { color: #b42318; }
+.saved-state.failed > span:first-child { background: #b42318; }
+/* Until a table is chosen and read, the strip says so instead of showing empty tiles. */
+.metrics-empty { display: none; color: var(--muted); font-size: 11px; }
+.metrics.empty > * { display: none !important; }
+.metrics.empty > .metrics-empty { display: block !important; }
 .topbar-actions { display: flex; gap: 10px; align-items: center; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; background: white; color: #354057; }
 .button.primary { border-color: #1d4ed8; background: var(--blue); color: white; box-shadow: 0 4px 10px #2563eb2e; }

@@ -18,6 +18,23 @@ let timer = null;
 let failedMessage = "";
 let boundName = "";
 
+// describeSaved is the label beside the title: where the workbook is kept.
+// In the desktop window, once a file is chosen the autosave status says it instead.
+export function describeSaved({ desktop, fileName, storeFailed }) {
+	if (storeFailed) return { text: "Not saved", tone: "failed", title: "This workbook could not be stored. Use File › Save to keep a copy as a file." };
+	if (desktop && fileName) return { text: "", tone: "", title: "" };
+	if (desktop) return { text: "Not saved to a file", tone: "unsaved", title: "Kept in this window until you use File › Save to choose a file." };
+	return { text: "Saved in this browser", tone: "", title: "Kept in this browser on this computer. Use File › Save to keep a copy as a file." };
+}
+
+let storeFailed = false;
+
+// noteBrowserStore records whether the last write to browser storage worked.
+export function noteBrowserStore(ok) {
+	storeFailed = !ok;
+	renderStatus();
+}
+
 export function describeAutosave({ name, failed }) {
 	if (!name) return "";
 	if (failed) return `Could not save ${name}`;
@@ -33,6 +50,18 @@ function renderStatus() {
 	status.hidden = !text;
 	status.classList.toggle("failed", Boolean(failedMessage));
 	if (elements.showInFolder) elements.showInFolder.hidden = !boundName;
+	renderSaved();
+}
+
+function renderSaved() {
+	const label = elements.savedState;
+	if (!label) return;
+	const saved = describeSaved({ desktop: Boolean(nativeFiles()), fileName: boundName, storeFailed });
+	label.hidden = !saved.text;
+	label.title = saved.title;
+	label.classList.toggle("unsaved", saved.tone === "unsaved");
+	label.classList.toggle("failed", saved.tone === "failed");
+	if (elements.savedStateText) elements.savedStateText.textContent = saved.text;
 }
 
 async function writeNow() {
@@ -124,6 +153,7 @@ export async function finishBeforeClose(stored, native = nativeFiles()) {
 // browser copy of the workbook is written.
 export async function registerAutosave(adopt, stored) {
 	const native = nativeFiles();
+	renderSaved();
 	if (!native) return;
 	adoptOpened = adopt;
 	if (elements.recentSection) elements.recentSection.hidden = false;

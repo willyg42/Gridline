@@ -335,8 +335,13 @@ async function runFlows(page, baseUrl) {
 			toolbar: Math.round(document.querySelector('.toolbar').getBoundingClientRect().height),
 			firstRow: Math.round(document.querySelector('#gridBody td[data-column="0"]').getBoundingClientRect().top),
 			titles: document.querySelectorAll('#connectedTableName').length,
+			saved: document.getElementById('savedStateText').textContent,
+			strip: !document.getElementById('datasetMetrics').hidden && !document.getElementById('datasetMetrics').classList.contains('empty'),
+			rail: document.querySelectorAll('.rail').length,
 		})`));
 		assert(layout.titles === 1, "the table name is shown once");
+		assert(layout.saved === "Saved in this browser", `the saved label says where: ${layout.saved}`);
+		assert(layout.strip && layout.rail === 0, `the status tiles show and there is no side rail: ${JSON.stringify(layout)}`);
 		if (layout.width >= 1400) {
 			assert(layout.toolbar <= 48, `the toolbar should be one row at ${layout.width} px: ${layout.toolbar} px tall`);
 			assert(layout.firstRow <= 205, `the first data row should start near the top: ${layout.firstRow} px`);
@@ -1627,6 +1632,10 @@ async function runFlows(page, baseUrl) {
 	await step("manages worksheets: add, rename, switch, delete", async () => {
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden", "the new worksheet's source picker");
+		// With no table chosen nothing pretends there is one: no made-up name, no
+		// empty tiles, and no figures left over from the previous worksheet.
+		const empty = JSON.parse(await page.eval("JSON.stringify({ title: $('connectedTableName').value, placeholder: $('connectedTableName').placeholder, strip: $('datasetMetrics').hidden, rows: $('visibleRows').textContent, summary: $('selectionSummary').textContent })"));
+		assert(empty.title === "" && empty.placeholder === "No table chosen" && empty.strip && empty.rows === "" && empty.summary === "", `an empty worksheet shows no placeholders: ${JSON.stringify(empty)}`);
 		// The button stays disabled until the table's columns have loaded.
 		await page.until("!$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0", "the picker to finish loading columns");
 		await page.eval("$('openWorksheetButton').click(); true");
@@ -1861,7 +1870,7 @@ async function runFlows(page, baseUrl) {
 			} } };
 			const autosave = await import('/app/workbook-autosave.js');
 			await autosave.registerAutosave(async () => true, () => {});
-			const shown = { status: $('autosaveState').textContent };
+			const shown = { status: $('autosaveState').textContent, savedHidden: $('savedState').hidden };
 			$('fileMenuButton').click();
 			await wait(200);
 			shown.open = $('fileMenu').open;
@@ -1888,13 +1897,14 @@ async function runFlows(page, baseUrl) {
 		})()`);
 		const shown = JSON.parse(result);
 		assert(shown.status === "Autosaving to plan.gridline" && shown.open && shown.reveal, `the desktop file items appear: ${result}`);
+		assert(shown.savedHidden, "with a file chosen, the autosave status replaces the saved label");
 		assert(shown.recent.join() === "plan.gridline,older.gridline", `the recent list: ${result}`);
 		assert(shown.closedAfterChoice, "choosing an item closes the menu");
 		assert(shown.writes === 1 && shown.hasWorkbook, "Save writes straight to the chosen file");
 		assert(shown.shortcutWrites === 2, `Ctrl+S saves too: ${result}`);
 		assert(shown.revealed, "Show in folder reaches the window");
 		assert(shown.keptFile, `declining New keeps the workbook and its file: ${result}`);
-		await page.eval("(() => { delete window.go; $('recentSection').hidden = true; $('showInFolderButton').hidden = true; $('autosaveState').hidden = true; return true; })()");
+		await page.eval("(async () => { delete window.go; $('recentSection').hidden = true; $('showInFolderButton').hidden = true; $('autosaveState').hidden = true; const autosave = await import('/app/workbook-autosave.js'); autosave.noteBoundFile(''); return true; })()");
 	});
 
 	await step("keeps workbooks larger than local storage allows", async () => {

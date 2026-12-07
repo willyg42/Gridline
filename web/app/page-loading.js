@@ -291,6 +291,7 @@ export function setLoading(active, message = "Querying warehouse…") {
 	elements.loading.classList.toggle("hidden", !active);
 	elements.grid.setAttribute("aria-busy", String(active));
 	if (active) {
+		renderConnectedTableHeader();
 		elements.connectedTableRefreshState.textContent = message;
 		elements.connectedTableRefreshState.className = "querying";
 	} else renderConnectedTableHeader();

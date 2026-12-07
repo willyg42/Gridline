@@ -26,7 +26,7 @@ Larger plans live in `PLANS.md`; this file is for specific, small items.
 - [x] The chart dock collapses to a slim bar.
 - [ ] The chart dock's height cannot be dragged, and its collapsed state is not
   saved with the workbook.
-- [x] The left rail's single "Data explorer" mark is no longer a button.
+- [x] The left rail, which held only an inactive "Data explorer" mark, is removed.
 
 ## Known quirks
 
