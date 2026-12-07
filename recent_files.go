@@ -122,6 +122,15 @@ func (recent *recentWorkbooks) openable(path string) bool {
 	return false
 }
 
+// unbind forgets the window's file, for a new workbook: autosave then waits for
+// the next Save, so the blank workbook never overwrites the old file.
+func (recent *recentWorkbooks) unbind() {
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	recent.current = ""
+	recent.offered = ""
+}
+
 func (recent *recentWorkbooks) currentPath() string {
 	recent.mu.Lock()
 	defer recent.mu.Unlock()

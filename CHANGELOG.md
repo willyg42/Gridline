@@ -3,6 +3,17 @@
 All notable changes are listed here, newest first. Versions follow the release
 tags.
 
+## Unreleased
+
+### Changed
+- File menu: Open, Save, Recent and the exports moved from a row of top-bar buttons into one File menu (New workbook, Open…, Recent, Save, Save as…, Show in folder, Export view as CSV, and Export all rows with one item per file type). Ctrl+O, Ctrl+S and Ctrl+Shift+S work anywhere in the page (Command on a Mac), and the menu opens with the Down arrow, moves with the arrow keys and closes with Escape. The top bar now holds the File menu, the autosave status and the connection button.
+
+### Added
+- New workbook: replaces the workbook in this window with an empty one after a confirmation, keeping the previous one under the same backup key as Open. In the desktop window it stops autosaving to the old file until the new workbook is saved.
+
+### Fixed
+- Opening a file in the desktop window within two seconds of an edit could write the old workbook into the newly opened file. Pending edits are now written to the old file before the window switches.
+
 ## 0.2.0 - 2026-12-07
 
 Highlights: one spreadsheet-style pivot (Group folded in, live updates, filters, its own worksheet, up to eight values and 5,000 cells, Top 10); workbook files with native dialogs, Recent and autosave in the desktop app; workbooks kept in IndexedDB so large ones open.

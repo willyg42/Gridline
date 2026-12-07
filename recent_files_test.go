@@ -78,6 +78,24 @@ func TestAutosaveWritesOnlyToTheBoundFile(t *testing.T) {
 	}
 }
 
+func TestNewWorkbookStopsAutosavingToTheOldFile(t *testing.T) {
+	dir := t.TempDir()
+	recent := newRecentWorkbooks("")
+	target := writeTemp(t, dir, "plan.gridline")
+	recent.record(target)
+	recent.unbind()
+	if path, err := recent.autosave(`{"blank":true}`); path != "" || err != nil {
+		t.Fatalf("autosave after unbind = %q, %v", path, err)
+	}
+	data, _ := os.ReadFile(target)
+	if strings.Contains(string(data), "blank") {
+		t.Fatalf("old file was overwritten: %s", data)
+	}
+	if len(recent.list()) != 1 {
+		t.Fatalf("the old file should stay in Recent: %v", recent.list())
+	}
+}
+
 func TestOpenedFileIsBoundOnlyAfterConfirmation(t *testing.T) {
 	dir := t.TempDir()
 	recent := newRecentWorkbooks("")

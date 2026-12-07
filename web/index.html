@@ -28,26 +28,32 @@
           </div>
         </div>
         <div class="topbar-actions">
-          <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
-          <button class="button ghost" id="openWorkbookButton" type="button" title="Open a workbook file">Open</button>
-          <button class="button ghost" id="saveWorkbookButton" type="button" title="Save this workbook as a file (the desktop window then keeps saving to it)">Save</button>
+          <span class="autosave-state" id="autosaveState" hidden></span>
+          <details class="file-menu" id="fileMenu">
+            <summary class="button ghost" id="fileMenuButton" aria-haspopup="menu">File</summary>
+            <div class="file-menu-list" id="fileMenuList" role="menu" aria-label="File">
+              <button class="menu-item" id="newWorkbookButton" type="button" role="menuitem">New workbook</button>
+              <button class="menu-item" id="openWorkbookButton" type="button" role="menuitem">Open…<kbd data-shortcut="O"></kbd></button>
+              <div class="menu-section" id="recentSection" hidden>
+                <div class="menu-heading">Recent</div>
+                <div class="recent-list" id="recentList"></div>
+              </div>
+              <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="saveWorkbookButton" type="button" role="menuitem">Save<kbd data-shortcut="S"></kbd></button>
+              <button class="menu-item" id="saveAsWorkbookButton" type="button" role="menuitem">Save as…<kbd data-shortcut="Shift S"></kbd></button>
+              <button class="menu-item" id="showInFolderButton" type="button" role="menuitem" hidden>Show in folder</button>
+              <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="exportButton" type="button" role="menuitem">Export view as CSV</button>
+              <div class="menu-heading">Export all rows</div>
+              <button class="menu-item indented" type="button" role="menuitem" data-export-format="csv">CSV</button>
+              <button class="menu-item indented" type="button" role="menuitem" data-export-format="xlsx">Excel (.xlsx)</button>
+              <button class="menu-item indented" type="button" role="menuitem" data-export-format="parquet">Parquet</button>
+              <button class="menu-item indented" type="button" role="menuitem" data-export-format="jsonl">JSON Lines</button>
+              <button class="menu-item indented" type="button" role="menuitem" data-export-format="tsv">TSV</button>
+            </div>
+          </details>
           <input type="file" id="openWorkbookInput" accept=".gridline,application/json" hidden>
-          <span class="file-tools" id="fileTools" hidden>
-            <details class="recent-menu" id="recentMenu"><summary class="button ghost" title="Reopen a workbook you used lately">Recent</summary><div class="recent-list" id="recentList"></div></details>
-            <button class="button ghost" id="showInFolderButton" type="button" title="Show this workbook file in its folder" hidden>Show in folder</button>
-            <span class="autosave-state" id="autosaveState" hidden></span>
-          </span>
-          <button class="button ghost" id="exportButton">Export view</button>
-          <span class="export-all">
-            <button class="button ghost" id="exportAllButton" type="button" title="Download every row the current search and filters select">Export all rows</button>
-            <select id="exportFormat" aria-label="Export file type" title="File type">
-              <option value="csv">CSV</option>
-              <option value="xlsx">Excel (.xlsx)</option>
-              <option value="parquet">Parquet</option>
-              <option value="jsonl">JSON Lines</option>
-              <option value="tsv">TSV</option>
-            </select>
-          </span>
+          <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
         </div>
       </header>
 

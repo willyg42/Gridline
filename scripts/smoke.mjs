@@ -238,6 +238,14 @@ const helpers = `
 	window.dataRows = () => [...document.querySelectorAll('#gridBody tr')].filter((tr) => tr.querySelector('td[data-column="0"]')?.textContent.trim());
 	window.sortLabel = (name) => [...document.querySelectorAll('#gridHead th.sortable .column-label')].find((label) => label.textContent.includes(name));
 	window.fire = (element, type, init) => element.dispatchEvent(new Event(type, { bubbles: true, ...(init || {}) }));
+	// fileMenu opens the File menu the way a person does and chooses an item in it.
+	window.fileMenu = (selector) => {
+		if (!$('fileMenu').open) $('fileMenuButton').click();
+		const item = document.querySelector('#fileMenuList ' + selector);
+		if (!item || item.offsetParent === null) throw new Error('File menu item not shown: ' + selector);
+		item.click();
+		return true;
+	};
 	window.smokePick = (row, column) => {
 		const target = window.cell(row, column);
 		for (const type of ["mousedown", "mouseup", "click"]) target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0 }));
@@ -699,7 +707,7 @@ async function runFlows(page, baseUrl) {
 			await page.until("!$('matchingMetric').hidden", "the filter to apply");
 			// Capture the download link instead of letting the browser save a file.
 			await page.eval("window.__exportLink = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.href.includes('/api/v1/exports/')) { window.__exportLink = this.href; return; } return click.call(this); }; true");
-			await page.eval("$('exportAllButton').click(); true");
+			await page.eval("fileMenu('[data-export-format=\"csv\"]')");
 			const link = await page.until("window.__exportLink", "the export download link");
 			const text = await page.eval(`fetch(${JSON.stringify(link)}).then((r) => r.text())`);
 			const lines = text.replace(/^\uFEFF/, "").split("\r\n").filter(Boolean);
@@ -708,12 +716,11 @@ async function runFlows(page, baseUrl) {
 			const region = header.indexOf("region");
 			assert(region >= 0, "the export should include the region column");
 			assert(lines.slice(1).every((line) => line.split(",")[region] === "Central"), "every exported row should match the filter");
-			// The file type picker changes what the server writes.
-			await page.until("!$('exportAllButton').disabled", "the export button to be ready again", 5000);
-			await page.eval("window.__exportLink = null; $('exportFormat').value = 'parquet'; $('exportAllButton').click(); true");
+			// Each file type in the menu changes what the server writes.
+			await page.until("!document.querySelector('[data-export-format]').disabled", "the export items to be ready again", 5000);
+			await page.eval("window.__exportLink = null; fileMenu('[data-export-format=\"parquet\"]')");
 			const parquetLink = await page.until("window.__exportLink", "the Parquet download link");
 			assert(parquetLink && await page.eval("fetch(" + JSON.stringify(parquetLink) + ").then((r) => r.arrayBuffer()).then((b) => String.fromCharCode(...new Uint8Array(b).slice(0, 4)))") === "PAR1", "a Parquet export should start with the Parquet signature");
-			await page.eval("$('exportFormat').value = 'csv'; true");
 		} finally {
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
 		}
@@ -799,7 +806,7 @@ async function runFlows(page, baseUrl) {
 			try { await action(); await wait(150); } finally { URL.createObjectURL = originalCreate; HTMLAnchorElement.prototype.click = originalClick; }
 			return { name: names[0], csv: blobs[0] ? await blobs[0].text() : null, toast: $('toast').textContent };
 		})`;
-		const detail = await page.eval(`${capture}(async () => $('exportButton').click())`);
+		const detail = await page.eval(`${capture}(async () => fileMenu('#exportButton'))`);
 		assert(detail.name === "Worksheet-1.csv", `file name should come from the worksheet name, got ${detail.name}`);
 		const lines = detail.csv.split("\n");
 		assert(lines[0] === '"order_id","business_date","region","restaurant","net_sales","transactions","labor_pct","status"', `unexpected header: ${lines[0]}`);
@@ -818,7 +825,7 @@ async function runFlows(page, baseUrl) {
 		})()`);
 		try {
 			await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr').length === 7", "the pivot rows");
-			const pivoted = await page.eval(`${capture}(async () => $('exportButton').click())`);
+			const pivoted = await page.eval(`${capture}(async () => fileMenu('#exportButton'))`);
 			const pivotLines = pivoted.csv.split("\n");
 			assert(pivotLines.length === 8, `six regions, a grand total and a header, got ${pivotLines.length} lines`);
 			assert(pivotLines[0].startsWith('"Region"'), `pivot export should use the grid's labels: ${pivotLines[0]}`);
@@ -1798,7 +1805,7 @@ async function runFlows(page, baseUrl) {
 			const originalCreate = URL.createObjectURL; const originalClick = HTMLAnchorElement.prototype.click;
 			URL.createObjectURL = (blob) => { blobs.push(blob); return 'blob:smoke'; };
 			HTMLAnchorElement.prototype.click = function () { names.push(this.download); };
-			try { $('saveWorkbookButton').click(); await wait(250); } finally { URL.createObjectURL = originalCreate; HTMLAnchorElement.prototype.click = originalClick; }
+			try { fileMenu('#saveWorkbookButton'); await wait(250); } finally { URL.createObjectURL = originalCreate; HTMLAnchorElement.prototype.click = originalClick; }
 			return { name: names[0], text: blobs[0] ? await blobs[0].text() : null };
 		})()`);
 		assert(/\.gridline$/.test(saved.name || ""), `a .gridline file is offered: ${saved.name}`);
@@ -1827,8 +1834,8 @@ async function runFlows(page, baseUrl) {
 	});
 
 	await step("keeps recent files and autosaves to the file chosen in the desktop window", async () => {
-		const hiddenInBrowser = await page.eval("document.getElementById('fileTools').hidden === true");
-		assert(hiddenInBrowser, "the recent-files controls are hidden outside the desktop window");
+		const browserOnly = await page.eval("JSON.stringify({ recent: $('recentSection').hidden, reveal: $('showInFolderButton').hidden, status: $('autosaveState').hidden })");
+		assert(browserOnly === JSON.stringify({ recent: true, reveal: true, status: true }), `the desktop-only file items are hidden in a browser: ${browserOnly}`);
 		const result = await page.eval(`(async () => {
 			const writes = [];
 			window.go = { main: { DesktopFiles: {
@@ -1836,28 +1843,44 @@ async function runFlows(page, baseUrl) {
 				RecentWorkbooks: async () => [{ name: 'plan.gridline', path: 'C:/plans/plan.gridline' }, { name: 'older.gridline', path: 'C:/plans/older.gridline' }],
 				AutosaveWorkbook: async (text) => { writes.push(text); return 'C:/plans/plan.gridline'; },
 				ShowWorkbookInFolder: async () => { window.__revealed = true; },
+				StartNewWorkbook: async () => { window.__unbound = true; },
 			} } };
 			const autosave = await import('/app/workbook-autosave.js');
 			await autosave.registerAutosave(async () => true, () => {});
-			const shown = { tools: !document.getElementById('fileTools').hidden, status: document.getElementById('autosaveState').textContent, reveal: !document.getElementById('showInFolderButton').hidden };
-			document.querySelector('#recentMenu summary').click();
+			const shown = { status: $('autosaveState').textContent };
+			$('fileMenuButton').click();
 			await wait(200);
+			shown.open = $('fileMenu').open;
 			shown.recent = [...document.querySelectorAll('#recentList .recent-item')].map((item) => item.textContent);
-			$('saveWorkbookButton').click();
+			shown.reveal = $('showInFolderButton').offsetParent !== null;
+			fileMenu('#saveWorkbookButton');
 			await wait(300);
+			shown.closedAfterChoice = !$('fileMenu').open;
 			shown.writes = writes.length;
 			shown.hasWorkbook = writes[0]?.includes('RESTAURANT_PERFORMANCE') === true;
-			$('showInFolderButton').click();
+			// Ctrl+S saves the same way, from anywhere in the page.
+			document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+			await wait(300);
+			shown.shortcutWrites = writes.length;
+			fileMenu('#showInFolderButton');
 			await wait(100);
 			shown.revealed = window.__revealed === true;
+			// Declining a new workbook changes nothing and keeps the file.
+			window.confirm = () => false;
+			fileMenu('#newWorkbookButton');
+			await wait(200);
+			shown.keptFile = window.__unbound !== true && $('autosaveState').textContent === 'Autosaving to plan.gridline';
 			return JSON.stringify(shown);
 		})()`);
 		const shown = JSON.parse(result);
-		assert(shown.tools && shown.status === "Autosaving to plan.gridline" && shown.reveal, `the desktop controls appear: ${result}`);
-		assert(shown.recent.join() === "plan.gridline,older.gridline,Save as…", `the recent list: ${result}`);
+		assert(shown.status === "Autosaving to plan.gridline" && shown.open && shown.reveal, `the desktop file items appear: ${result}`);
+		assert(shown.recent.join() === "plan.gridline,older.gridline", `the recent list: ${result}`);
+		assert(shown.closedAfterChoice, "choosing an item closes the menu");
 		assert(shown.writes === 1 && shown.hasWorkbook, "Save writes straight to the chosen file");
+		assert(shown.shortcutWrites === 2, `Ctrl+S saves too: ${result}`);
 		assert(shown.revealed, "Show in folder reaches the window");
-		await page.eval("(() => { delete window.go; document.getElementById('fileTools').hidden = true; return true; })()");
+		assert(shown.keptFile, `declining New keeps the workbook and its file: ${result}`);
+		await page.eval("(() => { delete window.go; $('recentSection').hidden = true; $('showInFolderButton').hidden = true; $('autosaveState').hidden = true; return true; })()");
 	});
 
 	await step("keeps workbooks larger than local storage allows", async () => {

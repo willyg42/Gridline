@@ -19,8 +19,8 @@ Gridline is an independent open-source project and is not affiliated with, endor
 - A shared provider boundary with deterministic demo and live Snowflake implementations
 - Snowflake service-identity modes using RSA key-pair authentication locally or a rotating Snowflake OAuth token in Snowpark Container Services
 - Snowflake-executed pivot tables with row-total sorting, Top/Bottom N ranking, numeric value thresholds, per-measure formatting, accurate independent source totals, and drill-through
-- Workbook files (`.gridline`): Save and Open, drag a file onto the window to open it; in the desktop app, native dialogs, a Recent menu, autosave to the chosen file, and Show in folder
-- Export all rows as CSV, TSV, JSON Lines, Parquet or Excel, streamed from Snowflake, plus an on-request exact count of the rows the current search and filters select
+- A File menu with New workbook, Open, Save and Save as for `.gridline` workbook files (Ctrl+O, Ctrl+S, Ctrl+Shift+S), or drag a file onto the window to open it; in the desktop app, native dialogs, a Recent list, autosave to the chosen file, and Show in folder
+- Export the view as CSV, or export all rows as CSV, TSV, JSON Lines, Parquet or Excel from the File menu, streamed from Snowflake, plus an on-request exact count of the rows the current search and filters select
 - Pivot-linked bar, line, and KPI chart objects with measure selection, titles, legends, data labels, drill-through, and persisted widths, shown side by side in a dock below the pivot
 
 ## Run it

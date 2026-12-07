@@ -77,11 +77,11 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
   | Check | Expected | Result |
   | --- | --- | --- |
-  | Save, first time | Native save dialog; file written; "Autosaving to NAME.gridline" and Show in folder appear | Not run |
+  | Save, first time | Native save dialog; file written; "Autosaving to NAME.gridline" appears and the File menu offers Show in folder | Not run |
   | Save again | No dialog; toast "Saved NAME.gridline" | Not run |
   | Autosave | An edit reaches the file about 2 s later (file time changes) | Not run |
   | Close right after an edit | The edit is in the file after the window closes; closing takes at most 3 s | Not run |
-  | Recent | Lists the file, then Save as… | Not run |
+  | Recent | The File menu lists the file under Recent | Not run |
   | Show in folder | File Explorer opens with the file selected | Not run |
   | Reopen from Recent | Asks before replacing; workbook loads; autosave continues to that file | Not run |
   | Open dialog | Native open dialog filtered to `.gridline`; same as above | Not run |
@@ -93,7 +93,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   set-up. A fresh desktop build and an empty test folder
   (`Documents\GridLine-desktop-test`) are ready.
 
-- [ ] **8. Put file actions in one File menu.** *(M)*
+- [x] **8. Put file actions in one File menu.** *(M)* Done 2026-12-07: New workbook, Open…, Recent, Save, Save as…, Show in folder and the exports (one item per file type) are in one File menu, with Ctrl+O, Ctrl+S and Ctrl+Shift+S and arrow-key navigation. Smoke tests use the menu. Also fixed: opening a file within two seconds of an edit could write the old workbook into the new file.
   The top bar has Open, Save, Recent, Export view, Export all rows and a format
   picker side by side. Group them in a File menu (New, Open, Recent, Save, Save
   as, Export view, Export all rows…), with the usual keyboard shortcuts

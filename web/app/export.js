@@ -52,14 +52,20 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 
 // exportAll asks the server for a one-time download link and lets the browser
 // stream the file to disk, so no rows pass through page memory.
-async function exportAll() {
-	if (!state.page || elements.exportAll.disabled) return;
-	elements.exportAll.disabled = true;
+// Each "Export all rows" menu item names its file type; all of them wait while
+// one export is starting.
+function setExporting(busy) {
+	for (const item of elements.exportAllItems) item.disabled = busy;
+}
+
+async function exportAll(format = "csv") {
+	if (!state.page || elements.exportAllItems.some((item) => item.disabled)) return;
+	setExporting(true);
 	try {
 		const response = await fetch("/api/v1/exports", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(exportDefinition(actions.createQuerySnapshot(), state.worksheetName, elements.exportFormat.value)),
+			body: JSON.stringify(exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format)),
 		});
 		const body = await response.json().catch(() => ({}));
 		if (!response.ok) {
@@ -76,11 +82,11 @@ async function exportAll() {
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {
-		setTimeout(() => { elements.exportAll.disabled = false; }, 1500);
+		setTimeout(() => setExporting(false), 1500);
 	}
 }
 
 export function registerExportEvents() {
 	elements.export.addEventListener("click", exportCSV);
-	elements.exportAll.addEventListener("click", exportAll);
+	for (const item of elements.exportAllItems) item.addEventListener("click", () => exportAll(item.dataset.exportFormat));
 }

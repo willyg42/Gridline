@@ -65,6 +65,11 @@ export function flushAutosave() {
 
 export function noteBoundFile(name) {
 	boundName = name || "";
+	// Without a file, a pending write has nowhere to go.
+	if (!boundName) {
+		clearTimeout(timer);
+		timer = null;
+	}
 	failedMessage = "";
 	renderStatus();
 }
@@ -80,31 +85,19 @@ async function refreshRecent() {
 		empty.textContent = "No recent workbooks";
 		elements.recentList.append(empty);
 	}
-	const saveCopy = document.createElement("button");
-	saveCopy.type = "button";
-	saveCopy.className = "recent-item recent-save-as";
-	saveCopy.textContent = "Save as…";
-	saveCopy.addEventListener("click", () => {
-		if (elements.recentMenu) elements.recentMenu.open = false;
-		saveAs?.();
-	});
 	for (const entry of entries) {
 		const item = document.createElement("button");
 		item.type = "button";
-		item.className = "recent-item";
+		item.className = "menu-item recent-item";
+		item.setAttribute("role", "menuitem");
 		item.title = entry.path;
 		item.textContent = entry.name;
-		item.addEventListener("click", () => {
-			if (elements.recentMenu) elements.recentMenu.open = false;
-			openRecentWorkbook(entry.path);
-		});
+		item.addEventListener("click", () => openRecentWorkbook(entry.path));
 		elements.recentList.append(item);
 	}
-	elements.recentList.append(saveCopy);
 }
 
 let adoptOpened = null;
-let saveAs = null;
 
 async function openRecentWorkbook(path) {
 	try {
@@ -129,21 +122,17 @@ export async function finishBeforeClose(stored, native = nativeFiles()) {
 // registerAutosave wires the controls. adopt(name, text) must resolve to true
 // once the person agreed to replace the workbook; stored() resolves once the
 // browser copy of the workbook is written.
-export async function registerAutosave(adopt, chooseFile, stored) {
+export async function registerAutosave(adopt, stored) {
 	const native = nativeFiles();
 	if (!native) return;
 	adoptOpened = adopt;
-	saveAs = chooseFile;
-	if (elements.fileTools) elements.fileTools.hidden = false;
+	if (elements.recentSection) elements.recentSection.hidden = false;
 	try {
 		noteBoundFile((await native.CurrentWorkbook())?.name);
 	} catch {
 		noteBoundFile("");
 	}
-	elements.recentMenu?.addEventListener("toggle", () => { if (elements.recentMenu.open) refreshRecent(); });
-	document.addEventListener("click", (event) => {
-		if (elements.recentMenu?.open && !elements.recentMenu.contains(event.target)) elements.recentMenu.open = false;
-	});
+	elements.fileMenu?.addEventListener("toggle", () => { if (elements.fileMenu.open) refreshRecent(); });
 	elements.showInFolder?.addEventListener("click", () => native.ShowWorkbookInFolder().catch((error) => window.alert(String(error?.message || error))));
 	window.addEventListener("beforeunload", () => { flushAutosave(); });
 	// The desktop window holds its first close request and sends this event, so
