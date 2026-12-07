@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -18,11 +19,12 @@ const maximumRecentWorkbooks = 10
 // the person already chose. The list is stored as JSON in the user's config
 // folder; it holds file paths only, never workbook content.
 type recentWorkbooks struct {
-	mu      sync.Mutex
-	storage string   // JSON file holding the list; empty keeps it in memory only
-	paths   []string // most recent first
-	offered string   // chosen by an open dialog or the recent list, not yet bound
-	current string   // the file this window autosaves to
+	mu        sync.Mutex
+	storage   string   // JSON file holding the list; empty keeps it in memory only
+	paths     []string // most recent first
+	offered   string   // chosen by an open dialog or the recent list, not yet bound
+	current   string   // the file this window autosaves to
+	requested string   // passed by the system to open, not yet taken by the page
 }
 
 func newRecentWorkbooks(storage string) *recentWorkbooks {
@@ -188,4 +190,54 @@ func (recent *recentWorkbooks) openRecent(path string) (map[string]string, error
 	}
 	recent.offer(path)
 	return map[string]string{"name": filepath.Base(path), "content": content}, nil
+}
+
+// requestOpen remembers a file the system asked this window to open: one given
+// on the command line by a double-click, or passed on by a second launch. Like
+// a file chosen in the open dialog, it is offered when the page takes it and
+// bound only once the page agrees to replace the workbook.
+func (recent *recentWorkbooks) requestOpen(path string) {
+	if path == "" {
+		return
+	}
+	recent.mu.Lock()
+	defer recent.mu.Unlock()
+	recent.requested = path
+}
+
+// takeRequested reads the requested file, offers it for binding and forgets the
+// request. It returns empty values when nothing is waiting.
+func (recent *recentWorkbooks) takeRequested() (map[string]string, error) {
+	recent.mu.Lock()
+	path := recent.requested
+	recent.requested = ""
+	recent.mu.Unlock()
+	if path == "" {
+		return map[string]string{}, nil
+	}
+	content, err := readWorkbookFile(path)
+	if err != nil {
+		return nil, err
+	}
+	recent.offer(path)
+	return map[string]string{"name": filepath.Base(path), "content": content}, nil
+}
+
+// requestedWorkbookPath finds the workbook file among command-line arguments,
+// made absolute against dir (the launching process's working directory). It
+// returns "" when no argument names a workbook file.
+func requestedWorkbookPath(args []string, dir string) string {
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "-") || !strings.EqualFold(filepath.Ext(arg), workbookFileExtension) {
+			continue
+		}
+		if !filepath.IsAbs(arg) && dir != "" {
+			arg = filepath.Join(dir, arg)
+		}
+		if absolute, err := filepath.Abs(arg); err == nil {
+			return absolute
+		}
+		return arg
+	}
+	return ""
 }

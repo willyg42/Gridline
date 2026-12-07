@@ -41,7 +41,7 @@ The release page also offers a native-window build (`gridline-desktop`). It runs
 .\scripts\build-desktop.ps1
 ```
 
-or, on any platform, `go build -tags desktop,production -o gridline-desktop .` (Linux also needs `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`, plus the `webkit2_41` build tag). macOS builds are not signed, so Gatekeeper may ask you to approve the first launch. Single sign-on still opens your normal browser for the identity-provider page.
+or, on any platform, `go build -tags desktop,production -o gridline-desktop .` (Linux also needs `libgtk-3-dev` and `libwebkit2gtk-4.1-dev`, plus the `webkit2_41` build tag). On Windows, starting the desktop app registers `.gridline` files for your user account, so double-clicking a workbook opens it (in the window that is already open, if there is one). macOS builds are not signed, so Gatekeeper may ask you to approve the first launch. Single sign-on still opens your normal browser for the identity-provider page.
 
 Run tests:
 

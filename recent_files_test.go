@@ -142,3 +142,61 @@ func TestRevealArguments(t *testing.T) {
 		t.Fatal("revealing nothing should fail")
 	}
 }
+
+func TestFileFromTheSystemIsOfferedOnceAndBoundOnlyAfterConfirmation(t *testing.T) {
+	dir := t.TempDir()
+	recent := newRecentWorkbooks("")
+	if taken, err := recent.takeRequested(); err != nil || len(taken) != 0 {
+		t.Fatalf("nothing requested yet: %v, %v", taken, err)
+	}
+	plan := writeTemp(t, dir, "plan.gridline")
+	recent.requestOpen(plan)
+	taken, err := recent.takeRequested()
+	if err != nil || taken["name"] != "plan.gridline" || taken["content"] == "" {
+		t.Fatalf("taken = %v, %v", taken, err)
+	}
+	if recent.currentPath() != "" {
+		t.Fatal("taking the file must not bind it before the page agrees")
+	}
+	if again, _ := recent.takeRequested(); len(again) != 0 {
+		t.Fatalf("a request is taken only once: %v", again)
+	}
+	if bound, err := recent.bindOffered(); err != nil || bound != plan {
+		t.Fatalf("bound = %q, %v", bound, err)
+	}
+	if list := recent.list(); len(list) != 1 || list[0] != plan {
+		t.Fatalf("an opened file joins Recent: %v", list)
+	}
+}
+
+func TestFileFromTheSystemThatCannotBeReadIsReported(t *testing.T) {
+	recent := newRecentWorkbooks("")
+	recent.requestOpen(filepath.Join(t.TempDir(), "missing.gridline"))
+	if _, err := recent.takeRequested(); err == nil {
+		t.Fatal("a missing file should be reported")
+	}
+	if _, err := recent.bindOffered(); err == nil {
+		t.Fatal("a file that could not be read must not be offered")
+	}
+}
+
+func TestRequestedWorkbookPathFindsTheWorkbookArgument(t *testing.T) {
+	dir := t.TempDir()
+	absolute := filepath.Join(dir, "Plan.GRIDLINE")
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{nil, ""},
+		{[]string{"--version"}, ""},
+		{[]string{"notes.txt"}, ""},
+		{[]string{absolute}, absolute},
+		{[]string{"-flag", "plan.gridline"}, filepath.Join(dir, "plan.gridline")},
+		{[]string{filepath.Join("sub", "plan.gridline")}, filepath.Join(dir, "sub", "plan.gridline")},
+	}
+	for _, c := range cases {
+		if got := requestedWorkbookPath(c.args, dir); got != c.want {
+			t.Errorf("requestedWorkbookPath(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}

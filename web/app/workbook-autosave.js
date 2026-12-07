@@ -148,10 +148,26 @@ export async function finishBeforeClose(stored, native = nativeFiles()) {
 	}
 }
 
-// registerAutosave wires the controls. adopt(name, text) must resolve to true
-// once the person agreed to replace the workbook; stored() resolves once the
-// browser copy of the workbook is written.
-export async function registerAutosave(adopt, stored) {
+// openRequestedWorkbook opens a workbook file the system handed to the window
+// (a double-clicked file), if there is one. The person is asked first only when
+// the current workbook could be lost: it is not saved to a file and not empty.
+export async function openRequestedWorkbook(native = nativeFiles(), { blank = () => false } = {}) {
+	if (!native?.TakeRequestedWorkbook || !adoptOpened) return false;
+	try {
+		const opened = await native.TakeRequestedWorkbook();
+		if (!opened?.content) return false;
+		return await adoptOpened(opened.name, opened.content, { ask: !boundName && !blank() });
+	} catch (error) {
+		window.alert(String(error?.message || error || "The file could not be opened"));
+		return false;
+	}
+}
+
+// registerAutosave wires the controls. adopt(name, text, { ask }) must resolve
+// to true once the workbook was replaced (asking first unless ask is false);
+// stored() resolves once the browser copy of the workbook is written; blank()
+// says whether the workbook has nothing in it worth keeping.
+export async function registerAutosave(adopt, stored, blank = () => false) {
 	const native = nativeFiles();
 	renderSaved();
 	if (!native) return;
@@ -168,4 +184,7 @@ export async function registerAutosave(adopt, stored) {
 	// The desktop window holds its first close request and sends this event, so
 	// the last edits reach the file before it closes.
 	window.runtime?.EventsOn?.("gridline:before-close", () => finishBeforeClose(stored, native));
+	// A double-clicked workbook arrives at launch, or later from a second launch.
+	window.runtime?.EventsOn?.("gridline:open-requested", () => openRequestedWorkbook(native, { blank }));
+	await openRequestedWorkbook(native, { blank });
 }
