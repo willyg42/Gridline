@@ -101,7 +101,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   *Done when* the top bar shows one File menu and the connection button, and
   smoke tests use the menu.
 
-- [ ] **9. Reduce the rows of controls above the grid.** *(M)*
+- [x] **9. Reduce the rows of controls above the grid.** *(M)* Done 2026-12-07: the first data row moved from 280 px to 198 px at 1440 × 900 (82 px). The table name is the page title (rename it there) with its source beside it; the format controls and refresh time joined the main toolbar, which wraps on narrow windows; the duplicate table header row and its Configure button (which only opened Columns) are gone; the formula bar and spacing are tighter. The status strip was already one line.
   Five rows (title, status strip, toolbar, table header with format controls,
   formula bar) take about 250 px of a 900 px window. Merge the format controls
   into the main toolbar, show the table name once, and let the status strip

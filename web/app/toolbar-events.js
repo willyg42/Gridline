@@ -163,7 +163,6 @@ export function registerToolbarEvents() {
 	elements.refresh.addEventListener("click", () => resetPaging("Refreshing query result…", { clearCache: true }));
 	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
 	elements.connectedTableName.addEventListener("keydown", onConnectedTableNameKeydown);
-	elements.configureConnectedTable.addEventListener("click", () => elements.columnsButton.click());
 	elements.connectedTableFrame.addEventListener("mousedown", onConnectedTableFrameMouseDown);
 	elements.numberFormat.addEventListener("change", () => {
 		applySelectionFormat({ numberFormat: elements.numberFormat.value }, "Number format");

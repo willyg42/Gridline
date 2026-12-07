@@ -14,13 +14,6 @@ import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows } from "./grid-render.js";
 import { renderFreshness } from "./freshness.js";
 
-function renderSourceLabels() {
-	const source = state.page.source || {};
-	elements.sourceLocation.textContent = [source.database, source.schema].filter(Boolean).join(" / ") || "DATABASE / SCHEMA";
-	elements.sourceTable.textContent = source.table || "TABLE";
-	elements.sourceTable.title = [source.database, source.schema, source.table].filter(Boolean).join(".");
-}
-
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled(true);
 	elements.formattingStatus.textContent = "Formatting is available in detail rows";
@@ -70,7 +63,6 @@ export function render() {
 	const { rows } = state.page;
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();
-	renderSourceLabels();
 	renderMatchingCount();
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult));
 	elements.pivotBanner.hidden = !state.pivotResult;

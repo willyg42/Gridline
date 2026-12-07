@@ -7,6 +7,7 @@ tags.
 
 ### Changed
 - File menu: Open, Save, Recent and the exports moved from a row of top-bar buttons into one File menu (New workbook, Open…, Recent, Save, Save as…, Show in folder, Export view as CSV, and Export all rows with one item per file type). Ctrl+O, Ctrl+S and Ctrl+Shift+S work anywhere in the page (Command on a Mac), and the menu opens with the Down arrow, moves with the arrow keys and closes with Escape. The top bar now holds the File menu, the autosave status and the connection button.
+- More room for rows: the table name is now the page title (rename it by typing over it) with its source beside it, the cell format controls and the refresh time sit in the main toolbar, and the separate table header row is gone. At 1440 × 900 the first row of data starts 82 px higher. The header's Configure button, which only opened Columns, was removed.
 
 ### Added
 - New workbook: replaces the workbook in this window with an empty one after a confirmation, keeping the previous one under the same backup key as Open. In the desktop window it stops autosaving to the old file until the new workbook is saved.

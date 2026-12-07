@@ -26,11 +26,16 @@ button { cursor: pointer; }
 .rail-button { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #8794aa; font-size: 20px; }
 .rail-button:hover, .rail-button.active { color: white; background: #ffffff17; }
 
-.workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 18px 32px 28px; overflow: hidden; }
-.topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.workspace { min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 12px 32px 28px; overflow: hidden; }
+.topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
 .eyebrow { color: #8c96a9; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
-.title-row { display: flex; align-items: center; gap: 14px; }
-h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
+.title-row { min-width: 0; display: flex; align-items: center; gap: 12px; }
+h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
+/* The table's name is the page title; renaming it is typing over it. */
+.table-title { width: min(420px, 34vw); max-width: 100%; padding: 1px 5px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px; outline: 0; background: transparent; color: var(--ink); font: inherit; text-overflow: ellipsis; }
+.table-title:hover { border-color: #dbe2ed; background: white; }
+.table-title:focus { border-color: #8eb0f7; background: white; box-shadow: 0 0 0 2px #2563eb12; }
+.table-source { min-width: 0; overflow: hidden; color: #8c96a9; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .saved-state { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
 .saved-state span { width: 6px; height: 6px; background: #31b989; border-radius: 50%; }
 .topbar-actions { display: flex; gap: 10px; align-items: center; }
@@ -118,16 +123,21 @@ h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
 .source-column-empty { grid-column: 1 / -1; padding: 28px; color: #929cad; font-size: 11px; text-align: center; }
 .source-setup-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; }
 .source-setup-actions span { color: #8590a3; font-size: 10px; }
-.toolbar { flex: 0 0 54px; height: 54px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 5px; }
-.tool-button, .icon-button { height: 34px; border: 0; border-radius: 7px; background: transparent; color: #566278; font-size: 12px; font-weight: 600; }
-.tool-button { padding: 0 10px; }
+/* One row of tools, search and cell formatting; narrow windows wrap it. */
+.toolbar { flex: 0 0 auto; min-height: 42px; padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; border-bottom: 1px solid var(--line); }
+.toolbar-left, .toolbar-right { display: flex; align-items: center; gap: 4px; }
+.toolbar-right { margin-left: auto; }
+#connectedTableRefreshState { margin-right: 4px; color: #7d899b; font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#connectedTableRefreshState.querying { color: var(--blue); }
+#connectedTableRefreshState.error { color: #c33b4b; }
+.tool-button, .icon-button { height: 32px; border: 0; border-radius: 7px; background: transparent; color: #566278; font-size: 12px; font-weight: 600; }
+.tool-button { padding: 0 8px; }
 .tool-button span { margin-right: 5px; color: #7a879d; }
 .tool-button:hover, .icon-button:hover { background: #f1f4f8; color: var(--ink); }
 .tool-button.active { background: var(--blue-soft); color: var(--blue); }
-.icon-button { min-width: 34px; font-size: 16px; }
+.icon-button { min-width: 32px; font-size: 16px; }
 .divider { width: 1px; height: 22px; margin: 0 5px; background: var(--line); }
-.search { width: 250px; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 9px; background: #f4f6f9; border: 1px solid transparent; border-radius: 8px; color: #8792a5; }
+.search { width: 200px; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 9px; background: #f4f6f9; border: 1px solid transparent; border-radius: 8px; color: #8792a5; }
 .search:focus-within { background: white; border-color: #9ebbf8; box-shadow: 0 0 0 3px #2563eb12; }
 .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 12px; }
 kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; background: white; color: #8b94a5; font: 9px "DM Sans"; }
@@ -235,27 +245,10 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .columns-panel-footer span { max-width: 180px; color: #9099a9; font-size: 9px; line-height: 1.35; }
 .columns-panel-footer .button { flex: 0 0 auto; padding: 7px 9px; font-size: 10px; }
 
-.connected-table-frame { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 8px 10px 0; overflow: hidden; border: 1px solid #cfd7e4; border-radius: 9px 9px 0 0; background: white; transition: border-color .15s, box-shadow .15s; }
+.connected-table-frame { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 6px 10px 0; overflow: hidden; border: 1px solid #cfd7e4; border-radius: 9px 9px 0 0; background: white; transition: border-color .15s, box-shadow .15s; }
 .connected-table-frame.selected { border-color: #7ca3f5; box-shadow: 0 0 0 2px #2563eb1c; }
-.connected-table-header { flex: 0 0 48px; min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 10px; border-bottom: 1px solid var(--line); background: linear-gradient(90deg, #f8fbff, #fbfcfe); }
-.connected-table-identity { min-width: 0; display: flex; align-items: center; gap: 9px; }
-.connected-table-icon { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: #e5efff; color: var(--blue); font-size: 14px; }
-.connected-table-identity > div { min-width: 0; }
-.connected-table-identity input { width: min(340px, 36vw); height: 22px; display: block; padding: 0 4px; margin-left: -4px; border: 1px solid transparent; border-radius: 4px; outline: 0; background: transparent; color: #2b3850; font-size: 11px; font-weight: 700; text-overflow: ellipsis; }
-.connected-table-identity input:hover { border-color: #dbe2ed; background: white; }
-.connected-table-identity input:focus { border-color: #8eb0f7; background: white; box-shadow: 0 0 0 2px #2563eb12; }
-.connected-table-identity > div > span { min-width: 0; display: flex; align-items: center; gap: 6px; color: #8994a6; font-size: 9px; white-space: nowrap; }
-.connected-table-identity > div > span strong { color: #258362; font-weight: 700; }
-.connected-table-identity > div > span i { width: 3px; height: 3px; border-radius: 50%; background: #b7bfcc; }
-#connectedTableSource { overflow: hidden; text-overflow: ellipsis; }
-.connected-table-state { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; }
-.connected-table-state > span { color: #7d899b; font-size: 9px; font-variant-numeric: tabular-nums; }
-.connected-table-state > span.querying { color: var(--blue); }
-.connected-table-state > span.error { color: #c33b4b; }
-.connected-table-state button { height: 28px; padding: 0 10px; border: 1px solid #d7deea; border-radius: 6px; background: white; color: #536078; font-size: 10px; font-weight: 700; }
-.connected-table-state button:hover { border-color: #a9bde3; color: var(--blue); background: #f7faff; }
 
-.formula-bar { position: relative; flex: 0 0 38px; height: 38px; display: grid; grid-template-columns: 27px 27px 90px 38px 1fr; align-items: center; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.formula-bar { position: relative; flex: 0 0 32px; height: 32px; display: grid; grid-template-columns: 27px 27px 90px 38px 1fr; align-items: center; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .cell-reference, .fx { height: 100%; display: grid; place-items: center; border-right: 1px solid var(--line); }
 .formula-bar .cell-reference { min-width: 0; padding: 0 8px; border-width: 0 1px 0 0; border-color: var(--line); border-style: solid; border-radius: 0; outline: 0; background: white; color: #445066; text-align: center; font: 10px "JetBrains Mono", monospace; }
 .formula-bar .cell-reference:focus { position: relative; z-index: 2; background: #fbfdff; box-shadow: inset 0 0 0 2px #9ab8f5; }
@@ -281,8 +274,7 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .formula-diagnostic.error { color: #b43647; background: #fff6f7; }
 .formula-diagnostic.ready { color: #187459; background: #f2fbf7; }
 .formula-diagnostic.incomplete { color: #94651b; background: #fff9ee; }
-.format-bar { flex: 0 0 34px; min-height: 34px; display: flex; align-items: center; gap: 5px; padding: 0 10px; border-bottom: 1px solid var(--line); background: #fbfcfe; color: #667287; font-size: 9px; }
-.format-label { margin-right: 2px; color: #7c8799; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.format-bar { display: flex; align-items: center; gap: 4px; color: #667287; font-size: 10px; }
 .format-bar select { width: 105px; height: 24px; padding: 0 7px; border: 1px solid #d9e0ea; border-radius: 5px; background: white; color: #4f5b70; font-size: 9px; }
 .format-bar button { display: inline-flex; min-width: 25px; height: 24px; padding: 0 6px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #637089; font-size: 9px; font-weight: 700; }
 .format-bar button:hover { border-color: #d4deef; background: #edf3ff; color: var(--blue); }
@@ -292,7 +284,9 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .format-bar .alignment-button[data-alignment="right"] { justify-content: flex-end; }
 .format-bar .clear-formatting { width: auto; margin-left: 3px; padding: 0 8px; font-weight: 600; }
 .format-separator { width: 1px; height: 17px; margin: 0 2px; background: #dde3ec; }
-.formatting-status { margin-left: auto; color: #8792a4; white-space: nowrap; }
+.formatting-status { margin-left: 4px; color: #8792a4; white-space: nowrap; }
+/* Below this width the toolbar needs the room; the format buttons still show their state. */
+@media (max-width: 1500px) { .formatting-status { display: none; } }
 
 .go-to-dialog { width: min(430px, calc(100vw - 32px)); padding: 0; border: 1px solid #d7deea; border-radius: 12px; box-shadow: 0 24px 70px #17213a33; }
 .go-to-dialog::backdrop { background: #17213a44; backdrop-filter: blur(2px); }
@@ -503,7 +497,7 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 
 @media (max-height: 760px) {
   .workspace { padding-top: 14px; padding-bottom: 14px; }
-  .topbar { margin-bottom: 12px; }
+  .topbar { margin-bottom: 6px; }
   .metrics { display: none; }
 }
 
@@ -521,20 +515,7 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 
 /* Grouped and pivot results have no cells to edit or format. */
 .connected-table-frame.summary-view .formula-bar,
-.connected-table-frame.summary-view .format-bar { display: none; }
-
-/* One toolbar row: the connected-table identity on the left, cell formatting on the right.
-   Narrow windows stack them again. */
-@media (min-width: 1180px) {
-	.connected-table-frame { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr) auto; }
-	.connected-table-header { grid-column: 1; grid-row: 1; flex-basis: auto; min-height: 36px; height: 36px; }
-	.connected-table-icon { width: 22px; height: 22px; font-size: 12px; }
-	.format-bar { grid-column: 2; grid-row: 1; flex-basis: auto; min-height: 36px; height: 36px; background: linear-gradient(90deg, #fbfcfe, #fbfcfe); }
-	.formula-bar { grid-column: 1 / -1; grid-row: 2; }
-	.grid-wrap { grid-column: 1 / -1; grid-row: 3; min-height: 0; }
-	.chart-dock { grid-column: 1 / -1; grid-row: 4; }
-	.connected-table-frame.summary-view .connected-table-header { grid-column: 1 / -1; }
-}
+.sheet-card:has(.connected-table-frame.summary-view) .format-bar { display: none; }
 
 .sql-dialog { width: min(760px, calc(100vw - 32px)); padding: 0; border: 1px solid #d7deea; border-radius: 13px; color: #2c3850; box-shadow: 0 24px 70px #17213a38; }
 .sql-dialog::backdrop { background: #17213a44; backdrop-filter: blur(2px); }
