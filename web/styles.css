@@ -32,7 +32,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .table-title:hover { border-color: #dbe2ed; background: white; }
 .table-title:focus { border-color: #8eb0f7; background: white; box-shadow: 0 0 0 2px #2563eb12; }
 .table-source { min-width: 0; overflow: hidden; color: #8c96a9; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.saved-state { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+.saved-state { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .saved-state > span:first-child { width: 6px; height: 6px; background: #31b989; border-radius: 50%; }
 .saved-state.unsaved > span:first-child { background: #c9a227; }
 .saved-state.failed { color: #b42318; }
@@ -41,7 +41,8 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .metrics-empty { display: none; color: var(--muted); font-size: 11px; }
 .metrics.empty > * { display: none !important; }
 .metrics.empty > .metrics-empty { display: block !important; }
-.topbar-actions { display: flex; gap: 10px; align-items: center; }
+.topbar-actions { display: flex; flex: 0 0 auto; gap: 10px; align-items: center; }
+.topbar-actions .button { white-space: nowrap; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; background: white; color: #354057; }
 .button.primary { border-color: #1d4ed8; background: var(--blue); color: white; box-shadow: 0 4px 10px #2563eb2e; }
 
@@ -291,6 +292,18 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 /* Below this width the toolbar needs the room; the format buttons still show their state. */
 @media (max-width: 1500px) { .formatting-status { display: none; } }
 
+.help-button { width: 36px; padding: 9px 0; text-align: center; }
+.shortcut-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid #d7deea; border-radius: 12px; color: #2c3850; box-shadow: 0 24px 70px #17213a33; }
+.shortcut-dialog::backdrop { background: #17213a44; backdrop-filter: blur(2px); }
+.shortcut-dialog-heading { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px 6px; }
+.shortcut-dialog-heading h2 { margin: 0; font-size: 18px; }
+.shortcut-dialog-heading button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: #66738a; font-size: 18px; }
+.shortcut-dialog-heading button:hover { background: #f1f4f8; }
+.shortcut-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 32px; padding: 6px 22px 22px; }
+.shortcut-list h3 { margin: 12px 0 6px; color: #7d899b; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.shortcut-list dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 12px; }
+.shortcut-list dt { white-space: nowrap; color: #8792a5; }
+.shortcut-list dd { margin: 0; }
 .go-to-dialog { width: min(430px, calc(100vw - 32px)); padding: 0; border: 1px solid #d7deea; border-radius: 12px; box-shadow: 0 24px 70px #17213a33; }
 .go-to-dialog::backdrop { background: #17213a44; backdrop-filter: blur(2px); }
 .go-to-dialog form { display: grid; gap: 14px; padding: 22px; }

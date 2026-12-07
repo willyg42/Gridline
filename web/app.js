@@ -25,6 +25,7 @@ import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/w
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
 import { registerToolbarEvents } from "./app/toolbar-events.js";
+import { registerShortcutSheet } from "./app/shortcuts.js";
 
 // Feature modules call these through app/actions.js instead of importing each other.
 registerActions({
@@ -65,6 +66,7 @@ registerQueryInfoEvents();
 registerWorksheetEvents();
 registerCalculatedColumnEvents();
 registerSourceSetupEvents();
+registerShortcutSheet();
 
 renderWorksheetName();
 elements.search.value = state.search;

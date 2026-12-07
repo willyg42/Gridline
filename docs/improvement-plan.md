@@ -121,7 +121,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   column to fit its header and its first page of values, within a maximum.
   *Done when* the demo table shows every header in full at 1440 px wide.
 
-- [ ] **12. Add a keyboard shortcut sheet.** *(S)*
+- [x] **12. Add a keyboard shortcut sheet.** *(S)* Done 2026-12-07: `?`, Ctrl+/ (Command+/ on a Mac) and a ? button in the top bar open a sheet grouped into Move around, Edit, File, and Help and panels. The list is data in `web/app/shortcuts.js`; tests press every letter, digit and symbol with and without Ctrl and Shift, plus the navigation and function keys, through the real grid, page and File handlers and require the keys they act on to equal the keys listed. The probe found shortcuts that also fired with an extra Shift (Ctrl+Shift+D filled down, Ctrl+Shift+K focused search, and others); those now act only on the plain chord. Shift+Enter now moves up, as is usual, instead of down.
   Show it with `?` or Ctrl+/ and from a help button: navigation, selection,
   editing, fill, undo, Go to, File menu shortcuts.
   *Done when* every shortcut the app handles is listed and the list is tested

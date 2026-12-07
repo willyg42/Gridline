@@ -354,6 +354,21 @@ async function runFlows(page, baseUrl) {
 		}
 	});
 
+	await step("shows the keyboard shortcuts with ? and from the help button", async () => {
+		await page.eval("$('gridWrap').focus(); pressKey('?'); true");
+		await page.until("$('shortcutDialog').open", "the shortcut sheet from ?");
+		const sheet = JSON.parse(await page.eval("JSON.stringify({ groups: [...document.querySelectorAll('#shortcutList h3')].map((h) => h.textContent), rows: document.querySelectorAll('#shortcutList dd').length })"));
+		assert(sheet.groups.join() === "Move around,Edit,File,Help and panels" && sheet.rows > 20, `the sheet lists the shortcuts: ${JSON.stringify(sheet)}`);
+		await page.eval("$('closeShortcutsButton').click(); true");
+		await page.until("!$('shortcutDialog').open", "the sheet to close");
+		// Typing ? into a field types it.
+		await page.eval("$('searchInput').focus(); pressKey('?'); true");
+		assert(!(await page.eval("$('shortcutDialog').open")), "? typed into the search box does not open the sheet");
+		await page.eval("$('searchInput').blur(); $('helpButton').click(); true");
+		await page.until("$('shortcutDialog').open", "the shortcut sheet from the help button");
+		await page.eval("$('shortcutDialog').close(); true");
+	});
+
 	await step("shows what SQL ran, or says there is none for demo data", async () => {
 		await page.eval("$('sqlButton').click(); true");
 		await page.until("$('sqlDialog').open", "the query dialog");

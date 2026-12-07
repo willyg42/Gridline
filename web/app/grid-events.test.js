@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js"]);
+const [{ state, querySessionClient }, { elements }, events, { gridRangeClipboardType }, shortcuts] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-events.js", "./clipboard-actions.js", "./shortcuts.js"]);
 
 const toasts = [];
 function node() {
@@ -641,4 +641,51 @@ test("Ctrl+R fills right across the selection", () => {
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 2 };
 	events.onGridKeydown(key("r", { ctrlKey: true }));
 	assert.ok(named("render").length + toasts.length >= 1);
+});
+
+// Every press the probes try: each plain key, Shift with the keys where Shift
+// changes the meaning, and Ctrl and Ctrl+Shift with every letter, digit and symbol.
+function candidateCombos() {
+	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
+	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter"].map((name) => `Shift+${name}`);
+	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
+	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
+}
+
+function pressFor(combo) {
+	const parts = combo.split("+");
+	const name = parts.at(-1) || "+";
+	const ctrlKey = parts.includes("Ctrl");
+	const shiftKey = parts.includes("Shift") && parts.length > 1;
+	const letter = /^[A-Za-z]$/.test(name);
+	return {
+		key: letter ? (shiftKey ? name.toUpperCase() : name.toLowerCase()) : name,
+		code: letter ? `Key${name.toUpperCase()}` : name === "/" ? "Slash" : "",
+		ctrlKey, shiftKey, metaKey: false, altKey: false, target: null,
+		prevented: 0, preventDefault() { this.prevented += 1; }, stopPropagation() {},
+	};
+}
+
+// handledCombos presses every candidate through handle and returns the ones it acted on.
+function handledCombos(handle, before = () => {}) {
+	const handled = new Set();
+	for (const combo of candidateCombos()) {
+		before();
+		const press = pressFor(combo);
+		try { handle(press); } catch { /* the action may need more of the page; pressing was still handled */ }
+		if (press.prevented) handled.add(combo);
+	}
+	return handled;
+}
+
+test("the shortcut sheet lists exactly the keys the grid acts on", () => {
+	const handled = handledCombos((press) => events.onGridKeydown(press), setUp);
+	assert.deepEqual([...handled].sort(), [...shortcuts.combosFor("grid")].sort());
+});
+
+test("Shift+Enter moves up, as Enter moves down", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
+	events.onGridKeydown(key("Enter", { shiftKey: true }));
+	assert.equal(state.selection.focusRow, 1);
 });

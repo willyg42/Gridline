@@ -2,7 +2,7 @@ import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state, querySessionClient }, { elements }, events] = await loadBrowserModules(["./state.js", "./elements.js", "./toolbar-events.js"]);
+const [{ state, querySessionClient }, { elements }, events, shortcuts, fileMenu] = await loadBrowserModules(["./state.js", "./elements.js", "./toolbar-events.js", "./shortcuts.js", "./file-menu.js"]);
 
 const toasts = [];
 let calls;
@@ -382,4 +382,69 @@ test("the search shortcut hint is Command on Apple platforms and Control elsewhe
 	assert.equal(events.searchShortcutLabel("Win32"), "Ctrl K");
 	assert.equal(events.searchShortcutLabel("Linux x86_64"), "Ctrl K");
 	assert.equal(events.searchShortcutLabel(undefined), "Ctrl K");
+});
+
+// Every press the probes try: each plain key, Shift with the keys where Shift
+// changes the meaning, and Ctrl and Ctrl+Shift with every letter, digit and symbol.
+function candidateCombos() {
+	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
+	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter"].map((name) => `Shift+${name}`);
+	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
+	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
+}
+
+function pressFor(combo) {
+	const parts = combo.split("+");
+	const name = parts.at(-1) || "+";
+	const ctrlKey = parts.includes("Ctrl");
+	const shiftKey = parts.includes("Shift") && parts.length > 1;
+	const letter = /^[A-Za-z]$/.test(name);
+	return {
+		key: letter ? (shiftKey ? name.toUpperCase() : name.toLowerCase()) : name,
+		code: letter ? `Key${name.toUpperCase()}` : name === "/" ? "Slash" : "",
+		ctrlKey, shiftKey, metaKey: false, altKey: false, target: null,
+		prevented: 0, preventDefault() { this.prevented += 1; }, stopPropagation() {},
+	};
+}
+
+// handledCombos presses every candidate through handle and returns the ones it acted on.
+function handledCombos(handle, before = () => {}) {
+	const handled = new Set();
+	for (const combo of candidateCombos()) {
+		before();
+		const press = pressFor(combo);
+		try { handle(press); } catch { /* the action may need more of the page; pressing was still handled */ }
+		if (press.prevented) handled.add(combo);
+	}
+	return handled;
+}
+
+test("the shortcut sheet lists exactly the keys the page-wide handler acts on", () => {
+	const handled = handledCombos((press) => events.onDocumentKeydown(press), setUp);
+	assert.deepEqual([...handled].sort(), [...shortcuts.combosFor("document")].sort());
+});
+
+test("the shortcut sheet lists exactly the File menu shortcuts", () => {
+	const handled = handledCombos((press) => { if (fileMenu.fileShortcut(press)) press.preventDefault(); });
+	assert.deepEqual([...handled].sort(), [...shortcuts.combosFor("file")].sort());
+});
+
+test("the shortcut sheet opens with ? and Ctrl+/, but ? typed into a field is a character", () => {
+	const handled = handledCombos((press) => { if (shortcuts.isShortcutSheetKey(press)) press.preventDefault(); });
+	assert.deepEqual([...handled].sort(), [...shortcuts.combosFor("sheet")].sort());
+	const field = { closest: (selector) => (selector.includes("input") ? {} : null) };
+	assert.equal(shortcuts.isShortcutSheetKey({ ...pressFor("?"), target: field }), false);
+	assert.equal(shortcuts.isShortcutSheetKey({ ...pressFor("Ctrl+/"), target: field }), true, "Ctrl+/ works from a field too");
+	assert.equal(shortcuts.isShortcutSheetKey({ ...pressFor("/"), metaKey: true }), true, "Command+/ on a Mac");
+});
+
+test("every listed shortcut has keys and a description, and probed ones name their presses", () => {
+	for (const group of shortcuts.shortcutGroups) {
+		for (const shortcut of group.shortcuts) {
+			assert.ok(shortcut.keys.length && shortcut.label, JSON.stringify(shortcut));
+			if (["grid", "document", "file", "sheet"].includes(shortcut.handler)) assert.ok(shortcut.combos?.length, shortcut.label);
+		}
+	}
+	assert.equal(shortcuts.keyLabel("Ctrl", "MacIntel"), "⌘");
+	assert.equal(shortcuts.keyLabel("Ctrl", "Win32"), "Ctrl");
 });
