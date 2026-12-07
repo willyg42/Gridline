@@ -35,7 +35,15 @@ jobs:
         run: go test ./...
       - name: Desktop build compiles (Windows)
         if: matrix.os == 'windows-latest'
-        run: go build -tags desktop,production -o NUL .
+        run: go build -tags desktop,production -o gridline-desktop.exe .
+      # Opens the real window, opens the demo table, checks the file bridge and
+      # closes; a desktop build that cannot do that fails here.
+      - name: Desktop window self-check (Windows)
+        if: matrix.os == 'windows-latest'
+        timeout-minutes: 5
+        env:
+          GRIDLINE_DESKTOP_SELF_TEST: "1"
+        run: ./gridline-desktop.exe
       - name: Desktop build links (macOS)
         if: matrix.os == 'macos-latest'
         env:

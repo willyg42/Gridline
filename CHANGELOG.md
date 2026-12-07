@@ -15,6 +15,7 @@ tags.
 - The label beside the title says where the workbook is kept: "Saved in this browser", or in the desktop window "Not saved to a file" until you save, after which the autosave status replaces it. If storing fails it says "Not saved" in red.
 
 ### Added
+- Desktop self-check: `GRIDLINE_DESKTOP_SELF_TEST=1` makes a desktop build open its window, open the demo table, call the file bridge and exit with the result. CI runs it on Windows, so a desktop build that cannot start or serve the page fails CI.
 - New workbook: replaces the workbook in this window with an empty one after a confirmation, keeping the previous one under the same backup key as Open. In the desktop window it stops autosaving to the old file until the new workbook is saved.
 
 ### Fixed

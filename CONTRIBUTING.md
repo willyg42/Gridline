@@ -20,6 +20,8 @@ go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check
 
 `scripts/test.ps1` also runs a browser smoke test (`scripts/smoke.mjs`) that drives the real UI in headless Edge or Chrome against the demo data: it opens a worksheet, sorts, filters, searches, groups, pivots, charts, edits with undo and redo, pastes, manages worksheets, and checks the workbook survives a reload. It skips itself when no browser is installed; run it directly with `node scripts/smoke.mjs` (add `--headed` to watch, or `--browser PATH` to choose one). When a step fails it prints what was on screen and saves a screenshot.
 
+On Windows, `scripts/test.ps1` and CI also build the desktop window and run its self-check (`GRIDLINE_DESKTOP_SELF_TEST=1`): the window opens for about two seconds with throwaway storage, opens the demo table, calls the file bridge and closes, exiting non-zero with the steps it reached if anything fails. Set `GRIDLINE_SKIP_DESKTOP=1` to skip it.
+
 `scripts/test.ps1` and CI also run `scripts/check-secrets.mjs`, which fails on credentials, private keys, real Snowflake account hosts and forbidden file names (it never prints the text it matched). Enable the commit hook once with `git config core.hooksPath .githooks`. To test against a real Snowflake account, see `devtest/README.md`: the account, keys and settings stay in your home folder, outside the repository.
 
 When you move code between frontend files, run `node scripts/check-names.mjs web/app.js --against <the file before your change>` (for example `git show main:web/app.js > /tmp/before.js`). It reports any function or constant that is still used but is no longer defined or imported, which otherwise only fails at runtime on the path that uses it.

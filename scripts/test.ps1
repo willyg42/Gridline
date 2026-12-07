@@ -47,6 +47,20 @@ try {
     # Drives the real UI in headless Edge or Chrome; skips itself when neither is installed.
     node scripts/smoke.mjs
     if ($LASTEXITCODE -ne 0) { throw "Browser smoke test failed with exit code $LASTEXITCODE" }
+    # Opens the desktop window for a few seconds, drives it through the demo
+    # table and the file bridge, and closes it. Set GRIDLINE_SKIP_DESKTOP=1 to
+    # skip it on a machine without a desktop session.
+    if ($env:GRIDLINE_SKIP_DESKTOP -eq '1') {
+        Write-Host "Desktop self-check skipped (GRIDLINE_SKIP_DESKTOP=1)."
+    } elseif ($IsWindows -or $env:OS -eq 'Windows_NT') {
+        $desktopExe = Join-Path ([System.IO.Path]::GetTempPath()) 'gridline-desktop-self-test.exe'
+        go build -tags "desktop,production" -o $desktopExe .
+        if ($LASTEXITCODE -ne 0) { throw "Desktop build failed with exit code $LASTEXITCODE" }
+        $env:GRIDLINE_DESKTOP_SELF_TEST = '1'
+        try { & $desktopExe | Select-String 'self-check' } finally { Remove-Item Env:GRIDLINE_DESKTOP_SELF_TEST }
+        if ($LASTEXITCODE -ne 0) { throw "Desktop self-check failed with exit code $LASTEXITCODE" }
+        Remove-Item -LiteralPath $desktopExe -ErrorAction SilentlyContinue
+    }
     Write-Host "All checks passed."
 }
 finally {
