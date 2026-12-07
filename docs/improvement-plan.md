@@ -216,12 +216,21 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   `snowflake_aggregate.go` and `demo_aggregate.go`. The largest Go file is now
   541 lines. Declarations moved unchanged; no test changed.
 
-- [ ] **21. Move the Go code into internal packages.** *(L)*
+- [x] **21. Move the Go code into internal packages.** *(L)*
   Everything is one `package main` of about 13,600 lines. Suggested seams: the
   query model and validation, the Snowflake provider, the demo provider, HTTP
   handlers, and the desktop shell.
   *Done when* `main` only wires packages together and each package has its own
   tests.
+  *Done:* `internal/model`, `internal/snowflake`, `internal/demo`,
+  `internal/server` and `internal/desktop`, plus `internal/fakesql` (the test
+  database driver) and `web` (the embedded page). The root keeps only startup:
+  reading the environment, choosing the provider and starting the server or the
+  window. Providers import only `model`, so there are no cycles; the table is
+  in `docs/architecture.md`. Tests moved with the code they test, and tests
+  that spanned layers were split (for example the databases endpoint now uses a
+  stub catalog, and the Snowflake listing has its own test). The desktop bridge
+  is now `window.go.desktop.DesktopFiles`.
 
 - [ ] **22. Restructure the browser smoke test.** *(M)*
   `scripts/smoke.mjs` is 1,961 lines and its steps depend on running in order.

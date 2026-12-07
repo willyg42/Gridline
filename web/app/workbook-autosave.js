@@ -1,6 +1,6 @@
 // Desktop file integration beyond save and open: autosave to the workbook file
 // the window is bound to, the recent-files list, and "Show in folder". All of it
-// needs the native bridge (window.go.main.DesktopFiles); in a browser the
+// needs the native bridge (window.go.desktop.DesktopFiles); in a browser the
 // controls stay hidden and the workbook is kept in browser storage as before.
 import { workbookToFileText, WORKBOOK_VERSION } from "./globals.js";
 import { elements } from "./elements.js";
@@ -8,7 +8,7 @@ import { state } from "./state.js";
 
 export const autosaveDelayMilliseconds = 2000;
 
-const nativeFiles = () => window.go?.main?.DesktopFiles || null;
+const nativeFiles = () => window.go?.desktop?.DesktopFiles || null;
 
 export function workbookFileText() {
 	return workbookToFileText({ version: WORKBOOK_VERSION, activeWorksheetId: state.activeWorksheetId, worksheets: state.worksheets });

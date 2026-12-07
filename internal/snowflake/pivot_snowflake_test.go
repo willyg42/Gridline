@@ -1,0 +1,252 @@
+package snowflake
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"io"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+var pivotContract = struct {
+	sync.Mutex
+	columns []string
+	rows    [][]driver.Value
+	query   string
+	args    []driver.NamedValue
+}{}
+
+func init() {
+	sql.Register("gridline-pivot-contract", pivotContractDriver{})
+}
+
+type pivotContractDriver struct{}
+
+func (pivotContractDriver) Open(string) (driver.Conn, error) { return pivotContractConnection{}, nil }
+
+type pivotContractConnection struct{}
+
+func (pivotContractConnection) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("not supported")
+}
+
+func (pivotContractConnection) Close() error { return nil }
+
+func (pivotContractConnection) Begin() (driver.Tx, error) { return nil, errors.New("not supported") }
+
+func (pivotContractConnection) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	pivotContract.Lock()
+	defer pivotContract.Unlock()
+	pivotContract.query = query
+	pivotContract.args = append([]driver.NamedValue(nil), args...)
+	rows := make([][]driver.Value, len(pivotContract.rows))
+	for index := range pivotContract.rows {
+		rows[index] = append([]driver.Value(nil), pivotContract.rows[index]...)
+	}
+	return &pivotContractRows{columns: append([]string(nil), pivotContract.columns...), rows: rows}, nil
+}
+
+type pivotContractRows struct {
+	columns []string
+	rows    [][]driver.Value
+	index   int
+}
+
+func (rows *pivotContractRows) Columns() []string { return rows.columns }
+
+func (rows *pivotContractRows) Close() error { return nil }
+
+func (rows *pivotContractRows) Next(destination []driver.Value) error {
+	if rows.index >= len(rows.rows) {
+		return io.EOF
+	}
+	copy(destination, rows.rows[rows.index])
+	rows.index++
+	return nil
+}
+
+func pivotTestProvider(db *sql.DB) *Provider {
+	return &Provider{
+		db: db, source: `"DB"."PUBLIC"."SALES"`, warehouse: "TEST_WH",
+		sourceMetadata: model.DataSource{Identifier: "DB.PUBLIC.SALES", Database: "DB", Schema: "PUBLIC", Table: "SALES"},
+		columns: []snowflakeColumn{
+			{name: "REGION", databaseType: "TEXT", ui: model.Column{Key: "region", Label: "Region", Type: "text"}},
+			{name: "STATUS", databaseType: "TEXT", ui: model.Column{Key: "status", Label: "Status", Type: "text"}},
+			{name: "NET_SALES", databaseType: "NUMBER", ui: model.Column{Key: "net_sales", Label: "Net sales", Type: "currency"}},
+		},
+	}
+}
+
+func TestBuildPivotQueryPlanUsesOneBoundedGroupingSetsQuery(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	spec := model.PivotSpec{Rows: []string{"region"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"GROUP BY GROUPING SETS", `("REGION", "STATUS")`, `("REGION")`, `("STATUS")`, "()", "QUALIFY ROW_NUMBER()"} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("pivot query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+	if strings.Count(plan.SQL, "FROM \"DB\".\"PUBLIC\".\"SALES\"") != 1 {
+		t.Fatalf("pivot query should scan the source once:\n%s", plan.SQL)
+	}
+	if plan.LeafMask != 0 || plan.RowTotalMask != 1 || plan.ColumnTotalMask != 2 || plan.GrandTotalMask != 3 {
+		t.Fatalf("unexpected grouping masks: %#v", plan)
+	}
+	if got := plan.Args[len(plan.Args)-1]; got != model.MaximumAggregateRows+1 {
+		t.Fatalf("per-level bound = %v", got)
+	}
+}
+
+func TestBuildPivotQueryPlanRanksAndFiltersEligibleRowsInSnowflake(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	spec := model.PivotSpec{
+		Rows: []string{"region"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100,
+		RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 10, Operator: "greater_than", Value: 50000},
+	}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"eligible_rows AS", `"__measure_0" > ?`, `ORDER BY "__measure_0" DESC NULLS LAST`, `EQUAL_NULL(p."REGION", e."REGION")`} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("ranked pivot query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+	if got := plan.Args[len(plan.Args)-3:]; !reflect.DeepEqual(got, []any{float64(50000), 10, model.MaximumAggregateRows + 1}) {
+		t.Fatalf("ranked pivot args = %#v", got)
+	}
+}
+
+func TestExecutePivotQueryPlanMapsLeafAndTotals(t *testing.T) {
+	db, err := sql.Open("gridline-pivot-contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pivotContract.Lock()
+	pivotContract.columns = []string{"REGION", "STATUS", "__measure_0", "__grouping_id"}
+	pivotContract.rows = [][]driver.Value{
+		{"Central", "Strong", int64(10), int64(0)},
+		{"Central", nil, int64(10), int64(1)},
+		{nil, "Strong", int64(10), int64(2)},
+		{nil, nil, int64(10), int64(3)},
+	}
+	pivotContract.query = ""
+	pivotContract.args = nil
+	pivotContract.Unlock()
+	provider := pivotTestProvider(db)
+	spec := model.PivotSpec{Rows: []string{"region"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := provider.executePivotQueryPlan(context.Background(), spec, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Leaf.Rows) != 1 || len(result.RowTotals.Rows) != 1 || len(result.ColumnTotals.Rows) != 1 || len(result.GrandTotal.Rows) != 1 {
+		t.Fatalf("unexpected pivot levels: %#v", result)
+	}
+	if result.Leaf.Rows[0]["region"] != "Central" || result.Leaf.Rows[0]["__aggregate__count__rows"] != int64(10) {
+		t.Fatalf("unexpected leaf row: %#v", result.Leaf.Rows[0])
+	}
+	if result.GrandTotal.Rows[0]["__aggregate__count__rows"] != int64(10) {
+		t.Fatalf("unexpected grand total: %#v", result.GrandTotal.Rows[0])
+	}
+	pivotContract.Lock()
+	query := pivotContract.query
+	pivotContract.Unlock()
+	if !strings.Contains(query, "GROUP BY GROUPING SETS") {
+		t.Fatalf("unexpected executed query: %s", query)
+	}
+}
+
+func TestBuildOffsetQueryPlanBindsProjectionFiltersAndPaging(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	provider.cursorColumns = []snowflakeColumn{provider.columns[0]}
+	spec := model.QuerySpec{Limit: 250, Sort: "region", Direction: "desc", Columns: []string{"region", "net_sales"}, Filters: []model.Filter{{Column: "net_sales", Operator: "greater_than", Value: "100"}}}
+	plan, err := provider.buildOffsetQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`SELECT "REGION", "NET_SALES"`, `"NET_SALES" > TO_DOUBLE(?)`, `ORDER BY "REGION" DESC NULLS LAST`, "LIMIT ? OFFSET ?"} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("offset query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+	if len(plan.Projections) != 2 || len(plan.Args) != 4 {
+		t.Fatalf("unexpected query plan: %#v", plan)
+	}
+	if plan.Args[1] != "100" || plan.Args[2] != 251 || plan.Args[3] != int64(0) {
+		t.Fatalf("unexpected bound values: %#v", plan.Args)
+	}
+}
+
+func TestAggregateQueryPlanAndExecutionContract(t *testing.T) {
+	db, err := sql.Open("gridline-pivot-contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	provider := pivotTestProvider(db)
+	spec := model.AggregateSpec{Dimensions: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "count", Column: "net_sales"}}, Limit: 10}
+	plan, err := provider.buildAggregateQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`COUNT("NET_SALES")`, `GROUP BY "REGION"`, "LIMIT ?"} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("aggregate query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+	if got := plan.ResultColumns[1].Type; got != "number" {
+		t.Fatalf("count output type = %q, want number", got)
+	}
+	pivotContract.Lock()
+	pivotContract.columns = []string{"REGION", "__measure_0"}
+	pivotContract.rows = [][]driver.Value{{"Central", int64(7)}}
+	pivotContract.Unlock()
+	result, err := provider.executeAggregateQueryPlan(context.Background(), spec, plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Rows) != 1 || result.Rows[0]["region"] != "Central" || result.Rows[0]["__aggregate__count__net_sales"] != int64(7) {
+		t.Fatalf("unexpected aggregate result: %#v", result)
+	}
+}
+
+func TestOffsetQueryExecutionMapsRowsAndBoundedCursors(t *testing.T) {
+	db, err := sql.Open("gridline-pivot-contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	provider := pivotTestProvider(db)
+	pivotContract.Lock()
+	pivotContract.columns = []string{"REGION", "NET_SALES"}
+	pivotContract.rows = [][]driver.Value{
+		{"Central", float64(100)},
+		{"Midwest", float64(200)},
+		{"West", float64(300)},
+	}
+	pivotContract.Unlock()
+	page, err := provider.queryOffsetCurrent(context.Background(), model.QuerySpec{Limit: 2, Sort: "region", Direction: "asc", Columns: []string{"region", "net_sales"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 2 || page.Rows[0]["REGION"] != "Central" || page.Rows[1]["NET_SALES"] != float64(200) {
+		t.Fatalf("unexpected page rows: %#v", page.Rows)
+	}
+	if page.NextCursor == "" || page.PreviousCursor != "" || len(page.RowIDs) != 2 {
+		t.Fatalf("unexpected page cursors: %#v", page)
+	}
+}

@@ -1,5 +1,5 @@
 // Save and open workbook files. In the desktop window the dialogs are native
-// (window.go.main.DesktopFiles); in a browser, saving downloads a file and
+// (window.go.desktop.DesktopFiles); in a browser, saving downloads a file and
 // opening uses a file picker. Opening replaces the workbook in this window: the
 // new workbook is stored where the app loads it from and the page reloads, which
 // is also what clears every cache and in-flight request from the old one.
@@ -15,7 +15,7 @@ import { flushAutosave, noteBoundFile, registerAutosave, workbookFileText } from
 
 const maximumFileBytes = 20 * 1024 * 1024;
 
-const nativeFiles = () => window.go?.main?.DesktopFiles || null;
+const nativeFiles = () => window.go?.desktop?.DesktopFiles || null;
 
 // saveWorkbookFile saves to the file this desktop window is bound to without
 // asking again; otherwise (or with chooseFile) it asks where to save, and the

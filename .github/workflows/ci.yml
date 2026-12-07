@@ -25,7 +25,7 @@ jobs:
           node-version: 24
       - name: Check formatting
         if: matrix.os == 'ubuntu-latest'
-        run: test -z "$(gofmt -l *.go)"
+        run: test -z "$(gofmt -l .)"
       - name: Go vet
         run: go vet ./...
       - name: Staticcheck

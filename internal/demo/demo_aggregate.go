@@ -1,0 +1,140 @@
+package demo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
+	if err := model.ValidateAggregateSpec(&spec); err != nil {
+		return model.AggregateResult{}, err
+	}
+	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
+		return model.AggregateResult{}, errors.New("unknown demo source")
+	}
+	dimensions := make([]model.Column, len(spec.Dimensions))
+	for index, key := range spec.Dimensions {
+		baseKey, bucket := model.SplitDimension(key)
+		column, ok := demoColumn(baseKey)
+		if !ok {
+			return model.AggregateResult{}, fmt.Errorf("unknown group column %q", key)
+		}
+		if bucket != "" {
+			if column.Type != "date" {
+				return model.AggregateResult{}, fmt.Errorf("column %q is not a date and cannot be grouped by %s", baseKey, bucket)
+			}
+			column = model.BucketedColumn(column, key, bucket)
+		}
+		dimensions[index] = column
+	}
+	for _, filter := range spec.Filters {
+		column, ok := demoColumn(filter.Column)
+		if !ok {
+			return model.AggregateResult{}, fmt.Errorf("unknown filter column %q", filter.Column)
+		}
+		if err := model.ValidateFilter(column, filter); err != nil {
+			return model.AggregateResult{}, err
+		}
+	}
+	type accumulator struct {
+		values map[string]any
+		count  map[string]int64
+		sum    map[string]float64
+		min    map[string]float64
+		max    map[string]float64
+	}
+	groups := make(map[string]*accumulator)
+	// The demo generator is intentionally bounded; production providers execute
+	// the same aggregate definition over the complete governed source.
+	for rowIndex := int64(0); rowIndex < 100_000; rowIndex++ {
+		row := Row(rowIndex)
+		if (spec.Search != "" && !rowMatches(row, spec.Search)) || !RowMatchesFilters(row, spec.Filters) {
+			continue
+		}
+		parts := make([]string, len(dimensions))
+		values := make(map[string]any, len(dimensions)+len(spec.Measures))
+		for index, dimension := range dimensions {
+			baseKey, bucket := model.SplitDimension(dimension.Key)
+			value := row[baseKey]
+			if bucket != "" {
+				if truncated, ok := model.BucketDateText(fmt.Sprint(value), bucket); ok {
+					value = truncated
+				}
+			}
+			parts[index] = fmt.Sprint(value)
+			values[dimension.Key] = value
+		}
+		key := strings.Join(parts, "\x1f")
+		group := groups[key]
+		if group == nil {
+			group = &accumulator{values: values, count: map[string]int64{}, sum: map[string]float64{}, min: map[string]float64{}, max: map[string]float64{}}
+			groups[key] = group
+		}
+		for _, measure := range spec.Measures {
+			measureKey := model.AggregateColumnKey(measure)
+			group.count[measureKey]++
+			if strings.ToLower(measure.Function) == "count" {
+				continue
+			}
+			numeric, err := strconv.ParseFloat(fmt.Sprint(row[measure.Column]), 64)
+			if err != nil {
+				return model.AggregateResult{}, fmt.Errorf("measure column %q must be numeric", measure.Column)
+			}
+			group.sum[measureKey] += numeric
+			if group.count[measureKey] == 1 || numeric < group.min[measureKey] {
+				group.min[measureKey] = numeric
+			}
+			if group.count[measureKey] == 1 || numeric > group.max[measureKey] {
+				group.max[measureKey] = numeric
+			}
+		}
+	}
+	keys := make([]string, 0, len(groups))
+	for key := range groups {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	truncated := len(keys) > spec.Limit
+	if truncated {
+		keys = keys[:spec.Limit]
+	}
+	rows := make([]map[string]any, 0, len(keys))
+	for _, key := range keys {
+		group := groups[key]
+		for _, measure := range spec.Measures {
+			measureKey := model.AggregateColumnKey(measure)
+			switch strings.ToLower(measure.Function) {
+			case "count":
+				group.values[measureKey] = group.count[measureKey]
+			case "sum":
+				group.values[measureKey] = group.sum[measureKey]
+			case "average":
+				group.values[measureKey] = group.sum[measureKey] / float64(group.count[measureKey])
+			case "min":
+				group.values[measureKey] = group.min[measureKey]
+			case "max":
+				group.values[measureKey] = group.max[measureKey]
+			}
+		}
+		rows = append(rows, group.values)
+	}
+	resultColumns := append([]model.Column(nil), dimensions...)
+	for _, measure := range spec.Measures {
+		column := model.Column{Label: "Rows", Type: "number"}
+		if measure.Column != "" {
+			column, _ = demoColumn(measure.Column)
+		}
+		resultType := column.Type
+		if strings.EqualFold(measure.Function, "count") {
+			resultType = "number"
+		}
+		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column), Type: resultType, Width: 150})
+	}
+	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
+}

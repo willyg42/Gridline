@@ -1,0 +1,104 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// catalogStub lists fixed databases, standing in for a warehouse catalog.
+type catalogStub struct{ demo.Provider }
+
+func (catalogStub) Databases(context.Context) ([]string, error) { return []string{"SALES"}, nil }
+
+func (catalogStub) SourcesIn(context.Context, string) ([]model.DataSource, error) { return nil, nil }
+
+func TestDatabasesEndpoint(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	manager.provider = catalogStub{}
+	app := application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	recorder := httptest.NewRecorder()
+	app.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/databases", nil))
+	if recorder.Code != 200 || !strings.Contains(recorder.Body.String(), `"SALES"`) {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	}
+
+	// The demo provider exposes one database, and only that one.
+	demoApp := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	listed := httptest.NewRecorder()
+	demoApp.routes().ServeHTTP(listed, httptest.NewRequest(http.MethodGet, "/api/v1/databases", nil))
+	if listed.Code != 200 || !strings.Contains(listed.Body.String(), `"DEMO"`) {
+		t.Fatalf("demo databases = %d %s", listed.Code, listed.Body.String())
+	}
+	tables := httptest.NewRecorder()
+	demoApp.routes().ServeHTTP(tables, httptest.NewRequest(http.MethodGet, "/api/v1/sources?database=DEMO", nil))
+	if tables.Code != 200 || !strings.Contains(tables.Body.String(), "RESTAURANT_PERFORMANCE") {
+		t.Fatalf("demo tables = %d %s", tables.Code, tables.Body.String())
+	}
+	other := httptest.NewRecorder()
+	demoApp.routes().ServeHTTP(other, httptest.NewRequest(http.MethodGet, "/api/v1/sources?database=OTHER", nil))
+	if other.Code == 200 {
+		t.Fatal("the demo must not list tables for other databases")
+	}
+}
+
+func TestConnectionProfileEndpoint(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	if err := manager.profiles.Save(connectionRequest{Name: "prod", Account: "org-acct", User: "ada", AuthMethod: "password", Password: "pw", Database: "D"}); err != nil {
+		t.Fatal(err)
+	}
+	app := application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	handler := app.routes()
+
+	get := httptest.NewRecorder()
+	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/api/v1/connection/profiles/prod", nil))
+	if get.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET = %d", get.Code)
+	}
+	unknown := httptest.NewRecorder()
+	handler.ServeHTTP(unknown, httptest.NewRequest(http.MethodDelete, "/api/v1/connection/profiles/nope", nil))
+	if unknown.Code != http.StatusBadRequest {
+		t.Fatalf("unknown DELETE = %d", unknown.Code)
+	}
+	deleted := httptest.NewRecorder()
+	handler.ServeHTTP(deleted, httptest.NewRequest(http.MethodDelete, "/api/v1/connection/profiles/prod", nil))
+	var payload struct {
+		Profiles []profileSummary `json:"profiles"`
+	}
+	if err := json.Unmarshal(deleted.Body.Bytes(), &payload); err != nil || deleted.Code != 200 || len(payload.Profiles) != 0 {
+		t.Fatalf("DELETE = %d %s", deleted.Code, deleted.Body.String())
+	}
+}
+
+type countStub struct{ demo.Provider }
+
+func (countStub) RequestExactRowCount(context.Context, string) (model.ExactCountStatus, error) {
+	return model.ExactCountStatus{State: model.ExactCountQueued}, nil
+}
+
+func (countStub) ExactRowCountStatus(_ context.Context, source string) (model.ExactCountStatus, error) {
+	rows := int64(42)
+	return model.ExactCountStatus{State: model.ExactCountReady, Rows: &rows, Message: source}, nil
+}
+
+func TestCountStatusEndpoint(t *testing.T) {
+	app := application{provider: countStub{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	recorder := httptest.NewRecorder()
+	app.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/counts?source=S", nil))
+	if recorder.Code != 200 || !strings.Contains(recorder.Body.String(), `"rows":42`) {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	}
+	queued := httptest.NewRecorder()
+	app.routes().ServeHTTP(queued, httptest.NewRequest(http.MethodPost, "/api/v1/counts?source=S", nil))
+	if queued.Code != http.StatusAccepted {
+		t.Fatalf("queued POST = %d", queued.Code)
+	}
+}

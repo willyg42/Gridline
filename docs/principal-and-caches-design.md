@@ -18,7 +18,7 @@ optimization that needs a policy-equivalence check.
 
 ## Done in this change (behavior unchanged for local and managed deployments)
 
-- A `Principal` (`principal.go`): the verified identifier of the person a request
+- A `Principal` (`internal/server/principal.go`): the verified identifier of the person a request
   runs as. Local runs and today's managed deployments resolve every request to
   one `localPrincipal`, so nothing a user sees changes.
 - An `identityResolver` on the application, called by the middleware for every
@@ -38,7 +38,7 @@ optimization that needs a policy-equivalence check.
 No resolver other than the local one exists yet. Nothing in this change can be
 turned on by an operator.
 
-## Done next: a provider per person (`providers.go`)
+## Done next: a provider per person (`internal/server/providers.go`)
 
 - `personProviders` gives each verified person their own provider, created on
   first use by a `personConnector` that receives the request context (so a hosted
@@ -63,11 +63,11 @@ turned on by an operator.
 
 | Where | What it holds | Risk with several people | Change |
 | --- | --- | --- | --- |
-| `SnowflakeProvider.db` (`snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | **Done for the pool** (a provider per person). Still needed: the hosted connector that reads the caller token. |
+| `snowflake.Provider.db` (`internal/snowflake/snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | **Done for the pool** (a provider per person). Still needed: the hosted connector that reads the caller token. |
 | `SnowflakeProvider.catalogs`, `scopedProviders`, `columns` | Source lists and column metadata discovered once. | One person's view of what exists is shown to everyone. | **Done**: they live on each person's own provider. |
-| Exact counts (`exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | `exact` is per person now. Key the `async` cache table by person before enabling it with several people. |
+| Exact counts (`internal/snowflake/exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | `exact` is per person now. Key the `async` cache table by person before enabling it with several people. |
 | Background work (counts, prefetch, later exports) | Runs outside a request. | A caller token lasts 120 seconds by default. | Decide per job type: open the connection while the token is valid and keep it; raise the validity; or run only policy-free work as the service. |
-| Distinct-value suggestions (`distinct_values.go`) | Not cached today. | None now. | Keep uncached, or key by person if cached later. |
+| Distinct-value suggestions (`internal/snowflake/distinct_values.go`) | Not cached today. | None now. | Keep uncached, or key by person if cached later. |
 | Browser workbook storage | Per browser. | None for execution. | Becomes a repository keyed by the verified person (see the strategy). |
 
 ## The resolver for a hosted deployment

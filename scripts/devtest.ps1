@@ -87,7 +87,7 @@ switch ($Command) {
         Read-Settings
         Push-Location $projectRoot
         try {
-            go test -tags live -run 'TestLive' -count=1 -v .
+            go test -tags live -run 'TestLive' -count=1 -v ./internal/server
             $failed = $LASTEXITCODE
             node scripts/check-secrets.mjs --values $settingsFile
             if ($LASTEXITCODE -ne 0) { throw 'The repository contains private values.' }
