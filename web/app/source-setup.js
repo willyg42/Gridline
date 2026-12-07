@@ -8,6 +8,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { renderWorksheetName } from "./worksheets.js";
+import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { newCursorHistory } from "./paging.js";
 import {
 	addRecentSource, columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
@@ -97,6 +98,12 @@ export async function showSourceSetup() {
 	elements.chartDock.hidden = true;
 	elements.sourceSetup.hidden = false;
 	renderWorksheetName();
+	renderConnectedTableHeader();
+	// The footer belongs to the table; with none chosen it has nothing to report.
+	elements.visibleRows.textContent = "";
+	elements.selectionSummary.textContent = "";
+	elements.previous.disabled = true;
+	elements.next.disabled = true;
 	showRecentSources();
 	if (state.sources.length || state.databases.length) {
 		renderSourceSelectors();

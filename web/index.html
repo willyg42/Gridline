@@ -13,17 +13,12 @@
 </head>
 <body>
   <div class="app-shell">
-    <aside class="rail" aria-label="Workspace navigation">
-      <div class="brand-mark" aria-label="Gridline">S</div>
-      <div class="rail-button active" role="img" title="Data explorer" aria-label="Data explorer">▦</div>
-    </aside>
-
     <main class="workspace">
       <header class="topbar">
         <div class="title-row">
           <h1><input id="connectedTableName" class="table-title" maxlength="80" aria-label="Table name" title="Rename this table" value="Connected table 1"></h1>
           <span class="table-source" id="connectedTableSource">Choose a Snowflake source</span>
-          <span class="saved-state"><span></span> Saved</span>
+          <span class="saved-state" id="savedState" hidden><span></span> <span id="savedStateText"></span></span>
         </div>
         <div class="topbar-actions">
           <span class="autosave-state" id="autosaveState" hidden></span>
@@ -55,7 +50,8 @@
         </div>
       </header>
 
-      <section class="metrics" id="datasetMetrics" aria-label="Dataset status">
+      <section class="metrics empty" id="datasetMetrics" aria-label="Dataset status" hidden>
+        <div class="metrics-empty" id="metricsEmpty"></div>
         <div class="metric primary-metric">
           <span>Rows available</span>
           <strong id="rowCount">—</strong>
@@ -309,7 +305,7 @@
           </div>
 		  <div class="selection-summary" id="selectionSummary" aria-live="polite">Select cells to summarize</div>
           <div class="pagination">
-			<span id="visibleRows" aria-live="polite">—</span>
+			<span id="visibleRows" aria-live="polite"></span>
 			<label class="page-size-label">Rows
 			  <select id="pageSize" aria-label="Rows per page">
 				<option value="100">100</option>

@@ -108,7 +108,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   collapse to one line of text.
   *Done when* the first data row starts at least 80 px higher at 1440 × 900.
 
-- [ ] **10. Replace placeholders and misleading labels.** *(S)*
+- [x] **10. Replace placeholders and misleading labels.** *(S)* Done 2026-12-07: before a table is chosen the title reads "No table chosen" (and cannot be renamed), the status strip is hidden, and the footer is empty instead of showing the previous worksheet's figures; while the first page is read the strip says "Reading the table…". The label beside the title says "Saved in this browser", "Not saved to a file" in a desktop window without a file, "Not saved" in red if storing fails, and gives way to the autosave status once a file is chosen. The left rail is gone. A smoke step checks the empty worksheet and the labels.
   Before a table is chosen the header reads "DATABASE / SCHEMA" and "TABLE" and
   the status tiles show dashes; say "No table chosen" instead. "Saved" means
   saved in browser storage, not in a file; in the desktop window show the

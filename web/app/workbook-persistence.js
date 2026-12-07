@@ -7,7 +7,7 @@ import { pivotFiltersForRequest } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
-import { scheduleAutosave } from "./workbook-autosave.js";
+import { noteBrowserStore, scheduleAutosave } from "./workbook-autosave.js";
 
 let lastWrite = Promise.resolve();
 
@@ -21,7 +21,8 @@ export function persistWorkbook() {
 		activeWorksheetId: state.activeWorksheetId,
 		worksheets: state.worksheets,
 	}));
-	lastWrite = lastWrite.then(() => workbookStore.setItem(workbookStorageKey, text)).catch((error) => {
+	lastWrite = lastWrite.then(() => workbookStore.setItem(workbookStorageKey, text)).then(() => noteBrowserStore(true)).catch((error) => {
+		noteBrowserStore(false);
 		console.warn("Workbook persistence failed", error);
 		showToast("This workbook could not be stored in the browser. Recent layout or formula changes may not persist.");
 	});
