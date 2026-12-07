@@ -33,10 +33,7 @@ button { cursor: pointer; }
 h1 { margin: 5px 0 0; font-size: 25px; letter-spacing: -.03em; }
 .saved-state { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
 .saved-state span { width: 6px; height: 6px; background: #31b989; border-radius: 50%; }
-.topbar-actions { display: flex; gap: 10px; }
-.export-all { display: inline-flex; }
-.export-all .button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.export-all select { height: 100%; padding: 0 6px; border: 1px solid var(--line-strong); border-left: 0; border-radius: 0 7px 7px 0; background: white; color: var(--ink); font-size: 11px; }
+.topbar-actions { display: flex; gap: 10px; align-items: center; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; background: white; color: #354057; }
 .button.primary { border-color: #1d4ed8; background: var(--blue); color: white; box-shadow: 0 4px 10px #2563eb2e; }
 
@@ -574,14 +571,22 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .pivot-axis-field .pivot-top { border: 1px solid #dbe2ed; border-radius: 10px; background: #fafbfd; font-size: 9px; padding: 1px 6px; color: #4f5b70; }
 .pivot-axis-field .pivot-top.active { background: #e8f0ff; border-color: #9db8f0; color: #1f4fbf; }
 
-.file-tools { display: inline-flex; gap: 6px; align-items: center; }
-.file-tools[hidden], .file-tools [hidden] { display: none; }
-.recent-menu { position: relative; }
-.recent-menu summary { list-style: none; cursor: pointer; }
-.recent-menu summary::-webkit-details-marker { display: none; }
-.recent-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 220px; max-width: 360px; padding: 4px; background: #fff; border: 1px solid var(--line, #d8dde6); border-radius: 6px; box-shadow: 0 6px 20px rgba(20, 30, 50, 0.16); display: grid; }
-.recent-item { text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 4px; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recent-item:hover { background: #eef2f8; }
-.recent-empty { padding: 6px 8px; color: var(--muted); font-size: 12px; }
+.file-menu { position: relative; }
+.file-menu summary { list-style: none; cursor: pointer; }
+.file-menu summary::-webkit-details-marker { display: none; }
+.file-menu summary::after { content: "▾"; margin-left: 6px; font-size: 10px; color: var(--muted); }
+.file-menu[open] summary { background: #eef2f8; }
+.file-menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 240px; padding: 4px; background: #fff; border: 1px solid var(--line, #d8dde6); border-radius: 6px; box-shadow: 0 6px 20px rgba(20, 30, 50, 0.16); display: grid; }
+.file-menu-list [hidden] { display: none; }
+.menu-item { display: flex; justify-content: space-between; gap: 24px; text-align: left; background: none; border: 0; padding: 6px 10px; border-radius: 4px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item:hover, .menu-item:focus-visible { background: #eef2f8; outline: none; }
+.menu-item:disabled { color: var(--muted); cursor: default; background: none; }
+.menu-item.indented, .recent-list .menu-item { padding-left: 22px; }
+.menu-item kbd { padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-size: 11px; color: var(--muted); }
+.recent-item { display: block; }
+.recent-list { display: grid; }
+.menu-heading { padding: 6px 10px 2px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+.menu-separator { height: 1px; margin: 4px 0; background: var(--line, #d8dde6); }
+.recent-empty { padding: 6px 22px; color: var(--muted); font-size: 12px; }
 .autosave-state { color: var(--muted); font-size: 12px; }
 .autosave-state.failed { color: #b42318; }

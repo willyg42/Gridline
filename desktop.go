@@ -87,6 +87,12 @@ func (files *DesktopFiles) BindOpenedWorkbook() (string, error) {
 	return files.recent.bindOffered()
 }
 
+// StartNewWorkbook unbinds the window from its file, once the person has agreed
+// to replace the workbook with a new one.
+func (files *DesktopFiles) StartNewWorkbook() {
+	files.recent.unbind()
+}
+
 // RecentWorkbooks lists the recent files that still exist.
 func (files *DesktopFiles) RecentWorkbooks() []map[string]string {
 	return recentEntries(files.recent)

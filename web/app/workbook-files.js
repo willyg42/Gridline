@@ -3,7 +3,8 @@
 // opening uses a file picker. Opening replaces the workbook in this window: the
 // new workbook is stored where the app loads it from and the page reloads, which
 // is also what clears every cache and in-flight request from the old one.
-import { workbookFromFileText, serializeWorkbook, workbookStore } from "./globals.js";
+import { workbookFromFileText, normalizeWorkbook, serializeWorkbook, workbookStore } from "./globals.js";
+import { registerFileMenu } from "./file-menu.js";
 import { workbookWritten } from "./workbook-persistence.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
@@ -51,17 +52,10 @@ export async function saveWorkbookFile({ chooseFile = false } = {}) {
 	}
 }
 
-// adoptWorkbookText replaces the open workbook with a file's, after the person
-// agrees. The old workbook is kept under a second storage key in case it is needed.
-export async function adoptWorkbookText(name, text, { bindOpened = false } = {}) {
-	let workbook;
-	try {
-		workbook = workbookFromFileText(text);
-	} catch (error) {
-		actions.showToast(error.message);
-		return false;
-	}
-	if (!window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
+// replaceWorkbook stores workbook as this window's workbook and reloads. The old
+// workbook is kept under a second storage key in case it is needed. rebind, if
+// given, moves the desktop window to its new file (or to none).
+async function replaceWorkbook(workbook, rebind) {
 	try {
 		await workbookWritten();
 		const previous = await workbookStore.getItem(workbookStorageKey);
@@ -71,18 +65,43 @@ export async function adoptWorkbookText(name, text, { bindOpened = false } = {})
 		actions.showToast("This workbook could not be stored in the browser");
 		return false;
 	}
-	// A file opened in the desktop window becomes the one the window autosaves to.
-	if (bindOpened) {
+	// Pending edits belong to the old file, so write them before the window moves on.
+	await flushAutosave();
+	if (rebind) {
 		try {
-			await nativeFiles().BindOpenedWorkbook();
+			await rebind();
 		} catch (error) {
 			actions.showToast(String(error?.message || error || "The file could not be opened"));
 			return false;
 		}
 	}
-	await flushAutosave();
 	location.reload();
 	return true;
+}
+
+// adoptWorkbookText replaces the open workbook with a file's, after the person
+// agrees. A file opened in the desktop window becomes the one it autosaves to.
+export async function adoptWorkbookText(name, text, { bindOpened = false } = {}) {
+	let workbook;
+	try {
+		workbook = workbookFromFileText(text);
+	} catch (error) {
+		actions.showToast(error.message);
+		return false;
+	}
+	if (!window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
+	return replaceWorkbook(workbook, bindOpened ? () => nativeFiles().BindOpenedWorkbook() : null);
+}
+
+// newWorkbook replaces the open workbook with an empty one, after the person
+// agrees. The desktop window stops autosaving until the new one is saved.
+export async function newWorkbook() {
+	if (!window.confirm("Start a new workbook? It replaces the workbook in this window, so save the current one first if you need it.")) return false;
+	const native = nativeFiles();
+	return replaceWorkbook(normalizeWorkbook(null), native ? async () => {
+		await native.StartNewWorkbook();
+		noteBoundFile("");
+	} : null);
 }
 
 export async function openWorkbookFile() {
@@ -109,8 +128,12 @@ async function adoptFile(file) {
 }
 
 export function registerWorkbookFileEvents() {
-	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), () => saveWorkbookFile({ chooseFile: true }), workbookWritten);
+	const saveAs = () => saveWorkbookFile({ chooseFile: true });
+	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), workbookWritten);
+	registerFileMenu({ open: openWorkbookFile, save: () => saveWorkbookFile(), saveAs });
+	elements.newWorkbook.addEventListener("click", newWorkbook);
 	elements.saveWorkbook.addEventListener("click", () => saveWorkbookFile());
+	elements.saveAsWorkbook.addEventListener("click", saveAs);
 	elements.openWorkbook.addEventListener("click", openWorkbookFile);
 	elements.openWorkbookInput.addEventListener("change", async () => {
 		const [file] = elements.openWorkbookInput.files;
