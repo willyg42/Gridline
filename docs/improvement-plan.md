@@ -141,10 +141,16 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   already running, hand the file to the open window instead of starting another.
   *Done when* double-clicking a file opens it, bound for autosave.
 
-- [ ] **15. Launch the desktop window in CI.** *(M)*
+- [x] **15. Launch the desktop window in CI.** *(M)*
   Build the desktop binary in CI on Windows, start it, check that the page loads
   and the file bridge answers, and close it.
   *Done when* a broken desktop build fails CI.
+  *Done:* `GRIDLINE_DESKTOP_SELF_TEST=1` makes a desktop build open its window
+  with throwaway page storage, choose the demo data from the welcome card, open
+  the demo table, wait for rows, call the file bridge, check the page shows the
+  desktop file controls, and exit 0 or 1 with the steps it reached. CI runs it on
+  Windows and `scripts/test.ps1` runs it locally (about two seconds). The native
+  dialogs are still not exercised: they need a person or desktop automation.
 
 - [ ] **16. Signed installers and automatic updates.** *(L, needs signing certificates)*
   An installer per platform, signed so the system does not warn on first launch,

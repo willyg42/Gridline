@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -159,12 +161,55 @@ func (files *DesktopFiles) ReadyToClose() {
 	wailsruntime.Quit(files.ctx)
 }
 
+// DesktopSelfTest receives the self-check's report. It is bound into the page
+// only when GRIDLINE_DESKTOP_SELF_TEST=1.
+type DesktopSelfTest struct {
+	ctx    context.Context
+	result chan string
+}
+
+// Report records the page's result and closes the window.
+func (check *DesktopSelfTest) Report(result string) {
+	select {
+	case check.result <- result:
+	default:
+	}
+	wailsruntime.Quit(check.ctx)
+}
+
+// desktopSelfTestEnv turns the self-check on (see desktop_selftest.go).
+const desktopSelfTestEnv = "GRIDLINE_DESKTOP_SELF_TEST"
+
+// desktopSelfTestLimit is how long the check may take before it fails.
+const desktopSelfTestLimit = 90 * time.Second
+
 func runDesktop(app gridlineRuntime) error {
-	files := &DesktopFiles{recent: newRecentWorkbooks(defaultRecentStorage())}
+	selfTest := os.Getenv(desktopSelfTestEnv) == "1"
+	storage := defaultRecentStorage()
+	if selfTest {
+		// The check must not read or change the person's recent-files list.
+		storage = ""
+	}
+	files := &DesktopFiles{recent: newRecentWorkbooks(storage)}
+	bound := []interface{}{files}
+	var check *DesktopSelfTest
+	windowsOptions := &windows.Options{}
+	if selfTest {
+		check = &DesktopSelfTest{result: make(chan string, 1)}
+		bound = append(bound, check)
+		// Page storage goes to a throwaway folder, so the check starts fresh and
+		// never touches the workbook kept in the person's window.
+		pageStorage, err := os.MkdirTemp("", "gridline-self-test-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(pageStorage)
+		windowsOptions.WebviewUserDataPath = pageStorage
+	}
 	// The window serves requests under a synthetic host name; allow it in
 	// addition to the loopback names the local-only guard already accepts.
 	hosts := append([]string{"wails.localhost"}, strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ",")...)
-	return wails.Run(&options.App{
+	err := wails.Run(&options.App{
 		Title:     "Gridline",
 		Width:     1440,
 		Height:    900,
@@ -174,11 +219,41 @@ func runDesktop(app gridlineRuntime) error {
 			Handler: localGuard(hosts, app.handler),
 		},
 		BackgroundColour: &options.RGBA{R: 244, G: 246, B: 250, A: 255},
-		Bind:             []interface{}{files},
-		OnStartup:        func(ctx context.Context) { files.ctx = ctx },
-		OnBeforeClose:    files.beforeClose,
+		Bind:             bound,
+		Windows:          windowsOptions,
+		OnStartup: func(ctx context.Context) {
+			files.ctx = ctx
+			if check != nil {
+				check.ctx = ctx
+				time.AfterFunc(desktopSelfTestLimit, func() { wailsruntime.Quit(ctx) })
+			}
+		},
+		OnDomReady: func(ctx context.Context) {
+			if check != nil {
+				wailsruntime.WindowExecJS(ctx, desktopSelfTestScript)
+			}
+		},
+		OnBeforeClose: func(ctx context.Context) bool {
+			if check != nil {
+				return false
+			}
+			return files.beforeClose(ctx)
+		},
 		OnShutdown: func(_ context.Context) {
 			closeProvider(app.manager.Provider())
 		},
 	})
+	if err != nil || check == nil {
+		return err
+	}
+	select {
+	case result := <-check.result:
+		if err := judgeDesktopSelfTest(result); err != nil {
+			return err
+		}
+		app.logger.Info("desktop self-check passed", "report", result)
+		return nil
+	default:
+		return fmt.Errorf("desktop self-check did not report within %s", desktopSelfTestLimit)
+	}
 }
