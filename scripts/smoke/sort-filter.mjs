@@ -1,0 +1,159 @@
+// Smoke test: sorting, filters and filter groups, and value suggestions.
+// Run on its own with: node scripts/smoke/sort-filter.mjs
+import { assert, fresh, runFeature, step } from "./harness.mjs";
+
+export const name = "sort-filter";
+
+export async function run(page, baseUrl) {
+	await fresh(page, baseUrl);
+
+	await step("sorts by a column in both directions", async () => {
+		const firstThree = "[money(cellText(0, 4)), money(cellText(1, 4)), money(cellText(2, 4))]";
+		// The demo rows are generated in an order where net sales rise more steeply
+		// than the sort order would, so the first click must visibly change them.
+		const unsorted = await page.eval(firstThree);
+		await page.eval("sortLabel('Net sales').click(); true");
+		await page.until(`(() => { const v = ${firstThree}; return v[0] <= v[1] && v[1] <= v[2] && v[1] !== ${unsorted[1]}; })()`, "ascending order");
+		const ascending = await page.eval(firstThree);
+		await page.eval("sortLabel('Net sales').click(); true");
+		await page.until(`(() => { const v = ${firstThree}; return v[0] >= v[1] && v[1] >= v[2] && v[0] > ${ascending[2]}; })()`, "descending order");
+		// Return to the default order so later steps see predictable rows.
+		await page.eval("sortLabel('Order ID').click(); true");
+		await page.until("cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002'", "the default order to return");
+	});
+
+	await step("filters by region and clears the filter", async () => {
+		await page.eval(`(async () => {
+			$('filterButton').click(); await wait(200);
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		await page.until("$('filterChips').textContent.includes('Central') && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')", "only Central rows");
+		await page.eval("$('clearAllFiltersButton').click(); true");
+		await page.until("$('filterChips').textContent.trim() === '' && new Set([...document.querySelectorAll('#gridBody td[data-column-key=region]')].map((td) => td.textContent)).size > 1", "all regions to return");
+		await page.eval("$('closeFilterButton').click(); true");
+	});
+
+	await step("offers operators and inputs that fit each column type", async () => {
+		const describe = (column, operator = "equals") => page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(100); }
+			$('filterColumn').value = ${JSON.stringify(column)}; fire($('filterColumn'), 'change'); await wait(50);
+			$('filterOperator').value = ${JSON.stringify(operator)}; fire($('filterOperator'), 'change'); await wait(50);
+			return {
+				operators: [...$('filterOperator').options].map((option) => option.value),
+				labels: [...$('filterOperator').options].map((option) => option.textContent),
+				type: $('filterValue').type, toType: $('filterValueTo').type,
+				valueHidden: $('filterValueLabel').hidden, toHidden: $('filterValueToLabel').hidden,
+				valueLabel: $('filterValueLabel').firstChild.textContent, hint: $('filterHint').textContent,
+				valueRequired: $('filterValue').required, toRequired: $('filterValueTo').required,
+			};
+		})()`);
+		const text = await describe("region");
+		for (const operator of ["equals", "contains", "starts_with", "in_list", "is_blank", "is_not_blank"]) assert(text.operators.includes(operator), `text columns should offer ${operator}: ${text.operators}`);
+		assert(text.type === "text" && text.toHidden, "a text column uses a text input and no second value");
+		const list = await describe("region", "in_list");
+		assert(list.type === "text" && /50 values/.test(list.hint), `a list condition explains the 50 value limit: ${list.hint}`);
+		const money = await describe("net_sales");
+		for (const operator of ["greater_than", "less_than_or_equal", "between", "not_between", "is_blank"]) assert(money.operators.includes(operator), `currency columns should offer ${operator}: ${money.operators}`);
+		assert(!money.operators.includes("contains") && money.type === "number", "a currency column uses number input and no text operators");
+		const between = await describe("net_sales", "between");
+		assert(!between.toHidden && between.toRequired && between.toType === "number", "between shows a required second number input");
+		const blank = await describe("net_sales", "is_blank");
+		assert(blank.valueHidden && !blank.valueRequired && blank.toHidden, "is_blank asks for no value");
+		const percent = await describe("labor_pct");
+		assert(/0\.205/.test(percent.hint), `a percent column explains the decimal value: ${percent.hint}`);
+		const date = await describe("business_date");
+		for (const operator of ["equals", "after", "between", "today", "this_week", "last_n_days"]) assert(date.operators.includes(operator), `date columns should offer ${operator}: ${date.operators}`);
+		assert(date.type === "date" && date.labels[date.operators.indexOf("equals")] === "On", `a date column says On rather than Equals: ${date.labels}`);
+		const days = await describe("business_date", "last_n_days");
+		assert(days.type === "number" && days.valueLabel === "Days", `last N days takes a number of days: ${days.type} ${days.valueLabel}`);
+		const today = await describe("business_date", "today");
+		assert(today.valueHidden, "today asks for no value");
+		// A column change keeps the chosen condition when the new column also offers it.
+		await page.eval(`(async () => { $('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); $('filterOperator').value = 'contains'; fire($('filterOperator'), 'change'); $('filterColumn').value = 'status'; fire($('filterColumn'), 'change'); await wait(50); return true; })()`);
+		assert(await page.eval("$('filterOperator').value") === "contains", "the condition should carry over to a column that offers it");
+		await page.eval("$('closeFilterButton').click(); true");
+	});
+
+	await step("combines conditions in any/all groups, edits and removes chips", async () => {
+		const submit = (column, operator, value, { group = "", logic = "", valueTo = "" } = {}) => page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(150); }
+			$('filterColumn').value = ${JSON.stringify(column)}; fire($('filterColumn'), 'change'); await wait(80);
+			$('filterOperator').value = ${JSON.stringify(operator)}; fire($('filterOperator'), 'change'); await wait(50);
+			$('filterValue').value = ${JSON.stringify(value)}; $('filterValueTo').value = ${JSON.stringify(valueTo)};
+			${group ? `$('filterGroup').value = ${JSON.stringify(group)}; fire($('filterGroup'), 'change');` : ""}
+			${logic ? `$('filterGroupLogic').value = ${JSON.stringify(logic)};` : ""}
+			$('filterForm').requestSubmit(); return true;
+		})()`);
+		const regionsOnScreen = "[...new Set([...document.querySelectorAll('#gridBody td[data-column-key=region]')].map((td) => td.textContent).filter(Boolean))].sort()";
+		const regions = await page.eval(regionsOnScreen);
+		assert(regions.length >= 3, `the demo data should show at least three regions: ${regions}`);
+		const [first, second, third] = regions;
+		// The group controls stay out of the way until there is a condition to combine with.
+		assert(await page.eval("$('filterChips').hidden && $('filterGroupControls').hidden"), "no group controls before the first condition");
+		// Group 1 matches any of two regions.
+		await submit("region", "equals", first, { logic: "or" });
+		await page.until(`$('filterChips').textContent.includes('Group 1 · Any') && dataRows().length > 3 && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the first region only");
+		assert(await page.eval("(async () => { $('filterButton').click(); await wait(150); const shown = !$('filterGroupControls').hidden; $('closeFilterButton').click(); return shown; })()"), "the group controls appear once a condition exists");
+		await submit("region", "equals", second, { logic: "or" });
+		await page.until(`${regionsOnScreen}.join() === ${JSON.stringify([first, second].join())} && document.querySelectorAll('#filterChips .filter-chip').length === 2`, "rows from either region");
+		// A second group is combined with the first by AND.
+		await submit("region", "not_equals", second, { group: "__new__", logic: "and" });
+		await page.until(`document.querySelectorAll('#filterChips .filter-group-chip').length === 2 && $('filterChips').textContent.includes('Group 2 · All') && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the groups to be combined with AND");
+		assert((await page.eval("$('filterChips').textContent")).includes("Does not equal"), "chips use the operator's label");
+		// Editing a chip reopens the panel on that condition and updates it in place.
+		await page.eval("document.querySelectorAll('#filterChips .filter-edit')[1].click(); true");
+		await page.until("!$('filterPanel').hidden && $('applyFilterButton').textContent === 'Update filter' && !$('cancelFilterEditButton').hidden", "the panel to open for editing");
+		const editing = await page.eval("({ column: $('filterColumn').value, operator: $('filterOperator').value, value: $('filterValue').value, group: $('filterGroup').value })");
+		assert(editing.column === "region" && editing.operator === "equals" && editing.value === second && editing.group === "group-1", `editing shows the chip's condition: ${JSON.stringify(editing)}`);
+		await page.eval(`$('filterValue').value = ${JSON.stringify(third)}; $('filterForm').requestSubmit(); true`);
+		await page.until(`document.querySelectorAll('#filterChips .filter-edit')[1].textContent.endsWith(${JSON.stringify(third)}) && document.querySelectorAll('#filterChips .filter-chip').length === 3 && !$('filterChips').textContent.includes('undefined')`, "the edited condition");
+		await page.until(`${regionsOnScreen}.join() === ${JSON.stringify([first, third].join())}`, "rows to follow the edited condition");
+		// After a submit the form is empty again.
+		await page.eval("$('filterButton').click(); true");
+		await page.until("!$('filterPanel').hidden && $('filterValue').value === '' && $('cancelFilterEditButton').hidden && $('applyFilterButton').textContent === 'Apply filter'", "the add panel to open empty");
+		await page.eval("$('closeFilterButton').click(); true");
+		// Cancel closes the panel without changing anything.
+		await page.eval("document.querySelectorAll('#filterChips .filter-edit')[0].click(); true");
+		await page.until("$('applyFilterButton').textContent === 'Update filter'", "the editor to open");
+		await page.eval("$('cancelFilterEditButton').click(); true");
+		await page.until("$('filterPanel').hidden && document.querySelectorAll('#filterChips .filter-chip').length === 3", "cancel to leave the filters alone");
+		// Editing a condition that is not "equals" preselects its own condition.
+		await page.eval("document.querySelectorAll('#filterChips .filter-edit')[2].click(); true");
+		await page.until("$('applyFilterButton').textContent === 'Update filter'", "the second group's editor to open");
+		assert(await page.eval("$('filterOperator').value") === "not_equals", "editing preselects the chip's own condition");
+		await page.eval("$('cancelFilterEditButton').click(); true");
+		// Removing one condition, then clearing a whole group.
+		await page.eval("document.querySelectorAll('#filterChips .filter-chip button[title=\"Remove filter\"]')[1].click(); true");
+		await page.until(`document.querySelectorAll('#filterChips .filter-chip').length === 2 && ${regionsOnScreen}.join() === ${JSON.stringify(first)}`, "the removed condition to stop applying");
+		await page.eval("document.querySelectorAll('#filterChips .filter-group-clear')[1].click(); true");
+		await page.until(`document.querySelectorAll('#filterChips .filter-group-chip').length === 1 && document.querySelectorAll('#filterChips .filter-chip').length === 1`, "group 2 to be cleared");
+		// Range conditions show both ends in the chip.
+		await submit("net_sales", "between", "100", { group: "group-1", valueTo: "200" });
+		await page.until("$('filterChips').textContent.includes('Net sales Between 100 and 200')", "a range chip");
+		await page.eval("$('clearAllFiltersButton').click(); true");
+		await page.until("$('filterChips').textContent.trim() === '' && $('filterChips').hidden && dataRows().length > 5", "all filters to clear");
+	});
+
+	await step("suggests values from the full dataset as you type", async () => {
+		await page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(100); }
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(50);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Cen'; fire($('filterValue'), 'input'); return true;
+		})()`);
+		await page.until("[...$('filterValueSuggestions').options].some((option) => option.value === 'Central') && /^\\d[\\d,]* values/.test($('filterValueStatus').textContent)", "value suggestions for the typed prefix");
+		const suggestion = await page.eval("[...$('filterValueSuggestions').options].find((option) => option.value === 'Central').label");
+		assert(/^[\d,]+ rows$/.test(suggestion), `each suggestion shows how many rows it covers: ${suggestion}`);
+		// Suggestions follow the typed text.
+		await page.eval("(async () => { $('filterValue').value = 'zzzzqq'; fire($('filterValue'), 'input'); return true; })()");
+		await page.until("$('filterValueSuggestions').options.length === 0 && /^0 values/.test($('filterValueStatus').textContent)", "no suggestions for text that matches nothing");
+		// A condition that needs no value loads no suggestions and leaves the old ones alone.
+		await page.eval(`(async () => { $('filterOperator').value = 'is_blank'; fire($('filterOperator'), 'change'); await wait(400); return true; })()`);
+		await page.eval("$('closeFilterButton').click(); true");
+	});
+}
+
+runFeature(import.meta.url, { name, run });

@@ -1,0 +1,207 @@
+// Smoke test: row counts, matching counts, exports and the freshness stamp.
+// Run on its own with: node scripts/smoke/counts-exports.mjs
+import { assert, fresh, runFeature, step } from "./harness.mjs";
+
+export const name = "counts-exports";
+
+export async function run(page, baseUrl) {
+	await fresh(page, baseUrl);
+
+	await step("shows the exact row count and page status, and drops the total when filtered", async () => {
+		const total = await page.until("/^Rows 1–\\d+ · Page 1 of [\\d,]+$/.test($('visibleRows').textContent) && $('visibleRows').textContent", "the page status with a total");
+		const pages = Number(total.match(/of ([\d,]+)$/)[1].replace(/,/g, ""));
+		const rows = Number((await page.eval("$('rowCount').textContent")).replace(/,/g, ""));
+		assert(pages === Math.ceil(rows / 250), `${pages} pages does not match ${rows} rows at 250 per page`);
+		assert(await page.eval("$('previousButton').disabled && !$('nextButton').disabled"), "on the first page, Previous is off and Next is on");
+
+		// With a filter the full-table count no longer describes the result, so the total must go.
+		await page.eval(`(async () => {
+			$('filterButton').click(); await wait(200);
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		try {
+			await page.until("/^Rows 1–\\d+ · Page 1$/.test($('visibleRows').textContent)", "the page status without a total while filtered");
+		} finally {
+			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
+		}
+		await page.until("/Page 1 of [\\d,]+$/.test($('visibleRows').textContent)", "the total to return after clearing the filter");
+	});
+
+	await step("counts the rows a filter matches on request, and forgets the count when the filter changes", async () => {
+		assert(await page.eval("$('matchingMetric').hidden"), "the matching tile should be hidden with no filter");
+		const applyRegion = (value) => page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(200); }
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = ${JSON.stringify(value)}; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		await applyRegion("Central");
+		try {
+			await page.until("!$('matchingMetric').hidden && $('matchingCount').textContent === '—'", "the matching tile, not yet counted");
+			assert(await page.eval("$('matchingCountButton').textContent") === "Count matches", "the tile should offer a count");
+			await page.eval("$('matchingCountButton').click(); true");
+			const text = await page.until("/^[\\d,]+$/.test($('matchingCount').textContent) && $('matchingCount').textContent", "the matching count", 45000);
+			const matching = Number(text.replace(/,/g, ""));
+			const table = Number((await page.eval("$('rowCount').textContent")).replace(/,/g, ""));
+			assert(matching > 0 && matching < table, `${matching} matching rows should be between 0 and the table's ${table}`);
+			const status = await page.until("/Page 1 of [\\d,]+$/.test($('visibleRows').textContent) && $('visibleRows').textContent", "a page total from the matching count");
+			assert(Number(status.match(/of ([\d,]+)$/)[1].replace(/,/g, "")) === Math.ceil(matching / 250), `the page total in "${status}" should follow ${matching} matching rows`);
+			assert(Number((await page.eval("$('rowCount').textContent")).replace(/,/g, "")) === table, "the table count must stay the table count");
+			// Adding a search changes the definition, so the old count must not stay on screen.
+			await page.eval("$('searchInput').value = 'Central'; fire($('searchInput'), 'input'); true");
+			await page.until("$('matchingCount').textContent === '—' && $('matchingCountButton').textContent === 'Count matches'", "the old count to be forgotten after the definition changed");
+			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		} finally {
+			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
+		}
+		await page.until("$('matchingMetric').hidden", "the matching tile to disappear with the filter");
+	});
+
+	await step("exports every matching row as a CSV file through a download link", async () => {
+		await page.eval(`(async () => {
+			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(200); }
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Central'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		try {
+			await page.until("!$('matchingMetric').hidden", "the filter to apply");
+			// Capture the download link instead of letting the browser save a file.
+			await page.eval("window.__exportLink = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.href.includes('/api/v1/exports/')) { window.__exportLink = this.href; return; } return click.call(this); }; true");
+			await page.eval("fileMenu('[data-export-format=\"csv\"]')");
+			const link = await page.until("window.__exportLink", "the export download link");
+			const text = await page.eval(`fetch(${JSON.stringify(link)}).then((r) => r.text())`);
+			const lines = text.replace(/^\uFEFF/, "").split("\r\n").filter(Boolean);
+			assert(lines.length > 1, "the export should hold the header and some rows");
+			const header = lines[0].split(",");
+			const region = header.indexOf("region");
+			assert(region >= 0, "the export should include the region column");
+			assert(lines.slice(1).every((line) => line.split(",")[region] === "Central"), "every exported row should match the filter");
+			// Each file type in the menu changes what the server writes.
+			await page.until("!document.querySelector('[data-export-format]').disabled", "the export items to be ready again", 5000);
+			await page.eval("window.__exportLink = null; fileMenu('[data-export-format=\"parquet\"]')");
+			const parquetLink = await page.until("window.__exportLink", "the Parquet download link");
+			assert(parquetLink && await page.eval("fetch(" + JSON.stringify(parquetLink) + ").then((r) => r.arrayBuffer()).then((b) => String.fromCharCode(...new Uint8Array(b).slice(0, 4)))") === "PAR1", "a Parquet export should start with the Parquet signature");
+		} finally {
+			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
+		}
+	});
+
+	await step("stamps how fresh the data is and what the warehouse time is estimated to cost", async () => {
+		await page.until("/^Read /.test($('freshness').textContent)", "the freshness stamp");
+		await page.until("/X-Small/.test($('warehouseDetail').textContent) && /credits/.test($('warehouseDetail').textContent)", "the warehouse size and cost estimate");
+		assert(/estimate|Estimated/.test(await page.eval("$('warehouseMetric').title")), "the cost must be labelled as an estimate");
+	});
+
+	await step("follows a background row count from idle through queued and running to ready", async () => {
+		// The demo counts rows synchronously, so the background-count path (used by
+		// hosted deployments) never runs on its own. Load the real module from the
+		// page and script the server's answers to drive it.
+		const outcome = await page.eval(`(async () => {
+			const { loadAsyncExactCount, loadExactCount } = await import('/app/row-count.js');
+			const realFetch = window.fetch;
+			const answers = [
+				{ state: 'idle' },
+				{ state: 'queued', retryAfterMs: 1000 },
+				{ state: 'running', retryAfterMs: 1000 },
+				{ state: 'ready', rows: 4242, completedAt: '2026-12-02T10:00:00Z' },
+			];
+			const methods = [];
+			window.fetch = (url, init = {}) => {
+				if (!String(url).startsWith('/api/v1/counts')) return realFetch(url, init);
+				methods.push(init.method || 'GET');
+				const answer = answers[Math.min(methods.length - 1, answers.length - 1)];
+				return Promise.resolve(new Response(JSON.stringify(answer), { status: answer.state === 'ready' ? 200 : 202, headers: { 'Content-Type': 'application/json' } }));
+			};
+			const badge = $('rowCount');
+			const seen = [];
+			let readyStatus = '';
+			try {
+				await loadAsyncExactCount(false);
+				const deadline = Date.now() + 15000;
+				while (Date.now() < deadline && badge.textContent !== '4,242') {
+					if (seen.at(-1) !== badge.textContent) seen.push(badge.textContent);
+					await wait(100);
+				}
+				seen.push(badge.textContent);
+				readyStatus = $('visibleRows').textContent;
+				// Once ready, polling must stop: wait longer than the poll interval and count again.
+				await wait(2500);
+			} finally {
+				window.fetch = realFetch;
+			}
+			const result = { seen, methods, title: badge.title, readyStatus };
+
+			// The immediate (synchronous) count: scripted too, so the page status is
+			// checked right after it lands rather than after some later redraw.
+			window.fetch = (url, init = {}) => String(url).startsWith('/api/v1/count?')
+				? Promise.resolve(new Response(JSON.stringify({ rows: 9999, elapsedMs: 7 }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+				: realFetch(url, init);
+			try {
+				await loadExactCount();
+				result.exact = { badge: badge.textContent, title: badge.title, status: $('visibleRows').textContent };
+			} finally {
+				window.fetch = realFetch;
+			}
+			await loadExactCount();   // put the real count back for the steps that follow
+			return result;
+		})()`);
+		assert(outcome.seen.includes("Queued…") && outcome.seen.includes("Counting…"), `progress should be shown, saw ${JSON.stringify(outcome.seen)}`);
+		assert(outcome.seen.at(-1) === "4,242", `the finished count should be shown, saw ${JSON.stringify(outcome.seen)}`);
+		assert(outcome.methods[0] === "GET" && outcome.methods[1] === "POST" && outcome.methods.slice(2).every((method) => method === "GET"), `an idle count is requested once with POST, then polled with GET: ${outcome.methods}`);
+		assert(outcome.methods.length === 4, `polling must stop once the count is ready, made ${outcome.methods.length} requests`);
+		assert(/exact rows · updated /.test(outcome.title), `the badge should say when the count was updated: ${outcome.title}`);
+		assert(/Page 1 of 17$/.test(outcome.readyStatus), `the page status should use the finished count (4,242 rows is 17 pages), got: ${outcome.readyStatus}`);
+		assert(outcome.exact.badge === "9,999" && /counted in 7 ms/.test(outcome.exact.title), `the immediate count should show its number and timing: ${JSON.stringify(outcome.exact)}`);
+		assert(/Page 1 of 40$/.test(outcome.exact.status), `the page status should use the immediate count (9,999 rows is 40 pages), got: ${outcome.exact.status}`);
+		await page.until("/^[\\d,]+$/.test($('rowCount').textContent) && $('rowCount').textContent !== '4,242'", "the real row count to return");
+	});
+
+	await step("exports the current view as CSV, for detail rows and for a pivot", async () => {
+		// Capture the download instead of letting the browser save a file.
+		const capture = `(async (action) => {
+			const blobs = []; const names = [];
+			const originalCreate = URL.createObjectURL; const originalClick = HTMLAnchorElement.prototype.click;
+			URL.createObjectURL = (blob) => { blobs.push(blob); return 'blob:smoke'; };
+			HTMLAnchorElement.prototype.click = function () { names.push(this.download); };
+			try { await action(); await wait(150); } finally { URL.createObjectURL = originalCreate; HTMLAnchorElement.prototype.click = originalClick; }
+			return { name: names[0], csv: blobs[0] ? await blobs[0].text() : null, toast: $('toast').textContent };
+		})`;
+		const detail = await page.eval(`${capture}(async () => fileMenu('#exportButton'))`);
+		assert(detail.name === "Worksheet-1.csv", `file name should come from the worksheet name, got ${detail.name}`);
+		const lines = detail.csv.split("\n");
+		assert(lines[0] === '"order_id","business_date","region","restaurant","net_sales","transactions","labor_pct","status"', `unexpected header: ${lines[0]}`);
+		assert(lines.length > 100, `every loaded row should be exported, got ${lines.length - 1}`);
+		const first = await page.eval("[cellText(0, 0), cellText(0, 2)]");
+		assert(lines[1].startsWith(`"${first[0]}","`) && lines[1].split(",")[2] === `"${first[1]}"`, `first data row does not match the grid: ${lines[1]}`);
+		assert(lines.every((line) => line.split('","').length >= 8), "every value must be quoted");
+		assert(/^[\d,]+ current-view rows exported$/.test(detail.toast), `toast: ${detail.toast}`);
+
+		// With a pivot the export is the pivot grid as shown, with the column labels.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		try {
+			await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr').length === 7", "the pivot rows");
+			const pivoted = await page.eval(`${capture}(async () => fileMenu('#exportButton'))`);
+			const pivotLines = pivoted.csv.split("\n");
+			assert(pivotLines.length === 8, `six regions, a grand total and a header, got ${pivotLines.length} lines`);
+			assert(pivotLines[0].startsWith('"Region"'), `pivot export should use the grid's labels: ${pivotLines[0]}`);
+			assert(pivotLines.slice(1).every((line) => /^"[A-Za-z ]+","[\d,]+"$/.test(line)) && pivotLines[7].startsWith('"Grand total"'), `pivot rows should be quoted label and count pairs: ${pivotLines.slice(1).join(" | ")}`);
+			assert(/^7 current-view rows exported/.test(pivoted.toast), `toast: ${pivoted.toast}`);
+		} finally {
+			await page.eval("$('exitPivotButton').click(); true");
+			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		}
+	});
+}
+
+runFeature(import.meta.url, { name, run });

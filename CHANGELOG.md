@@ -11,6 +11,7 @@ tags.
 - Keyboard shortcut sheet: press `?` (or Ctrl/Command+/), or the ? button in the top bar, to see every shortcut, grouped. The list is tested against the key handlers, so it stays complete.
 - Shift+Enter moves up in the grid, and Ctrl+Shift with D, R, Y, A, K or G no longer acts as the plain shortcut.
 - Columns fit their names: the first time a column is drawn it widens to fit its name and the values shown with it (up to 360 px), so names such as "Business date" are no longer cut off. Widths you drag stay as you set them.
+- Smoke test: split into one file per feature under `scripts/smoke/`, each starting from an empty browser profile with the demo table open, so any feature runs on its own (`node scripts/smoke/pivots.mjs`, or `node scripts/smoke.mjs pivots charts`).
 - Go packages: the server code moved out of one `package main` into `internal/model`, `internal/snowflake`, `internal/demo`, `internal/server` and `internal/desktop`; the root only starts the program. The desktop page bridge is now `window.go.desktop`. Behavior is unchanged.
 - Code layout: the Snowflake provider is split by job (connection, metadata, paging, filters, aggregates) so no Go file is over about 550 lines. Behavior is unchanged.
 - No placeholders: before a table is chosen the title reads "No table chosen", the status strip is hidden and the footer no longer shows the previous worksheet's figures; while the first page loads the strip says "Reading the table…". The left rail, which held one inactive icon, is gone.

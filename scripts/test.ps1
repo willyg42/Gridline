@@ -45,8 +45,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Secret scanner tests failed with exit code $LASTEXITCODE" }
     node scripts/check-secrets.mjs
     if ($LASTEXITCODE -ne 0) { throw "Secret scan found credentials or account details" }
-    node --check scripts/smoke.mjs
-    if ($LASTEXITCODE -ne 0) { throw "Smoke test script has a syntax error" }
+    foreach ($smokeScript in @(Get-Item scripts/smoke.mjs) + @(Get-ChildItem scripts/smoke -Filter *.mjs)) {
+        node --check $smokeScript.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Smoke test script $($smokeScript.Name) has a syntax error" }
+    }
     # Drives the real UI in headless Edge or Chrome; skips itself when neither is installed.
     node scripts/smoke.mjs
     if ($LASTEXITCODE -ne 0) { throw "Browser smoke test failed with exit code $LASTEXITCODE" }
