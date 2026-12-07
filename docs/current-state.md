@@ -1,6 +1,6 @@
 # Current Product State
 
-This document separates implemented behavior from production-scale work that remains planned. It should be updated whenever an architectural chunk changes either boundary.
+What works today and where its limits are. Update it in the pull request that changes either. Plans live in [PLANS.md](../PLANS.md) and [improvement-plan.md](improvement-plan.md); small known gaps in [backlog.md](backlog.md).
 
 ## Implemented now
 
@@ -16,7 +16,7 @@ This document separates implemented behavior from production-scale work that rem
 - While a search or filter applies, a Matching rows tile counts the rows the current definition selects on request. One exact `COUNT` runs in Snowflake over the same validated search, filters, and calculated columns the grid uses (`POST /api/v1/matching-count`; it refuses a request with no search or filter, which is the full-table count's job). The number is remembered with the definition it counted and discarded when that changes, is shown as a share of the table when the table count is known, gives the filtered result its page total, and never replaces the full-table count. It reuses the per-person aggregate cache.
 - Aggregate responses use a bounded five-minute process-local cache independent of detail query sessions.
 - Query sessions expire after 30 minutes. Cancellation and expiry stop their active page requests. A full process-local session store rejects new work instead of silently terminating another worksheet. Page caches, prefetches, counts, grouping requests, and stale worksheet requests are bounded or cancellable.
-- Workbook state persists in the browser's IndexedDB store (local storage when IndexedDB is unavailable; a workbook left in local storage by an earlier version moves over on first load). Workbooks can also be saved to and opened from `.gridline` files; all of it, plus New workbook and the exports, is in one File menu with Ctrl+O, Ctrl+S and Ctrl+Shift+S; the desktop app adds native dialogs, a Recent list in that menu, autosave to the chosen file (finished before the window closes), and Show in folder. Runtime pages, query-session IDs, request controllers, and caches are excluded from serialization.
+- Workbook state persists in the browser's IndexedDB store (local storage when IndexedDB is unavailable; a workbook left in local storage by an earlier version moves over on first load). Workbooks can also be saved to and opened from `.gridline` files; all of it, plus New workbook and the exports, is in one File menu with Ctrl+O, Ctrl+S and Ctrl+Shift+S; the desktop app adds native dialogs, a Recent list in that menu, autosave to the chosen file (finished before the window closes), and Show in folder; on Windows it registers `.gridline` for the current user, opens a double-clicked workbook bound for autosave, and keeps one window, handing later files to it. Runtime pages, query-session IDs, request controllers, and caches are excluded from serialization.
 - Sparse value, formula, and display-format overlays persist per worksheet without modifying the source table. Rectangular paste has an explicit multi-cell preview and atomic validation; range clear, cut, fill, formatting, undo, and redo share a bounded 10,000-cell action model.
 - Selected ranges support automatic, number, currency, percentage, date, and plain-text display formats, decimal controls, alignment, mixed-state reporting, and clear formatting. Formats affect only loaded cells and never trigger additional source reads or warehouse execution.
 - Cell selections expose a pointer fill handle in all four directions. Formulas translate relative references, compatible numeric and ISO-date pairs extend as a series, and Fill Down/Right shortcuts use the same atomic action history. Fills remain within the loaded bounded window.
@@ -41,12 +41,4 @@ This document separates implemented behavior from production-scale work that rem
 - Current-view CSV export is browser-generated and therefore limited to the bounded detail window or bounded pivot result. Large exports require an asynchronous staged-export workflow.
 - The frontend remains a dependency-free JavaScript application. Its pure formula, workbook, navigation, virtualization, grouping, pivot, and query-session client modules are tested, but the UI coordinator should be migrated incrementally to TypeScript as interaction complexity grows.
 
-## Required before multi-user production
-
-1. Durable shared query-session and workbook repositories.
-2. Enterprise identity, authorization, governed dataset policies, and audit events.
-3. Per-user and global concurrency limits, queueing, backpressure, and operational metrics.
-4. Query tags, workload policies, representative latency budgets, and load tests against production-shaped data.
-5. Server-side asynchronous exports and lifecycle cleanup.
-6. Automated accessibility, browser, integration, cancellation, and failure-injection coverage.
-7. A security review covering authorization, SQL compilation, secrets, exports, browser storage, and dependency maintenance.
+What multi-user production still needs is listed in [PLANS.md](../PLANS.md#before-multi-user-production).

@@ -55,7 +55,7 @@ Do not mention, compare with, or embed the names of other products in source cod
 ## Working rules
 
 - Read `PLANS.md` and the relevant code before changing architecture.
-- Keep `PLANS.md` current when a chunk starts, changes scope, or completes.
+- Keep status in its one place (the table at the top of `PLANS.md`): check steps off in `docs/improvement-plan.md`, update `docs/current-state.md` when what works changes, add or delete `docs/backlog.md` items, and add a `CHANGELOG.md` entry. Update `PLANS.md` only when the phase or direction changes.
 - Use `rg` for repository search and `apply_patch` for manual file edits.
 - Preserve unrelated user changes and never rewrite history or discard work without explicit permission.
 - Keep documentation factual about what works now versus what is planned.

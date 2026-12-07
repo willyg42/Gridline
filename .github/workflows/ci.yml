@@ -44,6 +44,21 @@ jobs:
         env:
           GRIDLINE_DESKTOP_SELF_TEST: "1"
         run: ./gridline-desktop.exe
+      # Started with a workbook file, as a double-click starts it: the window
+      # must open that file and autosave to it, and .gridline must now be
+      # registered to this executable for the current user.
+      - name: Desktop window opens a double-clicked workbook (Windows)
+        if: matrix.os == 'windows-latest'
+        timeout-minutes: 5
+        env:
+          GRIDLINE_DESKTOP_SELF_TEST: "1"
+        run: |
+          Set-Content -Path plan.gridline -NoNewline -Value '{"format":"gridline-workbook","version":3,"workbook":{"worksheets":[{"name":"From file","objects":[]}]}}'
+          ./gridline-desktop.exe plan.gridline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $type = (Get-ItemProperty -Path 'HKCU:\Software\Classes\.gridline').'(default)'
+          $command = (Get-ItemProperty -Path 'HKCU:\Software\Classes\Gridline.Workbook\shell\open\command').'(default)'
+          if ($type -ne 'Gridline.Workbook' -or $command -notlike '*gridline-desktop.exe" "%1"') { throw "the workbook file type was not registered: $type / $command" }
       - name: Desktop build links (macOS)
         if: matrix.os == 'macos-latest'
         env:

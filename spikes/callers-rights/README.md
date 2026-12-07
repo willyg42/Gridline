@@ -4,7 +4,7 @@ A throwaway service that answers one question empirically: **can a Snowpark
 Container Services service run queries as the person who opened it, and what
 does that look like?** It is not part of Gridline and is not built into the
 release. The reasoning and the documentation it rests on are in
-`docs/hosted-identity-spike.md`.
+`docs/archive/hosted-identity-spike.md`.
 
 The service has one page. Opening it shows, as JSON:
 
@@ -61,7 +61,7 @@ Grant a test user a service role on the endpoint, then open the endpoint URL
 ## What to record
 
 Run it as at least three people and note the results in
-`docs/hosted-identity-spike.md` (section "Results to fill in").
+`docs/archive/hosted-identity-spike.md` (section "Results to fill in").
 
 1. **An analyst whose default role can read the table.** `asCaller.currentUser`
    should be that person, not the service user.

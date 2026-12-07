@@ -135,11 +135,19 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 ## Phase 4: Desktop app
 
-- [ ] **14. Open `.gridline` files from the system.** *(M)*
+- [x] **14. Open `.gridline` files from the system.** *(M)*
   Double-clicking a workbook file should open it in Gridline. Register the file
   type in the Windows build, read a file path passed at launch, and if the app is
   already running, hand the file to the open window instead of starting another.
   *Done when* double-clicking a file opens it, bound for autosave.
+  *Done:* the Windows desktop build registers `.gridline` for the current user
+  when it starts (the copy launched last owns it; temporary builds never
+  register). A workbook path on the command line is opened and bound for
+  autosave; a second launch brings the open window forward and hands it the file.
+  The page asks before replacing only when the current workbook is neither saved
+  to a file nor empty. CI starts the window with a workbook file and checks it
+  opens, autosaves to it and that the file type is registered. Not yet run by a
+  person: an actual double-click in Explorer and the second-launch hand-over.
 
 - [x] **15. Launch the desktop window in CI.** *(M)*
   Build the desktop binary in CI on Windows, start it, check that the page loads
@@ -163,7 +171,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 ## Phase 5: Documentation and project hygiene
 
-- [ ] **18. Consolidate the planning documents.** *(M)*
+- [x] **18. Consolidate the planning documents.** *(M)*
   Status is spread over `PLANS.md` (491 lines), `docs/backlog.md`,
   `docs/desktop-roadmap.md`, `docs/desktop-audit.md`, `docs/pivot-redesign.md`,
   `docs/default-tool-strategy.md`, `docs/code-review.md` and this file, which is
@@ -171,6 +179,15 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   next steps), keep one backlog, and move finished design documents to
   `docs/archive/`.
   *Done when* each piece of status lives in exactly one place.
+  *Done:* `PLANS.md` went from 494 lines to about 120: outcome, priorities,
+  current phase, later milestones, and a table saying where each kind of status
+  lives (current state, this plan, the backlog, the change log, the
+  architecture). The backlog is the one list of open small items, gathered from
+  the old backlog, the open leftovers of every completed chunk, the code review
+  and the desktop roadmap, without repeating anything that is a step here. The
+  build log and the finished pivot, modularization, review, audit, roadmap,
+  strategy and identity-spike documents are in `docs/archive/`, marked as not
+  kept up to date.
 
 - [x] **19. Rewrite the README for business users.** *(M)*
   Lead with what you can do, with screenshots, then how to download and connect.

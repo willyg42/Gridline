@@ -20,7 +20,7 @@ go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check
 
 `scripts/test.ps1` also runs a browser smoke test (`scripts/smoke.mjs`) that drives the real UI in headless Edge or Chrome against the demo data: it opens a worksheet, sorts, filters, searches, groups, pivots, charts, edits with undo and redo, pastes, manages worksheets, and checks the workbook survives a reload. It skips itself when no browser is installed; run it directly with `node scripts/smoke.mjs` (add `--headed` to watch, or `--browser PATH` to choose one). When a step fails it prints what was on screen and saves a screenshot.
 
-On Windows, `scripts/test.ps1` and CI also build the desktop window and run its self-check (`GRIDLINE_DESKTOP_SELF_TEST=1`): the window opens for about two seconds with throwaway storage, opens the demo table, calls the file bridge and closes, exiting non-zero with the steps it reached if anything fails. Set `GRIDLINE_SKIP_DESKTOP=1` to skip it.
+On Windows, `scripts/test.ps1` and CI also build the desktop window and run its self-check (`GRIDLINE_DESKTOP_SELF_TEST=1`): the window opens for about two seconds with throwaway storage, opens the demo table, calls the file bridge and closes; it runs again with a `.gridline` file argument and checks the window opened that file and autosaves to it; exiting non-zero with the steps it reached if anything fails. Set `GRIDLINE_SKIP_DESKTOP=1` to skip it.
 
 After a visible change, `node scripts/screenshots.mjs` regenerates the README images in `docs/images` from the demo data, using the same browser driver as the smoke test.
 
@@ -35,7 +35,7 @@ With no configuration Gridline serves a built-in demo dataset, so you can work o
 ## Before you open a pull request
 
 - Run the full test suite and `gofmt -l *.go` (it should print nothing).
-- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`. New code goes in `web/app/` as native ES modules (no bundler); `web/app.js` is only startup wiring. See [docs/frontend-modularization.md](docs/frontend-modularization.md) for how the modules fit together.
+- Add or update tests for behavior you change. Frontend logic lives in small modules under `web/` with a matching `*.test.js`. New code goes in `web/app/` as native ES modules (no bundler); `web/app.js` is only startup wiring. The "Frontend layout" section of [AGENTS.md](AGENTS.md) says where each kind of code goes; [docs/archive/frontend-modularization.md](docs/archive/frontend-modularization.md) records how the split was done.
 - Keep pull requests focused. For anything large, open an issue first so we can agree on the approach.
 - Read [AGENTS.md](AGENTS.md); it lists the architecture invariants every change must respect. The important ones:
   - The browser sends structured query definitions, never SQL.
