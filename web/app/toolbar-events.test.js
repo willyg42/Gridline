@@ -277,7 +277,7 @@ test("registerToolbarEvents binds the page controls", () => {
 	setUp();
 	const bound = new Map();
 	const listen = (name) => (type, handler) => bound.set(`${name}:${type}`, handler);
-	for (const name of ["search", "previous", "next", "locationBack", "locationForward", "reference", "goToForm", "cancelGoTo", "pageSize", "refresh", "connectedTableName", "configureConnectedTable", "connectedTableFrame", "numberFormat", "decreaseDecimals", "increaseDecimals", "clearFormatting", "formula"]) {
+	for (const name of ["search", "previous", "next", "locationBack", "locationForward", "reference", "goToForm", "cancelGoTo", "pageSize", "refresh", "connectedTableName", "connectedTableFrame", "numberFormat", "decreaseDecimals", "increaseDecimals", "clearFormatting", "formula"]) {
 		elements[name] = Object.assign(elements[name] || field(), { addEventListener: listen(name) });
 	}
 	const alignments = [{ dataset: { alignment: "left" }, addEventListener: listen("align-left") }, { dataset: { alignment: "right" }, addEventListener: listen("align-right") }];
@@ -300,10 +300,6 @@ test("registerToolbarEvents binds the page controls", () => {
 
 	bound.get("refresh:click")();
 	assert.equal(loadMessages.at(-1), "Refreshing query result…");
-	let columnsClicks = 0;
-	elements.columnsButton.click = () => { columnsClicks += 1; };
-	bound.get("configureConnectedTable:click")();
-	assert.equal(columnsClicks, 1);
 	let closes = 0;
 	elements.goToDialog.close = () => { closes += 1; };
 	bound.get("cancelGoTo:click")();
@@ -347,7 +343,7 @@ test("the toolbar buttons apply formats, step history and refresh the query", ()
 	setUp();
 	const bound = new Map();
 	const listen = (name) => (type, handler) => bound.set(`${name}:${type}`, handler);
-	for (const name of ["search", "previous", "next", "locationBack", "locationForward", "reference", "goToForm", "cancelGoTo", "pageSize", "refresh", "connectedTableName", "configureConnectedTable", "connectedTableFrame", "numberFormat", "decreaseDecimals", "increaseDecimals", "clearFormatting", "formula"]) {
+	for (const name of ["search", "previous", "next", "locationBack", "locationForward", "reference", "goToForm", "cancelGoTo", "pageSize", "refresh", "connectedTableName", "connectedTableFrame", "numberFormat", "decreaseDecimals", "increaseDecimals", "clearFormatting", "formula"]) {
 		elements[name] = Object.assign(elements[name] || field(), { addEventListener: listen(name) });
 	}
 	elements.alignmentButtons = [{ dataset: { alignment: "right" }, addEventListener: listen("align-right") }, { dataset: { alignment: "center" }, addEventListener: listen("align-center") }];

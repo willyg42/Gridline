@@ -25,7 +25,7 @@ function setUp() {
 	fakeActions({ globalRowNumber: (row) => row + 1, renderFormattingToolbar: () => {} });
 	// Other test files share this module and leave their own stand-ins behind.
 	for (const name of Object.keys(elements)) elements[name] = Object.assign(node(), { value: "" });
-	for (const name of ["sourceLocation", "sourceTable", "pivotBanner", "dataGrid", "queryTime", "queryId", "warehouse", "activeColumnCount", "previous", "next", "visibleRows", "selectionSummary", "formattingStatus", "rowCount", "columnsPanel"]) {
+	for (const name of ["pivotBanner", "dataGrid", "queryTime", "queryId", "warehouse", "activeColumnCount", "previous", "next", "visibleRows", "selectionSummary", "formattingStatus", "rowCount", "columnsPanel"]) {
 		elements[name] = node();
 	}
 	elements.columnsPanel.hidden = true;
@@ -91,12 +91,9 @@ test("an estimate is abbreviated, and a disabled count says how to enable it", (
 	assert.match(elements.rowCount.title, /SNOWFLAKE_COUNT_MODE=exact/);
 });
 
-test("detail rows fill the source labels, query stats and grid dimensions", () => {
+test("detail rows fill the query stats and grid dimensions", () => {
 	setUp();
 	render();
-	assert.equal(elements.sourceLocation.textContent, "DB / S");
-	assert.equal(elements.sourceTable.textContent, "T");
-	assert.equal(elements.sourceTable.title, "DB.S.T");
 	assert.equal(elements.queryTime.textContent, "12 ms");
 	assert.equal(elements.queryId.textContent, "Query q-1");
 	assert.equal(elements.warehouse.textContent, "WH");
@@ -106,19 +103,6 @@ test("detail rows fill the source labels, query stats and grid dimensions", () =
 	assert.equal(elements.rowCount.textContent, "Unavailable");
 	assert.equal(state.formulaValueCache.size, 0, "stale formula results are dropped");
 	assert.notEqual(state.virtualWindow.start, 5, "the virtual window restarts from the top");
-});
-
-test("a source with no database, schema or table falls back to placeholders", () => {
-	setUp();
-	state.page = makePage({ source: undefined });
-	render();
-	assert.equal(elements.sourceLocation.textContent, "DATABASE / SCHEMA");
-	assert.equal(elements.sourceTable.textContent, "TABLE");
-	assert.equal(elements.sourceTable.title, "");
-	state.page = makePage({ source: { table: "ONLY" } });
-	render();
-	assert.equal(elements.sourceLocation.textContent, "DATABASE / SCHEMA");
-	assert.equal(elements.sourceTable.title, "ONLY");
 });
 
 test("the columns panel is refreshed with the page only while it is open", () => {

@@ -329,6 +329,20 @@ async function runFlows(page, baseUrl) {
 		assert(headers === 8, `expected 8 sortable columns, got ${headers}`);
 	});
 
+	await step("keeps the controls above the grid to a few short rows", async () => {
+		const layout = JSON.parse(await page.eval(`JSON.stringify({
+			width: innerWidth,
+			toolbar: Math.round(document.querySelector('.toolbar').getBoundingClientRect().height),
+			firstRow: Math.round(document.querySelector('#gridBody td[data-column="0"]').getBoundingClientRect().top),
+			titles: document.querySelectorAll('#connectedTableName').length,
+		})`));
+		assert(layout.titles === 1, "the table name is shown once");
+		if (layout.width >= 1400) {
+			assert(layout.toolbar <= 48, `the toolbar should be one row at ${layout.width} px: ${layout.toolbar} px tall`);
+			assert(layout.firstRow <= 205, `the first data row should start near the top: ${layout.firstRow} px`);
+		}
+	});
+
 	await step("shows what SQL ran, or says there is none for demo data", async () => {
 		await page.eval("$('sqlButton').click(); true");
 		await page.until("$('sqlDialog').open", "the query dialog");

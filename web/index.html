@@ -20,12 +20,10 @@
 
     <main class="workspace">
       <header class="topbar">
-        <div>
-          <div class="eyebrow" id="sourceLocation">DATABASE / SCHEMA</div>
-          <div class="title-row">
-            <h1 id="sourceTable">TABLE</h1>
-            <span class="saved-state"><span></span> Saved</span>
-          </div>
+        <div class="title-row">
+          <h1><input id="connectedTableName" class="table-title" maxlength="80" aria-label="Table name" title="Rename this table" value="Connected table 1"></h1>
+          <span class="table-source" id="connectedTableSource">Choose a Snowflake source</span>
+          <span class="saved-state"><span></span> Saved</span>
         </div>
         <div class="topbar-actions">
           <span class="autosave-state" id="autosaveState" hidden></span>
@@ -141,11 +139,33 @@
             <div class="divider"></div>
             <label class="search">
               <span>⌕</span>
-              <input id="searchInput" type="search" placeholder="Search this dataset" autocomplete="off">
+              <input id="searchInput" type="search" placeholder="Search rows" autocomplete="off">
               <kbd id="searchShortcut">Ctrl K</kbd>
             </label>
           </div>
+          <div class="format-bar" aria-label="Cell formatting">
+            <select id="cellNumberFormat" aria-label="Number format">
+              <option value="mixed" disabled hidden>Mixed formats</option>
+              <option value="automatic">Automatic</option>
+              <option value="number">Number</option>
+              <option value="currency">Currency</option>
+              <option value="percent">Percentage</option>
+              <option value="date">Date</option>
+              <option value="text">Plain text</option>
+            </select>
+            <span class="format-separator"></span>
+            <button id="decreaseDecimalsButton" type="button" title="Decrease decimal places" aria-label="Decrease decimal places">.0←</button>
+            <button id="increaseDecimalsButton" type="button" title="Increase decimal places" aria-label="Increase decimal places">.0→</button>
+            <span class="format-separator"></span>
+            <button class="alignment-button" data-alignment="left" type="button" title="Align left" aria-label="Align left">≡</button>
+            <button class="alignment-button align-center-icon" data-alignment="center" type="button" title="Align center" aria-label="Align center">≡</button>
+            <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
+            <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
+            <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
+            <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
+          </div>
           <div class="toolbar-right">
+            <span id="connectedTableRefreshState">Not queried yet</span>
             <button class="tool-button" id="sqlButton" type="button" title="Show the SQL Snowflake ran for this result"><span>⌘</span> SQL</button>
             <button class="icon-button" id="densityButton" type="button" aria-pressed="true" title="Compact rows (click for comfortable)">☰</button>
             <button class="icon-button" id="refreshButton" title="Refresh">↻</button>
@@ -253,20 +273,6 @@
 		</div>
 
         <section class="connected-table-frame selected" id="connectedTableFrame" aria-label="Connected Snowflake table" aria-selected="true">
-          <header class="connected-table-header">
-            <div class="connected-table-identity">
-              <span class="connected-table-icon" aria-hidden="true">▦</span>
-              <div>
-                <input id="connectedTableName" maxlength="80" aria-label="Connected table name" value="Connected table 1">
-                <span><strong>Connected</strong><i></i><span id="connectedTableSource">Choose a Snowflake source</span></span>
-              </div>
-            </div>
-            <div class="connected-table-state">
-              <span id="connectedTableRefreshState">Not queried yet</span>
-              <button type="button" id="configureConnectedTableButton">Configure</button>
-            </div>
-          </header>
-
         <div class="formula-bar">
 		  <button class="location-history" id="locationBackButton" type="button" title="Previous location" aria-label="Previous grid location" disabled>‹</button>
 		  <button class="location-history" id="locationForwardButton" type="button" title="Next location" aria-label="Next grid location" disabled>›</button>
@@ -275,28 +281,6 @@
           <input id="formulaValue" aria-label="Formula bar" autocomplete="off" spellcheck="false" placeholder="Enter a value or formula, for example =SUM(D2:D10)" value="Select a cell to inspect its value">
 		  <div class="formula-assistant cell-formula-assistant" id="cellFormulaAssistant" hidden></div>
         </div>
-		<div class="format-bar" aria-label="Cell formatting">
-		  <span class="format-label">Format</span>
-		  <select id="cellNumberFormat" aria-label="Number format">
-			<option value="mixed" disabled hidden>Mixed formats</option>
-			<option value="automatic">Automatic</option>
-			<option value="number">Number</option>
-			<option value="currency">Currency</option>
-			<option value="percent">Percentage</option>
-			<option value="date">Date</option>
-			<option value="text">Plain text</option>
-		  </select>
-		  <span class="format-separator"></span>
-		  <button id="decreaseDecimalsButton" type="button" title="Decrease decimal places" aria-label="Decrease decimal places">.0←</button>
-		  <button id="increaseDecimalsButton" type="button" title="Increase decimal places" aria-label="Increase decimal places">.0→</button>
-		  <span class="format-separator"></span>
-		  <button class="alignment-button" data-alignment="left" type="button" title="Align left" aria-label="Align left">≡</button>
-		  <button class="alignment-button align-center-icon" data-alignment="center" type="button" title="Align center" aria-label="Align center">≡</button>
-		  <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
-		  <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
-		  <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
-		  <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
-		</div>
 
         <div class="grid-wrap" id="gridWrap" tabindex="0" aria-label="Restaurant performance data grid">
 		  <div class="loading" id="loadingState">
