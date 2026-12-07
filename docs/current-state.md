@@ -1,6 +1,6 @@
 # Current Product State
 
-This document separates implemented behavior from production-scale work that remains planned. It should be updated whenever an architectural chunk changes either boundary.
+What works today and where its limits are. Update it in the pull request that changes either. Plans live in [PLANS.md](../PLANS.md) and [improvement-plan.md](improvement-plan.md); small known gaps in [backlog.md](backlog.md).
 
 ## Implemented now
 
@@ -41,12 +41,4 @@ This document separates implemented behavior from production-scale work that rem
 - Current-view CSV export is browser-generated and therefore limited to the bounded detail window or bounded pivot result. Large exports require an asynchronous staged-export workflow.
 - The frontend remains a dependency-free JavaScript application. Its pure formula, workbook, navigation, virtualization, grouping, pivot, and query-session client modules are tested, but the UI coordinator should be migrated incrementally to TypeScript as interaction complexity grows.
 
-## Required before multi-user production
-
-1. Durable shared query-session and workbook repositories.
-2. Enterprise identity, authorization, governed dataset policies, and audit events.
-3. Per-user and global concurrency limits, queueing, backpressure, and operational metrics.
-4. Query tags, workload policies, representative latency budgets, and load tests against production-shaped data.
-5. Server-side asynchronous exports and lifecycle cleanup.
-6. Automated accessibility, browser, integration, cancellation, and failure-injection coverage.
-7. A security review covering authorization, SQL compilation, secrets, exports, browser storage, and dependency maintenance.
+What multi-user production still needs is listed in [PLANS.md](../PLANS.md#before-multi-user-production).

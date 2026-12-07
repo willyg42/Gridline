@@ -1,6 +1,6 @@
 # Design: per-person execution, and what has to be keyed by person
 
-This follows `docs/hosted-identity-spike.md`, which found that Snowflake's
+This follows `docs/archive/hosted-identity-spike.md`, which found that Snowflake's
 restricted caller's rights lets a hosted service run each person's queries under
 their own identity. The risk it identified is inside Gridline: several caches and
 stores assume one identity, so switching the connection alone would serve one

@@ -13,7 +13,7 @@ import (
 // the keyboard in local mode, or the one service identity in a managed
 // deployment. Both resolve to localPrincipal, so behavior is unchanged. A
 // deployment that runs each person's queries under their own Snowflake identity
-// (see docs/hosted-identity-spike.md) supplies an identityResolver that returns
+// (see docs/archive/hosted-identity-spike.md) supplies an identityResolver that returns
 // a distinct Principal per verified person.
 type Principal struct {
 	// ID is a stable, verified identifier for the person. It must come from
