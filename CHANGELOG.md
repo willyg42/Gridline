@@ -3,15 +3,9 @@
 All notable changes are listed here, newest first. Versions follow the release
 tags.
 
-## Unreleased
+## 0.2.0 - 2026-12-07
 
-### Changed
-- Workbooks are kept in the browser's IndexedDB store instead of local storage, so a workbook as large as a workbook file (20 MB) can be opened and kept; a workbook saved by an earlier version moves over on first load.
-- Closing the desktop window waits (up to three seconds) for pending saves to reach the workbook file.
-- `scripts/test.ps1` now runs staticcheck and govulncheck like CI instead of skipping them when not installed (set `GRIDLINE_SKIP_VULNCHECK=1` offline).
-
-### Removed
-- The unused grouping endpoint `POST /api/v1/aggregate`; grouped views are rows-only pivots through `/api/v1/pivot`.
+Highlights: one spreadsheet-style pivot (Group folded in, live updates, filters, its own worksheet, up to eight values and 5,000 cells, Top 10); workbook files with native dialogs, Recent and autosave in the desktop app; workbooks kept in IndexedDB so large ones open.
 
 ### Added
 - Desktop recent files and autosave: Save in the desktop window asks where once, then writes straight to that file, and the window keeps saving to it about two seconds after each change ("Autosaving to plan.gridline" shows beside the buttons, in red if a write fails). A Recent menu lists the last ten workbook files (Save as… is at its end), and Show in folder opens the file's location. Opening a file, from the dialog or the recent list, makes it the autosave file once you agree to replace the workbook. The list keeps file paths only, in the Gridline folder of your user configuration directory. In a browser these controls are hidden and the workbook stays in browser storage as before.
@@ -30,18 +24,22 @@ tags.
 - Reconnect on launch: the app remembers the saved connection you used last (a profile name in a `last-connection` file beside the saved connections, never a secret). On the next launch it reconnects automatically when that connection signs in silently (key pair or access token from the keychain), showing "Reconnecting to ...". Single sign-on and password connections are offered as a "last used" card that comes first instead of starting a browser or needing an MFA code unasked. Disconnecting clears it, a deleted connection is never offered, and a failed attempt is explained once and not retried in a loop this session.
 - A welcome card on first run (demo mode, one worksheet, no table chosen yet): connect, or explore the demo data. When saved connections exist it lists them as one-click cards (name, user at account, sign-in method) that connect with the keychain's secrets or open your browser for single sign-on, and shows as a slim reconnect card above a worksheet until dismissed for the session.
 - Compact rows (30 px) are the default, with a toolbar button for comfortable rows (43 px); the choice is remembered. Row height for virtual scrolling and the CSS row height change together.
+- `docs/desktop-audit.md` and `docs/desktop-roadmap.md`.
 
 ### Changed
+- Workbooks are kept in the browser's IndexedDB store instead of local storage, so a workbook as large as a workbook file (20 MB) can be opened and kept; a workbook saved by an earlier version moves over on first load.
+- Closing the desktop window waits (up to three seconds) for pending saves to reach the workbook file.
+- `scripts/test.ps1` now runs staticcheck and govulncheck like CI instead of skipping them when not installed (set `GRIDLINE_SKIP_VULNCHECK=1` offline).
 - Group is now part of Pivot: the Group button and panel are gone, and a pivot with only row fields is the grouped view. Saved groupings in existing workbooks open as rows-only pivots (the workbook format is version 3; nothing is lost). Outer rows of a multi-level pivot show subtotals for counts, sums, minimums and maximums (averages stay blank on outer rows, and no subtotals are shown when the result was cut at 500 leaf rows).
 - At 1180 px and wider, the connected-table strip and the cell-formatting bar share one row, giving the grid another 34 px (about 20 visible rows at 900 px). Narrower windows stack them as before.
 - The status tiles (rows, query time, compute, freshness) are one thin line by default so the grid has more room; a Details toggle restores the cards and the choice is remembered.
 
+### Removed
+- The unused grouping endpoint `POST /api/v1/aggregate`; grouped views are rows-only pivots through `/api/v1/pivot`.
+
 ### Fixed
 - Exporting a pivot as CSV no longer includes the expand and drill arrows in the row labels.
 - The README's run and test commands contained stray control characters.
-
-### Added
-- `docs/desktop-audit.md` and `docs/desktop-roadmap.md`.
 
 ## 0.1.3 - 2026-12-04
 
