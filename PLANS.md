@@ -2,6 +2,8 @@
 
 This is the single prioritized plan for Gridline. Product features, architecture, reliability, security, and operations compete in one backlog. Infrastructure work belongs near the top only when it unlocks more user value, removes a material adoption risk, or protects the scale contract.
 
+The current ordered list of next steps, from the December 2026 review, is [docs/improvement-plan.md](docs/improvement-plan.md). Work through it in order and check steps off there.
+
 ## Product outcome
 
 Gridline should become the default spreadsheet surface for business users exploring governed Snowflake data. It should feel familiar for everyday analysis while remaining responsive, bounded, and trustworthy on datasets that cannot fit in browser or application memory.
