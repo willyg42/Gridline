@@ -62,8 +62,8 @@ test("compute shows size, this query and the session as estimates", () => {
 test("the session tally counts uncached warehouse time once and restarts per source", () => {
 	state.source = "A";
 	state.spend = null;
-	fresh.observeResult("/api/v1/aggregate", { elapsedMs: 100 });
-	fresh.observeResult("/api/v1/aggregate", { elapsedMs: 100, cached: true });
+	fresh.observeResult("/api/v1/distinct-values", { elapsedMs: 100 });
+	fresh.observeResult("/api/v1/distinct-values", { elapsedMs: 100, cached: true });
 	fresh.observeResult("/api/v1/counts?source=A", { elapsedMs: 999 });
 	fresh.observeResult("/api/v1/pivot", { leaf: { elapsedMs: 10 }, rowTotals: { elapsedMs: 20, cached: true }, columnTotals: { elapsedMs: 30 }, grandTotal: { elapsedMs: 40 } });
 	assert.deepEqual({ queries: state.spend.queries, ms: state.spend.elapsedMs }, { queries: 4, ms: 180 });

@@ -24,9 +24,9 @@ function setUp({ storage } = {}) {
 }
 const named = (name) => calls.filter((call) => call[0] === name);
 
-test("persisting the workbook saves the live worksheet into browser storage", () => {
+test("persisting the workbook saves the live worksheet into browser storage", async () => {
 	setUp();
-	persistence.persistWorkbook();
+	await persistence.persistWorkbook();
 	assert.equal(stored.length, 1);
 	assert.equal(stored[0][0], workbookStorageKey);
 	const saved = JSON.parse(stored[0][1]);
@@ -37,18 +37,18 @@ test("persisting the workbook saves the live worksheet into browser storage", ()
 	assert.deepEqual(toasts, []);
 });
 
-test("a full browser store warns once and does not throw", () => {
+test("a full browser store warns once and does not throw", async () => {
 	setUp({ storage: () => { throw new Error("quota"); } });
 	const warn = console.warn;
 	const warnings = [];
 	console.warn = (...args) => warnings.push(args);
 	try {
-		persistence.persistWorkbook();
+		await persistence.persistWorkbook();
 	} finally {
 		console.warn = warn;
 	}
 	assert.equal(warnings.length, 1);
-	assert.deepEqual(toasts, ["This workbook is too large for browser storage. Recent layout or formula changes may not persist."]);
+	assert.deepEqual(toasts, ["This workbook could not be stored in the browser. Recent layout or formula changes may not persist."]);
 });
 
 test("drilling into a summary row opens a filtered detail worksheet and switches to it", () => {
@@ -100,9 +100,9 @@ test("drilling with no connected table still names the detail worksheet", () => 
 	assert.deepEqual(state.worksheets[1].objects[0].view.filters, state.filters);
 });
 
-test("the saved workbook carries the current format version", () => {
+test("the saved workbook carries the current format version", async () => {
 	setUp();
-	persistence.persistWorkbook();
+	await persistence.persistWorkbook();
 	assert.equal(JSON.parse(stored[0][1]).version, 3);
 });
 

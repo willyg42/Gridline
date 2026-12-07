@@ -78,7 +78,6 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
-	mux.HandleFunc("POST /api/v1/aggregate", app.handleAggregate)
 	mux.HandleFunc("POST /api/v1/pivot", app.handlePivot)
 	mux.HandleFunc("POST /api/v1/distinct-values", app.handleDistinctValues)
 	mux.HandleFunc("/api/v1/connection", app.handleConnection)

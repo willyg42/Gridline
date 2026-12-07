@@ -60,3 +60,27 @@ test("a failed write is shown, and the next success clears it", async () => {
 		delete globalThis.window.go;
 	}
 });
+
+test("closing the window writes pending changes first, then lets it close", async () => {
+	const order = [];
+	globalThis.window.go = { main: { DesktopFiles: { AutosaveWorkbook: async () => { order.push("file"); return "x"; } } } };
+	const realSetTimeout = globalThis.setTimeout;
+	globalThis.setTimeout = () => 1;
+	try {
+		autosave.noteBoundFile("plan.gridline");
+		autosave.scheduleAutosave();
+		const native = { ReadyToClose: async () => order.push("close") };
+		await autosave.finishBeforeClose(async () => order.push("browser copy"), native);
+		assert.deepEqual(order, ["file", "browser copy", "close"]);
+	} finally {
+		globalThis.setTimeout = realSetTimeout;
+		autosave.noteBoundFile("");
+		delete globalThis.window.go;
+	}
+});
+
+test("the window closes even when the last save fails", async () => {
+	let closed = false;
+	await assert.rejects(autosave.finishBeforeClose(async () => { throw new Error("disk full"); }, { ReadyToClose: async () => { closed = true; } }));
+	assert.equal(closed, true);
+});

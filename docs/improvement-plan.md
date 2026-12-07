@@ -17,14 +17,14 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 ## Phase 1: Protect the work
 
-- [ ] **1. Make the local test script run every check CI runs.** *(S)*
+- [x] **1. Make the local test script run every check CI runs.** *(S)*
   `scripts/test.ps1` skips staticcheck and govulncheck when they are not
   installed, so a change can pass locally and fail CI (it happened with the
   recent-files change). Install both into the project's `.gopath` on first run,
   or fail with the install command instead of skipping.
   *Done when* a fresh clone runs the same checks locally as CI.
 
-- [ ] **2. Store workbooks in IndexedDB instead of local storage.** *(M)*
+- [x] **2. Store workbooks in IndexedDB instead of local storage.** *(M)*
   Local storage holds about 5 MB, but a workbook file may be up to 20 MB. Today a
   workbook between those sizes saves to a file and then cannot be opened, and a
   large workbook stops persisting with only a toast. IndexedDB holds far more and
@@ -34,21 +34,21 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   *Done when* a 15 MB workbook file opens, persists across a reload, and the
   migration is covered by tests.
 
-- [ ] **3. Finish autosave before the desktop window closes.** *(S)*
+- [x] **3. Finish autosave before the desktop window closes.** *(S)*
   Autosave waits about two seconds after a change, and the save started on
   close is not awaited, so the last edits can be lost. Use the window's
   before-close hook to ask the page to flush, and close once it answers or after
   a short timeout.
   *Done when* an edit made just before closing is in the file.
 
-- [ ] **4. Remove the unused aggregate endpoint.** *(S)*
+- [x] **4. Remove the unused aggregate endpoint.** *(S)*
   `POST /api/v1/aggregate` is no longer called by the page. It keeps a second
   set of limits (500 cells) and code paths alive. Remove the route, its handler
   and the `pivotLeaf` flag that exists only to tell the two apart; keep the
   aggregate engine the pivot uses.
   *Done when* the route returns 404, a test asserts it, and nothing else changes.
 
-- [ ] **5. Correct the documentation facts that are now wrong.** *(S)*
+- [x] **5. Correct the documentation facts that are now wrong.** *(S)*
   The README says pivots allow five values and 500 cells (now eight values and up
   to 5,000 cells). `docs/current-state.md` says workbooks live only in browser
   storage and pivots stop at 500 cells. `docs/code-review.md` still describes

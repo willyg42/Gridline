@@ -6,7 +6,7 @@ This deployment runs the application as a single Snowpark Container Services ser
 
 - The service runs exactly one instance because query sessions and workbook caches are process-local. Horizontal scaling waits for the durable session work in `PLANS.md`.
 - The deployment role publishes and operates the service. A separate runtime role creates and owns the service because Snowflake does not support transferring service ownership; its access is limited to the query warehouse and governed data.
-- Workbooks still live in each browser's local storage. This deployment does not add workbook sharing or application-level identity.
+- Workbooks still live in each browser (IndexedDB) or in files people save. This deployment does not add workbook sharing or application-level identity.
 - The public service endpoint uses Snowflake's endpoint authentication and authorization. Grant the service's endpoint role only to pilot users' Snowflake roles.
 
 ## Prerequisites

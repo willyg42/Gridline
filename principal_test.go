@@ -140,28 +140,29 @@ func TestAnAggregateComputedForOnePersonIsNotServedToAnother(t *testing.T) {
 	app := identityApp()
 	app.provider = provider
 	handler := app.routes()
-	body := `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","dimensions":["region"],"measures":[{"function":"count"}],"limit":20}`
+	body := `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["region"],"measures":[{"function":"count"}],"limit":20}`
 	post := func(person string) AggregateResult {
-		recorder := do(handler, person, http.MethodPost, "/api/v1/aggregate", body)
+		recorder := do(handler, person, http.MethodPost, "/api/v1/pivot", body)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
 		}
-		var result AggregateResult
+		var result PivotResult
 		if err := json.NewDecoder(bytes.NewReader(recorder.Body.Bytes())).Decode(&result); err != nil {
 			t.Fatal(err)
 		}
-		return result
+		return result.Leaf
 	}
 	if post("ana").Cached {
 		t.Fatal("the first request cannot be cached")
 	}
+	perPerson := provider.calls
 	if !post("ana").Cached {
 		t.Fatal("the same person's repeat should be served from the cache")
 	}
 	if post("ben").Cached {
 		t.Fatal("another person must not be served a result computed for ana")
 	}
-	if provider.calls != 2 {
-		t.Fatalf("Snowflake should have been asked once per person, was asked %d times", provider.calls)
+	if perPerson == 0 || provider.calls != 2*perPerson {
+		t.Fatalf("Snowflake should have been asked the same number of times for each person (%d), was asked %d times in all", perPerson, provider.calls)
 	}
 }

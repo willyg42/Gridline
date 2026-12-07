@@ -192,18 +192,17 @@ func TestRequestsRunOnTheirOwnPersonsProvider(t *testing.T) {
 	log := &connectLog{}
 	app, _ := peopleApp(log)
 	handler := app.routes()
-	body := `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","dimensions":["region"],"measures":[{"function":"count"}],"limit":20}`
+	body := `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["region"],"measures":[{"function":"count"}],"limit":20}`
 	for _, who := range []string{"ana", "ana", "ben"} {
-		if got := do(handler, who, http.MethodPost, "/api/v1/aggregate", body).Code; got != http.StatusOK {
+		if got := do(handler, who, http.MethodPost, "/api/v1/pivot", body).Code; got != http.StatusOK {
 			t.Fatalf("%s: expected 200, got %d", who, got)
 		}
 	}
-	// ana's repeat is served from her cache; ben's provider is asked separately.
-	if got := log.made["ana"].aggregates.Load(); got != 1 {
-		t.Errorf("ana's provider should be asked once, was asked %d times", got)
-	}
-	if got := log.made["ben"].aggregates.Load(); got != 1 {
-		t.Errorf("ben's provider should be asked once, was asked %d times", got)
+	// ana's repeat is served from her cache; ben's provider is asked separately,
+	// exactly as often as ana's was for her first pivot.
+	ana, ben := log.made["ana"].aggregates.Load(), log.made["ben"].aggregates.Load()
+	if ana == 0 || ana != ben {
+		t.Errorf("each person's provider should compute the pivot once: ana %d, ben %d", ana, ben)
 	}
 }
 

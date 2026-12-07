@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Changed
+- Workbooks are kept in the browser's IndexedDB store instead of local storage, so a workbook as large as a workbook file (20 MB) can be opened and kept; a workbook saved by an earlier version moves over on first load.
+- Closing the desktop window waits (up to three seconds) for pending saves to reach the workbook file.
+- `scripts/test.ps1` now runs staticcheck and govulncheck like CI instead of skipping them when not installed (set `GRIDLINE_SKIP_VULNCHECK=1` offline).
+
+### Removed
+- The unused grouping endpoint `POST /api/v1/aggregate`; grouped views are rows-only pivots through `/api/v1/pivot`.
+
 ### Added
 - Desktop recent files and autosave: Save in the desktop window asks where once, then writes straight to that file, and the window keeps saving to it about two seconds after each change ("Autosaving to plan.gridline" shows beside the buttons, in red if a write fails). A Recent menu lists the last ten workbook files (Save as… is at its end), and Show in folder opens the file's location. Opening a file, from the dialog or the recent list, makes it the autosave file once you agree to replace the workbook. The list keeps file paths only, in the Gridline folder of your user configuration directory. In a browser these controls are hidden and the workbook stays in browser storage as before.
 - Pivot limits and Top N: a pivot may have up to eight values (was five); a Cell limit setting (500, 1,000, 2,000 or 5,000) controls how many leaf cells Snowflake returns, with row and column totals bounded to match, and when the result is cut the banner says so and what to do (raise the limit, or filter). The ranking controls moved into a collapsed "Row ranking and filter" section, and the first row field has a Top 10 button that keeps the ten rows with the largest first value (click again to remove). The grouping API keeps its own 500 cap. Field limits (three rows, two columns, four combined) are unchanged: raising them needs timing measurements on a real warehouse first.

@@ -83,7 +83,7 @@ export function recordSpend(elapsedMs) {
 	state.spend.elapsedMs += elapsedMs;
 }
 
-const spendUrl = /^\/api\/v1\/(aggregate|pivot|distinct-values|matching-count|count)(\?|$)/;
+const spendUrl = /^\/api\/v1\/(pivot|distinct-values|matching-count|count)(\?|$)/;
 
 // observeResult counts the warehouse time in a successful API response, once,
 // and never for an answer served from a cache.

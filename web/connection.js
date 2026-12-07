@@ -3,7 +3,7 @@
 	if (typeof module === "object" && module.exports) module.exports = api;
 	else {
 		root.GridlineConnection = api;
-		api.mount(root.document, root.fetch.bind(root), root.localStorage, () => root.location.reload());
+		api.mount(root.document, root.fetch.bind(root), root.localStorage, () => root.location.reload(), root.GridlineWorkbookStore);
 	}
 })(typeof window !== "undefined" ? window : globalThis, function () {
 	const workbookKey = "snowflake-spreadsheet:workbook-v2";
@@ -16,14 +16,16 @@
 		return [info.account, info.user, info.database].map((part) => String(part || "").toLowerCase()).join("|");
 	}
 
-	function switchWorkbook(storage, nextId) {
+	// storage holds which connection is active (local storage); workbooks is
+	// where workbooks are kept (the workbook store, or the same local storage).
+	async function switchWorkbook(storage, nextId, workbooks = storage) {
 		const previousId = storage.getItem(activeKey) || "demo";
 		if (previousId === nextId) return;
-		const current = storage.getItem(workbookKey);
-		if (current) storage.setItem(`${workbookKey}:${previousId}`, current);
-		const saved = storage.getItem(`${workbookKey}:${nextId}`);
-		if (saved) storage.setItem(workbookKey, saved);
-		else storage.removeItem(workbookKey);
+		const current = await workbooks.getItem(workbookKey);
+		if (current) await workbooks.setItem(`${workbookKey}:${previousId}`, current);
+		const saved = await workbooks.getItem(`${workbookKey}:${nextId}`);
+		if (saved) await workbooks.setItem(workbookKey, saved);
+		else await workbooks.removeItem(workbookKey);
 		storage.setItem(activeKey, nextId);
 	}
 
@@ -98,7 +100,7 @@
 		return profile && silentMethods.includes(profile.authMethod) ? profile.name : null;
 	}
 
-	function mount(document, fetchImpl, storage, reload) {
+	function mount(document, fetchImpl, storage, reload, workbooks = storage) {
 		const $ = (id) => document.getElementById(id);
 		const button = $("connectionButton");
 		const dialog = $("connectionDialog");
@@ -177,7 +179,7 @@
 				: automatic ? `Reconnecting to ${name}…` : `Connecting to ${name}…`, false);
 			welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = true; });
 			try {
-				finish(await send("POST", { profile: name }));
+				await finish(await send("POST", { profile: name }));
 			} catch (error) {
 				setWelcomeStatus(`${sentence(error.message)} Use "Connect to Snowflake" to edit this connection.`, true);
 				welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = false; });
@@ -254,9 +256,12 @@
 			return payload;
 		}
 
-		function finish(payload) {
-			switchWorkbook(storage, connectionId(payload.connection));
-			reload();
+		async function finish(payload) {
+			try {
+				await switchWorkbook(storage, connectionId(payload.connection), workbooks);
+			} finally {
+				reload();
+			}
 		}
 
 		button.addEventListener("click", () => {
@@ -282,7 +287,7 @@
 			}
 		});
 		$("connectionDisconnect").addEventListener("click", async () => {
-			try { finish(await send("DELETE")); } catch (error) { setStatus(error.message, true); }
+			try { await finish(await send("DELETE")); } catch (error) { setStatus(error.message, true); }
 		});
 		$("connectionForm").addEventListener("submit", async (event) => {
 			event.preventDefault();
@@ -297,7 +302,7 @@
 				? "Complete sign-in in the browser window Snowflake just opened…"
 				: "Connecting…", false);
 			try {
-				finish(await send("POST", body));
+				await finish(await send("POST", body));
 			} catch (error) {
 				setStatus(error.message, true);
 				submit.disabled = false;
