@@ -204,10 +204,17 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 ## Phase 6: Code structure
 
-- [ ] **20. Split `snowflake.go`.** *(M)*
+- [x] **20. Split `snowflake.go`.** *(M)*
   It is 1,717 lines. Separate connection setup, page queries (offset and seek),
   filter and search compilation, and metadata discovery into their own files.
   *Done when* no Go file is over about 600 lines and tests are unchanged.
+  *Done:* `snowflake.go` keeps the provider type and exact counts; connection
+  setup is in `snowflake_connect.go`, catalog and column discovery in
+  `snowflake_metadata.go`, offset and seek paging in `snowflake_pages.go`, and
+  projections, calculations and filters in `snowflake_filters.go`. The
+  Snowflake and demo aggregate queries moved out of `aggregates.go` into
+  `snowflake_aggregate.go` and `demo_aggregate.go`. The largest Go file is now
+  541 lines. Declarations moved unchanged; no test changed.
 
 - [ ] **21. Move the Go code into internal packages.** *(L)*
   Everything is one `package main` of about 13,600 lines. Suggested seams: the
