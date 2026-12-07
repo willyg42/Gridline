@@ -2042,4 +2042,8 @@ async function main() {
 	process.exit(failed.length ? 1 : 0);
 }
 
-main();
+// The browser driver is shared with scripts/screenshots.mjs, which imports this
+// file; the smoke test runs only when this file is the one started.
+export { Page, buildBinary, findBrowser, freePort, helpers, sleep, waitForHttp };
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
