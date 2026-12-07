@@ -232,10 +232,18 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   stub catalog, and the Snowflake listing has its own test). The desktop bridge
   is now `window.go.desktop.DesktopFiles`.
 
-- [ ] **22. Restructure the browser smoke test.** *(M)*
+- [x] **22. Restructure the browser smoke test.** *(M)*
   `scripts/smoke.mjs` is 1,961 lines and its steps depend on running in order.
   Split it into files by feature, each starting from a known workbook state.
   *Done when* any single feature file can run on its own and pass.
+  *Done:* twelve feature files in `scripts/smoke/` (start, layout,
+  sort-filter, formulas, columns, counts-exports, pivots, charts, editing,
+  worksheets, files, connection) share `harness.mjs`. Each begins with
+  `fresh()`, which wipes the site's browser storage and opens the demo table;
+  the worksheet and file features also make the two edits they check are kept.
+  Each feature also checks it caused no console errors. `scripts/smoke.mjs`
+  runs all of them, or the ones named on its command line. Every file was run
+  on its own and passed.
 
 ## Phase 7: Features
 

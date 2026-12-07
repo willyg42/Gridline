@@ -1,0 +1,358 @@
+// Smoke test: pivots: building, rolling up, filtering, ranking and drilling through.
+// Run on its own with: node scripts/smoke/pivots.mjs
+import { assert, fresh, pivotUi, runFeature, step } from "./harness.mjs";
+
+export const name = "pivots";
+
+export async function run(page, baseUrl) {
+	await fresh(page, baseUrl);
+
+	await step("keeps automatic pivot updates off for the steps that apply by hand", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
+	await step("rolls a two-level rows-only pivot up into subtotals, collapses, drills through and reopens", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			for (const name of ['Status', 'Region']) [...field(name).querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Status') && document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "three status rows with their region rows");
+		const sum = (selector) => page.eval(`[...document.querySelectorAll('${selector}')].reduce((total, td) => total + Number(td.textContent.replace(/[^0-9]/g, '')), 0)`);
+		const parentTotal = await sum("#gridBody tr.pivot-parent-row td.pivot-total-cell");
+		const leafTotal = await sum("#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row) td.pivot-total-cell");
+		assert(parentTotal === 100000 && leafTotal === 100000, `subtotals and leaves both add up to the demo rows: ${parentTotal} / ${leafTotal}`);
+		// Collapse and expand the first status.
+		const leafCount = await page.eval("document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length");
+		assert(leafCount > 3, `region rows under the statuses: ${leafCount}`);
+		const toggle = "document.querySelector('#gridBody tr.pivot-parent-row .pivot-label button:not(.pivot-drill)').click()";
+		await page.eval(toggle + "; true");
+		await page.until(`document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length < ${leafCount}`, "the first status to collapse");
+		await page.eval(toggle + "; true");
+		await page.until(`document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length === ${leafCount}`, "the status to expand again");
+		// Drilling through a status row opens its rows in a new worksheet; the pivot stays on the first.
+		const status = await page.eval("[...document.querySelector('#gridBody tr.pivot-parent-row .pivot-label').querySelectorAll(':scope > span')].pop().textContent");
+		await page.eval("document.querySelector('#gridBody tr.pivot-parent-row .pivot-drill').click(); true");
+		await page.until(`$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=status]').textContent === ${JSON.stringify(status)}) && $('filterChips').textContent.includes(${JSON.stringify(status)})`, "the detail worksheet for that status");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "the pivot to still be on the first worksheet");
+		// Reopening shows the pivot in force.
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		assert((await page.eval("[...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((s) => s.textContent)")).join() === "Status,Region", "the panel reopens with the current rows");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && $('pivotPanel').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
+	});
+
+	await step("pivots a date column by month and drills into one month", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = field.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 2", "rows by month");
+		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
+		assert(labels.every((label) => /-01$/.test(label)), `every month starts on the first: ${labels.slice(0, 3)}`);
+		await page.eval("document.querySelector('#gridBody tr:not(.pivot-total-row) .pivot-drill').click(); true");
+		await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("builds a pivot by ticking fields, and unticking removes them", async () => {
+		const tick = (name, on) => page.eval(`(() => { const f = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === ${JSON.stringify(name)}); const box = f.querySelector('input[type=checkbox]'); box.checked = ${on}; fire(box, 'change'); return true; })()`);
+		const ticked = () => page.eval("[...$('pivotFields').querySelectorAll('.pivot-field')].filter((f) => f.querySelector('input').checked).map((f) => f.querySelector('span').textContent)");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		await tick("Region", true);
+		await tick("Net sales", true);
+		assert((await page.eval("[...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((s) => s.textContent)")).join() === "Region", "ticking a text field adds a row");
+		assert((await page.eval("[...$('pivotMeasures').querySelectorAll('.pivot-measure > span')].map((s) => s.textContent)")).join() === "Count of Rows,Sum of Net sales", "ticking a number adds a Sum");
+		assert((await ticked()).join() === "Region,Net sales", `the ticked fields: ${await ticked()}`);
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && $('gridHead').textContent.includes('Sum of Net sales')", "the pivot with a Sum of Net sales");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel to reopen");
+		await tick("Net sales", false);
+		assert((await page.eval("[...$('pivotMeasures').querySelectorAll('.pivot-measure > span')].map((s) => s.textContent)")).join() === "Count of Rows", "unticking a number removes its values");
+		await tick("Region", false);
+		assert((await page.eval("$('pivotRows').children.length")) === 0 && (await ticked()).length === 0, "unticking a text field removes the row");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("shows values as a share of the total, hides totals, and sorts rows by label", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(20);
+			$('pivotValueShowAs').value = 'percentOfGrand'; fire($('pivotValueShowAs'), 'change'); $('pivotValueDialog').close(); await wait(30);
+			$('pivotGrandTotalColumn').checked = false; fire($('pivotGrandTotalColumn'), 'change');
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "the pivot with shares");
+		const head = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		assert(!head.some((text) => text.startsWith("Total")) && head.some((text) => text.includes("% of grand total")), `no total column, and headings say how values are shown: ${head}`);
+		const shares = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value')].map((td) => td.textContent).filter((text) => text !== '—')");
+		assert(shares.length > 3 && shares.every((text) => /%$/.test(text)), `values are percentages: ${shares.slice(0, 4)}`);
+		const labels = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
+		const original = await labels();
+		await page.eval("document.querySelector('#gridHead th.pivot-row-label').click(); true");
+		await page.until("document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓') === false && document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↑')", "the heading to sort ascending");
+		const ascending = await labels();
+		assert(JSON.stringify(ascending) === JSON.stringify([...original].sort((a, b) => a.localeCompare(b))), `rows ascend by label: ${ascending}`);
+		await page.eval("document.querySelector('#gridHead th.pivot-row-label').click(); true");
+		await page.until("document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓')", "the heading to sort descending");
+		assert(JSON.stringify(await labels()) === JSON.stringify([...ascending].reverse()), "rows descend by label");
+		// Turning off the grand total row removes it, and the sort survives reopening.
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		await page.eval("$('pivotGrandTotalRow').checked = false; fire($('pivotGrandTotalRow'), 'change'); $('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && !document.querySelector('#gridBody').textContent.includes('Grand total') && document.querySelector('#gridHead th.pivot-row-label').textContent.includes('↓')", "the pivot without a grand total row, still sorted");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("updates the pivot by itself while fields change, until that is turned off", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			return true;
+		})()`);
+		assert(await page.eval("$('pivotLive').checked"), "the panel shows automatic updates on");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && !$('pivotPanel').hidden", "the pivot to appear with no Apply click, panel still open");
+		await page.eval("[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click(); true");
+		await page.until("$('pivotBannerText').textContent.startsWith('Pivot: Region by Status')", "the status column to appear by itself");
+		// Turning it off stops the updates; Update applies by hand.
+		await page.eval("$('pivotLive').checked = false; fire($('pivotLive'), 'change'); true");
+		assert(await page.eval("$('applyPivotButton').textContent") === "Update", "the button says Update when updates are manual");
+		await page.eval("document.querySelector('#pivotColumns .pivot-axis-field button').click(); true");
+		await page.eval("new Promise((resolve) => setTimeout(resolve, 1600)).then(() => true)");
+		assert((await page.eval("$('pivotBannerText').textContent")).startsWith("Pivot: Region by Status"), "nothing ran while updates were off");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("$('pivotPanel').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && !$('pivotBannerText').textContent.includes('by Status')", "Update to apply the change");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("narrows a pivot with its own filter and drills through with it, then removes the filter", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody .pivot-row-label').length > 2", "the pivot by region");
+		await page.eval(`(async () => {
+			$('pivotFilterColumn').value = 'region'; fire($('pivotFilterColumn'), 'change');
+			$('pivotFilterOperator').value = 'equals'; fire($('pivotFilterOperator'), 'change');
+			$('pivotFilterValue').value = 'Central';
+			$('addPivotFilterButton').click();
+			return true;
+		})()`);
+		assert((await page.eval("$('pivotFilterList').textContent")).includes("Central"), "the filter shows as a chip");
+		await page.until("$('pivotBannerText').textContent.includes('1 filter') && [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join() === 'Central'", "only Central to remain in the pivot");
+		await page.eval("document.querySelector('#pivotFilterList .pivot-filter-chip button').click(); true");
+		await page.until("!$('pivotBannerText').textContent.includes('1 filter') && document.querySelectorAll('#gridBody .pivot-row-label').length > 3", "all regions to return when the filter is removed");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("inserts a pivot on a worksheet of its own and leaves the data worksheet as it was", async () => {
+		await page.eval("$('filterChips').textContent; true");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotPanel').hidden && $('sheetTabs').querySelector('.active').textContent.trim().startsWith('Pivot')", "a Pivot worksheet with its panel open");
+		await page.eval(`(async () => { ${"[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click()"}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region')", "the pivot on the new worksheet");
+		// The data worksheet is untouched: no pivot, its rows still there.
+		await page.eval("$('sheetTabs').children[0].click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && $('sheetTabs').children[0].classList.contains('active')", "the data worksheet without a pivot");
+		await page.eval("dropExtraSheets()");
+	});
+
+	await step("keeps the ten largest rows with Top 10 on a row field, and raises the cell limit", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Restaurant').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "more than ten restaurants");
+		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
+		await page.until("$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length === 10", "ten rows with the ranking");
+		assert(await page.eval("document.querySelector('#pivotRows .pivot-top').classList.contains('active')"), "the action shows it is on");
+		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
+		await page.until("!$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "all rows again");
+		await page.eval("$('pivotLeafLimit').value = '2000'; fire($('pivotLeafLimit'), 'change'); true");
+		await page.until("$('pivotHint').textContent.includes('at most 2000 leaf cells')", "the hint to state the raised limit");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
+	await step("pivots with only rows, then with only columns", async () => {
+		const build = (axis) => page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === '${axis}').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await build("Row");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && document.querySelectorAll('#gridBody tr').length > 3 && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "a rows-only pivot: one row per region and a grand total");
+		const rowsOnlyHeaders = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		assert(rowsOnlyHeaders.length === 3 && !rowsOnlyHeaders.some((text) => text.startsWith('Total')), `one value column, no Total block: ${rowsOnlyHeaders}`);
+		const grand = await page.eval("[...document.querySelectorAll('#gridBody tr:last-child td')].map((td) => td.textContent.replace(/[^0-9]/g, ''))");
+		assert(grand[2] === '100000', `the grand total covers the demo rows: ${grand}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		await build("Column");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: by Region') && document.querySelectorAll('#gridBody tr').length === 1", "a columns-only pivot: a single row of totals");
+		assert((await page.eval("document.querySelector('#gridBody tr .pivot-label').textContent")).includes('Total'), "the one row is labelled Total");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("pivots with a date column bucketed by quarter", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			const bucket = field('Business date').querySelector('select'); bucket.value = 'quarter'; fire(bucket, 'change');
+			[...field('Business date').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (quarter)') && $('gridHead').textContent.includes('Total')", "the pivot with quarters");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("limits the pivot choices, moves fields, and keeps row rules in step with the values", async () => {
+		const hint = () => page.eval(pivotUi.hint);
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add a row or column field.'", "the empty pivot panel");
+		await page.eval("$('applyPivotButton').click(); true");
+		assert(await hint() === "Choose at least one row or column field, and a value." && await page.eval("!$('pivotPanel').hidden"), "applying an empty pivot explains and stays open");
+		await page.eval(pivotUi.field("Region", "Row"));
+		assert(await hint() === "Add at least one value." || (await hint()).startsWith("Snowflake returns"), "rows alone are a complete pivot");
+		await page.eval(pivotUi.field("Status", "Column"));
+		assert(await hint() === "Snowflake returns at most 500 leaf cells plus accurate totals.", "a complete pivot states the limit");
+		// Searching narrows the field list.
+		await page.eval("$('pivotFieldSearch').value = 'reg'; fire($('pivotFieldSearch'), 'input'); true");
+		assert((await page.eval("[...$('pivotFields').querySelectorAll('.pivot-field span')].map((s) => s.textContent)")).join() === "Region", "the field search filters by label");
+		await page.eval("$('pivotFieldSearch').value = ''; fire($('pivotFieldSearch'), 'input'); true");
+		// Putting a field on the other axis moves it.
+		await page.eval(pivotUi.field("Region", "Column"));
+		assert((await page.eval(pivotUi.axis("pivotRows"))).length === 0 && (await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Region", "a field moves between axes instead of appearing on both");
+		await page.eval(pivotUi.field("Region", "Row"));
+		assert((await page.eval(pivotUi.axis("pivotRows"))).join() === "Region" && (await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status", "and back");
+		// At most three row fields and four fields in all.
+		await page.eval(pivotUi.field("Restaurant", "Row"));
+		await page.eval(pivotUi.field("Business date", "Row"));
+		assert((await page.eval(pivotUi.axis("pivotRows"))).length === 3, "three row fields fit");
+		await page.eval(pivotUi.field("Order ID", "Row"));
+		assert(await hint() === "Use at most three row fields, two column fields, and four fields combined." && (await page.eval(pivotUi.axis("pivotRows"))).length === 3, "a fourth row field is refused with an explanation");
+		await page.eval(pivotUi.field("Transactions", "Column"));
+		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status", "the four-field limit also stops a second column field");
+		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field button')[3].click(); true");
+		assert((await page.eval(pivotUi.axis("pivotRows"))).join() === "Region,Restaurant", "removing a field takes it off its axis");
+		await page.eval(pivotUi.field("Transactions", "Column"));
+		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Transactions", "room again after a removal");
+		// Values: eight at most; each has a format and decimals.
+		assert((await page.eval(pivotUi.measures)).length === 1 && (await page.eval(pivotUi.measures))[0].format === "automatic" && (await page.eval(pivotUi.measures))[0].decimals === "", "a new pivot counts rows, with automatic formatting");
+		await page.eval(pivotUi.setMeasure(0, "sum", "", "currency", 0));
+		const sum = (await page.eval(pivotUi.measures))[0];
+		assert(sum.fn === "sum" && sum.column === "net_sales" && sum.format === "currency" && sum.decimals === "0", `a value takes a function, column, format and decimals: ${JSON.stringify(sum)}`);
+		for (let i = 0; i < 7; i += 1) await page.eval("$('addPivotMeasureButton').click(); true");
+		assert((await page.eval(pivotUi.measures)).length === 8 && await page.eval("$('addPivotMeasureButton').disabled"), "eight values is the limit");
+		// A ranking rule follows the value it ranks, even when earlier values are removed.
+		assert(await page.eval("$('pivotSortDirection').disabled && $('pivotRankLimit').disabled && $('pivotValueOperator').disabled && $('pivotValueThreshold').disabled"), "ranking controls are off until a value is chosen");
+		await page.eval("$('pivotSortMeasure').value = '2'; fire($('pivotSortMeasure'), 'change'); true");
+		assert(await page.eval("!$('pivotSortDirection').disabled && !$('pivotRankLimit').disabled && $('pivotSortMeasure').value === '2'"), "choosing a value to rank enables the controls");
+		await page.eval("document.querySelectorAll('#pivotMeasures .pivot-measure')[0].lastElementChild.click(); true");
+		assert((await page.eval(pivotUi.measures)).length === 7 && await page.eval("$('pivotSortMeasure').value") === "1", "removing an earlier value moves the ranking down with it");
+		await page.eval("document.querySelectorAll('#pivotMeasures .pivot-measure')[1].lastElementChild.click(); true");
+		assert(await page.eval("$('pivotSortMeasure').value") === "-1" && await page.eval("$('pivotSortDirection').disabled"), "removing the ranked value clears the ranking");
+		await page.eval("$('closePivotButton').click(); true");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add a row or column field.'", "an unapplied draft to be discarded");
+		await page.eval("$('closePivotButton').click(); true");
+	});
+
+	await step("builds a ranked pivot with accurate totals, drills through, reopens, filters, and exits", async () => {
+		const sheetsAfter = async (trigger, label) => {
+			await page.eval(trigger + "; true");
+			await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
+			const chips = await page.eval("$('filterChips').textContent");
+			await page.eval("$('deleteSheetButton').click(); true");
+			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+			await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
+			return chips;
+		};
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
+			$('addPivotMeasureButton').click();
+			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
+			$('pivotSortMeasure').value = '1'; fire($('pivotSortMeasure'), 'change');
+			$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change');
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region by Status') && $('pivotBannerText').textContent.includes('Top 5') && $('pivotBannerText').textContent.includes('largest Sum of') && $('pivotPanel').hidden", "the ranked pivot");
+		const rows = "[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')]";
+		assert(await page.eval(`${rows}.length`) === 5, "the ranking keeps the top five rows");
+		assert(await page.eval("document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent") === "Grand total", "a grand total row follows");
+		const header = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		assert(header[1] === "Region" && header.filter((text) => text.startsWith("Total · ")).length === 2, `the header names the row field and a total per value: ${header}`);
+		const totals = await page.eval(`${rows}.map((tr) => [...tr.querySelectorAll('td.pivot-total-cell')].map((td) => td.textContent))`);
+		const sums = totals.map((pair) => Number(pair[1].replace(/[^0-9.]/g, "")));
+		assert(sums.every((sum, index) => index === 0 || sums[index - 1] >= sum), `rows are ordered by the ranked value, largest first: ${sums}`);
+		assert(totals.every((pair) => /[.][0-9]$/.test(pair[1]) && pair[1].includes("$")), `the value is shown as currency with one decimal, as chosen: ${totals.map((pair) => pair[1])}`);
+		assert(await page.eval("document.querySelectorAll('#gridHead th.pivot-total-cell').length") === 2, "a total column per value");
+		assert(await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].some((td) => td.textContent === '—')"), "combinations with no rows show a dash");
+		const bodyValue = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].filter((td) => td.textContent !== '—').map((td) => td.textContent)");
+		assert(bodyValue.some((text) => text.includes("$") && /[.][0-9]$/.test(text)) && bodyValue.some((text) => !text.includes("$")), `each value uses its own format: ${bodyValue}`);
+		await page.until("$('loadingState').classList.contains('hidden') && GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"rows\":[\"region\"]'))", "the loading state to end and the pivot to be saved");
+		const grandCount = await page.eval("Number(document.querySelector('#gridBody tr.pivot-total-row td.pivot-total-cell').textContent.replace(/[^0-9]/g, ''))");
+		assert(grandCount === 100000, `the grand total covers every row, not only the five shown: ${grandCount}`);
+		// Drill-through: a value cell, a row's button, a row total, and the grand total.
+		const regionStatus = await page.eval("(() => { const tr = document.querySelector('#gridBody tr:not(.pivot-total-row)'); return { region: tr.querySelector('.pivot-label > span:not(:first-child):not(.pivot-drill)')?.textContent || tr.querySelector('.pivot-label').textContent.replace(/[▶▼↗]/g, '').trim() }; })()");
+		const cellChips = await sheetsAfter("(() => { const td = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].find((td) => td.textContent !== '—'); td.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); })()", "a value cell");
+		assert(cellChips.includes(regionStatus.region) && /Status/.test(cellChips), `a value cell drills into its row and column: ${cellChips}`);
+		const rowChips = await sheetsAfter("document.querySelector('#gridBody tr:not(.pivot-total-row) .pivot-drill').click()", "a row");
+		assert(rowChips.includes(regionStatus.region) && !/Status/.test(rowChips), `a row's button drills into the row only: ${rowChips}`);
+		const totalChips = await sheetsAfter("document.querySelector('#gridBody tr:not(.pivot-total-row) td.pivot-total-cell').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))", "a row total");
+		assert(totalChips.includes(regionStatus.region) && !/Status/.test(totalChips), `a row total drills into the row: ${totalChips}`);
+		const columnTotalChips = await sheetsAfter("document.querySelector('#gridBody tr.pivot-total-row td.pivot-value:not(.pivot-total-cell)').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))", "a column total");
+		assert(/Status/.test(columnTotalChips) && !columnTotalChips.includes(regionStatus.region), `a column total drills into the column: ${columnTotalChips}`);
+		const grandChips = await sheetsAfter("document.querySelector('#gridBody tr.pivot-total-row td.pivot-total-cell').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))", "the grand total");
+		assert(grandChips.trim() === "", `the grand total drills into every row: ${grandChips}`);
+		// Reopening shows the pivot in force.
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		const reopened = { rows: await page.eval(pivotUi.axis("pivotRows")), columns: await page.eval(pivotUi.axis("pivotColumns")), measures: await page.eval(pivotUi.measures), sort: await page.eval("$('pivotSortMeasure').value"), limit: await page.eval("$('pivotRankLimit').value") };
+		assert(reopened.rows.join() === "Region" && reopened.columns.join() === "Status" && reopened.measures.length === 2 && reopened.measures[1].format === "currency" && reopened.measures[1].decimals === "1" && reopened.sort === "1" && reopened.limit === "5", `the panel reopens with the current pivot: ${JSON.stringify(reopened)}`);
+		await page.eval("$('closePivotButton').click(); true");
+		assert(await page.eval("$('pivotButton').classList.contains('active')"), "the Pivot button stays lit while a pivot is applied");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel again");
+		// A value filter that nothing passes leaves only the totals.
+		await page.eval("$('pivotValueOperator').value = 'greater_than'; $('pivotValueThreshold').value = '1000000000000'; fire($('pivotValueOperator'), 'change'); fire($('pivotValueThreshold'), 'change'); $('applyPivotButton').click(); true");
+		await page.until("$('pivotBannerText').textContent.includes('no rows matched') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 0", "an empty filtered pivot");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
+	});
+}
+
+runFeature(import.meta.url, { name, run });

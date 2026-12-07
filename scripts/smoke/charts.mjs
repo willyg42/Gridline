@@ -1,0 +1,167 @@
+// Smoke test: pivot charts.
+// Run on its own with: node scripts/smoke/charts.mjs
+import { assert, fresh, pivotUi, runFeature, step } from "./harness.mjs";
+
+export const name = "charts";
+
+export async function run(page, baseUrl) {
+	await fresh(page, baseUrl);
+
+	await step("builds a pivot and a linked chart", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Total')", "the pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartTitle').value = 'Smoke chart'; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock rect').length >= 6 && $('chartDock').textContent.includes('Central')", "bars labelled by region");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("shows, edits, moves, resizes, drills through, and deletes pivot charts", async () => {
+		const cards = "[...document.querySelectorAll('#chartDock .chart-card')]";
+		const cardText = (index) => page.eval(`${cards}[${index}].querySelector('.chart-card-body').textContent`);
+		// The chart from the earlier step outlived its pivot: it is kept but not drawn.
+		assert(await page.eval(`${cards}.length`) === 0, "a chart is hidden while its pivot is not showing");
+		assert(await page.eval("$('chartButton').classList.contains('active')"), "the Chart button is lit while charts exist");
+		assert(/pivot is open/.test(await page.eval("$('chartButton').title")), "the Chart button says when the charts will show");
+		// A new chart needs a pivot.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("/Build a pivot table before creating a chart/.test(document.body.textContent) && !$('chartDialog').open", "the reminder to build a pivot first");
+		// Build a pivot: rows Region, columns Status, counting rows.
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#chartDock rect.chart-mark').length === 6", "the existing chart to pick up the pivot");
+		const marks = await page.eval("({ rects: document.querySelectorAll('#chartDock rect.chart-mark').length, labels: [...document.querySelectorAll('#chartDock svg text.chart-axis-label')].map((t) => t.textContent), legend: [...document.querySelectorAll('#chartDock .chart-legend b')].map((b) => b.textContent), title: document.querySelector('#chartDock .chart-card-header strong').textContent })");
+		assert(marks.title === "Smoke chart" && marks.legend.length === 3 && marks.labels.includes("Central") && marks.labels.includes("West"), `bars per region and status, a legend, and the saved title: ${JSON.stringify(marks)}`);
+		assert(await page.eval("document.querySelectorAll('#chartDock .chart-data-label').length") === 0, "data labels are off by default");
+		const fills = await page.eval("[...new Set([...document.querySelectorAll('#chartDock rect.chart-mark')].map((r) => r.getAttribute('fill')))].length");
+		assert(fills === 3, `each series has its own colour: ${fills}`);
+		assert(await page.eval("document.querySelector('#chartDock svg').getAttribute('aria-label')") === "Smoke chart", "the plot is named for assistive tools");
+		assert(await page.eval("[...document.querySelectorAll('#chartDock svg text.chart-axis-label')].some((t) => /^[0-9]/.test(t.textContent))"), "the value axis is labelled");
+		assert(await page.eval("[...document.querySelectorAll('#chartDock rect.chart-mark title')].every((t) => / · /.test(t.textContent)) && document.querySelectorAll('#chartDock rect.chart-mark title').length === 6"), "each bar has hover text");
+		// Edit it: the dialog shows the saved settings; switch to a line chart with labels.
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Edit chart' && !$('deleteChartButton').hidden", "the edit dialog");
+		const dialog = await page.eval("({ title: $('chartTitle').value, type: $('chartType').value, legend: $('chartShowLegend').checked, labels: $('chartShowLabels').checked, categories: $('chartCategories').textContent, series: $('chartSeries').textContent, measures: [...$('chartMeasure').options].map((o) => o.textContent) })");
+		assert(dialog.title === "Smoke chart" && dialog.type === "bar" && dialog.legend && !dialog.labels && dialog.categories === "Region" && dialog.series === "Status" && dialog.measures.join() === "Count of Rows", `the dialog shows the chart's settings: ${JSON.stringify(dialog)}`);
+		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); true");
+		assert(await page.eval("$('chartShowLegend').disabled && $('chartShowLabels').disabled"), "a number tile has no legend or labels");
+		// First a bar chart with labels and no legend, saved untitled.
+		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); $('chartShowLabels').checked = true; $('chartShowLegend').checked = false; $('chartTitle').value = ''; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock .chart-data-label').length === 6 && document.querySelectorAll('#chartDock .chart-legend').length === 0", "a bar chart with data labels and no legend");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"showLabels\":true') && (text || '').includes('\"name\":\"Pivot chart\"'))", "the edit to be saved with a fallback name");
+		// Reopening shows what was saved, then switch to a line chart with the legend back.
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the dialog again");
+		const reopened = await page.eval("({ type: $('chartType').value, legend: $('chartShowLegend').checked, labels: $('chartShowLabels').checked })");
+		assert(reopened.type === "bar" && !reopened.legend && reopened.labels, `the dialog restores the saved settings: ${JSON.stringify(reopened)}`);
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartShowLegend').checked = true; $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock path').length === 3 && document.querySelectorAll('#chartDock circle.chart-mark').length === 6 && document.querySelectorAll('#chartDock .chart-data-label').length === 6", "a line chart with data labels");
+		assert(/Count of Rows by Region/.test(await page.eval("document.querySelector('#chartDock .chart-card-header strong').textContent")), "an untitled chart is named from its value and rows");
+		assert(await page.eval("document.querySelectorAll('#chartDock .chart-card').length") === 1, "editing keeps one chart");
+		assert(await page.eval("document.querySelectorAll('#chartDock circle.chart-mark title').length") === 6, "each point has hover text");
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the dialog for a line chart");
+		assert(await page.eval("$('chartType').value") === "line", "the dialog restores a line chart");
+		await page.eval("$('cancelChartButton').click(); true");
+		await page.until("!$('chartDialog').open", "cancel to close the dialog");
+		// Drill through from a point.
+		const drill = async (trigger, label, charts) => {
+			await page.eval(trigger + "; true");
+			await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 0", `a detail worksheet (${label})`);
+			const chips = await page.eval("$('filterChips').textContent");
+			await page.eval("$('deleteSheetButton').click(); true");
+			await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+			await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+			await page.until(`$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden && document.querySelectorAll('#chartDock .chart-card').length === ${charts}`, "the charts and pivot to still be on the first worksheet");
+			return chips;
+		};
+		const pointChips = await drill("document.querySelector('#chartDock circle.chart-mark').dispatchEvent(new MouseEvent('click', { bubbles: true }))", "a point", 1);
+		assert(/Region/.test(pointChips) && /Status/.test(pointChips), `a point drills into its region and status: ${pointChips}`);
+		// A second chart: a number tile showing the grand total.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open && $('chartDialogTitle').textContent === 'Create chart' && $('deleteChartButton').hidden && $('chartType').value === 'bar'", "the create dialog");
+		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); $('chartTitle').value = 'Total rows'; $('chartForm').requestSubmit(); true");
+		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 2 && document.querySelectorAll('#chartDock .chart-kpi').length === 1", "the number tile");
+		const kpi = await page.eval("({ value: document.querySelector('#chartDock .chart-kpi strong').textContent, label: document.querySelector('#chartDock .chart-kpi span').textContent })");
+		assert(kpi.value === "100,000" && kpi.label === "Count of Rows", `the tile shows the grand total: ${JSON.stringify(kpi)}`);
+		// Charts sit side by side in a dock under the pivot, never on top of it.
+		const layout = await page.eval("(() => { const cards = [...document.querySelectorAll('#chartDock .chart-card')].map((c) => c.getBoundingClientRect()); const dock = $('chartDock').getBoundingClientRect(); const grid = $('gridWrap').getBoundingClientRect(); return { dockVisible: !$('chartDock').hidden, firstRight: cards[0].right, secondLeft: cards[1].left, sameRow: Math.abs(cards[0].top - cards[1].top) < 1, gridBottom: grid.bottom, dockTop: dock.top }; })()");
+		assert(layout.dockVisible && layout.sameRow && layout.secondLeft >= layout.firstRight, `charts sit side by side in the dock: ${JSON.stringify(layout)}`);
+		assert(layout.gridBottom <= layout.dockTop + 1, `the dock sits below the pivot, not over it: ${JSON.stringify(layout)}`);
+		// The dock collapses to its button, giving the pivot the room back, and expands again.
+		const gridHeight = () => page.eval("Math.round($('gridWrap').getBoundingClientRect().height)");
+		const heightWithDock = await gridHeight();
+		await page.eval("$('chartDockToggle').click(); true");
+		await page.until("$('chartDockToggle').getAttribute('aria-expanded') === 'false' && document.querySelectorAll('#chartDock .chart-card').length === 0 && /Charts \\(2\\)/.test($('chartDockToggle').textContent)", "the dock to collapse");
+		assert(await gridHeight() > heightWithDock, "collapsing the dock gives the pivot more room");
+		await page.eval("$('chartDockToggle').click(); true");
+		await page.until("$('chartDockToggle').getAttribute('aria-expanded') === 'true' && document.querySelectorAll('#chartDock .chart-card').length === 2", "the dock to expand with both charts");
+		assert(await gridHeight() === heightWithDock, "expanding the dock restores the layout");
+		const tileChips = await drill("document.querySelector('#chartDock .chart-kpi').click()", "the number tile", 2);
+		assert(tileChips.trim() === "", `the tile drills into every row: ${tileChips}`);
+		// Resize a card's width with the pointer; cards are not dragged around.
+		const pointer = (target, type, x, y) => `(() => { const el = ${target}; el.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, { bubbles: true, button: 0, clientX: ${x}, clientY: ${y} })); return true; })()`;
+		const geometry = (index = 1) => page.eval(`(() => { const card = document.querySelectorAll('#chartDock .chart-card')[${index}]; return { width: parseInt(card.style.width), height: parseInt(card.style.height) }; })()`);
+		const before = await geometry();
+		const header = "document.querySelectorAll('#chartDock .chart-card')[1].querySelector('header')";
+		await page.eval(pointer(header, "pointerdown", 300, 300));
+		await page.eval(pointer("window", "pointermove", 340, 320));
+		await page.eval(pointer("window", "pointerup", 340, 320));
+		assert(JSON.stringify(await geometry()) === JSON.stringify(before), "dragging a card's header does not move or resize it");
+		const handle = "document.querySelectorAll('#chartDock .chart-card')[1].querySelector('.chart-resize-handle')";
+		await page.eval(pointer(handle, "pointerdown", 500, 500));
+		await page.eval(pointer("window", "pointermove", 540, 520));
+		await page.eval(pointer("window", "pointerup", 540, 520));
+		const size = await geometry();
+		assert(size.width === before.width + 40 && size.height === before.height, `dragging the right edge changes only the width: ${JSON.stringify([before, size])}`);
+		await page.eval(pointer("window", "pointermove", 999, 999)); // no effect once released
+		assert((await geometry()).width === size.width, "a released card stops following the pointer");
+		await page.eval(pointer(handle, "pointerdown", 500, 500));
+		await page.eval(pointer("window", "pointermove", -9000, -9000));
+		await page.eval(pointer("window", "pointerup", -9000, -9000));
+		const small = await geometry();
+		assert(small.width === 320, `a chart has a minimum width: ${JSON.stringify(small)}`);
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"width\":320'))", "the width to be saved");
+		// Saving an edit keeps the width the chart was given.
+		await page.eval("document.querySelectorAll('#chartDock .chart-card')[1].querySelector('.chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the dialog for the tile");
+		await page.eval("$('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open", "the tile edit to be saved");
+		assert(JSON.stringify(await geometry()) === JSON.stringify(small), "an edit keeps the chart's width");
+		// A right-button press on the handle does not resize.
+		await page.eval(`document.querySelectorAll('#chartDock .chart-card')[1].querySelector('.chart-resize-handle').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2, clientX: 300, clientY: 300 })); true`);
+		await page.eval(pointer("window", "pointermove", 400, 340));
+		await page.eval(pointer("window", "pointerup", 400, 340));
+		assert(JSON.stringify(await geometry()) === JSON.stringify(small), "a right-button press does not resize the chart");
+		// Shrinking a plot redraws it at the new size.
+		const plotWidth = () => page.eval("document.querySelector('#chartDock .chart-card svg').getAttribute('viewBox')");
+		const plotBefore = await plotWidth();
+		const firstHandle = "document.querySelectorAll('#chartDock .chart-card')[0].querySelector('.chart-resize-handle')";
+		await page.eval(pointer(firstHandle, "pointerdown", 500, 500));
+		await page.eval(pointer("window", "pointermove", -9000, -9000));
+		await page.eval(pointer("window", "pointerup", -9000, -9000));
+		assert(await plotWidth() !== plotBefore, "a resized chart is drawn again at its new size");
+		// Delete both charts through their dialogs, the second one first.
+		await page.eval("document.querySelectorAll('#chartDock .chart-card')[1].querySelector('.chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the edit dialog for the second chart");
+		await page.eval("$('deleteChartButton').click(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card').length === 1 && /Chart deleted/.test($('toast').textContent)", "the second chart to be deleted with a notice");
+		assert(await page.eval("document.querySelector('#chartDock .chart-kpi')") === null, "the number tile is the one removed");
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the edit dialog for the first chart");
+		await page.eval("$('deleteChartButton').click(); true");
+		await page.until("!$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card').length === 0", "the last chart to be deleted");
+		assert(!(await page.eval("$('chartButton').classList.contains('active')")), "the Chart button goes dark with no charts");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+}
+
+runFeature(import.meta.url, { name, run });

@@ -20,6 +20,8 @@ go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check
 
 `scripts/test.ps1` also runs a browser smoke test (`scripts/smoke.mjs`) that drives the real UI in headless Edge or Chrome against the demo data: it opens a worksheet, sorts, filters, searches, groups, pivots, charts, edits with undo and redo, pastes, manages worksheets, and checks the workbook survives a reload. It skips itself when no browser is installed; run it directly with `node scripts/smoke.mjs` (add `--headed` to watch, or `--browser PATH` to choose one). When a step fails it prints what was on screen and saves a screenshot.
 
+The smoke test is split by feature into `scripts/smoke/<feature>.mjs`, and each feature starts from the same known state: an empty browser profile with the demo table open (`fresh()` in `scripts/smoke/harness.mjs`). Run one feature with `node scripts/smoke/pivots.mjs`, or several with `node scripts/smoke.mjs pivots charts`. Put a new step in the feature it tests; if it needs data that earlier steps would have made, set it up in that feature rather than relying on the order features run in.
+
 On Windows, `scripts/test.ps1` and CI also build the desktop window and run its self-check (`GRIDLINE_DESKTOP_SELF_TEST=1`): the window opens for about two seconds with throwaway storage, opens the demo table, calls the file bridge and closes; it runs again with a `.gridline` file argument and checks the window opened that file and autosaves to it; exiting non-zero with the steps it reached if anything fails. Set `GRIDLINE_SKIP_DESKTOP=1` to skip it.
 
 After a visible change, `node scripts/screenshots.mjs` regenerates the README images in `docs/images` from the demo data, using the same browser driver as the smoke test.

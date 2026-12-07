@@ -1,0 +1,156 @@
+// Smoke test: editing cells, Go to, fill, copy and paste, and formats.
+// Run on its own with: node scripts/smoke/editing.mjs
+import { assert, fresh, runFeature, step } from "./harness.mjs";
+
+export const name = "editing";
+
+export async function run(page, baseUrl) {
+	await fresh(page, baseUrl);
+
+	await step("edits a cell, then undoes and redoes the edit", async () => {
+		const original = await page.eval("smokePick(1, 3); cellText(1, 3)");
+		await page.eval(`(async () => {
+			await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = 'Edited';
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+		await page.until("cellText(1, 3) === 'Edited'", "the edited value");
+		await page.eval("smokePick(1, 3); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`cellText(1, 3) === ${JSON.stringify(original)}`, "undo to restore the value");
+		await page.eval("pressKey('y', { ctrlKey: true }); true");
+		await page.until("cellText(1, 3) === 'Edited'", "redo to reapply the edit");
+	});
+
+	await step("jumps to a cell with Go to and pastes a block of values", async () => {
+		await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true, cancelable: true })); true");
+		await page.until("$('goToDialog').open", "the Go to dialog");
+		await page.eval("$('goToInput').value = 'C5'; $('goToForm').requestSubmit(); true");
+		await page.until("($('cellReference').value ?? $('cellReference').textContent) === 'C5'", "the selection to move to C5");
+		await page.eval(`(() => {
+			const data = new DataTransfer(); data.setData('text/plain', 'A\\tB\\nC\\tD');
+			cell(4, 2).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("$('pastePreviewDialog').open && $('pastePreviewSummary').textContent.includes('4 cells')", "the paste preview");
+		await page.eval("$('confirmPastePreviewButton').click(); true");
+		await page.until("cellText(4, 2) === 'A' && cellText(4, 3) === 'B' && cellText(5, 2) === 'C' && cellText(5, 3) === 'D'", "the pasted values");
+	});
+
+	await step("evaluates formulas, fills down, copies a range, and validates typed numbers", async () => {
+		// Column F holds the numeric "Transactions" values; read what the demo
+		// actually returned so the test does not hard-code generated data.
+		const values = await page.eval("[0, 1, 2, 3].map((row) => Number(cellText(row, 5).replace(/,/g, '')))");
+		const sum = (list) => list.reduce((total, value) => total + value, 0);
+		const shown = (number) => number.toLocaleString("en-US");
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+
+		// A range formula over loaded rows, then a relative reference.
+		await enter(5, 5, "=SUM(F1:F3)");
+		await page.until(`cellText(5, 5) === ${JSON.stringify(shown(sum(values.slice(0, 3))))}`, "SUM over a range of cells");
+		await enter(9, 5, "=F2*2");
+		await page.until(`cellText(9, 5) === ${JSON.stringify(shown(values[1] * 2))}`, "a formula that references another cell");
+
+		// Fill down: select the formula cell and the two below it, then Ctrl+D.
+		await page.eval("smokePick(5, 5); pressKey('ArrowDown', { shiftKey: true }); pressKey('ArrowDown', { shiftKey: true }); pressKey('d', { ctrlKey: true }); true");
+		await page.until(`cellText(6, 5) === ${JSON.stringify(shown(sum(values.slice(1, 4))))}`, "the formula to shift by one row when filled down");
+
+		// Copy a block: the clipboard text must be the selected cells, tab and CRLF separated.
+		const copied = await page.eval(`(async () => {
+			smokePick(0, 2); pressKey('ArrowRight', { shiftKey: true }); pressKey('ArrowDown', { shiftKey: true }); await wait(100);
+			const data = new DataTransfer();
+			cell(0, 2).dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+			return { text: data.getData('text/plain'), expected: [0, 1].map((row) => [2, 3].map((column) => cellText(row, column)).join('\\t')).join('\\r\\n') };
+		})()`);
+		assert(copied.text === copied.expected, `copied text ${JSON.stringify(copied.text)} should equal the selected cells ${JSON.stringify(copied.expected)}`);
+
+		// Select all, then copy: the selection must span every loaded row and every column,
+		// not just the part that fits on screen.
+		const everything = await page.eval(`(async () => {
+			smokePick(0, 0); pressKey('a', { ctrlKey: true }); await wait(150);
+			const data = new DataTransfer();
+			cell(0, 0).dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }));
+			const lines = data.getData('text/plain').split('\\r\\n');
+			return { rows: lines.length, columns: lines[0].split('\\t').length, summary: $('selectionSummary').textContent };
+		})()`);
+		assert(everything.rows >= 100 && everything.columns === 8, `select all should copy every loaded row and all 8 columns, got ${everything.rows} rows x ${everything.columns} columns (${everything.summary})`);
+
+		// Typed values follow the column type: currency gains its format, bad numbers are refused.
+		await enter(8, 4, "$1,234.5");
+		await page.until("cellText(8, 4) === '$1,234.50'", "a typed dollar amount to be formatted as currency");
+		await enter(8, 5, "not a number");
+		await page.until("/numeric/i.test($('toast').textContent)", "a clear error for text typed into a number column");
+		assert(await page.eval("cellText(8, 5) !== 'not a number'"), "invalid input must not be stored");
+	});
+
+	await step("formats a range, fills right and by dragging, and pastes formulas that shift", async () => {
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+		const toolbar = () => page.eval("({ status: $('formattingStatus').textContent, format: $('cellNumberFormat').value })");
+
+		// Format two cells as currency, add a decimal, right-align, then clear it all.
+		await page.eval("smokePick(12, 5); pressKey('ArrowDown', { shiftKey: true }); true");
+		await page.eval(`(() => { const select = $('cellNumberFormat'); select.value = 'currency'; select.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+		await page.until("/^\\$/.test(cellText(12, 5)) && /^\\$/.test(cellText(13, 5)) && /2 cells formatted/.test($('toast').textContent)", "both cells to show as currency");
+		const decimals = (text) => (text.split(".")[1] || "").length;
+		assert(decimals(await page.eval("cellText(12, 5)")) === 2, "currency shows two decimals");
+		await page.eval("$('increaseDecimalsButton').click(); true");
+		await page.until("/\\.\\d{3}$/.test(cellText(12, 5))", "a third decimal");
+		await page.eval("document.querySelector('.alignment-button[data-alignment=right]').click(); true");
+		await page.until("cell(12, 5).classList.contains('cell-align-right')", "right alignment");
+		assert((await toolbar()).status.includes("Currency"), `the toolbar describes the format: ${(await toolbar()).status}`);
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until("!/^\\$/.test(cellText(12, 5)) && !cell(12, 5).classList.contains('cell-align-right') && $('formattingStatus').textContent === 'Source defaults'", "the formatting to clear");
+
+		// A format with nothing to change says so.
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until("/already uses source defaults/.test($('toast').textContent)", "a notice that nothing changed");
+
+		// Fill right copies a formula across, shifted by a column.
+		await enter(14, 5, "=F1+1");
+		await page.eval("smokePick(14, 5); pressKey('ArrowRight', { shiftKey: true }); pressKey('r', { ctrlKey: true }); true");
+		await page.until(`/cells filled/.test($('toast').textContent) `, "the formula filled to the right");
+		await page.eval("smokePick(14, 6); true");
+		assert(await page.eval("$('formulaValue').value") === "=G1+1", `the filled formula shifts one column: ${await page.eval("$('formulaValue').value")}`);
+
+		// Fill by dragging the corner handle down two rows.
+		await enter(16, 5, "7");
+		await page.eval(`(() => {
+			smokePick(16, 5);
+			const handle = document.querySelector('#dataGrid .fill-handle');
+			handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+			const target = cell(18, 5); target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+			return true;
+		})()`);
+		assert(await page.eval("document.querySelectorAll('#dataGrid .fill-preview').length") >= 2, "the drag previews the cells it will fill");
+		assert(/Fill .* new cells/.test(await page.eval("$('selectionSummary').textContent")), "the summary describes the fill");
+		await page.eval("document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); true");
+		await page.until("cellText(17, 5) === '7' && cellText(18, 5) === '7' && document.querySelectorAll('#dataGrid .fill-preview').length === 0", "the dragged fill to copy the value");
+
+		// Fill down needs two rows.
+		await page.eval("smokePick(16, 5); pressKey('d', { ctrlKey: true }); true");
+		await page.until("/at least two rows/.test($('toast').textContent)", "a hint to select two rows");
+
+		// A rich paste shifts the formulas it carries.
+		await page.eval(`(() => {
+			const data = new DataTransfer();
+			data.setData('text/plain', '1');
+			data.setData('application/x-gridline-range+json', JSON.stringify({ version: 1, startGlobalRow: 2, startColumn: 5, matrix: [[{ formula: '=F1+1' }]] }));
+			smokePick(20, 5);
+			cell(20, 5).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); return true;
+		})()`);
+		await page.until("/cells pasted/.test($('toast').textContent)", "the paste to land");
+		await page.eval("smokePick(20, 5); true");
+		assert(await page.eval("$('formulaValue').value") === "=F20+1", `the pasted formula moves with the paste: ${await page.eval("$('formulaValue').value")}`);
+		// Leave the grid where later steps expect it.
+		await page.eval("$('gridWrap').scrollTop = 0; true");
+		await page.until("cellText(1, 3) === 'Edited'", "the grid to be back at the top");
+	});
+}
+
+runFeature(import.meta.url, { name, run });
