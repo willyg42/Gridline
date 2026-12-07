@@ -86,4 +86,4 @@ Enterprise could, and the live tests would not need to change.
 Only after the warehouse tests pass and you have decided the probe is worth it.
 Run `spcs-pool.sql`, deploy `spikes/callers-rights` into `GRIDLINE_DEV.SPIKE` as
 `GRIDLINE_DEV_OWNER` following its README, record results in
-`docs/hosted-identity-spike.md`, then tear down.
+`docs/archive/hosted-identity-spike.md`, then tear down.
