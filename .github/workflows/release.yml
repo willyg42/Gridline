@@ -34,9 +34,11 @@ jobs:
           - { os: ubuntu-latest, goos: linux, goarch: arm64, cgo: "0" }
           - { os: windows-latest, goos: windows, goarch: amd64, cgo: "0" }
           - { os: windows-latest, goos: windows, goarch: arm64, cgo: "0" }
-          # macOS needs cgo for the system keychain, so build on a macOS runner.
-          - { os: macos-latest, goos: darwin, goarch: arm64, cgo: "1" }
-          - { os: macos-latest, goos: darwin, goarch: amd64, cgo: "1" }
+          # macOS release builds are paused: macOS runners queued long enough to
+          # hold up the v0.2.0 release. To restore them (they need cgo for the
+          # system keychain, so they build on a macOS runner), add back:
+          #   - { os: macos-latest, goos: darwin, goarch: arm64, cgo: "1" }
+          #   - { os: macos-latest, goos: darwin, goarch: amd64, cgo: "1" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -81,8 +83,9 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, goos: windows, goarch: amd64, tags: "desktop,production", ldflags: "-H=windowsgui" }
-          - { os: macos-latest, goos: darwin, goarch: arm64, tags: "desktop,production", ldflags: "" }
-          - { os: macos-latest, goos: darwin, goarch: amd64, tags: "desktop,production", ldflags: "" }
+          # macOS desktop builds are paused with the ones above; to restore, add back:
+          #   - { os: macos-latest, goos: darwin, goarch: arm64, tags: "desktop,production", ldflags: "" }
+          #   - { os: macos-latest, goos: darwin, goarch: amd64, tags: "desktop,production", ldflags: "" }
           - { os: ubuntu-latest, goos: linux, goarch: amd64, tags: "desktop,production,webkit2_41", ldflags: "" }
     runs-on: ${{ matrix.os }}
     steps:
