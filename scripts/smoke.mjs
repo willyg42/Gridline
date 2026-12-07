@@ -340,6 +340,12 @@ async function runFlows(page, baseUrl) {
 			rail: document.querySelectorAll('.rail').length,
 		})`));
 		assert(layout.titles === 1, "the table name is shown once");
+		// Default widths fit each column's name: none is cut off.
+		const cut = await page.eval(`JSON.stringify([...document.querySelectorAll('#gridHead th[data-column-key] .column-label')].filter((label) => {
+			const range = document.createRange(); range.selectNodeContents(label);
+			return range.getBoundingClientRect().width > label.clientWidth + 0.5;
+		}).map((label) => label.textContent))`);
+		assert(cut === "[]", `every column name should show in full: ${cut}`);
 		assert(layout.saved === "Saved in this browser", `the saved label says where: ${layout.saved}`);
 		assert(layout.strip && layout.rail === 0, `the status tiles show and there is no side rail: ${JSON.stringify(layout)}`);
 		if (layout.width >= 1400) {

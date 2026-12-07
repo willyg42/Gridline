@@ -116,7 +116,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   give the rail a purpose.
   *Done when* no placeholder text is visible in any state.
 
-- [ ] **11. Size columns to their headers.** *(S)*
+- [x] **11. Size columns to their headers.** *(S)* Done 2026-12-07: the first time a column is drawn it widens, if needed, to fit its name (with room for the sort arrow) and the values drawn with it, up to 360 px; columns scrolled into view later are fitted when they first appear. Widths set by dragging always win, and a column whose dragged width is reset is fitted then. Fitted widths are not saved in the workbook. A smoke step checks that no demo column name is cut off at 1440 px.
   Default widths cut off names such as "Business d…" and "Transac…". Size each
   column to fit its header and its first page of values, within a maximum.
   *Done when* the demo table shows every header in full at 1440 px wide.

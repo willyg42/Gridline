@@ -7,7 +7,8 @@ import { actions } from "./actions.js";
 import { formatDateValue, formatNumericValue, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { columnPinnedOffsets } from "./column-layout.js";
-import { applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
+import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
@@ -45,6 +46,11 @@ export function renderVirtualRows(force = false) {
 	if (nextRowWindow.bottomSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.bottomSpacer));
 	elements.body.replaceChildren(fragment);
 	renderSelection(false, { updateInspector: false });
+	// Columns drawn for the first time are widened if their name or values are cut off.
+	if (force || columnsChanged) fitNewColumns(elements.grid, () => {
+		applyColumnLayoutToPage();
+		actions.render();
+	});
 }
 
 export function renderColumnStatus() {
