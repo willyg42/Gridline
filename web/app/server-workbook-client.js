@@ -11,7 +11,7 @@ export function readServerBinding(storage, key) {
 	try {
 		const value = JSON.parse(storage.getItem(key) || "null");
 		if (value && typeof value.id === "string" && value.id && typeof value.name === "string" && Number.isInteger(value.revision)) {
-			return { id: value.id, name: value.name, revision: value.revision };
+			return { id: value.id, name: value.name, revision: value.revision, role: value.role === "viewer" ? "viewer" : "owner", owner: typeof value.owner === "string" ? value.owner : "" };
 		}
 	} catch {
 		// A damaged binding is treated as none.
@@ -21,7 +21,7 @@ export function readServerBinding(storage, key) {
 
 export function writeServerBinding(storage, key, binding) {
 	try {
-		if (binding) storage.setItem(key, JSON.stringify({ id: binding.id, name: binding.name, revision: binding.revision }));
+		if (binding) storage.setItem(key, JSON.stringify({ id: binding.id, name: binding.name, revision: binding.revision, role: binding.role || "owner", owner: binding.owner || "" }));
 		else storage.removeItem(key);
 	} catch {
 		// Without storage the window forgets the binding on reload.
@@ -96,22 +96,57 @@ export function createWorkbookClient(fetchImpl = (...args) => fetch(...args)) {
 			if (!response.ok) throw failure(payload, "The workbook could not be saved");
 			return payload;
 		},
+		// shares returns the people the owner's workbook is shared with.
+		async shares(id) {
+			const { response, payload } = await call(`${path(id)}/shares`);
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The sharing list could not be loaded");
+			return Array.isArray(payload.people) ? payload.people : [];
+		},
+		// setShares replaces the people the workbook is shared with and returns
+		// the list as the server keeps it.
+		async setShares(id, people) {
+			const { response, payload } = await call(`${path(id)}/shares`, { method: "PUT", headers: json, body: JSON.stringify({ people }) });
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The workbook could not be shared");
+			return Array.isArray(payload.people) ? payload.people : [];
+		},
 	};
+}
+
+// parsePeople reads the names typed into the share dialog: one per line, or
+// separated by commas or semicolons.
+export function parsePeople(text) {
+	return String(text || "").split(/[\n,;]+/).map((name) => name.trim()).filter(Boolean);
+}
+
+// describeShares is the share dialog's summary of who can open the workbook.
+export function describeShares(people) {
+	if (!people.length) return "Only you can open this workbook.";
+	if (people.length === 1) return `Shared with ${people[0]}.`;
+	return `Shared with ${people.length} people.`;
 }
 
 // startupAction decides what a page bound to a server workbook does when it
 // loads. latest is the server's summary, or null when the workbook is gone;
 // savedHere says the browser copy is exactly what this window last saved.
-//   "unbind"   the workbook is gone; keep the browser copy, unbound
+//   "unbind"   the workbook is gone or no longer shared; keep the browser copy, unbound
 //   "none"     nothing to do
 //   "save"     the browser copy has changes the server lacks; save them
 //   "adopt"    someone saved a newer copy and this window has no changes; load it
 //   "conflict" both changed; ask
 export function startupAction({ binding, latest, savedHere }) {
 	if (!latest) return "unbind";
+	// A viewer's changes are never saved, so a newer copy simply replaces them.
+	if (binding.role === "viewer") return latest.revision === binding.revision ? "none" : "adopt";
 	if (latest.revision === binding.revision) return savedHere ? "none" : "save";
 	if (latest.revision < binding.revision) return "save";
 	return savedHere ? "adopt" : "conflict";
+}
+
+// describeViewOnly is the bar shown on a workbook someone shared with you.
+export function describeViewOnly(owner) {
+	return `View only: ${owner || "someone"} shared this workbook with you. Your changes here are not saved; use Save as a copy to keep them.`;
 }
 
 // describeConflict is the conflict bar's message.

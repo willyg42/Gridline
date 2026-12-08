@@ -124,6 +124,47 @@ test("an autosave with nothing changed since the last save sends nothing", async
 	}
 });
 
+test("a workbook shared with you is view only: nothing is saved and the bar says so", async () => {
+	fakeActions();
+	freshWorkbook();
+	const server = workbookServer({ revision: 4 });
+	server.respond = (path, options) => (path === "/api/v1/workbooks/w1" && !options.method
+		? { status: 200, body: { id: "w1", name: "Plan", revision: 4, role: "viewer", owner: "ANA", content: {} } } : null);
+	globalThis.localStorage = memoryStorage({ [bindingKey]: JSON.stringify({ id: "w1", name: "Plan", revision: 4, role: "viewer", owner: "ANA" }) });
+	autosave.noteWrittenToFile("an older workbook");
+	const scheduled = [];
+	const realSetTimeout = globalThis.setTimeout;
+	globalThis.setTimeout = (callback) => { scheduled.push(callback); return scheduled.length; };
+	try {
+		await serverWorkbooks.registerServerWorkbookEvents();
+		autosave.scheduleAutosave();
+	} finally {
+		globalThis.setTimeout = realSetTimeout;
+	}
+	assert.equal(scheduled.length, 0, "a viewer's changes are never autosaved");
+	assert.equal(autosave.serverReadOnly(), true);
+	assert.equal(await autosave.saveToServerNow(), false);
+	assert.equal(server.calls.filter((call) => call.method === "PUT").length, 0);
+	assert.equal(elements.serverConflictBar.hidden, false);
+	assert.match(elements.serverConflictText.textContent, /^View only: ANA shared this workbook with you/);
+	assert.equal(elements.serverConflictReload.hidden, true);
+	assert.equal(elements.shareServerWorkbook.hidden, true, "only the owner shares");
+	assert.equal(autosave.hasUnsavedWork(), false, "exploring a shared workbook is not work to save");
+	autosave.noteServerTarget(null);
+});
+
+test("the owner of a bound workbook can share it", async () => {
+	fakeActions();
+	freshWorkbook();
+	workbookServer({ revision: 1 });
+	globalThis.localStorage = memoryStorage({ [bindingKey]: JSON.stringify({ id: "w1", name: "Plan", revision: 1 }) });
+	autosave.noteWrittenToFile();
+	await serverWorkbooks.registerServerWorkbookEvents();
+	assert.equal(elements.shareServerWorkbook.hidden, false);
+	assert.equal(elements.serverConflictBar.hidden, true);
+	autosave.noteServerTarget(null);
+});
+
 test("without server workbooks the items stay hidden and an old binding is dropped", async () => {
 	fakeActions();
 	freshWorkbook();

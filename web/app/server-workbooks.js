@@ -1,8 +1,9 @@
 // Workbooks saved on the server, in a hosted deployment that keeps them: File ›
-// Open from server and Save to server, autosave to the workbook the window is
-// bound to, and the bar shown when someone saved it since this window opened
-// it. The API calls and decisions are in server-workbook-client.js; autosave
-// itself is in workbook-autosave.js.
+// Open from server, Save to server and Share, autosave to the workbook the
+// window is bound to, and the bar shown on a workbook shared with this person
+// (view only) or when someone saved it since this window opened it. The API
+// calls and decisions are in server-workbook-client.js; autosave itself is in
+// workbook-autosave.js.
 import { workbookFromFileText } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
@@ -10,7 +11,8 @@ import { actions } from "./actions.js";
 import { confirmReplace, replaceWorkbook } from "./workbook-files.js";
 import { flushAutosave, matchesLastSave, noteServerTarget, noteWrittenToFile, scheduleAutosave, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
 import {
-	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, readServerBinding, serverBindingKey, startupAction, writeServerBinding,
+	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, describeShares, describeViewOnly, parsePeople, readServerBinding,
+	serverBindingKey, startupAction, writeServerBinding,
 } from "./server-workbook-client.js";
 
 const client = createWorkbookClient();
@@ -21,31 +23,59 @@ let conflict = null;
 // Saves run one at a time, so each starts from the revision the last one made.
 let queue = Promise.resolve();
 
+const viewing = () => binding?.role === "viewer";
+
 function remember() {
 	writeServerBinding(localStorage, bindingKey, binding);
 	document.title = binding ? `${binding.name} - Gridline` : "Gridline";
-	noteServerTarget(binding ? { name: binding.name, conflict: Boolean(conflict), write } : null);
+	noteServerTarget(binding ? { name: binding.name, conflict: Boolean(conflict), readOnly: viewing(), write } : null);
+	elements.shareServerWorkbook.hidden = !binding || viewing();
+	renderBar();
+}
+
+// renderBar shows the bar under the toolbar: a conflict, or that a shared
+// workbook is view only.
+function renderBar() {
+	const bar = elements.serverConflictBar;
+	if (conflict) {
+		elements.serverConflictText.textContent = describeConflict(conflict);
+		elements.serverConflictReload.hidden = false;
+		bar.hidden = false;
+	} else if (viewing()) {
+		elements.serverConflictText.textContent = describeViewOnly(binding.owner);
+		elements.serverConflictReload.hidden = true;
+		bar.hidden = false;
+	} else {
+		bar.hidden = true;
+	}
+}
+
+// bindingFrom keeps what the window needs to know about a server workbook.
+function bindingFrom(summary) {
+	return { id: summary.id, name: summary.name, revision: summary.revision, role: summary.role === "viewer" ? "viewer" : "owner", owner: summary.owner || "" };
 }
 
 function bind(summary) {
-	binding = { id: summary.id, name: summary.name, revision: summary.revision };
+	binding = bindingFrom(summary);
 	conflict = null;
-	elements.serverConflictBar.hidden = true;
 	remember();
+}
+
+function goneMessage(name, role) {
+	return role === "viewer"
+		? `${name} is no longer shared with you. This copy is kept in this browser.`
+		: `${name} is no longer on the server. This copy is kept in this browser.`;
 }
 
 function unbind(message) {
 	binding = null;
 	conflict = null;
-	elements.serverConflictBar.hidden = true;
 	remember();
 	if (message) actions.showToast(message);
 }
 
 function showConflict(latest) {
 	conflict = latest || {};
-	elements.serverConflictText.textContent = describeConflict(latest);
-	elements.serverConflictBar.hidden = false;
 	remember();
 }
 
@@ -60,7 +90,7 @@ function write(text, kind) {
 			writeServerBinding(localStorage, bindingKey, binding);
 		} catch (error) {
 			if (error instanceof WorkbookConflict) showConflict(error.latest);
-			else if (error instanceof WorkbookGone) unbind(`${binding.name} is no longer on the server. This copy is kept in this browser.`);
+			else if (error instanceof WorkbookGone) unbind(goneMessage(binding.name, binding.role));
 			throw error;
 		}
 	});
@@ -91,7 +121,7 @@ async function openServerWorkbook(summary, { ask = true } = {}) {
 		actions.showToast(error.message);
 		return false;
 	}
-	return replaceWorkbook(workbook, null, { fromFile: true, server: { id: opened.id, name: opened.name, revision: opened.revision } });
+	return replaceWorkbook(workbook, null, { fromFile: true, server: bindingFrom(opened) });
 }
 
 function formatUpdated(iso) {
@@ -115,28 +145,51 @@ async function showOpenDialog() {
 		return;
 	}
 	setStatus(elements.serverOpenStatus, workbooks.length ? "" : "You have no workbooks on the server yet. Use File › Save to server to add one.");
-	for (const summary of workbooks) {
-		const item = document.createElement("li");
-		const button = document.createElement("button");
-		button.type = "button";
-		const name = document.createElement("span");
-		name.textContent = summary.name;
-		if (summary.id === binding?.id) {
-			name.classList.add("current");
-			button.title = "Open in this window now";
+	const own = workbooks.filter((summary) => summary.role !== "viewer");
+	const shared = workbooks.filter((summary) => summary.role === "viewer");
+	for (const [heading, group] of [["Yours", own], ["Shared with you", shared]]) {
+		if (!group.length) continue;
+		// Headings only help when both groups are there.
+		if (own.length && shared.length) {
+			const label = document.createElement("li");
+			label.className = "list-heading";
+			label.setAttribute("role", "presentation");
+			label.textContent = heading;
+			list.append(label);
 		}
-		const updated = document.createElement("time");
-		updated.dateTime = summary.updatedAt;
-		updated.textContent = formatUpdated(summary.updatedAt);
-		button.append(name, updated);
-		button.addEventListener("click", async () => {
-			elements.serverOpenDialog.close();
-			await openServerWorkbook(summary);
-		});
-		item.append(button);
-		list.append(item);
+		for (const summary of group) list.append(workbookItem(summary));
 	}
 	list.querySelector("button")?.focus();
+}
+
+// workbookItem is one row of the open dialog: the name (and owner, for a
+// workbook shared with you) and when it was last saved.
+function workbookItem(summary) {
+	const item = document.createElement("li");
+	const button = document.createElement("button");
+	button.type = "button";
+	const name = document.createElement("span");
+	name.textContent = summary.name;
+	if (summary.role === "viewer") {
+		const owner = document.createElement("span");
+		owner.className = "owner";
+		owner.textContent = ` · ${summary.owner}`;
+		name.append(owner);
+	}
+	if (summary.id === binding?.id) {
+		name.classList.add("current");
+		button.title = "Open in this window now";
+	}
+	const updated = document.createElement("time");
+	updated.dateTime = summary.updatedAt;
+	updated.textContent = formatUpdated(summary.updatedAt);
+	button.append(name, updated);
+	button.addEventListener("click", async () => {
+		elements.serverOpenDialog.close();
+		await openServerWorkbook(summary);
+	});
+	item.append(button);
+	return item;
 }
 
 // showSaveDialog asks for a name and saves the workbook as a new server
@@ -173,6 +226,41 @@ async function saveNew(event) {
 	}
 }
 
+// showShareDialog lists who the bound workbook is shared with, for the owner
+// to change.
+async function showShareDialog() {
+	elements.fileMenu.open = false;
+	if (!binding || viewing()) return;
+	elements.serverShareNames.value = "";
+	elements.serverShareConfirm.disabled = true;
+	setStatus(elements.serverShareStatus, "Loading…");
+	elements.serverShareDialog.showModal();
+	try {
+		const people = await client.shares(binding.id);
+		elements.serverShareNames.value = people.join("\n");
+		setStatus(elements.serverShareStatus, describeShares(people));
+		elements.serverShareConfirm.disabled = false;
+		elements.serverShareNames.focus();
+	} catch (error) {
+		setStatus(elements.serverShareStatus, error.message, true);
+	}
+}
+
+async function saveShares(event) {
+	event.preventDefault();
+	if (!binding) return;
+	elements.serverShareConfirm.disabled = true;
+	setStatus(elements.serverShareStatus, "Saving…");
+	try {
+		const people = await client.setShares(binding.id, parsePeople(elements.serverShareNames.value));
+		elements.serverShareDialog.close();
+		actions.showToast(describeShares(people));
+	} catch (error) {
+		setStatus(elements.serverShareStatus, error.message, true);
+		elements.serverShareConfirm.disabled = false;
+	}
+}
+
 // reloadLatest discards this window's changes and opens the server's copy.
 async function reloadLatest() {
 	if (!binding) return;
@@ -195,7 +283,7 @@ async function resume(saved) {
 	}
 	const action = startupAction({ binding: saved, latest, savedHere: matchesLastSave() });
 	if (action === "unbind") {
-		unbind(`${saved.name} is no longer on the server. This copy is kept in this browser.`);
+		unbind(goneMessage(saved.name, saved.role));
 		return;
 	}
 	if (action === "adopt") {
@@ -219,6 +307,9 @@ export async function registerServerWorkbookEvents() {
 	elements.serverSaveForm.addEventListener("submit", saveNew);
 	elements.serverConflictCopy.addEventListener("click", () => showSaveDialog(copyName(binding?.name)));
 	elements.serverConflictReload.addEventListener("click", reloadLatest);
+	elements.shareServerWorkbook.addEventListener("click", showShareDialog);
+	elements.serverShareCancel.addEventListener("click", () => elements.serverShareDialog.close());
+	elements.serverShareForm.addEventListener("submit", saveShares);
 	const saved = readServerBinding(localStorage, bindingKey);
 	// The desktop window keeps workbooks in files; only a hosted server keeps them.
 	if (window.go?.desktop || !(await client.available())) {

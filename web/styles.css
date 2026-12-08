@@ -637,4 +637,7 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .server-workbook-list button { display: flex; width: 100%; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; background: transparent; color: #263247; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .server-workbook-list button:hover, .server-workbook-list button:focus-visible { background: #f2f6ff; }
 .server-workbook-list .current { font-weight: 700; }
-.server-workbook-list time { flex: 0 0 auto; color: #667085; font-size: 12px; }
+.server-workbook-list time { flex: 0 0 auto; color: #667085; font-size: 12px; }.server-workbook-name textarea { padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
+.server-workbook-list .list-heading { padding: 8px 12px 4px; color: #667085; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.server-workbook-list li.list-heading + li { border-top: 0; }
+.server-workbook-list .owner { color: #667085; font-weight: 400; }

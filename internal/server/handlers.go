@@ -131,6 +131,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/workbooks/{id}", app.handleGetWorkbook)
 	mux.HandleFunc("PUT /api/v1/workbooks/{id}", app.handleSaveWorkbook)
 	mux.HandleFunc("DELETE /api/v1/workbooks/{id}", app.handleDeleteWorkbook)
+	mux.HandleFunc("GET /api/v1/workbooks/{id}/shares", app.handleWorkbookShares)
+	mux.HandleFunc("PUT /api/v1/workbooks/{id}/shares", app.handleWorkbookShares)
 	mux.HandleFunc("POST /api/v1/pivot", app.handlePivot)
 	mux.HandleFunc("POST /api/v1/distinct-values", app.handleDistinctValues)
 	mux.HandleFunc("POST /api/v1/column-statistics", app.handleColumnStatistics)

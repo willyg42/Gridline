@@ -17,6 +17,7 @@ const workbookTable = "GRIDLINE_APP.APP.WORKBOOKS"
 var tableChecks = []fakesql.Response{
 	{Match: "SELECT WORKBOOK_ID FROM " + workbookTable + " LIMIT 0", Columns: []string{"WORKBOOK_ID"}},
 	{Match: "SELECT VERSION_ID FROM " + workbookTable + "_VERSIONS LIMIT 0", Columns: []string{"VERSION_ID"}},
+	{Match: "SELECT PERSON FROM " + workbookTable + "_SHARES LIMIT 0", Columns: []string{"PERSON"}},
 }
 
 func openFakeWorkbooks(t *testing.T, responses ...fakesql.Response) (*WorkbookRepository, *fakesql.Database) {
@@ -168,13 +169,71 @@ func TestAWorkbookIsReadWithUTCTimes(t *testing.T) {
 func TestEmptyingTheTrashDeletesHistoryFirst(t *testing.T) {
 	repository, fake := openFakeWorkbooks(t,
 		fakesql.Response{Match: "DELETE FROM " + workbookTable + "_VERSIONS", Affected: 4},
+		fakesql.Response{Match: "DELETE FROM " + workbookTable + "_SHARES", Affected: 1},
 		fakesql.Response{Match: "DELETE FROM " + workbookTable + " WHERE DELETED_AT", Affected: 2},
 	)
 	removed, err := repository.DeleteTrashed(context.Background(), time.Now())
 	if err != nil || removed != 2 {
 		t.Fatalf("removed = %d, err = %v", removed, err)
 	}
-	if got := strings.Join(queries(fake), " | "); got != "BEGIN | DELETE FROM "+workbookTable+"_VERSIONS | DELETE FROM "+workbookTable+" | COMMIT" {
+	if got := strings.Join(queries(fake), " | "); got != "BEGIN | DELETE FROM "+workbookTable+"_VERSIONS | DELETE FROM "+workbookTable+"_SHARES | DELETE FROM "+workbookTable+" | COMMIT" {
 		t.Fatalf("statements = %s", got)
+	}
+}
+
+func TestSharingReplacesThePeopleInOneTransaction(t *testing.T) {
+	repository, fake := openFakeWorkbooks(t,
+		fakesql.Response{Match: "SELECT 1 FROM " + workbookTable + " WHERE", Columns: []string{"1"}, Rows: [][]driver.Value{{int64(1)}}, Times: 1},
+		fakesql.Response{Match: "SELECT 1 FROM " + workbookTable + " WHERE", Columns: []string{"1"}},
+		fakesql.Response{Match: "DELETE FROM " + workbookTable + "_SHARES", Affected: 1},
+		fakesql.Response{Match: "INSERT INTO " + workbookTable + "_SHARES", Affected: 2},
+	)
+	at := time.Date(2026, 12, 8, 16, 0, 0, 0, time.UTC)
+	changed, err := repository.SetShares(context.Background(), "w1", "ANA", []string{"BEN", "dee"}, at)
+	if err != nil || !changed {
+		t.Fatalf("changed = %v, err = %v", changed, err)
+	}
+	if got := strings.Join(queries(fake), " | "); got != "BEGIN | SELECT 1 FROM | DELETE FROM "+workbookTable+"_SHARES | INSERT INTO "+workbookTable+"_SHARES | COMMIT" {
+		t.Fatalf("statements = %s", got)
+	}
+	check := fake.Calls[len(tableChecks)+1]
+	if !strings.Contains(check.Query, "OWNER = ? AND DELETED_AT IS NULL") {
+		t.Fatalf("only the owner's live workbook can be shared: %s", check.Query)
+	}
+	insert := fake.LastCall()
+	if insert.Query == "COMMIT" {
+		insert = fake.Calls[len(fake.Calls)-2]
+	}
+	if args := insert.ArgValues(); len(args) != 6 || args[1] != "BEN" || args[4] != "dee" {
+		t.Fatalf("insert args = %v", args)
+	}
+	// Someone else's workbook: nothing is deleted or inserted.
+	before := len(fake.Calls)
+	changed, err = repository.SetShares(context.Background(), "w1", "BEN", []string{"EVE"}, at)
+	if err != nil || changed {
+		t.Fatalf("not the owner: changed = %v, err = %v", changed, err)
+	}
+	var after []string
+	for _, call := range fake.Calls[before:] {
+		after = append(after, strings.Fields(call.Query)[0])
+	}
+	if got := strings.Join(after, " "); got != "BEGIN SELECT ROLLBACK" {
+		t.Fatalf("statements = %s", got)
+	}
+}
+
+func TestShareNamesMatchWithoutRegardToCase(t *testing.T) {
+	repository, fake := openFakeWorkbooks(t,
+		fakesql.Response{Match: "_SHARES WHERE WORKBOOK_ID = ? AND UPPER(PERSON) = UPPER(?)", Columns: []string{"1"}, Rows: [][]driver.Value{{int64(1)}}},
+		fakesql.Response{Match: "WHERE UPPER(PERSON) = UPPER(?)", Columns: []string{"WORKBOOK_ID"}},
+	)
+	if shared, err := repository.SharedWith(context.Background(), "w1", "ben"); err != nil || !shared {
+		t.Fatalf("shared = %v, err = %v", shared, err)
+	}
+	if _, err := repository.ListShared(context.Background(), "ben"); err != nil {
+		t.Fatal(err)
+	}
+	if query := fake.LastCall().Query; !strings.Contains(query, "DELETED_AT IS NULL") {
+		t.Fatalf("trashed workbooks are not listed: %s", query)
 	}
 }
