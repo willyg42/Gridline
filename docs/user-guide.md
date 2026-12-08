@@ -148,6 +148,10 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default.
+- With a pivot showing, the same items read **Export full pivot**: they save
+  every cell of the pivot, not only the cells on screen, as a flat table with
+  one line per row and column combination and a column for each value. The
+  pivot's filters and ranking apply; totals are left out.
 
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.

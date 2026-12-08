@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,7 +99,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	store := newExportStore()
 	now := time.Now()
 	store.now = func() time.Time { return now }
-	id, _, err := store.create("ana", model.QuerySpec{Source: "s"}, "f.csv", exportFormats["csv"])
+	id, _, err := store.create("ana", model.QuerySpec{Source: "s"}, nil, "f.csv", exportFormats["csv"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	if _, ok := store.take(id, "ana"); ok {
 		t.Fatal("a ticket works once")
 	}
-	id, _, _ = store.create("ana", model.QuerySpec{}, "f.csv", exportFormats["csv"])
+	id, _, _ = store.create("ana", model.QuerySpec{}, nil, "f.csv", exportFormats["csv"])
 	now = now.Add(exportTicketTTL + time.Second)
 	if _, ok := store.take(id, "ana"); ok {
 		t.Fatal("an expired ticket must not work")
@@ -189,6 +190,55 @@ func TestExportEndToEndOnDemoData(t *testing.T) {
 	}
 	if again := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", ""); again.Code != http.StatusGone {
 		t.Fatalf("a ticket must be single use: %d", again.Code)
+	}
+}
+
+func TestPivotExportStreamsEveryCellWithItsRanking(t *testing.T) {
+	handler := identityApp().routes()
+	download := func(rowRule string) [][]string {
+		t.Helper()
+		body := `{"fileName":"Pivot","format":"csv","pivot":{"source":"` + demoSource + `","rows":["status"],"columns":["region"],"measures":[{"function":"count"},{"function":"sum","column":"net_sales"}],` + rowRule + `"limit":500}}`
+		code, created, text := createExport(handler, "ana", body)
+		if code != http.StatusCreated || created.FileName != "Pivot.csv" {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("download: %d %s", recorder.Code, recorder.Body.String())
+		}
+		records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(recorder.Body.String(), "\xef\xbb\xbf"))).ReadAll()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return records
+	}
+	// In the demo each status appears in two regions: six cells.
+	all := download("")
+	if strings.Join(all[0], "|") != "Status|Region|Count of Rows|Sum of Net sales" || len(all) != 7 {
+		t.Fatalf("expected a header and six cells, got %v", all)
+	}
+	total := 0
+	for _, record := range all[1:] {
+		count, err := strconv.Atoi(record[2])
+		if err != nil || record[0] == "" || record[1] == "" {
+			t.Fatalf("a cell is incomplete: %v", record)
+		}
+		total += count
+	}
+	if total != int(demo.RowCount) && total != 100000 {
+		t.Fatalf("the cells should add up to every demo row, got %d", total)
+	}
+	// The pivot's ranking applies: the top two statuses keep their two regions each.
+	ranked := download(`"rowRule":{"measureIndex":1,"direction":"desc","limit":2},`)
+	statuses := map[string]bool{}
+	for _, record := range ranked[1:] {
+		statuses[record[0]] = true
+	}
+	if len(ranked) != 5 || len(statuses) != 2 {
+		t.Fatalf("expected two statuses with two regions each, got %v", ranked)
+	}
+	if code, _, text := createExport(handler, "ana", `{"pivot":{"source":"`+demoSource+`","rows":[],"columns":[],"measures":[{"function":"count"}]}}`); code != http.StatusBadRequest {
+		t.Fatalf("a pivot with no fields must be refused: %d %s", code, text)
 	}
 }
 

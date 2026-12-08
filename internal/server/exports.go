@@ -49,11 +49,14 @@ type exportRequest struct {
 	model.QuerySpec
 	FileName string `json:"fileName"`
 	Format   string `json:"format"`
+	// Pivot, when set, exports every cell of this pivot instead of the rows.
+	Pivot *model.PivotSpec `json:"pivot,omitempty"`
 }
 
 type exportTicket struct {
 	owner    string
 	spec     model.QuerySpec
+	pivot    *model.PivotSpec
 	fileName string
 	format   exportFormat
 	rowLimit int64
@@ -95,7 +98,7 @@ func (store *exportStore) limitFor(format exportFormat) int64 {
 
 var errExportCapacity = errors.New("too many exports are waiting; try again shortly")
 
-func (store *exportStore) create(owner string, spec model.QuerySpec, fileName string, format exportFormat) (string, time.Time, error) {
+func (store *exportStore) create(owner string, spec model.QuerySpec, pivot *model.PivotSpec, fileName string, format exportFormat) (string, time.Time, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	now := store.now()
@@ -113,7 +116,7 @@ func (store *exportStore) create(owner string, spec model.QuerySpec, fileName st
 	}
 	id := hex.EncodeToString(raw)
 	expires := now.Add(exportTicketTTL)
-	store.tickets[id] = exportTicket{owner: owner, spec: spec, fileName: fileName, format: format, rowLimit: store.limitFor(format), expires: expires}
+	store.tickets[id] = exportTicket{owner: owner, spec: spec, pivot: pivot, fileName: fileName, format: format, rowLimit: store.limitFor(format), expires: expires}
 	return id, expires, nil
 }
 
@@ -192,7 +195,10 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	spec.Cursor = ""
 	// The page limit does not apply to an export; validate everything else as the grid does.
 	spec.Limit = 250
-	if err := model.ValidateQuerySpec(&spec); err != nil {
+	if request.Pivot != nil {
+		// A pivot carries its own source, search and filters.
+		spec = model.QuerySpec{Source: request.Pivot.Source}
+	} else if err := model.ValidateQuerySpec(&spec); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -201,14 +207,25 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		app.writeProviderError(w, "connect", err)
 		return
 	}
-	exporter, ok := provider.(model.RowExporter)
-	if !ok {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
-		return
-	}
-	if err := exporter.ValidateExport(r.Context(), spec); err != nil {
-		app.writeProviderError(w, "validate export", err)
-		return
+	if request.Pivot != nil {
+		if err := validatePivotExport(provider, request.Pivot); err != nil {
+			if errors.Is(err, errPivotExportUnsupported) {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			} else {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			}
+			return
+		}
+	} else {
+		exporter, ok := provider.(model.RowExporter)
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
+			return
+		}
+		if err := exporter.ValidateExport(r.Context(), spec); err != nil {
+			app.writeProviderError(w, "validate export", err)
+			return
+		}
 	}
 	if request.Format == "" {
 		request.Format = "csv"
@@ -219,7 +236,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	fileName := exportFileName(request.FileName, format)
-	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, fileName, format)
+	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, request.Pivot, fileName, format)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
@@ -256,15 +273,18 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 		app.writeProviderError(w, "connect", err)
 		return
 	}
-	exporter, ok := provider.(model.RowExporter)
-	if !ok {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
-		return
-	}
 	ctx, cancel := context.WithTimeout(r.Context(), app.exports.timeout)
 	defer cancel()
 	started := time.Now()
-	stream, err := exporter.OpenExport(ctx, ticket.spec, ticket.rowLimit)
+	var stream model.ExportStream
+	if ticket.pivot != nil {
+		stream, err = app.openPivotExport(ctx, provider, *ticket.pivot, ticket.rowLimit)
+	} else if exporter, ok := provider.(model.RowExporter); ok {
+		stream, err = exporter.OpenExport(ctx, ticket.spec, ticket.rowLimit)
+	} else {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
+		return
+	}
 	if err != nil {
 		app.writeProviderError(w, "open export", err)
 		return
@@ -286,7 +306,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	case truncated:
 		outcome = "truncated"
 	}
-	app.logger.Info("export", "person", who.ID, "source", ticket.spec.Source, "format", ticket.format.Name, "rows", rows, "bytes", out.bytes,
+	app.logger.Info("export", "person", who.ID, "source", ticket.spec.Source, "pivot", ticket.pivot != nil, "format", ticket.format.Name, "rows", rows, "bytes", out.bytes,
 		"outcome", outcome, "queryId", stream.QueryID(), "duration", time.Since(started))
 	if streamErr != nil {
 		app.logger.Error("export stopped", "person", who.ID, "error", streamErr)

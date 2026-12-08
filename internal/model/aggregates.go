@@ -11,6 +11,9 @@ import (
 
 const MaximumAggregateRows = 500
 
+// MaximumPivotLeafCells is the most cells a pivot grid may ask for.
+const MaximumPivotLeafCells = maximumPivotLeafCells
+
 // A pivot may raise its leaf cap above the grouping default, up to this many
 // cells, and may have this many values. Row and column totals are bounded the
 // same way, so a row that is shown always has its total.

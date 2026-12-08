@@ -44,6 +44,13 @@ func (provider *Provider) buildPivotQueryPlan(spec model.PivotSpec) (pivotQueryP
 	if err := model.ValidatePivotSpec(&spec); err != nil {
 		return pivotQueryPlan{}, err
 	}
+	return provider.pivotQueryPlanFor(spec, false, model.PivotCap(spec.Limit)+1)
+}
+
+// pivotQueryPlanFor builds the pivot query for a validated spec. outputCap
+// bounds the rows returned for each level of totals; leafOnly returns only the
+// leaf cells (for an export), while still computing the totals a row rule ranks.
+func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool, outputCap int) (pivotQueryPlan, error) {
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
 		return pivotQueryPlan{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
 	}
@@ -127,6 +134,10 @@ func (provider *Provider) buildPivotQueryPlan(spec model.PivotSpec) (pivotQueryP
 	outerProjection := append(append([]string(nil), dimensionSQL...), measureAliases...)
 	outerProjection = append(outerProjection, groupingAlias)
 	orderSQL := append([]string{groupingAlias}, dimensionSQL...)
+	leafFilter := ""
+	if leafOnly {
+		leafFilter = fmt.Sprintf("WHERE %s = 0\n", groupingAlias)
+	}
 	query := fmt.Sprintf(`WITH pivot_groups AS (
   SELECT %s
   FROM %s
@@ -135,8 +146,8 @@ func (provider *Provider) buildPivotQueryPlan(spec model.PivotSpec) (pivotQueryP
 )
 SELECT %s
 FROM pivot_groups
-QUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
-ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), groupingAlias, strings.Join(dimensionSQL, ", "), strings.Join(orderSQL, ", "))
+%sQUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
+ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionSQL, ", "), strings.Join(orderSQL, ", "))
 	args := searchArgs(spec.Search, len(provider.searchColumns))
 	args = append(args, filterArgs...)
 	if spec.RowRule != nil {
@@ -150,9 +161,9 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 		}
 		rankLimit := rule.Limit
 		if rankLimit == 0 {
-			rankLimit = model.PivotCap(spec.Limit)
+			rankLimit = outputCap - 1
 		}
-		args = append(args, rankLimit, model.PivotCap(spec.Limit)+1)
+		args = append(args, rankLimit, outputCap)
 		rankAlias := quoteSnowflakeIdentifier("__row_rank")
 		partition := ""
 		if len(parentSQL) > 0 {
@@ -188,6 +199,9 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 		if extraRankSet {
 			kept += fmt.Sprintf(" AND p.%s <> %d", groupingAlias, rankMask)
 		}
+		if leafOnly {
+			kept += fmt.Sprintf(" AND p.%s = 0", groupingAlias)
+		}
 		query = fmt.Sprintf(`WITH pivot_groups AS (
   SELECT %s
   FROM %s
@@ -210,7 +224,7 @@ ORDER BY p.%s, %s`,
 			strings.Join(prefixedProjection, ", "), strings.Join(joins, " AND "), kept,
 			groupingAlias, strings.Join(rowOrder, ", "), groupingAlias, strings.Join(rowOrder, ", "))
 	} else {
-		args = append(args, model.PivotCap(spec.Limit)+1)
+		args = append(args, outputCap)
 	}
 	return pivotQueryPlan{
 		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns,

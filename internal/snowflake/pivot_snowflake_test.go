@@ -209,6 +209,62 @@ func TestExecutePivotQueryPlanMapsLeafAndTotals(t *testing.T) {
 	}
 }
 
+func TestPivotExportReturnsOnlyLeafCellsUpToTheLimit(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	spec := model.PivotSpec{Rows: []string{"region"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100}
+	plan, err := provider.pivotQueryPlanFor(spec, true, 1_000_001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.SQL, `WHERE "__grouping_id" = 0`) || plan.Args[len(plan.Args)-1] != 1_000_001 {
+		t.Fatalf("a pivot export reads only leaf cells, bounded by the export limit:\n%s\n%v", plan.SQL, plan.Args)
+	}
+	spec.RowRule = &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 3}
+	if plan, err = provider.pivotQueryPlanFor(spec, true, 11); err != nil || !strings.Contains(plan.SQL, `AND p."__grouping_id" = 0`) || !strings.Contains(plan.SQL, "eligible_rows AS") {
+		t.Fatalf("a ranked pivot export still ranks the row totals but returns leaf cells: %v\n%s", err, plan.SQL)
+	}
+
+	db, err := sql.Open("gridline-pivot-contract", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	pivotContract.Lock()
+	pivotContract.columns = []string{"REGION", "STATUS", "__measure_0", "__grouping_id"}
+	pivotContract.rows = [][]driver.Value{
+		{"Central", "Strong", float64(10), int64(0)},
+		{"Central", "Watch", float64(20), int64(0)},
+		{"West", "Strong", float64(30), int64(0)},
+	}
+	pivotContract.Unlock()
+	stream, err := pivotTestProvider(db).OpenPivotExport(context.Background(), model.PivotSpec{Rows: []string{"region"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	var headers []string
+	for _, column := range stream.Columns() {
+		headers = append(headers, column.Header)
+	}
+	if strings.Join(headers, "|") != "Region|Status|Sum of Net sales" {
+		t.Fatalf("headers: %v", headers)
+	}
+	var rows [][]any
+	for {
+		row, ok, err := stream.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) != 2 || !stream.Truncated() || rows[1][1] != "Watch" || rows[1][2] != float64(20) {
+		t.Fatalf("expected two cells and a cut-short export, got %v (truncated %v)", rows, stream.Truncated())
+	}
+}
+
 func TestBuildOffsetQueryPlanBindsProjectionFiltersAndPaging(t *testing.T) {
 	provider := pivotTestProvider(nil)
 	provider.cursorColumns = []snowflakeColumn{provider.columns[0]}
