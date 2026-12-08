@@ -106,6 +106,8 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
     Don't save, Cancel), asked only when the workbook has changes in no file,
     also after a restart.
   - The Open dialog always starts in Documents, not in the current file's folder.
+    Fixed: Open and Save start in the current file's folder, else the most
+    recent file's.
   - Typing on a selected cell did nothing; editing needed a double-click, F2 or
     the formula bar. Fixed: typing starts editing, and Enter and Tab in the
     formula bar commit and move on.
