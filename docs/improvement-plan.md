@@ -77,21 +77,28 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
   | Check | Expected | Result |
   | --- | --- | --- |
-  | Save, first time | Native save dialog; file written; "Autosaving to NAME.gridline" appears and the File menu offers Show in folder | Not run |
-  | Save again | No dialog; toast "Saved NAME.gridline" | Not run |
-  | Autosave | An edit reaches the file about 2 s later (file time changes) | Not run |
-  | Close right after an edit | The edit is in the file after the window closes; closing takes at most 3 s | Not run |
-  | Recent | The File menu lists the file under Recent | Not run |
-  | Show in folder | File Explorer opens with the file selected | Not run |
-  | Reopen from Recent | Asks before replacing; workbook loads; autosave continues to that file | Not run |
-  | Open dialog | Native open dialog filtered to `.gridline`; same as above | Not run |
-  | Cancel an open | Workbook unchanged; autosave still goes to the original file | Not run |
+  | Save, first time | Native save dialog; file written; "Autosaving to NAME.gridline" appears and the File menu offers Show in folder | Pass |
+  | Save again | No dialog; toast "Saved NAME.gridline" | Pass |
+  | Autosave | An edit reaches the file about 2 s later (file time changes) | Pass (about 2 s) |
+  | Close right after an edit | The edit is in the file after the window closes; closing takes at most 3 s | Pass (closed in under 1 s) |
+  | Recent | The File menu lists the file under Recent | Pass |
+  | Show in folder | File Explorer opens with the file selected | Pass |
+  | Reopen from Recent | Asks before replacing; workbook loads; autosave continues to that file | Pass |
+  | Open dialog | Native open dialog filtered to `.gridline`; same as above | Pass |
+  | Cancel an open | Workbook unchanged; autosave still goes to the original file | Pass |
+  | Save as | Opens in the current file's folder; autosave moves to the new file | Pass |
+  | Second launch with a file | One process; the window comes forward (also from minimized) and loads the file, bound for autosave | Pass |
+  | Double-click in Explorer | Opens the file in Gridline | **Fail**: Windows shows "Select an app to open this .gridline file" and Gridline is not in the list |
 
-  Status, 2026-12-07: not run yet. Driving the window needs computer use, which
-  must first be set up once in the Claude desktop app on the machine running the
-  session; the session was being used over Remote Control, which cannot do that
-  set-up. A fresh desktop build and an empty test folder
-  (`Documents\GridLine-desktop-test`) are ready.
+  Run 2026-12-07 on Windows 11 (build 26300) with `dist\gridline-desktop.exe`
+  built from b04cbfa and the demo data. Other findings:
+  - Before replacing the workbook, New workbook, Recent and Open use the
+    browser's confirm box, titled "wails.localhost says". They also ask when the
+    current workbook is already autosaved to a file, while a second launch with
+    a file does not ask.
+  - The Open dialog always starts in Documents, not in the current file's folder.
+  - Typing on a selected cell does nothing; editing needs a double-click, F2 or
+    the formula bar.
 
 - [x] **8. Put file actions in one File menu.** *(M)* Done 2026-12-07: New workbook, Open…, Recent, Save, Save as…, Show in folder and the exports (one item per file type) are in one File menu, with Ctrl+O, Ctrl+S and Ctrl+Shift+S and arrow-key navigation. Smoke tests use the menu. Also fixed: opening a file within two seconds of an edit could write the old workbook into the new file.
   The top bar has Open, Save, Recent, Export view, Export all rows and a format
@@ -146,8 +153,9 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   autosave; a second launch brings the open window forward and hands it the file.
   The page asks before replacing only when the current workbook is neither saved
   to a file nor empty. CI starts the window with a workbook file and checks it
-  opens, autosaves to it and that the file type is registered. Not yet run by a
-  person: an actual double-click in Explorer and the second-launch hand-over.
+  opens, autosaves to it and that the file type is registered. Tested by hand
+  2026-12-07 (see step 7): the second-launch hand-over works, but a real
+  double-click in Explorer shows the Windows app picker without Gridline in it.
 
 - [x] **15. Launch the desktop window in CI.** *(M)*
   Build the desktop binary in CI on Windows, start it, check that the page loads
