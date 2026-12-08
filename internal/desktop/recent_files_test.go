@@ -124,6 +124,32 @@ func TestOpenedFileIsBoundOnlyAfterConfirmation(t *testing.T) {
 	}
 }
 
+func TestDialogsStartInTheCurrentOrMostRecentFilesFolder(t *testing.T) {
+	recent := newRecentWorkbooks("")
+	if folder := recent.dialogFolder(); folder != "" {
+		t.Fatalf("with no files the system should choose, got %q", folder)
+	}
+	older, newer, current := t.TempDir(), t.TempDir(), t.TempDir()
+	recent.record(writeTemp(t, older, "older.gridline"))
+	recent.record(writeTemp(t, newer, "newer.gridline"))
+	recent.unbind()
+	if folder := recent.dialogFolder(); folder != newer {
+		t.Fatalf("without a bound file, the most recent file's folder: got %q, want %q", folder, newer)
+	}
+	recent.record(writeTemp(t, current, "current.gridline"))
+	recent.record(filepath.Join(newer, "newer.gridline")) // most recent again, but not bound
+	recent.current = filepath.Join(current, "current.gridline")
+	if folder := recent.dialogFolder(); folder != current {
+		t.Fatalf("the bound file's folder comes first: got %q, want %q", folder, current)
+	}
+	if err := os.RemoveAll(current); err != nil {
+		t.Fatal(err)
+	}
+	if folder := recent.dialogFolder(); folder != newer {
+		t.Fatalf("a folder that no longer exists is skipped: got %q, want %q", folder, newer)
+	}
+}
+
 func TestOpenRecentRefusesPathsOutsideTheList(t *testing.T) {
 	dir := t.TempDir()
 	recent := newRecentWorkbooks("")

@@ -140,6 +140,25 @@ func (recent *recentWorkbooks) currentPath() string {
 	return recent.current
 }
 
+// dialogFolder is where the open and save dialogs start: the folder of the
+// file this window autosaves to, else of the most recent file whose folder
+// still exists, else "" so the system picks.
+func (recent *recentWorkbooks) dialogFolder() string {
+	recent.mu.Lock()
+	candidates := append([]string{recent.current}, recent.paths...)
+	recent.mu.Unlock()
+	for _, path := range candidates {
+		if path == "" {
+			continue
+		}
+		folder := filepath.Dir(path)
+		if info, err := os.Stat(folder); err == nil && info.IsDir() {
+			return folder
+		}
+	}
+	return ""
+}
+
 // revealArguments is the command that shows a file in the system file manager.
 func revealArguments(goos, path string) (string, []string) {
 	switch goos {

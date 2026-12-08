@@ -39,9 +39,10 @@ var workbookFilter = wailsruntime.FileFilter{DisplayName: "Gridline workbooks (*
 // person cancelled.
 func (files *DesktopFiles) SaveWorkbook(suggestedName, content string) (string, error) {
 	path, err := wailsruntime.SaveFileDialog(files.ctx, wailsruntime.SaveDialogOptions{
-		Title:           "Save workbook",
-		DefaultFilename: suggestedName,
-		Filters:         []wailsruntime.FileFilter{workbookFilter},
+		Title:            "Save workbook",
+		DefaultDirectory: files.recent.dialogFolder(),
+		DefaultFilename:  suggestedName,
+		Filters:          []wailsruntime.FileFilter{workbookFilter},
 	})
 	if err != nil || path == "" {
 		return "", err
@@ -58,8 +59,9 @@ func (files *DesktopFiles) SaveWorkbook(suggestedName, content string) (string, 
 // when the page confirms with BindOpenedWorkbook.
 func (files *DesktopFiles) OpenWorkbook() (map[string]string, error) {
 	path, err := wailsruntime.OpenFileDialog(files.ctx, wailsruntime.OpenDialogOptions{
-		Title:   "Open workbook",
-		Filters: []wailsruntime.FileFilter{workbookFilter},
+		Title:            "Open workbook",
+		DefaultDirectory: files.recent.dialogFolder(),
+		Filters:          []wailsruntime.FileFilter{workbookFilter},
 	})
 	if err != nil || path == "" {
 		return map[string]string{}, err
