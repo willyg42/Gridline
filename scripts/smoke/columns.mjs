@@ -129,6 +129,41 @@ export async function run(page, baseUrl) {
 		await page.until("$('columnsPanel').hidden && $('columnsButton').classList.contains('active') === false", "the panel to close");
 	});
 
+	await step("shows statistics for a whole column, computed over the current filters", async () => {
+		const pickColumn = (key, shift = false) => page.eval(`document.querySelector('#gridHead th[data-column-key="${key}"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: ${shift} })); true`);
+		const summary = "Object.fromEntries([...document.querySelectorAll('#columnStatsSummary div')].map((row) => [row.querySelector('dt').textContent, row.querySelector('dd').textContent]))";
+		await page.eval("smokePick(0, 0); true");
+		await page.until("$('columnStatsButton').hidden", "no statistics button for a single cell");
+		await pickColumn("region");
+		await page.until("!$('columnStatsButton').hidden", "the statistics button for a whole column");
+		await page.eval("$('columnStatsButton').click(); true");
+		await page.until("!$('columnStatsPanel').hidden && $('columnStatsTitle').textContent === 'Region' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 6", "the six regions as most common values");
+		const regions = await page.eval(summary);
+		assert(regions.Rows === "100,000" && regions.Blank === "0 (0%)" && regions["Distinct values"] === "6" && regions.Minimum === "Central" && regions.Maximum === "West", `region statistics: ${JSON.stringify(regions)}`);
+
+		// A number column gets a ten-bar histogram, and Escape closes the panel.
+		await pickColumn("transactions");
+		await page.until("/Not computed for this column/.test($('columnStatsStatus').textContent) && $('columnStatsSummary').children.length === 0", "the panel waiting to compute the newly selected column");
+		await page.eval("$('refreshColumnStatsButton').click(); true");
+		await page.until("$('columnStatsTitle').textContent === 'Transactions' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 10", "a ten-bar histogram");
+
+		// A filter changes the scope; the old numbers are withdrawn until recomputed.
+		try {
+			await page.eval("$('searchInput').value = 'Midwest'; fire($('searchInput'), 'input'); true");
+			await page.until("dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Midwest'))", "only Midwest rows");
+			await pickColumn("region");
+			await page.until("!$('columnStatsButton').hidden", "the statistics button after the search");
+			await page.eval("$('columnStatsButton').click(); true");
+			await page.until("/matching the search/.test($('columnStatsStatus').textContent) && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 1", "only Midwest counted");
+			assert((await page.eval(summary))["Distinct values"] === "1", "one region matches the search");
+		} finally {
+			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		}
+		await page.until("/changed/.test($('columnStatsStatus').textContent) && $('refreshColumnStatsButton').textContent === 'Compute'", "the stale statistics withdrawn after the search clears");
+		await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
+		await page.until("$('columnStatsPanel').hidden", "Escape to close the panel");
+	});
+
 	await step("opening one panel closes the others", async () => {
 		const open = (id, panel) => page.eval(`$('${id}').click(); true`).then(() => page.until(`!$('${panel}').hidden`, `the ${panel}`));
 		const hidden = (panel) => page.eval(`$('${panel}').hidden`);

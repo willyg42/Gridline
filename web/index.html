@@ -187,6 +187,19 @@
 		  </div>
 		</div>
 
+		<div class="columns-panel column-stats-panel" id="columnStatsPanel" aria-label="Column statistics" hidden>
+		  <div class="columns-panel-heading">
+			<div><strong id="columnStatsTitle">Column statistics</strong><span id="columnStatsStatus">Computed in Snowflake</span></div>
+			<button type="button" id="closeColumnStatsButton" aria-label="Close column statistics">×</button>
+		  </div>
+		  <dl class="column-stats-summary" id="columnStatsSummary"></dl>
+		  <div class="column-stats-bars" id="columnStatsBars"></div>
+		  <div class="columns-panel-footer">
+			<span>Whole column, not just the rows on screen</span>
+			<button class="button ghost" id="refreshColumnStatsButton" type="button">Recompute</button>
+		  </div>
+		</div>
+
 		<div class="filter-panel" id="filterPanel" hidden>
 		  <div class="filter-panel-heading">
 			<div><strong>Add filter</strong><span>Applied in Snowflake</span></div>
@@ -305,6 +318,7 @@
             <button class="add-sheet" id="addSheetButton" title="Add worksheet">＋</button>
           </div>
 		  <div class="selection-summary" id="selectionSummary" aria-live="polite">Select cells to summarize</div>
+		  <button class="column-stats-button" id="columnStatsButton" type="button" title="Rows, blanks, distinct values, range and distribution for the whole column, computed in Snowflake" hidden>Column statistics</button>
           <div class="pagination">
 			<span id="visibleRows" aria-live="polite"></span>
 			<label class="page-size-label">Rows

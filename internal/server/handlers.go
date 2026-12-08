@@ -82,6 +82,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
 	mux.HandleFunc("POST /api/v1/pivot", app.handlePivot)
 	mux.HandleFunc("POST /api/v1/distinct-values", app.handleDistinctValues)
+	mux.HandleFunc("POST /api/v1/column-statistics", app.handleColumnStatistics)
 	mux.HandleFunc("/api/v1/connection", app.handleConnection)
 	mux.HandleFunc("/api/v1/connection/profiles/", app.handleConnectionProfile)
 	mux.Handle("/", webHandler())

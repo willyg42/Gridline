@@ -8,6 +8,7 @@ import { formatSummaryNumber, number } from "./format.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
 import { formulaForCell, getCellValue } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
+import { renderColumnStatsButton } from "./column-stats.js";
 
 export function selectCell(row, column, options = {}) {
 	if (!state.page?.rows.length) return;
@@ -91,6 +92,7 @@ function scrollColumnIntoView(columnIndex) {
 export function renderSelection(scroll = false, options = {}) {
 	if (!state.page?.rows.length || !state.page.columns.length) {
 		elements.selectionSummary.textContent = "No cells selected";
+		renderColumnStatsButton();
 		return;
 	}
 	state.selection.anchorRow = clampRow(state.selection.anchorRow);
@@ -179,6 +181,7 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 		parts.push(`Max ${formatSummaryNumber(Math.max(...numericValues))}`);
 	}
 	elements.selectionSummary.textContent = parts.join("  ·  ");
+	renderColumnStatsButton();
 }
 
 export function selectedCellCount(bounds = selectionBounds()) {

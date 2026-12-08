@@ -13,6 +13,7 @@ import { registerWorksheetEvents, renderWorksheetName } from "./app/worksheets.j
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { closeColumnsPanel, registerColumnsPanelEvents } from "./app/columns-panel.js";
 import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
+import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
 import { registerChartEvents } from "./app/charts.js";
 import { registerCalculatedColumnEvents } from "./app/calculated-columns.js";
@@ -55,6 +56,7 @@ registerToolbarEvents();
 registerGridEvents();
 registerColumnsPanelEvents();
 registerFilterEvents();
+registerColumnStatsEvents();
 registerPivotEvents();
 registerChartEvents();
 registerExportEvents();

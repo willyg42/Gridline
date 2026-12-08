@@ -23,6 +23,12 @@ the source table.
   Snowflake over the whole table.
 - **Rows available** is the size of the whole table. While a search or filter
   applies, **Matching rows** counts the rows it selects when you ask.
+- Click a column's letter to select the whole column, then **Column
+  statistics** in the footer. Snowflake counts its rows, blanks and distinct
+  values (an estimate on large tables) and finds its minimum and maximum, over
+  the current search and filters. Numbers and dates get a ten-bar
+  distribution; text gets its ten most common values. If you pick another
+  column or change the search or filters, press **Compute** to update.
 
 ### Jumping to a row or cell
 

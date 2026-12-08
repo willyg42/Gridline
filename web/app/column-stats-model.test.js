@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary } from "./column-stats-model.js";
+
+const page = { columns: [{ key: "region", label: "Region", type: "text" }, { key: "net_sales", label: "Net sales", type: "currency" }], rows: [{}] };
+
+test("statistics are offered for exactly one whole column on a plain data view", () => {
+	const one = { mode: "columns", anchorColumn: 1, focusColumn: 1 };
+	assert.equal(statisticsColumn(one, page, null).key, "net_sales");
+	assert.equal(statisticsColumn({ ...one, anchorColumn: 0 }, page, null), null, "two columns");
+	assert.equal(statisticsColumn({ ...one, mode: "cells" }, page, null), null, "a cell range");
+	assert.equal(statisticsColumn(one, page, {}), null, "a pivot");
+	assert.equal(statisticsColumn(one, null, null), null, "nothing loaded");
+});
+
+test("the request carries the worksheet's search, filters and calculated columns", () => {
+	const definition = statisticsDefinition({
+		source: "DB.S.T", search: "west", filters: [{ column: "region", operator: "equals", value: "West" }],
+		calculatedColumns: [{ id: "c1", key: "__calculated__x", name: "X", expression: "=1", type: "number", width: 90 }],
+	}, page.columns[0]);
+	assert.deepEqual(definition, {
+		source: "DB.S.T", column: "region", search: "west", filters: [{ column: "region", operator: "equals", value: "West" }],
+		calculatedColumns: [{ key: "__calculated__x", name: "X", expression: "=1", type: "number" }],
+	});
+});
+
+test("the summary shows counts, the blank share and an approximate distinct count", () => {
+	const summary = statisticsSummary({ kind: "number", rows: 2000, blank: 1, distinct: 1500, distinctApproximate: true, minimum: 10.5, maximum: "2500" }, page.columns[1]);
+	const values = Object.fromEntries(summary.map(({ label, value }) => [label, value]));
+	assert.equal(values.Rows, "2,000");
+	assert.equal(values.Blank, "1 (<0.1%)");
+	assert.equal(values["Distinct values"], "≈ 1,500");
+	assert.match(summary[2].title, /Estimated/);
+	assert.equal(values.Minimum, "$10.50");
+	assert.equal(values.Maximum, "$2,500.00");
+});
+
+test("values are formatted by kind, and a missing value is a dash", () => {
+	assert.equal(formatStatisticValue(null, "number", page.columns[1]), "—");
+	assert.equal(formatStatisticValue("2026-10-27T00:00:00Z", "date", { type: "date" }), "10/27/2026");
+	assert.equal(formatStatisticValue("West", "text", page.columns[0]), "West");
+});
+
+test("numbers and dates get a histogram; text gets its most common values", () => {
+	const histogram = statisticsBars({ kind: "number", histogram: [{ low: 0, high: 10, count: 5 }, { low: 10, high: 20, count: 10 }] }, { type: "number" });
+	assert.equal(histogram.title, "Distribution");
+	assert.deepEqual(histogram.bars.map((bar) => [bar.label, bar.width]), [["0 – 10", 0.5], ["10 – 20", 1]]);
+	const day = Date.UTC(2026, 0, 1) / 1000;
+	const dates = statisticsBars({ kind: "date", histogram: [{ low: day, high: day, count: 3 }] }, { type: "date" });
+	assert.equal(dates.bars[0].label, "01/01/2026", "a single value is one labelled bar");
+	const text = statisticsBars({ kind: "text", topValues: [{ value: "West", count: 20 }, { value: "East", count: 5 }] }, page.columns[0]);
+	assert.equal(text.title, "Most common values");
+	assert.deepEqual(text.bars.map((bar) => [bar.label, bar.count, bar.width]), [["West", 20, 1], ["East", 5, 0.25]]);
+	assert.deepEqual(statisticsBars({ kind: "text" }, page.columns[0]).bars, []);
+});
