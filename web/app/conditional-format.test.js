@@ -1,0 +1,128 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ elements }, { state }, panel] = await loadBrowserModules(["./elements.js", "./state.js", "./conditional-format.js"]);
+
+function node(tag = "div") {
+	const listeners = {};
+	return {
+		tag, hidden: false, disabled: false, textContent: "", title: "", className: "", value: "", style: {}, dataset: {}, children: [],
+		classList: { items: new Set(), add(name) { this.items.add(name); }, remove(name) { this.items.delete(name); }, contains(name) { return this.items.has(name); } },
+		append(...items) { this.children.push(...items); }, replaceChildren(...items) { this.children = [...items]; },
+		setAttribute(name, value) { this[name] = value; },
+		addEventListener(type, handler) { listeners[type] = handler; }, fire(type, event = { preventDefault() {} }) { listeners[type]?.(event); },
+	};
+}
+
+const names = ["conditionalFormatButton", "conditionalFormatPanel", "closeConditionalFormat", "conditionalRuleList", "conditionalRuleForm", "conditionalColumn", "conditionalCondition", "conditionalValue", "conditionalValueLabel", "conditionalValueTo", "conditionalValueToLabel", "conditionalCount", "conditionalCountLabel", "conditionalStyle", "conditionalStyleLabel", "conditionalScale", "conditionalScaleLabel", "conditionalHint", "cancelConditionalEdit", "saveConditionalRule", "clearConditionalRules"];
+
+let calls;
+function setUp(rules = []) {
+	calls = fakeActions();
+	globalThis.document.createElement = (tag) => node(tag);
+	for (const name of names) elements[name] = node();
+	elements.conditionalFormatPanel.hidden = true;
+	Object.assign(state, {
+		conditionalFormats: rules, pivotResult: null, values: {}, formulas: {}, formats: {},
+		availableColumns: [], selection: { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 },
+		page: { columns: [{ key: "region", label: "Region", type: "text" }, { key: "net_sales", label: "Net sales", type: "currency" }], rows: [{ region: "West", net_sales: 10 }, { region: "East", net_sales: 40 }, { region: "West", net_sales: 25 }] },
+	});
+}
+
+const listed = () => elements.conditionalRuleList.children.filter((child) => child.className === "conditional-rule");
+
+test("opening the panel starts a rule on the selected column", () => {
+	setUp();
+	panel.openConditionalFormatPanel();
+	assert.equal(elements.conditionalFormatPanel.hidden, false);
+	assert.equal(elements.conditionalColumn.value, "net_sales");
+	assert.equal(elements.conditionalCondition.value, "greater_than", "numbers start with Greater than");
+	assert.equal(elements.conditionalRuleList.children[0].textContent, "No rules yet. Add one below.");
+	assert.equal(elements.clearConditionalRules.disabled, true);
+});
+
+test("a pivot has no conditional formatting", () => {
+	setUp();
+	state.pivotResult = {};
+	panel.openConditionalFormatPanel();
+	assert.equal(elements.conditionalFormatPanel.hidden, true);
+	assert.ok(calls.some(([name, message]) => name === "showToast" && /pivot/.test(message)));
+});
+
+test("adding a rule saves it with the worksheet and repaints the grid", () => {
+	setUp();
+	panel.openConditionalFormatPanel();
+	elements.conditionalValue.value = "20";
+	elements.conditionalStyle.value = "green";
+	assert.equal(panel.submitRule(), true);
+	assert.equal(state.conditionalFormats.length, 1);
+	assert.deepEqual({ ...state.conditionalFormats[0], id: "" }, { id: "", column: "net_sales", condition: "greater_than", value: "20", style: "green" });
+	assert.ok(calls.some(([name]) => name === "persistWorkbook"));
+	assert.ok(calls.some(([name, force]) => name === "renderVirtualRows" && force === true));
+	assert.equal(listed().length, 1);
+	assert.equal(elements.conditionalValue.value, "", "the form is ready for the next rule");
+});
+
+test("an incomplete rule is refused with a hint", () => {
+	setUp();
+	panel.openConditionalFormatPanel();
+	elements.conditionalValue.value = "lots";
+	assert.equal(panel.submitRule(), false);
+	assert.equal(elements.conditionalHint.textContent, "Enter a number.");
+	assert.equal(state.conditionalFormats.length, 0);
+});
+
+test("the form shows the inputs the condition needs", () => {
+	setUp();
+	panel.openConditionalFormatPanel();
+	for (const [condition, shown] of [["between", ["conditionalValueLabel", "conditionalValueToLabel", "conditionalStyleLabel"]], ["top", ["conditionalCountLabel", "conditionalStyleLabel"]], ["color_scale", ["conditionalScaleLabel"]], ["blank", ["conditionalStyleLabel"]]]) {
+		elements.conditionalCondition.value = condition;
+		panel.renderFormInputs();
+		const visible = ["conditionalValueLabel", "conditionalValueToLabel", "conditionalCountLabel", "conditionalStyleLabel", "conditionalScaleLabel"].filter((name) => !elements[name].hidden);
+		assert.deepEqual(visible, shown, condition);
+	}
+});
+
+test("rules can be edited, moved up and deleted from the list", () => {
+	setUp([
+		{ id: "a", column: "region", condition: "text_contains", value: "west", style: "yellow" },
+		{ id: "b", column: "net_sales", condition: "top", count: 1, style: "green" },
+	]);
+	panel.openConditionalFormatPanel();
+	assert.equal(listed().length, 2);
+	const [first, second] = listed();
+	assert.equal(first.children[1].textContent, 'Region contains "west"');
+	assert.equal(first.children[2].disabled, true, "the first rule cannot move up");
+	second.children[2].fire("click");
+	assert.deepEqual(state.conditionalFormats.map((rule) => rule.id), ["b", "a"]);
+	listed()[1].children[1].fire("click");
+	assert.equal(elements.saveConditionalRule.textContent, "Save rule");
+	elements.conditionalValue.value = "east";
+	panel.submitRule();
+	assert.equal(state.conditionalFormats[1].value, "east");
+	assert.equal(state.conditionalFormats.length, 2, "editing replaces the rule");
+	listed()[0].children[3].fire("click");
+	assert.deepEqual(state.conditionalFormats.map((rule) => rule.id), ["a"]);
+});
+
+test("the painter colors matching cells and leaves others alone", () => {
+	setUp([
+		{ id: "a", column: "net_sales", condition: "top", count: 1, style: "green" },
+		{ id: "b", column: "region", condition: "equal_to", value: "West", style: "light-red" },
+		{ id: "c", column: "hidden_column", condition: "blank", style: "yellow" },
+	]);
+	const paint = panel.conditionalPainter();
+	const top = node("td");
+	paint(top, state.page.columns[1], 40);
+	assert.equal(top.style.backgroundColor, "#c6efce");
+	assert.ok(top.classList.contains("conditional-format"));
+	const other = node("td");
+	paint(other, state.page.columns[1], 25);
+	assert.equal(other.style.backgroundColor, undefined);
+	const west = node("td");
+	paint(west, state.page.columns[0], "West");
+	assert.equal(west.style.color, "#9c0006");
+	setUp();
+	assert.equal(panel.conditionalPainter(), null, "no rules, no painter");
+});

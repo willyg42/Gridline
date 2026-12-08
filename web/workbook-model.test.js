@@ -205,6 +205,7 @@ test("a workbook survives a round trip through a file", () => {
 		view: { sort: "region", filters: [{ column: "a", operator: "equals", value: "1" }], pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] } },
 		formulas: { "row-1\u001fnet": { expression: "=1+1" } }, values: { "row-1\u001fnet": "7" }, formats: { "row-1\u001fnet": { alignment: "left" } },
 		calculatedColumns: [{ key: "__calculated__x", name: "X", expression: "=[a]*2", type: "number" }],
+		conditionalFormats: [{ id: "r1", column: "net", condition: "greater_than", value: "10", style: "green" }, "not a rule", null],
 	}] }] }, sequentialIDs());
 	const text = workbookToFileText(workbook, new Date("2026-12-05T10:00:00Z"));
 	const file = JSON.parse(text);
@@ -221,6 +222,8 @@ test("a workbook survives a round trip through a file", () => {
 	assert.equal(table.values["row-1\u001fnet"], "7");
 	assert.equal(table.formats["row-1\u001fnet"].alignment, "left");
 	assert.equal(table.calculatedColumns[0].name, "X");
+	assert.deepEqual(table.conditionalFormats, [{ id: "r1", column: "net", condition: "greater_than", value: "10", style: "green" }], "rules are kept and anything that is not one is dropped");
+	assert.deepEqual(connectedTableForWorksheet(normalizeWorkbook(null).worksheets[0]).conditionalFormats, [], "a new table has no rules");
 });
 
 test("files that are not usable workbooks say so", () => {

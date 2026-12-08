@@ -280,9 +280,15 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   values. The panel withdraws its numbers when the column or definition
   changes and offers Compute instead. Not yet run against a real warehouse.
 
-- [ ] **24. Conditional formatting.** *(M)*
+- [x] **24. Conditional formatting.** *(M)*
   Rules per column (greater than, between, text contains, top N, color scale)
   applied to loaded cells only, saved with the worksheet.
+  Done: a Conditional formatting button in the format bar opens a panel to
+  add, edit, reorder and delete up to 20 rules per worksheet (also less than,
+  equal to, blank, not blank and bottom N). The first matching rule colors a
+  cell; top/bottom N and color scales rank the loaded rows. Rules are saved in
+  the workbook and its files and carried into drill-through worksheets. No
+  warehouse query is involved.
 
 - [ ] **25. More chart types.** *(M)*
   Pie or donut, scatter and stacked bar, from the same bounded pivot results.
