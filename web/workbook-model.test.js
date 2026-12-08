@@ -114,6 +114,11 @@ test("normalizes pivot row rules and measure display formats", () => {
 	const pivot = workbook.worksheets[0].objects[0].view.pivot;
 	assert.deepEqual(pivot.measures[0], { function: "sum", column: "sales", format: "currency", decimals: 2 });
 	assert.deepEqual(pivot.rowRule, { measureIndex: 0, direction: "desc", limit: 10, operator: "greater_than", value: 1000 });
+	const ranked = (field) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
+		id: "table", type: "connectedTable", view: { pivot: { rows: ["region", "market"], columns: [], measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, field } } },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated").worksheets[0].objects[0].view.pivot.rowRule;
+	assert.equal(ranked("market").field, "market", "a ranked row field is kept");
+	assert.equal("field" in ranked("channel"), false, "a ranked field that is not a row is dropped");
 });
 
 test("normalizes corrupt workbooks into a usable worksheet", () => {

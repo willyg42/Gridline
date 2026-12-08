@@ -116,6 +116,7 @@ export const elements = {
 	pivotMeasures: document.querySelector("#pivotMeasures"),
 	pivotSortMeasure: document.querySelector("#pivotSortMeasure"),
 	pivotSortDirection: document.querySelector("#pivotSortDirection"),
+	pivotRankField: document.querySelector("#pivotRankField"),
 	pivotRankLimit: document.querySelector("#pivotRankLimit"),
 	pivotValueOperator: document.querySelector("#pivotValueOperator"),
 	pivotValueThreshold: document.querySelector("#pivotValueThreshold"),

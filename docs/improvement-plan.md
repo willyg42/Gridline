@@ -294,10 +294,11 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   Pie or donut, scatter and stacked bar, from the same bounded pivot results.
 
 - [ ] **26. Pivot follow-ups.** *(M each)*
-  Top N on any row field; export the full pivot result rather than only the
-  cells shown; time five and six combined fields on a real warehouse and raise
-  the field limits if it is fast enough; show an estimated cost beside the cell
-  limit.
+  - [x] Top N on any row field.
+  - [ ] Export the full pivot result rather than only the cells shown.
+  - [ ] Time five and six combined fields on a real warehouse and raise the
+    field limits if it is fast enough.
+  - [ ] Show an estimated cost beside the cell limit.
 
 - [ ] **27. Custom value names and dragging fields into Values.** *(S)*
   Left over from the pivot redesign.

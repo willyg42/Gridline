@@ -91,13 +91,32 @@ func (provider *Provider) buildPivotQueryPlan(spec model.PivotSpec) (pivotQueryP
 	// With an empty axis some grouping sets coincide (rows only: the leaf and the
 	// row totals, the column totals and the grand total); list each once so no
 	// row is returned twice.
-	var groupingSets []string
-	for _, set := range []string{
+	// A rule on an outer row field ranks that field's subtotals, which need a
+	// grouping set of their own: the row fields down to the ranked one.
+	ruleLevel := spec.RowRuleLevel()
+	memberSQL := rowSQL
+	var parentSQL []string
+	rankMask := columnMask
+	extraRankSet := false
+	if ruleLevel >= 0 {
+		memberSQL = rowSQL[:ruleLevel+1]
+		parentSQL = rowSQL[:ruleLevel]
+		for index := ruleLevel + 1; index < len(spec.Rows); index++ {
+			rankMask |= 1 << (len(dimensionSQL) - 1 - index)
+		}
+		extraRankSet = rankMask != columnMask
+	}
+	candidateSets := []string{
 		"(" + strings.Join(dimensionSQL, ", ") + ")",
 		"(" + strings.Join(rowSQL, ", ") + ")",
 		"(" + strings.Join(columnSQL, ", ") + ")",
 		"()",
-	} {
+	}
+	if extraRankSet {
+		candidateSets = append(candidateSets, "("+strings.Join(memberSQL, ", ")+")")
+	}
+	var groupingSets []string
+	for _, set := range candidateSets {
 		if !slices.Contains(groupingSets, set) {
 			groupingSets = append(groupingSets, set)
 		}
@@ -134,10 +153,15 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 			rankLimit = model.PivotCap(spec.Limit)
 		}
 		args = append(args, rankLimit, model.PivotCap(spec.Limit)+1)
-		eligibleProjection := append([]string(nil), rowSQL...)
-		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (ORDER BY %s %s NULLS LAST, %s) AS %s", measureAlias, strings.ToUpper(rule.Direction), strings.Join(rowSQL, ", "), quoteSnowflakeIdentifier("__row_rank")))
-		joins := make([]string, len(rowSQL))
-		for index, identifier := range rowSQL {
+		rankAlias := quoteSnowflakeIdentifier("__row_rank")
+		partition := ""
+		if len(parentSQL) > 0 {
+			partition = "PARTITION BY " + strings.Join(parentSQL, ", ") + " "
+		}
+		eligibleProjection := append([]string(nil), memberSQL...)
+		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (%sORDER BY %s %s NULLS LAST, %s) AS %s", partition, measureAlias, strings.ToUpper(rule.Direction), strings.Join(memberSQL, ", "), rankAlias))
+		joins := make([]string, len(memberSQL))
+		for index, identifier := range memberSQL {
 			joins[index] = fmt.Sprintf("EQUAL_NULL(p.%s, e.%s)", identifier, identifier)
 		}
 		prefixedProjection := make([]string, 0, len(dimensionSQL)+len(measureAliases)+1)
@@ -151,6 +175,18 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 		prefixedDimensions := make([]string, len(dimensionSQL))
 		for index, identifier := range dimensionSQL {
 			prefixedDimensions[index] = "p." + identifier
+		}
+		// Whole rows come out in rank order; members of a ranked field come out
+		// grouped under their parents, in rank order within each parent.
+		rowOrder := make([]string, 0, len(dimensionSQL)+1)
+		for _, identifier := range parentSQL {
+			rowOrder = append(rowOrder, "p."+identifier)
+		}
+		rowOrder = append(rowOrder, "COALESCE(e."+rankAlias+", 0)")
+		rowOrder = append(rowOrder, prefixedDimensions...)
+		kept := fmt.Sprintf("(p.%s IN (%d, %d) OR e.%s IS NOT NULL)", groupingAlias, rowMask, rowMask|columnMask, rankAlias)
+		if extraRankSet {
+			kept += fmt.Sprintf(" AND p.%s <> %d", groupingAlias, rankMask)
 		}
 		query = fmt.Sprintf(`WITH pivot_groups AS (
   SELECT %s
@@ -166,13 +202,13 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 SELECT %s
 FROM pivot_groups p
 LEFT JOIN eligible_rows e ON %s
-WHERE p.%s IN (%d, %d) OR e.%s IS NOT NULL
-QUALIFY ROW_NUMBER() OVER (PARTITION BY p.%s ORDER BY COALESCE(e.%s, 0), %s) <= ?
-ORDER BY p.%s, COALESCE(e.%s, 0), %s`,
+WHERE %s
+QUALIFY ROW_NUMBER() OVER (PARTITION BY p.%s ORDER BY %s) <= ?
+ORDER BY p.%s, %s`,
 			strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "),
-			strings.Join(eligibleProjection, ", "), groupingAlias, columnMask, valuePredicate, quoteSnowflakeIdentifier("__row_rank"),
-			strings.Join(prefixedProjection, ", "), strings.Join(joins, " AND "), groupingAlias, rowMask, rowMask|columnMask, quoteSnowflakeIdentifier("__row_rank"),
-			groupingAlias, quoteSnowflakeIdentifier("__row_rank"), strings.Join(prefixedDimensions, ", "), groupingAlias, quoteSnowflakeIdentifier("__row_rank"), strings.Join(prefixedDimensions, ", "))
+			strings.Join(eligibleProjection, ", "), groupingAlias, rankMask, valuePredicate, rankAlias,
+			strings.Join(prefixedProjection, ", "), strings.Join(joins, " AND "), kept,
+			groupingAlias, strings.Join(rowOrder, ", "), groupingAlias, strings.Join(rowOrder, ", "))
 	} else {
 		args = append(args, model.PivotCap(spec.Limit)+1)
 	}

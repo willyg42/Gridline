@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -68,6 +69,55 @@ func TestPivotEndpointAppliesRankedRowRuleBeforeReturningLeafCells(t *testing.T)
 	}
 }
 
+func TestPivotEndpointRanksAnyRowFieldWithinItsParent(t *testing.T) {
+	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), aggregates: newAggregateResultCache()}
+	pivot := func(field string, limit int) model.PivotResult {
+		t.Helper()
+		body := bytes.NewBufferString(fmt.Sprintf(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["status","region"],"measures":[{"function":"sum","column":"net_sales"}],"rowRule":{"measureIndex":0,"direction":"desc","limit":%d,"field":%q},"limit":100}`, limit, field))
+		recorder := httptest.NewRecorder()
+		app.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/pivot", body))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var result model.PivotResult
+		if err := json.NewDecoder(recorder.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	sales := func(row map[string]any) float64 { return row["__aggregate__sum__net_sales"].(float64) }
+
+	// In the demo each status appears in two regions. Top 1 region in each
+	// status keeps every status, with its larger region.
+	inner := pivot("region", 1)
+	everything := pivot("", 0)
+	if len(inner.RowTotals.Rows) != 3 || len(everything.RowTotals.Rows) != 6 {
+		t.Fatalf("expected one region in each of three statuses, got %d of %d rows", len(inner.RowTotals.Rows), len(everything.RowTotals.Rows))
+	}
+	for _, kept := range inner.RowTotals.Rows {
+		for _, other := range everything.RowTotals.Rows {
+			if other["status"] == kept["status"] && sales(other) > sales(kept) {
+				t.Fatalf("%v kept %v although %v is larger", kept["status"], kept["region"], other["region"])
+			}
+		}
+	}
+	if len(inner.Leaf.Rows) != 3 {
+		t.Fatalf("leaf cells follow the kept rows: %d", len(inner.Leaf.Rows))
+	}
+
+	// Top 2 statuses (the outer field) keeps both regions of each.
+	outer := pivot("status", 2)
+	statuses := map[any]int{}
+	for _, row := range outer.RowTotals.Rows {
+		statuses[row["status"]]++
+	}
+	if len(statuses) != 2 || len(outer.RowTotals.Rows) != 4 {
+		t.Fatalf("expected both regions of two statuses, got %v", statuses)
+	}
+	if len(outer.GrandTotal.Rows) != 1 {
+		t.Fatal("the grand total still covers the whole source")
+	}
+}
 func TestDemoAggregateReturnsBoundedGroups(t *testing.T) {
 	result, err := (demo.Provider{}).Aggregate(context.Background(), model.AggregateSpec{
 		Source:     "DEMO.PUBLIC.RESTAURANT_PERFORMANCE",

@@ -106,6 +106,11 @@ and calculated columns; the data worksheet is left as it was.
   Very large tables start with it off.
 - Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
   click, and filter rows by a threshold.
+- Top 10 works on any row field. On an inner field it keeps the top members
+  within each member of the field above (the ten largest months in each
+  status); on an outer field it keeps the top members with every row beneath
+  them. In Row ranking and filter, Rank chooses the field, or Whole rows to rank
+  each full row.
 - Date fields can be grouped by day, week, month, quarter or year.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 

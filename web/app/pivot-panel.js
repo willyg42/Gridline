@@ -13,7 +13,7 @@ import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, o
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, toggleTopRows, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -222,16 +222,18 @@ function addPivotFilterFromForm() {
 	draftChanged();
 }
 
-// topRowsButton is the Top 10 action on the first row field.
-function topRowsButton(draft) {
+// topRowsButton is the Top 10 action on a row field.
+function topRowsButton(draft, field) {
 	const button = document.createElement("button");
 	button.type = "button";
-	const active = draft.rowRule?.limit > 0;
+	const active = topRowsActive(draft, field);
+	const level = draft.rows.indexOf(field);
+	const label = dimensionLabel(state.availableColumns, field);
 	button.className = active ? "pivot-top active" : "pivot-top";
-	button.textContent = active ? `Top ${draft.rowRule.limit}` : "Top 10";
-	button.title = active ? "Show all rows again" : "Keep only the ten rows with the largest first value";
+	button.textContent = active ? `${draft.rowRule.direction === "asc" ? "Bottom" : "Top"} ${draft.rowRule.limit}` : "Top 10";
+	button.title = active ? "Show all rows again" : `Keep the ten ${label} values with the largest first value${level > 0 ? ` in each ${dimensionLabel(state.availableColumns, draft.rows[level - 1])}` : ""}`;
 	button.addEventListener("click", () => {
-		const next = toggleTopRows(draft);
+		const next = toggleTopRows(draft, field);
 		if (next.refused) {
 			elements.pivotHint.textContent = next.refused;
 			return;
@@ -294,15 +296,21 @@ function renderPivotPanel() {
 			remove.title = `Remove ${label.textContent}`;
 			remove.addEventListener("click", () => {
 				draft[axis].splice(index, 1);
+				if (axis === "rows" && draft.rowRule?.field === key) draft.rowRule = null;
 				draftChanged();
 			});
 			const { column: baseKey, bucket } = splitDimension(key);
 			const baseColumn = state.availableColumns.find((column) => column.key === baseKey);
 			if (baseColumn?.type === "date") {
 				label.textContent = baseColumn.label;
-				item.append(label, bucketSelect(baseColumn.label, bucket, (next) => { draft[axis][index] = keyWithBucket(baseKey, next); draftChanged(); }), remove);
+				item.append(label, bucketSelect(baseColumn.label, bucket, (next) => {
+					draft[axis][index] = keyWithBucket(baseKey, next);
+					// A ranking on this field follows it to its new date bucket.
+					if (axis === "rows" && draft.rowRule?.field === key) draft.rowRule = { ...draft.rowRule, field: draft[axis][index] };
+					draftChanged();
+				}), remove);
 			} else item.append(label, remove);
-			if (axis === "rows" && index === 0) item.append(topRowsButton(draft));
+			if (axis === "rows") item.append(topRowsButton(draft, key));
 			container.append(item);
 		});
 	}
@@ -384,6 +392,11 @@ function renderPivotRowRule(draft) {
 	elements.pivotSortMeasure.replaceChildren(new Option("Default row order", "-1"));
 	draft.measures.forEach((measure, index) => elements.pivotSortMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	elements.pivotSortMeasure.value = rule ? String(rule.measureIndex) : "-1";
+	// Rank: whole rows, or one row field within the field above it.
+	elements.pivotRankField.replaceChildren(new Option(draft.rows.length > 1 ? "Whole rows" : "Rows", ""));
+	if (draft.rows.length > 1) draft.rows.forEach((key, index) => elements.pivotRankField.append(new Option(index ? `${dimensionLabel(state.availableColumns, key)} in each ${dimensionLabel(state.availableColumns, draft.rows[index - 1])}` : dimensionLabel(state.availableColumns, key), key)));
+	elements.pivotRankField.value = draft.rows.length > 1 ? rankedField(rule, draft.rows) : "";
+	elements.pivotRankField.disabled = !rule || draft.rows.length < 2;
 	elements.pivotSortDirection.value = rule?.direction || "desc";
 	elements.pivotRankLimit.value = String(rule?.limit || 0);
 	elements.pivotValueOperator.value = rule?.operator || "";
@@ -402,6 +415,7 @@ function updatePivotRowRule() {
 		limit: elements.pivotRankLimit.value,
 		operator: elements.pivotValueOperator.value,
 		value: elements.pivotValueThreshold.value,
+		field: draft.rows.length > 1 ? elements.pivotRankField.value : draft.rowRule?.field || "",
 	}, draft.measures.length);
 	draftChanged();
 }
@@ -481,7 +495,7 @@ export function registerPivotEvents() {
 	});
 	elements.closePivot.addEventListener("click", closePivotPanel);
 	elements.pivotFieldSearch.addEventListener("input", renderPivotPanel);
-	for (const control of [elements.pivotSortMeasure, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) {
+	for (const control of [elements.pivotSortMeasure, elements.pivotRankField, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) {
 		control.addEventListener("change", updatePivotRowRule);
 	}
 	elements.addPivotMeasure.addEventListener("click", () => {

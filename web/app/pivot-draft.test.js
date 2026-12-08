@@ -305,9 +305,26 @@ test("the cell limit is a choice of four, stored only when it is not the default
 test("Top 10 on the row field ranks by the first value and a second use removes it", async () => {
 	const { toggleTopRows } = await import("./pivot-draft.js");
 	const draft = { rows: ["restaurant"], columns: [], measures: [{ function: "sum", column: "net_sales" }] };
-	assert.deepEqual(toggleTopRows(draft).rowRule, { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0 });
+	assert.deepEqual(toggleTopRows(draft).rowRule, { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0, field: "restaurant" });
 	assert.equal(toggleTopRows({ ...draft, rowRule: { measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0 } }).rowRule, null);
-	const keepsThreshold = toggleTopRows({ ...draft, rowRule: { measureIndex: 1, direction: "asc", limit: 0, operator: "greater_than", value: 50 } }).rowRule;
-	assert.deepEqual(keepsThreshold, { measureIndex: 0, direction: "desc", limit: 10, operator: "greater_than", value: 50 });
+	const keepsThreshold = toggleTopRows({ ...draft, rowRule: { measureIndex: 0, direction: "asc", limit: 0, operator: "greater_than", value: 50 } }).rowRule;
+	assert.deepEqual(keepsThreshold, { measureIndex: 0, direction: "asc", limit: 10, operator: "greater_than", value: 50, field: "restaurant" }, "an existing ranking keeps its value, order and filter");
 	assert.match(toggleTopRows({ rows: [], columns: ["status"], measures: draft.measures }).refused, /Add a value/);
+});
+
+test("Top 10 works on any row field, ranking it within the field above", async () => {
+	const { appliedShape, rankedField, ruleDescription, toggleTopRows, topRowsActive } = await import("./pivot-draft.js");
+	const columns = [{ key: "region", label: "Region" }, { key: "restaurant", label: "Restaurant" }, { key: "net_sales", label: "Net sales" }];
+	const draft = { rows: ["region", "restaurant"], columns: [], measures: [{ function: "sum", column: "net_sales" }] };
+	const inner = { ...draft, rowRule: toggleTopRows(draft, "restaurant").rowRule };
+	assert.equal(inner.rowRule.field, "restaurant");
+	assert.ok(topRowsActive(inner, "restaurant") && !topRowsActive(inner, "region"), "only the ranked field's button is on");
+	assert.equal(toggleTopRows(inner, "restaurant").rowRule, null, "a second use on the same field removes it");
+	assert.equal(toggleTopRows(inner, "region").rowRule.field, "region", "using it on another field moves the ranking there");
+	assert.equal(ruleDescription(inner, columns, String), "Top 10 Restaurant in each Region · largest Sum of Net sales");
+	assert.equal(ruleDescription({ ...inner, rowRule: { ...inner.rowRule, field: "region" } }, columns, String), "Top 10 Region · largest Sum of Net sales");
+	assert.equal(ruleDescription({ ...inner, rowRule: { ...inner.rowRule, field: undefined } }, columns, String), "Top 10 · largest Sum of Net sales", "whole rows read as before");
+	assert.equal(rankedField({ measureIndex: 0 }, ["region"]), "region", "with one row field, whole rows are that field");
+	assert.equal(rankedField({ measureIndex: 0 }, ["region", "restaurant"]), "");
+	assert.equal(appliedShape({ ...inner, rows: ["region"] }).rowRule, null, "the ranking goes when its field leaves the rows");
 });
