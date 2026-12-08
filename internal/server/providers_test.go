@@ -221,7 +221,7 @@ func TestAConnectionFailureReachesThePersonWithoutDetail(t *testing.T) {
 	}
 }
 
-func TestEvictingAPersonClosesTheirQuerySessions(t *testing.T) {
+func TestASessionOutlivesItsOwnersClosedProvider(t *testing.T) {
 	log := &connectLog{}
 	app, people := peopleApp(log)
 	handler := app.routes()
@@ -232,8 +232,18 @@ func TestEvictingAPersonClosesTheirQuerySessions(t *testing.T) {
 	id := between(created.Body.String(), `"id":"`, `"`)
 	people.idle = -time.Second // everyone is idle now
 	people.evictIdle()
-	if got := do(handler, "ana", http.MethodGet, "/api/v1/query-sessions/"+id, "").Code; got != http.StatusGone {
-		t.Fatalf("ana's session should be gone with her provider, got %d", got)
+	if log.made["ana"].closed.Load() != 1 {
+		t.Fatal("ana's idle provider should be closed")
+	}
+	// A session is a definition: its next page opens a new provider for ana.
+	if got := do(handler, "ana", http.MethodGet, "/api/v1/query-sessions/"+id+"/pages", "").Code; got != http.StatusOK {
+		t.Fatalf("ana's session should still serve pages, got %d", got)
+	}
+	if log.attempts.Load() != 2 {
+		t.Fatalf("connect attempts = %d, want a new provider", log.attempts.Load())
+	}
+	if got := do(handler, "ben", http.MethodGet, "/api/v1/query-sessions/"+id+"/pages", "").Code; got != http.StatusGone {
+		t.Fatalf("ben must not read ana's session, got %d", got)
 	}
 }
 

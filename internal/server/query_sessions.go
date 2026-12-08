@@ -1,17 +1,21 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/willyg42/gridline/internal/model"
 )
+
+// Query sessions. A session is a stored record (owner, validated definition,
+// lifetime, cancelled or not) kept in a model.QuerySessionRepository, so any
+// server instance can serve its pages by running the definition with the
+// requester's own provider. Only the page requests running right now are local
+// to an instance. See docs/shared-state-design.md.
 
 const (
 	querySessionTTL      = 30 * time.Minute
@@ -20,170 +24,14 @@ const (
 
 var errQuerySessionCancelled = errors.New("query session was cancelled")
 
-var errQuerySessionCapacity = errors.New("query session capacity reached; close an inactive worksheet or retry shortly")
+var errQuerySessionCapacity = model.ErrQuerySessionCapacity
 
 type querySessionState string
 
 const (
-	querySessionQueued    querySessionState = "queued"
-	querySessionRunning   querySessionState = "running"
 	querySessionReady     querySessionState = "ready"
-	querySessionFailed    querySessionState = "failed"
 	querySessionCancelled querySessionState = "cancelled"
 )
-
-type providerQuerySessionStatus struct {
-	State       querySessionState `json:"state"`
-	QueryID     string            `json:"queryId,omitempty"`
-	StartedAt   *time.Time        `json:"startedAt,omitempty"`
-	CompletedAt *time.Time        `json:"completedAt,omitempty"`
-	Error       string            `json:"error,omitempty"`
-}
-
-type providerQuerySession interface {
-	Status() providerQuerySessionStatus
-	Page(context.Context, string) (model.QueryPage, error)
-	PageAt(context.Context, int64) (model.QueryPage, error)
-	Cancel(context.Context) error
-	Close() error
-}
-
-type querySessionProvider interface {
-	OpenQuerySession(context.Context, string, model.QuerySpec) (providerQuerySession, error)
-}
-
-type querySession struct {
-	ID string
-	// Owner is the principal that opened the session. Only that person can read,
-	// cancel or close it.
-	Owner     string
-	Spec      model.QuerySpec
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	Provider  providerQuerySession
-}
-
-type querySessionStore struct {
-	mu       sync.Mutex
-	sessions map[string]querySession
-	ttl      time.Duration
-	maximum  int
-	now      func() time.Time
-}
-
-func newQuerySessionStore() *querySessionStore {
-	return &querySessionStore{
-		sessions: make(map[string]querySession),
-		ttl:      querySessionTTL,
-		maximum:  maximumQuerySessions,
-		now:      time.Now,
-	}
-}
-
-func (store *querySessionStore) create(id, owner string, spec model.QuerySpec, provider providerQuerySession) (querySession, error) {
-	now := store.now().UTC()
-	session := querySession{
-		ID:        id,
-		Owner:     owner,
-		Spec:      cloneQuerySpec(spec),
-		CreatedAt: now,
-		ExpiresAt: now.Add(store.ttl),
-		Provider:  provider,
-	}
-	store.mu.Lock()
-	removed := store.removeExpiredLocked(now)
-	if len(store.sessions) >= store.maximum {
-		store.mu.Unlock()
-		closeQuerySessions(removed)
-		return querySession{}, errQuerySessionCapacity
-	}
-	store.sessions[session.ID] = session
-	store.mu.Unlock()
-	closeQuerySessions(removed)
-	return session, nil
-}
-
-// get returns a session only to the principal that opened it. Anyone else gets
-// the same answer as for an unknown id, so a session id reveals nothing.
-func (store *querySessionStore) get(id, owner string) (querySession, bool) {
-	now := store.now().UTC()
-	store.mu.Lock()
-	removed := store.removeExpiredLocked(now)
-	session, ok := store.sessions[id]
-	if ok && session.Owner != owner {
-		session, ok = querySession{}, false
-	}
-	store.mu.Unlock()
-	closeQuerySessions(removed)
-	return session, ok
-}
-
-// reset closes and forgets every session, used when the connection changes.
-func (store *querySessionStore) reset() {
-	store.mu.Lock()
-	removed := make([]querySession, 0, len(store.sessions))
-	for id, session := range store.sessions {
-		removed = append(removed, session)
-		delete(store.sessions, id)
-	}
-	store.mu.Unlock()
-	closeQuerySessions(removed)
-}
-
-// deleteOwner closes every session a person opened, used when their provider is released.
-func (store *querySessionStore) deleteOwner(owner string) {
-	store.mu.Lock()
-	removed := make([]querySession, 0)
-	for id, session := range store.sessions {
-		if session.Owner == owner {
-			removed = append(removed, session)
-			delete(store.sessions, id)
-		}
-	}
-	store.mu.Unlock()
-	closeQuerySessions(removed)
-}
-
-// delete removes a session, but only for the principal that opened it.
-func (store *querySessionStore) delete(id, owner string) (querySession, bool) {
-	store.mu.Lock()
-	session, ok := store.sessions[id]
-	if ok && session.Owner != owner {
-		store.mu.Unlock()
-		return querySession{}, false
-	}
-	delete(store.sessions, id)
-	store.mu.Unlock()
-	return session, ok
-}
-
-func (store *querySessionStore) removeExpiredLocked(now time.Time) []querySession {
-	removed := make([]querySession, 0)
-	for id, session := range store.sessions {
-		if !session.ExpiresAt.After(now) {
-			removed = append(removed, session)
-			delete(store.sessions, id)
-		}
-	}
-	return removed
-}
-
-func closeQuerySessions(sessions []querySession) {
-	for _, session := range sessions {
-		if session.Provider != nil {
-			_ = session.Provider.Close()
-		}
-	}
-}
-
-func cloneQuerySpec(spec model.QuerySpec) model.QuerySpec {
-	clone := spec
-	clone.Cursor = ""
-	clone.Filters = append([]model.Filter(nil), spec.Filters...)
-	clone.Columns = append([]string(nil), spec.Columns...)
-	clone.CalculatedColumns = append([]model.CalculatedColumnSpec(nil), spec.CalculatedColumns...)
-	return clone
-}
 
 type createQuerySessionResponse struct {
 	ID        string            `json:"id"`
@@ -195,22 +43,43 @@ type createQuerySessionResponse struct {
 type querySessionStatusResponse struct {
 	ID          string            `json:"id"`
 	State       querySessionState `json:"state"`
-	QueryID     string            `json:"queryId,omitempty"`
 	CreatedAt   time.Time         `json:"createdAt"`
 	ExpiresAt   time.Time         `json:"expiresAt"`
 	StartedAt   *time.Time        `json:"startedAt,omitempty"`
 	CompletedAt *time.Time        `json:"completedAt,omitempty"`
-	Error       string            `json:"error,omitempty"`
 }
 
-func querySessionResponse(session querySession) querySessionStatusResponse {
-	status := session.Provider.Status()
-	return querySessionStatusResponse{
-		ID: session.ID, State: status.State, QueryID: status.QueryID,
-		CreatedAt: session.CreatedAt, ExpiresAt: session.ExpiresAt,
-		StartedAt: status.StartedAt, CompletedAt: status.CompletedAt, Error: status.Error,
+func querySessionResponse(record model.QuerySessionRecord) querySessionStatusResponse {
+	created := record.CreatedAt
+	response := querySessionStatusResponse{
+		ID: record.ID, State: querySessionReady, CreatedAt: record.CreatedAt, ExpiresAt: record.ExpiresAt,
+		StartedAt: &created, CompletedAt: &created,
 	}
+	if record.CancelledAt != nil {
+		response.State, response.CompletedAt = querySessionCancelled, record.CancelledAt
+	}
+	return response
 }
+
+func cloneQuerySpec(spec model.QuerySpec) model.QuerySpec {
+	clone := spec
+	clone.Cursor = ""
+	clone.Filters = append([]model.Filter(nil), spec.Filters...)
+	clone.Columns = append([]string(nil), spec.Columns...)
+	clone.CalculatedColumns = append([]model.CalculatedColumnSpec(nil), spec.CalculatedColumns...)
+	return clone
+}
+
+func cloneSessionRecord(record model.QuerySessionRecord) model.QuerySessionRecord {
+	record.Spec = cloneQuerySpec(record.Spec)
+	if record.CancelledAt != nil {
+		at := *record.CancelledAt
+		record.CancelledAt = &at
+	}
+	return record
+}
+
+const sessionStoreUnavailable = "query sessions are unavailable right now; try again shortly"
 
 func (app application) handleCreateQuerySession(w http.ResponseWriter, r *http.Request) {
 	var spec model.QuerySpec
@@ -223,233 +92,125 @@ func (app application) handleCreateQuerySession(w http.ResponseWriter, r *http.R
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	// Opening the provider here reports a connection problem when the session
+	// is created rather than on its first page.
+	if _, err := app.providerFor(r.Context()); err != nil {
+		app.writeProviderError(w, "open query session", err)
+		return
+	}
 	sessionID, err := model.NewID()
 	if err != nil {
 		app.logger.Error("create query session identifier", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create query session"})
 		return
 	}
-	providerSession, err := app.openProviderQuerySession(r.Context(), sessionID, spec)
+	record, err := app.sessions.create(r.Context(), sessionID, principalFrom(r.Context()).ID, spec)
 	if err != nil {
-		app.writeProviderError(w, "open query session", err)
-		return
-	}
-	session, err := app.sessions.create(sessionID, principalFrom(r.Context()).ID, spec, providerSession)
-	if err != nil {
-		_ = providerSession.Close()
 		if errors.Is(err, errQuerySessionCapacity) {
 			w.Header().Set("Retry-After", "2")
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 			return
 		}
-		app.writeProviderError(w, "store query session", err)
+		app.logger.Error("store query session", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": sessionStoreUnavailable})
 		return
 	}
-	writeJSON(w, http.StatusCreated, createQuerySessionResponse{ID: session.ID, State: providerSession.Status().State, CreatedAt: session.CreatedAt, ExpiresAt: session.ExpiresAt})
+	writeJSON(w, http.StatusCreated, createQuerySessionResponse{ID: record.ID, State: querySessionReady, CreatedAt: record.CreatedAt, ExpiresAt: record.ExpiresAt})
 }
 
 func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/query-sessions/")
 	parts := strings.Split(strings.Trim(path, "/"), "/")
+	owner := principalFrom(r.Context()).ID
 	if len(parts) == 1 && r.Method == http.MethodDelete {
-		if session, ok := app.sessions.delete(parts[0], principalFrom(r.Context()).ID); ok && session.Provider != nil {
-			if err := session.Provider.Close(); err != nil {
-				app.logger.Error("close query session", "session_id", session.ID, "error", err)
-			}
+		if err := app.sessions.delete(r.Context(), parts[0], owner); err != nil {
+			app.logger.Error("close query session", "error", err)
 		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if len(parts) == 1 && r.Method == http.MethodGet {
-		session, ok := app.sessions.get(parts[0], principalFrom(r.Context()).ID)
-		if !ok {
-			writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
-			return
-		}
-		writeJSON(w, http.StatusOK, querySessionResponse(session))
-		return
-	}
-	if len(parts) == 2 && parts[1] == "cancel" && r.Method == http.MethodPost {
-		session, ok := app.sessions.get(parts[0], principalFrom(r.Context()).ID)
-		if !ok {
-			writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
-			return
-		}
-		if err := session.Provider.Cancel(r.Context()); err != nil && !errors.Is(err, errQuerySessionCancelled) {
-			app.writeProviderError(w, "cancel query session", err)
-			return
-		}
-		writeJSON(w, http.StatusOK, querySessionResponse(session))
-		return
-	}
-	if len(parts) != 2 || parts[1] != "pages" || r.Method != http.MethodGet {
+	isStatus := len(parts) == 1 && r.Method == http.MethodGet
+	isCancel := len(parts) == 2 && parts[1] == "cancel" && r.Method == http.MethodPost
+	isPage := len(parts) == 2 && parts[1] == "pages" && r.Method == http.MethodGet
+	if !isStatus && !isCancel && !isPage {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "query session endpoint not found"})
 		return
 	}
-	session, ok := app.sessions.get(parts[0], principalFrom(r.Context()).ID)
-	if !ok {
+	var record model.QuerySessionRecord
+	var found bool
+	var err error
+	if isCancel {
+		record, found, err = app.sessions.cancel(r.Context(), parts[0], owner)
+	} else {
+		record, found, err = app.sessions.get(r.Context(), parts[0], owner)
+	}
+	if err != nil {
+		app.logger.Error("read query session", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": sessionStoreUnavailable})
+		return
+	}
+	if !found {
 		writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
 		return
 	}
-	var page model.QueryPage
-	var err error
-	if requestedRow := r.URL.Query().Get("row"); requestedRow != "" {
-		row, parseErr := strconv.ParseInt(requestedRow, 10, 64)
-		if parseErr != nil || row < 1 || row > 1_000_000_000_000 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "row must be between 1 and 1,000,000,000,000"})
-			return
-		}
-		offset := ((row - 1) / int64(session.Spec.Limit)) * int64(session.Spec.Limit)
-		page, err = session.Provider.PageAt(r.Context(), offset)
-	} else {
-		page, err = session.Provider.Page(r.Context(), r.URL.Query().Get("cursor"))
+	if !isPage {
+		writeJSON(w, http.StatusOK, querySessionResponse(record))
+		return
 	}
+	page, err := app.sessionPage(r, record)
 	if err != nil {
-		if errors.Is(err, errQuerySessionCancelled) {
+		var bad badRowError
+		switch {
+		case errors.As(err, &bad):
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		case errors.Is(err, errQuerySessionCancelled):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-			return
+		default:
+			app.writeProviderError(w, "query session page", err)
 		}
-		app.writeProviderError(w, "query session page", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
 }
 
-func (app application) openProviderQuerySession(ctx context.Context, sessionID string, spec model.QuerySpec) (providerQuerySession, error) {
-	base, err := app.providerFor(ctx)
+type badRowError struct{}
+
+func (badRowError) Error() string { return "row must be between 1 and 1,000,000,000,000" }
+
+// sessionPage runs one page of a session's definition with the requester's own
+// provider. The request is registered with the store so cancelling or closing
+// the session stops it.
+func (app application) sessionPage(r *http.Request, record model.QuerySessionRecord) (model.QueryPage, error) {
+	if record.CancelledAt != nil {
+		return model.QueryPage{}, errQuerySessionCancelled
+	}
+	offset := int64(-1)
+	if requestedRow := r.URL.Query().Get("row"); requestedRow != "" {
+		row, err := strconv.ParseInt(requestedRow, 10, 64)
+		if err != nil || row < 1 || row > 1_000_000_000_000 {
+			return model.QueryPage{}, badRowError{}
+		}
+		offset = ((row - 1) / int64(record.Spec.Limit)) * int64(record.Spec.Limit)
+	}
+	provider, err := app.providerFor(r.Context())
 	if err != nil {
-		return nil, err
+		return model.QueryPage{}, err
 	}
-	if provider, ok := base.(querySessionProvider); ok {
-		return provider.OpenQuerySession(ctx, sessionID, cloneQuerySpec(spec))
-	}
-	return newCompatibilityQuerySession(base, spec), nil
-}
-
-type compatibilityQuerySession struct {
-	mu        sync.RWMutex
-	provider  model.TableProvider
-	spec      model.QuerySpec
-	status    providerQuerySessionStatus
-	cancelled bool
-	requests  map[uint64]context.CancelFunc
-	nextID    uint64
-}
-
-func newCompatibilityQuerySession(provider model.TableProvider, spec model.QuerySpec) *compatibilityQuerySession {
-	now := time.Now().UTC()
-	return &compatibilityQuerySession{
-		provider: provider,
-		spec:     cloneQuerySpec(spec),
-		status:   providerQuerySessionStatus{State: querySessionReady, StartedAt: &now, CompletedAt: &now},
-		requests: make(map[uint64]context.CancelFunc),
-	}
-}
-
-func (session *compatibilityQuerySession) Status() providerQuerySessionStatus {
-	session.mu.RLock()
-	defer session.mu.RUnlock()
-	return session.status
-}
-
-func (session *compatibilityQuerySession) Page(ctx context.Context, cursor string) (model.QueryPage, error) {
-	requestContext, spec, finish, err := session.beginRequest(ctx)
+	ctx, finish, err := app.sessions.begin(r.Context(), record.ID, record.Owner)
 	if err != nil {
 		return model.QueryPage{}, err
 	}
 	defer finish()
-	spec.Cursor = cursor
-	page, err := session.provider.Query(requestContext, spec)
-	page.CurrentCursor = cursor
-	if err == nil && page.QueryID != "" {
-		session.mu.Lock()
-		session.status.QueryID = page.QueryID
-		session.mu.Unlock()
+	spec := cloneQuerySpec(record.Spec)
+	if offset >= 0 {
+		rows, ok := provider.(model.RowPageProvider)
+		if !ok {
+			return model.QueryPage{}, errors.New("direct row navigation is not supported by this data provider")
+		}
+		return rows.QueryAt(ctx, spec, offset)
 	}
+	spec.Cursor = r.URL.Query().Get("cursor")
+	page, err := provider.Query(ctx, spec)
+	page.CurrentCursor = spec.Cursor
 	return page, err
-}
-
-func (session *compatibilityQuerySession) PageAt(ctx context.Context, offset int64) (model.QueryPage, error) {
-	requestContext, spec, finish, err := session.beginRequest(ctx)
-	if err != nil {
-		return model.QueryPage{}, err
-	}
-	defer finish()
-	provider, ok := session.provider.(model.RowPageProvider)
-	if !ok {
-		return model.QueryPage{}, errors.New("direct row navigation is not supported by this data provider")
-	}
-	page, err := provider.QueryAt(requestContext, spec, offset)
-	if err == nil && page.QueryID != "" {
-		session.mu.Lock()
-		session.status.QueryID = page.QueryID
-		session.mu.Unlock()
-	}
-	return page, err
-}
-
-func (session *compatibilityQuerySession) Cancel(context.Context) error {
-	session.mu.Lock()
-	if session.cancelled {
-		session.mu.Unlock()
-		return errQuerySessionCancelled
-	}
-	now := time.Now().UTC()
-	session.cancelled = true
-	session.status.State = querySessionCancelled
-	session.status.CompletedAt = &now
-	cancellations := session.activeCancellationsLocked()
-	session.mu.Unlock()
-	for _, cancel := range cancellations {
-		cancel()
-	}
-	return nil
-}
-
-func (session *compatibilityQuerySession) Close() error {
-	session.mu.Lock()
-	if session.cancelled {
-		session.mu.Unlock()
-		return nil
-	}
-	now := time.Now().UTC()
-	session.cancelled = true
-	session.status.State = querySessionCancelled
-	session.status.CompletedAt = &now
-	cancellations := session.activeCancellationsLocked()
-	session.mu.Unlock()
-	for _, cancel := range cancellations {
-		cancel()
-	}
-	return nil
-}
-
-func (session *compatibilityQuerySession) beginRequest(parent context.Context) (context.Context, model.QuerySpec, func(), error) {
-	session.mu.Lock()
-	if session.cancelled {
-		session.mu.Unlock()
-		return nil, model.QuerySpec{}, nil, errQuerySessionCancelled
-	}
-	requestContext, cancel := context.WithCancel(parent)
-	session.nextID++
-	requestID := session.nextID
-	session.requests[requestID] = cancel
-	spec := cloneQuerySpec(session.spec)
-	session.mu.Unlock()
-	finish := func() {
-		cancel()
-		session.mu.Lock()
-		delete(session.requests, requestID)
-		session.mu.Unlock()
-	}
-	return requestContext, spec, finish, nil
-}
-
-func (session *compatibilityQuerySession) activeCancellationsLocked() []context.CancelFunc {
-	cancellations := make([]context.CancelFunc, 0, len(session.requests))
-	for requestID, cancel := range session.requests {
-		cancellations = append(cancellations, cancel)
-		delete(session.requests, requestID)
-	}
-	return cancellations
 }

@@ -25,6 +25,10 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if err != nil {
 		return server.Runtime{}, err
 	}
+	options, err := sessionOptionsFromEnv()
+	if err != nil {
+		return server.Runtime{}, err
+	}
 	if caller {
 		// Hosted caller's rights: no shared connection; each person's queries
 		// run under their own Snowflake identity.
@@ -36,7 +40,7 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		if err != nil {
 			return server.Runtime{}, err
 		}
-		return server.NewCallerRuntime(access, logger), nil
+		return server.NewCallerRuntime(access, logger, options...), nil
 	}
 	provider, mode, err := providerFromEnvironment()
 	if err != nil {
@@ -50,7 +54,7 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if !managed {
 		profiles = openProfileStore(logger)
 	}
-	return server.NewRuntime(provider, mode, managed, profiles, logger), nil
+	return server.NewRuntime(provider, mode, managed, profiles, logger, options...), nil
 }
 
 func main() {

@@ -8,57 +8,60 @@ import (
 	"github.com/willyg42/gridline/internal/model"
 )
 
-type closableSession struct{ closed bool }
-
-func (*closableSession) Status() providerQuerySessionStatus {
-	return providerQuerySessionStatus{State: querySessionReady}
-}
-
-func (*closableSession) Page(context.Context, string) (model.QueryPage, error) {
-	return model.QueryPage{}, nil
-}
-
-func (*closableSession) PageAt(context.Context, int64) (model.QueryPage, error) {
-	return model.QueryPage{}, nil
-}
-
-func (*closableSession) Cancel(context.Context) error { return nil }
-
-func (session *closableSession) Close() error { session.closed = true; return nil }
-
-func TestQuerySessionStoreResetClosesEverySession(t *testing.T) {
+func TestQuerySessionStoreResetForgetsEverySession(t *testing.T) {
 	store := newQuerySessionStore()
-	first, second := &closableSession{}, &closableSession{}
-	if _, err := store.create("a", localPrincipalID, model.QuerySpec{}, first); err != nil {
+	ctx := context.Background()
+	for _, id := range []string{"a", "b"} {
+		if _, err := store.create(ctx, id, localPrincipalID, model.QuerySpec{Limit: 25}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running, finish, err := store.begin(ctx, "a", localPrincipalID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.create("b", localPrincipalID, model.QuerySpec{}, second); err != nil {
-		t.Fatal(err)
-	}
+	defer finish()
 	store.reset()
-	if !first.closed || !second.closed {
-		t.Fatal("switching connections must close sessions opened against the old account")
-	}
-	if _, found := store.get("a", localPrincipalID); found {
+	if _, found, _ := store.get(ctx, "a", localPrincipalID); found {
 		t.Fatal("sessions must be forgotten after a reset")
 	}
+	if running.Err() == nil {
+		t.Fatal("switching connections must stop pages running against the old account")
+	}
 }
 
-func TestQuerySessionStoreDeleteReturnsTheSession(t *testing.T) {
+func TestQuerySessionStoreDeleteIsForTheOwnerOnly(t *testing.T) {
 	store := newQuerySessionStore()
-	session := &closableSession{}
-	if _, err := store.create("a", localPrincipalID, model.QuerySpec{}, session); err != nil {
+	ctx := context.Background()
+	if _, err := store.create(ctx, "a", "ana", model.QuerySpec{Limit: 25}); err != nil {
 		t.Fatal(err)
 	}
-	removed, found := store.delete("a", localPrincipalID)
-	if !found || removed.Provider != session {
-		t.Fatalf("removed = %+v found = %v", removed, found)
+	if err := store.delete(ctx, "a", "ben"); err != nil {
+		t.Fatal(err)
 	}
-	if _, found := store.delete("a", localPrincipalID); found {
-		t.Fatal("a second delete must find nothing")
+	if _, found, _ := store.get(ctx, "a", "ana"); !found {
+		t.Fatal("someone else's delete must not remove the session")
+	}
+	if err := store.delete(ctx, "a", "ana"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, _ := store.get(ctx, "a", "ana"); found {
+		t.Fatal("the owner's delete must remove the session")
 	}
 }
 
+func TestStoppingAnOwnerStopsOnlyTheirPages(t *testing.T) {
+	store := newQuerySessionStore()
+	ctx := context.Background()
+	ana, finishAna, _ := store.begin(ctx, "a", "ana")
+	defer finishAna()
+	ben, finishBen, _ := store.begin(ctx, "b", "ben")
+	defer finishBen()
+	store.stopOwner("ana")
+	if ana.Err() == nil || ben.Err() != nil {
+		t.Fatalf("ana %v, ben %v", ana.Err(), ben.Err())
+	}
+}
 func TestAggregateCacheResetForgetsResults(t *testing.T) {
 	cache := newAggregateResultCache()
 	now := time.Now()

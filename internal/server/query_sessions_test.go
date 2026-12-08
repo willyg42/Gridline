@@ -124,13 +124,7 @@ func TestQuerySessionExpires(t *testing.T) {
 	store.ttl = time.Minute
 	store.now = func() time.Time { return now }
 	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), sessions: store}
-	spec := model.QuerySpec{Limit: 25, Direction: "asc"}
-	providerSession := newCompatibilityQuerySession(app.provider, spec)
-	sessionID, err := model.NewID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.create(sessionID, localPrincipalID, spec, providerSession)
+	session, err := store.create(context.Background(), "s1", localPrincipalID, model.QuerySpec{Limit: 25, Direction: "asc"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,25 +135,21 @@ func TestQuerySessionExpires(t *testing.T) {
 	if recorder.Code != http.StatusGone {
 		t.Fatalf("expected 410, got %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if providerSession.Status().State != querySessionCancelled {
-		t.Fatal("expired session did not close its provider resource")
+	if _, found, _ := store.repository.Get(context.Background(), session.ID, now); found {
+		t.Fatal("an expired session must be removed")
 	}
 }
 
 func TestQuerySessionClonesDefinitionAndIgnoresCreationCursor(t *testing.T) {
 	store := newQuerySessionStore()
 	spec := model.QuerySpec{Cursor: "client-controlled", Limit: 25, Direction: "asc", Columns: []string{"order_id"}}
-	sessionID, err := model.NewID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	session, err := store.create(sessionID, localPrincipalID, spec, newCompatibilityQuerySession(demo.Provider{}, spec))
+	session, err := store.create(context.Background(), "s1", localPrincipalID, spec)
 	if err != nil {
 		t.Fatal(err)
 	}
 	spec.Columns[0] = "mutated"
-	stored, ok := store.get(session.ID, localPrincipalID)
-	if !ok {
+	stored, ok, err := store.get(context.Background(), session.ID, localPrincipalID)
+	if err != nil || !ok {
 		t.Fatal("query session was not stored")
 	}
 	if stored.Spec.Cursor != "" {
@@ -168,9 +158,15 @@ func TestQuerySessionClonesDefinitionAndIgnoresCreationCursor(t *testing.T) {
 	if stored.Spec.Columns[0] != "order_id" {
 		t.Fatalf("query session definition was mutated: %#v", stored.Spec.Columns)
 	}
+	stored.Spec.Columns[0] = "changed by a reader"
+	again, _, _ := store.get(context.Background(), session.ID, localPrincipalID)
+	if again.Spec.Columns[0] != "order_id" {
+		t.Fatal("a reader must not change the stored definition")
+	}
 }
 
 type blockingTableProvider struct {
+	demo.Provider
 	started chan struct{}
 }
 
@@ -182,53 +178,69 @@ func (provider blockingTableProvider) Query(ctx context.Context, _ model.QuerySp
 
 func TestQuerySessionCancelStopsInflightPage(t *testing.T) {
 	provider := blockingTableProvider{started: make(chan struct{})}
-	session := newCompatibilityQuerySession(provider, model.QuerySpec{Limit: 25, Direction: "asc"})
-	result := make(chan error, 1)
-	go func() {
-		_, err := session.Page(context.Background(), "")
-		result <- err
-	}()
+	app := application{provider: provider, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	handler := app.routes()
+	created := do(handler, "", http.MethodPost, "/api/v1/query-sessions", `{"limit":25,"direction":"asc"}`)
+	id := between(created.Body.String(), `"id":"`, `"`)
+	result := make(chan int, 1)
+	go func() { result <- do(handler, "", http.MethodGet, "/api/v1/query-sessions/"+id+"/pages", "").Code }()
 	select {
 	case <-provider.started:
 	case <-time.After(time.Second):
 		t.Fatal("page request did not start")
 	}
-	if err := session.Cancel(context.Background()); err != nil {
-		t.Fatalf("cancel session: %v", err)
+	if got := do(handler, "", http.MethodPost, "/api/v1/query-sessions/"+id+"/cancel", "").Code; got != http.StatusOK {
+		t.Fatalf("cancel status %d", got)
 	}
 	select {
-	case err := <-result:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("page error = %v, want context cancellation", err)
+	case code := <-result:
+		if code == http.StatusOK {
+			t.Fatal("a cancelled page must not succeed")
 		}
 	case <-time.After(time.Second):
 		t.Fatal("in-flight page was not cancelled")
 	}
 }
 
+func TestQuerySessionCloseStopsInflightPage(t *testing.T) {
+	provider := blockingTableProvider{started: make(chan struct{})}
+	app := application{provider: provider, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	handler := app.routes()
+	created := do(handler, "", http.MethodPost, "/api/v1/query-sessions", `{"limit":25,"direction":"asc"}`)
+	id := between(created.Body.String(), `"id":"`, `"`)
+	result := make(chan int, 1)
+	go func() { result <- do(handler, "", http.MethodGet, "/api/v1/query-sessions/"+id+"/pages", "").Code }()
+	<-provider.started
+	if got := do(handler, "", http.MethodDelete, "/api/v1/query-sessions/"+id, "").Code; got != http.StatusNoContent {
+		t.Fatalf("close status %d", got)
+	}
+	select {
+	case <-result:
+	case <-time.After(time.Second):
+		t.Fatal("closing a session must stop its running page")
+	}
+	if got := do(handler, "", http.MethodGet, "/api/v1/query-sessions/"+id, "").Code; got != http.StatusGone {
+		t.Fatalf("a closed session must be gone, got %d", got)
+	}
+}
+
 func TestQuerySessionStoreRejectsCapacityWithoutEviction(t *testing.T) {
-	store := newQuerySessionStore()
-	store.maximum = 1
-	firstProvider := newCompatibilityQuerySession(demo.Provider{}, model.QuerySpec{Limit: 25, Direction: "asc"})
-	if _, err := store.create("first", localPrincipalID, model.QuerySpec{Limit: 25, Direction: "asc"}, firstProvider); err != nil {
+	store := newSharedQuerySessionStore(newMemorySessionRepository(1), 0)
+	spec := model.QuerySpec{Limit: 25, Direction: "asc"}
+	if _, err := store.create(context.Background(), "first", localPrincipalID, spec); err != nil {
 		t.Fatal(err)
 	}
-	secondProvider := newCompatibilityQuerySession(demo.Provider{}, model.QuerySpec{Limit: 25, Direction: "asc"})
-	if _, err := store.create("second", localPrincipalID, model.QuerySpec{Limit: 25, Direction: "asc"}, secondProvider); !errors.Is(err, errQuerySessionCapacity) {
+	if _, err := store.create(context.Background(), "second", localPrincipalID, spec); !errors.Is(err, errQuerySessionCapacity) {
 		t.Fatalf("capacity error = %v", err)
 	}
-	if _, found := store.get("first", localPrincipalID); !found {
+	if _, found, _ := store.get(context.Background(), "first", localPrincipalID); !found {
 		t.Fatal("existing session was evicted")
-	}
-	if firstProvider.Status().State != querySessionReady {
-		t.Fatalf("existing session state = %q", firstProvider.Status().State)
 	}
 }
 
 func TestQuerySessionEndpointReportsCapacity(t *testing.T) {
-	store := newQuerySessionStore()
-	store.maximum = 1
-	if _, err := store.create("existing", localPrincipalID, model.QuerySpec{Limit: 25, Direction: "asc"}, newCompatibilityQuerySession(demo.Provider{}, model.QuerySpec{Limit: 25, Direction: "asc"})); err != nil {
+	store := newSharedQuerySessionStore(newMemorySessionRepository(1), 0)
+	if _, err := store.create(context.Background(), "existing", localPrincipalID, model.QuerySpec{Limit: 25, Direction: "asc"}); err != nil {
 		t.Fatal(err)
 	}
 	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), sessions: store}
@@ -242,7 +254,6 @@ func TestQuerySessionEndpointReportsCapacity(t *testing.T) {
 		t.Fatalf("retry header = %q", recorder.Header().Get("Retry-After"))
 	}
 }
-
 func TestQuerySessionReportsStatusAndCancels(t *testing.T) {
 	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	handler := app.routes()
