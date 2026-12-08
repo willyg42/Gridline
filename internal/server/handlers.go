@@ -32,6 +32,9 @@ type application struct {
 	callers *callerIdentity
 	// exports holds pending download tickets; created on first use.
 	exports *exportStore
+	// workbooks, when set, keeps workbooks on the server (hosted deployments
+	// with caller identity only).
+	workbooks *workbookStore
 }
 
 // providerFor returns the data provider for whoever made the request. With
@@ -71,6 +74,10 @@ func (app application) routes() http.Handler {
 	}
 	app.exports.logger = app.logger
 	app.exports.startSweeper(sessionSweepEach)
+	if app.workbooks != nil {
+		app.workbooks.logger = app.logger
+		app.workbooks.startSweeper(sessionSweepEach)
+	}
 	if app.people != nil {
 		sessions, callers := app.sessions, app.callers
 		app.people.onEvict = func(who Principal) {
@@ -98,6 +105,11 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
+	mux.HandleFunc("GET /api/v1/workbooks", app.handleListWorkbooks)
+	mux.HandleFunc("POST /api/v1/workbooks", app.handleCreateWorkbook)
+	mux.HandleFunc("GET /api/v1/workbooks/{id}", app.handleGetWorkbook)
+	mux.HandleFunc("PUT /api/v1/workbooks/{id}", app.handleSaveWorkbook)
+	mux.HandleFunc("DELETE /api/v1/workbooks/{id}", app.handleDeleteWorkbook)
 	mux.HandleFunc("POST /api/v1/pivot", app.handlePivot)
 	mux.HandleFunc("POST /api/v1/distinct-values", app.handleDistinctValues)
 	mux.HandleFunc("POST /api/v1/column-statistics", app.handleColumnStatistics)

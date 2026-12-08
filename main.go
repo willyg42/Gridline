@@ -25,7 +25,7 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if err != nil {
 		return server.Runtime{}, err
 	}
-	options, err := sharedStateOptionsFromEnv()
+	options, err := sharedStateOptionsFromEnv(caller)
 	if err != nil {
 		return server.Runtime{}, err
 	}

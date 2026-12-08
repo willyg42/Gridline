@@ -335,7 +335,7 @@ instance is acceptable.
   Save, share read-only, and keep versions of workbooks on the server, with
   autosave. Hosted deployments with caller identity only. Design:
   `docs/workbook-repository-design.md`.
-  - [ ] Repository and API: create, open, list, save with conflict checks,
+  - [x] Repository and API: create, open, list, save with conflict checks,
     delete to the trash, with a Snowflake table behind
     `GRIDLINE_WORKBOOK_TABLE`.
   - [ ] Open from and save to the server in the browser, with autosave and the

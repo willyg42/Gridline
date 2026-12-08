@@ -279,7 +279,7 @@ func (app application) handleConnection(w http.ResponseWriter, r *http.Request) 
 	}
 	switch r.Method {
 	case http.MethodGet:
-		response := map[string]any{"connection": app.connections.Info()}
+		response := map[string]any{"connection": app.connections.Info(), "workbooks": app.workbooks != nil}
 		if app.connections.profiles != nil {
 			response["profiles"] = app.connections.profiles.List()
 			if last := app.connections.profiles.Last(); last != "" {
