@@ -46,15 +46,21 @@ func callerIdentityFromEnv() (bool, error) {
 
 // sharedStateOptionsFromEnv keeps query sessions (GRIDLINE_SESSION_TABLE) and
 // export download tickets (GRIDLINE_EXPORT_TABLE) in shared Snowflake tables,
-// so several instances can serve one deployment.
-func sharedStateOptionsFromEnv() ([]server.RuntimeOption, error) {
+// so several instances can serve one deployment, and keeps workbooks on the
+// server (GRIDLINE_WORKBOOK_TABLE), which needs caller identity so that each
+// workbook has a verified owner.
+func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 	sessionTable := strings.TrimSpace(os.Getenv("GRIDLINE_SESSION_TABLE"))
 	exportTable := strings.TrimSpace(os.Getenv("GRIDLINE_EXPORT_TABLE"))
-	if sessionTable == "" && exportTable == "" {
+	workbookTable := strings.TrimSpace(os.Getenv("GRIDLINE_WORKBOOK_TABLE"))
+	if sessionTable == "" && exportTable == "" && workbookTable == "" {
 		return nil, nil
 	}
+	if workbookTable != "" && !caller {
+		return nil, errors.New("GRIDLINE_WORKBOOK_TABLE needs GRIDLINE_IDENTITY=caller, so that every workbook has a verified owner")
+	}
 	if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "snowflake" {
-		return nil, errors.New("GRIDLINE_SESSION_TABLE and GRIDLINE_EXPORT_TABLE need APP_DATA_MODE=snowflake")
+		return nil, errors.New("GRIDLINE_SESSION_TABLE, GRIDLINE_EXPORT_TABLE and GRIDLINE_WORKBOOK_TABLE need APP_DATA_MODE=snowflake")
 	}
 	settings, err := snowflakeSettingsFromEnv()
 	if err != nil {
@@ -74,6 +80,13 @@ func sharedStateOptionsFromEnv() ([]server.RuntimeOption, error) {
 			return nil, err
 		}
 		options = append(options, server.WithSharedExports(repository))
+	}
+	if workbookTable != "" {
+		repository, err := snowflake.OpenWorkbookRepository(settings, workbookTable)
+		if err != nil {
+			return nil, err
+		}
+		options = append(options, server.WithWorkbooks(repository))
 	}
 	return options, nil
 }

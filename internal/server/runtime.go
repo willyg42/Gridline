@@ -38,6 +38,16 @@ func WithSharedExports(repository model.ExportTicketRepository) RuntimeOption {
 	}
 }
 
+// WithWorkbooks keeps workbooks on the server. It applies only to a runtime
+// that verifies each caller (NewCallerRuntime); elsewhere every request runs as
+// one identity and workbooks could not have separate owners. The runtime closes
+// the repository.
+func WithWorkbooks(repository model.WorkbookRepository) RuntimeOption {
+	return func(app *application) {
+		app.workbooks = newWorkbookStore(repository)
+	}
+}
+
 // NewRuntime builds the HTTP application around a data provider.
 func NewRuntime(provider model.TableProvider, mode string, managed bool, profiles *ProfileStore, logger *slog.Logger, options ...RuntimeOption) Runtime {
 	if configurable, ok := provider.(interface{ SetLogger(*slog.Logger) }); ok {
@@ -84,10 +94,18 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	if app.exports == nil {
 		app.exports = newExportStore()
 	}
+	if app.workbooks != nil && app.callers == nil {
+		app.logger.Error("server workbooks need caller identity; they are turned off")
+		closeIfCloser(app.workbooks.repository)
+		app.workbooks = nil
+	}
 	sessions, exports := app.sessions, app.exports
 	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed}
 	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) },
 		exports.Close, func() { closeIfCloser(exports.repository) })
+	if workbooks := app.workbooks; workbooks != nil {
+		runtime.close = append(runtime.close, workbooks.Close, func() { closeIfCloser(workbooks.repository) })
+	}
 	return runtime
 }
 

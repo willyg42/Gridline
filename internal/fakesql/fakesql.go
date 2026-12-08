@@ -117,7 +117,30 @@ func (fakeConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("n
 
 func (fakeConn) Close() error { return nil }
 
-func (fakeConn) Begin() (driver.Tx, error) { return nil, errors.New("not supported") }
+// Begin starts a transaction. BEGIN, COMMIT and ROLLBACK are recorded as calls
+// so tests can check what ran together; nothing is undone on rollback.
+func (conn fakeConn) Begin() (driver.Tx, error) {
+	conn.fake.record("BEGIN")
+	return fakeTx(conn), nil
+}
+
+type fakeTx struct{ fake *Database }
+
+func (tx fakeTx) Commit() error {
+	tx.fake.record("COMMIT")
+	return nil
+}
+
+func (tx fakeTx) Rollback() error {
+	tx.fake.record("ROLLBACK")
+	return nil
+}
+
+func (fake *Database) record(query string) {
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	fake.Calls = append(fake.Calls, Call{Query: query, exec: true})
+}
 
 func (conn fakeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	response, err := conn.fake.respond(query, args, false)

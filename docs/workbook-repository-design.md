@@ -28,15 +28,17 @@ serialized workbook (definitions, layouts, formulas, typed cells, formats,
 charts). It never holds query results, session ids or credentials. The server
 treats the content as an opaque JSON document:
 
-- It checks that the body is JSON with the workbook envelope and a version it
-  understands, and that it is at most 8 MB (a Snowflake text value holds 16 MB;
+- It checks that the body is JSON with the workbook envelope (`format`, a
+  positive `version` and a `workbook` object; the browser refuses versions newer
+  than it knows), and that it is at most 8 MB (a Snowflake text value holds 16 MB;
   a larger workbook can still be saved to a file).
 - It does not run anything from it. Opening a workbook rebuilds each table's
   query definition in the browser, and every page, count and export request is
   validated and run as the person who opened it, exactly as now.
 
 Three tables, written by the service's own connection like the other state
-tables (`TIMESTAMP_NTZ` holding UTC):
+tables (`TIMESTAMP_NTZ` holding UTC). `GRIDLINE_WORKBOOK_TABLE` names the first;
+the others are beside it with `_VERSIONS` and `_SHARES` added to its name:
 
 ```sql
 CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOKS (
@@ -48,10 +50,11 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOKS (
   CREATED_AT TIMESTAMP_NTZ NOT NULL,
   UPDATED_AT TIMESTAMP_NTZ NOT NULL,
   UPDATED_BY VARCHAR NOT NULL,
+  VERSIONED_AT TIMESTAMP_NTZ NOT NULL, -- when the newest history entry was recorded
   DELETED_AT TIMESTAMP_NTZ          -- set while the workbook is in the trash
 );
 
-CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOK_VERSIONS (
+CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOKS_VERSIONS (
   WORKBOOK_ID VARCHAR NOT NULL,
   VERSION_ID VARCHAR NOT NULL,
   REVISION NUMBER NOT NULL,          -- the workbook revision this copy was taken from
@@ -61,7 +64,7 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOK_VERSIONS (
   CONTENT VARCHAR NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOK_SHARES (
+CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOKS_SHARES ( -- added with sharing
   WORKBOOK_ID VARCHAR NOT NULL,
   PERSON VARCHAR NOT NULL,           -- a Snowflake user name, as CURRENT_USER() returns it
   GRANTED_AT TIMESTAMP_NTZ NOT NULL
@@ -70,8 +73,8 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.WORKBOOK_SHARES (
 
 The content holds filter values and anything a person typed, so the tables are
 readable only by the service role and its operators, like the session and count
-tables. They live in their own settings so an operator can place them in a
-schema with its own retention and backup.
+tables. An operator can name a table in a schema with its own retention and
+backup.
 
 ## Who may do what
 
@@ -151,7 +154,7 @@ API.
 | Request | Does |
 | --- | --- |
 | `GET /api/v1/workbooks` | The caller's workbooks and those shared with them: id, name, owner, role, updated time. Sorted by last update. |
-| `POST /api/v1/workbooks` | Create from `{name, content}`; returns `{id, revision}`. |
+| `POST /api/v1/workbooks` | Create from `{name, content}`; returns the summary (id, name, revision, ...). A person may have 500 workbooks. |
 | `GET /api/v1/workbooks/{id}` | `{id, name, owner, role, revision, updatedAt, updatedBy, content}`. |
 | `PUT /api/v1/workbooks/{id}` | Save `{baseRevision, content, name?, kind}`; 409 on a conflict. |
 | `DELETE /api/v1/workbooks/{id}` | Move to the trash. |
@@ -178,9 +181,12 @@ not credentials: the role check above runs on every request.
 
 ## Changes, in order
 
-1. **Repository and API.** Model, in-memory and Snowflake repositories, create,
-   open, list, save with conflict checks, delete to trash and the sweep. Tests
-   with two people and two server instances sharing one repository.
+1. **Repository and API.** *(Done.)* Model, in-memory and Snowflake
+   repositories, create, open, list, save with conflict checks, delete to trash
+   and the sweep. Tests with two people and two server instances sharing one
+   repository, and the Snowflake statements against a fake. Each change runs in
+   one Snowflake transaction, and a save updates the row only while it is still
+   at the base revision.
 2. **Open and save in the browser.** File menu items, the open dialog, binding
    and autosave, the conflict bar.
 3. **Sharing.** The share dialog, the shared list, view-only mode, Save a copy.
