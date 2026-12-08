@@ -28,6 +28,7 @@
             <div class="file-menu-list" id="fileMenuList" role="menu" aria-label="File">
               <button class="menu-item" id="newWorkbookButton" type="button" role="menuitem">New workbook</button>
               <button class="menu-item" id="openWorkbookButton" type="button" role="menuitem">Open…<kbd data-shortcut="O"></kbd></button>
+              <button class="menu-item" id="openServerWorkbookButton" type="button" role="menuitem" hidden>Open from server…</button>
               <div class="menu-section" id="recentSection" hidden>
                 <div class="menu-heading">Recent</div>
                 <div class="recent-list" id="recentList"></div>
@@ -35,6 +36,7 @@
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="saveWorkbookButton" type="button" role="menuitem">Save<kbd data-shortcut="S"></kbd></button>
               <button class="menu-item" id="saveAsWorkbookButton" type="button" role="menuitem">Save as…<kbd data-shortcut="Shift S"></kbd></button>
+              <button class="menu-item" id="saveServerWorkbookButton" type="button" role="menuitem" hidden>Save to server…</button>
               <button class="menu-item" id="showInFolderButton" type="button" role="menuitem" hidden>Show in folder</button>
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="exportButton" type="button" role="menuitem">Export view as CSV</button>
@@ -50,6 +52,11 @@
           <button class="button primary" id="connectionButton" type="button">Connect to Snowflake</button>
         </div>
       </header>
+      <div class="workbook-conflict" id="serverConflictBar" role="alert" hidden>
+        <span id="serverConflictText"></span>
+        <button class="button ghost" id="serverConflictCopy" type="button">Save as a copy…</button>
+        <button class="button ghost" id="serverConflictReload" type="button">Discard my changes and reload</button>
+      </div>
 
       <section class="metrics empty" id="datasetMetrics" aria-label="Dataset status" hidden>
         <div class="metrics-empty" id="metricsEmpty"></div>
@@ -491,6 +498,28 @@
 	  <button class="button ghost" id="cancelDeleteWorksheetButton" type="button">Cancel</button>
 	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
 	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverOpenDialog" aria-labelledby="serverOpenTitle">
+	<h2 id="serverOpenTitle">Open from server</h2>
+	<p class="server-workbook-status" id="serverOpenStatus" role="status"></p>
+	<ul class="server-workbook-list" id="serverWorkbookList" aria-label="Your workbooks"></ul>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="serverOpenCancel" type="button">Cancel</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverSaveDialog" aria-labelledby="serverSaveTitle">
+	<form id="serverSaveForm">
+	  <h2 id="serverSaveTitle">Save to server</h2>
+	  <p>The workbook is kept on this server under your name, and changes are then saved as you work. Query results are not saved; opening it runs the queries again.</p>
+	  <label class="server-workbook-name">Name
+		<input id="serverSaveName" maxlength="120" autocomplete="off" required>
+	  </label>
+	  <p class="server-workbook-status" id="serverSaveStatus" role="status"></p>
+	  <div class="delete-sheet-actions">
+		<button class="button ghost" id="serverSaveCancel" type="button">Cancel</button>
+		<button class="button primary" id="serverSaveConfirm" type="submit">Save</button>
+	  </div>
+	</form>
   </dialog>
   <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle">
 	<h2 id="saveChangesTitle">Save changes to this workbook?</h2>

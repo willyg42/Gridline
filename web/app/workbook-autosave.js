@@ -1,7 +1,8 @@
-// Desktop file integration beyond save and open: autosave to the workbook file
-// the window is bound to, the recent-files list, and "Show in folder". All of it
-// needs the native bridge (window.go.desktop.DesktopFiles); in a browser the
-// controls stay hidden and the workbook is kept in browser storage as before.
+// Autosave to where the window is bound: a workbook file in the desktop window,
+// or a workbook on the server (server-workbooks.js sets that target). Also the
+// desktop recent-files list and "Show in folder", which need the native bridge
+// (window.go.desktop.DesktopFiles). Unbound, the workbook is kept in browser
+// storage only.
 import { serializeWorkbook, workbookToFileText, WORKBOOK_VERSION } from "./globals.js";
 import { elements } from "./elements.js";
 import { showToast } from "./toast.js";
@@ -18,6 +19,11 @@ export function workbookFileText() {
 let timer = null;
 let failedMessage = "";
 let boundName = "";
+// serverTarget is the server workbook this window autosaves to, or null:
+// { name, conflict, write(text, kind) }. write resolves once saved and throws
+// when the save failed; on a conflict the target is replaced by one with
+// conflict set, and autosave stops until the person chooses what to do.
+let serverTarget = null;
 
 // The fingerprint of the workbook as last written to a file is kept beside the
 // browser copy, so after a restart the window still knows whether the stored
@@ -52,17 +58,26 @@ export function noteWrittenToFile(fingerprint = workbookFingerprint()) {
 // from what was last written to a file.
 export function hasUnsavedWork(blank = () => false) {
 	if (boundName && nativeFiles()) return false;
+	// Pending changes reach the server before the workbook is replaced.
+	if (serverTarget && !serverTarget.conflict) return false;
 	if (blank()) return false;
+	return !matchesLastSave();
+}
+
+// matchesLastSave reports whether the workbook is exactly what was last written
+// to a file or the server.
+export function matchesLastSave() {
 	try {
-		return localStorage.getItem(inFileKey) !== workbookFingerprint();
+		return localStorage.getItem(inFileKey) === workbookFingerprint();
 	} catch {
-		return true;
+		return false;
 	}
 }
 
 // describeSaved is the label beside the title: where the workbook is kept.
 // In the desktop window, once a file is chosen the autosave status says it instead.
-export function describeSaved({ desktop, fileName, storeFailed }) {
+export function describeSaved({ desktop, fileName, storeFailed, server = false }) {
+	if (server) return { text: "", tone: "", title: "" };
 	if (storeFailed) return { text: "Not saved", tone: "failed", title: "This workbook could not be stored. Use File › Save to keep a copy as a file." };
 	if (desktop && fileName) return { text: "", tone: "", title: "" };
 	if (desktop) return { text: "Not saved to a file", tone: "unsaved", title: "Kept in this window until you use File › Save to choose a file." };
@@ -77,8 +92,9 @@ export function noteBrowserStore(ok) {
 	renderStatus();
 }
 
-export function describeAutosave({ name, failed }) {
+export function describeAutosave({ name, failed, conflict = false }) {
 	if (!name) return "";
+	if (conflict) return `Not saved: ${name} changed elsewhere`;
 	if (failed) return `Could not save ${name}`;
 	return `Autosaving to ${name}`;
 }
@@ -86,9 +102,10 @@ export function describeAutosave({ name, failed }) {
 function renderStatus() {
 	const status = elements.autosaveState;
 	if (!status) return;
-	const text = describeAutosave({ name: boundName, failed: Boolean(failedMessage) });
+	const name = serverTarget?.name || boundName;
+	const text = describeAutosave({ name, failed: Boolean(failedMessage), conflict: Boolean(serverTarget?.conflict) });
 	status.textContent = text;
-	status.title = failedMessage || "";
+	status.title = failedMessage || (serverTarget ? "Kept on the server. Changes are saved as you work." : "");
 	status.hidden = !text;
 	status.classList.toggle("failed", Boolean(failedMessage));
 	if (elements.showInFolder) elements.showInFolder.hidden = !boundName;
@@ -98,7 +115,7 @@ function renderStatus() {
 function renderSaved() {
 	const label = elements.savedState;
 	if (!label) return;
-	const saved = describeSaved({ desktop: Boolean(nativeFiles()), fileName: boundName, storeFailed });
+	const saved = describeSaved({ desktop: Boolean(nativeFiles()), fileName: boundName, storeFailed, server: Boolean(serverTarget) });
 	label.hidden = !saved.text;
 	label.title = saved.title;
 	label.classList.toggle("unsaved", saved.tone === "unsaved");
@@ -106,8 +123,9 @@ function renderSaved() {
 	if (elements.savedStateText) elements.savedStateText.textContent = saved.text;
 }
 
-async function writeNow() {
+async function writeNow(kind = "autosave") {
 	timer = null;
+	if (serverTarget) return writeToServer(kind);
 	const native = nativeFiles();
 	if (!native || !boundName) return;
 	try {
@@ -121,9 +139,62 @@ async function writeNow() {
 	renderStatus();
 }
 
+async function writeToServer(kind) {
+	if (serverTarget.conflict) return false;
+	// Loading a table records when it was refreshed, which is not a change worth
+	// a new revision: another window would see it as a conflicting save.
+	if (kind === "autosave" && matchesLastSave()) return true;
+	try {
+		const fingerprint = workbookFingerprint();
+		await serverTarget.write(workbookFileText(), kind);
+		noteWrittenToFile(fingerprint);
+		failedMessage = "";
+	} catch (error) {
+		failedMessage = String(error?.message || error || "The workbook could not be saved");
+	}
+	renderStatus();
+	return !failedMessage;
+}
+
+// saveToServerNow saves the bound server workbook at once and records a
+// version in its history (File › Save). It resolves to true once saved.
+export function saveToServerNow() {
+	if (!serverTarget) return Promise.resolve(false);
+	clearTimeout(timer);
+	return writeNow("save");
+}
+
+// autosaveProblem is why the last save failed, or "".
+export function autosaveProblem() {
+	return failedMessage;
+}
+
+// noteServerTarget binds the window to a server workbook (see serverTarget), or
+// unbinds it with null.
+export function noteServerTarget(target) {
+	serverTarget = target || null;
+	if (!serverTarget || serverTarget.conflict) {
+		clearTimeout(timer);
+		timer = null;
+	}
+	failedMessage = "";
+	renderStatus();
+}
+
+export function serverBound() {
+	return Boolean(serverTarget);
+}
+
 // scheduleAutosave is called after every workbook change. It is a no-op until
-// the window is bound to a file, and it coalesces bursts of edits into one write.
+// the window is bound to a file or a server workbook, and it coalesces bursts
+// of edits into one write.
 export function scheduleAutosave() {
+	if (serverTarget) {
+		if (serverTarget.conflict) return;
+		clearTimeout(timer);
+		timer = setTimeout(writeNow, autosaveDelayMilliseconds);
+		return;
+	}
 	if (!boundName || !nativeFiles()) return;
 	clearTimeout(timer);
 	timer = setTimeout(writeNow, autosaveDelayMilliseconds);

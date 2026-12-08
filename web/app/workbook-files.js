@@ -11,7 +11,8 @@ import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { workbookFileName } from "./file-names.js";
-import { flushAutosave, hasUnsavedWork, noteBoundFile, noteWrittenToFile, registerAutosave, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
+import { autosaveProblem, flushAutosave, hasUnsavedWork, noteBoundFile, noteWrittenToFile, registerAutosave, saveToServerNow, serverBound, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
+import { serverBindingKey, writeServerBinding } from "./server-workbook-client.js";
 import { askToSaveChanges } from "./save-changes.js";
 
 const maximumFileBytes = 20 * 1024 * 1024;
@@ -27,6 +28,15 @@ export async function saveWorkbookFile({ chooseFile = false } = {}) {
 	const fingerprint = workbookFingerprint();
 	const name = workbookFileName(state.worksheets[0]?.name);
 	const native = nativeFiles();
+	if (!native && !chooseFile && serverBound()) {
+		// Bound to a server workbook: save there, and record a version.
+		if (await saveToServerNow()) {
+			actions.showToast("Saved");
+			return true;
+		}
+		actions.showToast(autosaveProblem() || "The workbook could not be saved");
+		return false;
+	}
 	try {
 		if (native) {
 			if (!chooseFile) {
@@ -62,7 +72,7 @@ export async function saveWorkbookFile({ chooseFile = false } = {}) {
 // confirmReplace asks "Save changes?" before the workbook is replaced by action
 // (described as the subject of "replaces them"), but only when work would be
 // lost. It resolves to true when the replacement should go ahead.
-async function confirmReplace(action) {
+export async function confirmReplace(action) {
 	if (!hasUnsavedWork(workbookIsBlank)) return true;
 	const answer = await askToSaveChanges(action);
 	if (answer === "save") return saveWorkbookFile();
@@ -72,8 +82,10 @@ async function confirmReplace(action) {
 // replaceWorkbook stores workbook as this window's workbook and reloads. The old
 // workbook is kept under a second storage key in case it is needed. rebind, if
 // given, moves the desktop window to its new file (or to none). fromFile says
-// the workbook was read from a file, so it holds no work beyond that file.
-async function replaceWorkbook(workbook, rebind, { fromFile = false } = {}) {
+// the workbook was read from a file or the server, so it holds no work beyond
+// that copy. server is the server workbook the window is bound to afterwards
+// ({id, name, revision}); without it the window is no longer bound to one.
+export async function replaceWorkbook(workbook, rebind, { fromFile = false, server = null } = {}) {
 	let previous = null;
 	try {
 		await workbookWritten();
@@ -97,6 +109,7 @@ async function replaceWorkbook(workbook, rebind, { fromFile = false } = {}) {
 		}
 	}
 	if (fromFile) noteWrittenToFile(workbookFingerprint(workbook.worksheets));
+	writeServerBinding(localStorage, serverBindingKey(workbookStorageKey), server);
 	location.reload();
 	return true;
 }

@@ -1,0 +1,128 @@
+// Talking to the server's workbook API (docs/workbook-repository-design.md),
+// remembering which server workbook this window is bound to, and deciding what
+// to do with it when the page loads. No DOM here; server-workbooks.js has the
+// controls.
+
+// The binding is kept beside the browser copy of the workbook, so a reload
+// reopens the same server workbook.
+export const serverBindingKey = (storageKey) => `${storageKey}:server`;
+
+export function readServerBinding(storage, key) {
+	try {
+		const value = JSON.parse(storage.getItem(key) || "null");
+		if (value && typeof value.id === "string" && value.id && typeof value.name === "string" && Number.isInteger(value.revision)) {
+			return { id: value.id, name: value.name, revision: value.revision };
+		}
+	} catch {
+		// A damaged binding is treated as none.
+	}
+	return null;
+}
+
+export function writeServerBinding(storage, key, binding) {
+	try {
+		if (binding) storage.setItem(key, JSON.stringify({ id: binding.id, name: binding.name, revision: binding.revision }));
+		else storage.removeItem(key);
+	} catch {
+		// Without storage the window forgets the binding on reload.
+	}
+}
+
+// A WorkbookConflict means someone saved the workbook since this window's
+// revision; latest describes that save.
+export class WorkbookConflict extends Error {
+	constructor(latest) {
+		super("Not saved: someone saved this workbook after you opened it");
+		this.latest = latest || null;
+	}
+}
+
+// WorkbookGone means the workbook is no longer on the server for this person
+// (deleted, or never theirs).
+export class WorkbookGone extends Error {}
+
+// Requests from a closing page are sent with keepalive, which browsers allow
+// only for small bodies.
+const keepaliveLimit = 60 * 1024;
+
+export function createWorkbookClient(fetchImpl = (...args) => fetch(...args)) {
+	async function call(path, options = {}) {
+		const response = await fetchImpl(path, options);
+		const payload = await response.json().catch(() => ({}));
+		return { response, payload };
+	}
+	function failure(payload, fallback) {
+		return new Error(payload?.error || fallback);
+	}
+	const json = { "Content-Type": "application/json" };
+	const path = (id) => `/api/v1/workbooks/${encodeURIComponent(id)}`;
+
+	return {
+		// available reports whether this server keeps workbooks.
+		async available() {
+			try {
+				const { response, payload } = await call("/api/v1/connection");
+				return response.ok && payload.workbooks === true;
+			} catch {
+				return false;
+			}
+		},
+		async list() {
+			const { response, payload } = await call("/api/v1/workbooks");
+			if (!response.ok) throw failure(payload, "The workbook list could not be loaded");
+			return Array.isArray(payload.workbooks) ? payload.workbooks : [];
+		},
+		// open returns the workbook with its content (the workbook file object).
+		async open(id) {
+			const { response, payload } = await call(path(id));
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The workbook could not be opened");
+			return payload;
+		},
+		// create stores fileText (a workbook file) under name and returns its summary.
+		async create(name, fileText) {
+			const body = `{"name":${JSON.stringify(name)},"content":${fileText}}`;
+			const { response, payload } = await call("/api/v1/workbooks", { method: "POST", headers: json, body });
+			if (!response.ok) throw failure(payload, "The workbook could not be saved");
+			return payload;
+		},
+		// save replaces the bound workbook's content if it is still at the bound
+		// revision; kind is "save" (recorded in the history) or "autosave".
+		async save(binding, fileText, kind) {
+			const body = `{"baseRevision":${binding.revision},"kind":${JSON.stringify(kind)},"content":${fileText}}`;
+			const { response, payload } = await call(path(binding.id), { method: "PUT", headers: json, body, keepalive: body.length < keepaliveLimit });
+			if (response.status === 409) throw new WorkbookConflict(payload.workbook);
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The workbook could not be saved");
+			return payload;
+		},
+	};
+}
+
+// startupAction decides what a page bound to a server workbook does when it
+// loads. latest is the server's summary, or null when the workbook is gone;
+// savedHere says the browser copy is exactly what this window last saved.
+//   "unbind"   the workbook is gone; keep the browser copy, unbound
+//   "none"     nothing to do
+//   "save"     the browser copy has changes the server lacks; save them
+//   "adopt"    someone saved a newer copy and this window has no changes; load it
+//   "conflict" both changed; ask
+export function startupAction({ binding, latest, savedHere }) {
+	if (!latest) return "unbind";
+	if (latest.revision === binding.revision) return savedHere ? "none" : "save";
+	if (latest.revision < binding.revision) return "save";
+	return savedHere ? "adopt" : "conflict";
+}
+
+// describeConflict is the conflict bar's message.
+export function describeConflict(latest, formatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })) {
+	const who = latest?.updatedBy || "Someone";
+	const when = latest?.updatedAt ? ` at ${formatTime(latest.updatedAt)}` : "";
+	return `${who} saved this workbook${when}, after you opened it. Your changes since then are not saved.`;
+}
+
+// copyName suggests a name for a copy of a workbook.
+export function copyName(name) {
+	const base = String(name || "Workbook").trim() || "Workbook";
+	return `${base} (copy)`.slice(0, 120);
+}
