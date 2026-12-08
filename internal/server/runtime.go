@@ -48,6 +48,18 @@ func WithWorkbooks(repository model.WorkbookRepository) RuntimeOption {
 	}
 }
 
+// WithStagedExports lets Snowflake write very large exports in the background.
+// Jobs are kept in repository, or in this process when it is nil. The runtime
+// closes the repository.
+func WithStagedExports(repository model.StagedExportRepository) RuntimeOption {
+	return func(app *application) {
+		if repository == nil {
+			repository = newMemoryStagedRepository(stagedMemoryMaximum)
+		}
+		app.staged = newStagedExportStore(repository)
+	}
+}
+
 // NewRuntime builds the HTTP application around a data provider.
 func NewRuntime(provider model.TableProvider, mode string, managed bool, profiles *ProfileStore, logger *slog.Logger, options ...RuntimeOption) Runtime {
 	if configurable, ok := provider.(interface{ SetLogger(*slog.Logger) }); ok {
@@ -103,6 +115,9 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed}
 	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) },
 		exports.Close, func() { closeIfCloser(exports.repository) })
+	if staged := app.staged; staged != nil {
+		runtime.close = append(runtime.close, staged.Close, func() { closeIfCloser(staged.repository) })
+	}
 	if workbooks := app.workbooks; workbooks != nil {
 		runtime.close = append(runtime.close, workbooks.Close, func() { closeIfCloser(workbooks.repository) })
 	}

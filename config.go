@@ -53,7 +53,15 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 	sessionTable := strings.TrimSpace(os.Getenv("GRIDLINE_SESSION_TABLE"))
 	exportTable := strings.TrimSpace(os.Getenv("GRIDLINE_EXPORT_TABLE"))
 	workbookTable := strings.TrimSpace(os.Getenv("GRIDLINE_WORKBOOK_TABLE"))
+	staged, err := stagedExportsFromEnv()
+	if err != nil {
+		return nil, err
+	}
 	if sessionTable == "" && exportTable == "" && workbookTable == "" {
+		if staged {
+			// Jobs kept in this process: one instance.
+			return []server.RuntimeOption{server.WithStagedExports(nil)}, nil
+		}
 		return nil, nil
 	}
 	if workbookTable != "" && !caller {
@@ -81,6 +89,17 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 		}
 		options = append(options, server.WithSharedExports(repository))
 	}
+	if staged {
+		var jobs model.StagedExportRepository
+		if exportTable != "" {
+			repository, err := snowflake.OpenStagedExportRepository(settings, exportTable)
+			if err != nil {
+				return nil, err
+			}
+			jobs = repository
+		}
+		options = append(options, server.WithStagedExports(jobs))
+	}
 	if workbookTable != "" {
 		repository, err := snowflake.OpenWorkbookRepository(settings, workbookTable)
 		if err != nil {
@@ -89,6 +108,19 @@ func sharedStateOptionsFromEnv(caller bool) ([]server.RuntimeOption, error) {
 		options = append(options, server.WithWorkbooks(repository))
 	}
 	return options, nil
+}
+
+// stagedExportsFromEnv reads GRIDLINE_EXPORT_STAGED: on lets Snowflake write
+// very large exports in the background (docs/staged-exports-design.md).
+func stagedExportsFromEnv() (bool, error) {
+	switch value := strings.ToLower(strings.TrimSpace(os.Getenv("GRIDLINE_EXPORT_STAGED"))); value {
+	case "", "off":
+		return false, nil
+	case "on":
+		return true, nil
+	default:
+		return false, fmt.Errorf("GRIDLINE_EXPORT_STAGED must be on or off, got %q", value)
+	}
 }
 
 func newSnowflakeProviderFromEnv() (*snowflake.Provider, error) {

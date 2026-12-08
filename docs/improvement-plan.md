@@ -350,7 +350,7 @@ instance is acceptable.
   download links, for results beyond a few million rows. Design:
   `docs/staged-exports-design.md` (files go to a stage only the identity that
   ran the query can read).
-  - [ ] Jobs and API: `COPY INTO` per format, async submit, status, cancel and
+  - [x] Jobs and API: `COPY INTO` per format, async submit, status, cancel and
     the sweeper, tested against a fake Snowflake.
   - [ ] Download from the stage as the running identity, and cleanup.
   - [ ] Browser: "Prepare in Snowflake" and the Exports list.
