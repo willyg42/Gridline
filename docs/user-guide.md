@@ -33,9 +33,11 @@ remember up to 50 positions per worksheet.
 
 ## Editing and formulas
 
-Select a cell and type a value, type `=`, or press `F2` to edit it in the
-formula bar. Typing a function name suggests functions with signatures,
-examples and checks; Tab or Enter inserts one. Enter commits and Escape cancels.
+Select a cell and start typing to replace it, type `=` to start a formula, or
+press `F2` to edit what is there; the editing happens in the formula bar.
+Typing a function name suggests functions with signatures, examples and
+checks; Tab or Enter inserts one. Enter commits and moves down (Shift+Enter
+up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
 
 - Cell formulas work on the rows currently loaded. They support cell references,
   ranges, parentheses, comparisons, `+`, `-`, `*`, `/`, `^`, `&`, aggregates,

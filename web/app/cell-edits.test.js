@@ -242,7 +242,7 @@ test("clearing with no rows loaded does nothing", () => {
 	assert.equal(calls.length, 0);
 });
 
-test("the formula bar can be focused for typing, optionally starting a formula", () => {
+test("the formula bar can be focused for editing, or started with typed text", () => {
 	setUp();
 	const seen = [];
 	elements.formula.focus = () => seen.push("focus");
@@ -256,14 +256,20 @@ test("the formula bar can be focused for typing, optionally starting a formula",
 	assert.deepEqual(seen, ["focus", "select"]);
 	seen.length = 0;
 	state.formulaEditing = false;
-	edits.focusFormulaBar(true);
+	edits.startTypingInCell("=");
 	assert.equal(elements.formula.value, "=");
 	assert.equal(state.formulaEditing, true);
+	assert.deepEqual(seen, ["focus", "range 1,1"]);
+	seen.length = 0;
+	edits.startTypingInCell("x");
+	assert.equal(elements.formula.value, "x", "typed text replaces the cell's contents");
 	assert.deepEqual(seen, ["focus", "range 1,1"]);
 	seen.length = 0;
 	state.page.rows = [];
 	state.formulaEditing = false;
 	edits.focusFormulaBar();
+	edits.startTypingInCell("y");
 	assert.deepEqual(seen, []);
 	assert.equal(state.formulaEditing, false);
+	assert.equal(elements.formula.value, "x");
 });

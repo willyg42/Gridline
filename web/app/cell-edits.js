@@ -27,12 +27,13 @@ export function commitFormulaInput() {
 	} catch (error) {
 		actions.showToast(error.message);
 		renderSelection(false);
-		return;
+		return false;
 	}
-	if (sameOverlay(previous, nextOverlay)) return;
+	if (sameOverlay(previous, nextOverlay)) return true;
 	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
 	actions.persistWorkbook();
 	actions.render();
+	return true;
 }
 
 export function overlayFromInput(input, column, blankAsValue = true) {
@@ -123,11 +124,19 @@ export function clearSelectionOverlays(label = "Clear range") {
 	return true;
 }
 
-export function focusFormulaBar(startWithEquals = false) {
+export function focusFormulaBar() {
 	if (!state.page?.rows.length) return;
-	if (startWithEquals) elements.formula.value = "=";
 	state.formulaEditing = true;
 	elements.formula.focus();
-	if (!startWithEquals) elements.formula.select();
-	else elements.formula.setSelectionRange(1, 1);
+	elements.formula.select();
+}
+
+// startTypingInCell replaces the active cell's contents with text typed on the
+// grid and leaves the caret after it, so typing continues in the formula bar.
+export function startTypingInCell(text) {
+	if (!state.page?.rows.length) return;
+	elements.formula.value = text;
+	state.formulaEditing = true;
+	elements.formula.focus();
+	elements.formula.setSelectionRange(text.length, text.length);
 }

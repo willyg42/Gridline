@@ -6,7 +6,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { clearSelectionOverlays, focusFormulaBar, redoEdit, undoEdit } from "./cell-edits.js";
+import { clearSelectionOverlays, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
 	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectRow, selectionBounds,
 } from "./grid-selection.js";
@@ -51,6 +51,13 @@ export function onGridScroll() {
 	});
 }
 
+// startsTyping reports whether a key press types a character, which replaces
+// the active cell as in other spreadsheets. AltGr arrives as Ctrl+Alt on Windows.
+function startsTyping(event) {
+	if (event.key.length !== 1 || event.metaKey || event.isComposing) return false;
+	return event.ctrlKey === event.altKey;
+}
+
 export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
 	const shortcutKey = event.key.toLowerCase();
@@ -60,9 +67,9 @@ export function onGridKeydown(event) {
 		focusFormulaBar();
 		return;
 	}
-	if (event.key === "=" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+	if (startsTyping(event)) {
 		event.preventDefault();
-		focusFormulaBar(true);
+		startTypingInCell(event.key);
 		return;
 	}
 	if (event.key === "Delete" || event.key === "Backspace") {
@@ -106,7 +113,7 @@ export function onGridKeydown(event) {
 
 // Moves or extends the selection. Stepping past the loaded edge pulls in the
 // neighbouring page first, then lands on the first or last row of the new data.
-function moveSelection(movement, extend) {
+export function moveSelection(movement, extend) {
 	if (!extend && movement[0] > 0 && state.selection.focusRow >= state.page.rows.length - 1 && state.pageSegments.at(-1)?.page.nextCursor) {
 		const priorLength = state.page.rows.length;
 		loadRollingPage("next").then(() => selectCell(Math.min(priorLength, state.page.rows.length - 1), state.selection.focusColumn));

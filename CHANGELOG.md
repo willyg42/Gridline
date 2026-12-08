@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Changed
+- Typing on a selected cell starts editing it, replacing what was there, as in other spreadsheets; before, only `=`, F2 or a double-click did. Enter in the formula bar now commits and moves down (Shift+Enter up), and Tab commits and moves right (Shift+Tab left). On the grid `?` is typed into the cell; use Ctrl+/ or the ? button for the shortcut sheet there.
 - File menu: Open, Save, Recent and the exports moved from a row of top-bar buttons into one File menu (New workbook, Open…, Recent, Save, Save as…, Show in folder, Export view as CSV, and Export all rows with one item per file type). Ctrl+O, Ctrl+S and Ctrl+Shift+S work anywhere in the page (Command on a Mac), and the menu opens with the Down arrow, moves with the arrow keys and closes with Escape. The top bar now holds the File menu, the autosave status and the connection button.
 - More room for rows: the table name is now the page title (rename it by typing over it) with its source beside it, the cell format controls and the refresh time sit in the main toolbar, and the separate table header row is gone. At 1440 × 900 the first row of data starts 82 px higher. The header's Configure button, which only opened Columns, was removed.
 - Keyboard shortcut sheet: press `?` (or Ctrl/Command+/), or the ? button in the top bar, to see every shortcut, grouped. The list is tested against the key handlers, so it stays complete.

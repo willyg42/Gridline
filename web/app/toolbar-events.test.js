@@ -213,19 +213,40 @@ test("Enter commits the formula and returns to the grid; Escape cancels editing"
 	events.onFormulaKeydown(enter);
 	assert.equal(enter.prevented, 1);
 	assert.equal(state.formulaEditing, false, "the commit ends editing");
-	assert.equal(focused, 1);
+	assert.ok(focused >= 1);
 
+	const beforeEscape = focused;
 	state.formulaEditing = true;
 	const escape = key("Escape");
 	events.onFormulaKeydown(escape);
 	assert.equal(escape.prevented, 1);
 	assert.equal(state.formulaEditing, false);
-	assert.equal(focused, 2);
+	assert.equal(focused, beforeEscape + 1);
 
 	const other = key("a");
 	events.onFormulaKeydown(other);
 	assert.equal(other.prevented, 0);
-	assert.equal(focused, 2);
+	assert.equal(focused, beforeEscape + 1);
+});
+
+test("Enter and Tab finish editing and move on, as they do on the grid", () => {
+	for (const [press, row, column] of [[key("Enter"), 2, 1], [key("Enter", { shiftKey: true }), 0, 1], [key("Tab"), 1, 2], [key("Tab", { shiftKey: true }), 1, 0]]) {
+		setUp();
+		state.page = { rows: [{}, {}, {}], columns: [{ key: "a" }, { key: "b" }, { key: "c" }] };
+		state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 };
+		state.formulaEditing = true;
+		elements.formula.value = "";
+		events.onFormulaKeydown(press);
+		assert.equal(press.prevented, 1);
+		assert.deepEqual([state.selection.focusRow, state.selection.focusColumn], [row, column], `${press.shiftKey ? "Shift+" : ""}${press.key}`);
+	}
+	setUp();
+	state.page = { rows: [{}, {}], columns: [{ key: "a" }] };
+	state.formulaEditing = true;
+	elements.formula.value = "=SUM(";
+	events.onFormulaKeydown(key("Enter"));
+	assert.equal(state.selection.focusRow, 0, "a rejected formula keeps the cell selected");
+	assert.equal(named("showToast").length, 1);
 });
 
 test("leaving the formula bar hides suggestions and commits a pending edit", () => {
