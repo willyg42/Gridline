@@ -43,6 +43,24 @@ func TestWorkbooksNeedCallerIdentity(t *testing.T) {
 	}
 }
 
+func TestStagedExportsAreOffByDefault(t *testing.T) {
+	t.Setenv("GRIDLINE_SESSION_TABLE", "")
+	t.Setenv("GRIDLINE_EXPORT_TABLE", "")
+	t.Setenv("GRIDLINE_WORKBOOK_TABLE", "")
+	t.Setenv("GRIDLINE_EXPORT_STAGED", "")
+	if options, err := sharedStateOptionsFromEnv(false); err != nil || options != nil {
+		t.Fatalf("options = %v, %v", options, err)
+	}
+	t.Setenv("GRIDLINE_EXPORT_STAGED", "On")
+	if options, err := sharedStateOptionsFromEnv(false); err != nil || len(options) != 1 {
+		t.Fatalf("staged exports with jobs in this process: %v, %v", options, err)
+	}
+	t.Setenv("GRIDLINE_EXPORT_STAGED", "yes")
+	if _, err := sharedStateOptionsFromEnv(false); err == nil {
+		t.Fatal("an unknown value must be refused")
+	}
+}
+
 func TestCallerIdentityNeedsSnowflakeMode(t *testing.T) {
 	t.Setenv("GRIDLINE_IDENTITY", "caller")
 	t.Setenv("APP_DATA_MODE", "demo")

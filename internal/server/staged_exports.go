@@ -1,0 +1,550 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"sort"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// Staged exports (docs/staged-exports-design.md): for results too large to
+// stream, Snowflake runs the query in the background and writes the file into
+// a stage only the identity that ran it can read. A job moves on whenever its
+// owner asks about it, on any instance: query done → copy started → copy done →
+// files listed. Each step is claimed in the repository first, so two instances
+// never both take it.
+
+const (
+	stagedKeepFor         = 24 * time.Hour
+	stagedDefaultMinutes  = 60
+	stagedRunningPerOwner = 2
+	stagedKeptPerOwner    = 10
+	stagedSweepBatch      = 50
+	stagedMemoryMaximum   = 1000
+	// stagedStepTimeout bounds the Snowflake calls made while answering one request.
+	stagedStepTimeout = 30 * time.Second
+)
+
+var stagedFormats = map[string]bool{"csv": true, "tsv": true, "jsonl": true, "parquet": true}
+
+const (
+	stagedQueryFailed = "Snowflake could not run the export; check the filters and try again"
+	stagedWriteFailed = "Snowflake could not write the file (one file holds at most 5 GB); try Parquet, fewer columns or a filter"
+)
+
+type stagedExportStore struct {
+	repository model.StagedExportRepository
+	logger     *slog.Logger
+	now        func() time.Time
+	limits     model.StagedLimits
+	rowLimit   int64
+	timeout    time.Duration
+
+	stop    chan struct{}
+	started sync.Once
+	closed  sync.Once
+}
+
+func newStagedExportStore(repository model.StagedExportRepository) *stagedExportStore {
+	store := &stagedExportStore{
+		repository: repository, logger: slog.Default(), now: time.Now,
+		limits:   model.StagedLimits{Running: stagedRunningPerOwner, Kept: stagedKeptPerOwner},
+		rowLimit: model.MaxExportRowLimit, timeout: stagedDefaultMinutes * time.Minute, stop: make(chan struct{}),
+	}
+	if value, err := strconv.ParseInt(os.Getenv("GRIDLINE_EXPORT_STAGED_MAX_ROWS"), 10, 64); err == nil && value > 0 {
+		store.rowLimit = min(value, model.MaxExportRowLimit)
+	}
+	if value, err := strconv.Atoi(os.Getenv("GRIDLINE_EXPORT_STAGED_MAX_MINUTES")); err == nil && value > 0 {
+		store.timeout = time.Duration(min(value, 24*60)) * time.Minute
+	}
+	return store
+}
+
+// stagedExportView is what the browser sees of a job: no query ids and no
+// stage paths.
+type stagedExportView struct {
+	ID        string             `json:"id"`
+	FileName  string             `json:"fileName"`
+	Format    string             `json:"format"`
+	Status    string             `json:"status"`
+	Rows      int64              `json:"rows,omitempty"`
+	Truncated bool               `json:"truncated,omitempty"`
+	RowLimit  int64              `json:"rowLimit"`
+	Files     []model.StagedFile `json:"files,omitempty"`
+	Size      int64              `json:"size,omitempty"`
+	Problem   string             `json:"problem,omitempty"`
+	CreatedAt time.Time          `json:"createdAt"`
+	ExpiresAt time.Time          `json:"expiresAt"`
+}
+
+func viewStagedExport(job model.StagedExport) stagedExportView {
+	status := "preparing"
+	switch job.Phase {
+	case model.StagedReady:
+		status = "ready"
+	case model.StagedFailed:
+		status = "failed"
+	case model.StagedCancelled:
+		status = "cancelled"
+	}
+	view := stagedExportView{
+		ID: job.ID, FileName: job.FileName, Format: job.Format, Status: status, Rows: job.Rows, Truncated: job.Truncated,
+		RowLimit: job.RowLimit, Files: job.Files, Problem: job.Problem, CreatedAt: job.CreatedAt, ExpiresAt: job.ExpiresAt,
+	}
+	for _, file := range job.Files {
+		view.Size += file.Size
+	}
+	return view
+}
+
+// start records a job and submits its query.
+func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner string, spec model.QuerySpec, fileName, format string) (model.StagedExport, error) {
+	id, err := newOpaqueID()
+	if err != nil {
+		return model.StagedExport{}, err
+	}
+	now := store.now().UTC()
+	job := model.StagedExport{
+		ID: id, Owner: owner, Spec: spec, FileName: fileName, Format: format, RowLimit: store.rowLimit,
+		Phase: model.StagedQuerying, CreatedAt: now, ExpiresAt: now.Add(stagedKeepFor),
+	}
+	if err := store.repository.Create(ctx, job, store.limits); err != nil {
+		return model.StagedExport{}, err
+	}
+	queryID, err := exporter.StartStagedExport(ctx, spec, job.RowLimit)
+	if err != nil {
+		if _, removeErr := store.repository.Delete(context.WithoutCancel(ctx), id, owner); removeErr != nil {
+			store.logger.Error("remove staged export", "error", removeErr)
+		}
+		return model.StagedExport{}, err
+	}
+	job.QueryID = queryID
+	if _, err := store.repository.Advance(ctx, job, model.StagedQuerying); err != nil {
+		return model.StagedExport{}, err
+	}
+	store.logger.Info("staged export started", "person", owner, "source", spec.Source, "format", format, "rowLimit", job.RowLimit, "queryId", queryID)
+	return job, nil
+}
+
+// advance moves a running job on as far as Snowflake allows now, and returns
+// it as stored.
+func (store *stagedExportStore) advance(ctx context.Context, exporter model.StagedExporter, job model.StagedExport) (model.StagedExport, error) {
+	if !model.StagedRunning(job.Phase) {
+		return job, nil
+	}
+	if job.QueryID == "" {
+		// Another instance is between claiming a step and submitting it; if it
+		// never finished doing so, the time limit ends the job.
+		if store.now().UTC().Sub(job.CreatedAt) > store.timeout {
+			return store.finish(ctx, exporter, job, model.StagedFailed, store.timeoutMessage(), "no statement was submitted")
+		}
+		return job, nil
+	}
+	state, err := exporter.StagedQueryState(ctx, job.QueryID)
+	if err != nil {
+		return job, err
+	}
+	switch {
+	case state.Failed && job.Phase == model.StagedQuerying:
+		return store.finish(ctx, exporter, job, model.StagedFailed, stagedQueryFailed, state.Problem)
+	case state.Failed:
+		return store.finish(ctx, exporter, job, model.StagedFailed, stagedWriteFailed, state.Problem)
+	case !state.Done:
+		if store.now().UTC().Sub(job.CreatedAt) > store.timeout {
+			if err := exporter.CancelQuery(ctx, job.QueryID); err != nil {
+				store.logger.Error("cancel staged export", "error", err)
+			}
+			return store.finish(ctx, exporter, job, model.StagedFailed, store.timeoutMessage(), "timed out")
+		}
+		return job, nil
+	case job.Phase == model.StagedQuerying:
+		return store.write(ctx, exporter, job, state.Rows)
+	default:
+		files, err := exporter.StagedFiles(ctx, job.ID)
+		if err != nil {
+			return job, err
+		}
+		next := job
+		next.Phase, next.QueryID, next.Files = model.StagedReady, "", files
+		if won, err := store.claim(ctx, &next, job.Phase); err != nil || !won {
+			if err != nil {
+				return job, err
+			}
+			return next, nil
+		}
+		size := int64(0)
+		for _, file := range files {
+			size += file.Size
+		}
+		store.logger.Info("staged export", "person", job.Owner, "source", job.Spec.Source, "format", job.Format, "rows", job.Rows,
+			"bytes", size, "outcome", map[bool]string{true: "truncated", false: "complete"}[job.Truncated], "queryId", job.ResultID,
+			"duration", store.now().UTC().Sub(job.CreatedAt))
+		return next, nil
+	}
+}
+
+// write claims the copy step, then submits the copy of the finished query.
+func (store *stagedExportStore) write(ctx context.Context, exporter model.StagedExporter, job model.StagedExport, produced int64) (model.StagedExport, error) {
+	next := job
+	next.Phase, next.QueryID, next.ResultID = model.StagedWriting, "", job.QueryID
+	next.Rows, next.Truncated = min(produced, job.RowLimit), produced > job.RowLimit
+	if won, err := store.claim(ctx, &next, model.StagedQuerying); err != nil || !won {
+		if err != nil {
+			return job, err
+		}
+		return next, nil
+	}
+	copyID, err := exporter.WriteStagedExport(ctx, model.StagedWrite{
+		JobID: job.ID, Spec: job.Spec, ResultID: next.ResultID, Format: job.Format, FileName: job.FileName, RowLimit: job.RowLimit,
+	})
+	if err != nil {
+		return store.finish(ctx, exporter, next, model.StagedFailed, stagedWriteFailed, err.Error())
+	}
+	claimed := next
+	claimed.QueryID = copyID
+	if _, err := store.repository.Advance(ctx, claimed, model.StagedWriting); err != nil {
+		return next, err
+	}
+	return claimed, nil
+}
+
+// claim stores next if the job is still in phase from, and reports whether it
+// did. If another instance moved the job first, next becomes the job as that
+// instance stored it.
+func (store *stagedExportStore) claim(ctx context.Context, next *model.StagedExport, from string) (bool, error) {
+	stored, err := store.repository.Advance(ctx, *next, from)
+	if err != nil || stored {
+		return stored, err
+	}
+	current, found, err := store.repository.Get(ctx, next.ID, next.Owner)
+	if err != nil {
+		return false, err
+	}
+	if !found {
+		return false, errStagedExportGone
+	}
+	*next = current
+	return false, nil
+}
+
+var errStagedExportGone = errors.New("this export was removed")
+
+func (store *stagedExportStore) timeoutMessage() string {
+	return fmt.Sprintf("the export took longer than %d minutes and was stopped; add a filter and try again", int(store.timeout.Minutes()))
+}
+
+// finish ends a job with a message for the person; detail goes to the log.
+func (store *stagedExportStore) finish(ctx context.Context, exporter model.StagedExporter, job model.StagedExport, phase, message, detail string) (model.StagedExport, error) {
+	store.logger.Error("staged export stopped", "person", job.Owner, "source", job.Spec.Source, "phase", job.Phase, "detail", detail)
+	if job.Phase == model.StagedWriting {
+		if err := exporter.RemoveStagedFiles(ctx, job.ID); err != nil {
+			store.logger.Error("remove staged export files", "error", err)
+		}
+	}
+	next := job
+	next.Phase, next.QueryID, next.Problem, next.Files = phase, "", message, nil
+	if _, err := store.claim(ctx, &next, job.Phase); err != nil {
+		return job, err
+	}
+	return next, nil
+}
+
+// remove cancels a running job, removes its files and forgets it.
+func (store *stagedExportStore) remove(ctx context.Context, exporter model.StagedExporter, job model.StagedExport) error {
+	if model.StagedRunning(job.Phase) && job.QueryID != "" {
+		if err := exporter.CancelQuery(ctx, job.QueryID); err != nil {
+			store.logger.Error("cancel staged export", "error", err)
+		}
+	}
+	if err := exporter.RemoveStagedFiles(ctx, job.ID); err != nil {
+		return err
+	}
+	_, err := store.repository.Delete(ctx, job.ID, job.Owner)
+	return err
+}
+
+// startSweeper removes expired jobs and their files, as the identity that ran
+// them. It runs only where that identity is available without a request (one
+// connection for everyone); with caller identity each person's expired jobs
+// are removed on their next visit instead.
+func (store *stagedExportStore) startSweeper(every time.Duration, exporter func() model.StagedExporter) {
+	store.started.Do(func() {
+		go func() {
+			ticker := time.NewTicker(every)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-store.stop:
+					return
+				case <-ticker.C:
+					store.sweep(exporter())
+				}
+			}
+		}()
+	})
+}
+
+func (store *stagedExportStore) sweep(exporter model.StagedExporter) {
+	if exporter == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	expired, err := store.repository.ListExpired(ctx, store.now().UTC(), stagedSweepBatch)
+	if err != nil {
+		store.logger.Error("list expired staged exports", "error", err)
+		return
+	}
+	for _, job := range expired {
+		if err := store.remove(ctx, exporter, job); err != nil {
+			store.logger.Error("remove expired staged export", "error", err)
+		}
+	}
+}
+
+// Close stops the sweeper.
+func (store *stagedExportStore) Close() {
+	store.closed.Do(func() { close(store.stop) })
+}
+
+// ---- HTTP ------------------------------------------------------------------
+
+// stagedExporterFor returns the requester's provider as a staged exporter, or
+// writes the reason it cannot be used.
+func (app application) stagedExporterFor(w http.ResponseWriter, r *http.Request) (model.StagedExporter, bool) {
+	if app.staged == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "large exports are not turned on"})
+		return nil, false
+	}
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "connect", err)
+		return nil, false
+	}
+	exporter, ok := provider.(model.StagedExporter)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "large exports need a Snowflake connection"})
+		return nil, false
+	}
+	return exporter, true
+}
+
+// startStagedExport handles POST /api/v1/exports with "staged": true, after the
+// definition was validated exactly as for a streamed export.
+func (app application) startStagedExport(w http.ResponseWriter, r *http.Request, request exportRequest, spec model.QuerySpec, format exportFormat, fileName string) {
+	if request.Pivot != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a pivot is exported directly; large exports are for rows"})
+		return
+	}
+	if !stagedFormats[format.Name] {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a large export is written as CSV, TSV, JSON lines or Parquet"})
+		return
+	}
+	exporter, ok := app.stagedExporterFor(w, r)
+	if !ok {
+		return
+	}
+	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, spec, fileName, format.Name)
+	if errors.Is(err, model.ErrStagedExportCapacity) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		app.writeProviderError(w, "start staged export", err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, viewStagedExport(job))
+}
+
+func (app application) handleListStagedExports(w http.ResponseWriter, r *http.Request) {
+	exporter, ok := app.stagedExporterFor(w, r)
+	if !ok {
+		return
+	}
+	owner := principalFrom(r.Context()).ID
+	jobs, err := app.staged.repository.ListOwned(r.Context(), owner)
+	if err != nil {
+		app.logger.Error("list staged exports", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": exportsUnavailable})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), stagedStepTimeout)
+	defer cancel()
+	now := app.staged.now().UTC()
+	views := make([]stagedExportView, 0, len(jobs))
+	for _, job := range jobs {
+		if !job.ExpiresAt.After(now) {
+			// Removed as the owner, who may be the only identity able to.
+			if err := app.staged.remove(ctx, exporter, job); err != nil {
+				app.logger.Error("remove expired staged export", "error", err)
+			}
+			continue
+		}
+		current, err := app.staged.advance(ctx, exporter, job)
+		if err != nil {
+			app.logger.Error("check staged export", "error", err)
+		}
+		if !errors.Is(err, errStagedExportGone) {
+			views = append(views, viewStagedExport(current))
+		}
+	}
+	sort.SliceStable(views, func(i, j int) bool { return views[i].CreatedAt.After(views[j].CreatedAt) })
+	writeJSON(w, http.StatusOK, map[string]any{"exports": views})
+}
+
+// ownedStagedExport reads the requester's unexpired job, or answers 404.
+func (app application) ownedStagedExport(w http.ResponseWriter, r *http.Request) (model.StagedExport, bool) {
+	id := r.PathValue("id")
+	if !validOpaqueID(id) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export not found"})
+		return model.StagedExport{}, false
+	}
+	job, found, err := app.staged.repository.Get(r.Context(), id, principalFrom(r.Context()).ID)
+	if err != nil {
+		app.logger.Error("read staged export", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": exportsUnavailable})
+		return model.StagedExport{}, false
+	}
+	if !found || !job.ExpiresAt.After(app.staged.now().UTC()) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export not found"})
+		return model.StagedExport{}, false
+	}
+	return job, true
+}
+
+func (app application) handleGetStagedExport(w http.ResponseWriter, r *http.Request) {
+	exporter, ok := app.stagedExporterFor(w, r)
+	if !ok {
+		return
+	}
+	job, ok := app.ownedStagedExport(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), stagedStepTimeout)
+	defer cancel()
+	current, err := app.staged.advance(ctx, exporter, job)
+	if errors.Is(err, errStagedExportGone) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export not found"})
+		return
+	}
+	if err != nil {
+		app.logger.Error("check staged export", "error", err)
+	}
+	writeJSON(w, http.StatusOK, viewStagedExport(current))
+}
+
+func (app application) handleDeleteStagedExport(w http.ResponseWriter, r *http.Request) {
+	exporter, ok := app.stagedExporterFor(w, r)
+	if !ok {
+		return
+	}
+	job, ok := app.ownedStagedExport(w, r)
+	if !ok {
+		return
+	}
+	if err := app.staged.remove(r.Context(), exporter, job); err != nil {
+		app.writeProviderError(w, "remove staged export", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---- memory repository -----------------------------------------------------
+
+// memoryStagedRepository keeps jobs in this process, for a single instance.
+type memoryStagedRepository struct {
+	mu      sync.Mutex
+	jobs    map[string]model.StagedExport
+	maximum int
+}
+
+func newMemoryStagedRepository(maximum int) *memoryStagedRepository {
+	return &memoryStagedRepository{jobs: make(map[string]model.StagedExport), maximum: maximum}
+}
+
+func (repository *memoryStagedRepository) Create(_ context.Context, job model.StagedExport, limits model.StagedLimits) error {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	if len(repository.jobs) >= repository.maximum {
+		return model.ErrStagedExportCapacity
+	}
+	kept, running := 0, 0
+	for _, existing := range repository.jobs {
+		if existing.Owner == job.Owner {
+			kept++
+			if model.StagedRunning(existing.Phase) {
+				running++
+			}
+		}
+	}
+	if kept >= limits.Kept || running >= limits.Running {
+		return model.ErrStagedExportCapacity
+	}
+	repository.jobs[job.ID] = job
+	return nil
+}
+
+func (repository *memoryStagedRepository) Get(_ context.Context, id, owner string) (model.StagedExport, bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	job, ok := repository.jobs[id]
+	if !ok || job.Owner != owner {
+		return model.StagedExport{}, false, nil
+	}
+	return job, true, nil
+}
+
+func (repository *memoryStagedRepository) ListOwned(_ context.Context, owner string) ([]model.StagedExport, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	var jobs []model.StagedExport
+	for _, job := range repository.jobs {
+		if job.Owner == owner {
+			jobs = append(jobs, job)
+		}
+	}
+	return jobs, nil
+}
+
+func (repository *memoryStagedRepository) Advance(_ context.Context, job model.StagedExport, from string) (bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	current, ok := repository.jobs[job.ID]
+	if !ok || current.Owner != job.Owner || current.Phase != from {
+		return false, nil
+	}
+	repository.jobs[job.ID] = job
+	return true, nil
+}
+
+func (repository *memoryStagedRepository) Delete(_ context.Context, id, owner string) (bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	job, ok := repository.jobs[id]
+	if !ok || job.Owner != owner {
+		return false, nil
+	}
+	delete(repository.jobs, id)
+	return true, nil
+}
+
+func (repository *memoryStagedRepository) ListExpired(_ context.Context, now time.Time, limit int) ([]model.StagedExport, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	var jobs []model.StagedExport
+	for _, job := range repository.jobs {
+		if !job.ExpiresAt.After(now) && len(jobs) < limit {
+			jobs = append(jobs, job)
+		}
+	}
+	return jobs, nil
+}

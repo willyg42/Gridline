@@ -124,6 +124,11 @@ to demo data when configuration or authentication fails. Containers set
   never change with search or filters.
 - `GRIDLINE_EXPORT_MAX_ROWS` and `GRIDLINE_EXPORT_MAX_MINUTES` raise the
   export limits (1,000,000 rows and 15 minutes by default).
+- `GRIDLINE_EXPORT_STAGED=on` turns on large exports that Snowflake writes in
+  the background (off by default; see `docs/staged-exports-design.md`).
+  `GRIDLINE_EXPORT_STAGED_MAX_ROWS` (default and most 50,000,000) and
+  `GRIDLINE_EXPORT_STAGED_MAX_MINUTES` (default 60) limit them. Jobs are kept
+  in memory, or in `<GRIDLINE_EXPORT_TABLE>_JOBS` when that table is set.
 
 ### Saved connections
 

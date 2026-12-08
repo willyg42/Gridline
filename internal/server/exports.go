@@ -54,6 +54,9 @@ type exportRequest struct {
 	Pivot *model.PivotSpec `json:"pivot,omitempty"`
 	// MeasureNames are custom names for the pivot's values, used as headers.
 	MeasureNames []string `json:"measureNames,omitempty"`
+	// Staged has Snowflake write the file in the background instead of
+	// streaming it (see staged_exports.go).
+	Staged bool `json:"staged,omitempty"`
 }
 
 // exportStore holds pending download tickets in a repository (shared between
@@ -324,6 +327,10 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	fileName := exportFileName(request.FileName, format)
+	if request.Staged {
+		app.startStagedExport(w, r, request, spec, format, fileName)
+		return
+	}
 	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, spec, request.Pivot, request.MeasureNames, fileName, format)
 	if err != nil {
 		message := err.Error()

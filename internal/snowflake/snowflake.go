@@ -45,6 +45,9 @@ type Provider struct {
 	scopedProviders map[string]*Provider
 	catalogs        map[string][]model.DataSource
 	infoCache       sourceInfoCache
+	// queries runs staged-export statements in the background; nil uses the
+	// driver (tests replace it).
+	queries backgroundQueries
 }
 
 type snowflakeColumn struct {

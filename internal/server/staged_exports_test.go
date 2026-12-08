@@ -1,0 +1,312 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// stagedWarehouse stands in for Snowflake: statements finish when the test
+// says so, and it records what was written, cancelled and removed.
+type stagedWarehouse struct {
+	demo.Provider
+	mu        sync.Mutex
+	next      int
+	states    map[string]model.StagedQueryState
+	writes    []model.StagedWrite
+	cancelled []string
+	removed   []string
+	files     map[string][]model.StagedFile
+}
+
+func newStagedWarehouse() *stagedWarehouse {
+	return &stagedWarehouse{states: map[string]model.StagedQueryState{}, files: map[string][]model.StagedFile{}}
+}
+
+func (warehouse *stagedWarehouse) submit() string {
+	warehouse.next++
+	id := fmt.Sprintf("01b2c3d4-0000-0000-0000-%012d", warehouse.next)
+	warehouse.states[id] = model.StagedQueryState{}
+	return id
+}
+
+func (warehouse *stagedWarehouse) StartStagedExport(_ context.Context, _ model.QuerySpec, _ int64) (string, error) {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	return warehouse.submit(), nil
+}
+
+func (warehouse *stagedWarehouse) StagedQueryState(_ context.Context, id string) (model.StagedQueryState, error) {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	return warehouse.states[id], nil
+}
+
+func (warehouse *stagedWarehouse) WriteStagedExport(_ context.Context, write model.StagedWrite) (string, error) {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	warehouse.writes = append(warehouse.writes, write)
+	return warehouse.submit(), nil
+}
+
+func (warehouse *stagedWarehouse) StagedFiles(_ context.Context, job string) ([]model.StagedFile, error) {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	return warehouse.files[job], nil
+}
+
+func (warehouse *stagedWarehouse) RemoveStagedFiles(_ context.Context, job string) error {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	warehouse.removed = append(warehouse.removed, job)
+	delete(warehouse.files, job)
+	return nil
+}
+
+func (warehouse *stagedWarehouse) CancelQuery(_ context.Context, id string) error {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	warehouse.cancelled = append(warehouse.cancelled, id)
+	return nil
+}
+
+func (warehouse *stagedWarehouse) finish(id string, state model.StagedQueryState) {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	warehouse.states[id] = state
+}
+
+// lastQuery is the newest statement submitted.
+func (warehouse *stagedWarehouse) lastQuery() string {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	return fmt.Sprintf("01b2c3d4-0000-0000-0000-%012d", warehouse.next)
+}
+
+// stagedInstances are two Gridline processes sharing one job repository and
+// one warehouse, with a clock the test moves.
+func stagedInstances(t *testing.T) (http.Handler, http.Handler, *stagedWarehouse, *time.Time) {
+	t.Helper()
+	warehouse := newStagedWarehouse()
+	shared := newMemoryStagedRepository(100)
+	clock := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	var handlers []http.Handler
+	for range 2 {
+		app := identityApp()
+		app.provider = warehouse
+		app.staged = newStagedExportStore(shared)
+		app.staged.now = func() time.Time { return clock }
+		app.staged.rowLimit = 1000
+		store := app.staged
+		t.Cleanup(store.Close)
+		handlers = append(handlers, app.routes())
+	}
+	return handlers[0], handlers[1], warehouse, &clock
+}
+
+func startStaged(t *testing.T, handler http.Handler, person, format string) stagedExportView {
+	t.Helper()
+	response := do(handler, person, http.MethodPost, "/api/v1/exports", fmt.Sprintf(`{"source":"`+demoSource+`","fileName":"Orders 2026","format":%q,"staged":true}`, format))
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("start: %d %s", response.Code, response.Body.String())
+	}
+	var view stagedExportView
+	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
+func stagedStatus(t *testing.T, handler http.Handler, person, id string) stagedExportView {
+	t.Helper()
+	response := do(handler, person, http.MethodGet, "/api/v1/export-jobs/"+id, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status: %d %s", response.Code, response.Body.String())
+	}
+	var view stagedExportView
+	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	return view
+}
+
+func TestAStagedExportRunsQueryThenCopyAcrossInstances(t *testing.T) {
+	a, b, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "parquet")
+	if job.Status != "preparing" || job.FileName != "Orders-2026.parquet" || job.RowLimit != 1000 {
+		t.Fatalf("job = %+v", job)
+	}
+	if strings.Contains(fmt.Sprint(do(a, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID, "").Body), "01b2c3d4") {
+		t.Fatal("query ids must not reach the browser")
+	}
+	query := warehouse.lastQuery()
+	// The query asked for one row more than the limit, and got it: cut short.
+	warehouse.finish(query, model.StagedQueryState{Done: true, Rows: 1001})
+	if view := stagedStatus(t, b, "ana", job.ID); view.Status != "preparing" || view.Rows != 1000 || !view.Truncated {
+		t.Fatalf("after the query: %+v", view)
+	}
+	if len(warehouse.writes) != 1 || warehouse.writes[0].ResultID != query || warehouse.writes[0].FileName != "Orders-2026.parquet" {
+		t.Fatalf("writes = %+v", warehouse.writes)
+	}
+	// Asking again while the copy runs does not start another.
+	stagedStatus(t, a, "ana", job.ID)
+	if len(warehouse.writes) != 1 {
+		t.Fatalf("one copy only, got %d", len(warehouse.writes))
+	}
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026.parquet", Size: 4096}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	view := stagedStatus(t, a, "ana", job.ID)
+	if view.Status != "ready" || view.Size != 4096 || len(view.Files) != 1 {
+		t.Fatalf("ready = %+v", view)
+	}
+}
+
+func TestAStagedExportExactlyAtTheLimitIsComplete(t *testing.T) {
+	a, _, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1000})
+	if view := stagedStatus(t, a, "ana", job.ID); view.Rows != 1000 || view.Truncated {
+		t.Fatalf("exactly the limit is every row: %+v", view)
+	}
+}
+
+func TestSomeoneElsesStagedExportIsNotFound(t *testing.T) {
+	a, _, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	for _, request := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/export-jobs/" + job.ID},
+		{http.MethodDelete, "/api/v1/export-jobs/" + job.ID},
+	} {
+		if response := do(a, "ben", request.method, request.path, ""); response.Code != http.StatusNotFound {
+			t.Fatalf("%s as someone else: %d", request.method, response.Code)
+		}
+	}
+	list := do(a, "ben", http.MethodGet, "/api/v1/export-jobs", "")
+	if list.Code != http.StatusOK || strings.Contains(list.Body.String(), job.ID) {
+		t.Fatalf("list: %d %s", list.Code, list.Body.String())
+	}
+	if len(warehouse.cancelled) != 0 || len(warehouse.removed) != 0 {
+		t.Fatal("nothing of ana's may be touched")
+	}
+}
+
+func TestRemovingARunningStagedExportCancelsIt(t *testing.T) {
+	a, _, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	if response := do(a, "ana", http.MethodDelete, "/api/v1/export-jobs/"+job.ID, ""); response.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", response.Code, response.Body.String())
+	}
+	if len(warehouse.cancelled) != 1 || len(warehouse.removed) != 1 || warehouse.removed[0] != job.ID {
+		t.Fatalf("cancelled = %v removed = %v", warehouse.cancelled, warehouse.removed)
+	}
+	if response := do(a, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID, ""); response.Code != http.StatusNotFound {
+		t.Fatalf("a removed export: %d", response.Code)
+	}
+}
+
+func TestAFailedStagedQueryReportsAPlainMessage(t *testing.T) {
+	a, _, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "SQL compilation error: secret detail"})
+	view := stagedStatus(t, a, "ana", job.ID)
+	if view.Status != "failed" || view.Problem != stagedQueryFailed || strings.Contains(view.Problem, "secret") {
+		t.Fatalf("failed = %+v", view)
+	}
+}
+
+func TestAStagedExportPastItsTimeLimitIsStopped(t *testing.T) {
+	a, _, warehouse, clock := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	*clock = clock.Add(61 * time.Minute)
+	view := stagedStatus(t, a, "ana", job.ID)
+	if view.Status != "failed" || !strings.Contains(view.Problem, "60 minutes") || len(warehouse.cancelled) != 1 {
+		t.Fatalf("view = %+v cancelled = %v", view, warehouse.cancelled)
+	}
+}
+
+func TestStagedExportLimitsPerPerson(t *testing.T) {
+	a, _, warehouse, _ := stagedInstances(t)
+	startStaged(t, a, "ana", "csv")
+	startStaged(t, a, "ana", "csv")
+	third := do(a, "ana", http.MethodPost, "/api/v1/exports", `{"source":"`+demoSource+`","format":"csv","staged":true}`)
+	if third.Code != http.StatusTooManyRequests {
+		t.Fatalf("a third running export: %d %s", third.Code, third.Body.String())
+	}
+	startStaged(t, a, "ben", "csv")
+	// Finished ones count only towards the kept limit.
+	for id := range warehouse.states {
+		warehouse.finish(id, model.StagedQueryState{Failed: true})
+	}
+	do(a, "ana", http.MethodGet, "/api/v1/export-jobs", "")
+	startStaged(t, a, "ana", "csv")
+}
+
+func TestExpiredStagedExportsAreRemovedAsTheirOwner(t *testing.T) {
+	a, _, warehouse, clock := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	*clock = clock.Add(25 * time.Hour)
+	if response := do(a, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID, ""); response.Code != http.StatusNotFound {
+		t.Fatalf("an expired export: %d", response.Code)
+	}
+	list := do(a, "ana", http.MethodGet, "/api/v1/export-jobs", "")
+	if list.Code != http.StatusOK || strings.Contains(list.Body.String(), job.ID) || len(warehouse.removed) != 1 {
+		t.Fatalf("list: %s removed = %v", list.Body.String(), warehouse.removed)
+	}
+}
+
+func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
+	warehouse := newStagedWarehouse()
+	store := newStagedExportStore(newMemoryStagedRepository(10))
+	clock := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return clock }
+	job, err := store.start(context.Background(), warehouse, "local", model.QuerySpec{Source: "orders"}, "orders.csv", "csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.sweep(warehouse)
+	if len(warehouse.removed) != 0 {
+		t.Fatal("nothing has expired yet")
+	}
+	clock = clock.Add(stagedKeepFor)
+	store.sweep(warehouse)
+	if len(warehouse.removed) != 1 || warehouse.removed[0] != job.ID {
+		t.Fatalf("removed = %v", warehouse.removed)
+	}
+}
+
+func TestStagedExportRequestsAreChecked(t *testing.T) {
+	a, _, _, _ := stagedInstances(t)
+	pivot := `"pivot":{"source":"` + demoSource + `","rows":["status"],"columns":[],"measures":[{"function":"count"}],"limit":500}`
+	for body, want := range map[string]string{
+		`{"source":"` + demoSource + `","format":"xlsx","staged":true}`:                      "written as CSV, TSV",
+		`{"format":"csv",` + pivot + `,"staged":true}`:                                       "pivot is exported directly",
+		`{"source":"` + demoSource + `","format":"csv","staged":true,"columns":["missing"]}`: "missing",
+	} {
+		response := do(a, "ana", http.MethodPost, "/api/v1/exports", body)
+		if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), want) {
+			t.Fatalf("%s: %d %s", body, response.Code, response.Body.String())
+		}
+	}
+	if response := do(a, "ana", http.MethodGet, "/api/v1/export-jobs/not-an-id", ""); response.Code != http.StatusNotFound {
+		t.Fatalf("bad id: %d", response.Code)
+	}
+}
+
+func TestStagedExportsAreOffUnlessTurnedOn(t *testing.T) {
+	app := identityApp()
+	handler := app.routes()
+	if response := do(handler, "ana", http.MethodPost, "/api/v1/exports", `{"source":"`+demoSource+`","format":"csv","staged":true}`); response.Code != http.StatusNotFound {
+		t.Fatalf("staged while off: %d", response.Code)
+	}
+	if response := do(handler, "ana", http.MethodGet, "/api/v1/export-jobs", ""); response.Code != http.StatusNotFound {
+		t.Fatalf("list while off: %d", response.Code)
+	}
+}
