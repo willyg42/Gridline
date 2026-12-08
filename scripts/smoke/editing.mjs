@@ -21,6 +21,23 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(1, 3) === 'Edited'", "redo to reapply the edit");
 	});
 
+	await step("typing on a cell replaces it, and Enter moves down", async () => {
+		const state = await page.eval(`(async () => {
+			smokePick(2, 3); await wait(100);
+			pressKey('T'); await wait(50);
+			const bar = $('formulaValue');
+			const started = { focused: document.activeElement === bar, value: bar.value };
+			bar.value += 'yped'; bar.dispatchEvent(new Event('input', { bubbles: true }));
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+			return started;
+		})()`);
+		assert(state.focused && state.value === "T", `typing T on a cell should start editing it with "T", got ${JSON.stringify(state)}`);
+		await page.until("cellText(2, 3) === 'Typed'", "the typed value");
+		await page.until("($('cellReference').value ?? $('cellReference').textContent) === 'D4' && document.activeElement === $('gridWrap')", "Enter to move the selection down to D4 and return to the grid");
+		await page.eval("pressKey('z', { ctrlKey: true }); true");
+		await page.until("cellText(2, 3) !== 'Typed'", "undo to restore the cell");
+	});
+
 	await step("jumps to a cell with Go to and pastes a block of values", async () => {
 		await page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'g', ctrlKey: true, bubbles: true, cancelable: true })); true");
 		await page.until("$('goToDialog').open", "the Go to dialog");

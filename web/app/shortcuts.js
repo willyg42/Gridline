@@ -24,9 +24,11 @@ export const shortcutGroups = [
 	{
 		name: "Edit",
 		shortcuts: [
+			{ keys: ["Type"], label: "Replace the cell with what you type", handler: "grid", combos: [..."abcdefghijklmnopqrstuvwxyz0123456789", "?", "/"] },
 			{ keys: ["F2"], label: "Edit the cell in the formula bar", handler: "grid", combos: ["F2"] },
 			{ keys: ["="], label: "Start a formula", handler: "grid", combos: ["="] },
-			{ keys: ["Enter"], label: "Finish editing (in the formula bar)", handler: "formula" },
+			{ keys: ["Enter"], label: "Finish editing and move down (in the formula bar)", handler: "formula" },
+			{ keys: ["Tab"], label: "Finish editing and move right (in the formula bar)", handler: "formula" },
 			{ keys: ["Esc"], label: "Cancel editing (in the formula bar)", handler: "formula" },
 			{ keys: ["Delete"], label: "Clear the selected cells", handler: "grid", combos: ["Delete", "Backspace"] },
 			{ keys: ["Ctrl", "C"], label: "Copy", handler: "clipboard" },
@@ -49,7 +51,7 @@ export const shortcutGroups = [
 	{
 		name: "Help and panels",
 		shortcuts: [
-			{ keys: ["?"], label: "Show these shortcuts", handler: "sheet", combos: ["?"] },
+			{ keys: ["?"], label: "Show these shortcuts (outside the grid)", handler: "sheet", combos: ["?"] },
 			{ keys: ["Ctrl", "/"], label: "Show these shortcuts", handler: "sheet", combos: ["Ctrl+/"] },
 			{ keys: ["Esc"], label: "Close a panel, menu or dialog", handler: "panels" },
 		],
@@ -118,7 +120,8 @@ export function registerShortcutSheet() {
 	elements.helpButton?.addEventListener("click", showShortcutSheet);
 	elements.closeShortcuts?.addEventListener("click", () => elements.shortcutDialog.close());
 	document.addEventListener("keydown", (event) => {
-		if (!isShortcutSheetKey(event)) return;
+		// On the grid, ? is typed into the cell; the grid has already handled it.
+		if (event.defaultPrevented || !isShortcutSheetKey(event)) return;
 		event.preventDefault();
 		showShortcutSheet();
 	});

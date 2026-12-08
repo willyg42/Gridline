@@ -10,6 +10,7 @@ import { persistWorkbook } from "./workbook-persistence.js";
 import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
 import { commitFormulaInput } from "./cell-edits.js";
+import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting } from "./format-toolbar.js";
@@ -105,10 +106,13 @@ export function onFormulaFocus() {
 
 export function onFormulaKeydown(event) {
 	if (handleFormulaAssistantKey(event, elements.formula)) return;
-	if (event.key === "Enter") {
+	// Enter and Tab finish the edit and move on, as they do on the grid.
+	const movement = { Enter: [event.shiftKey ? -1 : 1, 0], Tab: [0, event.shiftKey ? -1 : 1] }[event.key];
+	if (movement) {
 		event.preventDefault();
-		commitFormulaInput();
+		const committed = commitFormulaInput();
 		elements.grid.focus({ preventScroll: true });
+		if (committed) moveSelection(movement, false);
 	}
 	if (event.key === "Escape") {
 		event.preventDefault();

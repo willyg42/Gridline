@@ -91,14 +91,22 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   | Double-click in Explorer | Opens the file in Gridline | **Fail**: Windows shows "Select an app to open this .gridline file" and Gridline is not in the list |
 
   Run 2026-12-07 on Windows 11 (build 26300) with `dist\gridline-desktop.exe`
-  built from b04cbfa and the demo data. Other findings:
+  built from b04cbfa and the demo data. Adding `.gridline\OpenWithProgids`, an
+  `Applications\gridline-desktop.exe` key with `SupportedTypes`, a
+  `RegisteredApplications` capability entry, a copy under
+  `%LOCALAPPDATA%\Programs` and a Start menu shortcut, added one after another,
+  did not add Gridline to the picker, nor did the first two after restarting
+  Explorer; this build seems to list only installed programs. Until step 16 adds an installer, the
+  workaround is "Choose an app on your PC" in the picker, then Always. Other
+  findings:
   - Before replacing the workbook, New workbook, Recent and Open use the
     browser's confirm box, titled "wails.localhost says". They also ask when the
     current workbook is already autosaved to a file, while a second launch with
     a file does not ask.
   - The Open dialog always starts in Documents, not in the current file's folder.
-  - Typing on a selected cell does nothing; editing needs a double-click, F2 or
-    the formula bar.
+  - Typing on a selected cell did nothing; editing needed a double-click, F2 or
+    the formula bar. Fixed: typing starts editing, and Enter and Tab in the
+    formula bar commit and move on.
 
 - [x] **8. Put file actions in one File menu.** *(M)* Done 2026-12-07: New workbook, Open…, Recent, Save, Save as…, Show in folder and the exports (one item per file type) are in one File menu, with Ctrl+O, Ctrl+S and Ctrl+Shift+S and arrow-key navigation. Smoke tests use the menu. Also fixed: opening a file within two seconds of an edit could write the old workbook into the new file.
   The top bar has Open, Save, Recent, Export view, Export all rows and a format
@@ -170,7 +178,9 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 - [ ] **16. Signed installers and automatic updates.** *(L, needs signing certificates)*
   An installer per platform, signed so the system does not warn on first launch,
-  and an update check against the release page.
+  and an update check against the release page. The Windows installer must
+  register Gridline as an installed program so it appears in the system's
+  "open with" picker for `.gridline` files (see step 7).
   *Done when* a signed v0.2.x installer updates itself to the next release.
 
 - [ ] **17. Verify the macOS and Linux desktop builds.** *(S, needs those machines)*

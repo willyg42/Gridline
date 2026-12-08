@@ -211,7 +211,7 @@ test("Shift+Down at the loaded edge extends instead of paging", async () => {
 	assert.deepEqual(requests, []);
 });
 
-test("Ctrl+A selects every cell and leaves other keys alone", () => {
+test("Ctrl+A selects every cell, while a plain A is typed into the cell", () => {
 	setUp();
 	const all = key("a", { ctrlKey: true });
 	events.onGridKeydown(all);
@@ -220,7 +220,8 @@ test("Ctrl+A selects every cell and leaves other keys alone", () => {
 	setUp();
 	const letter = key("a");
 	events.onGridKeydown(letter);
-	assert.equal(letter.prevented, 0);
+	assert.equal(letter.prevented, 1);
+	assert.equal(elements.formula.value, "a");
 	assert.equal(state.selection.mode, "cells");
 	setUp();
 	events.onGridKeydown(key("x", { code: "KeyA", metaKey: true }));
@@ -244,6 +245,27 @@ test("F2 and = start formula editing, = pre-filling the equals sign", () => {
 	events.onGridKeydown(chord);
 	assert.equal(chord.prevented, 0);
 	assert.equal(elements.formula.focused, 0);
+});
+
+test("typing a character on a cell starts editing it with that character", () => {
+	for (const [press, typed] of [
+		[key("7"), "7"],
+		[key("Q", { shiftKey: true }), "Q"],
+		[key(" "), " "],
+		[key("€", { ctrlKey: true, altKey: true }), "€"], // AltGr on Windows
+	]) {
+		setUp();
+		events.onGridKeydown(press);
+		assert.equal(press.prevented, 1, typed);
+		assert.equal(elements.formula.value, typed);
+		assert.equal(state.formulaEditing, true);
+		assert.deepEqual(elements.formula.range, [typed.length, typed.length]);
+	}
+	for (const press of [key("q", { ctrlKey: true }), key("q", { altKey: true }), key("q", { metaKey: true }), key("q", { isComposing: true }), key("Home")]) {
+		setUp();
+		events.onGridKeydown(press);
+		assert.equal(state.formulaEditing, false, JSON.stringify(press));
+	}
 });
 
 test("Delete and Backspace clear the selected range", () => {

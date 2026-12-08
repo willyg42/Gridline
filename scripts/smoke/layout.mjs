@@ -33,8 +33,8 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("shows the keyboard shortcuts with ? and from the help button", async () => {
-		await page.eval("$('gridWrap').focus(); pressKey('?'); true");
-		await page.until("$('shortcutDialog').open", "the shortcut sheet from ?");
+		await page.eval("document.activeElement?.blur(); pressKey('?'); true");
+		await page.until("$('shortcutDialog').open", "the shortcut sheet from ? outside the grid");
 		const sheet = JSON.parse(await page.eval("JSON.stringify({ groups: [...document.querySelectorAll('#shortcutList h3')].map((h) => h.textContent), rows: document.querySelectorAll('#shortcutList dd').length })"));
 		assert(sheet.groups.join() === "Move around,Edit,File,Help and panels" && sheet.rows > 20, `the sheet lists the shortcuts: ${JSON.stringify(sheet)}`);
 		await page.eval("$('closeShortcutsButton').click(); true");
@@ -42,6 +42,13 @@ export async function run(page, baseUrl) {
 		// Typing ? into a field types it.
 		await page.eval("$('searchInput').focus(); pressKey('?'); true");
 		assert(!(await page.eval("$('shortcutDialog').open")), "? typed into the search box does not open the sheet");
+		// On the grid, ? is typed into the cell; Escape leaves it unchanged.
+		await page.eval("smokePick(0, 0); pressKey('?'); true");
+		assert(await page.eval("!$('shortcutDialog').open && $('formulaValue').value === '?' && document.activeElement === $('formulaValue')"), "? on the grid starts typing into the cell");
+		await page.eval("pressKey('Escape'); true");
+		await page.eval("$('gridWrap').focus(); pressKey('/', { ctrlKey: true }); true");
+		await page.until("$('shortcutDialog').open", "the shortcut sheet from Ctrl+/ on the grid");
+		await page.eval("$('shortcutDialog').close(); true");
 		await page.eval("$('searchInput').blur(); $('helpButton').click(); true");
 		await page.until("$('shortcutDialog').open", "the shortcut sheet from the help button");
 		await page.eval("$('shortcutDialog').close(); true");
