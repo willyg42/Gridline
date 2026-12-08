@@ -151,6 +151,12 @@ desktop app, after **File › Save**, it autosaves to that file.
 - Opening a file or starting a new workbook replaces the one in the window. If
   it has changes that are in no file, Gridline asks first: **Save…** saves them,
   **Don't save** drops them, and **Cancel** keeps everything as it is.
+- **On a hosted server that keeps workbooks** (your administrator turns this
+  on), the File menu also has **Open from server…** and **Save to server…**.
+  Once saved there, the workbook is kept under your name, changes save as you
+  work, and **File › Save** also records a version. Reloading the page reopens
+  it. If someone else saved it after you opened it, nothing is overwritten: a bar
+  offers **Save as a copy…** or **Discard my changes and reload**.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default.

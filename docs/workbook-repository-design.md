@@ -187,8 +187,12 @@ not credentials: the role check above runs on every request.
    repository, and the Snowflake statements against a fake. Each change runs in
    one Snowflake transaction, and a save updates the row only while it is still
    at the base revision.
-2. **Open and save in the browser.** File menu items, the open dialog, binding
-   and autosave, the conflict bar.
+2. **Open and save in the browser.** *(Done.)* File menu items, the open dialog,
+   binding and autosave, the conflict bar. Autosave skips a workbook that has not
+   changed since the last save, so loading a table does not create a revision
+   that other windows would see as a conflict. Deleting from the open dialog
+   waits for the trash list (change 4), so nothing can be deleted without a way
+   back.
 3. **Sharing.** The share dialog, the shared list, view-only mode, Save a copy.
 4. **History and the trash.** The versions list and restore, the trash list.
 

@@ -338,7 +338,7 @@ instance is acceptable.
   - [x] Repository and API: create, open, list, save with conflict checks,
     delete to the trash, with a Snowflake table behind
     `GRIDLINE_WORKBOOK_TABLE`.
-  - [ ] Open from and save to the server in the browser, with autosave and the
+  - [x] Open from and save to the server in the browser, with autosave and the
     conflict bar.
   - [ ] Read-only sharing by name, view-only mode and Save a copy.
   - [ ] Version history with restore, and the trash.

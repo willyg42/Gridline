@@ -8,6 +8,8 @@ test("autosave status names the bound file and reports failures", () => {
 	assert.equal(autosave.describeAutosave({ name: "" }), "");
 	assert.equal(autosave.describeAutosave({ name: "plan.gridline" }), "Autosaving to plan.gridline");
 	assert.equal(autosave.describeAutosave({ name: "plan.gridline", failed: true }), "Could not save plan.gridline");
+	assert.equal(autosave.describeAutosave({ name: "Plan", failed: true, conflict: true }), "Not saved: Plan changed elsewhere");
+	assert.equal(autosave.describeSaved({ desktop: false, fileName: "", storeFailed: true, server: true }).text, "", "a server workbook's status replaces the browser label");
 });
 
 test("changes write once to the bound file, and nothing is written before a file is bound", async () => {
