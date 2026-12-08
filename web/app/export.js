@@ -7,6 +7,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
+import { measureName } from "./pivot-draft.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -52,8 +53,10 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 }
 
 // pivotExportDefinition asks for every cell of the pivot instead of the rows.
+// Custom value names travel beside the pivot, as the export's column headers.
 export function pivotExportDefinition(pivot, fileName, format = "csv") {
-	return { fileName, format, pivot };
+	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
+	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}) };
 }
 
 // exportHeading names the export items: with a pivot showing they export the

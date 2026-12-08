@@ -24,6 +24,8 @@ test("only a count may use Rows; other summaries take the first numeric column",
 	assert.deepEqual(reconcileMeasure({ function: "sum", column: "orders" }, ["net_sales", "orders"]), { function: "sum", column: "orders", rowsDisabled: true });
 	assert.deepEqual(reconcileMeasure({ function: "max", column: "" }, []), { function: "max", column: "", rowsDisabled: true });
 	assert.equal(reconcileMeasure({ function: "count", column: "orders" }, ["net_sales"]).column, "orders", "a count keeps its column");
+	assert.equal(reconcileMeasure({ function: "count", column: "region" }, ["net_sales"]).column, "region", "a count may use a text field");
+	assert.equal(reconcileMeasure({ function: "sum", column: "region" }, ["net_sales"]).column, "net_sales", "a sum of a text field moves to the first number field");
 });
 
 test("a field is shown by its label, or its key if the column is gone", () => {

@@ -96,6 +96,26 @@ test("a drop that would break the field limit is refused with a message", () => 
 	assert.match(elements.pivotHint.textContent, /at most three row fields/);
 });
 
+test("a field dropped on Values becomes a sum or a count, and moves out of its axis", () => {
+	setUp({ rows: ["Region", "Status"], columns: [], measures: [] });
+	state.availableColumns = [...columns, { key: "Sales", label: "Sales", type: "currency" }, { key: "Margin", label: "Margin", type: "number", calculated: true }];
+	state.pivotDraggedField = "Sales";
+	elements.pivotValuesZone.fire("drop");
+	const picked = () => state.pivotDraft.measures.map((measure) => `${measure.function}:${measure.column}`);
+	assert.deepEqual(picked(), ["sum:Sales"], "a number field is summed");
+	rowItems()[1].fire("dragstart");
+	elements.pivotValuesZone.fire("drop");
+	assert.deepEqual(picked(), ["sum:Sales", "count:Status"], "anything else is counted");
+	assert.deepEqual(state.pivotDraft.rows, ["Region"], "a row field dropped on Values leaves the rows");
+	state.pivotDraggedField = "Sales";
+	elements.pivotValuesZone.fire("drop");
+	assert.equal(state.pivotDraft.measures.length, 2, "the same value is not added twice");
+	assert.match(elements.pivotHint.textContent, /already a value/);
+	state.pivotDraggedField = "Margin";
+	elements.pivotValuesZone.fire("drop");
+	assert.match(elements.pivotHint.textContent, /Only table fields/, "a calculated column cannot be summarized");
+});
+
 test("the remove button takes a field off its axis", () => {
 	setUp({ rows: ["Region", "Status"], columns: ["Year"], measures: [] });
 	const remove = rowItems()[0].children[1];

@@ -12,7 +12,7 @@ import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
-	decimalsFromInput, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureLabel, normalizeMeasure, pivotFields, pivotHint,
+	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
@@ -103,6 +103,32 @@ function addPivotField(axis, key, targetIndex = null) {
 	}
 	draft.rows = placed.rows;
 	draft.columns = placed.columns;
+	draftChanged();
+}
+
+// addValueFromField is a field dropped on Values: the sum of a number field or
+// a count of anything else. A field dragged out of Rows or Columns moves.
+function addValueFromField(key) {
+	const draft = state.pivotDraft;
+	if (!draft || !key) return;
+	const { column: columnKey } = splitDimension(key);
+	const column = state.availableColumns.find((candidate) => candidate.key === columnKey);
+	if (!column || column.calculated) {
+		elements.pivotHint.textContent = "Only table fields can be summarized as values.";
+		return;
+	}
+	if (draft.measures.length >= maximumPivotMeasures) {
+		elements.pivotHint.textContent = valueLimitMessage;
+		return;
+	}
+	const measure = measureForField(columnKey, numericColumns([column]).length > 0);
+	if (draft.measures.some((existing) => existing.function === measure.function && existing.column === measure.column)) {
+		elements.pivotHint.textContent = `${measureLabel(measure, state.availableColumns)} is already a value.`;
+		return;
+	}
+	draft.rows = draft.rows.filter((item) => item !== key);
+	draft.columns = draft.columns.filter((item) => item !== key);
+	draft.measures.push(measure);
 	draftChanged();
 }
 
@@ -361,9 +387,12 @@ function buildPivotMeasureControl(measure, index) {
 // value, and the panel is redrawn when the dialog closes.
 function openValueSettings(measure) {
 	const numeric = numericColumns(state.availableColumns);
+	// A count can count any field's non-blank values; other summaries need numbers.
+	const countable = state.availableColumns.filter((column) => !column.calculated);
 	const dialog = elements.pivotValueDialog;
+	const fillColumns = (fn) => elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...(fn === "count" ? countable : numeric).map((column) => new Option(column.label, column.key)));
 	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
-	elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...numeric.map((column) => new Option(column.label, column.key)));
+	fillColumns(measure.function);
 	elements.pivotValueShowAs.replaceChildren(...showAsOptions.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueShowAs.value = measure.showAs;
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
@@ -371,17 +400,25 @@ function openValueSettings(measure) {
 	elements.pivotValueColumn.value = measure.column || "";
 	elements.pivotValueFormat.value = measure.format;
 	elements.pivotValueDecimals.value = measure.decimals ?? "";
+	elements.pivotValueName.value = measureName(measure.name);
 	const sync = () => {
 		const reconciled = reconcileMeasure({ function: elements.pivotValueFunction.value, column: elements.pivotValueColumn.value }, numeric.map((column) => column.key));
 		measure.function = reconciled.function;
 		measure.column = reconciled.column;
+		fillColumns(reconciled.function);
 		elements.pivotValueColumn.options[0].disabled = reconciled.rowsDisabled;
 		elements.pivotValueColumn.value = reconciled.column;
 		measure.format = elements.pivotValueFormat.value;
 		measure.showAs = elements.pivotValueShowAs.value;
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
+		const named = withMeasureName(measure, elements.pivotValueName.value, state.availableColumns);
+		if (named.name) measure.name = named.name;
+		else delete measure.name;
+		// The box shows the default name until one is typed.
+		elements.pivotValueName.placeholder = defaultMeasureLabel(measure, state.availableColumns);
 	};
 	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals]) control.onchange = sync;
+	elements.pivotValueName.oninput = sync;
 	sync();
 	dialog.onclose = () => draftChanged();
 	dialog.showModal();
@@ -521,6 +558,18 @@ export function registerPivotEvents() {
 			addPivotField(zone.dataset.axis, state.pivotDraggedField);
 		});
 	}
+	// Values takes a dropped field too, as a sum or a count.
+	const valuesZone = elements.pivotValuesZone;
+	valuesZone.addEventListener("dragover", (event) => {
+		event.preventDefault();
+		valuesZone.classList.add("drag-over");
+	});
+	valuesZone.addEventListener("dragleave", () => valuesZone.classList.remove("drag-over"));
+	valuesZone.addEventListener("drop", (event) => {
+		event.preventDefault();
+		valuesZone.classList.remove("drag-over");
+		addValueFromField(state.pivotDraggedField);
+	});
 	for (const [control, field] of [[elements.pivotGrandTotalRow, "grandTotalRow"], [elements.pivotGrandTotalColumn, "grandTotalColumn"], [elements.pivotSubtotals, "subtotals"]]) {
 		control.addEventListener("change", () => {
 			if (!state.pivotDraft) return;

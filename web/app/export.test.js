@@ -7,6 +7,8 @@ const [{ exportDefinition, exportHeading, exportStartedText, pivotExportDefiniti
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
 	assert.deepEqual(pivotExportDefinition(pivot, "Sheet 1", "xlsx"), { fileName: "Sheet 1", format: "xlsx", pivot });
+	const named = { ...pivot, measures: [{ function: "count" }, { function: "sum", column: "sales", name: " Revenue " }] };
+	assert.deepEqual(pivotExportDefinition(named, "S").measureNames, ["", "Revenue"], "custom value names become the export's headers");
 	assert.equal(exportHeading(true), "Export full pivot");
 	assert.equal(exportHeading(false), "Export all rows");
 	const body = { rowLimit: 1000000, fileName: "Sheet-1.csv" };

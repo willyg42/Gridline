@@ -38,9 +38,12 @@
 		const columns = Array.isArray(source.columns) ? source.columns.filter((key) => typeof key === "string" && key && !rows.includes(key)).slice(0, 2) : [];
 		const measures = Array.isArray(source.measures) ? source.measures
 			.filter((measure) => measure && typeof measure.function === "string")
-			.slice(0, 5)
+			.slice(0, 8)
 			.map((measure) => {
 				const normalized = { function: measure.function, column: typeof measure.column === "string" ? measure.column : "" };
+				// A custom value name, kept only in the workbook.
+				const name = typeof measure.name === "string" ? measure.name.trim().slice(0, 80) : "";
+				if (name) normalized.name = name;
 				if (["automatic", "number", "currency", "percent"].includes(measure.format)) normalized.format = measure.format;
 				if (showAsKinds.includes(measure.showAs) && measure.showAs !== "normal") normalized.showAs = measure.showAs;
 				if (measure.decimals !== null && measure.decimals !== "" && Number.isInteger(Number(measure.decimals)) && Number(measure.decimals) >= 0 && Number(measure.decimals) <= 6) normalized.decimals = Number(measure.decimals);

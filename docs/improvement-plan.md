@@ -300,7 +300,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
     field limits if it is fast enough.
   - [ ] Show an estimated cost beside the cell limit.
 
-- [ ] **27. Custom value names and dragging fields into Values.** *(S)*
+- [x] **27. Custom value names and dragging fields into Values.** *(S)*
   Left over from the pivot redesign.
 
 ## Phase 8: Multi-user hosting

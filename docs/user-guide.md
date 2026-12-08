@@ -99,6 +99,12 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters, and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
+- Drag a field onto **Values** to summarize it: a number becomes a Sum, any
+  other field a Count of its non-blank values. A field dragged from Rows or
+  Columns moves.
+- Give a value a **Custom name** in its settings (⚙), such as "Revenue" for
+  Sum of Net sales. The name shows in the grid, charts and the full pivot
+  export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
   most 500 cells by default (raise it to 5,000 with Cell limit). Totals always
   cover the whole filtered table.

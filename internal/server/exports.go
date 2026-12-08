@@ -51,12 +51,15 @@ type exportRequest struct {
 	Format   string `json:"format"`
 	// Pivot, when set, exports every cell of this pivot instead of the rows.
 	Pivot *model.PivotSpec `json:"pivot,omitempty"`
+	// MeasureNames are custom names for the pivot's values, used as headers.
+	MeasureNames []string `json:"measureNames,omitempty"`
 }
 
 type exportTicket struct {
 	owner    string
 	spec     model.QuerySpec
 	pivot    *model.PivotSpec
+	names    []string
 	fileName string
 	format   exportFormat
 	rowLimit int64
@@ -98,7 +101,7 @@ func (store *exportStore) limitFor(format exportFormat) int64 {
 
 var errExportCapacity = errors.New("too many exports are waiting; try again shortly")
 
-func (store *exportStore) create(owner string, spec model.QuerySpec, pivot *model.PivotSpec, fileName string, format exportFormat) (string, time.Time, error) {
+func (store *exportStore) create(owner string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, fileName string, format exportFormat) (string, time.Time, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	now := store.now()
@@ -116,7 +119,7 @@ func (store *exportStore) create(owner string, spec model.QuerySpec, pivot *mode
 	}
 	id := hex.EncodeToString(raw)
 	expires := now.Add(exportTicketTTL)
-	store.tickets[id] = exportTicket{owner: owner, spec: spec, pivot: pivot, fileName: fileName, format: format, rowLimit: store.limitFor(format), expires: expires}
+	store.tickets[id] = exportTicket{owner: owner, spec: spec, pivot: pivot, names: names, fileName: fileName, format: format, rowLimit: store.limitFor(format), expires: expires}
 	return id, expires, nil
 }
 
@@ -208,6 +211,12 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if request.Pivot != nil {
+		names, err := measureHeaders(request.MeasureNames, len(request.Pivot.Measures))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		request.MeasureNames = names
 		if err := validatePivotExport(provider, request.Pivot); err != nil {
 			if errors.Is(err, errPivotExportUnsupported) {
 				writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
@@ -236,7 +245,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	fileName := exportFileName(request.FileName, format)
-	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, request.Pivot, fileName, format)
+	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, request.Pivot, request.MeasureNames, fileName, format)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
@@ -279,6 +288,9 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	var stream model.ExportStream
 	if ticket.pivot != nil {
 		stream, err = app.openPivotExport(ctx, provider, *ticket.pivot, ticket.rowLimit)
+		if err == nil {
+			stream = withMeasureHeaders(stream, ticket.names, len(ticket.pivot.Measures))
+		}
 	} else if exporter, ok := provider.(model.RowExporter); ok {
 		stream, err = exporter.OpenExport(ctx, ticket.spec, ticket.rowLimit)
 	} else {

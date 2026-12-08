@@ -6,7 +6,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
-import { measureFormat, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel } from "./pivot-draft.js";
+import { measureFormat, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel } from "./pivot-draft.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -69,7 +69,8 @@ export function renderPivotGrid() {
 	const columnsOnly = !matrix.rowFields.length;
 	const valueColumns = rowsOnly ? [] : matrix.columns;
 	const showTotalColumn = rowsOnly || layout.grandTotalColumn;
-	const heading = (measure, key) => `${measureMetadata.get(key)?.label || key}${showAsLabel(measure) ? ` (${showAsLabel(measure)})` : ""}`;
+	// A custom value name is kept in the browser, so renaming never re-queries.
+	const heading = (measure, key) => `${measureName(measure.name) || measureMetadata.get(key)?.label || key}${showAsLabel(measure) ? ` (${showAsLabel(measure)})` : ""}`;
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
 	corner.className = "row-number";

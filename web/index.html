@@ -267,7 +267,7 @@
 			<div class="pivot-wells">
 			  <section><strong>Rows</strong><span>Up to three</span><div class="pivot-drop-zone" id="pivotRows" data-axis="rows"></div></section>
 			  <section><strong>Columns</strong><span>Up to two</span><div class="pivot-drop-zone" id="pivotColumns" data-axis="columns"></div></section>
-			  <section><strong>Values</strong><button type="button" id="addPivotMeasureButton">+ Add value</button><div class="pivot-measures" id="pivotMeasures"></div></section>
+			  <section id="pivotValuesZone"><strong>Values</strong><button type="button" id="addPivotMeasureButton">+ Add value</button><div class="pivot-measures" id="pivotMeasures"></div></section>
 			  <section class="pivot-filters"><strong>Filters</strong><span>Narrow this pivot only</span>
 				<div class="pivot-filter-list" id="pivotFilterList"></div>
 				<div class="pivot-filter-form">
@@ -368,6 +368,7 @@
 	<dialog class="value-dialog" id="pivotValueDialog" aria-labelledby="pivotValueTitle">
 	  <form method="dialog" class="value-dialog-body" id="pivotValueForm">
 		<h2 id="pivotValueTitle">Value settings</h2>
+		<label>Custom name<input id="pivotValueName" type="text" maxlength="80" autocomplete="off"></label>
 		<label>Summarize with<select id="pivotValueFunction"></select></label>
 		<label>Of<select id="pivotValueColumn"></select></label>
 		<label>Number format<select id="pivotValueFormat"></select></label>
