@@ -8,6 +8,7 @@ import (
 
 	"github.com/willyg42/gridline/internal/demo"
 	"github.com/willyg42/gridline/internal/model"
+	"github.com/willyg42/gridline/internal/server"
 	"github.com/willyg42/gridline/internal/snowflake"
 )
 
@@ -41,6 +42,27 @@ func callerIdentityFromEnv() (bool, error) {
 	default:
 		return false, fmt.Errorf("GRIDLINE_IDENTITY must be service or caller, got %q", os.Getenv("GRIDLINE_IDENTITY"))
 	}
+}
+
+// sessionOptionsFromEnv keeps query sessions in a shared Snowflake table when
+// GRIDLINE_SESSION_TABLE is set, so several instances can serve one deployment.
+func sessionOptionsFromEnv() ([]server.RuntimeOption, error) {
+	table := strings.TrimSpace(os.Getenv("GRIDLINE_SESSION_TABLE"))
+	if table == "" {
+		return nil, nil
+	}
+	if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "snowflake" {
+		return nil, errors.New("GRIDLINE_SESSION_TABLE needs APP_DATA_MODE=snowflake")
+	}
+	settings, err := snowflakeSettingsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	repository, err := snowflake.OpenSessionRepository(settings, table)
+	if err != nil {
+		return nil, err
+	}
+	return []server.RuntimeOption{server.WithSharedSessions(repository)}, nil
 }
 
 func newSnowflakeProviderFromEnv() (*snowflake.Provider, error) {

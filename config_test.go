@@ -10,6 +10,18 @@ func TestCallerIdentityIsOffByDefault(t *testing.T) {
 	}
 }
 
+func TestSharedSessionsAreOffUnlessATableIsNamed(t *testing.T) {
+	t.Setenv("GRIDLINE_SESSION_TABLE", "")
+	if options, err := sessionOptionsFromEnv(); err != nil || options != nil {
+		t.Fatalf("options = %v, %v", options, err)
+	}
+	t.Setenv("GRIDLINE_SESSION_TABLE", "GRIDLINE_APP.APP.QUERY_SESSIONS")
+	t.Setenv("APP_DATA_MODE", "demo")
+	if _, err := sessionOptionsFromEnv(); err == nil {
+		t.Fatal("a session table without Snowflake must be refused")
+	}
+}
+
 func TestCallerIdentityNeedsSnowflakeMode(t *testing.T) {
 	t.Setenv("GRIDLINE_IDENTITY", "caller")
 	t.Setenv("APP_DATA_MODE", "demo")

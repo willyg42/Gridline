@@ -51,6 +51,12 @@ func (app application) routes() http.Handler {
 	if app.sessions == nil {
 		app.sessions = newQuerySessionStore()
 	}
+	if app.sessions.cacheFor > 0 {
+		// A shared store needs its expired rows removed; the in-memory one
+		// removes them as it is used.
+		app.sessions.logger = app.logger
+		app.sessions.startSweeper(sessionSweepEach)
+	}
 	if app.connections != nil {
 		sessions, aggregates := app.sessions, app.aggregates
 		app.connections.setOnChange(func() {
@@ -66,7 +72,7 @@ func (app application) routes() http.Handler {
 	if app.people != nil {
 		sessions, callers := app.sessions, app.callers
 		app.people.onEvict = func(who Principal) {
-			sessions.deleteOwner(who.ID)
+			sessions.stopOwner(who.ID)
 			if callers != nil {
 				callers.forget(who.ID)
 			}

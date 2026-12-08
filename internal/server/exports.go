@@ -67,7 +67,8 @@ type exportTicket struct {
 }
 
 // exportStore holds pending download tickets and the running-export gate. It is
-// a process-local development adapter, like the query-session store.
+// process-local; it moves to a shared repository like query sessions did (see
+// docs/shared-state-design.md).
 type exportStore struct {
 	mu      sync.Mutex
 	tickets map[string]exportTicket

@@ -323,7 +323,12 @@ instance is acceptable.
 
 - [ ] **29. Shared query sessions and caches.** *(L)*
   Move query sessions and the aggregate cache out of process so more than one
-  instance can run.
+  instance can run. Design: `docs/shared-state-design.md` (the aggregate cache
+  stays local on purpose).
+  - [x] Query sessions as records in a shared repository, with a Snowflake
+    table behind `GRIDLINE_SESSION_TABLE`.
+  - [ ] Export download tickets in the same kind of repository.
+  - [ ] Run two instances against a real account *(needs the account)*.
 
 - [ ] **30. Server-side workbooks.** *(L)*
   Save, share read-only, and keep versions of workbooks on the server, with

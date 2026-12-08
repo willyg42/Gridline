@@ -15,11 +15,22 @@ type Runtime struct {
 	Logger  *slog.Logger
 	Mode    string
 	Managed bool
-	close   func()
+	close   []func()
+}
+
+// A RuntimeOption changes how the application is built.
+type RuntimeOption func(*application)
+
+// WithSharedSessions keeps query sessions in a repository several instances
+// share, instead of in this process. The runtime closes the repository.
+func WithSharedSessions(repository model.QuerySessionRepository) RuntimeOption {
+	return func(app *application) {
+		app.sessions = newSharedQuerySessionStore(repository, sessionReadCache)
+	}
 }
 
 // NewRuntime builds the HTTP application around a data provider.
-func NewRuntime(provider model.TableProvider, mode string, managed bool, profiles *ProfileStore, logger *slog.Logger) Runtime {
+func NewRuntime(provider model.TableProvider, mode string, managed bool, profiles *ProfileStore, logger *slog.Logger, options ...RuntimeOption) Runtime {
 	if configurable, ok := provider.(interface{ SetLogger(*slog.Logger) }); ok {
 		configurable.SetLogger(logger)
 	}
@@ -29,13 +40,13 @@ func NewRuntime(provider model.TableProvider, mode string, managed bool, profile
 	}
 	manager := newConnectionManager(provider, info, profiles)
 	app := application{connections: manager, logger: logger, aggregates: newAggregateResultCache()}
-	return Runtime{Handler: app.routes(), Manager: manager, Logger: logger, Mode: mode, Managed: managed}
+	return finishRuntime(app, mode, managed, options)
 }
 
 // NewCallerRuntime builds a hosted application that runs every query as the
 // person who sent it (caller's rights). There is no shared service provider:
 // each verified person gets their own, opened on first use.
-func NewCallerRuntime(source CallerSource, logger *slog.Logger) Runtime {
+func NewCallerRuntime(source CallerSource, logger *slog.Logger, options ...RuntimeOption) Runtime {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -49,18 +60,34 @@ func NewCallerRuntime(source CallerSource, logger *slog.Logger) Runtime {
 		connections: manager, logger: logger, aggregates: newAggregateResultCache(),
 		identify: callers.resolve, people: people, callers: callers,
 	}
-	return Runtime{Handler: app.routes(), Manager: manager, Logger: logger, Mode: "snowflake", Managed: true, close: func() {
-		people.Close()
-		if closer, ok := source.(interface{ Close() error }); ok {
-			_ = closer.Close()
-		}
-	}}
+	runtime := finishRuntime(app, "snowflake", true, options)
+	runtime.close = append(runtime.close, people.Close, func() { closeIfCloser(source) })
+	return runtime
+}
+
+func finishRuntime(app application, mode string, managed bool, options []RuntimeOption) Runtime {
+	for _, option := range options {
+		option(&app)
+	}
+	if app.sessions == nil {
+		app.sessions = newQuerySessionStore()
+	}
+	sessions := app.sessions
+	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed}
+	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) })
+	return runtime
+}
+
+func closeIfCloser(value any) {
+	if closer, ok := value.(interface{ Close() error }); ok {
+		_ = closer.Close()
+	}
 }
 
 // Close releases the runtime's connections.
 func (runtime Runtime) Close() {
-	if runtime.close != nil {
-		runtime.close()
+	for _, close := range runtime.close {
+		close()
 	}
 	if runtime.Manager != nil {
 		CloseProvider(runtime.Manager.Provider())
