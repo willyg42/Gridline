@@ -21,6 +21,15 @@ type offsetQueryPlan struct {
 	Projections  []queryProjection
 	Calculations []compiledCalculation
 	Cursor       snowflakeCursor
+	// The parts of SQL, for statements that reuse the same rows (staged exports).
+	selectSQL      string
+	projectionArgs []any
+	whereSQL       string // FROM, WHERE and ORDER BY
+	whereArgs      []any
+	// windowOrder is the ORDER BY as expressions rather than aliases, usable in
+	// a window function; empty when the rows have no order.
+	windowOrder string
+	windowArgs  []any
 }
 
 type snowflakeCursor struct {
@@ -377,11 +386,13 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 		return offsetQueryPlan{}, err
 	}
 	searchSQL := searchPredicateSQL(provider.searchColumns)
-	orderSQL := ""
+	orderSQL, windowOrder := "", ""
+	var windowArgs []any
 	if spec.Sort != "" {
-		sortSQL := ""
+		sortSQL, sortExpression := "", ""
 		if calculation, found := calculationLookup[strings.ToLower(spec.Sort)]; found {
 			sortSQL = quoteSnowflakeIdentifier(calculation.spec.Key)
+			sortExpression, windowArgs = "("+calculation.expression.SQL+")", calculation.expression.Args
 			projections = appendProjectionIfMissing(projections, queryProjection{
 				key: calculation.spec.Key, sql: calculation.expression.SQL + " AS " + quoteSnowflakeIdentifier(calculation.spec.Key),
 				args: calculation.expression.Args, column: calculation.column,
@@ -392,34 +403,39 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 				return offsetQueryPlan{}, fmt.Errorf("column %q cannot be sorted", spec.Sort)
 			}
 			sortSQL = quoteSnowflakeIdentifier(sortColumn.name)
+			sortExpression = sortSQL
 		}
 		direction := "ASC"
 		if spec.Direction == "desc" {
 			direction = "DESC"
 		}
 		orderParts := []string{fmt.Sprintf("%s %s NULLS LAST", sortSQL, direction)}
+		windowParts := []string{fmt.Sprintf("%s %s NULLS LAST", sortExpression, direction)}
 		for _, cursorColumn := range provider.cursorColumns {
 			if !strings.EqualFold(cursorColumn.name, spec.Sort) {
 				orderParts = append(orderParts, fmt.Sprintf("%s %s", quoteSnowflakeIdentifier(cursorColumn.name), direction))
+				windowParts = append(windowParts, fmt.Sprintf("%s %s", quoteSnowflakeIdentifier(cursorColumn.name), direction))
 			}
 		}
 		orderSQL = "\nORDER BY " + strings.Join(orderParts, ", ")
+		windowOrder = strings.Join(windowParts, ", ")
 	}
 	projectionSQL := make([]string, len(projections))
-	args := make([]any, 0)
+	projectionArgs := make([]any, 0)
 	for index, projection := range projections {
 		projectionSQL[index] = projection.sql
-		args = append(args, projection.args...)
+		projectionArgs = append(projectionArgs, projection.args...)
 	}
-	query := fmt.Sprintf(`SELECT %s
-FROM %s
+	selectSQL := strings.Join(projectionSQL, ", ")
+	whereSQL := fmt.Sprintf(`FROM %s
 WHERE %s
-  AND %s%s
-LIMIT ? OFFSET ?`, strings.Join(projectionSQL, ", "), provider.source, searchSQL, filterSQL, orderSQL)
-	args = append(args, searchArgs(spec.Search, len(provider.searchColumns))...)
-	args = append(args, filterArgs...)
-	args = append(args, spec.Limit+1, cursor.Offset)
-	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor}, nil
+  AND %s%s`, provider.source, searchSQL, filterSQL, orderSQL)
+	whereArgs := append(searchArgs(spec.Search, len(provider.searchColumns)), filterArgs...)
+	query := "SELECT " + selectSQL + "\n" + whereSQL + "\nLIMIT ? OFFSET ?"
+	args := append(append(append([]any{}, projectionArgs...), whereArgs...), spec.Limit+1, cursor.Offset)
+	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor,
+		selectSQL: selectSQL, projectionArgs: projectionArgs, whereSQL: whereSQL, whereArgs: whereArgs,
+		windowOrder: windowOrder, windowArgs: windowArgs}, nil
 }
 
 func trackStableRowID(seen map[string]struct{}, rowID, column string) error {
