@@ -27,7 +27,7 @@ func TestCallerLoginJoinsServiceAndCallerTokens(t *testing.T) {
 	}
 }
 
-func TestCallerAccessNeedsServiceOAuthAndNoSharedCountTable(t *testing.T) {
+func TestCallerAccessNeedsServiceOAuth(t *testing.T) {
 	file := writeServiceToken(t, "service-1")
 	base := Settings{AuthMode: "spcs_oauth", Account: "org-acct", Host: "acct.example", Warehouse: "WH", TokenFilePath: file}
 	if _, err := NewCallerAccess(base); err != nil {
@@ -40,8 +40,8 @@ func TestCallerAccessNeedsServiceOAuthAndNoSharedCountTable(t *testing.T) {
 	}
 	async := base
 	async.CountMode = "async"
-	if _, err := NewCallerAccess(async); err == nil || !strings.Contains(err.Error(), "async") {
-		t.Fatalf("async counts must be refused, got %v", err)
+	if _, err := NewCallerAccess(async); err == nil || !strings.Contains(err.Error(), "SNOWFLAKE_COUNT_CACHE_TABLE") {
+		t.Fatalf("async counts need their table, got %v", err)
 	}
 }
 
@@ -131,7 +131,7 @@ func TestEachNewConnectionUsesTheLatestTokens(t *testing.T) {
 
 func TestOpenProviderConnectsAsThePerson(t *testing.T) {
 	access, recorder, _ := testCallerAccess(t)
-	provider, err := access.OpenProvider(context.Background(), func() string { return "caller-ben" })
+	provider, err := access.OpenProvider(context.Background(), "BEN", func() string { return "caller-ben" })
 	if err != nil {
 		t.Fatal(err)
 	}

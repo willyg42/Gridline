@@ -99,8 +99,11 @@ It needs:
 - `capabilities.securityContext.executeAsCaller: true` in the service
   specification, so Snowflake's ingress adds the caller token to each request.
 - `SNOWFLAKE_AUTH_MODE: spcs_oauth` (the default in the template).
-- `SNOWFLAKE_COUNT_MODE` set to `exact` or `off`. The shared count table is
-  keyed by table only, so `async` is refused in this mode.
+- Any count mode. With `async` (the template's setting) the count table stays
+  Gridline's own and is written by the service, but each count runs as the
+  person and its row is keyed by their user name and the table, so people
+  never see each other's counts. Anyone who can read that table can see which
+  people counted which tables and the totals they got.
 - Caller grants to the service owner role on everything people should reach,
   for example `GRANT CALLER USAGE ON WAREHOUSE ...`, `GRANT CALLER USAGE ON
   DATABASE ...`, `GRANT CALLER USAGE ON SCHEMA ...` and `GRANT CALLER SELECT ON
@@ -120,6 +123,14 @@ person gets their own connection pool, column metadata and counts; new
 connections use the token from their most recent request. A person idle for 45
 minutes is disconnected and their query sessions are closed. The health check
 used by the readiness probe answers without an identity.
+
+Background counts outlive the caller token (120 seconds by default), so the
+connection a count runs on is opened while the person's request is still in
+progress, with that request's token, and held until the count finishes.
+Snowflake documents that an open connection keeps working after the token
+that opened it expires; the probe should confirm this for counts longer than
+two minutes. Each person may have two counts queued or running, and four run
+at once across everyone.
 
 ## Remove pilot compute
 

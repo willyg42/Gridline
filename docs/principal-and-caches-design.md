@@ -71,11 +71,33 @@ later; see below.)
   afresh from its file plus that person's most recent caller token, so the pool
   outlives any one token. A person with no token cannot connect: the service
   token alone is never used. Their token is dropped when their pool is closed.
-- `async` exact counts are refused in this mode (see the table below).
+- `async` exact counts were refused at first; they are now per person (next
+  section).
 - The readiness probe path answers without an identity.
 - Tested with a fake Snowflake (token joining and rotation, header mismatch,
   missing headers, forged tokens, once-a-minute checks, bounds, a provider per
   person with their latest token, eviction). Not yet run in a real service.
+
+## Done after that: per-person background counts
+
+- With caller identity and `SNOWFLAKE_COUNT_MODE=async` there is one shared
+  count coordinator (four workers). Its table is written by the service's own
+  connection, which touches nothing else. Each row's key is the person's
+  quoted user name, a space, then the source; a source identifier never has a
+  space outside quotes, so such a key can never be mistaken for a
+  single-identity key or another person's.
+- **Background-work policy for counts:** the count runs as the person on a
+  connection opened during their request (with that request's token) and
+  held until it finishes, so it does not depend on a token still being valid
+  when the queued job starts. Each person may hold two such counts; a third is
+  refused with a message. Closing a person's provider leaves the shared
+  workers running.
+- Tested (and mutation-checked) with fakes: two people counting the same table
+  see their own totals, the count does not log in again after the request, and
+  the limit of two.
+- Prefetch needs no policy: pages are read within requests. Exports run within
+  the download request. Later background jobs should follow the same rule:
+  open the connection during the request.
 
 ## Still keyed to one identity (not yet changed)
 
@@ -83,8 +105,8 @@ later; see below.)
 | --- | --- | --- | --- |
 | `snowflake.Provider.db` (`internal/snowflake/snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | **Done**: a provider per person, whose connections use that person's caller token. |
 | `SnowflakeProvider.catalogs`, `scopedProviders`, `columns` | Source lists and column metadata discovered once. | One person's view of what exists is shown to everyone. | **Done**: they live on each person's own provider. |
-| Exact counts (`internal/snowflake/exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | `exact` is per person now. `async` is refused with caller identity until its table is keyed by person. |
-| Background work (counts, prefetch, later exports) | Runs outside a request. | A caller token lasts 120 seconds by default. | Decide per job type: open the connection while the token is valid and keep it; raise the validity; or run only policy-free work as the service. |
+| Exact counts (`internal/snowflake/exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | **Done**: `exact` is per provider, so per person; `async` rows are keyed by person in caller mode. |
+| Background work (counts, prefetch, later exports) | Runs outside a request. | A caller token lasts 120 seconds by default. | **Decided for counts**: open the connection during the request and keep it. Prefetch and exports run within requests. New background jobs follow the same rule. |
 | Distinct-value suggestions (`internal/snowflake/distinct_values.go`) | Not cached today. | None now. | Keep uncached, or key by person if cached later. |
 | Browser workbook storage | Per browser. | None for execution. | Becomes a repository keyed by the verified person (see the strategy). |
 
@@ -116,7 +138,7 @@ why the pool is per person and the probe records connect times.
    the connector behind a setting that is off by default, with a fake Snowflake
    in tests for the token handling~~ (done).
 3. ~~Make source discovery and column metadata per person~~ (done with the pool).
-4. Make exact counts per person, then the background-work policy.
+4. ~~Make exact counts per person, then the background-work policy~~ (done).
 5. Add a second deployment test with two people on policy-restricted data and
    assert they see different rows and counts (this needs a real account, so it
    is a manual acceptance step before turning the setting on).

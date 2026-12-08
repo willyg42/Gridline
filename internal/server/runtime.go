@@ -39,6 +39,9 @@ func NewCallerRuntime(source CallerSource, logger *slog.Logger) Runtime {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if configurable, ok := source.(interface{ SetLogger(*slog.Logger) }); ok {
+		configurable.SetLogger(logger)
+	}
 	callers := newCallerIdentity(source, logger)
 	people := newPersonProviders(callers.connector())
 	manager := newConnectionManager(nil, connectionInfo{State: "connected", Managed: true}, nil)
@@ -46,7 +49,12 @@ func NewCallerRuntime(source CallerSource, logger *slog.Logger) Runtime {
 		connections: manager, logger: logger, aggregates: newAggregateResultCache(),
 		identify: callers.resolve, people: people, callers: callers,
 	}
-	return Runtime{Handler: app.routes(), Manager: manager, Logger: logger, Mode: "snowflake", Managed: true, close: people.Close}
+	return Runtime{Handler: app.routes(), Manager: manager, Logger: logger, Mode: "snowflake", Managed: true, close: func() {
+		people.Close()
+		if closer, ok := source.(interface{ Close() error }); ok {
+			_ = closer.Close()
+		}
+	}}
 }
 
 // Close releases the runtime's connections.

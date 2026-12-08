@@ -53,8 +53,11 @@ func (f *fakeCallers) CurrentUser(_ context.Context, token string) (string, erro
 	return user, nil
 }
 
-func (f *fakeCallers) OpenProvider(_ context.Context, latest func() string) (model.TableProvider, error) {
+func (f *fakeCallers) OpenProvider(_ context.Context, person string, latest func() string) (model.TableProvider, error) {
 	user := f.owners[latest()]
+	if user != person {
+		return nil, errors.New("opened for the wrong person")
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	fake := &personFake{who: user}

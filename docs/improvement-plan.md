@@ -315,8 +315,9 @@ instance is acceptable.
     (off by default), tested against a fake Snowflake.
   - [ ] Run the probe in a real service *(needs a Snowflake account with
     container services)*.
-  - [ ] Key the `async` count table by person, then decide how background work
-    outlives a 120-second caller token.
+  - [x] Key the `async` count table by person, and run each background count
+    on a connection opened during the person's request so it outlives the
+    120-second caller token.
   - [ ] Two people on policy-restricted data see different rows and counts
     *(manual, needs a real account)*.
 

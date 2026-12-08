@@ -214,8 +214,8 @@ func (provider *Provider) providerForSource(parent context.Context, source strin
 	scoped := &Provider{
 		db: provider.db, source: selected.Identifier, sourceMetadata: selected,
 		approximateRows: provider.approximateRows, warehouse: provider.warehouse, countMode: provider.countMode,
-		countCoordinator: provider.countCoordinator,
-		database:         provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
+		countCoordinator: provider.countCoordinator, personCounts: provider.personCounts,
+		database: provider.database, schema: provider.schema, cursorConfig: provider.cursorConfig, searchConfig: provider.searchConfig,
 	}
 	if err := scoped.discoverSchema(parent, provider.cursorConfig, provider.searchConfig); err != nil {
 		return nil, err
