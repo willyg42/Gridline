@@ -269,9 +269,16 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 ## Phase 7: Features
 
-- [ ] **23. Column statistics.** *(M)*
+- [x] **23. Column statistics.** *(M)*
   Distinct count, blank count, minimum, maximum and a small histogram per
   column, computed in Snowflake on request.
+  Done: select a column by its letter and press Column statistics in the
+  footer. `POST /api/v1/column-statistics` runs two queries over the
+  worksheet's search, filters and calculated columns: one for rows, blanks,
+  `APPROX_COUNT_DISTINCT`, minimum and maximum, then either ten equal-width
+  buckets (numbers, and dates by epoch seconds) or the ten most common text
+  values. The panel withdraws its numbers when the column or definition
+  changes and offers Compute instead. Not yet run against a real warehouse.
 
 - [ ] **24. Conditional formatting.** *(M)*
   Rules per column (greater than, between, text contains, top N, color scale)
