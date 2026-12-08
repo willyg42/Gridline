@@ -3,6 +3,10 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -13,6 +17,49 @@ import (
 // route as the full filtered export.
 
 var errPivotExportUnsupported = errors.New("pivot export is not enabled for this data provider")
+
+const maximumMeasureNameLength = 80
+
+// measureHeaders checks the custom value names sent with a pivot export: at
+// most one per value, each trimmed and at most 80 characters. "" keeps the
+// value's own name.
+func measureHeaders(names []string, measures int) ([]string, error) {
+	if len(names) > measures {
+		return nil, errors.New("there are more value names than values")
+	}
+	cleaned := make([]string, len(names))
+	for index, name := range names {
+		name = strings.TrimSpace(name)
+		if utf8.RuneCountInString(name) > maximumMeasureNameLength {
+			return nil, fmt.Errorf("a value name may be at most %d characters", maximumMeasureNameLength)
+		}
+		cleaned[index] = name
+	}
+	return cleaned, nil
+}
+
+// namedExport replaces the headers of the value columns, which are the last
+// columns of a pivot export, with the names the person gave them.
+type namedExport struct {
+	model.ExportStream
+	columns []model.ExportColumn
+}
+
+func (export namedExport) Columns() []model.ExportColumn { return export.columns }
+
+func withMeasureHeaders(stream model.ExportStream, names []string, measures int) model.ExportStream {
+	columns := append([]model.ExportColumn(nil), stream.Columns()...)
+	first := len(columns) - measures
+	if first < 0 || !slices.ContainsFunc(names, func(name string) bool { return name != "" }) {
+		return stream
+	}
+	for index, name := range names {
+		if name != "" {
+			columns[first+index].Header = name
+		}
+	}
+	return namedExport{ExportStream: stream, columns: columns}
+}
 
 // validatePivotExport checks a pivot definition and that the provider can
 // export it, without running anything.

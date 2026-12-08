@@ -229,6 +229,37 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("drags fields into Values and names a value", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			const drag = (name) => {
+				const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+				field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+				$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+			};
+			drag('Net sales'); await wait(50); drag('Status'); await wait(50);
+			return true;
+		})()`);
+		const values = await page.eval(pivotUi.measures);
+		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "count:,sum:net_sales,count:status", `a number is summed and a text field counted: ${JSON.stringify(values)}`);
+		// Name the sum in its settings; the name replaces "Sum of Net sales" everywhere.
+		await page.eval(`(async () => {
+			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[1].click(); await wait(50);
+			$('pivotValueName').value = 'Revenue'; fire($('pivotValueName'), 'input');
+			$('pivotValueDone').click(); await wait(50);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && [...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.startsWith('Revenue'))", "the grid to show the value's name");
+		const heads = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		assert(heads.some((text) => /^Count of Status/.test(text)) && !heads.some((text) => /Sum of Net sales/.test(text)), `the name replaces the default heading: ${heads}`);
+		assert(await page.eval("$('pivotValueName').placeholder") === "Sum of Net sales", "the name box shows the default name until one is typed");
+		// The workbook is saved a moment after a change.
+		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["","Revenue",""]')`, "the name saved with the workbook");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

@@ -126,6 +126,20 @@ test("values are named by function and column, with Rows for a plain count", () 
 	assert.equal(measureLabel({ function: "max", column: "gone" }, columns), "Max of Rows");
 });
 
+test("a value can carry a custom name, which replaces its default name", async () => {
+	const { defaultMeasureLabel, measureForField, withMeasureName } = await import("./pivot-draft.js");
+	const sales = { function: "sum", column: "net_sales" };
+	assert.equal(measureLabel({ ...sales, name: "  Revenue " }, columns), "Revenue");
+	assert.equal(measureLabel({ ...sales, name: "   " }, columns), "Sum of Net sales", "a blank name falls back to the default");
+	assert.equal(defaultMeasureLabel({ ...sales, name: "Revenue" }, columns), "Sum of Net sales");
+	assert.deepEqual(withMeasureName(sales, " Revenue ", columns), { ...sales, name: "Revenue" });
+	assert.deepEqual(withMeasureName({ ...sales, name: "Revenue" }, "", columns), sales, "clearing the box removes the name");
+	assert.deepEqual(withMeasureName(sales, "Sum of Net sales", columns), sales, "typing the default name keeps no name");
+	assert.equal(withMeasureName(sales, "x".repeat(100), columns).name.length, 80, "names are at most 80 characters");
+	assert.deepEqual(measureForField("net_sales", true), { function: "sum", column: "net_sales" });
+	assert.deepEqual(measureForField("region", false), { function: "count", column: "region" });
+});
+
 test("removing a value keeps the ranking on the same value", () => {
 	const draft = { measures: [{ id: "a" }, { id: "b" }, { id: "c" }], rowRule: { measureIndex: 2, limit: 5 } };
 	assert.deepEqual(withoutMeasure(draft, 0), { measures: [{ id: "b" }, { id: "c" }], rowRule: { measureIndex: 1, limit: 5 } });

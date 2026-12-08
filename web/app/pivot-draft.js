@@ -116,10 +116,39 @@ export function measureFormat(measure) {
 	return Object.keys(result).length ? result : null;
 }
 
-// measureLabel names a value, such as "Sum of Net sales" or "Count of Rows".
-export function measureLabel(measure, columns) {
+// defaultMeasureLabel names a value by what it summarizes, such as
+// "Sum of Net sales" or "Count of Rows".
+export function defaultMeasureLabel(measure, columns) {
 	const column = columns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
 	return `${measure.function === "average" ? "Average" : measure.function[0].toUpperCase() + measure.function.slice(1)} of ${column}`;
+}
+
+// measureLabel is a value's custom name, or else its default name.
+export function measureLabel(measure, columns) {
+	return measureName(measure.name) || defaultMeasureLabel(measure, columns);
+}
+
+export const maximumMeasureNameLength = 80;
+
+// measureName tidies a typed custom name: trimmed, at most 80 characters, and ""
+// for none.
+export function measureName(text) {
+	return typeof text === "string" ? text.trim().slice(0, maximumMeasureNameLength) : "";
+}
+
+// withMeasureName sets or clears a value's custom name. A name equal to the
+// default is not kept, so the value follows its field if that is renamed.
+export function withMeasureName(measure, text, columns) {
+	const name = measureName(text);
+	const { name: previous, ...rest } = measure;
+	void previous;
+	return name && name !== defaultMeasureLabel(measure, columns) ? { ...rest, name } : rest;
+}
+
+// measureForField is the value a field dropped on Values becomes: the sum of a
+// number field, or a count of anything else.
+export function measureForField(columnKey, isNumber) {
+	return isNumber ? { function: "sum", column: columnKey } : { function: "count", column: columnKey };
 }
 
 // withoutMeasure removes a value and keeps the ranking rule pointing at the

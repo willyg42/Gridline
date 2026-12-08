@@ -99,7 +99,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	store := newExportStore()
 	now := time.Now()
 	store.now = func() time.Time { return now }
-	id, _, err := store.create("ana", model.QuerySpec{Source: "s"}, nil, "f.csv", exportFormats["csv"])
+	id, _, err := store.create("ana", model.QuerySpec{Source: "s"}, nil, nil, "f.csv", exportFormats["csv"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	if _, ok := store.take(id, "ana"); ok {
 		t.Fatal("a ticket works once")
 	}
-	id, _, _ = store.create("ana", model.QuerySpec{}, nil, "f.csv", exportFormats["csv"])
+	id, _, _ = store.create("ana", model.QuerySpec{}, nil, nil, "f.csv", exportFormats["csv"])
 	now = now.Add(exportTicketTTL + time.Second)
 	if _, ok := store.take(id, "ana"); ok {
 		t.Fatal("an expired ticket must not work")
@@ -239,6 +239,26 @@ func TestPivotExportStreamsEveryCellWithItsRanking(t *testing.T) {
 	}
 	if code, _, text := createExport(handler, "ana", `{"pivot":{"source":"`+demoSource+`","rows":[],"columns":[],"measures":[{"function":"count"}]}}`); code != http.StatusBadRequest {
 		t.Fatalf("a pivot with no fields must be refused: %d %s", code, text)
+	}
+}
+
+func TestPivotExportUsesCustomValueNamesAsHeaders(t *testing.T) {
+	handler := identityApp().routes()
+	pivot := `"pivot":{"source":"` + demoSource + `","rows":["status"],"columns":[],"measures":[{"function":"count"},{"function":"sum","column":"net_sales"}],"limit":500}`
+	code, created, text := createExport(handler, "ana", `{"fileName":"Named",`+pivot+`,"measureNames":[""," Revenue "]}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+	header, _, _ := strings.Cut(strings.TrimPrefix(recorder.Body.String(), "\xef\xbb\xbf"), "\r\n")
+	if header != "Status,Count of Rows,Revenue" {
+		t.Fatalf("a named value takes its name, an unnamed one keeps its own: %q", header)
+	}
+	if code, _, _ := createExport(handler, "ana", `{`+pivot+`,"measureNames":["a","b","c"]}`); code != http.StatusBadRequest {
+		t.Fatalf("more names than values must be refused: %d", code)
+	}
+	if code, _, _ := createExport(handler, "ana", `{`+pivot+`,"measureNames":["`+strings.Repeat("x", 81)+`"]}`); code != http.StatusBadRequest {
+		t.Fatalf("a name over 80 characters must be refused: %d", code)
 	}
 }
 

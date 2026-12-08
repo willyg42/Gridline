@@ -118,6 +118,15 @@ test("normalizes pivot row rules and measure display formats", () => {
 		id: "table", type: "connectedTable", view: { pivot: { rows: ["region", "market"], columns: [], measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, field } } },
 	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated").worksheets[0].objects[0].view.pivot.rowRule;
 	assert.equal(ranked("market").field, "market", "a ranked row field is kept");
+	const measures = normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
+		id: "table", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [
+			{ function: "sum", column: "sales", name: "  Revenue  " }, { function: "count", column: "", name: 7 },
+			...Array.from({ length: 6 }, (_, index) => ({ function: "max", column: `m${index}` })),
+		] } },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated").worksheets[0].objects[0].view.pivot.measures;
+	assert.equal(measures[0].name, "Revenue", "a custom value name is kept, trimmed");
+	assert.equal("name" in measures[1], false, "a name that is not text is dropped");
+	assert.equal(measures.length, 8, "all eight values a pivot allows are kept");
 	assert.equal("field" in ranked("channel"), false, "a ranked field that is not a row is dropped");
 });
 

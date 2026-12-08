@@ -21,11 +21,13 @@ export function splitDimension(key) {
 	return { column: key, bucket: "" };
 }
 
-// reconcileMeasure applies the rule that only a count may use "Rows": any other
-// summary needs a numeric column, and takes the first one if none is chosen.
+// reconcileMeasure applies the rule that only a count may use "Rows" or a
+// non-number field: any other summary needs a numeric column, and takes the
+// first one if it has none.
 export function reconcileMeasure(measure, numericKeys) {
 	let column = measure.column;
-	if (measure.function !== "count" && !column) column = numericKeys[0] || "";
+	// Only a count can use rows or a non-number field.
+	if (measure.function !== "count" && !numericKeys.includes(column)) column = numericKeys[0] || "";
 	return { function: measure.function, column, rowsDisabled: measure.function !== "count" };
 }
 
