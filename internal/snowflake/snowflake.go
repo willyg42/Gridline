@@ -34,14 +34,17 @@ type Provider struct {
 	countMu          sync.Mutex
 	exactCount       *int64
 	countCoordinator *exactCountCoordinator
-	database         string
-	schema           string
-	cursorConfig     string
-	searchConfig     string
-	sourcesMu        sync.Mutex
-	scopedProviders  map[string]*Provider
-	catalogs         map[string][]model.DataSource
-	infoCache        sourceInfoCache
+	// personCounts is set when the provider belongs to one person of a hosted
+	// caller's-rights deployment and the count coordinator is shared.
+	personCounts    *personCounts
+	database        string
+	schema          string
+	cursorConfig    string
+	searchConfig    string
+	sourcesMu       sync.Mutex
+	scopedProviders map[string]*Provider
+	catalogs        map[string][]model.DataSource
+	infoCache       sourceInfoCache
 }
 
 type snowflakeColumn struct {
@@ -66,6 +69,9 @@ func (provider *Provider) RequestExactRowCount(parent context.Context, source st
 	if err != nil {
 		return model.ExactCountStatus{}, err
 	}
+	if provider.personCounts != nil {
+		return provider.countCoordinator.requestWith(parent, provider.personCounts.key(scoped.source), provider.personCounts.prepare(scoped))
+	}
 	return provider.countCoordinator.Request(parent, scoped.source)
 }
 
@@ -77,17 +83,21 @@ func (provider *Provider) ExactRowCountStatus(parent context.Context, source str
 	if err != nil {
 		return model.ExactCountStatus{}, err
 	}
+	if provider.personCounts != nil {
+		return provider.countCoordinator.Status(parent, provider.personCounts.key(scoped.source))
+	}
 	return provider.countCoordinator.Status(parent, scoped.source)
 }
 
 func (provider *Provider) SetLogger(logger *slog.Logger) {
-	if provider.countCoordinator != nil {
+	if provider.countCoordinator != nil && provider.personCounts == nil {
 		provider.countCoordinator.SetLogger(logger)
 	}
 }
 
 func (provider *Provider) Close() error {
-	if provider.countCoordinator != nil {
+	// A shared coordinator belongs to the deployment, not to this person.
+	if provider.countCoordinator != nil && provider.personCounts == nil {
 		provider.countCoordinator.Close()
 	}
 	return provider.db.Close()

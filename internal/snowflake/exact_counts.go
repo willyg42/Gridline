@@ -33,10 +33,20 @@ type exactCountRepository interface {
 	Fail(context.Context, string, string, string, time.Duration) error
 }
 
+// exactCountJob is one claimed count. key identifies it in the durable table:
+// the source alone, or the person and the source when each person counts under
+// their own identity. count runs it; release, if set, frees what count holds.
 type exactCountJob struct {
-	source string
-	owner  string
+	key     string
+	owner   string
+	count   func(context.Context) (int64, error)
+	release func()
 }
+
+// prepareCount readies a claimed count while the request is still running, so
+// anything that needs the requester (a connection opened with their token) is
+// taken while it is valid.
+type prepareCount func(context.Context) (count func(context.Context) (int64, error), release func(), err error)
 
 type cachedExactCountRecord struct {
 	record exactCountRecord
@@ -63,6 +73,11 @@ type exactCountCoordinator struct {
 }
 
 func newExactCountCoordinator(repository exactCountRepository, execute func(context.Context, string) (int64, error), ttl, timeout time.Duration, logger *slog.Logger) (*exactCountCoordinator, error) {
+	return newExactCountWorkers(repository, execute, ttl, timeout, logger, 1)
+}
+
+// newExactCountWorkers runs up to workers counts at once.
+func newExactCountWorkers(repository exactCountRepository, execute func(context.Context, string) (int64, error), ttl, timeout time.Duration, logger *slog.Logger, workers int) (*exactCountCoordinator, error) {
 	owner, err := model.NewID()
 	if err != nil {
 		return nil, fmt.Errorf("create count worker identity: %w", err)
@@ -82,8 +97,10 @@ func newExactCountCoordinator(repository exactCountRepository, execute func(cont
 		queued:      make(map[string]bool),
 		statusCache: make(map[string]cachedExactCountRecord),
 	}
-	coordinator.wait.Add(1)
-	go coordinator.work()
+	for range max(1, workers) {
+		coordinator.wait.Add(1)
+		go coordinator.work()
+	}
 	return coordinator, nil
 }
 
@@ -94,25 +111,47 @@ func (coordinator *exactCountCoordinator) SetLogger(logger *slog.Logger) {
 }
 
 func (coordinator *exactCountCoordinator) Request(ctx context.Context, source string) (model.ExactCountStatus, error) {
-	record, found, err := coordinator.readStatus(ctx, source)
+	return coordinator.requestWith(ctx, source, func(context.Context) (func(context.Context) (int64, error), func(), error) {
+		return func(countContext context.Context) (int64, error) { return coordinator.execute(countContext, source) }, nil, nil
+	})
+}
+
+// requestWith starts a count under key unless a current one exists. prepare is
+// called only when this instance claimed the count.
+func (coordinator *exactCountCoordinator) requestWith(ctx context.Context, key string, prepare prepareCount) (model.ExactCountStatus, error) {
+	record, found, err := coordinator.readStatus(ctx, key)
 	if err != nil {
 		return model.ExactCountStatus{}, err
 	}
 	if found && exactCountRecordCurrent(record, time.Now()) {
 		return publicExactCountStatus(record), nil
 	}
-	record, claimed, err := coordinator.repository.Claim(ctx, source, coordinator.owner, coordinator.timeout+time.Minute)
+	record, claimed, err := coordinator.repository.Claim(ctx, key, coordinator.owner, coordinator.timeout+time.Minute)
 	if err != nil {
 		return model.ExactCountStatus{}, err
 	}
-	if claimed {
-		coordinator.rememberStatus(source, record, true)
-		if err := coordinator.enqueue(exactCountJob{source: source, owner: coordinator.owner}); err != nil {
-			persistContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			_ = coordinator.repository.Fail(persistContext, source, coordinator.owner, "Count capacity is temporarily unavailable.", time.Minute)
-			return model.ExactCountStatus{}, err
-		}
+	if !claimed {
+		return publicExactCountStatus(record), nil
+	}
+	coordinator.rememberStatus(key, record, true)
+	giveUp := func(message string, retry time.Duration) {
+		persistContext, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = coordinator.repository.Fail(persistContext, key, coordinator.owner, message, retry)
+		coordinator.invalidateStatus(key)
+	}
+	count, release, err := prepare(ctx)
+	if err != nil {
+		giveUp("Exact row count could not start. It can be retried shortly.", time.Minute)
+		return model.ExactCountStatus{}, err
+	}
+	accepted, err := coordinator.enqueue(exactCountJob{key: key, owner: coordinator.owner, count: count, release: release})
+	if !accepted && release != nil {
+		release()
+	}
+	if err != nil {
+		giveUp("Count capacity is temporarily unavailable.", time.Minute)
+		return model.ExactCountStatus{}, err
 	}
 	return publicExactCountStatus(record), nil
 }
@@ -181,22 +220,24 @@ func publicExactCountStatus(record exactCountRecord) model.ExactCountStatus {
 	return status
 }
 
-func (coordinator *exactCountCoordinator) enqueue(job exactCountJob) error {
+// enqueue reports whether the job was taken; a job already queued under the
+// same key is not, and its resources stay with the caller.
+func (coordinator *exactCountCoordinator) enqueue(job exactCountJob) (bool, error) {
 	coordinator.mu.Lock()
-	if coordinator.queued[job.source] {
+	if coordinator.queued[job.key] {
 		coordinator.mu.Unlock()
-		return nil
+		return false, nil
 	}
-	coordinator.queued[job.source] = true
+	coordinator.queued[job.key] = true
 	coordinator.mu.Unlock()
 	select {
 	case coordinator.jobs <- job:
-		return nil
+		return true, nil
 	default:
 		coordinator.mu.Lock()
-		delete(coordinator.queued, job.source)
+		delete(coordinator.queued, job.key)
 		coordinator.mu.Unlock()
-		return errors.New("exact row count queue is full")
+		return false, errors.New("exact row count queue is full")
 	}
 }
 
@@ -214,41 +255,55 @@ func (coordinator *exactCountCoordinator) work() {
 
 func (coordinator *exactCountCoordinator) run(job exactCountJob) {
 	defer func() {
+		if job.release != nil {
+			job.release()
+		}
 		coordinator.mu.Lock()
-		delete(coordinator.queued, job.source)
+		delete(coordinator.queued, job.key)
 		coordinator.mu.Unlock()
 	}()
 	jobContext, cancel := context.WithTimeout(coordinator.context, coordinator.timeout)
 	defer cancel()
-	running, err := coordinator.repository.MarkRunning(jobContext, job.source, job.owner)
+	running, err := coordinator.repository.MarkRunning(jobContext, job.key, job.owner)
 	if err != nil {
-		coordinator.logger.Error("start exact row count", "source", job.source, "error", err)
+		coordinator.logger.Error("start exact row count", "source", job.key, "error", err)
 		return
 	}
 	if !running {
 		return
 	}
-	coordinator.invalidateStatus(job.source)
-	rows, err := coordinator.execute(jobContext, job.source)
+	coordinator.invalidateStatus(job.key)
+	rows, err := job.count(jobContext)
 	persistContext, persistCancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer persistCancel()
 	if err != nil {
-		coordinator.logger.Error("exact row count failed", "source", job.source, "error", err)
-		_ = coordinator.repository.Fail(persistContext, job.source, job.owner, "Exact row count failed. It can be retried shortly.", coordinator.retryDelay)
-		coordinator.invalidateStatus(job.source)
+		coordinator.logger.Error("exact row count failed", "source", job.key, "error", err)
+		_ = coordinator.repository.Fail(persistContext, job.key, job.owner, "Exact row count failed. It can be retried shortly.", coordinator.retryDelay)
+		coordinator.invalidateStatus(job.key)
 		return
 	}
-	if err := coordinator.repository.Complete(persistContext, job.source, job.owner, rows, coordinator.ttl); err != nil {
-		coordinator.logger.Error("persist exact row count", "source", job.source, "error", err)
+	if err := coordinator.repository.Complete(persistContext, job.key, job.owner, rows, coordinator.ttl); err != nil {
+		coordinator.logger.Error("persist exact row count", "source", job.key, "error", err)
 		return
 	}
-	coordinator.invalidateStatus(job.source)
-	coordinator.logger.Info("exact row count ready", "source", job.source, "rows", rows)
+	coordinator.invalidateStatus(job.key)
+	coordinator.logger.Info("exact row count ready", "source", job.key, "rows", rows)
 }
 
+// Close stops the workers and releases what queued jobs still hold.
 func (coordinator *exactCountCoordinator) Close() {
 	coordinator.cancel()
 	coordinator.wait.Wait()
+	for {
+		select {
+		case job := <-coordinator.jobs:
+			if job.release != nil {
+				job.release()
+			}
+		default:
+			return
+		}
+	}
 }
 
 type snowflakeExactCountRepository struct {

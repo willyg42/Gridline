@@ -26,7 +26,7 @@ type CallerSource interface {
 	CurrentUser(ctx context.Context, callerToken string) (string, error)
 	// OpenProvider opens a provider whose connections log in with the latest
 	// caller token of one person.
-	OpenProvider(ctx context.Context, latestToken func() string) (model.TableProvider, error)
+	OpenProvider(ctx context.Context, person string, latestToken func() string) (model.TableProvider, error)
 }
 
 const (
@@ -175,6 +175,6 @@ func (identity *callerIdentity) forget(id string) {
 // connector opens a person's provider with their latest token.
 func (identity *callerIdentity) connector() personConnector {
 	return func(ctx context.Context, who Principal) (model.TableProvider, error) {
-		return identity.source.OpenProvider(ctx, func() string { return identity.latestToken(who.ID) })
+		return identity.source.OpenProvider(ctx, who.ID, func() string { return identity.latestToken(who.ID) })
 	}
 }
