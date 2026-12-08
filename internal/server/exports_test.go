@@ -99,22 +99,22 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	store := newExportStore()
 	now := time.Now()
 	store.now = func() time.Time { return now }
-	id, _, err := store.create("ana", model.QuerySpec{Source: "s"}, nil, nil, "f.csv", exportFormats["csv"])
+	id, _, err := store.create(context.Background(), "ana", model.QuerySpec{Source: "s"}, nil, nil, "f.csv", exportFormats["csv"])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := store.take(id, "ben"); ok {
+	if _, _, ok, _ := store.take(context.Background(), id, "ben"); ok {
 		t.Fatal("another person must not use the ticket")
 	}
-	if _, ok := store.take(id, "ana"); !ok {
+	if _, _, ok, _ := store.take(context.Background(), id, "ana"); !ok {
 		t.Fatal("the owner should use the ticket")
 	}
-	if _, ok := store.take(id, "ana"); ok {
+	if _, _, ok, _ := store.take(context.Background(), id, "ana"); ok {
 		t.Fatal("a ticket works once")
 	}
-	id, _, _ = store.create("ana", model.QuerySpec{}, nil, nil, "f.csv", exportFormats["csv"])
+	id, _, _ = store.create(context.Background(), "ana", model.QuerySpec{}, nil, nil, "f.csv", exportFormats["csv"])
 	now = now.Add(exportTicketTTL + time.Second)
-	if _, ok := store.take(id, "ana"); ok {
+	if _, _, ok, _ := store.take(context.Background(), id, "ana"); ok {
 		t.Fatal("an expired ticket must not work")
 	}
 }

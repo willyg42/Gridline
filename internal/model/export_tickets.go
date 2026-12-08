@@ -1,0 +1,30 @@
+package model
+
+import (
+	"context"
+	"time"
+)
+
+// An ExportTicket is a validated export waiting to be downloaded: who may
+// download it, what to export, and until when. Any server instance can serve
+// the download from this alone. See docs/shared-state-design.md.
+type ExportTicket struct {
+	ID           string     `json:"-"`
+	Owner        string     `json:"-"`
+	Spec         QuerySpec  `json:"spec"`
+	Pivot        *PivotSpec `json:"pivot,omitempty"`
+	MeasureNames []string   `json:"measureNames,omitempty"`
+	FileName     string     `json:"fileName"`
+	Format       string     `json:"format"`
+	RowLimit     int64      `json:"rowLimit"`
+	ExpiresAt    time.Time  `json:"-"`
+}
+
+// ExportTicketRepository keeps export tickets. Take returns a ticket once, only
+// to its owner and only before it expires, and removes it; every other case
+// reports not found.
+type ExportTicketRepository interface {
+	Create(ctx context.Context, ticket ExportTicket) error
+	Take(ctx context.Context, id, owner string, now time.Time) (ExportTicket, bool, error)
+	DeleteExpired(ctx context.Context, now time.Time) (int64, error)
+}

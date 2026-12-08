@@ -44,25 +44,38 @@ func callerIdentityFromEnv() (bool, error) {
 	}
 }
 
-// sessionOptionsFromEnv keeps query sessions in a shared Snowflake table when
-// GRIDLINE_SESSION_TABLE is set, so several instances can serve one deployment.
-func sessionOptionsFromEnv() ([]server.RuntimeOption, error) {
-	table := strings.TrimSpace(os.Getenv("GRIDLINE_SESSION_TABLE"))
-	if table == "" {
+// sharedStateOptionsFromEnv keeps query sessions (GRIDLINE_SESSION_TABLE) and
+// export download tickets (GRIDLINE_EXPORT_TABLE) in shared Snowflake tables,
+// so several instances can serve one deployment.
+func sharedStateOptionsFromEnv() ([]server.RuntimeOption, error) {
+	sessionTable := strings.TrimSpace(os.Getenv("GRIDLINE_SESSION_TABLE"))
+	exportTable := strings.TrimSpace(os.Getenv("GRIDLINE_EXPORT_TABLE"))
+	if sessionTable == "" && exportTable == "" {
 		return nil, nil
 	}
 	if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "snowflake" {
-		return nil, errors.New("GRIDLINE_SESSION_TABLE needs APP_DATA_MODE=snowflake")
+		return nil, errors.New("GRIDLINE_SESSION_TABLE and GRIDLINE_EXPORT_TABLE need APP_DATA_MODE=snowflake")
 	}
 	settings, err := snowflakeSettingsFromEnv()
 	if err != nil {
 		return nil, err
 	}
-	repository, err := snowflake.OpenSessionRepository(settings, table)
-	if err != nil {
-		return nil, err
+	var options []server.RuntimeOption
+	if sessionTable != "" {
+		repository, err := snowflake.OpenSessionRepository(settings, sessionTable)
+		if err != nil {
+			return nil, err
+		}
+		options = append(options, server.WithSharedSessions(repository))
 	}
-	return []server.RuntimeOption{server.WithSharedSessions(repository)}, nil
+	if exportTable != "" {
+		repository, err := snowflake.OpenTicketRepository(settings, exportTable)
+		if err != nil {
+			return nil, err
+		}
+		options = append(options, server.WithSharedExports(repository))
+	}
+	return options, nil
 }
 
 func newSnowflakeProviderFromEnv() (*snowflake.Provider, error) {

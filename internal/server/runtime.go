@@ -29,6 +29,15 @@ func WithSharedSessions(repository model.QuerySessionRepository) RuntimeOption {
 	}
 }
 
+// WithSharedExports keeps export download tickets in a repository several
+// instances share, so a download may reach any instance. The runtime closes the
+// repository.
+func WithSharedExports(repository model.ExportTicketRepository) RuntimeOption {
+	return func(app *application) {
+		app.exports = newSharedExportStore(repository, true)
+	}
+}
+
 // NewRuntime builds the HTTP application around a data provider.
 func NewRuntime(provider model.TableProvider, mode string, managed bool, profiles *ProfileStore, logger *slog.Logger, options ...RuntimeOption) Runtime {
 	if configurable, ok := provider.(interface{ SetLogger(*slog.Logger) }); ok {
@@ -72,9 +81,13 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	if app.sessions == nil {
 		app.sessions = newQuerySessionStore()
 	}
-	sessions := app.sessions
+	if app.exports == nil {
+		app.exports = newExportStore()
+	}
+	sessions, exports := app.sessions, app.exports
 	runtime := Runtime{Handler: app.routes(), Manager: app.connections, Logger: app.logger, Mode: mode, Managed: managed}
-	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) })
+	runtime.close = append(runtime.close, sessions.Close, func() { closeIfCloser(sessions.repository) },
+		exports.Close, func() { closeIfCloser(exports.repository) })
 	return runtime
 }
 

@@ -30,7 +30,7 @@ not kept for a hypothetical provider.
 | Query-session records | A `model.QuerySessionRepository`: in memory by default; a Snowflake table when `GRIDLINE_SESSION_TABLE` is set (managed or caller mode). | Any instance can serve any page, cancel or close. |
 | Running page requests | Local to the instance, keyed by session id. | Cancel functions cannot be shared. Cancel and close mark the record, stop local requests at once, and other instances refuse further pages; a page already running elsewhere finishes. |
 | Aggregate and pivot cache | Stays local (five minutes, keyed by person and definition). | A miss only costs a query, and Snowflake's own result cache is shared and policy-aware. Storing governed results in a Gridline table would let anyone who can read that table see them. |
-| Export download tickets | Local for now; a following change moves them to a repository on the same pattern. | Tickets live two minutes and are used once, but the download can reach another instance. |
+| Export download tickets | A `model.ExportTicketRepository`: in memory by default; a Snowflake table when `GRIDLINE_EXPORT_TABLE` is set. | Tickets live two minutes and are used once, but the download can reach another instance. |
 | Per-person providers and connection pools | Local. | Connections cannot be shared; each instance opens its own for the person. |
 | Exact counts (`async`) | Already in a shared table. | Done earlier. |
 | Running-export and concurrency limits | Local, so they are per instance. | Global limits come with the concurrency work listed under "Before multi-user production". |
@@ -62,6 +62,25 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.QUERY_SESSIONS (
 - The 256-session bound applies to the in-memory store. The table relies on the
   30-minute expiry and the sweep.
 
+## The export ticket table
+
+```sql
+CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.EXPORT_TICKETS (
+  TICKET_ID VARCHAR NOT NULL,
+  OWNER VARCHAR NOT NULL,
+  DEFINITION VARCHAR NOT NULL,      -- what to export, file name, format, row limit
+  EXPIRES_AT TIMESTAMP_NTZ NOT NULL -- UTC
+);
+```
+
+- Taking a ticket reads the owner's unexpired row and then deletes it; only the
+  request whose delete removed the row gets the ticket, so two instances cannot
+  both use one ticket.
+- The 256-ticket bound applies to the in-memory store; each instance sweeps
+  expired rows every five minutes.
+- The limit of one running export per person and four overall is still per
+  instance.
+
 ## Lifecycle changes
 
 - Closing an idle person's provider (caller mode) no longer deletes their
@@ -74,11 +93,14 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.QUERY_SESSIONS (
 Built: the repository interface (`internal/model/query_sessions.go`), the in-memory
 store, the local running-page registry and read cache (`internal/server/session_store.go`),
 and the Snowflake table (`internal/snowflake/session_repository.go`), turned on by
-`GRIDLINE_SESSION_TABLE`. Tested with two in-process instances sharing one
-repository and with a fake Snowflake. The table is in `deploy/spcs/bootstrap.sql`; the
-service template does not set `GRIDLINE_SESSION_TABLE` because it runs one instance.
+`GRIDLINE_SESSION_TABLE`. Export tickets follow the same pattern
+(`internal/model/export_tickets.go`, `internal/snowflake/ticket_repository.go`),
+turned on by `GRIDLINE_EXPORT_TABLE`. Tested with two in-process instances
+sharing one repository (pages, cancel, a download from the other instance) and
+with a fake Snowflake. Both tables are in `deploy/spcs/bootstrap.sql`; the
+service template sets neither, because it runs one instance.
 
 ## Not covered
 
-Running two instances against a real account (needs the account), global
-concurrency limits, and moving export tickets (the next change).
+Running two instances against a real account (needs the account) and global
+concurrency limits.

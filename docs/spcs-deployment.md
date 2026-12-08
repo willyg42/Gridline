@@ -4,7 +4,7 @@ This deployment runs the application as a single Snowpark Container Services ser
 
 ## Current boundaries
 
-- The service runs exactly one instance. Query sessions can already be shared through `GRIDLINE_SESSION_TABLE` (the table is created by `bootstrap.sql`), but export download tickets are still per process, so more instances wait for that change (see `docs/shared-state-design.md`).
+- The service runs exactly one instance. Query sessions and export download tickets can be shared through `GRIDLINE_SESSION_TABLE` and `GRIDLINE_EXPORT_TABLE` (both tables are created by `bootstrap.sql`), which is what more instances need; this has not yet been run on a real account, and export limits stay per instance (see `docs/shared-state-design.md`).
 - The deployment role publishes and operates the service. A separate runtime role creates and owns the service because Snowflake does not support transferring service ownership; its access is limited to the query warehouse and governed data.
 - Workbooks still live in each browser (IndexedDB) or in files people save. This deployment does not add workbook sharing or application-level identity.
 - The public service endpoint uses Snowflake's endpoint authentication and authorization. Grant the service's endpoint role only to pilot users' Snowflake roles.

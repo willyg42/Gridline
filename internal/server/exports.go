@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"regexp"
@@ -55,34 +56,35 @@ type exportRequest struct {
 	MeasureNames []string `json:"measureNames,omitempty"`
 }
 
-type exportTicket struct {
-	owner    string
-	spec     model.QuerySpec
-	pivot    *model.PivotSpec
-	names    []string
-	fileName string
-	format   exportFormat
-	rowLimit int64
-	expires  time.Time
-}
-
-// exportStore holds pending download tickets and the running-export gate. It is
-// process-local; it moves to a shared repository like query sessions did (see
-// docs/shared-state-design.md).
+// exportStore holds pending download tickets in a repository (shared between
+// instances when one is configured) and the running-export gate, which is per
+// instance (see docs/shared-state-design.md).
 type exportStore struct {
+	repository model.ExportTicketRepository
+	// shared is set when the repository is shared and needs a sweep.
+	shared bool
+	logger *slog.Logger
+
 	mu      sync.Mutex
-	tickets map[string]exportTicket
 	active  map[string]int
 	running int
 	now     func() time.Time
 	// rowLimit and timeout bound every export.
 	rowLimit int64
 	timeout  time.Duration
+
+	stop    chan struct{}
+	started sync.Once
+	closed  sync.Once
 }
 
 func newExportStore() *exportStore {
-	store := &exportStore{tickets: make(map[string]exportTicket), active: make(map[string]int), now: time.Now,
-		rowLimit: defaultExportRowLimit, timeout: defaultExportTimeout}
+	return newSharedExportStore(newMemoryTicketRepository(exportMaxTickets), false)
+}
+
+func newSharedExportStore(repository model.ExportTicketRepository, shared bool) *exportStore {
+	store := &exportStore{repository: repository, shared: shared, logger: slog.Default(), active: make(map[string]int), now: time.Now,
+		rowLimit: defaultExportRowLimit, timeout: defaultExportTimeout, stop: make(chan struct{})}
 	if value, err := strconv.ParseInt(os.Getenv("GRIDLINE_EXPORT_MAX_ROWS"), 10, 64); err == nil && value > 0 {
 		store.rowLimit = min(value, model.MaxExportRowLimit)
 	}
@@ -102,42 +104,118 @@ func (store *exportStore) limitFor(format exportFormat) int64 {
 
 var errExportCapacity = errors.New("too many exports are waiting; try again shortly")
 
-func (store *exportStore) create(owner string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, fileName string, format exportFormat) (string, time.Time, error) {
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	now := store.now()
-	for id, ticket := range store.tickets {
-		if !ticket.expires.After(now) {
-			delete(store.tickets, id)
-		}
-	}
-	if len(store.tickets) >= exportMaxTickets {
-		return "", time.Time{}, errExportCapacity
-	}
+const exportsUnavailable = "exports are unavailable right now; try again shortly"
+
+func (store *exportStore) create(ctx context.Context, owner string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, fileName string, format exportFormat) (string, time.Time, error) {
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
 	}
-	id := hex.EncodeToString(raw)
-	expires := now.Add(exportTicketTTL)
-	store.tickets[id] = exportTicket{owner: owner, spec: spec, pivot: pivot, names: names, fileName: fileName, format: format, rowLimit: store.limitFor(format), expires: expires}
-	return id, expires, nil
+	ticket := model.ExportTicket{
+		ID: hex.EncodeToString(raw), Owner: owner, Spec: spec, Pivot: pivot, MeasureNames: names,
+		FileName: fileName, Format: format.Name, RowLimit: store.limitFor(format), ExpiresAt: store.now().UTC().Add(exportTicketTTL),
+	}
+	if err := store.repository.Create(ctx, ticket); err != nil {
+		return "", time.Time{}, err
+	}
+	return ticket.ID, ticket.ExpiresAt, nil
 }
 
 // take returns and removes a ticket. It works once, only for the person it was
 // issued to, and only before it expires; every other case looks the same.
-func (store *exportStore) take(id, owner string) (exportTicket, bool) {
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	ticket, ok := store.tickets[id]
-	if !ok || ticket.owner != owner {
-		return exportTicket{}, false
+func (store *exportStore) take(ctx context.Context, id, owner string) (model.ExportTicket, exportFormat, bool, error) {
+	ticket, ok, err := store.repository.Take(ctx, id, owner, store.now().UTC())
+	if err != nil || !ok {
+		return model.ExportTicket{}, exportFormat{}, false, err
 	}
-	delete(store.tickets, id)
-	if !ticket.expires.After(store.now()) {
-		return exportTicket{}, false
+	format, known := exportFormats[ticket.Format]
+	if !known {
+		return model.ExportTicket{}, exportFormat{}, false, nil
 	}
-	return ticket, true
+	return ticket, format, true, nil
+}
+
+// startSweeper deletes expired tickets from a shared repository until Close.
+func (store *exportStore) startSweeper(every time.Duration) {
+	if !store.shared {
+		return
+	}
+	store.started.Do(func() {
+		go func() {
+			ticker := time.NewTicker(every)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-store.stop:
+					return
+				case <-ticker.C:
+					ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+					if _, err := store.repository.DeleteExpired(ctx, store.now().UTC()); err != nil {
+						store.logger.Error("remove expired export tickets", "error", err)
+					}
+					cancel()
+				}
+			}
+		}()
+	})
+}
+
+// Close stops the sweeper.
+func (store *exportStore) Close() {
+	store.closed.Do(func() { close(store.stop) })
+}
+
+// memoryTicketRepository is the single-instance repository, bounded in size.
+type memoryTicketRepository struct {
+	mu      sync.Mutex
+	tickets map[string]model.ExportTicket
+	maximum int
+}
+
+func newMemoryTicketRepository(maximum int) *memoryTicketRepository {
+	return &memoryTicketRepository{tickets: make(map[string]model.ExportTicket), maximum: maximum}
+}
+
+func (repository *memoryTicketRepository) Create(_ context.Context, ticket model.ExportTicket) error {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	repository.deleteExpiredLocked(ticket.ExpiresAt.Add(-exportTicketTTL))
+	if len(repository.tickets) >= repository.maximum {
+		return errExportCapacity
+	}
+	repository.tickets[ticket.ID] = ticket
+	return nil
+}
+
+func (repository *memoryTicketRepository) Take(_ context.Context, id, owner string, now time.Time) (model.ExportTicket, bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	ticket, ok := repository.tickets[id]
+	if !ok || ticket.Owner != owner {
+		return model.ExportTicket{}, false, nil
+	}
+	delete(repository.tickets, id)
+	if !ticket.ExpiresAt.After(now) {
+		return model.ExportTicket{}, false, nil
+	}
+	return ticket, true, nil
+}
+
+func (repository *memoryTicketRepository) DeleteExpired(_ context.Context, now time.Time) (int64, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	return repository.deleteExpiredLocked(now), nil
+}
+
+func (repository *memoryTicketRepository) deleteExpiredLocked(now time.Time) int64 {
+	var removed int64
+	for id, ticket := range repository.tickets {
+		if !ticket.ExpiresAt.After(now) {
+			delete(repository.tickets, id)
+			removed++
+		}
+	}
+	return removed
 }
 
 // acquire reserves a running slot: one per person and a few overall.
@@ -246,9 +324,14 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	fileName := exportFileName(request.FileName, format)
-	id, expires, err := app.exports.create(principalFrom(r.Context()).ID, spec, request.Pivot, request.MeasureNames, fileName, format)
+	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, spec, request.Pivot, request.MeasureNames, fileName, format)
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		message := err.Error()
+		if !errors.Is(err, errExportCapacity) {
+			app.logger.Error("store export ticket", "error", err)
+			message = exportsUnavailable
+		}
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": message})
 		return
 	}
 	writeJSON(w, http.StatusCreated, exportResponse{ID: id, RowLimit: app.exports.limitFor(format), Expires: expires, FileName: fileName, Format: format.Name})
@@ -267,7 +350,12 @@ func (writer *countingWriter) Write(data []byte) (int, error) {
 
 func (app application) handleExportDownload(w http.ResponseWriter, r *http.Request) {
 	who := principalFrom(r.Context())
-	ticket, ok := app.exports.take(r.PathValue("id"), who.ID)
+	ticket, format, ok, err := app.exports.take(r.Context(), r.PathValue("id"), who.ID)
+	if err != nil {
+		app.logger.Error("read export ticket", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": exportsUnavailable})
+		return
+	}
 	if !ok {
 		writeJSON(w, http.StatusGone, map[string]string{"error": "this export link has expired; start the export again"})
 		return
@@ -287,13 +375,13 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	defer cancel()
 	started := time.Now()
 	var stream model.ExportStream
-	if ticket.pivot != nil {
-		stream, err = app.openPivotExport(ctx, provider, *ticket.pivot, ticket.rowLimit)
+	if ticket.Pivot != nil {
+		stream, err = app.openPivotExport(ctx, provider, *ticket.Pivot, ticket.RowLimit)
 		if err == nil {
-			stream = withMeasureHeaders(stream, ticket.names, len(ticket.pivot.Measures))
+			stream = withMeasureHeaders(stream, ticket.MeasureNames, len(ticket.Pivot.Measures))
 		}
 	} else if exporter, ok := provider.(model.RowExporter); ok {
-		stream, err = exporter.OpenExport(ctx, ticket.spec, ticket.rowLimit)
+		stream, err = exporter.OpenExport(ctx, ticket.Spec, ticket.RowLimit)
 	} else {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
 		return
@@ -304,12 +392,12 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	}
 	defer stream.Close()
 
-	w.Header().Set("Content-Type", ticket.format.ContentType)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+ticket.fileName+`"`)
+	w.Header().Set("Content-Type", format.ContentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+ticket.FileName+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	out := &countingWriter{ResponseWriter: w}
-	rows, truncated, streamErr := writeExport(ctx, out, stream, ticket.format, func() {
+	rows, truncated, streamErr := writeExport(ctx, out, stream, format, func() {
 		extendWriteDeadline(w)
 	})
 	outcome := "complete"
@@ -319,7 +407,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	case truncated:
 		outcome = "truncated"
 	}
-	app.logger.Info("export", "person", who.ID, "source", ticket.spec.Source, "pivot", ticket.pivot != nil, "format", ticket.format.Name, "rows", rows, "bytes", out.bytes,
+	app.logger.Info("export", "person", who.ID, "source", ticket.Spec.Source, "pivot", ticket.Pivot != nil, "format", format.Name, "rows", rows, "bytes", out.bytes,
 		"outcome", outcome, "queryId", stream.QueryID(), "duration", time.Since(started))
 	if streamErr != nil {
 		app.logger.Error("export stopped", "person", who.ID, "error", streamErr)
