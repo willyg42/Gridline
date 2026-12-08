@@ -12,18 +12,20 @@ import (
 )
 
 // WorkbookRepository keeps server workbooks in Snowflake tables: the
-// workbooks table named by GRIDLINE_WORKBOOK_TABLE and a version-history table
-// beside it with the suffix _VERSIONS. Like the other state tables it is
-// written with the deployment's own identity and stores times as UTC in
-// TIMESTAMP_NTZ columns. See docs/workbook-repository-design.md.
+// workbooks table named by GRIDLINE_WORKBOOK_TABLE, and beside it a
+// version-history table (suffix _VERSIONS) and a shares table (suffix
+// _SHARES). Like the other state tables it is written with the deployment's
+// own identity and stores times as UTC in TIMESTAMP_NTZ columns. See
+// docs/workbook-repository-design.md.
 type WorkbookRepository struct {
 	db       *sql.DB
 	table    string
 	versions string
+	shares   string
 }
 
 // OpenWorkbookRepository connects with the deployment's own identity and checks
-// both tables can be read.
+// the three tables can be read.
 func OpenWorkbookRepository(settings Settings, table string) (*WorkbookRepository, error) {
 	db, table, err := openStateTable(settings, table, "GRIDLINE_WORKBOOK_TABLE")
 	if err != nil {
@@ -45,7 +47,11 @@ func newWorkbookRepository(db *sql.DB, table string) (*WorkbookRepository, error
 	if err := checkStateTable(db, versions, "VERSION_ID", "workbook version"); err != nil {
 		return nil, err
 	}
-	return &WorkbookRepository{db: db, table: table, versions: versions}, nil
+	shares := siblingTable(table, "_SHARES")
+	if err := checkStateTable(db, shares, "PERSON", "workbook share"); err != nil {
+		return nil, err
+	}
+	return &WorkbookRepository{db: db, table: table, versions: versions, shares: shares}, nil
 }
 
 // siblingTable names a table beside table, in the same schema, with suffix
@@ -212,6 +218,10 @@ func (repository *WorkbookRepository) DeleteTrashed(ctx context.Context, cutoff 
 		if _, err := tx.ExecContext(ctx, versions, cutoff.UTC()); err != nil {
 			return err
 		}
+		shares := fmt.Sprintf(`DELETE FROM %s WHERE WORKBOOK_ID IN (SELECT WORKBOOK_ID FROM %s WHERE DELETED_AT < ?)`, repository.shares, repository.table)
+		if _, err := tx.ExecContext(ctx, shares, cutoff.UTC()); err != nil {
+			return err
+		}
 		result, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE DELETED_AT < ?`, repository.table), cutoff.UTC())
 		if err != nil {
 			return err
@@ -241,6 +251,93 @@ func (repository *WorkbookRepository) inTransaction(ctx context.Context, operati
 		return fmt.Errorf("%s: %w", operation, err)
 	}
 	return nil
+}
+
+func (repository *WorkbookRepository) SharedWith(ctx context.Context, id, person string) (bool, error) {
+	query := fmt.Sprintf(`SELECT 1 FROM %s WHERE WORKBOOK_ID = ? AND UPPER(PERSON) = UPPER(?) LIMIT 1`, repository.shares)
+	var found int
+	err := repository.db.QueryRowContext(ctx, query, id, person).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read workbook share: %w", err)
+	}
+	return true, nil
+}
+
+func (repository *WorkbookRepository) ListShared(ctx context.Context, person string) ([]model.Workbook, error) {
+	query := fmt.Sprintf(`SELECT %s FROM %s WHERE DELETED_AT IS NULL AND WORKBOOK_ID IN (SELECT WORKBOOK_ID FROM %s WHERE UPPER(PERSON) = UPPER(?)) ORDER BY UPDATED_AT DESC`,
+		workbookColumns, repository.table, repository.shares)
+	rows, err := repository.db.QueryContext(ctx, query, person)
+	if err != nil {
+		return nil, fmt.Errorf("list shared workbooks: %w", err)
+	}
+	defer rows.Close()
+	var list []model.Workbook
+	for rows.Next() {
+		workbook, err := scanWorkbook(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list shared workbooks: %w", err)
+		}
+		list = append(list, workbook)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list shared workbooks: %w", err)
+	}
+	return list, nil
+}
+
+func (repository *WorkbookRepository) Shares(ctx context.Context, id string) ([]string, error) {
+	rows, err := repository.db.QueryContext(ctx, fmt.Sprintf(`SELECT PERSON FROM %s WHERE WORKBOOK_ID = ? ORDER BY PERSON`, repository.shares), id)
+	if err != nil {
+		return nil, fmt.Errorf("read workbook shares: %w", err)
+	}
+	defer rows.Close()
+	people := []string{}
+	for rows.Next() {
+		var person string
+		if err := rows.Scan(&person); err != nil {
+			return nil, fmt.Errorf("read workbook shares: %w", err)
+		}
+		people = append(people, person)
+	}
+	return people, rows.Err()
+}
+
+func (repository *WorkbookRepository) SetShares(ctx context.Context, id, owner string, people []string, at time.Time) (bool, error) {
+	found := false
+	err := repository.inTransaction(ctx, "share workbook", func(tx *sql.Tx) error {
+		var one int
+		check := fmt.Sprintf(`SELECT 1 FROM %s WHERE WORKBOOK_ID = ? AND OWNER = ? AND DELETED_AT IS NULL`, repository.table)
+		err := tx.QueryRowContext(ctx, check, id, owner).Scan(&one)
+		if errors.Is(err, sql.ErrNoRows) {
+			return errNothingSaved
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE WORKBOOK_ID = ?`, repository.shares), id); err != nil {
+			return err
+		}
+		if len(people) == 0 {
+			return nil
+		}
+		values := make([]string, 0, len(people))
+		args := make([]any, 0, len(people)*3)
+		for _, person := range people {
+			values = append(values, "(?, ?, ?)")
+			args = append(args, id, person, at.UTC())
+		}
+		insert := fmt.Sprintf(`INSERT INTO %s (WORKBOOK_ID, PERSON, GRANTED_AT) VALUES %s`, repository.shares, strings.Join(values, ", "))
+		_, err = tx.ExecContext(ctx, insert, args...)
+		return err
+	})
+	if errors.Is(err, errNothingSaved) {
+		return false, nil
+	}
+	return found && err == nil, err
 }
 
 // Close releases the repository's connections.

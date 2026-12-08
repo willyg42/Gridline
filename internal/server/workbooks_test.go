@@ -279,3 +279,68 @@ func TestWorkbooksAreOffUnlessTheServerKeepsThem(t *testing.T) {
 		t.Fatalf("the connection reports workbooks are off: %s", got.Body.String())
 	}
 }
+
+func TestASharedWorkbookOpensReadOnlyForThePeopleNamed(t *testing.T) {
+	a, b, _, _ := workbookInstances(t)
+	created := createWorkbook(t, a, "ana", "Shared plan")
+	path := "/api/v1/workbooks/" + created.ID
+	shared := do(a, "ana", http.MethodPut, path+"/shares", `{"people":["BEN"," ben ","ana","","dee"]}`)
+	if shared.Code != http.StatusOK || !strings.Contains(shared.Body.String(), `{"people":["BEN","dee"]}`) {
+		t.Fatalf("share: %d %s", shared.Code, shared.Body.String())
+	}
+	// Ben's name matches without regard to case, on either instance.
+	opened := do(b, "ben", http.MethodGet, path, "")
+	if opened.Code != http.StatusOK || !strings.Contains(opened.Body.String(), `"role":"viewer"`) || !strings.Contains(opened.Body.String(), `"owner":"ana"`) {
+		t.Fatalf("ben opens: %d %s", opened.Code, opened.Body.String())
+	}
+	listed := do(b, "ben", http.MethodGet, "/api/v1/workbooks", "")
+	if !strings.Contains(listed.Body.String(), created.ID) || !strings.Contains(listed.Body.String(), `"role":"viewer"`) {
+		t.Fatalf("ben's list: %s", listed.Body.String())
+	}
+	for _, request := range []struct{ method, path, body string }{
+		{http.MethodPut, path, saveBody(1, "save")},
+		{http.MethodDelete, path, ""},
+		{http.MethodGet, path + "/shares", ""},
+		{http.MethodPut, path + "/shares", `{"people":["ben","eve"]}`},
+	} {
+		if got := do(b, "ben", request.method, request.path, request.body); got.Code != http.StatusForbidden {
+			t.Fatalf("ben %s %s: %d %s", request.method, request.path, got.Code, got.Body.String())
+		}
+	}
+	if got := do(b, "carl", http.MethodGet, path, ""); got.Code != http.StatusNotFound {
+		t.Fatalf("someone not named: %d", got.Code)
+	}
+	if got := do(a, "ana", http.MethodPut, path+"/shares", `{"people":["dee"]}`); got.Code != http.StatusOK {
+		t.Fatalf("unshare: %d", got.Code)
+	}
+	if got := do(b, "ben", http.MethodGet, path, ""); got.Code != http.StatusNotFound {
+		t.Fatalf("after unsharing, ben: %d", got.Code)
+	}
+	if got := do(a, "ana", http.MethodDelete, path, ""); got.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", got.Code)
+	}
+	if got := do(b, "dee", http.MethodGet, path, ""); got.Code != http.StatusNotFound {
+		t.Fatalf("a trashed workbook is not shared: %d", got.Code)
+	}
+	if listed := do(b, "dee", http.MethodGet, "/api/v1/workbooks", ""); strings.Contains(listed.Body.String(), created.ID) {
+		t.Fatalf("a trashed workbook is not listed: %s", listed.Body.String())
+	}
+}
+
+func TestShareListsAreChecked(t *testing.T) {
+	a, _, _, _ := workbookInstances(t)
+	created := createWorkbook(t, a, "ana", "Plan")
+	path := "/api/v1/workbooks/" + created.ID + "/shares"
+	many := make([]string, model.MaxWorkbookShares+1)
+	for index := range many {
+		many[index] = fmt.Sprintf("%q", fmt.Sprintf("person%d", index))
+	}
+	for _, body := range []string{`{"people":[` + strings.Join(many, ",") + `]}`, `{"people":["a\u0000b"]}`, `{"people":"ben"}`} {
+		if got := do(a, "ana", http.MethodPut, path, body); got.Code != http.StatusBadRequest {
+			t.Errorf("%.40s: %d %s", body, got.Code, got.Body.String())
+		}
+	}
+	if got := do(a, "ana", http.MethodGet, path, ""); got.Body.String() != "{\"people\":[]}\n" {
+		t.Fatalf("an unshared workbook: %s", got.Body.String())
+	}
+}

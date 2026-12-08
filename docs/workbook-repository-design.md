@@ -193,7 +193,10 @@ not credentials: the role check above runs on every request.
    that other windows would see as a conflict. Deleting from the open dialog
    waits for the trash list (change 4), so nothing can be deleted without a way
    back.
-3. **Sharing.** The share dialog, the shared list, view-only mode, Save a copy.
+3. **Sharing.** *(Done.)* The share dialog, the shared list, view-only mode,
+   Save a copy. Only the owner sees the list of people (viewers get 403). A
+   viewer's window never autosaves, and on reload it takes the owner's newer
+   copy, since nothing a viewer changes is kept.
 4. **History and the trash.** The versions list and restore, the trash list.
 
 Each change is tested with fakes and merged on its own. Trying it with two

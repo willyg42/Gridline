@@ -157,6 +157,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   work, and **File › Save** also records a version. Reloading the page reopens
   it. If someone else saved it after you opened it, nothing is overwritten: a bar
   offers **Save as a copy…** or **Discard my changes and reload**.
+- **Sharing:** the owner of a server workbook can use **File › Share…** to add
+  people by Snowflake user name. They find it under **Shared with you** and open
+  it view only: they can sort, filter and pivot, but nothing they change is saved;
+  **Save as a copy…** gives them a copy of their own. Their queries run as them,
+  so they see only the data they are allowed to see. Values you typed or pasted
+  into cells are shown to them as you saved them.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default.

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -88,7 +89,10 @@ func (store *workbookStore) Close() {
 // workbookRole is what the caller may do with a workbook.
 type workbookRole string
 
-const workbookOwner workbookRole = "owner"
+const (
+	workbookOwner  workbookRole = "owner"
+	workbookViewer workbookRole = "viewer"
+)
 
 // open returns a workbook the person may see, and their role. A workbook they
 // may not see, or one in the trash, is reported as not found.
@@ -103,7 +107,11 @@ func (store *workbookStore) open(ctx context.Context, id, person string) (model.
 	if workbook.Owner == person {
 		return workbook, workbookOwner, true, nil
 	}
-	return model.Workbook{}, "", false, nil
+	shared, err := store.repository.SharedWith(ctx, id, person)
+	if err != nil || !shared {
+		return model.Workbook{}, "", false, err
+	}
+	return workbook, workbookViewer, true, nil
 }
 
 func validOpaqueID(id string) bool {
@@ -209,17 +217,111 @@ func (app application) handleListWorkbooks(w http.ResponseWriter, r *http.Reques
 	if store == nil {
 		return
 	}
-	owned, err := store.repository.ListOwned(r.Context(), principalFrom(r.Context()).ID)
+	person := principalFrom(r.Context()).ID
+	owned, err := store.repository.ListOwned(r.Context(), person)
 	if err != nil {
 		app.workbookFailed(w, "list", err)
 		return
 	}
-	sort.SliceStable(owned, func(i, j int) bool { return owned[i].UpdatedAt.After(owned[j].UpdatedAt) })
-	list := make([]workbookSummaryResponse, 0, len(owned))
+	shared, err := store.repository.ListShared(r.Context(), person)
+	if err != nil {
+		app.workbookFailed(w, "list", err)
+		return
+	}
+	list := make([]workbookSummaryResponse, 0, len(owned)+len(shared))
 	for _, workbook := range owned {
 		list = append(list, summaryOf(workbook, workbookOwner))
 	}
+	for _, workbook := range shared {
+		// A workbook someone shares with its own owner is listed once.
+		if workbook.Owner != person {
+			list = append(list, summaryOf(workbook, workbookViewer))
+		}
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].UpdatedAt > list[j].UpdatedAt })
 	writeJSON(w, http.StatusOK, map[string]any{"workbooks": list})
+}
+
+// sharePeople checks and tidies the people a workbook is shared with: trimmed,
+// without duplicates (ignoring case) or the owner, at most MaxWorkbookShares.
+func sharePeople(people []string, owner string) ([]string, error) {
+	var tidy []string
+	seen := map[string]bool{}
+	for _, person := range people {
+		person = strings.TrimSpace(person)
+		if person == "" {
+			continue
+		}
+		if utf8.RuneCountInString(person) > 255 || strings.IndexFunc(person, unicode.IsControl) >= 0 {
+			return nil, fmt.Errorf("%q is not a Snowflake user name", person)
+		}
+		key := strings.ToUpper(person)
+		if seen[key] || strings.EqualFold(person, owner) {
+			continue
+		}
+		seen[key] = true
+		tidy = append(tidy, person)
+	}
+	if len(tidy) > model.MaxWorkbookShares {
+		return nil, fmt.Errorf("a workbook can be shared with at most %d people", model.MaxWorkbookShares)
+	}
+	sort.Strings(tidy)
+	return tidy, nil
+}
+
+func (app application) handleWorkbookShares(w http.ResponseWriter, r *http.Request) {
+	store := app.workbooksFor(w)
+	if store == nil {
+		return
+	}
+	person := principalFrom(r.Context()).ID
+	id := r.PathValue("id")
+	_, role, found, err := store.open(r.Context(), id, person)
+	if err != nil {
+		app.workbookFailed(w, "open", err)
+		return
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+		return
+	}
+	if role != workbookOwner {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only the owner can see or change who this workbook is shared with"})
+		return
+	}
+	if r.Method == http.MethodPut {
+		var request struct {
+			People []string `json:"people"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+		if err := decoder.Decode(&request); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid share request"})
+			return
+		}
+		people, err := sharePeople(request.People, person)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		changed, err := store.repository.SetShares(r.Context(), id, person, people, store.now().UTC())
+		if err != nil {
+			app.workbookFailed(w, "share", err)
+			return
+		}
+		if !changed {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+			return
+		}
+	}
+	people, err := store.repository.Shares(r.Context(), id)
+	if err != nil {
+		app.workbookFailed(w, "read shares", err)
+		return
+	}
+	if people == nil {
+		people = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"people": people})
 }
 
 func decodeWorkbookRequest(w http.ResponseWriter, r *http.Request, into any) bool {
@@ -433,11 +535,13 @@ type memoryWorkbookRepository struct {
 	mu        sync.Mutex
 	workbooks map[string]model.Workbook
 	versions  map[string][]model.WorkbookVersion
+	shares    map[string][]string
 	maximum   int
 }
 
 func newMemoryWorkbookRepository(maximum int) *memoryWorkbookRepository {
-	return &memoryWorkbookRepository{workbooks: make(map[string]model.Workbook), versions: make(map[string][]model.WorkbookVersion), maximum: maximum}
+	return &memoryWorkbookRepository{workbooks: make(map[string]model.Workbook), versions: make(map[string][]model.WorkbookVersion),
+		shares: make(map[string][]string), maximum: maximum}
 }
 
 func (repository *memoryWorkbookRepository) Create(_ context.Context, workbook model.Workbook, first model.WorkbookVersion, maxPerOwner int) error {
@@ -525,8 +629,58 @@ func (repository *memoryWorkbookRepository) DeleteTrashed(_ context.Context, cut
 		if workbook.DeletedAt != nil && workbook.DeletedAt.Before(cutoff) {
 			delete(repository.workbooks, id)
 			delete(repository.versions, id)
+			delete(repository.shares, id)
 			removed++
 		}
 	}
 	return removed, nil
+}
+
+func (repository *memoryWorkbookRepository) SharedWith(_ context.Context, id, person string) (bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	for _, shared := range repository.shares[id] {
+		if strings.EqualFold(shared, person) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (repository *memoryWorkbookRepository) ListShared(_ context.Context, person string) ([]model.Workbook, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	var list []model.Workbook
+	for id, people := range repository.shares {
+		workbook, ok := repository.workbooks[id]
+		if !ok || workbook.DeletedAt != nil {
+			continue
+		}
+		for _, shared := range people {
+			if strings.EqualFold(shared, person) {
+				workbook.Content = ""
+				list = append(list, workbook)
+				break
+			}
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].UpdatedAt.After(list[j].UpdatedAt) })
+	return list, nil
+}
+
+func (repository *memoryWorkbookRepository) Shares(_ context.Context, id string) ([]string, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	return append([]string(nil), repository.shares[id]...), nil
+}
+
+func (repository *memoryWorkbookRepository) SetShares(_ context.Context, id, owner string, people []string, _ time.Time) (bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	workbook, ok := repository.workbooks[id]
+	if !ok || workbook.Owner != owner || workbook.DeletedAt != nil {
+		return false, nil
+	}
+	repository.shares[id] = append([]string(nil), people...)
+	return true, nil
 }

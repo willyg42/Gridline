@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, readServerBinding, serverBindingKey, startupAction, writeServerBinding,
+	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, describeShares, describeViewOnly, parsePeople, readServerBinding, serverBindingKey,
+	startupAction, writeServerBinding,
 } from "./server-workbook-client.js";
 
 function memoryStorage() {
@@ -25,7 +26,11 @@ test("the binding is kept beside the workbook and a damaged one is ignored", () 
 	assert.equal(key, "gridline.workbook:server");
 	assert.equal(readServerBinding(storage, key), null);
 	writeServerBinding(storage, key, { id: "abc", name: "Plan", revision: 3, extra: "dropped" });
-	assert.deepEqual(readServerBinding(storage, key), { id: "abc", name: "Plan", revision: 3 });
+	assert.deepEqual(readServerBinding(storage, key), { id: "abc", name: "Plan", revision: 3, role: "owner", owner: "" });
+	writeServerBinding(storage, key, { id: "abc", name: "Plan", revision: 3, role: "viewer", owner: "ANA" });
+	assert.deepEqual(readServerBinding(storage, key), { id: "abc", name: "Plan", revision: 3, role: "viewer", owner: "ANA" });
+	storage.setItem(key, JSON.stringify({ id: "abc", name: "Plan", revision: 3, role: "admin" }));
+	assert.equal(readServerBinding(storage, key).role, "owner", "an unknown role is read as the owner, whom the server still checks");
 	assert.equal(storage.values.get(key).includes("extra"), false);
 	storage.setItem(key, "{not json");
 	assert.equal(readServerBinding(storage, key), null);
@@ -91,4 +96,29 @@ test("the conflict message says who saved and when; copies get a name", () => {
 	assert.equal(copyName("Plan"), "Plan (copy)");
 	assert.equal(copyName(""), "Workbook (copy)");
 	assert.equal(copyName("x".repeat(130)).length, 120);
+});
+
+test("a viewer's window simply takes a newer copy, since its changes are never saved", () => {
+	const binding = { id: "w1", revision: 5, role: "viewer" };
+	assert.equal(startupAction({ binding, latest: { revision: 5 }, savedHere: false }), "none", "unsaved exploring is kept until the owner saves");
+	assert.equal(startupAction({ binding, latest: { revision: 6 }, savedHere: false }), "adopt");
+	assert.equal(startupAction({ binding, latest: null, savedHere: true }), "unbind");
+});
+
+test("share names are read one per line or separated by commas, and summarized", async () => {
+	assert.deepEqual(parsePeople(" ben\nDEE, eve ;\n\nfrank@example.com "), ["ben", "DEE", "eve", "frank@example.com"]);
+	assert.deepEqual(parsePeople(""), []);
+	assert.equal(describeShares([]), "Only you can open this workbook.");
+	assert.equal(describeShares(["BEN"]), "Shared with BEN.");
+	assert.equal(describeShares(["BEN", "DEE"]), "Shared with 2 people.");
+	assert.match(describeViewOnly("ANA"), /^View only: ANA shared this workbook with you\./);
+	const { fetchImpl, calls } = (() => {
+		const calls = [];
+		return { calls, fetchImpl: async (path, options = {}) => { calls.push({ path, ...options }); return { ok: true, status: 200, json: async () => ({ people: ["BEN"] }) }; } };
+	})();
+	const client = createWorkbookClient(fetchImpl);
+	assert.deepEqual(await client.setShares("w1", ["BEN"]), ["BEN"]);
+	assert.equal(calls[0].path, "/api/v1/workbooks/w1/shares");
+	assert.equal(calls[0].method, "PUT");
+	assert.deepEqual(JSON.parse(calls[0].body), { people: ["BEN"] });
 });
