@@ -446,6 +446,15 @@
 	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
 	</div>
   </dialog>
+  <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle">
+	<h2 id="saveChangesTitle">Save changes to this workbook?</h2>
+	<p id="saveChangesMessage">Your changes are not saved to a file. If you don't save them, they are replaced.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="saveChangesCancel" type="button">Cancel</button>
+	  <button class="button ghost" id="saveChangesDiscard" type="button">Don't save</button>
+	  <button class="button primary" id="saveChangesSave" type="button">Save…</button>
+	</div>
+  </dialog>
 	<dialog class="paste-preview-dialog" id="pastePreviewDialog" aria-labelledby="pastePreviewTitle">
 	  <div class="paste-preview-heading">
 		<div class="paste-preview-icon" aria-hidden="true">▦</div>

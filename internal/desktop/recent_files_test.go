@@ -110,6 +110,12 @@ func TestOpenedFileIsBoundOnlyAfterConfirmation(t *testing.T) {
 	if recent.currentPath() != current {
 		t.Fatal("offering a file must not rebind autosave")
 	}
+	// "Save changes?" may save the current workbook to a new file before the open goes ahead.
+	saved := writeTemp(t, dir, "saved first.gridline")
+	recent.record(saved)
+	if recent.currentPath() != saved {
+		t.Fatal("saving binds the saved file")
+	}
 	if _, err := recent.bindOffered(); err != nil || recent.currentPath() != other {
 		t.Fatalf("bound = %q, %v", recent.currentPath(), err)
 	}

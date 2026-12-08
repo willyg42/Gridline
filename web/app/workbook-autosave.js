@@ -2,9 +2,10 @@
 // the window is bound to, the recent-files list, and "Show in folder". All of it
 // needs the native bridge (window.go.desktop.DesktopFiles); in a browser the
 // controls stay hidden and the workbook is kept in browser storage as before.
-import { workbookToFileText, WORKBOOK_VERSION } from "./globals.js";
+import { serializeWorkbook, workbookToFileText, WORKBOOK_VERSION } from "./globals.js";
 import { elements } from "./elements.js";
-import { state } from "./state.js";
+import { showToast } from "./toast.js";
+import { state, workbookStorageKey } from "./state.js";
 
 export const autosaveDelayMilliseconds = 2000;
 
@@ -17,6 +18,47 @@ export function workbookFileText() {
 let timer = null;
 let failedMessage = "";
 let boundName = "";
+
+// The fingerprint of the workbook as last written to a file is kept beside the
+// browser copy, so after a restart the window still knows whether the stored
+// workbook holds work that is in no file. Left out: the active worksheet
+// (switching tabs is not a change worth saving) and what the last refresh
+// recorded, which changes every time a table loads.
+const inFileKey = `${workbookStorageKey}:in-file`;
+const refreshRecords = new Set(["lastRefreshedAt", "lastQueryId", "lastElapsedMS"]);
+
+export function workbookFingerprint(worksheets = state.worksheets) {
+	const serialized = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "", worksheets }).worksheets;
+	const text = JSON.stringify(serialized, (key, value) => (refreshRecords.has(key) ? undefined : value));
+	let hash = 0x811c9dc5;
+	for (let index = 0; index < text.length; index += 1) {
+		hash ^= text.charCodeAt(index);
+		hash = Math.imul(hash, 0x01000193);
+	}
+	return `${text.length}:${(hash >>> 0).toString(16)}`;
+}
+
+// noteWrittenToFile records that a workbook with this fingerprint is in a file.
+export function noteWrittenToFile(fingerprint = workbookFingerprint()) {
+	try {
+		localStorage.setItem(inFileKey, fingerprint);
+	} catch {
+		// Without storage the next replacement simply asks.
+	}
+}
+
+// hasUnsavedWork reports whether replacing the workbook could lose work: it is
+// not autosaving to a file, has something in it (blank() is false), and differs
+// from what was last written to a file.
+export function hasUnsavedWork(blank = () => false) {
+	if (boundName && nativeFiles()) return false;
+	if (blank()) return false;
+	try {
+		return localStorage.getItem(inFileKey) !== workbookFingerprint();
+	} catch {
+		return true;
+	}
+}
 
 // describeSaved is the label beside the title: where the workbook is kept.
 // In the desktop window, once a file is chosen the autosave status says it instead.
@@ -69,7 +111,9 @@ async function writeNow() {
 	const native = nativeFiles();
 	if (!native || !boundName) return;
 	try {
+		const fingerprint = workbookFingerprint();
 		await native.AutosaveWorkbook(workbookFileText());
+		noteWrittenToFile(fingerprint);
 		failedMessage = "";
 	} catch (error) {
 		failedMessage = String(error?.message || error || "The file could not be saved");
@@ -133,7 +177,7 @@ async function openRecentWorkbook(path) {
 		const opened = await nativeFiles().OpenRecentWorkbook(path);
 		if (opened?.content) await adoptOpened(opened.name, opened.content);
 	} catch (error) {
-		window.alert(String(error?.message || error || "The file could not be opened"));
+		showToast(String(error?.message || error || "The file could not be opened"));
 	}
 }
 
@@ -142,6 +186,8 @@ async function openRecentWorkbook(path) {
 export async function finishBeforeClose(stored, native = nativeFiles()) {
 	try {
 		await flushAutosave();
+		// A bound window's file now holds the workbook, edited or not.
+		if (boundName && !failedMessage) noteWrittenToFile();
 		await stored?.();
 	} finally {
 		await native?.ReadyToClose?.();
@@ -149,25 +195,24 @@ export async function finishBeforeClose(stored, native = nativeFiles()) {
 }
 
 // openRequestedWorkbook opens a workbook file the system handed to the window
-// (a double-clicked file), if there is one. The person is asked first only when
-// the current workbook could be lost: it is not saved to a file and not empty.
-export async function openRequestedWorkbook(native = nativeFiles(), { blank = () => false } = {}) {
+// (a double-clicked file), if there is one. As with every replacement, the
+// person is asked first only when work would be lost (see hasUnsavedWork).
+export async function openRequestedWorkbook(native = nativeFiles()) {
 	if (!native?.TakeRequestedWorkbook || !adoptOpened) return false;
 	try {
 		const opened = await native.TakeRequestedWorkbook();
 		if (!opened?.content) return false;
-		return await adoptOpened(opened.name, opened.content, { ask: !boundName && !blank() });
+		return await adoptOpened(opened.name, opened.content);
 	} catch (error) {
-		window.alert(String(error?.message || error || "The file could not be opened"));
+		showToast(String(error?.message || error || "The file could not be opened"));
 		return false;
 	}
 }
 
-// registerAutosave wires the controls. adopt(name, text, { ask }) must resolve
-// to true once the workbook was replaced (asking first unless ask is false);
-// stored() resolves once the browser copy of the workbook is written; blank()
-// says whether the workbook has nothing in it worth keeping.
-export async function registerAutosave(adopt, stored, blank = () => false) {
+// registerAutosave wires the controls. adopt(name, text) must resolve to true
+// once the workbook was replaced (asking first if work would be lost);
+// stored() resolves once the browser copy of the workbook is written.
+export async function registerAutosave(adopt, stored) {
 	const native = nativeFiles();
 	renderSaved();
 	if (!native) return;
@@ -179,12 +224,12 @@ export async function registerAutosave(adopt, stored, blank = () => false) {
 		noteBoundFile("");
 	}
 	elements.fileMenu?.addEventListener("toggle", () => { if (elements.fileMenu.open) refreshRecent(); });
-	elements.showInFolder?.addEventListener("click", () => native.ShowWorkbookInFolder().catch((error) => window.alert(String(error?.message || error))));
+	elements.showInFolder?.addEventListener("click", () => native.ShowWorkbookInFolder().catch((error) => showToast(String(error?.message || error))));
 	window.addEventListener("beforeunload", () => { flushAutosave(); });
 	// The desktop window holds its first close request and sends this event, so
 	// the last edits reach the file before it closes.
 	window.runtime?.EventsOn?.("gridline:before-close", () => finishBeforeClose(stored, native));
 	// A double-clicked workbook arrives at launch, or later from a second launch.
-	window.runtime?.EventsOn?.("gridline:open-requested", () => openRequestedWorkbook(native, { blank }));
-	await openRequestedWorkbook(native, { blank });
+	window.runtime?.EventsOn?.("gridline:open-requested", () => openRequestedWorkbook(native));
+	await openRequestedWorkbook(native);
 }

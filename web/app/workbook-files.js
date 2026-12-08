@@ -11,7 +11,8 @@ import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { workbookFileName } from "./file-names.js";
-import { flushAutosave, noteBoundFile, registerAutosave, workbookFileText } from "./workbook-autosave.js";
+import { flushAutosave, hasUnsavedWork, noteBoundFile, noteWrittenToFile, registerAutosave, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
+import { askToSaveChanges } from "./save-changes.js";
 
 const maximumFileBytes = 20 * 1024 * 1024;
 
@@ -19,10 +20,11 @@ const nativeFiles = () => window.go?.desktop?.DesktopFiles || null;
 
 // saveWorkbookFile saves to the file this desktop window is bound to without
 // asking again; otherwise (or with chooseFile) it asks where to save, and the
-// window then autosaves to that file.
+// window then autosaves to that file. It resolves to true once a file is written.
 export async function saveWorkbookFile({ chooseFile = false } = {}) {
 	actions.persistWorkbook();
 	const text = workbookFileText();
+	const fingerprint = workbookFingerprint();
 	const name = workbookFileName(state.worksheets[0]?.name);
 	const native = nativeFiles();
 	try {
@@ -30,36 +32,52 @@ export async function saveWorkbookFile({ chooseFile = false } = {}) {
 			if (!chooseFile) {
 				const written = await native.AutosaveWorkbook(text);
 				if (written) {
+					noteWrittenToFile(fingerprint);
 					actions.showToast(`Saved ${written.split(/[\\/]/).pop()}`);
-					return;
+					return true;
 				}
 			}
 			const path = await native.SaveWorkbook(name, text);
-			if (path) {
-				const savedName = path.split(/[\\/]/).pop();
-				noteBoundFile(savedName);
-				actions.showToast(`Saved ${savedName}`);
-			}
-			return;
+			if (!path) return false;
+			const savedName = path.split(/[\\/]/).pop();
+			noteBoundFile(savedName);
+			noteWrittenToFile(fingerprint);
+			actions.showToast(`Saved ${savedName}`);
+			return true;
 		}
 		const link = document.createElement("a");
 		link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
 		link.download = name;
 		link.click();
 		URL.revokeObjectURL(link.href);
+		noteWrittenToFile(fingerprint);
 		actions.showToast(`Saved ${name}`);
+		return true;
 	} catch (error) {
 		actions.showToast(String(error?.message || error || "The workbook could not be saved"));
+		return false;
 	}
+}
+
+// confirmReplace asks "Save changes?" before the workbook is replaced by action
+// (described as the subject of "replaces them"), but only when work would be
+// lost. It resolves to true when the replacement should go ahead.
+async function confirmReplace(action) {
+	if (!hasUnsavedWork(workbookIsBlank)) return true;
+	const answer = await askToSaveChanges(action);
+	if (answer === "save") return saveWorkbookFile();
+	return answer === "discard";
 }
 
 // replaceWorkbook stores workbook as this window's workbook and reloads. The old
 // workbook is kept under a second storage key in case it is needed. rebind, if
-// given, moves the desktop window to its new file (or to none).
-async function replaceWorkbook(workbook, rebind) {
+// given, moves the desktop window to its new file (or to none). fromFile says
+// the workbook was read from a file, so it holds no work beyond that file.
+async function replaceWorkbook(workbook, rebind, { fromFile = false } = {}) {
+	let previous = null;
 	try {
 		await workbookWritten();
-		const previous = await workbookStore.getItem(workbookStorageKey);
+		previous = await workbookStore.getItem(workbookStorageKey);
 		if (previous) await workbookStore.setItem(`${workbookStorageKey}:before-open`, previous);
 		await workbookStore.setItem(workbookStorageKey, JSON.stringify(serializeWorkbook(workbook)));
 	} catch {
@@ -72,17 +90,21 @@ async function replaceWorkbook(workbook, rebind) {
 		try {
 			await rebind();
 		} catch (error) {
+			// The window stays on its workbook and file, so its stored copy must too.
+			if (previous) await workbookStore.setItem(workbookStorageKey, previous).catch(() => {});
 			actions.showToast(String(error?.message || error || "The file could not be opened"));
 			return false;
 		}
 	}
+	if (fromFile) noteWrittenToFile(workbookFingerprint(workbook.worksheets));
 	location.reload();
 	return true;
 }
 
-// adoptWorkbookText replaces the open workbook with a file's, after the person
-// agrees. A file opened in the desktop window becomes the one it autosaves to.
-export async function adoptWorkbookText(name, text, { bindOpened = false, ask = true } = {}) {
+// adoptWorkbookText replaces the open workbook with a file's, asking first if
+// work would be lost. A file opened in the desktop window becomes the one it
+// autosaves to.
+export async function adoptWorkbookText(name, text, { bindOpened = false } = {}) {
 	let workbook;
 	try {
 		workbook = workbookFromFileText(text);
@@ -90,14 +112,14 @@ export async function adoptWorkbookText(name, text, { bindOpened = false, ask = 
 		actions.showToast(error.message);
 		return false;
 	}
-	if (ask && !window.confirm(`Open ${name || "this workbook"}? It replaces the workbook in this window, so save the current one first if you need it.`)) return false;
-	return replaceWorkbook(workbook, bindOpened ? () => nativeFiles().BindOpenedWorkbook() : null);
+	if (!(await confirmReplace(`opening ${name || "this workbook"}`))) return false;
+	return replaceWorkbook(workbook, bindOpened ? () => nativeFiles().BindOpenedWorkbook() : null, { fromFile: true });
 }
 
-// newWorkbook replaces the open workbook with an empty one, after the person
-// agrees. The desktop window stops autosaving until the new one is saved.
+// newWorkbook replaces the open workbook with an empty one, asking first if work
+// would be lost. The desktop window stops autosaving until the new one is saved.
 export async function newWorkbook() {
-	if (!window.confirm("Start a new workbook? It replaces the workbook in this window, so save the current one first if you need it.")) return false;
+	if (!(await confirmReplace("the new workbook"))) return false;
 	const native = nativeFiles();
 	return replaceWorkbook(normalizeWorkbook(null), native ? async () => {
 		await native.StartNewWorkbook();
@@ -136,7 +158,7 @@ export function workbookIsBlank() {
 
 export function registerWorkbookFileEvents() {
 	const saveAs = () => saveWorkbookFile({ chooseFile: true });
-	registerAutosave((name, text, { ask = true } = {}) => adoptWorkbookText(name, text, { bindOpened: true, ask }), workbookWritten, workbookIsBlank);
+	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), workbookWritten);
 	registerFileMenu({ open: openWorkbookFile, save: () => saveWorkbookFile(), saveAs });
 	elements.newWorkbook.addEventListener("click", newWorkbook);
 	elements.saveWorkbook.addEventListener("click", () => saveWorkbookFile());

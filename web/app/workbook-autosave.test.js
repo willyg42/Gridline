@@ -85,7 +85,42 @@ test("the window closes even when the last save fails", async () => {
 	assert.equal(closed, true);
 });
 
-test("a file handed over by the system opens, asking first only when the current workbook could be lost", async () => {
+test("work counts as unsaved only when it is in no file and not empty, across restarts", () => {
+	const stored = new Map();
+	const hadStorage = "localStorage" in globalThis;
+	const realStorage = globalThis.localStorage;
+	globalThis.localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, String(value)) };
+	Object.assign(state, { activeWorksheetId: "w1", worksheets: [{ id: "w1", name: "Sheet 1", objects: [], activeObjectId: "" }] });
+	try {
+		assert.equal(autosave.hasUnsavedWork(() => true), false, "an empty workbook has nothing to lose");
+		assert.equal(autosave.hasUnsavedWork(), true, "a workbook never written to a file");
+		autosave.noteWrittenToFile();
+		assert.equal(autosave.hasUnsavedWork(), false, "the same workbook was written to a file, even in an earlier session");
+		state.activeWorksheetId = "w2";
+		assert.equal(autosave.hasUnsavedWork(), false, "switching worksheets is not a change");
+		const table = { type: "connectedTable", id: "t1", name: "Orders", source: "DB.S.T", lastRefreshedAt: "2026-01-01T00:00:00Z", lastQueryId: "q1", lastElapsedMS: 5 };
+		state.worksheets[0].objects = [table];
+		autosave.noteWrittenToFile();
+		Object.assign(table, { lastRefreshedAt: "2026-01-02T00:00:00Z", lastQueryId: "q2", lastElapsedMS: 9 });
+		assert.equal(autosave.hasUnsavedWork(), false, "a table refreshing as it loads is not a change");
+		state.worksheets[0].name = "Renamed";
+		assert.equal(autosave.hasUnsavedWork(), true, "a change since the last write");
+		globalThis.window.go = { desktop: { DesktopFiles: {} } };
+		autosave.noteBoundFile("plan.gridline");
+		assert.equal(autosave.hasUnsavedWork(), false, "a window autosaving to a file writes its changes there first");
+		globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("blocked"); } };
+		autosave.noteBoundFile("");
+		autosave.noteWrittenToFile();
+		assert.equal(autosave.hasUnsavedWork(), true, "without storage, asking is the safe answer");
+	} finally {
+		autosave.noteBoundFile("");
+		delete globalThis.window.go;
+		if (hadStorage) globalThis.localStorage = realStorage;
+		else delete globalThis.localStorage;
+	}
+});
+
+test("a file handed over by the system opens once, at launch and from a second launch", async () => {
 	const adopted = [];
 	let waiting = [];
 	let current = {};
@@ -97,22 +132,15 @@ test("a file handed over by the system opens, asking first only when the current
 	globalThis.window.go = { desktop: { DesktopFiles: native } };
 	const hadListener = "addEventListener" in globalThis.window;
 	globalThis.window.addEventListener ??= () => {};
-	let blank = false;
 	try {
 		// At launch: the double-clicked file is taken while the page starts.
 		waiting = [{ name: "plan.gridline", content: "{}" }];
-		await autosave.registerAutosave(async (name, text, options) => { adopted.push({ name, ...options }); return true; }, async () => {}, () => blank);
-		assert.deepEqual(adopted, [{ name: "plan.gridline", ask: true }], "an unsaved, non-empty workbook is protected by a question");
+		await autosave.registerAutosave(async (name) => { adopted.push(name); return true; }, async () => {});
+		assert.deepEqual(adopted, ["plan.gridline"]);
 		assert.equal(await autosave.openRequestedWorkbook(native), false, "each request is opened once");
 		waiting = [{ name: "next.gridline", content: "{}" }];
-		blank = true;
-		await autosave.openRequestedWorkbook(native, { blank: () => blank });
-		assert.deepEqual(adopted.at(-1), { name: "next.gridline", ask: false }, "an empty workbook is replaced without asking");
-		blank = false;
-		autosave.noteBoundFile("plan.gridline");
-		waiting = [{ name: "other.gridline", content: "{}" }];
-		await autosave.openRequestedWorkbook(native, { blank: () => blank });
-		assert.deepEqual(adopted.at(-1), { name: "other.gridline", ask: false }, "a workbook already saved to its file is replaced without asking");
+		assert.equal(await autosave.openRequestedWorkbook(native), true);
+		assert.deepEqual(adopted, ["plan.gridline", "next.gridline"], "a second launch hands its file over too");
 		assert.equal(await autosave.openRequestedWorkbook({}), false, "a browser has no files to hand over");
 	} finally {
 		autosave.noteBoundFile("");

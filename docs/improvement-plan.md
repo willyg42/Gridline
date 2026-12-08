@@ -102,7 +102,9 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   - Before replacing the workbook, New workbook, Recent and Open use the
     browser's confirm box, titled "wails.localhost says". They also ask when the
     current workbook is already autosaved to a file, while a second launch with
-    a file does not ask.
+    a file does not ask. Fixed: Gridline's own "Save changes?" dialog (Save…,
+    Don't save, Cancel), asked only when the workbook has changes in no file,
+    also after a restart.
   - The Open dialog always starts in Documents, not in the current file's folder.
   - Typing on a selected cell did nothing; editing needed a double-click, F2 or
     the formula bar. Fixed: typing starts editing, and Enter and Tab in the

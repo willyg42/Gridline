@@ -62,6 +62,23 @@ export async function run(page, baseUrl) {
 		await page.until("$('sheetTabs').children.length === 1 && dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 with its data");
 	});
 
+	await step("asks to save changes before replacing work that is in no file", async () => {
+		const pick = (text) => `(() => { const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], 'plan.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()`;
+		const workbook = await page.eval("(async () => (await import('/app/workbook-autosave.js')).workbookFileText())()");
+		await page.eval("window.__beforeOpen = true; true");
+		await page.eval(pick(workbook));
+		await page.until("$('saveChangesDialog').open && /opening plan\\.gridline replaces them/.test($('saveChangesMessage').textContent)", "the Save changes question");
+		await page.eval("$('saveChangesCancel').click(); true");
+		await page.until("!$('saveChangesDialog').open", "the question to close");
+		assert(await page.eval("window.__beforeOpen === true && cellText(1, 3) === 'Edited'"), "Cancel leaves the workbook in place");
+		await page.eval("fileMenu('#newWorkbookButton'); true");
+		await page.until("$('saveChangesDialog').open && /the new workbook replaces them/.test($('saveChangesMessage').textContent)", "the question before a new workbook");
+		// Escape closes a modal dialog without a button; the page sees only the close.
+		await page.eval("$('saveChangesDialog').close(); true");
+		await page.until("!$('saveChangesDialog').open", "closing the question");
+		assert(await page.eval("window.__beforeOpen === true && cellText(1, 3) === 'Edited'"), "closing the question leaves the workbook in place");
+	});
+
 	await step("saves the workbook to a file, then opens a file in its place", async () => {
 		const saved = await page.eval(`(async () => {
 			const blobs = []; const names = [];
@@ -76,8 +93,13 @@ export async function run(page, baseUrl) {
 		assert(file.format === "gridline-workbook" && file.workbook.worksheets.length >= 1, "the file holds the workbook");
 		assert(saved.text.includes("Edited") && saved.text.includes("RESTAURANT_PERFORMANCE"), "the file holds the edited cells and the source");
 		assert(!/password|privateKey|token/i.test(saved.text), "the file holds no credentials");
-		const openFile = async (text) => {
-			await page.eval(`(() => { window.__beforeOpen = true; window.confirm = () => true; const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], 'plan.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()`);
+		// Once saved, or just opened from a file, the workbook is replaced without a question.
+		const openFile = async (text, { answer } = {}) => {
+			await page.eval(`(() => { window.__beforeOpen = true; const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(text)}], 'plan.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()`);
+			if (answer) {
+				await page.until("$('saveChangesDialog').open", "the Save changes question");
+				await page.eval(`$('${answer}').click(); true`);
+			}
 			await page.until("window.__beforeOpen === undefined && document.readyState === 'complete' && !!window.GridlineApi", "the page to reload with the opened workbook");
 			await page.eval(helpers);
 			await page.until("dataRows().length > 5", "rows from the opened workbook");
@@ -86,14 +108,22 @@ export async function run(page, baseUrl) {
 		file.workbook.worksheets[0].name = "From file";
 		await openFile(JSON.stringify(file));
 		await page.until("document.getElementById('sheetTabs').textContent.includes('From file') && cellText(1, 3) === 'Edited'", "the opened workbook's name and edits");
+		// The table refreshed as it loaded, but nothing was changed: it is still the file's workbook.
+		assert(await page.eval("(async () => !(await import('/app/workbook-autosave.js')).hasUnsavedWork())()"), "a workbook just opened from a file has no unsaved work after the reload");
 		// A file that is not a workbook is refused and nothing changes.
-		await page.eval("(() => { window.__beforeOpen = true; window.confirm = () => true; const dt = new DataTransfer(); dt.items.add(new File(['not a workbook'], 'bad.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()");
+		await page.eval("(() => { window.__beforeOpen = true; const dt = new DataTransfer(); dt.items.add(new File(['not a workbook'], 'bad.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()");
 		await page.until("$('toast').textContent.includes('not a Gridline workbook')", "the refusal");
-		assert(await page.eval("window.__beforeOpen === true && document.getElementById('sheetTabs').textContent.includes('From file')"), "a refused file leaves the workbook in place");
-		// Put the original back.
+		assert(await page.eval("window.__beforeOpen === true && document.getElementById('sheetTabs').textContent.includes('From file') && !$('saveChangesDialog').open"), "a refused file leaves the workbook in place, without a question");
+		// After an edit, opening asks; Don't save goes ahead. This puts the original back.
+		await page.eval(`(async () => {
+			smokePick(6, 2); await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.value = 'Scratch';
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true;
+		})()`);
+		await page.until("cellText(6, 2) === 'Scratch'", "an edit after opening");
 		file.workbook.worksheets[0].name = JSON.parse(saved.text).workbook.worksheets[0].name;
-		await openFile(JSON.stringify(file));
-		await page.until("!document.getElementById('sheetTabs').textContent.includes('From file')", "the original name to return");
+		await openFile(JSON.stringify(file), { answer: "saveChangesDiscard" });
+		await page.until("!document.getElementById('sheetTabs').textContent.includes('From file') && cellText(6, 2) !== 'Scratch'", "the original workbook, without the discarded edit");
 	});
 
 	await step("keeps recent files and autosaves to the file chosen in the desktop window", async () => {
@@ -128,11 +158,15 @@ export async function run(page, baseUrl) {
 			fileMenu('#showInFolderButton');
 			await wait(100);
 			shown.revealed = window.__revealed === true;
-			// Declining a new workbook changes nothing and keeps the file.
-			window.confirm = () => false;
+			// Without a file and with changes, New asks; cancelling keeps everything.
+			autosave.noteBoundFile('');
+			localStorage.setItem('snowflake-spreadsheet:workbook-v2:in-file', 'stale');
 			fileMenu('#newWorkbookButton');
 			await wait(200);
-			shown.keptFile = window.__unbound !== true && $('autosaveState').textContent === 'Autosaving to plan.gridline';
+			shown.asked = $('saveChangesDialog').open;
+			$('saveChangesCancel').click();
+			await wait(100);
+			shown.keptFile = window.__unbound !== true && !$('saveChangesDialog').open;
 			return JSON.stringify(shown);
 		})()`);
 		const shown = JSON.parse(result);
@@ -143,7 +177,7 @@ export async function run(page, baseUrl) {
 		assert(shown.writes === 1 && shown.hasWorkbook, "Save writes straight to the chosen file");
 		assert(shown.shortcutWrites === 2, `Ctrl+S saves too: ${result}`);
 		assert(shown.revealed, "Show in folder reaches the window");
-		assert(shown.keptFile, `declining New keeps the workbook and its file: ${result}`);
+		assert(shown.asked && shown.keptFile, `New asks about unsaved changes, and Cancel keeps the workbook: ${result}`);
 		await page.eval("(async () => { delete window.go; $('recentSection').hidden = true; $('showInFolderButton').hidden = true; $('autosaveState').hidden = true; const autosave = await import('/app/workbook-autosave.js'); autosave.noteBoundFile(''); return true; })()");
 	});
 
