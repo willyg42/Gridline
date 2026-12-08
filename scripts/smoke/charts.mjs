@@ -162,6 +162,61 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("draws stacked bar, pie, donut and scatter charts", async () => {
+		// Rows Status, columns Region, values Count of Rows and Sum of Net sales. In the demo data each status appears in two regions.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Status", "Row")}; ${pivotUi.field("Region", "Column")};
+			const sales = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
+			sales.querySelector('input[type=checkbox]').click(); await wait(50);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Net sales')", "a pivot with two values");
+		const cardFor = (title) => `[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.querySelector('header strong').textContent === '${title}')`;
+		const create = async (type, extra = "") => {
+			await page.eval("$('chartButton').click(); true");
+			await page.until("$('chartDialog').open", `the dialog for a ${type} chart`);
+			await page.eval(`$('chartType').value = '${type}'; fire($('chartType'), 'change'); ${extra} $('chartTitle').value = '${type}'; $('chartForm').requestSubmit(); true`);
+			await page.until(`!$('chartDialog').open && Boolean(${cardFor(type)})`, `the ${type} chart`);
+			return cardFor(type);
+		};
+		const remove = (card) => page.eval(`${card}.querySelector('.chart-card-header button:last-child').click(); true`);
+
+		// Stacked bars: one bar per status, made of a segment per region.
+		let card = await create("stacked_bar");
+		const stacked = await page.eval(`(() => { const rects = [...${card}.querySelectorAll('rect.chart-mark')]; return { marks: rects.length, bars: new Set(rects.map((r) => r.getAttribute('x'))).size }; })()`);
+		assert(stacked.marks === 6 && stacked.bars === 3, `three stacked bars of two segments: ${JSON.stringify(stacked)}`);
+		await remove(card);
+
+		// Pie: a slice per status, a legend naming them, and labels when asked.
+		card = await create("pie", "$('chartShowLabels').checked = true;");
+		const pie = await page.eval(`({ slices: ${card}.querySelectorAll('path.chart-mark').length, legend: [...${card}.querySelectorAll('.chart-legend b')].map((b) => b.textContent), labels: [...${card}.querySelectorAll('.chart-slice-label')].map((t) => t.textContent), hover: ${card}.querySelector('path.chart-mark title').textContent })`);
+		assert(pie.slices === 3 && pie.legend.includes("Watch") && pie.legend.length === 3 && pie.labels.length === 3 && pie.labels.every((text) => /%$/.test(text)) && /\(\d/.test(pie.hover), `a slice per status: ${JSON.stringify(pie)}`);
+		await remove(card);
+
+		// Donut: the same slices around the total.
+		card = await create("donut");
+		const donut = await page.eval(`({ slices: ${card}.querySelectorAll('path.chart-mark').length, total: ${card}.querySelector('.chart-donut-total')?.textContent })`);
+		assert(donut.slices === 3 && donut.total === "100K", `a ring with the total in the middle: ${JSON.stringify(donut)}`);
+		await remove(card);
+
+		// Scatter: the dialog asks for a second value; one point per pivot cell.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the dialog");
+		await page.eval("$('chartType').value = 'scatter'; fire($('chartType'), 'change'); true");
+		const fields = await page.eval("({ second: !$('chartYMeasureLabel').hidden, first: $('chartMeasureLabel').textContent, y: $('chartYMeasure').selectedOptions[0].textContent, labels: $('chartShowLabels').disabled })");
+		assert(fields.second && fields.first === "Horizontal value" && /Net sales/.test(fields.y) && fields.labels, `the dialog asks for a second value: ${JSON.stringify(fields)}`);
+		await page.eval("$('chartTitle').value = 'scatter'; $('chartForm').requestSubmit(); true");
+		await page.until(`!$('chartDialog').open && Boolean(${cardFor("scatter")})`, "the scatter chart");
+		card = cardFor("scatter");
+		const scatter = await page.eval(`({ points: ${card}.querySelectorAll('circle.chart-mark').length, titles: [...${card}.querySelectorAll('.chart-axis-title')].map((t) => t.textContent) })`);
+		assert(scatter.points === 6 && scatter.titles.join() === "Count of Rows,Sum of Net sales", `a point per cell with named axes: ${JSON.stringify(scatter)}`);
+		await remove(card);
+		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 0", "the charts to be removed");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

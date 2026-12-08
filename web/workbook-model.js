@@ -208,7 +208,7 @@
 		const source = object && typeof object === "object" ? object : {};
 		const type = typeof source.type === "string" && source.type && source.type !== "connectedTable" ? source.type : "analysisObject";
 		if (type === "chart") {
-			const chartType = ["bar", "line", "kpi"].includes(source.config?.type) ? source.config.type : "bar";
+			const chartType = ["bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"].includes(source.config?.type) ? source.config.type : "bar";
 			return {
 				id: typeof source.id === "string" && source.id ? source.id : idFactory(),
 				type: "chart",

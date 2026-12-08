@@ -290,7 +290,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   the workbook and its files and carried into drill-through worksheets. No
   warehouse query is involved.
 
-- [ ] **25. More chart types.** *(M)*
+- [x] **25. More chart types.** *(M)*
   Pie or donut, scatter and stacked bar, from the same bounded pivot results.
 
 - [ ] **26. Pivot follow-ups.** *(M each)*

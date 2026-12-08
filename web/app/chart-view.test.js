@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex,
-	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendVisible, linePoints, markTitle, paletteColor, resizedWidth, truncationText,
+	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex,
+	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedWidth,
+	scatterLayout, sliceTitle, stackedBarMarks, truncationText,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -247,8 +248,9 @@ test("new charts start at a width that fits several in a row", () => {
 });
 
 test("a number tile turns off the legend and labels options", () => {
-	assert.deepEqual(dialogOptions("kpi"), { legendDisabled: true, labelsDisabled: true });
-	assert.deepEqual(dialogOptions("bar"), { legendDisabled: false, labelsDisabled: false });
+	assert.deepEqual(dialogOptions("kpi"), { legendDisabled: true, labelsDisabled: true, secondValue: false });
+	assert.deepEqual(dialogOptions("bar"), { legendDisabled: false, labelsDisabled: false, secondValue: false });
+	assert.deepEqual(dialogOptions("scatter"), { legendDisabled: false, labelsDisabled: true, secondValue: true }, "a scatter chart asks for a second value");
 });
 
 test("a saved value choice is kept inside the pivot's current values", () => {
@@ -261,4 +263,78 @@ test("a saved value choice is kept inside the pivot's current values", () => {
 test("the dock's button names the charts and which way it will go", () => {
 	assert.equal(dockToggleLabel(2, false), "▾ Charts (2)");
 	assert.equal(dockToggleLabel(1, true), "▸ Charts (1)");
+});
+
+test("stacked bars stack positives up and negatives down, and the scale fits the stacks", () => {
+	const stacked = data({ config: { type: "stacked_bar", showLegend: false, showLabels: true }, series: [{ label: "A", values: [10, -5] }, { label: "B", values: [20, 15] }] });
+	const scale = cartesianScale(size, stacked);
+	assert.equal(scale.maximum, 30, "the tallest stack is 10 + 20");
+	assert.equal(scale.minimum, -5);
+	const marks = stackedBarMarks(stacked, scale);
+	assert.equal(marks.length, 4);
+	const [first, second] = marks.filter((mark) => mark.categoryIndex === 0);
+	assert.equal(first.x, second.x, "segments of one category share a bar");
+	assert.ok(Math.abs(first.y - (second.y + second.height)) < 1e-9, "the second segment sits on the first");
+	const negative = marks.find((mark) => mark.value === -5);
+	assert.ok(Math.abs(negative.y - scale.baseline) < 1e-9, "a negative segment hangs from zero");
+	assert.ok(first.label, "tall segments are labelled");
+});
+
+test("pie and donut slices split the circle by each category's total", () => {
+	const pie = data({ config: { type: "pie", showLegend: true, showLabels: true }, totals: [30, 10, null, -4] , categories: [{ label: "Central" }, { label: "West" }, { label: "East" }, { label: "South" }] });
+	const layout = pieSlices(pie, size);
+	assert.equal(layout.slices.length, 2);
+	assert.equal(layout.skipped, 2, "missing and negative totals cannot be slices");
+	assert.deepEqual(layout.slices.map((slice) => slice.share), [0.75, 0.25]);
+	assert.equal(layout.inner, 0);
+	assert.equal(layout.slices[0].label.text, "75%");
+	assert.match(sliceTitle(pie, layout.slices[1]), /^West: 10\.00 \(25%\)$/);
+	const whole = pieSlices({ ...pie, totals: [5] }, size);
+	assert.equal((whole.slices[0].path.match(/A /g) || []).length, 2, "a single slice is drawn as a full circle");
+	const donut = pieSlices({ ...pie, config: { ...pie.config, type: "donut" } }, size);
+	assert.ok(donut.inner > 0 && donut.inner < donut.radius, "a donut has a hole");
+	assert.equal(truncationText(pie), "2 categories without a positive value left out");
+	assert.deepEqual(legendItems(pie).map((item) => item.label), ["Central", "West", "East", "South"], "the legend names the slices");
+	assert.equal(legendVisible({ ...pie, series: [{ values: [] }] }), true, "a pie shows its legend even with one series");
+});
+
+test("pies and scatters explain when there is nothing to draw", () => {
+	const matrix = {};
+	assert.equal(chartBodyState(matrix, data({ config: { type: "pie" }, totals: [0, -1] })).message, "A pie chart needs positive values to show.");
+	assert.equal(chartBodyState(matrix, data({ config: { type: "donut" }, totals: [3] })).kind, "pie");
+	const scatter = (overrides) => data({ config: { type: "scatter", measureIndex: 0, yMeasureIndex: 1 }, yMeasure: { format: "automatic" }, points: [{ categoryIndex: 0, seriesIndex: 0, x: 1, y: 2 }], ...overrides });
+	assert.equal(chartBodyState(matrix, scatter()).kind, "scatter");
+	assert.match(chartBodyState(matrix, scatter({ yMeasure: null })).message, /needs two different values/);
+	assert.match(chartBodyState(matrix, scatter({ config: { type: "scatter", measureIndex: 0, yMeasureIndex: 0 } })).message, /needs two different values/);
+	assert.equal(chartBodyState(matrix, scatter({ points: [] })).message, "No pivot cells have both values.");
+});
+
+test("scatter points are placed by both values, with ticks on both axes", () => {
+	const scatter = data({
+		config: { type: "scatter", showLegend: false }, yMeasure: { format: "automatic" },
+		points: [{ categoryIndex: 0, seriesIndex: 0, x: 10, y: 100 }, { categoryIndex: 1, seriesIndex: 1, x: 20, y: 300 }],
+	});
+	const layout = scatterLayout(scatter, size);
+	const [low, high] = layout.points;
+	assert.equal(low.cx, layout.plot.left + layout.plotWidth / 2, "x runs from zero, so 10 of 20 is in the middle");
+	assert.equal(high.cx, layout.plot.left + layout.plotWidth, "the largest x is at the right edge");
+	assert.ok(low.cy > high.cy, "a larger y is higher up");
+	assert.deepEqual(layout.xTicks.map((tick) => tick.value), [0, 5, 10, 15, 20]);
+	assert.deepEqual(layout.yTicks.map((tick) => tick.text), ["0", "100", "200", "300"]);
+	assert.equal(layout.yTicks[0].y, layout.plot.top + layout.plotHeight, "zero is at the bottom");
+	const single = scatterLayout({ ...scatter, points: [{ categoryIndex: 0, seriesIndex: 0, x: 5, y: 5 }] }, size);
+	assert.ok(Number.isFinite(single.points[0].cx) && Number.isFinite(single.points[0].cy), "one point still has a range");
+	assert.equal(pointTitle(scatter, scatter.points[1], "Sales", "Orders"), "West · Watch: Sales 20.00, Orders 300.00");
+});
+
+test("axes skip zero for clustered values and keep tick labels distinct", () => {
+	const clustered = niceAxis([16666, 16667]);
+	assert.ok(clustered.low > 16000 && clustered.high >= 16667, `clustered values get a tight axis: ${JSON.stringify(clustered)}`);
+	assert.ok(clustered.ticks.length >= 3 && clustered.ticks.length <= 7);
+	const texts = axisTickTexts(clustered.ticks, { function: "count" });
+	assert.equal(new Set(texts).size, texts.length, `labels differ: ${texts}`);
+	assert.deepEqual(axisTickTexts([0, 5000, 10000], { function: "count" }), ["0", "5K", "10K"], "compact labels when they already differ");
+	assert.deepEqual(axisTickTexts([491600000, 491650000, 491700000], { function: "sum" }), ["491.6M", "491.65M", "491.7M"], "compact labels gain decimals before going long");
+	assert.deepEqual(niceAxis([-30, -10]).ticks.at(-1), 0, "negative values run up to zero");
+	assert.deepEqual(niceAxis([5, 5]).ticks.length > 1, true, "a single value still has an axis");
 });

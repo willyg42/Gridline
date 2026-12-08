@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function chartModelFactory() {
 	"use strict";
 
-	const chartTypes = new Set(["bar", "line", "kpi"]);
+	const chartTypes = new Set(["bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"]);
 
 	function clamp(value, minimum, maximum, fallback) {
 		const number = Number(value);
@@ -14,10 +14,14 @@
 
 	function normalizeChartConfig(config, measureCount = Number.MAX_SAFE_INTEGER) {
 		const source = config && typeof config === "object" ? config : {};
-		const measureIndex = Math.floor(clamp(source.measureIndex, 0, Math.max(0, measureCount - 1), 0));
+		const lastMeasure = Math.max(0, measureCount - 1);
+		const measureIndex = Math.floor(clamp(source.measureIndex, 0, lastMeasure, 0));
+		// A scatter chart plots a second value up the vertical axis.
+		const yMeasureIndex = Math.floor(clamp(source.yMeasureIndex, 0, lastMeasure, Math.min(1, lastMeasure)));
 		return {
 			type: chartTypes.has(source.type) ? source.type : "bar",
 			measureIndex,
+			yMeasureIndex,
 			showLegend: source.showLegend !== false,
 			showLabels: source.showLabels === true,
 		};
@@ -80,12 +84,30 @@
 			}),
 		}));
 		const total = matrix.grandTotal?.[measureKey];
+		const numberOrNull = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null);
+		// Each category's own total (the pivot's row total), for one-slice-per-row charts.
+		const totals = categories.map((category) => numberOrNull(matrix.rowTotals?.get?.(category.key)?.[measureKey]));
+		const yMeasure = matrix.measures[config.yMeasureIndex];
+		const yMeasureKey = yMeasure ? matrix.aggregateKey(yMeasure) : "";
+		// Scatter points pair the two values of the same pivot cell.
+		const points = config.type === "scatter" && yMeasure && config.yMeasureIndex !== config.measureIndex
+			? series.flatMap((column, seriesIndex) => categories.map((category, categoryIndex) => {
+				const cell = matrix.cells.get(`${category.key}\u001f${column.key}`);
+				const x = numberOrNull(cell?.[measureKey]);
+				const y = numberOrNull(cell?.[yMeasureKey]);
+				return x === null || y === null ? null : { categoryIndex, seriesIndex, x, y };
+			})).filter(Boolean)
+			: [];
 		return {
 			config,
 			measure,
 			measureKey,
+			yMeasure: yMeasure || null,
+			yMeasureKey,
 			categories,
 			series,
+			totals,
+			points,
 			total: Number.isFinite(Number(total)) ? Number(total) : null,
 			truncatedCategories: allCategories.length > categories.length,
 			truncatedSeries: allSeries.length > series.length,

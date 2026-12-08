@@ -70,7 +70,7 @@ Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
 changes only how values look.
 
-**Conditional formatting** colors cells that meet a rule: greater than, less
+**Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than, less
 than, between, equal to, text contains, blank or not blank, top or bottom N
 values, or a color scale from the lowest value to the highest. Rules apply to a
 column, are saved with the worksheet (up to 20), and the first rule that
@@ -111,12 +111,19 @@ and calculated columns; the data worksheet is left as it was.
 
 ## Charts
 
-**Chart** makes a bar, line or KPI chart from the pivot on the current
-worksheet. Rows become categories, columns become series, and you choose the
-value. Titles, legends, labels and widths are saved; the numbers are not, so a
-chart always shows the current pivot. A chart draws at most 30 categories and 12
-series, and says so when it leaves some out. Click a bar, point or KPI to see
-its rows.
+**Chart** makes a bar, stacked bar, line, pie, donut, scatter or KPI chart from
+the pivot on the current worksheet. Rows become categories, columns become
+series, and you choose the value. Titles, legends, labels and widths are saved;
+the numbers are not, so a chart always shows the current pivot. A chart draws at
+most 30 categories and 12 series, and says so when it leaves some out. Click a
+bar, slice, point or KPI to see its rows.
+
+- **Stacked bar** puts each row's series on top of one another.
+- **Pie** and **donut** draw one slice per row from its row total; values that
+  are zero or negative cannot be slices and are left out. A donut shows the
+  total in the middle.
+- **Scatter** needs two values in the pivot: pick one for each axis. Each pivot
+  cell with both values is one point, colored by its column.
 
 ## Workbooks and files
 

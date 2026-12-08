@@ -315,7 +315,7 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .format-bar button { display: inline-flex; min-width: 25px; height: 24px; padding: 0 6px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #637089; font-size: 9px; font-weight: 700; }
 .format-bar button:hover { border-color: #d4deef; background: #edf3ff; color: var(--blue); }
 .format-bar button.active { border-color: #b8ccf4; background: #dfeaff; color: #174fc9; }
-.format-bar .alignment-button { width: 27px; font-size: 15px; line-height: 1; }
+.format-bar .alignment-button, .format-bar .format-icon-button { width: 27px; font-size: 15px; line-height: 1; }
 .format-bar .alignment-button[data-alignment="left"] { justify-content: flex-start; }
 .format-bar .alignment-button[data-alignment="right"] { justify-content: flex-end; }
 .format-bar .clear-formatting { width: auto; margin-left: 3px; padding: 0 8px; font-weight: 600; }
@@ -380,6 +380,9 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .chart-grid-line { stroke: #e7ebf1; stroke-width: 1; }
 .chart-axis-label { fill: #778397; font: 9px "DM Sans", sans-serif; }
 .chart-data-label { fill: #48556b; font: 8px "JetBrains Mono", monospace; pointer-events: none; }
+.chart-axis-title { fill: #536078; font: 600 9px "DM Sans", sans-serif; }
+.chart-slice-label { fill: white; font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: #0000002e; stroke-width: 2px; }
+.chart-donut-total { fill: var(--ink); font: 700 15px "DM Sans", sans-serif; pointer-events: none; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
 .chart-mark:hover { opacity: .72; }
 .chart-legend { position: absolute; right: 11px; top: 8px; display: flex; max-width: 68%; flex-wrap: wrap; justify-content: flex-end; gap: 5px 10px; color: #68758a; font-size: 8px; pointer-events: none; }
