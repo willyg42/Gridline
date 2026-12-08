@@ -67,7 +67,7 @@ func TestRequestsWithoutAResolverRunAsTheLocalPrincipal(t *testing.T) {
 }
 
 func TestAnUnidentifiedRequestIsRefused(t *testing.T) {
-	recorder := do(identityApp().routes(), "", http.MethodGet, "/api/v1/health", "")
+	recorder := do(identityApp().routes(), "", http.MethodGet, "/api/v1/sources", "")
 	if recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", recorder.Code)
 	}

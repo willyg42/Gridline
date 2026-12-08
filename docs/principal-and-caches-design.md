@@ -35,8 +35,8 @@ optimization that needs a policy-equivalence check.
   401 path, per-person cache keys, and a counting provider showing Snowflake is
   asked once per person while repeats by the same person hit the cache.
 
-No resolver other than the local one exists yet. Nothing in this change can be
-turned on by an operator.
+At the time, no resolver other than the local one existed. (The hosted one came
+later; see below.)
 
 ## Done next: a provider per person (`internal/server/providers.go`)
 
@@ -56,16 +56,34 @@ turned on by an operator.
   session release, mutation-checked) and live: two people through one server
   against a real account, each on their own Snowflake user, with different
   counts, aggregates and masking and no shared cache or session.
-- Not wired to any setting yet. The remaining piece is the connector for hosted
-  deployments (reading the caller token), which waits for the probe results.
+## Done after that: the hosted resolver and connector
+
+- `GRIDLINE_IDENTITY=caller` (off by default; needs `APP_DATA_MODE=snowflake`
+  and `SNOWFLAKE_AUTH_MODE=spcs_oauth`) starts the server with no shared
+  connection. `internal/server/caller_identity.go` is the resolver and
+  `internal/snowflake/caller.go` the connection side.
+- The resolver follows the plan below: both ingress headers are required, the
+  caller token is used to log in and `SELECT CURRENT_USER()` names the person,
+  and the user header must agree. A token is checked at most once a minute
+  (keyed by its hash; concurrent requests share one check; failures are not
+  remembered and their detail is only logged; at most 4,096 checks are held).
+- Each person's pool opens every new connection with the service token read
+  afresh from its file plus that person's most recent caller token, so the pool
+  outlives any one token. A person with no token cannot connect: the service
+  token alone is never used. Their token is dropped when their pool is closed.
+- `async` exact counts are refused in this mode (see the table below).
+- The readiness probe path answers without an identity.
+- Tested with a fake Snowflake (token joining and rotation, header mismatch,
+  missing headers, forged tokens, once-a-minute checks, bounds, a provider per
+  person with their latest token, eviction). Not yet run in a real service.
 
 ## Still keyed to one identity (not yet changed)
 
 | Where | What it holds | Risk with several people | Change |
 | --- | --- | --- | --- |
-| `snowflake.Provider.db` (`internal/snowflake/snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | **Done for the pool** (a provider per person). Still needed: the hosted connector that reads the caller token. |
+| `snowflake.Provider.db` (`internal/snowflake/snowflake.go`) | The connection pool, from one identity. | Every query runs as that identity. | **Done**: a provider per person, whose connections use that person's caller token. |
 | `SnowflakeProvider.catalogs`, `scopedProviders`, `columns` | Source lists and column metadata discovered once. | One person's view of what exists is shown to everyone. | **Done**: they live on each person's own provider. |
-| Exact counts (`internal/snowflake/exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | `exact` is per person now. Key the `async` cache table by person before enabling it with several people. |
+| Exact counts (`internal/snowflake/exact_counts.go`) | A full-table count. | In `exact` mode the count is per provider, so per person. In `async` mode the durable cache table is keyed by source only and would still be shared. | `exact` is per person now. `async` is refused with caller identity until its table is keyed by person. |
 | Background work (counts, prefetch, later exports) | Runs outside a request. | A caller token lasts 120 seconds by default. | Decide per job type: open the connection while the token is valid and keep it; raise the validity; or run only policy-free work as the service. |
 | Distinct-value suggestions (`internal/snowflake/distinct_values.go`) | Not cached today. | None now. | Keep uncached, or key by person if cached later. |
 | Browser workbook storage | Per browser. | None for execution. | Becomes a repository keyed by the verified person (see the strategy). |
@@ -94,9 +112,9 @@ why the pool is per person and the probe records connect times.
 
 1. Run the probe and settle the open questions in the spike (default role,
    caller-grant burden, token behaviour).
-2. ~~Add the per-person provider pool~~ (done). Add the hosted resolver and the
-   connector behind a setting that is off by default, with a fake Snowflake in
-   tests for the token handling.
+2. ~~Add the per-person provider pool~~ (done). ~~Add the hosted resolver and
+   the connector behind a setting that is off by default, with a fake Snowflake
+   in tests for the token handling~~ (done).
 3. ~~Make source discovery and column metadata per person~~ (done with the pool).
 4. Make exact counts per person, then the background-work policy.
 5. Add a second deployment test with two people on policy-restricted data and

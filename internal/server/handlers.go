@@ -14,6 +14,8 @@ import (
 
 // HTTP routes, handlers, and response helpers.
 
+const healthPath = "/api/v1/health"
+
 type application struct {
 	provider    model.TableProvider
 	connections *connectionManager
@@ -25,6 +27,9 @@ type application struct {
 	// people, when set, gives each verified person their own provider so every
 	// query runs under that person's Snowflake identity.
 	people *personProviders
+	// callers, in a hosted caller's-rights deployment, verifies each caller and
+	// holds their latest token for opening connections.
+	callers *callerIdentity
 	// exports holds pending download tickets; created on first use.
 	exports *exportStore
 }
@@ -59,12 +64,17 @@ func (app application) routes() http.Handler {
 		app.exports = newExportStore()
 	}
 	if app.people != nil {
-		sessions := app.sessions
-		app.people.onEvict = func(who Principal) { sessions.deleteOwner(who.ID) }
+		sessions, callers := app.sessions, app.callers
+		app.people.onEvict = func(who Principal) {
+			sessions.deleteOwner(who.ID)
+			if callers != nil {
+				callers.forget(who.ID)
+			}
+		}
 		app.people.startJanitor(time.Minute)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET "+healthPath, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /api/v1/query-sessions", app.handleCreateQuerySession)
@@ -241,11 +251,21 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'")
+		if r.URL.Path == healthPath {
+			// The platform's readiness probe reaches the container directly and
+			// carries no identity; the answer reveals nothing.
+			next.ServeHTTP(w, r)
+			return
+		}
 		identify := app.identify
 		if identify == nil {
 			identify = localIdentity
 		}
 		principal, err := identify(r)
+		if errors.Is(err, errTooManyPeople) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+			return
+		}
 		if err != nil || principal.ID == "" {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sign in to continue"})
 			return

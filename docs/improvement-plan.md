@@ -311,6 +311,14 @@ instance is acceptable.
 - [ ] **28. Per-person identity in hosted mode.** *(L)*
   Run the caller's-rights probe, then wire the per-person connection source and
   resolver already built (see `docs/principal-and-caches-design.md`).
+  - [x] The hosted resolver and connector behind `GRIDLINE_IDENTITY=caller`
+    (off by default), tested against a fake Snowflake.
+  - [ ] Run the probe in a real service *(needs a Snowflake account with
+    container services)*.
+  - [ ] Key the `async` count table by person, then decide how background work
+    outlives a 120-second caller token.
+  - [ ] Two people on policy-restricted data see different rows and counts
+    *(manual, needs a real account)*.
 
 - [ ] **29. Shared query sessions and caches.** *(L)*
   Move query sessions and the aggregate cache out of process so more than one

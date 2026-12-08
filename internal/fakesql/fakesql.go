@@ -52,6 +52,16 @@ func New(t *testing.T, responses ...Response) (*sql.DB, *Database) {
 	return db, fake
 }
 
+// NewConnector is New for code that opens its own pool from a connector.
+func NewConnector(responses ...Response) (driver.Connector, *Database) {
+	fake := &Database{}
+	for index := range responses {
+		response := responses[index]
+		fake.responses = append(fake.responses, &response)
+	}
+	return fakeConnector{fake}, fake
+}
+
 func (fake *Database) respond(query string, args []driver.NamedValue, exec bool) (*Response, error) {
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
