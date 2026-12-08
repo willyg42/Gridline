@@ -421,6 +421,17 @@ function updatePivotRowRule() {
 }
 
 // loadPivot asks Snowflake for the applied pivot.
+// pivotRequest is the structured definition of the applied pivot, as the server
+// takes it for the grid and for "Export full pivot".
+export function pivotRequest() {
+	return {
+		source: state.source, search: state.search, filters: state.filters,
+		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
+		rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
+	};
+}
+
 export async function loadPivot() {
 	if (!pivotActive() || !state.source) {
 		state.pivotResult = null;
@@ -436,12 +447,7 @@ export async function loadPivot() {
 		const result = await api("/api/v1/pivot", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				source: state.source, search: state.search, filters: state.filters,
-				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
-				pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
-					rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
-			}),
+			body: JSON.stringify(pivotRequest()),
 			signal: controller.signal,
 			fallbackMessage: "Pivot table failed",
 		});

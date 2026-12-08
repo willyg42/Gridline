@@ -157,27 +157,37 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
+	result, err := app.pivotFromAggregates(r.Context(), spec)
+	if err != nil {
+		app.writeProviderError(w, "build pivot table", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// pivotFromAggregates builds a pivot from separate grouped queries, for a
+// provider that cannot run the pivot as one query, then applies its row rule.
+func (app application) pivotFromAggregates(ctx context.Context, spec model.PivotSpec) (model.PivotResult, error) {
+	requests := model.PivotAggregateRequests(spec)
 	results := make([]model.AggregateResult, len(requests))
 	for index, request := range requests {
-		result, err := app.aggregate(r.Context(), request)
+		result, err := app.aggregate(ctx, request)
 		if err != nil {
-			app.writeProviderError(w, "build pivot table", err)
-			return
+			return model.PivotResult{}, err
 		}
 		results[index] = result
 	}
 	result := model.PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}
 	var levelTotals []map[string]any
 	if request, needed := model.PivotRankRequest(spec); needed {
-		subtotals, err := app.aggregate(r.Context(), request)
+		subtotals, err := app.aggregate(ctx, request)
 		if err != nil {
-			app.writeProviderError(w, "build pivot table", err)
-			return
+			return model.PivotResult{}, err
 		}
 		levelTotals = subtotals.Rows
 	}
 	model.ApplyPivotRowRule(&result, spec, levelTotals)
-	writeJSON(w, http.StatusOK, result)
+	return result, nil
 }
 
 func (app application) cachedPivot(ctx context.Context, requests []model.AggregateSpec, spec model.PivotSpec) (model.PivotResult, bool) {

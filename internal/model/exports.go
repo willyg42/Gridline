@@ -32,3 +32,32 @@ type RowExporter interface {
 	ValidateExport(context.Context, QuerySpec) error
 	OpenExport(ctx context.Context, spec QuerySpec, limit int64) (ExportStream, error)
 }
+
+// PivotExporter is implemented by providers that can stream every cell of a
+// pivot, not only the cells the grid shows: one line per combination of row and
+// column fields, with each value, after the pivot's filters and row rule.
+type PivotExporter interface {
+	OpenPivotExport(ctx context.Context, spec PivotSpec, limit int64) (ExportStream, error)
+}
+
+// SliceExportStream streams rows already in memory. It adapts a bounded result
+// (such as a pivot computed by a provider without PivotExporter) to an export.
+type SliceExportStream struct {
+	Header    []ExportColumn
+	Rows      [][]any
+	Cut       bool
+	position  int
+	QueryText string
+}
+
+func (stream *SliceExportStream) Columns() []ExportColumn { return stream.Header }
+func (stream *SliceExportStream) Next() ([]any, bool, error) {
+	if stream.position >= len(stream.Rows) {
+		return nil, false, nil
+	}
+	stream.position++
+	return stream.Rows[stream.position-1], true, nil
+}
+func (stream *SliceExportStream) Truncated() bool { return stream.Cut }
+func (stream *SliceExportStream) QueryID() string { return stream.QueryText }
+func (stream *SliceExportStream) Close() error    { return nil }

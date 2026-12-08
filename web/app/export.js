@@ -6,6 +6,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportQualifier } from "./csv.js";
+import { pivotActive, pivotRequest } from "./pivot-panel.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -50,6 +51,20 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 	return { ...definition, fileName, format };
 }
 
+// pivotExportDefinition asks for every cell of the pivot instead of the rows.
+export function pivotExportDefinition(pivot, fileName, format = "csv") {
+	return { fileName, format, pivot };
+}
+
+// exportHeading names the export items: with a pivot showing they export the
+// whole pivot, one line per cell, rather than the table's rows.
+export const exportHeading = (pivotShowing) => (pivotShowing ? "Export full pivot" : "Export all rows");
+
+// exportStartedText is the message once the download has started.
+export function exportStartedText(body, pivotShowing, formatNumber) {
+	return `Export started: every ${pivotShowing ? "pivot cell" : "matching row"}, up to ${formatNumber(body.rowLimit)}, downloads as ${body.fileName}`;
+}
+
 // exportAll asks the server for a one-time download link and lets the browser
 // stream the file to disk, so no rows pass through page memory.
 // Each "Export all rows" menu item names its file type; all of them wait while
@@ -60,12 +75,15 @@ function setExporting(busy) {
 
 async function exportAll(format = "csv") {
 	if (!state.page || elements.exportAllItems.some((item) => item.disabled)) return;
+	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {
 		const response = await fetch("/api/v1/exports", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format)),
+			body: JSON.stringify(pivotShowing
+				? pivotExportDefinition(pivotRequest(), state.worksheetName, format)
+				: exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format)),
 		});
 		const body = await response.json().catch(() => ({}));
 		if (!response.ok) {
@@ -78,7 +96,7 @@ async function exportAll(format = "csv") {
 		document.body.append(link);
 		link.click();
 		link.remove();
-		actions.showToast(`Export started: every matching row, up to ${number.format(body.rowLimit)}, downloads as ${body.fileName}`);
+		actions.showToast(exportStartedText(body, pivotShowing, (value) => number.format(value)));
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {
@@ -89,4 +107,8 @@ async function exportAll(format = "csv") {
 export function registerExportEvents() {
 	elements.export.addEventListener("click", exportCSV);
 	for (const item of elements.exportAllItems) item.addEventListener("click", () => exportAll(item.dataset.exportFormat));
+	// The heading says what the items export each time the menu opens.
+	elements.fileMenu?.addEventListener("toggle", () => {
+		if (elements.exportAllHeading) elements.exportAllHeading.textContent = exportHeading(Boolean(state.pivotResult && pivotActive()));
+	});
 }

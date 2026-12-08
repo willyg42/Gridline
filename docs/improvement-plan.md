@@ -295,7 +295,7 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 
 - [ ] **26. Pivot follow-ups.** *(M each)*
   - [x] Top N on any row field.
-  - [ ] Export the full pivot result rather than only the cells shown.
+  - [x] Export the full pivot result rather than only the cells shown.
   - [ ] Time five and six combined fields on a real warehouse and raise the
     field limits if it is fast enough.
   - [ ] Show an estimated cost beside the cell limit.
