@@ -333,7 +333,17 @@ instance is acceptable.
 
 - [ ] **30. Server-side workbooks.** *(L)*
   Save, share read-only, and keep versions of workbooks on the server, with
-  autosave.
+  autosave. Hosted deployments with caller identity only. Design:
+  `docs/workbook-repository-design.md`.
+  - [ ] Repository and API: create, open, list, save with conflict checks,
+    delete to the trash, with a Snowflake table behind
+    `GRIDLINE_WORKBOOK_TABLE`.
+  - [ ] Open from and save to the server in the browser, with autosave and the
+    conflict bar.
+  - [ ] Read-only sharing by name, view-only mode and Save a copy.
+  - [ ] Version history with restore, and the trash.
+  - [ ] Two people share a workbook against a real account *(needs the
+    account)*.
 
 - [ ] **31. Staged exports for very large results.** *(L)*
   Snowflake writes files to a controlled stage and the server hands out
