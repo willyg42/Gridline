@@ -84,6 +84,43 @@ For example, after choosing an existing pilot user role:
 GRANT SERVICE ROLE GRIDLINE_APP.APP.GRIDLINE!ALL_ENDPOINTS_USAGE TO ROLE PILOT_USER_ROLE;
 ```
 
+## Run queries as each person (experimental, off by default)
+
+By default every query runs as the service's owner role, so everyone who opens
+the endpoint sees what that role sees. Setting `GRIDLINE_IDENTITY=caller` makes
+Gridline run each person's queries under their own Snowflake identity instead,
+so their roles, row access policies and masking policies apply. This has been
+tested only against a fake Snowflake; run the probe in `spikes/callers-rights/`
+and the two-person check in `docs/principal-and-caches-design.md` before relying
+on it.
+
+It needs:
+
+- `capabilities.securityContext.executeAsCaller: true` in the service
+  specification, so Snowflake's ingress adds the caller token to each request.
+- `SNOWFLAKE_AUTH_MODE: spcs_oauth` (the default in the template).
+- `SNOWFLAKE_COUNT_MODE` set to `exact` or `off`. The shared count table is
+  keyed by table only, so `async` is refused in this mode.
+- Caller grants to the service owner role on everything people should reach,
+  for example `GRANT CALLER USAGE ON WAREHOUSE ...`, `GRANT CALLER USAGE ON
+  DATABASE ...`, `GRANT CALLER USAGE ON SCHEMA ...` and `GRANT CALLER SELECT ON
+  TABLE ...`. A query succeeds only when both the person and these grants allow
+  it.
+
+Queries run with each person's default role (and secondary roles if their user
+has `DEFAULT_SECONDARY_ROLES = ('ALL')`); the role cannot be changed from
+Gridline.
+
+How a person is identified: Gridline logs in with the caller token and asks
+Snowflake `SELECT CURRENT_USER()`. That answer is the identity. The
+`Sf-Context-Current-User` header must agree with it or the request is refused,
+and a request without both headers (one that did not come through Snowflake's
+ingress) is refused with 401. Each token is checked once a minute at most. Each
+person gets their own connection pool, column metadata and counts; new
+connections use the token from their most recent request. A person idle for 45
+minutes is disconnected and their query sessions are closed. The health check
+used by the readiness probe answers without an identity.
+
 ## Remove pilot compute
 
 Suspending the compute pool stops service compute while retaining the objects and image:

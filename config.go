@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -26,10 +27,34 @@ func providerFromEnvironment() (model.TableProvider, string, error) {
 	}
 }
 
+// callerIdentityFromEnv reports whether a hosted deployment runs each query as
+// the person who sent it. It is off unless GRIDLINE_IDENTITY=caller.
+func callerIdentityFromEnv() (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(envOr("GRIDLINE_IDENTITY", "service"))) {
+	case "service":
+		return false, nil
+	case "caller":
+		if mode := strings.ToLower(strings.TrimSpace(envOr("APP_DATA_MODE", "demo"))); mode != "snowflake" {
+			return false, errors.New("GRIDLINE_IDENTITY=caller needs APP_DATA_MODE=snowflake")
+		}
+		return true, nil
+	default:
+		return false, fmt.Errorf("GRIDLINE_IDENTITY must be service or caller, got %q", os.Getenv("GRIDLINE_IDENTITY"))
+	}
+}
+
 func newSnowflakeProviderFromEnv() (*snowflake.Provider, error) {
+	settings, err := snowflakeSettingsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return snowflake.NewProvider(settings)
+}
+
+func snowflakeSettingsFromEnv() (snowflake.Settings, error) {
 	rowEstimate, err := snowflake.ParseOptionalInt64(os.Getenv("SNOWFLAKE_APPROXIMATE_ROWS"))
 	if err != nil {
-		return nil, fmt.Errorf("SNOWFLAKE_APPROXIMATE_ROWS: %w", err)
+		return snowflake.Settings{}, fmt.Errorf("SNOWFLAKE_APPROXIMATE_ROWS: %w", err)
 	}
 	cursorColumns := strings.TrimSpace(os.Getenv("SNOWFLAKE_CURSOR_COLUMNS"))
 	if cursorColumns == "" {
@@ -50,5 +75,5 @@ func newSnowflakeProviderFromEnv() (*snowflake.Provider, error) {
 		CountCacheTTL:   envOr("SNOWFLAKE_COUNT_CACHE_TTL", "24h"), CountTimeout: envOr("SNOWFLAKE_COUNT_TIMEOUT", "30m"),
 		ApproximateRows: rowEstimate,
 	}
-	return snowflake.NewProvider(settings)
+	return settings, nil
 }

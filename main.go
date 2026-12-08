@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/willyg42/gridline/internal/server"
+	"github.com/willyg42/gridline/internal/snowflake"
 )
 
 // desktopRunner is set by main_desktop.go in builds made with the desktop tag. It
@@ -20,6 +21,23 @@ import (
 var desktopRunner func(server.Runtime) error
 
 func newRuntime(logger *slog.Logger) (server.Runtime, error) {
+	caller, err := callerIdentityFromEnv()
+	if err != nil {
+		return server.Runtime{}, err
+	}
+	if caller {
+		// Hosted caller's rights: no shared connection; each person's queries
+		// run under their own Snowflake identity.
+		settings, err := snowflakeSettingsFromEnv()
+		if err != nil {
+			return server.Runtime{}, err
+		}
+		access, err := snowflake.NewCallerAccess(settings)
+		if err != nil {
+			return server.Runtime{}, err
+		}
+		return server.NewCallerRuntime(access, logger), nil
+	}
 	provider, mode, err := providerFromEnvironment()
 	if err != nil {
 		return server.Runtime{}, err
@@ -50,10 +68,10 @@ func main() {
 			logger.Error("desktop window failed", "error", err)
 			os.Exit(1)
 		}
-		server.CloseProvider(runtime.Manager.Provider())
+		runtime.Close()
 		return
 	}
-	manager, mode, managed := runtime.Manager, runtime.Mode, runtime.Managed
+	mode, managed := runtime.Mode, runtime.Managed
 
 	address := listenAddress(managed)
 	handler := runtime.Handler
@@ -99,7 +117,7 @@ func main() {
 			logger.Error("graceful shutdown failed", "error", err)
 		}
 	}
-	server.CloseProvider(manager.Provider())
+	runtime.Close()
 }
 
 func envOr(key, fallback string) string {

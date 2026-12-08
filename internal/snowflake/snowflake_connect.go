@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -55,17 +56,21 @@ func NewProvider(settings Settings) (*Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	connectTimeout := 20 * time.Second
+	if config.Authenticator == gosnowflake.AuthTypeExternalBrowser {
+		connectTimeout = externalBrowserTimeout + 10*time.Second
+	}
+	return newProviderWith(settings, gosnowflake.NewConnector(gosnowflake.SnowflakeDriver{}, *config), connectTimeout)
+}
 
-	connector := gosnowflake.NewConnector(gosnowflake.SnowflakeDriver{}, *config)
+// newProviderWith opens a provider over any connector: the driver's own for a
+// fixed identity, or one that logs in as the person calling a hosted service.
+func newProviderWith(settings Settings, connector driver.Connector, connectTimeout time.Duration) (*Provider, error) {
 	db := sql.OpenDB(connector)
 	db.SetMaxOpenConns(8)
 	db.SetMaxIdleConns(4)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 
-	connectTimeout := 20 * time.Second
-	if config.Authenticator == gosnowflake.AuthTypeExternalBrowser {
-		connectTimeout = externalBrowserTimeout + 10*time.Second
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
 	defer cancel()
 	if err := db.PingContext(ctx); err != nil {
