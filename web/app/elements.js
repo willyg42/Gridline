@@ -263,4 +263,11 @@ export const elements = {
 	serverSaveStatus: document.querySelector("#serverSaveStatus"),
 	serverSaveCancel: document.querySelector("#serverSaveCancel"),
 	serverSaveConfirm: document.querySelector("#serverSaveConfirm"),
+	shareServerWorkbook: document.querySelector("#shareServerWorkbookButton"),
+	serverShareDialog: document.querySelector("#serverShareDialog"),
+	serverShareForm: document.querySelector("#serverShareForm"),
+	serverShareNames: document.querySelector("#serverShareNames"),
+	serverShareStatus: document.querySelector("#serverShareStatus"),
+	serverShareCancel: document.querySelector("#serverShareCancel"),
+	serverShareConfirm: document.querySelector("#serverShareConfirm"),
 };

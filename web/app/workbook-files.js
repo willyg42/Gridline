@@ -11,7 +11,7 @@ import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { workbookFileName } from "./file-names.js";
-import { autosaveProblem, flushAutosave, hasUnsavedWork, noteBoundFile, noteWrittenToFile, registerAutosave, saveToServerNow, serverBound, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
+import { autosaveProblem, flushAutosave, hasUnsavedWork, noteBoundFile, noteWrittenToFile, registerAutosave, saveToServerNow, serverBound, serverReadOnly, workbookFileText, workbookFingerprint } from "./workbook-autosave.js";
 import { serverBindingKey, writeServerBinding } from "./server-workbook-client.js";
 import { askToSaveChanges } from "./save-changes.js";
 
@@ -28,6 +28,10 @@ export async function saveWorkbookFile({ chooseFile = false } = {}) {
 	const fingerprint = workbookFingerprint();
 	const name = workbookFileName(state.worksheets[0]?.name);
 	const native = nativeFiles();
+	if (!native && !chooseFile && serverReadOnly()) {
+		actions.showToast("This workbook is view only. Use Save as a copy to keep your changes.");
+		return false;
+	}
 	if (!native && !chooseFile && serverBound()) {
 		// Bound to a server workbook: save there, and record a version.
 		if (await saveToServerNow()) {

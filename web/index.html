@@ -37,6 +37,7 @@
               <button class="menu-item" id="saveWorkbookButton" type="button" role="menuitem">Save<kbd data-shortcut="S"></kbd></button>
               <button class="menu-item" id="saveAsWorkbookButton" type="button" role="menuitem">Save as…<kbd data-shortcut="Shift S"></kbd></button>
               <button class="menu-item" id="saveServerWorkbookButton" type="button" role="menuitem" hidden>Save to server…</button>
+              <button class="menu-item" id="shareServerWorkbookButton" type="button" role="menuitem" hidden>Share…</button>
               <button class="menu-item" id="showInFolderButton" type="button" role="menuitem" hidden>Show in folder</button>
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="exportButton" type="button" role="menuitem">Export view as CSV</button>
@@ -518,6 +519,20 @@
 	  <div class="delete-sheet-actions">
 		<button class="button ghost" id="serverSaveCancel" type="button">Cancel</button>
 		<button class="button primary" id="serverSaveConfirm" type="submit">Save</button>
+	  </div>
+	</form>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverShareDialog" aria-labelledby="serverShareTitle">
+	<form id="serverShareForm">
+	  <h2 id="serverShareTitle">Share</h2>
+	  <p>People you add can open this workbook but not change it. Their queries run as them, so they see only the rows and values they are allowed to see. Values you typed or pasted into cells are shown to them as you saved them.</p>
+	  <label class="server-workbook-name">Snowflake user names, one per line
+		<textarea id="serverShareNames" rows="5" spellcheck="false" autocomplete="off"></textarea>
+	  </label>
+	  <p class="server-workbook-status" id="serverShareStatus" role="status"></p>
+	  <div class="delete-sheet-actions">
+		<button class="button ghost" id="serverShareCancel" type="button">Cancel</button>
+		<button class="button primary" id="serverShareConfirm" type="submit">Save</button>
 	  </div>
 	</form>
   </dialog>

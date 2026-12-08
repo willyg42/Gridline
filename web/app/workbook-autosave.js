@@ -20,9 +20,10 @@ let timer = null;
 let failedMessage = "";
 let boundName = "";
 // serverTarget is the server workbook this window autosaves to, or null:
-// { name, conflict, write(text, kind) }. write resolves once saved and throws
-// when the save failed; on a conflict the target is replaced by one with
-// conflict set, and autosave stops until the person chooses what to do.
+// { name, conflict, readOnly, write(text, kind) }. write resolves once saved
+// and throws when the save failed; on a conflict the target is replaced by one
+// with conflict set, and autosave stops until the person chooses what to do.
+// A read-only target (a workbook shared with this person) is never saved.
 let serverTarget = null;
 
 // The fingerprint of the workbook as last written to a file is kept beside the
@@ -58,8 +59,9 @@ export function noteWrittenToFile(fingerprint = workbookFingerprint()) {
 // from what was last written to a file.
 export function hasUnsavedWork(blank = () => false) {
 	if (boundName && nativeFiles()) return false;
-	// Pending changes reach the server before the workbook is replaced.
-	if (serverTarget && !serverTarget.conflict) return false;
+	// Pending changes reach the server before the workbook is replaced, and a
+	// view-only workbook's changes are never kept.
+	if (serverTarget && (!serverTarget.conflict || serverTarget.readOnly)) return false;
 	if (blank()) return false;
 	return !matchesLastSave();
 }
@@ -92,8 +94,9 @@ export function noteBrowserStore(ok) {
 	renderStatus();
 }
 
-export function describeAutosave({ name, failed, conflict = false }) {
+export function describeAutosave({ name, failed, conflict = false, readOnly = false }) {
 	if (!name) return "";
+	if (readOnly) return `View only: ${name}`;
 	if (conflict) return `Not saved: ${name} changed elsewhere`;
 	if (failed) return `Could not save ${name}`;
 	return `Autosaving to ${name}`;
@@ -103,9 +106,9 @@ function renderStatus() {
 	const status = elements.autosaveState;
 	if (!status) return;
 	const name = serverTarget?.name || boundName;
-	const text = describeAutosave({ name, failed: Boolean(failedMessage), conflict: Boolean(serverTarget?.conflict) });
+	const text = describeAutosave({ name, failed: Boolean(failedMessage), conflict: Boolean(serverTarget?.conflict), readOnly: Boolean(serverTarget?.readOnly) });
 	status.textContent = text;
-	status.title = failedMessage || (serverTarget ? "Kept on the server. Changes are saved as you work." : "");
+	status.title = failedMessage || (serverTarget?.readOnly ? "Shared with you. Your changes here are not saved." : serverTarget ? "Kept on the server. Changes are saved as you work." : "");
 	status.hidden = !text;
 	status.classList.toggle("failed", Boolean(failedMessage));
 	if (elements.showInFolder) elements.showInFolder.hidden = !boundName;
@@ -140,7 +143,7 @@ async function writeNow(kind = "autosave") {
 }
 
 async function writeToServer(kind) {
-	if (serverTarget.conflict) return false;
+	if (serverTarget.conflict || serverTarget.readOnly) return false;
 	// Loading a table records when it was refreshed, which is not a change worth
 	// a new revision: another window would see it as a conflicting save.
 	if (kind === "autosave" && matchesLastSave()) return true;
@@ -173,7 +176,7 @@ export function autosaveProblem() {
 // unbinds it with null.
 export function noteServerTarget(target) {
 	serverTarget = target || null;
-	if (!serverTarget || serverTarget.conflict) {
+	if (!serverTarget || serverTarget.conflict || serverTarget.readOnly) {
 		clearTimeout(timer);
 		timer = null;
 	}
@@ -185,12 +188,18 @@ export function serverBound() {
 	return Boolean(serverTarget);
 }
 
+// serverReadOnly reports whether the window shows a workbook shared with this
+// person, which they cannot save.
+export function serverReadOnly() {
+	return Boolean(serverTarget?.readOnly);
+}
+
 // scheduleAutosave is called after every workbook change. It is a no-op until
 // the window is bound to a file or a server workbook, and it coalesces bursts
 // of edits into one write.
 export function scheduleAutosave() {
 	if (serverTarget) {
-		if (serverTarget.conflict) return;
+		if (serverTarget.conflict || serverTarget.readOnly) return;
 		clearTimeout(timer);
 		timer = setTimeout(writeNow, autosaveDelayMilliseconds);
 		return;
