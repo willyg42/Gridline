@@ -1,6 +1,6 @@
 // Smoke test: editing cells, Go to, fill, copy and paste, and formats.
 // Run on its own with: node scripts/smoke/editing.mjs
-import { assert, fresh, runFeature, step } from "./harness.mjs";
+import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "editing";
 
@@ -167,6 +167,53 @@ export async function run(page, baseUrl) {
 		// Leave the grid where later steps expect it.
 		await page.eval("$('gridWrap').scrollTop = 0; true");
 		await page.until("cellText(1, 3) === 'Edited'", "the grid to be back at the top");
+	});
+
+	await step("colors cells with conditional formatting rules, kept after a reload", async () => {
+		const cells = (key) => `[...document.querySelectorAll('#gridBody td[data-column-key="${key}"]')]`;
+		const amount = "((td) => Number(td.textContent.replace(/[$,]/g, '')))";
+		const setField = (id, value) => page.eval(`(() => { const field = $('${id}'); field.value = ${JSON.stringify(value)}; field.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+		await page.eval("$('conditionalFormatButton').click(); true");
+		await page.until("!$('conditionalFormatPanel').hidden && $('conditionalColumn').options.length === 8", "the conditional formatting panel");
+
+		// Net sales over 30,000 in green.
+		await setField("conditionalColumn", "net_sales");
+		await setField("conditionalCondition", "greater_than");
+		await setField("conditionalValue", "30000");
+		await setField("conditionalStyle", "green");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		await page.until("document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 1", "the rule in the list");
+		const greens = `${cells("net_sales")}.filter((td) => td.classList.contains('conditional-format'))`;
+		await page.until(`${greens}.length > 0`, "some cells colored");
+		assert(await page.eval(`${greens}.every((td) => ${amount}(td) > 30000 && td.style.backgroundColor === 'rgb(198, 239, 206)')`), "only values over 30,000 are green");
+		const missed = await page.eval(`${cells("net_sales")}.filter((td) => ${amount}(td) > 30000 && !td.classList.contains('conditional-format')).map((td) => td.dataset.row + ":" + td.textContent + ":" + td.className)`);
+		assert(missed.length === 0, `every value over 30,000 is green, missed ${JSON.stringify(missed)}`);
+
+		// A bad value is refused with a hint.
+		await setField("conditionalCondition", "less_than");
+		await setField("conditionalValue", "plenty");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		await page.until("$('conditionalHint').textContent === 'Enter a number.'", "a hint for a value that is not a number");
+
+		// A color scale on Transactions shades every loaded value.
+		await setField("conditionalColumn", "transactions");
+		await setField("conditionalCondition", "color_scale");
+		await page.until("!$('conditionalScaleLabel').hidden && $('conditionalValueLabel').hidden", "the scale choice in place of a value");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		await page.until(`document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 2 && ${cells("transactions")}.every((td) => td.style.backgroundColor)`, "every transactions cell shaded");
+
+		// Rules are saved with the worksheet.
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 5 && ${greens}.length > 0 && ${cells("transactions")}.every((td) => td.style.backgroundColor)`, "the colors after a reload");
+
+		// Deleting the rules removes the colors.
+		await page.eval("$('conditionalFormatButton').click(); true");
+		await page.until("document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 2", "both rules listed after the reload");
+		await page.eval("$('clearConditionalRulesButton').click(); true");
+		await page.until("document.querySelectorAll('#gridBody td.conditional-format').length === 0 && /No rules yet/.test($('conditionalRuleList').textContent)", "the colors to go");
+		await page.eval("$('closeConditionalFormatButton').click(); true");
+		await page.until("$('conditionalFormatPanel').hidden", "the panel to close");
 	});
 }
 

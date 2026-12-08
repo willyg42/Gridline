@@ -64,6 +64,7 @@ export const state = {
 	formulas: initialConnectedTable.formulas,
 	values: initialConnectedTable.values || {},
 	formats: initialConnectedTable.formats || {},
+	conditionalFormats: initialConnectedTable.conditionalFormats || [],
 	calculatedColumns: initialConnectedTable.calculatedColumns || [],
 	calculatedColumnCache: new Map(),
 	editingCalculatedColumnId: "",

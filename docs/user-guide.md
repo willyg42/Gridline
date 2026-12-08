@@ -70,6 +70,14 @@ Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
 changes only how values look.
 
+**Conditional formatting** colors cells that meet a rule: greater than, less
+than, between, equal to, text contains, blank or not blank, top or bottom N
+values, or a color scale from the lowest value to the highest. Rules apply to a
+column, are saved with the worksheet (up to 20), and the first rule that
+matches a cell colors it; use ↑ to move a rule earlier. Click a rule to edit
+it. Rules color only the rows loaded in the grid, so top N and color scales
+rank those rows, not the whole table. They do not apply to pivots.
+
 ### Calculated columns
 
 **+ Add calculated column**, at the right edge of the grid, applies one formula

@@ -260,6 +260,24 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .column-stats-bar-track { height: 10px; border-radius: 3px; background: #f1f4f8; }
 .column-stats-bar-fill { display: block; height: 100%; min-width: 1px; border-radius: 3px; background: var(--blue); }
 .column-stats-bar-count { color: #536078; font-variant-numeric: tabular-nums; text-align: right; }
+.conditional-format-panel { left: auto; right: 12px; width: 360px; }
+.conditional-rule-list { display: grid; gap: 4px; max-height: 190px; margin-bottom: 11px; overflow-y: auto; }
+.conditional-rule { display: grid; grid-template-columns: 34px 1fr 24px 24px; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 7px; background: #fafbfd; }
+.conditional-rule.editing { border-color: #9ebbf8; background: #f2f6ff; }
+.conditional-rule-swatch { height: 20px; border: 1px solid #dce2ec; border-radius: 4px; background: white; color: var(--ink); font-size: 9px; font-weight: 700; line-height: 18px; text-align: center; }
+.conditional-rule button { height: 24px; border: 0; border-radius: 5px; background: transparent; color: #657187; font-size: 12px; }
+.conditional-rule button:hover:not(:disabled) { background: #eef2f8; color: var(--ink); }
+.conditional-rule button:disabled { color: #c3c9d3; }
+.conditional-rule .conditional-rule-name { overflow: hidden; padding: 0 4px; color: var(--ink); font-size: 10px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.conditional-rule-empty { margin: 0; padding: 10px; border: 1px dashed var(--line); border-radius: 7px; color: var(--muted); font-size: 10px; text-align: center; }
+.conditional-rule-form { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.conditional-rule-form label { display: grid; gap: 3px; color: #657187; font-size: 9px; font-weight: 700; }
+.conditional-rule-form label[hidden] { display: none; }
+.conditional-rule-form select, .conditional-rule-form input { height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--ink); font-size: 11px; }
+.conditional-rule-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+.conditional-rule-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.conditional-rule-actions small { flex: 1; color: #b42318; font-size: 9px; }
+.conditional-rule-actions .button { padding: 7px 10px; font-size: 10px; }
 .column-stats-button { flex: 0 0 auto; height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: white; color: var(--blue); font-size: 9px; font-weight: 700; }
 .column-stats-button:hover { border-color: #a9bde3; background: #f2f6ff; }
 

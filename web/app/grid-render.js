@@ -13,6 +13,7 @@ import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
+import { conditionalPainter } from "./conditional-format.js";
 
 export function renderVirtualRows(force = false) {
 	if (!state.page || state.pivotResult) return;
@@ -39,9 +40,10 @@ export function renderVirtualRows(force = false) {
 	if (force || columnsChanged) elements.head.replaceChildren(buildHeader(nextColumnWindow));
 	if (force || columnsChanged) renderColumnStatus();
 	const fragment = document.createDocumentFragment();
+	const paint = conditionalPainter();
 	if (nextRowWindow.topSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.topSpacer));
 	for (let rowIndex = nextRowWindow.start; rowIndex < nextRowWindow.end; rowIndex += 1) {
-		fragment.append(buildRow(state.page.rows[rowIndex], rowIndex, nextColumnWindow));
+		fragment.append(buildRow(state.page.rows[rowIndex], rowIndex, nextColumnWindow, paint));
 	}
 	if (nextRowWindow.bottomSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.bottomSpacer));
 	elements.body.replaceChildren(fragment);
@@ -191,7 +193,7 @@ function buildHeader(window) {
   return row;
 }
 
-function buildRow(rowData, rowIndex, window) {
+function buildRow(rowData, rowIndex, window, paint = null) {
 	const columns = state.page.columns;
   const row = document.createElement("tr");
 	row.setAttribute("aria-rowindex", String(rowIndex + 2));
@@ -225,7 +227,9 @@ function buildRow(rowData, rowIndex, window) {
 		cell.title = "Worksheet value overlay · Snowflake source unchanged";
 	}
 	const cellFormat = formatForCell(rowIndex, columnIndex);
-	setCellContent(cell, getCellValue(rowIndex, columnIndex), column.type, column.format, cellFormat);
+	const value = getCellValue(rowIndex, columnIndex);
+	setCellContent(cell, value, column.type, column.format, cellFormat);
+	paint?.(cell, column, value);
 	return cell;
 	};
 	appendVirtualizedColumns(row, window, "td", createCell);

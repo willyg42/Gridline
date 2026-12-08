@@ -158,6 +158,7 @@
             <button class="alignment-button align-center-icon" data-alignment="center" type="button" title="Align center" aria-label="Align center">≡</button>
             <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
             <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
+            <button id="conditionalFormatButton" class="clear-formatting" type="button" title="Color cells that meet a rule">Conditional formatting</button>
             <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
           </div>
@@ -184,6 +185,34 @@
 		  <div class="columns-panel-footer">
 			<span>Drag to reorder · pin keeps a column visible</span>
 			<button class="button ghost" id="resetColumnsButton" type="button">Restore default</button>
+		  </div>
+		</div>
+
+		<div class="columns-panel conditional-format-panel" id="conditionalFormatPanel" aria-label="Conditional formatting" hidden>
+		  <div class="columns-panel-heading">
+			<div><strong>Conditional formatting</strong><span>Colors the loaded cells that match a rule</span></div>
+			<button type="button" id="closeConditionalFormatButton" aria-label="Close conditional formatting">×</button>
+		  </div>
+		  <div class="conditional-rule-list" id="conditionalRuleList" aria-label="Rules, first match wins"></div>
+		  <form class="conditional-rule-form" id="conditionalRuleForm">
+			<label>Column<select id="conditionalColumn"></select></label>
+			<label>Format cells if<select id="conditionalCondition"></select></label>
+			<div class="conditional-rule-values">
+			  <label id="conditionalValueLabel">Value<input id="conditionalValue" autocomplete="off"></label>
+			  <label id="conditionalValueToLabel" hidden>And<input id="conditionalValueTo" autocomplete="off"></label>
+			  <label id="conditionalCountLabel" hidden>How many<input id="conditionalCount" type="number" min="1" max="1000" value="10"></label>
+			</div>
+			<label id="conditionalStyleLabel">Format with<select id="conditionalStyle"></select></label>
+			<label id="conditionalScaleLabel" hidden>Colors<select id="conditionalScale"></select></label>
+			<div class="conditional-rule-actions">
+			  <small id="conditionalHint" aria-live="polite"></small>
+			  <button class="button ghost" id="cancelConditionalEditButton" type="button" hidden>Cancel edit</button>
+			  <button class="button primary" id="saveConditionalRuleButton" type="submit">Add rule</button>
+			</div>
+		  </form>
+		  <div class="columns-panel-footer">
+			<span>Top N and color scales rank the rows loaded on screen</span>
+			<button class="button ghost" id="clearConditionalRulesButton" type="button">Clear all rules</button>
 		  </div>
 		</div>
 

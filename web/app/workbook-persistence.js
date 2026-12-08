@@ -52,6 +52,7 @@ export function drillThroughPath(path, options = {}) {
 			pageSize: state.pageSize,
 		},
 		calculatedColumns: state.calculatedColumns,
+		conditionalFormats: state.conditionalFormats,
 	});
 	state.worksheets.push(sheet);
 	if (options.truncated) showToast("The summary is truncated; opening the selected cell’s complete detail rows");

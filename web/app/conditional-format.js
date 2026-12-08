@@ -1,0 +1,229 @@
+// Conditional formatting: the panel that lists, adds, edits, reorders and
+// deletes a worksheet's rules, and the painter the grid uses to color cells.
+// Rules are saved with the worksheet; the colors are worked out from the rows
+// loaded in the browser and never cause a warehouse query.
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { closeOtherPanels, registerPanel } from "./panels.js";
+import { getCellValue } from "./cell-values.js";
+import {
+	buildRuleContext, cellStyle, conditionInputs, conditions, describeRule, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
+} from "./conditional-format-model.js";
+
+let editingRuleId = "";
+
+const pageColumns = () => state.page?.columns || [];
+const columnTypes = () => Object.fromEntries([...state.availableColumns, ...pageColumns()].map((column) => [column.key, column.type]));
+const columnLabel = (key) => [...pageColumns(), ...state.availableColumns].find((column) => column.key === key)?.label || key;
+
+export function activeRules() {
+	return normalizeRules(state.conditionalFormats, columnTypes());
+}
+
+// conditionalPainter returns a function that colors one rendered cell, or null
+// when the worksheet has no rule for a shown column. Ranking rules (top, bottom,
+// color scale) are worked out once, over every loaded row.
+export function conditionalPainter() {
+	const columns = pageColumns();
+	const shown = new Set(columns.map((column) => column.key));
+	const rules = activeRules().filter((rule) => shown.has(rule.column));
+	if (!rules.length || !state.page?.rows?.length) return null;
+	const indexOf = new Map(columns.map((column, index) => [column.key, index]));
+	const valuesFor = (key) => state.page.rows.map((_, row) => getCellValue(row, indexOf.get(key)));
+	const context = buildRuleContext(rules, valuesFor, (key) => columns[indexOf.get(key)]?.type);
+	return (cell, column, value) => {
+		const style = cellStyle(rules, context, column, value);
+		if (!style) return;
+		cell.classList.add("conditional-format");
+		if (style.fill) cell.style.backgroundColor = style.fill;
+		if (style.text) cell.style.color = style.text;
+	};
+}
+
+function saveRules(rules) {
+	state.conditionalFormats = rules;
+	actions.persistWorkbook();
+	actions.renderVirtualRows(true);
+	renderRuleList();
+}
+
+function option(value, label) {
+	const element = document.createElement("option");
+	element.value = value;
+	element.textContent = label;
+	return element;
+}
+
+export function openConditionalFormatPanel() {
+	if (!state.page || state.pivotResult) {
+		actions.showToast(state.pivotResult ? "Conditional formatting applies to the data view, not a pivot" : "Open a table first");
+		return;
+	}
+	closeOtherPanels("conditional-format");
+	elements.conditionalFormatPanel.hidden = false;
+	elements.conditionalFormatButton.classList.add("active");
+	elements.conditionalCondition.replaceChildren(...conditions.map((condition) => option(condition.value, condition.label)));
+	elements.conditionalStyle.replaceChildren(...styles.map((style) => option(style.value, style.label)));
+	elements.conditionalScale.replaceChildren(...scales.map((scale) => option(scale.value, scale.label)));
+	resetForm();
+	renderRuleList();
+}
+
+export function closeConditionalFormatPanel() {
+	if (!elements.conditionalFormatPanel) return;
+	elements.conditionalFormatPanel.hidden = true;
+	elements.conditionalFormatButton?.classList.remove("active");
+	editingRuleId = "";
+}
+
+function fillColumns(selected) {
+	elements.conditionalColumn.replaceChildren(...pageColumns().map((column) => option(column.key, column.label)));
+	if (selected) elements.conditionalColumn.value = selected;
+}
+
+function resetForm() {
+	editingRuleId = "";
+	const focused = pageColumns()[state.selection.focusColumn];
+	fillColumns(focused?.key);
+	elements.conditionalCondition.value = ["number", "currency", "percent"].includes(focused?.type) ? "greater_than" : "text_contains";
+	elements.conditionalValue.value = "";
+	elements.conditionalValueTo.value = "";
+	elements.conditionalCount.value = "10";
+	elements.conditionalStyle.value = styles[0].value;
+	elements.conditionalScale.value = scales[0].value;
+	elements.saveConditionalRule.textContent = "Add rule";
+	elements.cancelConditionalEdit.hidden = true;
+	elements.conditionalHint.textContent = "";
+	renderFormInputs();
+}
+
+export function renderFormInputs() {
+	const inputs = conditionInputs(elements.conditionalCondition.value);
+	elements.conditionalValueLabel.hidden = !(inputs === 1 || inputs === 2);
+	elements.conditionalValueToLabel.hidden = inputs !== 2;
+	elements.conditionalCountLabel.hidden = inputs !== "count";
+	elements.conditionalStyleLabel.hidden = inputs === "scale";
+	elements.conditionalScaleLabel.hidden = inputs !== "scale";
+}
+
+function editRule(rule) {
+	editingRuleId = rule.id;
+	fillColumns(rule.column);
+	if (!pageColumns().some((column) => column.key === rule.column)) elements.conditionalColumn.append(option(rule.column, columnLabel(rule.column)));
+	elements.conditionalColumn.value = rule.column;
+	elements.conditionalCondition.value = rule.condition;
+	elements.conditionalValue.value = rule.value || "";
+	elements.conditionalValueTo.value = rule.valueTo || "";
+	elements.conditionalCount.value = String(rule.count || 10);
+	elements.conditionalStyle.value = rule.style || styles[0].value;
+	elements.conditionalScale.value = rule.scale || scales[0].value;
+	elements.saveConditionalRule.textContent = "Save rule";
+	elements.cancelConditionalEdit.hidden = false;
+	elements.conditionalHint.textContent = "";
+	renderFormInputs();
+}
+
+export function submitRule() {
+	const column = elements.conditionalColumn.value;
+	const draft = {
+		id: editingRuleId || undefined, column, condition: elements.conditionalCondition.value,
+		value: elements.conditionalValue.value, valueTo: elements.conditionalValueTo.value, count: elements.conditionalCount.value,
+		style: elements.conditionalStyle.value, scale: elements.conditionalScale.value,
+	};
+	const type = columnTypes()[column];
+	const rule = normalizeRule(draft, type);
+	if (!rule) {
+		const inputs = conditionInputs(draft.condition);
+		elements.conditionalHint.textContent = inputs === "count" ? "Enter how many values, from 1 to 1,000."
+			: type === "date" ? "Enter a date such as 2026-01-31." : ["number", "currency", "percent"].includes(type) && draft.condition !== "text_contains" && draft.condition !== "equal_to" ? "Enter a number." : "Enter a value.";
+		return false;
+	}
+	const rules = activeRules();
+	const index = rules.findIndex((candidate) => candidate.id === editingRuleId);
+	if (index >= 0) rules[index] = rule;
+	else if (rules.length >= maximumRules) {
+		elements.conditionalHint.textContent = `A worksheet can have up to ${maximumRules} rules.`;
+		return false;
+	} else rules.push(rule);
+	saveRules(rules);
+	resetForm();
+	return true;
+}
+
+function swatch(rule) {
+	const element = document.createElement("span");
+	element.className = "conditional-rule-swatch";
+	element.textContent = "Aa";
+	const colors = ruleSwatch(rule);
+	if (colors.scale) element.style.background = `linear-gradient(90deg, ${colors.scale.join(", ")})`;
+	else {
+		if (colors.fill) element.style.background = colors.fill;
+		if (colors.text) element.style.color = colors.text;
+	}
+	return element;
+}
+
+function ruleButton(text, label, onClick) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.textContent = text;
+	button.title = label;
+	button.setAttribute("aria-label", label);
+	button.addEventListener("click", onClick);
+	return button;
+}
+
+export function renderRuleList() {
+	if (!elements.conditionalRuleList) return;
+	const rules = activeRules();
+	elements.conditionalRuleList.replaceChildren();
+	elements.clearConditionalRules.disabled = rules.length === 0;
+	if (!rules.length) {
+		const empty = document.createElement("p");
+		empty.className = "conditional-rule-empty";
+		empty.textContent = "No rules yet. Add one below.";
+		elements.conditionalRuleList.append(empty);
+		return;
+	}
+	rules.forEach((rule, index) => {
+		const row = document.createElement("div");
+		row.className = "conditional-rule";
+		row.dataset.ruleId = rule.id;
+		if (rule.id === editingRuleId) row.classList.add("editing");
+		const description = describeRule(rule, columnLabel(rule.column));
+		const name = ruleButton(description, `Edit rule: ${description}`, () => { editRule(rule); renderRuleList(); });
+		name.className = "conditional-rule-name";
+		const up = ruleButton("↑", "Move up (earlier rules win)", () => {
+			const next = activeRules();
+			[next[index - 1], next[index]] = [next[index], next[index - 1]];
+			saveRules(next);
+		});
+		up.disabled = index === 0;
+		const remove = ruleButton("×", `Delete rule: ${description}`, () => {
+			if (editingRuleId === rule.id) resetForm();
+			saveRules(activeRules().filter((candidate) => candidate.id !== rule.id));
+		});
+		row.append(swatch(rule), name, up, remove);
+		elements.conditionalRuleList.append(row);
+	});
+}
+
+export function registerConditionalFormatEvents() {
+	registerPanel("conditional-format", closeConditionalFormatPanel);
+	elements.conditionalFormatButton.addEventListener("click", () => {
+		if (elements.conditionalFormatPanel.hidden) openConditionalFormatPanel();
+		else closeConditionalFormatPanel();
+	});
+	elements.closeConditionalFormat.addEventListener("click", closeConditionalFormatPanel);
+	elements.conditionalCondition.addEventListener("change", renderFormInputs);
+	elements.conditionalRuleForm.addEventListener("submit", (event) => {
+		event.preventDefault();
+		submitRule();
+	});
+	elements.cancelConditionalEdit.addEventListener("click", () => { resetForm(); renderRuleList(); });
+	elements.clearConditionalRules.addEventListener("click", () => {
+		resetForm();
+		saveRules([]);
+	});
+}

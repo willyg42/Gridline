@@ -72,6 +72,7 @@ export function saveWorksheetTable() {
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;
+		table.conditionalFormats = state.conditionalFormats;
 		table.calculatedColumns = state.calculatedColumns;
 	}
 	return { sheet, table };
@@ -102,6 +103,7 @@ function showWorksheet(sheet) {
 	state.formulas = table.formulas || {};
 	state.values = table.values || {};
 	state.formats = table.formats || {};
+	state.conditionalFormats = table.conditionalFormats || [];
 	state.calculatedColumns = table.calculatedColumns || [];
 	state.calculatedColumnCache.clear();
 	state.connectedTableError = "";

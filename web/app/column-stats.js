@@ -8,6 +8,7 @@ import { api } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
+import { closeOtherPanels, registerPanel } from "./panels.js";
 import { statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary } from "./column-stats-model.js";
 
 let controller = null;
@@ -26,6 +27,7 @@ export function renderColumnStatsButton() {
 export function openColumnStats() {
 	const column = selectedColumn();
 	if (!column) return;
+	closeOtherPanels("column-stats");
 	elements.columnStatsPanel.hidden = false;
 	loadColumnStats(column);
 }
@@ -132,6 +134,7 @@ export function renderColumnStatsPanel() {
 }
 
 export function registerColumnStatsEvents() {
+	registerPanel("column-stats", closeColumnStats);
 	elements.columnStatsButton.addEventListener("click", openColumnStats);
 	elements.closeColumnStats.addEventListener("click", closeColumnStats);
 	elements.refreshColumnStats.addEventListener("click", () => {

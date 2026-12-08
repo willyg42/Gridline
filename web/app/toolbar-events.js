@@ -10,6 +10,7 @@ import { persistWorkbook } from "./workbook-persistence.js";
 import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
+import { closeConditionalFormatPanel } from "./conditional-format.js";
 import { commitFormulaInput } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
@@ -133,6 +134,7 @@ export function onDocumentKeydown(event) {
 		if (!elements.filterPanel.hidden) closeFilterPanel();
 		if (!elements.columnsPanel.hidden) closeColumnsPanel();
 		if (elements.columnStatsPanel?.hidden === false) closeColumnStats();
+		if (elements.conditionalFormatPanel?.hidden === false) closeConditionalFormatPanel();
 	}
 	const plainChord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
 	if (plainChord && event.key.toLowerCase() === "k") {

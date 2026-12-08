@@ -14,6 +14,7 @@ import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.j
 import { closeColumnsPanel, registerColumnsPanelEvents } from "./app/columns-panel.js";
 import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
+import { registerConditionalFormatEvents } from "./app/conditional-format.js";
 import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
 import { registerChartEvents } from "./app/charts.js";
 import { registerCalculatedColumnEvents } from "./app/calculated-columns.js";
@@ -57,6 +58,7 @@ registerGridEvents();
 registerColumnsPanelEvents();
 registerFilterEvents();
 registerColumnStatsEvents();
+registerConditionalFormatEvents();
 registerPivotEvents();
 registerChartEvents();
 registerExportEvents();
