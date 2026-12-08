@@ -37,12 +37,32 @@ type AggregateMeasure struct {
 	Decimals *int   `json:"decimals,omitempty"`
 }
 
+// PivotRowRule ranks and filters the pivot's rows by one value. With no Field
+// it ranks whole rows (every row field together). With Field naming one of the
+// row fields it ranks that field's members by their subtotal, separately within
+// each combination of the row fields before it (the top 5 stores in each
+// region), and keeps every row below the members it keeps.
 type PivotRowRule struct {
 	MeasureIndex int     `json:"measureIndex"`
 	Direction    string  `json:"direction"`
 	Limit        int     `json:"limit,omitempty"`
 	Operator     string  `json:"operator,omitempty"`
 	Value        float64 `json:"value,omitempty"`
+	Field        string  `json:"field,omitempty"`
+}
+
+// RowRuleLevel is the position in Rows of the field a rule ranks, or -1 when
+// it ranks whole rows.
+func (spec PivotSpec) RowRuleLevel() int {
+	if spec.RowRule == nil || spec.RowRule.Field == "" {
+		return -1
+	}
+	for index, row := range spec.Rows {
+		if strings.EqualFold(row, spec.RowRule.Field) {
+			return index
+		}
+	}
+	return -1
 }
 
 type AggregateSpec struct {
@@ -224,6 +244,23 @@ func ValidatePivotSpec(spec *PivotSpec) error {
 		if rule.Operator != "" && rule.Operator != "greater_than" && rule.Operator != "greater_than_or_equal" && rule.Operator != "less_than" && rule.Operator != "less_than_or_equal" {
 			return fmt.Errorf("unsupported pivot value operator %q", rule.Operator)
 		}
+		rule.Field = strings.TrimSpace(rule.Field)
+		if rule.Field != "" {
+			level := -1
+			for index, row := range spec.Rows {
+				if strings.EqualFold(row, rule.Field) {
+					level = index
+				}
+			}
+			if level < 0 {
+				return fmt.Errorf("the ranked field %q is not one of the pivot's row fields", rule.Field)
+			}
+			// With one row field, ranking it is ranking whole rows.
+			rule.Field = spec.Rows[level]
+			if len(spec.Rows) == 1 {
+				rule.Field = ""
+			}
+		}
 		spec.RowRule = &rule
 	}
 	return nil
@@ -237,8 +274,46 @@ func pivotRowTuple(row map[string]any, fields []string) string {
 	return strings.Join(parts, "\x1f")
 }
 
-func ApplyPivotRowRule(result *PivotResult, spec PivotSpec) {
+// PivotRankRequest is the extra aggregate a rule on an outer row field needs:
+// the subtotals of that field within its parents. It reports false when the
+// pivot's own row totals already hold what the rule ranks.
+func PivotRankRequest(spec PivotSpec) (AggregateSpec, bool) {
+	level := spec.RowRuleLevel()
+	if level < 0 || level == len(spec.Rows)-1 {
+		return AggregateSpec{}, false
+	}
+	return AggregateSpec{
+		Source: spec.Source, Search: spec.Search, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
+		Dimensions: append([]string(nil), spec.Rows[:level+1]...), Measures: spec.Measures, Limit: PivotCap(spec.Limit),
+	}, true
+}
+
+// ruleKeeps reports whether a value passes the rule's value filter.
+func ruleKeeps(rule *PivotRowRule, value float64) bool {
+	switch rule.Operator {
+	case "greater_than":
+		return value > rule.Value
+	case "greater_than_or_equal":
+		return value >= rule.Value
+	case "less_than":
+		return value < rule.Value
+	case "less_than_or_equal":
+		return value <= rule.Value
+	}
+	return true
+}
+
+// ApplyPivotRowRule ranks and filters a pivot computed without its rule.
+// levelTotals are the subtotals from PivotRankRequest, when the rule needs them.
+func ApplyPivotRowRule(result *PivotResult, spec PivotSpec, levelTotals []map[string]any) {
 	if result == nil || spec.RowRule == nil {
+		return
+	}
+	if level := spec.RowRuleLevel(); level >= 0 {
+		if level == len(spec.Rows)-1 {
+			levelTotals = result.RowTotals.Rows
+		}
+		applyFieldRule(result, spec, level, levelTotals)
 		return
 	}
 	rule := spec.RowRule
@@ -250,8 +325,7 @@ func ApplyPivotRowRule(result *PivotResult, spec PivotSpec) {
 		if err != nil {
 			continue
 		}
-		keep := rule.Operator == "" || rule.Operator == "greater_than" && value > rule.Value || rule.Operator == "greater_than_or_equal" && value >= rule.Value || rule.Operator == "less_than" && value < rule.Value || rule.Operator == "less_than_or_equal" && value <= rule.Value
-		if keep {
+		if ruleKeeps(rule, value) {
 			filtered = append(filtered, row)
 		}
 	}
@@ -284,6 +358,72 @@ func ApplyPivotRowRule(result *PivotResult, spec PivotSpec) {
 	})
 	result.RowTotals.Rows = filtered
 	result.Leaf.Rows = leaves
+}
+
+// applyFieldRule keeps, within each parent, the members of the row field at
+// level that the rule ranks highest, and every row beneath them. Rows stay in
+// their parents' order, with the kept members in rank order inside each parent.
+func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals []map[string]any) {
+	rule := spec.RowRule
+	measureKey := AggregateColumnKey(spec.Measures[rule.MeasureIndex])
+	parentFields := spec.Rows[:level]
+	memberFields := spec.Rows[:level+1]
+	type member struct {
+		row   map[string]any
+		value float64
+	}
+	groups := map[string][]member{}
+	for _, row := range levelTotals {
+		value, err := strconv.ParseFloat(fmt.Sprint(row[measureKey]), 64)
+		if err != nil || !ruleKeeps(rule, value) {
+			continue
+		}
+		parent := pivotRowTuple(row, parentFields)
+		groups[parent] = append(groups[parent], member{row, value})
+	}
+	rank := map[string]int{}
+	for _, members := range groups {
+		sort.SliceStable(members, func(left, right int) bool {
+			a, b := members[left].value, members[right].value
+			if a == b {
+				return pivotRowTuple(members[left].row, memberFields) < pivotRowTuple(members[right].row, memberFields)
+			}
+			if rule.Direction == "desc" {
+				return a > b
+			}
+			return a < b
+		})
+		if rule.Limit > 0 && len(members) > rule.Limit {
+			members = members[:rule.Limit]
+		}
+		for index, kept := range members {
+			rank[pivotRowTuple(kept.row, memberFields)] = index
+		}
+	}
+	keep := func(rows []map[string]any) []map[string]any {
+		parentOrder := map[string]int{}
+		kept := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			if _, found := rank[pivotRowTuple(row, memberFields)]; !found {
+				continue
+			}
+			parent := pivotRowTuple(row, parentFields)
+			if _, seen := parentOrder[parent]; !seen {
+				parentOrder[parent] = len(parentOrder)
+			}
+			kept = append(kept, row)
+		}
+		sort.SliceStable(kept, func(left, right int) bool {
+			a, b := parentOrder[pivotRowTuple(kept[left], parentFields)], parentOrder[pivotRowTuple(kept[right], parentFields)]
+			if a != b {
+				return a < b
+			}
+			return rank[pivotRowTuple(kept[left], memberFields)] < rank[pivotRowTuple(kept[right], memberFields)]
+		})
+		return kept
+	}
+	result.RowTotals.Rows = keep(result.RowTotals.Rows)
+	result.Leaf.Rows = keep(result.Leaf.Rows)
 }
 
 func PivotAggregateRequests(spec PivotSpec) []AggregateSpec {

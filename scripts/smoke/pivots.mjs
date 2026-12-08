@@ -201,6 +201,34 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
 	});
 
+	await step("ranks an inner row field within each member of the field above", async () => {
+		// Status → Business date by month: every status has all 13 months of the demo data.
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const row = (name) => [...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name).querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			row('Status'); await wait(50); row('Business date'); await wait(50);
+			const bucket = $('pivotRows').querySelectorAll('.pivot-bucket')[0];
+			bucket.value = 'month'; fire(bucket, 'change');
+			return true;
+		})()`);
+		const labels = "document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length";
+		await page.until(`!$('pivotBanner').hidden && ${labels} === 42`, "three statuses with 13 months each");
+		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[1].click(); true");
+		await page.until(`/Top 10 .* in each Status/.test($('pivotBannerText').textContent) && ${labels} === 33`, "the ten largest months in each status");
+		const buttons = await page.eval("[...$('pivotRows').querySelectorAll('.pivot-top')].map((b) => b.classList.contains('active'))");
+		assert(!buttons[0] && buttons[1], `only the ranked field's Top 10 is on: ${buttons}`);
+		assert(await page.eval("$('pivotRankField').value === $('pivotRows').children[1].dataset.key || $('pivotRankField').selectedOptions[0].textContent.includes('in each Status')"), "the ranking section names the ranked field");
+		await page.eval("$('pivotRankLimit').value = '5'; fire($('pivotRankLimit'), 'change'); true");
+		await page.until(`${labels} === 18`, "five months in each status");
+		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
+		await page.until(`/Top 5 Status ·/.test($('pivotBannerText').textContent) && ${labels} === 42`, "ranking the outer field keeps every month of the kept statuses");
+		await page.eval("$('pivotRows').querySelectorAll('.pivot-top')[0].click(); true");
+		await page.until(`!/Top/.test($('pivotBannerText').textContent) && ${labels} === 42`, "every row again");
+		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots with only rows, then with only columns", async () => {
 		const build = (axis) => page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
@@ -264,7 +292,7 @@ export async function run(page, baseUrl) {
 		assert(await hint() === "Use at most three row fields, two column fields, and four fields combined." && (await page.eval(pivotUi.axis("pivotRows"))).length === 3, "a fourth row field is refused with an explanation");
 		await page.eval(pivotUi.field("Transactions", "Column"));
 		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status", "the four-field limit also stops a second column field");
-		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field button')[3].click(); true");
+		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field')[2].querySelector('button[title^=Remove]').click(); true");
 		assert((await page.eval(pivotUi.axis("pivotRows"))).join() === "Region,Restaurant", "removing a field takes it off its axis");
 		await page.eval(pivotUi.field("Transactions", "Column"));
 		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Transactions", "room again after a removal");

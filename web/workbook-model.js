@@ -54,6 +54,8 @@
 			limit: [0, 5, 10, 25].includes(Number(rawRule.limit)) ? Number(rawRule.limit) : 0,
 			operator: ["", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"].includes(rawRule.operator) ? rawRule.operator : "",
 			value: Number.isFinite(Number(rawRule.value)) ? Number(rawRule.value) : 0,
+			// The row field ranked within its parents; none ranks whole rows.
+			...(typeof rawRule.field === "string" && rows.includes(rawRule.field) ? { field: rawRule.field } : {}),
 		} : null;
 		const pivotFilters = Array.isArray(source.filters) ? source.filters
 			.filter((filter) => filter && typeof filter.column === "string" && filter.column && typeof filter.operator === "string" && filter.operator)

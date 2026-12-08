@@ -126,6 +126,45 @@ func TestBuildPivotQueryPlanRanksAndFiltersEligibleRowsInSnowflake(t *testing.T)
 	}
 }
 
+func TestBuildPivotQueryPlanRanksARowFieldWithinItsParents(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	// Rows region → status, columns: none; rank region (the outer field).
+	spec := model.PivotSpec{
+		Rows: []string{"region", "status"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 100,
+		RowRule: &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 3, Field: "region"},
+	}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`("REGION")`, `WHERE "__grouping_id" = 1`, `ROW_NUMBER() OVER (ORDER BY "__measure_0" DESC NULLS LAST, "REGION")`, `ON EQUAL_NULL(p."REGION", e."REGION")
+WHERE`, `AND p."__grouping_id" <> 1`} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("outer-field ranking query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+
+	// Rank status (the inner field) within each region: no extra grouping set.
+	spec.RowRule.Field = "status"
+	plan, err = provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{`ROW_NUMBER() OVER (PARTITION BY "REGION" ORDER BY "__measure_0" DESC NULLS LAST, "REGION", "STATUS")`, `ORDER BY p."__grouping_id", p."REGION", COALESCE(e."__row_rank", 0)`} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("inner-field ranking query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+	if strings.Contains(plan.SQL, `<> `) {
+		t.Fatalf("ranking the innermost field needs no extra grouping set:\n%s", plan.SQL)
+	}
+
+	spec.RowRule.Field = "restaurant"
+	if _, err := provider.buildPivotQueryPlan(spec); err == nil {
+		t.Fatal("a ranked field that is not a row field must be refused")
+	}
+}
+
 func TestExecutePivotQueryPlanMapsLeafAndTotals(t *testing.T) {
 	db, err := sql.Open("gridline-pivot-contract", "")
 	if err != nil {

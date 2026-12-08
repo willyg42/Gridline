@@ -143,7 +143,16 @@ export function rowRuleFromControls(controls, measureCount) {
 		limit: Number(controls.limit) || 0,
 		operator: controls.operator,
 		value: Number(controls.value) || 0,
+		...(controls.field ? { field: controls.field } : {}),
 	};
+}
+
+// rankedField is the row field a rule ranks within its parents, or "" when it
+// ranks whole rows. With one row field the two are the same.
+export function rankedField(rule, rows) {
+	if (!rule) return "";
+	if (rule.field && rows.includes(rule.field)) return rule.field;
+	return rows.length === 1 ? rows[0] : "";
 }
 
 // nextHeaderRule is the ranking after a click on a value's Total header: the
@@ -153,7 +162,7 @@ export function rowRuleFromControls(controls, measureCount) {
 // the limit and value filter already set.
 export function nextHeaderRule(rule, measureIndex) {
 	if (rule && rule.measureIndex === measureIndex) return rule.direction === "desc" ? { ...rule, direction: "asc" } : null;
-	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0 };
+	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
 }
 
 // rowRuleForControls is the rule the controls should show, or null if none applies.
@@ -166,7 +175,13 @@ export function ruleDescription(pivot, columns, formatNumber) {
 	const rule = pivot?.rowRule;
 	if (!rule || !pivot.measures?.[rule.measureIndex]) return "";
 	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${measureLabel(pivot.measures[rule.measureIndex], columns)}`];
-	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}`);
+	const rows = pivot.rows || [];
+	const field = rows.length > 1 ? rankedField(rule, rows) : "";
+	const level = rows.indexOf(field);
+	// "Top 5 Restaurant in each Region" when a field is ranked within its parent.
+	const within = field ? ` ${labelOf(columns, field)}${level > 0 ? ` in each ${labelOf(columns, rows[level - 1])}` : ""}` : "";
+	if (rule.limit) parts.unshift(`${rule.direction === "desc" ? "Top" : "Bottom"} ${rule.limit}${within}`);
+	else if (within) parts.unshift(`Ranked${within}`);
 	if (rule.operator) parts.push(`${rule.operator.replaceAll("_", " ")} ${formatNumber(rule.value)}`);
 	return parts.join(" · ");
 }
@@ -251,6 +266,8 @@ export function appliedShape(draft) {
 	if (!shape.filters?.length) delete shape.filters;
 	if (shape.leafLimit === maximumLeafCells || !leafLimitChoices.includes(shape.leafLimit)) delete shape.leafLimit;
 	if (!shape.rows.length) shape.rowRule = null;
+	// A ranking on a row field goes when that field leaves the rows.
+	if (shape.rowRule?.field && !shape.rows.includes(shape.rowRule.field)) shape.rowRule = null;
 	return shape;
 }
 
@@ -261,11 +278,18 @@ export function draftIsApplied(draft, pivot) {
 	return clean(appliedShape(draft)) === clean(pivot);
 }
 
-// toggleTopRows is the Top 10 action on a row field: it ranks rows by the
-// first value, largest first, and keeps the ten largest; used again it removes
-// the ranking. It is the same row rule the ranking section edits.
-export function toggleTopRows(draft) {
+// topRowsActive says whether the Top N action on a row field is on.
+export function topRowsActive(draft, field) {
+	return draft.rowRule?.limit > 0 && rankedField(draft.rowRule, draft.rows) === field;
+}
+
+// toggleTopRows is the Top 10 action on a row field: it keeps the ten members
+// of that field with the largest first value, within each member of the field
+// above it; used again on the same field it removes the ranking. It is the same
+// row rule the ranking section edits, so it replaces a ranking on another field.
+export function toggleTopRows(draft, field = draft.rows[0]) {
 	if (!draft.rows.length || !draft.measures.length) return { refused: "Add a value to rank by first." };
-	if (draft.rowRule?.limit > 0) return { rowRule: null };
-	return { rowRule: { measureIndex: 0, direction: "desc", limit: 10, operator: draft.rowRule?.operator || "", value: draft.rowRule?.value || 0 } };
+	if (topRowsActive(draft, field)) return { rowRule: null };
+	const rule = draft.rowRule;
+	return { rowRule: { measureIndex: rule?.measureIndex ?? 0, direction: rule?.direction || "desc", limit: rule?.limit || 10, operator: rule?.operator || "", value: rule?.value || 0, field } };
 }

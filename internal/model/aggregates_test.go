@@ -44,6 +44,14 @@ func TestValidatePivotSpec(t *testing.T) {
 	if err := ValidatePivotSpec(&invalid); err == nil {
 		t.Fatal("expected a field repeated across pivot axes to fail")
 	}
+	fielded := PivotSpec{Rows: []string{"region", "restaurant"}, Measures: []AggregateMeasure{{Function: "count"}}, RowRule: &PivotRowRule{Direction: "desc", Field: " REGION "}}
+	if err := ValidatePivotSpec(&fielded); err != nil || fielded.RowRule.Field != "region" || fielded.RowRuleLevel() != 0 {
+		t.Fatalf("a ranked row field is matched to its row: %v %#v", err, fielded.RowRule)
+	}
+	single := PivotSpec{Rows: []string{"region"}, Measures: []AggregateMeasure{{Function: "count"}}, RowRule: &PivotRowRule{Direction: "desc", Field: "region"}}
+	if err := ValidatePivotSpec(&single); err != nil || single.RowRule.Field != "" || single.RowRuleLevel() != -1 {
+		t.Fatalf("ranking the only row field is ranking whole rows: %v %#v", err, single.RowRule)
+	}
 	invalid = PivotSpec{Rows: []string{"region"}, Columns: []string{"status"}, Measures: []AggregateMeasure{{Function: "count"}}, RowRule: &PivotRowRule{MeasureIndex: 2, Direction: "desc"}}
 	if err := ValidatePivotSpec(&invalid); err == nil {
 		t.Fatal("expected an invalid row-rule measure to fail")

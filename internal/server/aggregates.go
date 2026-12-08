@@ -167,7 +167,16 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		results[index] = result
 	}
 	result := model.PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}
-	model.ApplyPivotRowRule(&result, spec)
+	var levelTotals []map[string]any
+	if request, needed := model.PivotRankRequest(spec); needed {
+		subtotals, err := app.aggregate(r.Context(), request)
+		if err != nil {
+			app.writeProviderError(w, "build pivot table", err)
+			return
+		}
+		levelTotals = subtotals.Rows
+	}
+	model.ApplyPivotRowRule(&result, spec, levelTotals)
 	writeJSON(w, http.StatusOK, result)
 }
 
