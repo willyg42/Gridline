@@ -116,6 +116,9 @@ function openChartDialog(chart = null) {
 	elements.chartMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	elements.chartMeasure.value = String(clampedMeasureIndex(chart?.config?.measureIndex, state.pivot.measures.length));
+	elements.chartYMeasure.replaceChildren();
+	state.pivot.measures.forEach((measure, index) => elements.chartYMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
+	elements.chartYMeasure.value = String(clampedMeasureIndex(chart?.config?.yMeasureIndex ?? 1, state.pivot.measures.length));
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartCategories.textContent = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
@@ -130,6 +133,8 @@ function updateChartDialogOptions() {
 	const options = dialogOptions(elements.chartType.value);
 	elements.chartShowLegend.disabled = options.legendDisabled;
 	elements.chartShowLabels.disabled = options.labelsDisabled;
+	elements.chartYMeasureLabel.hidden = !options.secondValue;
+	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 }
 
 function saveChart(event) {
@@ -146,6 +151,7 @@ function saveChart(event) {
 		config: {
 			type: elements.chartType.value,
 			measureIndex: Number(elements.chartMeasure.value),
+			yMeasureIndex: Number(elements.chartYMeasure.value),
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 		},

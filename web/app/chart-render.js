@@ -5,8 +5,8 @@ import { buildChartData } from "./globals.js";
 import { drillThroughPivot } from "./pivot-grid.js";
 import { pivotMeasureLabel } from "./pivot-panel.js";
 import {
-	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendVisible, linePoints, markTitle, maximumChartCategories,
-	maximumChartSeries, paletteColor, truncationText,
+	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, maximumChartCategories,
+	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, truncationText,
 } from "./chart-view.js";
 
 function svgElement(name, attributes = {}) {
@@ -19,12 +19,12 @@ function appendChartLegend(body, data) {
 	if (!legendVisible(data)) return;
 	const legend = document.createElement("div");
 	legend.className = "chart-legend";
-	data.series.forEach((series, index) => {
+	legendItems(data).forEach(({ label: text, color }) => {
 		const item = document.createElement("span");
 		const swatch = document.createElement("i");
-		swatch.style.background = paletteColor(index);
+		swatch.style.background = color;
 		const label = document.createElement("b");
-		label.textContent = series.label;
+		label.textContent = text;
 		item.append(swatch, label);
 		legend.append(item);
 	});
@@ -63,8 +63,9 @@ function renderCartesianChart(body, chart, data, title) {
 		label.textContent = chartValueText(tick.value, data.measure, true);
 		svg.append(label);
 	}
-	if (data.config.type === "bar") {
-		for (const bar of barMarks(data, scale)) {
+	if (data.config.type === "bar" || data.config.type === "stacked_bar") {
+		const bars = data.config.type === "bar" ? barMarks(data, scale) : stackedBarMarks(data, scale);
+		for (const bar of bars) {
 			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data);
@@ -83,6 +84,58 @@ function renderCartesianChart(body, chart, data, title) {
 		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "middle", class: "chart-axis-label" });
 		text.textContent = label.text;
 		svg.append(text);
+	}
+	body.append(svg);
+	appendChartLegend(body, data);
+	appendChartTruncation(body, data);
+}
+
+function renderPieChart(body, chart, data, title) {
+	const layout = pieSlices(data, chart.size);
+	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
+	for (const slice of layout.slices) {
+		const mark = svgElement("path", { d: slice.path, fill: slice.color, stroke: "#ffffff", "stroke-width": 1.5, class: "chart-mark", tabindex: 0 });
+		appendMark(svg, mark, data, slice.categoryIndex, -1, slice.value, sliceTitle(data, slice));
+		if (slice.label) {
+			const label = svgElement("text", { x: slice.label.x, y: slice.label.y, "text-anchor": "middle", class: "chart-slice-label" });
+			label.textContent = slice.label.text;
+			svg.append(label);
+		}
+	}
+	if (layout.inner) {
+		const total = svgElement("text", { x: layout.cx, y: layout.cy + 5, "text-anchor": "middle", class: "chart-donut-total" });
+		total.textContent = chartValueText(data.total ?? layout.sum, data.measure, true);
+		svg.append(total);
+	}
+	body.append(svg);
+	appendChartLegend(body, data);
+	appendChartTruncation(body, data);
+}
+
+function renderScatterChart(body, chart, data, title) {
+	const layout = scatterLayout(data, chart.size);
+	const xLabel = pivotMeasureLabel(data.measure);
+	const yLabel = pivotMeasureLabel(data.yMeasure);
+	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
+	for (const tick of layout.yTicks) {
+		svg.append(svgElement("line", { x1: layout.plot.left, y1: tick.y, x2: layout.width - layout.plot.right, y2: tick.y, class: "chart-grid-line" }));
+		const label = svgElement("text", { x: layout.plot.left - 6, y: tick.y + 3, "text-anchor": "end", class: "chart-axis-label" });
+		label.textContent = tick.text;
+		svg.append(label);
+	}
+	for (const tick of layout.xTicks) {
+		const label = svgElement("text", { x: tick.x, y: layout.height - 24, "text-anchor": "middle", class: "chart-axis-label" });
+		label.textContent = tick.text;
+		svg.append(label);
+	}
+	const xName = svgElement("text", { x: layout.plot.left + layout.plotWidth / 2, y: layout.height - 6, "text-anchor": "middle", class: "chart-axis-title" });
+	xName.textContent = xLabel;
+	const yName = svgElement("text", { x: 12, y: layout.plot.top + layout.plotHeight / 2, "text-anchor": "middle", class: "chart-axis-title", transform: `rotate(-90 12 ${layout.plot.top + layout.plotHeight / 2})` });
+	yName.textContent = yLabel;
+	svg.append(xName, yName);
+	for (const point of layout.points) {
+		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: paletteColor(point.seriesIndex), "fill-opacity": .8, class: "chart-mark", tabindex: 0 });
+		appendMark(svg, mark, data, point.categoryIndex, point.seriesIndex, point.x, pointTitle(data, point, xLabel, yLabel));
 	}
 	body.append(svg);
 	appendChartLegend(body, data);
@@ -115,5 +168,7 @@ export function renderChartBody(body, chart, matrix, title) {
 		body.append(kpi);
 		return;
 	}
-	renderCartesianChart(body, chart, data, title);
+	if (view.kind === "pie") renderPieChart(body, chart, data, title);
+	else if (view.kind === "scatter") renderScatterChart(body, chart, data, title);
+	else renderCartesianChart(body, chart, data, title);
 }

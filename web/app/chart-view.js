@@ -41,10 +41,28 @@ export function chartDrillPath(data, categoryIndex, seriesIndex) {
 	return [...(data.categories[categoryIndex]?.path || []), ...(data.series[seriesIndex]?.path || [])];
 }
 
-export const legendVisible = (data) => Boolean(data.config.showLegend) && data.config.type !== "kpi" && data.series.length >= 2;
+// Pie and donut legends name the categories (one slice each); the others name the series.
+export const isPie = (type) => type === "pie" || type === "donut";
+export function legendVisible(data) {
+	if (!data.config.showLegend || data.config.type === "kpi") return false;
+	return isPie(data.config.type) ? data.categories.length >= 1 : data.series.length >= 2;
+}
+
+// legendItems are the names and colors the legend lists.
+export function legendItems(data) {
+	const items = isPie(data.config.type) ? data.categories : data.series;
+	return items.map((item, index) => ({ label: item.label, color: paletteColor(index) }));
+}
 
 // truncationText says how much of a large pivot is charted, or "" if all of it is.
 export function truncationText(data) {
+	if (isPie(data.config.type)) {
+		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
+		const parts = [];
+		if (data.truncatedCategories) parts.push(`Showing first ${data.categories.length} categories`);
+		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
+		return parts.join(" · ");
+	}
 	if (!data.truncatedCategories && !data.truncatedSeries) return "";
 	return `Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""}`;
 }
@@ -55,6 +73,15 @@ export function chartBodyState(matrix, data) {
 	if (!data) return { kind: "empty", message: "The selected pivot measure is no longer available. Edit this chart to choose another value." };
 	if (data.config.type === "kpi") return { kind: "kpi" };
 	if (!data.categories.length || !data.series.length) return { kind: "empty", message: "No pivot values match the current filters." };
+	if (isPie(data.config.type)) {
+		if (!data.totals.some((value) => value > 0)) return { kind: "empty", message: "A pie chart needs positive values to show." };
+		return { kind: "pie" };
+	}
+	if (data.config.type === "scatter") {
+		if (!data.yMeasure || data.config.yMeasureIndex === data.config.measureIndex) return { kind: "empty", message: "A scatter chart needs two different values. Add a second value to the pivot, then edit this chart." };
+		if (!data.points.length) return { kind: "empty", message: "No pivot cells have both values." };
+		return { kind: "scatter" };
+	}
 	return { kind: "plot" };
 }
 
@@ -65,7 +92,7 @@ export function cartesianScale(size, data) {
 	const plot = { left: 48, top: data.config.showLegend ? 32 : 14, right: 12, bottom: 42 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
-	const values = data.series.flatMap((series) => series.values).filter((value) => value !== null);
+	const values = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.flatMap((series) => series.values).filter((value) => value !== null);
 	const minimum = Math.min(0, ...values);
 	const maximum = Math.max(0, ...values);
 	const span = maximum - minimum || 1;
@@ -74,6 +101,22 @@ export function cartesianScale(size, data) {
 		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(0),
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
 	};
+}
+
+// stackedExtents are the top and bottom of every stacked bar: positive values
+// stack up from zero and negative ones down.
+function stackedExtents(data) {
+	return data.categories.flatMap((_, categoryIndex) => {
+		let up = 0;
+		let down = 0;
+		for (const series of data.series) {
+			const value = series.values[categoryIndex];
+			if (value === null) continue;
+			if (value >= 0) up += value;
+			else down += value;
+		}
+		return [up, down];
+	});
 }
 
 // axisTicks are the five grid lines with the value each stands for.
@@ -105,6 +148,145 @@ export function barMarks(data, scale) {
 		});
 	});
 	return marks;
+}
+
+// stackedBarMarks places one bar per category made of one segment per series,
+// positives stacked up from zero and negatives down. A segment is labelled only
+// when it is tall enough to hold the label.
+export function stackedBarMarks(data, scale) {
+	const barWidth = Math.max(1, Math.min(scale.categoryWidth * .6, 48));
+	const marks = [];
+	data.categories.forEach((category, categoryIndex) => {
+		let up = 0;
+		let down = 0;
+		const x = scale.plot.left + scale.categoryWidth * categoryIndex + (scale.categoryWidth - barWidth) / 2;
+		data.series.forEach((series, seriesIndex) => {
+			const value = series.values[categoryIndex];
+			if (value === null || value === 0) return;
+			const from = value >= 0 ? up : down;
+			const to = from + value;
+			if (value >= 0) up = to;
+			else down = to;
+			const y = Math.min(scale.yFor(from), scale.yFor(to));
+			const height = Math.max(1, Math.abs(scale.yFor(to) - scale.yFor(from)));
+			marks.push({
+				categoryIndex, seriesIndex, value, x, y, width: barWidth, height,
+				label: showsLabel(data, scale) && height >= 14 ? { x: x + barWidth / 2, y: y + height / 2 + 3 } : null,
+			});
+		});
+	});
+	return marks;
+}
+
+function arcPoint(cx, cy, radius, angle) {
+	return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
+}
+
+// slicePath is the outline of one slice (or ring segment when inner > 0).
+function slicePath(cx, cy, radius, inner, start, end) {
+	// A whole circle cannot be one arc, so it is drawn as two halves.
+	if (end - start >= Math.PI * 2 - 1e-9) {
+		const half = start + Math.PI;
+		return `${slicePath(cx, cy, radius, inner, start, half)} ${slicePath(cx, cy, radius, inner, half, start + Math.PI * 2)}`;
+	}
+	const large = end - start > Math.PI ? 1 : 0;
+	const outerStart = arcPoint(cx, cy, radius, start);
+	const outerEnd = arcPoint(cx, cy, radius, end);
+	if (!inner) return `M ${cx} ${cy} L ${outerStart.x} ${outerStart.y} A ${radius} ${radius} 0 ${large} 1 ${outerEnd.x} ${outerEnd.y} Z`;
+	const innerEnd = arcPoint(cx, cy, inner, end);
+	const innerStart = arcPoint(cx, cy, inner, start);
+	return `M ${outerStart.x} ${outerStart.y} A ${radius} ${radius} 0 ${large} 1 ${outerEnd.x} ${outerEnd.y} L ${innerEnd.x} ${innerEnd.y} A ${inner} ${inner} 0 ${large} 0 ${innerStart.x} ${innerStart.y} Z`;
+}
+
+// pieSlices lays out one slice per category from its total, clockwise from the
+// top. Zero, negative and missing totals cannot be a slice and are counted in
+// `skipped`. A donut is a pie with its middle cut out.
+export function pieSlices(data, size) {
+	const width = Math.max(280, size.width - 24);
+	const height = Math.max(155, size.height - 62);
+	const radius = Math.max(20, Math.min(width, height) / 2 - 10);
+	const inner = data.config.type === "donut" ? radius * .58 : 0;
+	const cx = width / 2;
+	const cy = height / 2;
+	const positive = data.totals.map((value, categoryIndex) => ({ value, categoryIndex })).filter(({ value }) => value !== null && value > 0);
+	const sum = positive.reduce((total, { value }) => total + value, 0);
+	let angle = -Math.PI / 2;
+	const slices = positive.map(({ value, categoryIndex }) => {
+		const share = value / sum;
+		const start = angle;
+		const end = angle + share * Math.PI * 2;
+		angle = end;
+		const middle = (start + end) / 2;
+		const labelAt = arcPoint(cx, cy, inner ? (radius + inner) / 2 : radius * .66, middle);
+		return {
+			categoryIndex, value, share, color: paletteColor(categoryIndex), path: slicePath(cx, cy, radius, inner, start, end),
+			label: data.config.showLabels && share >= .04 ? { x: labelAt.x, y: labelAt.y + 3, text: `${Math.round(share * 100)}%` } : null,
+		};
+	});
+	return { width, height, cx, cy, radius, inner, sum, slices, skipped: data.totals.length - positive.length };
+}
+
+// niceAxis picks round tick values (steps of 1, 2 or 5 times a power of ten)
+// that cover the values. The axis starts at zero unless the values sit far
+// from it, as when every value is within a sixth of the largest.
+export function niceAxis(values) {
+	let low = Math.min(...values);
+	let high = Math.max(...values);
+	if (low >= 0 && low < high * 5 / 6) low = 0;
+	if (high <= 0 && high > low * 5 / 6) high = 0;
+	if (low === high) {
+		const pad = Math.abs(low) * .1 || 1;
+		low -= pad;
+		high += pad;
+	}
+	const rough = (high - low) / 4;
+	const power = 10 ** Math.floor(Math.log10(rough));
+	const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough);
+	const first = Math.floor(low / step) * step;
+	const last = Math.ceil(high / step) * step;
+	const ticks = [];
+	for (let value = first; value <= last + step / 2; value += step) ticks.push(Number(value.toPrecision(12)));
+	return { low: first, high: last, span: last - first || 1, ticks };
+}
+
+// axisTickTexts labels a row of ticks as briefly as possible while keeping
+// neighbouring ticks distinct: compact form with up to three decimal places,
+// then the full number with as many as it takes.
+export function axisTickTexts(values, measure) {
+	const distinct = (texts) => new Set(texts).size === texts.length;
+	let texts = values.map((value) => chartValueText(value, measure, true));
+	if (distinct(texts)) return texts;
+	for (let decimals = 1; decimals <= 3; decimals++) {
+		texts = values.map((value) => chartValueText(value, { ...measure, decimals }, true));
+		if (distinct(texts)) return texts;
+	}
+	for (let decimals = 0; decimals <= 6; decimals++) {
+		texts = values.map((value) => chartValueText(value, { ...measure, decimals }, false));
+		if (distinct(texts)) return texts;
+	}
+	return texts;
+}
+
+// scatterLayout maps each point's two values onto the plot, with round ticks
+// on each axis.
+export function scatterLayout(data, size) {
+	const width = Math.max(280, size.width - 24);
+	const height = Math.max(155, size.height - 62);
+	const plot = { left: 60, top: legendVisible(data) ? 32 : 14, right: 16, bottom: 40 };
+	const plotWidth = Math.max(1, width - plot.left - plot.right);
+	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
+	const xAxis = niceAxis(data.points.map((point) => point.x));
+	const yAxis = niceAxis(data.points.map((point) => point.y));
+	const xFor = (value) => plot.left + (value - xAxis.low) / xAxis.span * plotWidth;
+	const yFor = (value) => plot.top + (yAxis.high - value) / yAxis.span * plotHeight;
+	const xTexts = axisTickTexts(xAxis.ticks, data.measure);
+	const yTexts = axisTickTexts(yAxis.ticks, data.yMeasure);
+	return {
+		width, height, plot, plotWidth, plotHeight,
+		xTicks: xAxis.ticks.map((value, index) => ({ x: xFor(value), value, text: xTexts[index] })),
+		yTicks: yAxis.ticks.map((value, index) => ({ y: yFor(value), value, text: yTexts[index] })),
+		points: data.points.map((point) => ({ ...point, cx: xFor(point.x), cy: yFor(point.y) })),
+	};
 }
 
 // linePoints places each series' line and its points.
@@ -141,6 +323,15 @@ export function categoryLabels(data, scale) {
 // markTitle is the hover text of a bar or point.
 export const markTitle = (data, categoryIndex, seriesIndex, value) => `${data.categories[categoryIndex].label} · ${data.series[seriesIndex].label}: ${chartValueText(value, data.measure)}`;
 
+// sliceTitle is the hover text of a pie slice: its value and share.
+export const sliceTitle = (data, slice) => `${data.categories[slice.categoryIndex].label}: ${chartValueText(slice.value, data.measure)} (${Math.round(slice.share * 1000) / 10}%)`;
+
+// pointTitle is the hover text of a scatter point: both values.
+export function pointTitle(data, point, xLabel, yLabel) {
+	const name = data.series.length > 1 ? `${data.categories[point.categoryIndex].label} · ${data.series[point.seriesIndex].label}` : data.categories[point.categoryIndex].label;
+	return `${name}: ${xLabel} ${chartValueText(point.x, data.measure)}, ${yLabel} ${chartValueText(point.y, data.yMeasure)}`;
+}
+
 // dockPadding is the space around the cards inside the chart dock.
 export const dockPadding = 10;
 
@@ -163,8 +354,9 @@ export function resizedWidth(startWidth, deltaX) {
 	return Math.round(Math.max(minimumChartSize.width, Math.min(maximumChartSize.width, startWidth + deltaX)));
 }
 
-// dialogOptions: a number tile has neither legend nor data labels.
-export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" });
+// dialogOptions: a number tile has neither legend nor data labels, a scatter
+// chart has no data labels, and only a scatter chart asks for a second value.
+export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" || type === "scatter", secondValue: type === "scatter" });
 
 // clampedMeasureIndex keeps a saved value choice inside the pivot's current values.
 export const clampedMeasureIndex = (index, measureCount) => Math.min(index || 0, Math.max(0, measureCount - 1));

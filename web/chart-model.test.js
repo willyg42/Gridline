@@ -69,3 +69,27 @@ test("charts work for a pivot with only rows or only columns", () => {
 	assert.deepEqual(stacked.categories.map((category) => category.label), ["Total"]);
 	assert.deepEqual(stacked.series.map((series) => [series.label, series.values[0]]), [["Strong", 7], ["Watch", 3]]);
 });
+
+test("pie charts use each row's total, and scatter charts pair two values per cell", () => {
+	const measures = [{ function: "sum", column: "sales" }, { function: "count", column: "" }];
+	const [sales, count] = measures.map(aggregateKey);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "Central", [sales]: 20, [count]: 4 }, { region: "West", [sales]: 12, [count]: null }] },
+		rowTotals: { rows: [{ region: "Central", [sales]: 20, [count]: 4 }, { region: "West", [sales]: 12, [count]: null }] },
+		columnTotals: { rows: [{ [sales]: 32, [count]: 4 }] },
+		grandTotal: { rows: [{ [sales]: 32, [count]: 4 }] },
+	}, { rows: ["region"], columns: [], measures });
+	assert.deepEqual(buildChartData(matrix, { type: "pie", measureIndex: 0 }).totals, [20, 12]);
+	const scatter = buildChartData(matrix, { type: "scatter", measureIndex: 0, yMeasureIndex: 1 });
+	assert.deepEqual(scatter.points, [{ categoryIndex: 0, seriesIndex: 0, x: 20, y: 4 }], "a cell missing either value is left out");
+	assert.equal(scatter.yMeasure.function, "count");
+	assert.deepEqual(buildChartData(matrix, { type: "scatter", measureIndex: 0, yMeasureIndex: 0 }).points, [], "the same value twice is not a scatter");
+	assert.deepEqual(buildChartData(matrix, { type: "bar", measureIndex: 0 }).points, [], "only scatter charts build points");
+});
+
+test("new chart types are kept, and the second value defaults to the next one", () => {
+	for (const type of ["stacked_bar", "pie", "donut", "scatter"]) assert.equal(normalizeChartObject({ config: { type } }).config.type, type);
+	assert.equal(normalizeChartObject({ config: { type: "radar" } }).config.type, "bar");
+	assert.equal(normalizeChartObject({ config: { type: "scatter" } }).config.yMeasureIndex, 1);
+	assert.equal(normalizeChartObject({ config: { type: "scatter", yMeasureIndex: 3 } }).config.yMeasureIndex, 3);
+});

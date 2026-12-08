@@ -158,7 +158,7 @@
             <button class="alignment-button align-center-icon" data-alignment="center" type="button" title="Align center" aria-label="Align center">≡</button>
             <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
             <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
-            <button id="conditionalFormatButton" class="clear-formatting" type="button" title="Color cells that meet a rule">Conditional formatting</button>
+            <button id="conditionalFormatButton" class="format-icon-button" type="button" title="Conditional formatting: color cells that meet a rule" aria-label="Conditional formatting">◧</button>
             <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
           </div>
@@ -390,8 +390,9 @@
 		</div>
 		<label>Title<input id="chartTitle" maxlength="120" placeholder="Sales by region"></label>
 		<div class="chart-dialog-grid">
-		  <label>Chart type<select id="chartType"><option value="bar">Bar</option><option value="line">Line</option><option value="kpi">KPI</option></select></label>
-		  <label>Value<select id="chartMeasure"></select></label>
+		  <label>Chart type<select id="chartType"><option value="bar">Bar</option><option value="stacked_bar">Stacked bar</option><option value="line">Line</option><option value="pie">Pie</option><option value="donut">Donut</option><option value="scatter">Scatter</option><option value="kpi">KPI</option></select></label>
+		  <label><span id="chartMeasureLabel">Value</span><select id="chartMeasure"></select></label>
+		  <label id="chartYMeasureLabel" hidden>Vertical value<select id="chartYMeasure"></select></label>
 		</div>
 		<div class="chart-field-summary"><span>Categories</span><strong id="chartCategories">Pivot rows</strong><span>Series</span><strong id="chartSeries">Pivot columns</strong></div>
 		<div class="chart-options">
