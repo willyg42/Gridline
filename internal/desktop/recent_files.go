@@ -62,12 +62,13 @@ func (recent *recentWorkbooks) addLocked(path string) {
 	recent.saveLocked()
 }
 
-// record notes a file the person just saved to and binds the window to it.
+// record notes a file the person just saved to and binds the window to it. A
+// file offered by an open stays offered: "Save changes?" can save the current
+// workbook between offering a file and binding it.
 func (recent *recentWorkbooks) record(path string) {
 	recent.mu.Lock()
 	defer recent.mu.Unlock()
 	recent.current = path
-	recent.offered = ""
 	recent.addLocked(path)
 }
 

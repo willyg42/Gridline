@@ -116,6 +116,9 @@ desktop app, after **File › Save**, it autosaves to that file.
 - Workbook files end in `.gridline`. They hold definitions only, never query
   results or credentials. Drop one on the window to open it; on Windows,
   double-click it.
+- Opening a file or starting a new workbook replaces the one in the window. If
+  it has changes that are in no file, Gridline asks first: **Save…** saves them,
+  **Don't save** drops them, and **Cancel** keeps everything as it is.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default.
