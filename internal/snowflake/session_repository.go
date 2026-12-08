@@ -26,21 +26,10 @@ type SessionRepository struct {
 // OpenSessionRepository connects with the deployment's own identity and checks
 // the table can be read.
 func OpenSessionRepository(settings Settings, table string) (*SessionRepository, error) {
-	table = strings.TrimSpace(table)
-	if !qualifiedIdentifier.MatchString(table) {
-		return nil, errors.New("GRIDLINE_SESSION_TABLE must be a table identifier with up to three parts")
-	}
-	if settings.CountMode == "" {
-		settings.CountMode = "exact"
-	}
-	config, err := snowflakeDriverConfig(settings)
+	db, table, err := openStateTable(settings, table, "GRIDLINE_SESSION_TABLE")
 	if err != nil {
 		return nil, err
 	}
-	db := sql.OpenDB(gosnowflake.NewConnector(gosnowflake.SnowflakeDriver{}, *config))
-	db.SetMaxOpenConns(4)
-	db.SetMaxIdleConns(2)
-	db.SetConnMaxIdleTime(5 * time.Minute)
 	repository, err := newSessionRepository(db, table)
 	if err != nil {
 		_ = db.Close()
@@ -49,14 +38,42 @@ func OpenSessionRepository(settings Settings, table string) (*SessionRepository,
 	return repository, nil
 }
 
-func newSessionRepository(db *sql.DB, table string) (*SessionRepository, error) {
+// openStateTable opens a small pool, with the deployment's own identity, for
+// one of Gridline's own state tables. It never reads governed data.
+func openStateTable(settings Settings, table, setting string) (*sql.DB, string, error) {
+	table = strings.TrimSpace(table)
+	if !qualifiedIdentifier.MatchString(table) {
+		return nil, "", fmt.Errorf("%s must be a table identifier with up to three parts", setting)
+	}
+	if settings.CountMode == "" {
+		settings.CountMode = "exact"
+	}
+	config, err := snowflakeDriverConfig(settings)
+	if err != nil {
+		return nil, "", err
+	}
+	db := sql.OpenDB(gosnowflake.NewConnector(gosnowflake.SnowflakeDriver{}, *config))
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(2)
+	db.SetConnMaxIdleTime(5 * time.Minute)
+	return db, table, nil
+}
+
+// checkStateTable confirms the table exists and has its key column.
+func checkStateTable(db *sql.DB, table, keyColumn, what string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	rows, err := db.QueryContext(ctx, fmt.Sprintf("SELECT SESSION_ID FROM %s LIMIT 0", table))
+	rows, err := db.QueryContext(ctx, fmt.Sprintf("SELECT %s FROM %s LIMIT 0", keyColumn, table))
 	if err != nil {
-		return nil, fmt.Errorf("validate query session table: %w", err)
+		return fmt.Errorf("validate %s table: %w", what, err)
 	}
-	_ = rows.Close()
+	return rows.Close()
+}
+
+func newSessionRepository(db *sql.DB, table string) (*SessionRepository, error) {
+	if err := checkStateTable(db, table, "SESSION_ID", "query session"); err != nil {
+		return nil, err
+	}
 	return &SessionRepository{db: db, table: table}, nil
 }
 

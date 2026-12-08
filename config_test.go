@@ -10,15 +10,21 @@ func TestCallerIdentityIsOffByDefault(t *testing.T) {
 	}
 }
 
-func TestSharedSessionsAreOffUnlessATableIsNamed(t *testing.T) {
+func TestSharedStateIsOffUnlessATableIsNamed(t *testing.T) {
 	t.Setenv("GRIDLINE_SESSION_TABLE", "")
-	if options, err := sessionOptionsFromEnv(); err != nil || options != nil {
+	t.Setenv("GRIDLINE_EXPORT_TABLE", "")
+	if options, err := sharedStateOptionsFromEnv(); err != nil || options != nil {
 		t.Fatalf("options = %v, %v", options, err)
 	}
 	t.Setenv("GRIDLINE_SESSION_TABLE", "GRIDLINE_APP.APP.QUERY_SESSIONS")
 	t.Setenv("APP_DATA_MODE", "demo")
-	if _, err := sessionOptionsFromEnv(); err == nil {
+	if _, err := sharedStateOptionsFromEnv(); err == nil {
 		t.Fatal("a session table without Snowflake must be refused")
+	}
+	t.Setenv("GRIDLINE_SESSION_TABLE", "")
+	t.Setenv("GRIDLINE_EXPORT_TABLE", "GRIDLINE_APP.APP.EXPORT_TICKETS")
+	if _, err := sharedStateOptionsFromEnv(); err == nil {
+		t.Fatal("an export table without Snowflake must be refused")
 	}
 }
 

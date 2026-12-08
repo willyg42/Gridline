@@ -327,7 +327,8 @@ instance is acceptable.
   stays local on purpose).
   - [x] Query sessions as records in a shared repository, with a Snowflake
     table behind `GRIDLINE_SESSION_TABLE`.
-  - [ ] Export download tickets in the same kind of repository.
+  - [x] Export download tickets in the same kind of repository, with a
+    Snowflake table behind `GRIDLINE_EXPORT_TABLE`.
   - [ ] Run two instances against a real account *(needs the account)*.
 
 - [ ] **30. Server-side workbooks.** *(L)*

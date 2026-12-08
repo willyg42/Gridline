@@ -69,6 +69,8 @@ func (app application) routes() http.Handler {
 	if app.exports == nil {
 		app.exports = newExportStore()
 	}
+	app.exports.logger = app.logger
+	app.exports.startSweeper(sessionSweepEach)
 	if app.people != nil {
 		sessions, callers := app.sessions, app.callers
 		app.people.onEvict = func(who Principal) {
