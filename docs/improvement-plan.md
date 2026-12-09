@@ -278,7 +278,10 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   `APPROX_COUNT_DISTINCT`, minimum and maximum, then either ten equal-width
   buckets (numbers, and dates by epoch seconds) or the ten most common text
   values. The panel withdraws its numbers when the column or definition
-  changes and offers Compute instead. Not yet run against a real warehouse.
+  changes and offers Compute instead. Run on 2026-12-09 against a real account
+  on a 100,000,000-row table: all six column types answered in 1.5 to 7.5
+  seconds, and a date column's range was wrong until the same day's fix (it
+  showed a time).
 
 - [x] **24. Conditional formatting.** *(M)*
   Rules per column (greater than, between, text contains, top N, color scale)
