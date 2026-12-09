@@ -301,7 +301,9 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
   - [x] Export the full pivot result rather than only the cells shown.
   - [ ] Time five and six combined fields on a real warehouse and raise the
     field limits if it is fast enough.
-  - [ ] Show an estimated cost beside the cell limit.
+  - [x] Show an estimated cost beside the cell limit: the last pivot's
+    warehouse time on this table × the warehouse size's credits per hour,
+    shown as a guide (nothing is shown for another table or an unseen size).
 
 - [x] **27. Custom value names and dragging fields into Values.** *(S)*
   Left over from the pivot redesign.
