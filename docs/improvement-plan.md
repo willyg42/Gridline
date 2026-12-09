@@ -369,6 +369,14 @@ instance is acceptable.
       CSV was 3.7 GB in one file; the Parquet file was 796 MB in 48 row
       groups, downloaded in 46 seconds, and read back with exactly 50,000,000
       rows in order. Delete removed both.
+    - Same table, same day: TSV was cut at 50,000,000 rows and ready in about
+      3 minutes (3.7 GB, one file). JSON Lines of 50,000,000 rows failed
+      because one file may hold at most 5 GB (Snowflake error 100083) and the
+      job showed the plain message that says so and suggests Parquet, fewer
+      columns or a filter. A filtered Parquet export (`REGION = 'Central'`)
+      had 24,998,278 rows, equal to Snowflake's own count, was not marked as
+      cut and was ready in about 90 seconds. Cancelling a CSV export 15
+      seconds in, while it was still sorting, removed the job.
     - Still open: the hosted caller's-rights case (the user stage of a caller,
       and that the service's own role cannot read it), and a full
       100,000,000-row file, which needs the 50,000,000-row cap raised.
