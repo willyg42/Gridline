@@ -264,15 +264,39 @@ func (provider *Provider) discoverSchema(ctx context.Context, configuredCursor, 
 		provider.columns[index].ui.Sortable = isSnowflakeSortable(provider.columns[index].databaseType)
 	}
 
-	if configuredSearch != "" {
-		for _, name := range strings.Split(configuredSearch, ",") {
-			column, found := provider.resolveColumn(strings.TrimSpace(name))
-			if found && isSnowflakeSearchable(column.databaseType) {
-				provider.searchColumns = append(provider.searchColumns, column)
+	provider.searchColumns = chooseSearchColumns(provider.columns, configuredSearch)
+	return nil
+}
+
+// automaticSearchColumnLimit bounds how many columns "auto" searches, so a very
+// wide table does not turn every keystroke into a scan of every column.
+const automaticSearchColumnLimit = 8
+
+// chooseSearchColumns resolves the search setting for one table: a
+// comma-separated list of column names, "auto" for the table's own text columns
+// (up to a bound), or empty to leave search off.
+func chooseSearchColumns(columns []snowflakeColumn, configured string) []snowflakeColumn {
+	configured = strings.TrimSpace(configured)
+	var chosen []snowflakeColumn
+	if strings.EqualFold(configured, "auto") {
+		for _, column := range columns {
+			if isSnowflakeTextType(column.databaseType) && len(chosen) < automaticSearchColumnLimit {
+				chosen = append(chosen, column)
 			}
 		}
+		return chosen
 	}
-	return nil
+	provider := &Provider{columns: columns}
+	for _, name := range strings.Split(configured, ",") {
+		if strings.TrimSpace(name) == "" {
+			continue
+		}
+		column, found := provider.resolveColumn(name)
+		if found && isSnowflakeSearchable(column.databaseType) {
+			chosen = append(chosen, column)
+		}
+	}
+	return chosen
 }
 
 func (provider *Provider) resolveColumn(configured string) (snowflakeColumn, bool) {
@@ -426,4 +450,11 @@ func isSnowflakeSortable(databaseType string) bool {
 		}
 	}
 	return true
+}
+
+// isSnowflakeTextType reports whether a column holds text, whatever it is
+// called (a column named "status" is still text to search).
+func isSnowflakeTextType(databaseType string) bool {
+	databaseType = strings.ToUpper(databaseType)
+	return strings.Contains(databaseType, "TEXT") || strings.Contains(databaseType, "CHAR") || strings.Contains(databaseType, "STRING")
 }

@@ -363,3 +363,13 @@ func TestConnectionEndpointReportsTheLastProfile(t *testing.T) {
 		t.Fatalf("expected the last profile in the response: %s", recorder.Body.String())
 	}
 }
+
+func TestASignedInPersonCanSearchTheirTableWithoutConfiguringIt(t *testing.T) {
+	settings, err := settingsFromConnectionRequest(connectionRequest{Account: "a", User: "u", AuthMethod: "external_browser"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.SearchColumns != "auto" {
+		t.Fatalf("search columns = %q, want auto so the search box works on any table", settings.SearchColumns)
+	}
+}
