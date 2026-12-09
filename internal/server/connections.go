@@ -260,6 +260,9 @@ func settingsFromConnectionRequest(request connectionRequest) (snowflake.Setting
 		Database: strings.TrimSpace(request.Database), Schema: strings.TrimSpace(request.Schema),
 		CountMode: strings.ToLower(strings.TrimSpace(request.CountMode)), CountCacheTable: strings.TrimSpace(request.CountCacheTable),
 		CountCacheTTL: "24h", CountTimeout: "30m",
+		// A person at their own desk expects the search box to work; the
+		// cost is bounded by searching at most eight text columns.
+		SearchColumns: "auto",
 	}
 	if settings.CountMode == "" {
 		settings.CountMode = "exact"

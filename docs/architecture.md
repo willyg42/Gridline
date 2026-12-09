@@ -113,7 +113,9 @@ to demo data when configuration or authentication fails. Containers set
   (comma-separated when composite) to switch from offset paging to seek paging.
   `SNOWFLAKE_CURSOR_COLUMN` remains as a single-column alias.
 - `SNOWFLAKE_SEARCH_COLUMNS` is the allowlist of searchable columns; search is
-  off for a source with none. For substring search at scale, use Snowflake
+  off for a source with none. `auto` searches the table's text columns, at
+  most eight. A connection typed into the local UI uses `auto`; a hosted
+  deployment keeps search off until an operator sets the list. For substring search at scale, use Snowflake
   Search Optimization Service on the governed source rather than widening the
   list.
 - `SNOWFLAKE_COUNT_MODE`: `exact` (default) runs a read-only `COUNT(*)` of the
