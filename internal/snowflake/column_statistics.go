@@ -3,7 +3,6 @@ package snowflake
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -68,7 +67,7 @@ func (provider *Provider) ColumnStatistics(parent context.Context, spec model.Co
 
 func (provider *Provider) buildColumnStatisticsPlan(spec model.ColumnStatisticsSpec) (columnStatisticsPlan, error) {
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
-		return columnStatisticsPlan{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
+		return columnStatisticsPlan{}, model.ErrSearchDisabled
 	}
 	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
 	if err != nil {

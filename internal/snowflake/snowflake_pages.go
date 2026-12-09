@@ -180,7 +180,7 @@ func newSeekRowLayout(plan seekQueryPlan, cursorColumns []snowflakeColumn) seekR
 
 func (provider *Provider) queryCurrent(parent context.Context, spec model.QuerySpec) (model.QueryPage, error) {
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
-		return model.QueryPage{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
+		return model.QueryPage{}, model.ErrSearchDisabled
 	}
 	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 {
 		return provider.queryOffsetCurrent(parent, spec)
