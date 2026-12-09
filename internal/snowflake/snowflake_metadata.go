@@ -353,6 +353,10 @@ func isSnowflakeNumericType(databaseType string) bool {
 }
 
 func snowflakeUIFormat(databaseType string, scale int64, scaleKnown bool) string {
+	if strings.TrimSpace(databaseType) == "DATE" {
+		// The driver returns a DATE as a time at midnight; show the date alone.
+		return "date"
+	}
 	if !isSnowflakeNumericType(databaseType) {
 		return ""
 	}
@@ -378,6 +382,9 @@ func snowflakeUIFormat(databaseType string, scale int64, scaleKnown bool) string
 }
 
 func normalizeSnowflakeDisplayValue(value any, format string) any {
+	if day, ok := value.(time.Time); ok && format == "date" {
+		return day.Format("2006-01-02")
+	}
 	normalized := normalizeSnowflakeValue(value)
 	if normalized != nil && format == "plain" {
 		return fmt.Sprint(normalized)

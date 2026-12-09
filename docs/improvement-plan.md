@@ -356,3 +356,11 @@ instance is acceptable.
   - [x] Browser: "Prepare in Snowflake" and the Exports list.
   - [ ] Stage checks and a 100-million-row export against a real account
     *(needs the account)*.
+    - Done on 2026-12-09, local mode with a key-pair user and a 5,000,000-row
+      table: CSV and Parquet exports (5,000,000 rows each, in 16 and 19
+      seconds), downloaded in full with the right size; both exactly in the
+      sorted order; cancel (`SYSTEM$CANCEL_QUERY`, then `REMOVE`) and delete;
+      all statements ran as the signed-in user.
+    - Still open: the hosted caller's-rights case (the user stage of a caller,
+      and that the service's own role cannot read it), 100,000,000 rows in each
+      format, and a result cut at the row limit.

@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	gosnowflake "github.com/snowflakedb/gosnowflake/v2"
 	"github.com/youmark/pkcs8"
@@ -306,6 +307,34 @@ func TestSnowflakeUIFormatKeepsScaleZeroNumbersPlain(t *testing.T) {
 	}
 	if got := normalizeSnowflakeDisplayValue(int64(20220623), "plain"); got != "20220623" {
 		t.Errorf("plain display value = %#v; want exact digit string", got)
+	}
+}
+
+// The driver returns a DATE as a time at midnight UTC. A date column shows and
+// exports the date alone; timestamps keep their time.
+func TestADateColumnShowsTheDateWithoutATime(t *testing.T) {
+	if got := snowflakeUIFormat("DATE", 0, false); got != "date" {
+		t.Fatalf("a DATE column's format = %q, want date", got)
+	}
+	for _, databaseType := range []string{"TIMESTAMP_NTZ", "TIMESTAMP_LTZ", "TIMESTAMP_TZ", "TIME"} {
+		if got := snowflakeUIFormat(databaseType, 0, false); got == "date" {
+			t.Fatalf("%s must keep its time of day", databaseType)
+		}
+	}
+	day := time.Date(2026, 4, 23, 0, 0, 0, 0, time.UTC)
+	if got := normalizeSnowflakeDisplayValue(day, "date"); got != "2026-04-23" {
+		t.Fatalf("a date displays as %#v", got)
+	}
+	stamp := time.Date(2026, 4, 23, 13, 5, 9, 0, time.UTC)
+	if got := normalizeSnowflakeDisplayValue(stamp, ""); got != "2026-04-23T13:05:09Z" {
+		t.Fatalf("a timestamp displays as %#v", got)
+	}
+	if got := normalizeSnowflakeDisplayValue(nil, "date"); got != nil {
+		t.Fatalf("a null date displays as %#v", got)
+	}
+	// Seek cursors compare against the full value, so it is not shortened.
+	if got := normalizeSnowflakeValue(day); got != "2026-04-23T00:00:00Z" {
+		t.Fatalf("the cursor value = %#v", got)
 	}
 }
 
