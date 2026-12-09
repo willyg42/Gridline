@@ -111,7 +111,63 @@ export function createWorkbookClient(fetchImpl = (...args) => fetch(...args)) {
 			if (!response.ok) throw failure(payload, "The workbook could not be shared");
 			return Array.isArray(payload.people) ? payload.people : [];
 		},
+		// remove moves the owner's workbook to the trash.
+		async remove(id) {
+			const { response, payload } = await call(path(id), { method: "DELETE" });
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The workbook could not be deleted");
+		},
+		// trash lists the caller's deleted workbooks.
+		async trash() {
+			const { response, payload } = await call("/api/v1/workbooks/trash");
+			if (!response.ok) throw failure(payload, "The trash could not be loaded");
+			return Array.isArray(payload.workbooks) ? payload.workbooks : [];
+		},
+		// untrash takes a workbook out of the trash and returns its summary.
+		async untrash(id) {
+			const { response, payload } = await call(`${path(id)}/restore`, { method: "POST" });
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The workbook could not be restored");
+			return payload;
+		},
+		// versions lists a workbook's history, newest first.
+		async versions(id) {
+			const { response, payload } = await call(`${path(id)}/versions`);
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The version history could not be loaded");
+			return Array.isArray(payload.versions) ? payload.versions : [];
+		},
+		// version returns one version with its content.
+		async version(id, versionId) {
+			const { response, payload } = await call(`${path(id)}/versions/${encodeURIComponent(versionId)}`);
+			if (response.status === 404) throw new WorkbookGone(payload.error || "version not found");
+			if (!response.ok) throw failure(payload, "The version could not be opened");
+			return payload;
+		},
+		// restoreVersion makes a version the bound workbook's current content and
+		// returns the workbook with that content.
+		async restoreVersion(binding, versionId) {
+			const body = JSON.stringify({ baseRevision: binding.revision });
+			const { response, payload } = await call(`${path(binding.id)}/versions/${encodeURIComponent(versionId)}/restore`, { method: "POST", headers: json, body });
+			if (response.status === 409) throw new WorkbookConflict(payload.workbook);
+			if (response.status === 404) throw new WorkbookGone(payload.error || "workbook not found");
+			if (!response.ok) throw failure(payload, "The version could not be restored");
+			return payload;
+		},
 	};
+}
+
+// describeVersion is a history row's second line: who saved it and how, and
+// whether it is what the window has open now.
+export function describeVersion(version, current = false) {
+	const how = { save: "Saved", autosave: "Autosaved", restore: "Restored an earlier version" }[version?.kind] || "Saved";
+	const text = version?.savedBy ? `${how} by ${version.savedBy}` : how;
+	return current ? `Current version · ${text}` : text;
+}
+
+// describeTrashed is a trash row's second line.
+export function describeTrashed(workbook, formatDate = (iso) => new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" })) {
+	return `Deleted ${formatDate(workbook.deletedAt)} · removed for good after ${formatDate(workbook.deleteAfter)}`;
 }
 
 // parsePeople reads the names typed into the share dialog: one per line, or

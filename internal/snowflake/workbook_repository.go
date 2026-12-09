@@ -211,6 +211,75 @@ func (repository *WorkbookRepository) Trash(ctx context.Context, id, owner strin
 	return affected > 0, err
 }
 
+func (repository *WorkbookRepository) ListTrashed(ctx context.Context, owner string) ([]model.Workbook, error) {
+	query := fmt.Sprintf(`SELECT %s FROM %s WHERE OWNER = ? AND DELETED_AT IS NOT NULL ORDER BY DELETED_AT DESC`, workbookColumns, repository.table)
+	rows, err := repository.db.QueryContext(ctx, query, owner)
+	if err != nil {
+		return nil, fmt.Errorf("list the workbook trash: %w", err)
+	}
+	defer rows.Close()
+	var list []model.Workbook
+	for rows.Next() {
+		workbook, err := scanWorkbook(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list the workbook trash: %w", err)
+		}
+		list = append(list, workbook)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the workbook trash: %w", err)
+	}
+	return list, nil
+}
+
+func (repository *WorkbookRepository) Untrash(ctx context.Context, id, owner string) (bool, error) {
+	query := fmt.Sprintf(`UPDATE %s SET DELETED_AT = NULL WHERE WORKBOOK_ID = ? AND OWNER = ? AND DELETED_AT IS NOT NULL`, repository.table)
+	result, err := repository.db.ExecContext(ctx, query, id, owner)
+	if err != nil {
+		return false, fmt.Errorf("restore workbook: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	return affected > 0, err
+}
+
+func (repository *WorkbookRepository) ListVersions(ctx context.Context, id string) ([]model.WorkbookVersion, error) {
+	query := fmt.Sprintf(`SELECT VERSION_ID, REVISION, SAVED_AT, SAVED_BY, KIND FROM %s WHERE WORKBOOK_ID = ? ORDER BY SAVED_AT DESC, REVISION DESC`, repository.versions)
+	rows, err := repository.db.QueryContext(ctx, query, id)
+	if err != nil {
+		return nil, fmt.Errorf("list workbook versions: %w", err)
+	}
+	defer rows.Close()
+	var list []model.WorkbookVersion
+	for rows.Next() {
+		version := model.WorkbookVersion{WorkbookID: id}
+		var saved time.Time
+		if err := rows.Scan(&version.ID, &version.Revision, &saved, &version.SavedBy, &version.Kind); err != nil {
+			return nil, fmt.Errorf("list workbook versions: %w", err)
+		}
+		version.SavedAt = utcWall(saved)
+		list = append(list, version)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list workbook versions: %w", err)
+	}
+	return list, nil
+}
+
+func (repository *WorkbookRepository) GetVersion(ctx context.Context, id, versionID string) (model.WorkbookVersion, bool, error) {
+	query := fmt.Sprintf(`SELECT VERSION_ID, REVISION, SAVED_AT, SAVED_BY, KIND, CONTENT FROM %s WHERE WORKBOOK_ID = ? AND VERSION_ID = ? LIMIT 1`, repository.versions)
+	version := model.WorkbookVersion{WorkbookID: id}
+	var saved time.Time
+	err := repository.db.QueryRowContext(ctx, query, id, versionID).Scan(&version.ID, &version.Revision, &saved, &version.SavedBy, &version.Kind, &version.Content)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.WorkbookVersion{}, false, nil
+	}
+	if err != nil {
+		return model.WorkbookVersion{}, false, fmt.Errorf("read workbook version: %w", err)
+	}
+	version.SavedAt = utcWall(saved)
+	return version, true, nil
+}
+
 func (repository *WorkbookRepository) DeleteTrashed(ctx context.Context, cutoff time.Time) (int64, error) {
 	var removed int64
 	err := repository.inTransaction(ctx, "empty the workbook trash", func(tx *sql.Tx) error {

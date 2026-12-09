@@ -163,6 +163,16 @@ desktop app, after **File › Save**, it autosaves to that file.
   **Save as a copy…** gives them a copy of their own. Their queries run as them,
   so they see only the data they are allowed to see. Values you typed or pasted
   into cells are shown to them as you saved them.
+- **Version history:** **File › Version history…** lists the saved versions of a
+  server workbook, newest first, with who saved each. Pick one and choose
+  **Restore this version** (owner only) to make it the current workbook; what
+  you had is kept in the list first, so a restore can be undone. **Save as a
+  copy** turns the picked version into a new workbook of your own.
+- **Delete and the trash:** in **Open from server…**, **Delete** moves one of
+  your workbooks to the trash, and the people it is shared with lose it too.
+  **Trash** in the same dialog lists deleted workbooks, and **Restore** brings one
+  back, with its history and sharing. Workbooks are removed for good 30 days
+  after they were deleted.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default.

@@ -529,6 +529,239 @@ func (app application) handleDeleteWorkbook(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type trashedWorkbookResponse struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	DeletedAt string `json:"deletedAt"`
+	// DeleteAfter is when the trash sweep removes it for good.
+	DeleteAfter string `json:"deleteAfter"`
+}
+
+func (app application) handleListTrashedWorkbooks(w http.ResponseWriter, r *http.Request) {
+	store := app.workbooksFor(w)
+	if store == nil {
+		return
+	}
+	trashed, err := store.repository.ListTrashed(r.Context(), principalFrom(r.Context()).ID)
+	if err != nil {
+		app.workbookFailed(w, "list trash", err)
+		return
+	}
+	list := make([]trashedWorkbookResponse, 0, len(trashed))
+	for _, workbook := range trashed {
+		if workbook.DeletedAt == nil {
+			continue
+		}
+		list = append(list, trashedWorkbookResponse{
+			ID: workbook.ID, Name: workbook.Name,
+			DeletedAt:   workbook.DeletedAt.UTC().Format(time.RFC3339),
+			DeleteAfter: workbook.DeletedAt.UTC().Add(workbookTrashFor).Format(time.RFC3339),
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workbooks": list})
+}
+
+// handleUntrashWorkbook takes one of the caller's workbooks out of the trash.
+// Only the owner's own trash is searched, so anyone else gets 404.
+func (app application) handleUntrashWorkbook(w http.ResponseWriter, r *http.Request) {
+	store := app.workbooksFor(w)
+	if store == nil {
+		return
+	}
+	person := principalFrom(r.Context()).ID
+	id := r.PathValue("id")
+	if !validOpaqueID(id) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+		return
+	}
+	restored, err := store.repository.Untrash(r.Context(), id, person)
+	if err != nil {
+		app.workbookFailed(w, "restore", err)
+		return
+	}
+	if !restored {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+		return
+	}
+	workbook, role, found, err := store.open(r.Context(), id, person)
+	if err != nil || !found {
+		if err == nil {
+			err = errors.New("restored workbook not found")
+		}
+		app.workbookFailed(w, "restore", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summaryOf(workbook, role))
+}
+
+type workbookVersionResponse struct {
+	ID       string `json:"id"`
+	Revision int64  `json:"revision"`
+	SavedAt  string `json:"savedAt"`
+	SavedBy  string `json:"savedBy"`
+	Kind     string `json:"kind"`
+}
+
+func versionOf(version model.WorkbookVersion) workbookVersionResponse {
+	return workbookVersionResponse{ID: version.ID, Revision: version.Revision, SavedAt: version.SavedAt.UTC().Format(time.RFC3339), SavedBy: version.SavedBy, Kind: version.Kind}
+}
+
+// openForHistory opens a workbook the caller may see, writing 404 or 503
+// when it cannot.
+func (app application) openForHistory(w http.ResponseWriter, r *http.Request, store *workbookStore) (model.Workbook, workbookRole, bool) {
+	workbook, role, found, err := store.open(r.Context(), r.PathValue("id"), principalFrom(r.Context()).ID)
+	if err != nil {
+		app.workbookFailed(w, "open", err)
+		return model.Workbook{}, "", false
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+		return model.Workbook{}, "", false
+	}
+	return workbook, role, true
+}
+
+func (app application) handleListWorkbookVersions(w http.ResponseWriter, r *http.Request) {
+	store := app.workbooksFor(w)
+	if store == nil {
+		return
+	}
+	workbook, _, ok := app.openForHistory(w, r, store)
+	if !ok {
+		return
+	}
+	versions, err := store.repository.ListVersions(r.Context(), workbook.ID)
+	if err != nil {
+		app.workbookFailed(w, "list versions", err)
+		return
+	}
+	list := make([]workbookVersionResponse, 0, len(versions))
+	for _, version := range versions {
+		list = append(list, versionOf(version))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"versions": list})
+}
+
+// findVersion reads one version of a workbook the caller may see, writing 404
+// when either is missing.
+func (app application) findVersion(w http.ResponseWriter, r *http.Request, store *workbookStore, workbook model.Workbook) (model.WorkbookVersion, bool) {
+	versionID := r.PathValue("version")
+	if !validOpaqueID(versionID) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "version not found"})
+		return model.WorkbookVersion{}, false
+	}
+	version, found, err := store.repository.GetVersion(r.Context(), workbook.ID, versionID)
+	if err != nil {
+		app.workbookFailed(w, "read version", err)
+		return model.WorkbookVersion{}, false
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "version not found"})
+		return model.WorkbookVersion{}, false
+	}
+	return version, true
+}
+
+func (app application) handleGetWorkbookVersion(w http.ResponseWriter, r *http.Request) {
+	store := app.workbooksFor(w)
+	if store == nil {
+		return
+	}
+	workbook, _, ok := app.openForHistory(w, r, store)
+	if !ok {
+		return
+	}
+	version, ok := app.findVersion(w, r, store, workbook)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		workbookVersionResponse
+		Content json.RawMessage `json:"content"`
+	}{versionOf(version), json.RawMessage(version.Content)})
+}
+
+// handleRestoreWorkbookVersion saves an earlier version as the current
+// workbook. It is a save like any other (a new revision, checked against the
+// caller's base revision) and is recorded in the history, so it can be undone.
+func (app application) handleRestoreWorkbookVersion(w http.ResponseWriter, r *http.Request) {
+	store := app.workbooksFor(w)
+	if store == nil {
+		return
+	}
+	var request struct {
+		BaseRevision int64 `json:"baseRevision"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid restore request"})
+		return
+	}
+	workbook, role, ok := app.openForHistory(w, r, store)
+	if !ok {
+		return
+	}
+	if role != workbookOwner {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only the owner can restore a version"})
+		return
+	}
+	version, ok := app.findVersion(w, r, store, workbook)
+	if !ok {
+		return
+	}
+	person := principalFrom(r.Context()).ID
+	now := store.now().UTC()
+	base := request.BaseRevision
+	// An autosave since the last recorded version is not in the history yet.
+	// Record it first, so restoring never loses the current workbook.
+	if base == workbook.Revision && workbook.VersionedAt.Before(workbook.UpdatedAt) {
+		checkpointID, err := newOpaqueID()
+		if err != nil {
+			app.workbookFailed(w, "create id", err)
+			return
+		}
+		checkpoint := model.WorkbookSave{ID: workbook.ID, Owner: person, BaseRevision: base, Content: workbook.Content, At: now, By: workbook.UpdatedBy,
+			Version: &model.WorkbookVersion{WorkbookID: workbook.ID, ID: checkpointID, Revision: base + 1, SavedAt: workbook.UpdatedAt, SavedBy: workbook.UpdatedBy,
+				Kind: model.WorkbookAutosaveKind, Content: workbook.Content}}
+		revision, found, err := store.repository.Save(r.Context(), checkpoint, workbookKeepVersions)
+		if errors.Is(err, model.ErrWorkbookConflict) {
+			app.writeWorkbookConflict(w, r.Context(), store, workbook.ID, person)
+			return
+		}
+		if err != nil {
+			app.workbookFailed(w, "restore version", err)
+			return
+		}
+		if !found {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+			return
+		}
+		base = revision
+	}
+	versionID, err := newOpaqueID()
+	if err != nil {
+		app.workbookFailed(w, "create id", err)
+		return
+	}
+	save := model.WorkbookSave{ID: workbook.ID, Owner: person, BaseRevision: base, Content: version.Content, At: now, By: person,
+		Version: &model.WorkbookVersion{WorkbookID: workbook.ID, ID: versionID, Revision: base + 1, SavedAt: now, SavedBy: person,
+			Kind: model.WorkbookRestoreKind, Content: version.Content}}
+	revision, found, err := store.repository.Save(r.Context(), save, workbookKeepVersions)
+	if errors.Is(err, model.ErrWorkbookConflict) {
+		app.writeWorkbookConflict(w, r.Context(), store, workbook.ID, person)
+		return
+	}
+	if err != nil {
+		app.workbookFailed(w, "restore version", err)
+		return
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": workbookNotFound})
+		return
+	}
+	workbook.Revision, workbook.UpdatedAt, workbook.UpdatedBy = revision, now, person
+	writeJSON(w, http.StatusOK, workbookResponse{workbookSummaryResponse: summaryOf(workbook, workbookOwner), Content: json.RawMessage(version.Content)})
+}
+
 // memoryWorkbookRepository keeps workbooks in this process. It is for tests
 // and development runs; a hosted deployment uses the Snowflake table.
 type memoryWorkbookRepository struct {
@@ -619,6 +852,56 @@ func (repository *memoryWorkbookRepository) Trash(_ context.Context, id, owner s
 	workbook.DeletedAt = &at
 	repository.workbooks[id] = workbook
 	return true, nil
+}
+
+func (repository *memoryWorkbookRepository) ListTrashed(_ context.Context, owner string) ([]model.Workbook, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	var list []model.Workbook
+	for _, workbook := range repository.workbooks {
+		if workbook.Owner == owner && workbook.DeletedAt != nil {
+			workbook.Content = ""
+			list = append(list, workbook)
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].DeletedAt.After(*list[j].DeletedAt) })
+	return list, nil
+}
+
+func (repository *memoryWorkbookRepository) Untrash(_ context.Context, id, owner string) (bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	workbook, ok := repository.workbooks[id]
+	if !ok || workbook.Owner != owner || workbook.DeletedAt == nil {
+		return false, nil
+	}
+	workbook.DeletedAt = nil
+	repository.workbooks[id] = workbook
+	return true, nil
+}
+
+func (repository *memoryWorkbookRepository) ListVersions(_ context.Context, id string) ([]model.WorkbookVersion, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	history := repository.versions[id]
+	list := make([]model.WorkbookVersion, 0, len(history))
+	for index := len(history) - 1; index >= 0; index-- {
+		version := history[index]
+		version.Content = ""
+		list = append(list, version)
+	}
+	return list, nil
+}
+
+func (repository *memoryWorkbookRepository) GetVersion(_ context.Context, id, versionID string) (model.WorkbookVersion, bool, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	for _, version := range repository.versions[id] {
+		if version.ID == versionID {
+			return version, true, nil
+		}
+	}
+	return model.WorkbookVersion{}, false, nil
 }
 
 func (repository *memoryWorkbookRepository) DeleteTrashed(_ context.Context, cutoff time.Time) (int64, error) {
