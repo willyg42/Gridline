@@ -99,7 +99,7 @@ func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec
 		}
 		row := make(map[string]any, len(values))
 		for index, value := range values {
-			row[plan.ResultColumns[index].Key] = normalizeSnowflakeValue(value)
+			row[plan.ResultColumns[index].Key] = normalizeSnowflakeDimensionValue(value, plan.ResultColumns[index].Format)
 		}
 		resultRows = append(resultRows, row)
 	}
