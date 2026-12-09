@@ -2,7 +2,6 @@ package snowflake
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -52,7 +51,7 @@ func (provider *Provider) buildPivotQueryPlan(spec model.PivotSpec) (pivotQueryP
 // leaf cells (for an export), while still computing the totals a row rule ranks.
 func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool, outputCap int) (pivotQueryPlan, error) {
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
-		return pivotQueryPlan{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
+		return pivotQueryPlan{}, model.ErrSearchDisabled
 	}
 	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
 	if err != nil {

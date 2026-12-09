@@ -33,6 +33,10 @@ change log records what shipped). Add anything new you notice while working.
 - Table search: include columns, favorites, row-count and last-changed hints, a
   column preview with sample values, and a catalog cached and refreshed in the
   background.
+- Search is off until `SNOWFLAKE_SEARCH_COLUMNS` is set when Gridline starts, and
+  the connection form has no way to choose search columns, so on a table opened
+  from the browser in local mode search only explains that it is off. Add a
+  per-table choice of searchable columns (with a cost note) to the table picker.
 - The table list for a database is fetched once per connection, so a table
   created or granted afterwards does not appear until the connection is made
   again. Add a refresh to the table picker and an expiry for the cached list.
