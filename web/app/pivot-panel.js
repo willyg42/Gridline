@@ -10,7 +10,7 @@ import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
-import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
+import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
@@ -198,6 +198,9 @@ function refreshFilterForm() {
 	const current = elements.pivotFilterOperator.value;
 	elements.pivotFilterValue.hidden = !filterNeedsValue(current);
 	elements.pivotFilterValue.type = inputTypeFor(column?.type, current) === "text" ? "text" : inputTypeFor(column?.type, current);
+	// "Is one of" takes a list, and nothing else on the form says so.
+	elements.pivotFilterValue.placeholder = current === "in_list" ? "Value, value, …" : "Value";
+	elements.pivotFilterValue.title = filterHint(column?.type, current);
 	elements.pivotFilterValueTo.hidden = !filterUsesRangeInput(current);
 	elements.pivotFilterValueTo.type = elements.pivotFilterValue.type;
 }
