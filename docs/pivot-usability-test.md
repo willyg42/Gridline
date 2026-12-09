@@ -57,18 +57,21 @@ One person who knew the interface walked tasks 1 to 3 in `gridline-desktop.exe`
 (demo data, 1,248,395,172 rows) to catch friction before the real sessions.
 This does not count towards the five sessions or the decisions above.
 
-- Task 1 (total by region): ticking Region and Net sales gives rows and a Sum,
-  but "Count of Rows" stays as a second value the task did not ask for.
+- Task 1 (total by region): ticking Region and Net sales gave rows and a Sum,
+  but "Count of Rows" stayed as a second value the task did not ask for.
+  Fixed: the starting count gives way to the first number ticked.
 - Task 2 (split by status): Status goes across the top with its Column button;
   worked first time.
 - Task 3 (share of grand total, no decimals): the value settings dialog has
   Show values as and Decimals; worked, but Decimals is a free-text box that
-  shows "Automatic" with nothing saying a number belongs there.
+  showed "Automatic" with nothing saying a number belongs there. Fixed: it now
+  reads "Automatic (0 to 6)".
 - Task 4 (Central and West): "Is one of" is the right condition, but the pivot's
   filter form never said values are separated by commas (the data Filter panel
   does). Fixed: the value box now reads "Value, value, …".
 - The field list in the pivot panel is a small scroll box (it shows about seven
-  fields and has a sideways scroll bar) on a large monitor.
+  fields and had a sideways scroll bar) on a large monitor. Fixed: it grows with
+  the window and no longer scrolls sideways.
 - The first click on Pivot seemed to do nothing. Not an app problem: that click
   came straight after maximizing the window and only gave it focus. A single
   click then opens the panel and its new worksheet at once (156 ms in the

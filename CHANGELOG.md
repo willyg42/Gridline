@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Changed
+- A new pivot no longer keeps its starting Count of Rows once you tick a number: ticking Net sales gives just the Sum, and unticking every value brings the count back. The Decimals box says it takes 0 to 6, and the pivot panel's field list is taller on large screens and no longer scrolls sideways. From a walkthrough in the desktop window.
 - Pivots now take up to four row fields, three column fields and six fields combined (before: three, two and four). Timed on a real warehouse: five and six combined fields over 5,000,000 rows ran in 1.5 to 3.5 seconds on an X-Small warehouse, about the same as four.
 - The search box now works on any table opened from a local sign-in. It searches the table's text columns (at most eight); before, search stayed off unless the operator had set `SNOWFLAKE_SEARCH_COLUMNS`. That setting also accepts `auto`, and hosted deployments keep search off until it is set.
 - The row limit for large exports (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`) may now be set up to 1,000,000,000; it still defaults to 50,000,000, and direct downloads keep their own limit. A 100,000,000-row table exported whole as one Parquet file (1.59 GB, about 8 minutes on an X-Small warehouse) with every row present and in order.

@@ -233,7 +233,12 @@ test("ticking a number adds a Sum, ticking anything else adds a row", async () =
 	const { tickField, untickField, fieldUsage, valueLimitMessage } = await import("./pivot-draft.js");
 	const empty = { rows: [], columns: [], measures: [{ function: "count", column: "" }] };
 	const number = tickField(empty, "net_sales", "net_sales", true);
-	assert.deepEqual(number.measures, [{ function: "count", column: "" }, { function: "sum", column: "net_sales" }]);
+	assert.deepEqual(number.measures, [{ function: "sum", column: "net_sales" }], "the untouched default count gives way to the sum that was asked for");
+	const second = tickField(number, "transactions", "transactions", true);
+	assert.deepEqual(second.measures, [{ function: "sum", column: "net_sales" }, { function: "sum", column: "transactions" }], "later numbers add to it");
+	const counted = { ...empty, measures: [{ function: "count", column: "" }, { function: "count", column: "" }] };
+	assert.equal(tickField(counted, "net_sales", "net_sales", true).measures.length, 3, "a deliberate set of values is left alone");
+	assert.deepEqual(untickField(number, "net_sales").measures, [{ function: "count", column: "" }], "unticking the only value brings the count back");
 	assert.deepEqual(tickField(empty, "region", "region", false).rows, ["region"]);
 	assert.equal(tickField({ ...empty, measures: Array(8).fill({ function: "count", column: "" }) }, "net_sales", "net_sales", true).refused, valueLimitMessage);
 	assert.ok(tickField({ rows: ["a", "b", "c", "d"], columns: [], measures: [] }, "e", "e", false).refused, "the row limit still applies");
