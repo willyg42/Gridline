@@ -76,7 +76,7 @@ export async function run(page, baseUrl) {
 		await tick("Region", true);
 		await tick("Net sales", true);
 		assert((await page.eval("[...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((s) => s.textContent)")).join() === "Region", "ticking a text field adds a row");
-		assert((await page.eval("[...$('pivotMeasures').querySelectorAll('.pivot-measure > span')].map((s) => s.textContent)")).join() === "Count of Rows,Sum of Net sales", "ticking a number adds a Sum");
+		assert((await page.eval("[...$('pivotMeasures').querySelectorAll('.pivot-measure > span')].map((s) => s.textContent)")).join() === "Sum of Net sales", "ticking a number adds a Sum in place of the starting count");
 		assert((await ticked()).join() === "Region,Net sales", `the ticked fields: ${await ticked()}`);
 		await page.eval("$('applyPivotButton').click(); true");
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region') && $('gridHead').textContent.includes('Sum of Net sales')", "the pivot with a Sum of Net sales");
