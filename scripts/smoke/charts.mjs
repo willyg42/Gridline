@@ -164,15 +164,17 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("draws stacked bar, pie, donut and scatter charts", async () => {
-		// Rows Status, columns Region, values Count of Rows and Sum of Net sales. In the demo data each status appears in two regions.
+		// Rows Status, columns Region, values Sum of Net sales and Sum of Transactions. In the demo data each status appears in two regions.
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Status", "Row")}; ${pivotUi.field("Region", "Column")};
 			const sales = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
 			sales.querySelector('input[type=checkbox]').click(); await wait(50);
+			const transactions = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Transactions');
+			transactions.querySelector('input[type=checkbox]').click(); await wait(50);
 			$('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Net sales')", "a pivot with two values");
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Net sales') && $('gridHead').textContent.includes('Transactions')", "a pivot with two values");
 		const cardFor = (title) => `[...document.querySelectorAll('#chartDock .chart-card')].find((card) => card.querySelector('header strong').textContent === '${title}')`;
 		const create = async (type, extra = "") => {
 			await page.eval("$('chartButton').click(); true");
@@ -198,7 +200,7 @@ export async function run(page, baseUrl) {
 		// Donut: the same slices around the total.
 		card = await create("donut");
 		const donut = await page.eval(`({ slices: ${card}.querySelectorAll('path.chart-mark').length, total: ${card}.querySelector('.chart-donut-total')?.textContent })`);
-		assert(donut.slices === 3 && donut.total === "100K", `a ring with the total in the middle: ${JSON.stringify(donut)}`);
+		assert(donut.slices === 3 && donut.total === "2.9B", `a ring with the total of the ticked sum in the middle: ${JSON.stringify(donut)}`);
 		await remove(card);
 
 		// Scatter: the dialog asks for a second value; one point per pivot cell.
@@ -206,12 +208,12 @@ export async function run(page, baseUrl) {
 		await page.until("$('chartDialog').open", "the dialog");
 		await page.eval("$('chartType').value = 'scatter'; fire($('chartType'), 'change'); true");
 		const fields = await page.eval("({ second: !$('chartYMeasureLabel').hidden, first: $('chartMeasureLabel').textContent, y: $('chartYMeasure').selectedOptions[0].textContent, labels: $('chartShowLabels').disabled })");
-		assert(fields.second && fields.first === "Horizontal value" && /Net sales/.test(fields.y) && fields.labels, `the dialog asks for a second value: ${JSON.stringify(fields)}`);
+		assert(fields.second && fields.first === "Horizontal value" && /Transactions/.test(fields.y) && fields.labels, `the dialog asks for a second value: ${JSON.stringify(fields)}`);
 		await page.eval("$('chartTitle').value = 'scatter'; $('chartForm').requestSubmit(); true");
 		await page.until(`!$('chartDialog').open && Boolean(${cardFor("scatter")})`, "the scatter chart");
 		card = cardFor("scatter");
 		const scatter = await page.eval(`({ points: ${card}.querySelectorAll('circle.chart-mark').length, titles: [...${card}.querySelectorAll('.chart-axis-title')].map((t) => t.textContent) })`);
-		assert(scatter.points === 6 && scatter.titles.join() === "Count of Rows,Sum of Net sales", `a point per cell with named axes: ${JSON.stringify(scatter)}`);
+		assert(scatter.points === 6 && scatter.titles.join() === "Sum of Net sales,Sum of Transactions", `a point per cell with named axes: ${JSON.stringify(scatter)}`);
 		await remove(card);
 		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 0", "the charts to be removed");
 		await page.eval("$('exitPivotButton').click(); true");

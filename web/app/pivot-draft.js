@@ -252,7 +252,11 @@ export function fieldUsage(draft, column) {
 export function tickField(draft, column, key, isNumber) {
 	if (isNumber) {
 		if (draft.measures.length >= maximumPivotMeasures) return { refused: valueLimitMessage };
-		return { rows: draft.rows, columns: draft.columns, measures: [...draft.measures, { function: "sum", column }] };
+		// A new pivot starts with a Count of Rows so it is never empty. Ticking a
+		// number says what the person wants to see, so the count gives way to it.
+		const onlyTheDefaultCount = draft.measures.length === 1 && draft.measures[0].function === "count" && !draft.measures[0].column;
+		const kept = onlyTheDefaultCount ? [] : draft.measures;
+		return { rows: draft.rows, columns: draft.columns, measures: [...kept, { function: "sum", column }] };
 	}
 	const placed = placeField(draft, "rows", key);
 	if (placed?.refused) return placed;
@@ -267,6 +271,8 @@ export function untickField(draft, column) {
 	for (let index = draft.measures.length - 1; index >= 0; index -= 1) {
 		if (draft.measures[index].column === column) result = withoutMeasure({ measures: result.measures, rowRule: result.rowRule }, index);
 	}
+	// Taking away the last value leaves the pivot with its starting count.
+	if (!result.measures.length && draft.measures.length) result = { ...result, measures: [{ function: "count", column: "" }] };
 	return {
 		rows: draft.rows.filter((key) => base(key) !== column),
 		columns: draft.columns.filter((key) => base(key) !== column),
