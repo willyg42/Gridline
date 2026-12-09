@@ -17,6 +17,7 @@ import (
 // the column's value V and, for numbers and dates, a number N to bucket.
 type columnStatisticsPlan struct {
 	kind      string
+	format    string
 	scopedSQL string
 	args      []any
 }
@@ -48,8 +49,8 @@ func (provider *Provider) ColumnStatistics(parent context.Context, spec model.Co
 	if err := scoped.db.QueryRowContext(summaryCtx, summary, plan.args...).Scan(&result.Rows, &result.Blank, &result.Distinct, &minimum, &maximum, &low, &high); err != nil {
 		return model.ColumnStatistics{}, fmt.Errorf("query Snowflake column statistics: %w", err)
 	}
-	result.Minimum = normalizeSnowflakeValue(minimum)
-	result.Maximum = normalizeSnowflakeValue(maximum)
+	result.Minimum = normalizeSnowflakeDimensionValue(minimum, plan.format)
+	result.Maximum = normalizeSnowflakeDimensionValue(maximum, plan.format)
 	result.QueryID = receivedQueryID(queryIDs)
 
 	switch {
@@ -75,10 +76,10 @@ func (provider *Provider) buildColumnStatisticsPlan(spec model.ColumnStatisticsS
 	}
 	value := ""
 	valueArgs := []any(nil)
-	kind := "text"
+	kind, format := "text", ""
 	if column, found := provider.resolveColumn(spec.Column); found {
 		value = quoteSnowflakeIdentifier(column.name)
-		kind = model.StatisticsKind(column.ui.Type)
+		kind, format = model.StatisticsKind(column.ui.Type), column.ui.Format
 		// A time of day has no date to place on a timeline.
 		if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(column.databaseType)), "TIME") && !strings.HasPrefix(strings.ToUpper(strings.TrimSpace(column.databaseType)), "TIMESTAMP") {
 			kind = "text"
@@ -107,7 +108,7 @@ func (provider *Provider) buildColumnStatisticsPlan(spec model.ColumnStatisticsS
 	args := append([]any(nil), valueArgs...)
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumns))...)
 	args = append(args, filterArgs...)
-	return columnStatisticsPlan{kind: kind, scopedSQL: scopedSQL, args: args}, nil
+	return columnStatisticsPlan{kind: kind, format: format, scopedSQL: scopedSQL, args: args}, nil
 }
 
 func (provider *Provider) columnHistogram(ctx context.Context, plan columnStatisticsPlan, low, high float64) ([]model.HistogramBucket, error) {

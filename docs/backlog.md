@@ -20,8 +20,7 @@ change log records what shipped). Add anything new you notice while working.
   not follow later changes to its data worksheet's filters.
 - Pivot filters have only been run against the fake database and demo data, not
   live Snowflake, and their value suggestions ignore the other filters.
-- The live-update guard uses table size rather than an estimated query time, and
-  cancellation at Snowflake has not been measured live.
+- The live-update guard uses table size rather than an estimated query time.
 - The chart dock's height cannot be dragged, and its collapsed state is not
   saved with the workbook.
 

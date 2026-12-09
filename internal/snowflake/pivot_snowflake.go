@@ -66,6 +66,10 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	dimensionKeys := append(append([]string(nil), spec.Rows...), spec.Columns...)
 	dimensionColumns := make([]snowflakeColumn, len(dimensionKeys))
 	dimensionSQL := make([]string, len(dimensionKeys))
+	// dimensionRef is how the queries after the grouping step name a
+	// dimension. A plain column keeps its name through the grouping; a bucketed
+	// date is an expression, so it is given an alias there.
+	dimensionRef := make([]string, len(dimensionKeys))
 	for index, key := range dimensionKeys {
 		column, expression, err := provider.resolveDimension(key)
 		if err != nil {
@@ -73,6 +77,10 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		}
 		dimensionColumns[index] = snowflakeColumn{ui: column}
 		dimensionSQL[index] = expression
+		dimensionRef[index] = expression
+		if _, bucket := model.SplitDimension(key); bucket != "" {
+			dimensionRef[index] = quoteSnowflakeIdentifier(fmt.Sprintf("__dimension_%d", index))
+		}
 	}
 
 	measureSQL := make([]string, len(spec.Measures))
@@ -93,6 +101,7 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 
 	rowSQL := dimensionSQL[:len(spec.Rows)]
 	columnSQL := dimensionSQL[len(spec.Rows):]
+	rowRef := dimensionRef[:len(spec.Rows)]
 	columnMask := int64((1 << len(spec.Columns)) - 1)
 	rowMask := int64(((1 << len(spec.Rows)) - 1) << len(spec.Columns))
 	// With an empty axis some grouping sets coincide (rows only: the leaf and the
@@ -101,13 +110,13 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	// A rule on an outer row field ranks that field's subtotals, which need a
 	// grouping set of their own: the row fields down to the ranked one.
 	ruleLevel := spec.RowRuleLevel()
-	memberSQL := rowSQL
-	var parentSQL []string
+	memberSQL, memberRef := rowSQL, rowRef
+	var parentRef []string
 	rankMask := columnMask
 	extraRankSet := false
 	if ruleLevel >= 0 {
-		memberSQL = rowSQL[:ruleLevel+1]
-		parentSQL = rowSQL[:ruleLevel]
+		memberSQL, memberRef = rowSQL[:ruleLevel+1], rowRef[:ruleLevel+1]
+		parentRef = rowRef[:ruleLevel]
 		for index := ruleLevel + 1; index < len(spec.Rows); index++ {
 			rankMask |= 1 << (len(dimensionSQL) - 1 - index)
 		}
@@ -129,11 +138,18 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		}
 	}
 	groupingAlias := quoteSnowflakeIdentifier("__grouping_id")
-	innerProjection := append(append([]string(nil), dimensionSQL...), measureSQL...)
+	innerProjection := make([]string, 0, len(dimensionSQL)+len(measureSQL)+1)
+	for index, expression := range dimensionSQL {
+		if dimensionRef[index] != expression {
+			expression += " AS " + dimensionRef[index]
+		}
+		innerProjection = append(innerProjection, expression)
+	}
+	innerProjection = append(innerProjection, measureSQL...)
 	innerProjection = append(innerProjection, "GROUPING_ID("+strings.Join(dimensionSQL, ", ")+") AS "+groupingAlias)
-	outerProjection := append(append([]string(nil), dimensionSQL...), measureAliases...)
+	outerProjection := append(append([]string(nil), dimensionRef...), measureAliases...)
 	outerProjection = append(outerProjection, groupingAlias)
-	orderSQL := append([]string{groupingAlias}, dimensionSQL...)
+	orderSQL := append([]string{groupingAlias}, dimensionRef...)
 	leafFilter := ""
 	if leafOnly {
 		leafFilter = fmt.Sprintf("WHERE %s = 0\n", groupingAlias)
@@ -147,7 +163,7 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 SELECT %s
 FROM pivot_groups
 %sQUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
-ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionSQL, ", "), strings.Join(orderSQL, ", "))
+ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionRef, ", "), strings.Join(orderSQL, ", "))
 	args := searchArgs(spec.Search, len(provider.searchColumns))
 	args = append(args, filterArgs...)
 	if spec.RowRule != nil {
@@ -166,31 +182,31 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, f
 		args = append(args, rankLimit, outputCap)
 		rankAlias := quoteSnowflakeIdentifier("__row_rank")
 		partition := ""
-		if len(parentSQL) > 0 {
-			partition = "PARTITION BY " + strings.Join(parentSQL, ", ") + " "
+		if len(parentRef) > 0 {
+			partition = "PARTITION BY " + strings.Join(parentRef, ", ") + " "
 		}
-		eligibleProjection := append([]string(nil), memberSQL...)
-		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (%sORDER BY %s %s NULLS LAST, %s) AS %s", partition, measureAlias, strings.ToUpper(rule.Direction), strings.Join(memberSQL, ", "), rankAlias))
-		joins := make([]string, len(memberSQL))
-		for index, identifier := range memberSQL {
+		eligibleProjection := append([]string(nil), memberRef...)
+		eligibleProjection = append(eligibleProjection, fmt.Sprintf("ROW_NUMBER() OVER (%sORDER BY %s %s NULLS LAST, %s) AS %s", partition, measureAlias, strings.ToUpper(rule.Direction), strings.Join(memberRef, ", "), rankAlias))
+		joins := make([]string, len(memberRef))
+		for index, identifier := range memberRef {
 			joins[index] = fmt.Sprintf("EQUAL_NULL(p.%s, e.%s)", identifier, identifier)
 		}
-		prefixedProjection := make([]string, 0, len(dimensionSQL)+len(measureAliases)+1)
-		for _, identifier := range dimensionSQL {
+		prefixedProjection := make([]string, 0, len(dimensionRef)+len(measureAliases)+1)
+		for _, identifier := range dimensionRef {
 			prefixedProjection = append(prefixedProjection, "p."+identifier)
 		}
 		for _, alias := range measureAliases {
 			prefixedProjection = append(prefixedProjection, "p."+alias)
 		}
 		prefixedProjection = append(prefixedProjection, "p."+groupingAlias)
-		prefixedDimensions := make([]string, len(dimensionSQL))
-		for index, identifier := range dimensionSQL {
+		prefixedDimensions := make([]string, len(dimensionRef))
+		for index, identifier := range dimensionRef {
 			prefixedDimensions[index] = "p." + identifier
 		}
 		// Whole rows come out in rank order; members of a ranked field come out
 		// grouped under their parents, in rank order within each parent.
-		rowOrder := make([]string, 0, len(dimensionSQL)+1)
-		for _, identifier := range parentSQL {
+		rowOrder := make([]string, 0, len(dimensionRef)+1)
+		for _, identifier := range parentRef {
 			rowOrder = append(rowOrder, "p."+identifier)
 		}
 		rowOrder = append(rowOrder, "COALESCE(e."+rankAlias+", 0)")
@@ -293,7 +309,7 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		}
 		row := make(map[string]any, len(values)-1)
 		for index, column := range plan.DimensionColumns {
-			row[column.ui.Key] = normalizeSnowflakeValue(values[index])
+			row[column.ui.Key] = normalizeSnowflakeDimensionValue(values[index], column.ui.Format)
 		}
 		for index, column := range plan.MeasureColumns {
 			row[column.Key] = normalizeSnowflakeValue(values[len(plan.DimensionColumns)+index])

@@ -381,6 +381,16 @@ func snowflakeUIFormat(databaseType string, scale int64, scaleKnown bool) string
 	}
 }
 
+// normalizeSnowflakeDimensionValue is for values that label a group or bound a
+// range (pivot rows, column statistics): a DATE column's time at midnight
+// shows as the date alone, and everything else is as normalizeSnowflakeValue.
+func normalizeSnowflakeDimensionValue(value any, format string) any {
+	if day, ok := value.(time.Time); ok && format == "date" {
+		return day.Format("2006-01-02")
+	}
+	return normalizeSnowflakeValue(value)
+}
+
 func normalizeSnowflakeDisplayValue(value any, format string) any {
 	if day, ok := value.(time.Time); ok && format == "date" {
 		return day.Format("2006-01-02")

@@ -34,7 +34,7 @@ func BucketedColumn(base Column, key, bucket string) Column {
 	base.Key = key
 	base.Label = fmt.Sprintf("%s (%s)", base.Label, dateBucketLabels[bucket])
 	base.Type = "date"
-	base.Format = ""
+	base.Format = "date"
 	return base
 }
 

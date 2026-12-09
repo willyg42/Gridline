@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Changed
+- Fixed: pivots and column statistics on a real Snowflake account. A pivot grouped by a date showed `2026-01-01T00:00:00Z` labels and a date column's range in the statistics footer showed the same; both now show the date alone. A pivot grouped by a date bucket (week, month, quarter or year) failed with "invalid identifier"; it now works, including with a row rule. Found while testing a 100,000,000-row table on a real account, where pivots and statistics answered in 0.6 to 7.5 seconds and cancelling a slow pivot stopped its query in Snowflake at once.
 - Large exports were checked on a real account with a 100,000,000-row table: CSV and Parquet were cut at the 50,000,000-row limit, ready in about 7 minutes, and the Parquet file read back with exactly 50,000,000 rows in order (see the improvement plan, step 31). TSV and a filtered export were checked the same way; a 50,000,000-row JSON Lines file is over the 5 GB single-file limit and fails with a message saying so.
 - Fixed: on a real Snowflake account a DATE column showed a time and a zone (`2026-04-23T00:00:00Z`) in the grid, in direct exports and in pivot exports; it now shows the date alone (`2026-04-23`). Timestamps keep their time. Found while testing large exports on a real account.
 - Fixed: a saved pivot with more than five values came back with only the first five; all eight are now kept.
