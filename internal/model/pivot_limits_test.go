@@ -43,3 +43,22 @@ func TestPivotAllowsEightValuesAndNoMore(t *testing.T) {
 		t.Fatalf("nine values should be refused, got %v", err)
 	}
 }
+
+func TestPivotAllowsFourRowsThreeColumnsAndSixFieldsAndNoMore(t *testing.T) {
+	fields := func(prefix string, count int) []string {
+		names := make([]string, count)
+		for index := range names {
+			names[index] = fmt.Sprintf("%s%d", prefix, index)
+		}
+		return names
+	}
+	for _, test := range []struct {
+		rows, columns int
+		ok            bool
+	}{{4, 2, true}, {3, 3, true}, {4, 0, true}, {0, 3, true}, {5, 0, false}, {0, 4, false}, {4, 3, false}} {
+		spec := PivotSpec{Rows: fields("r", test.rows), Columns: fields("c", test.columns), Measures: []AggregateMeasure{{Function: "count"}}}
+		if err := ValidatePivotSpec(&spec); (err == nil) != test.ok {
+			t.Fatalf("%d rows and %d columns: err = %v, want ok = %v", test.rows, test.columns, err, test.ok)
+		}
+	}
+}

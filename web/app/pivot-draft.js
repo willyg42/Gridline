@@ -5,9 +5,9 @@
 
 import { dimensionLabel, splitDimension } from "./field-keys.js";
 
-export const maximumPivotRows = 3;
-export const maximumPivotColumns = 2;
-export const maximumPivotFields = 4;
+export const maximumPivotRows = 4;
+export const maximumPivotColumns = 3;
+export const maximumPivotFields = 6;
 export const maximumPivotMeasures = 8;
 export const maximumLeafCells = 500;
 // The cell limit a person may choose: how many leaf cells Snowflake returns
@@ -60,7 +60,7 @@ export function withPivotFilter(filters, filter) {
 	return { filters: [...(filters || []), filter] };
 }
 
-export const limitMessage = "Use at most three row fields, two column fields, and four fields combined.";
+export const limitMessage = "Use at most four row fields, three column fields, and six fields combined.";
 
 // placeField puts a field on an axis (moving it if it is on the other one) and
 // returns the new rows and columns, or { refused: message } when a limit would be

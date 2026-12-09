@@ -315,14 +315,21 @@ export async function run(page, baseUrl) {
 		assert((await page.eval(pivotUi.axis("pivotRows"))).length === 0 && (await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Region", "a field moves between axes instead of appearing on both");
 		await page.eval(pivotUi.field("Region", "Row"));
 		assert((await page.eval(pivotUi.axis("pivotRows"))).join() === "Region" && (await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status", "and back");
-		// At most three row fields and four fields in all.
+		// At most four row fields, three column fields and six fields in all.
+		const limitText = "Use at most four row fields, three column fields, and six fields combined.";
 		await page.eval(pivotUi.field("Restaurant", "Row"));
 		await page.eval(pivotUi.field("Business date", "Row"));
 		assert((await page.eval(pivotUi.axis("pivotRows"))).length === 3, "three row fields fit");
 		await page.eval(pivotUi.field("Order ID", "Row"));
-		assert(await hint() === "Use at most three row fields, two column fields, and four fields combined." && (await page.eval(pivotUi.axis("pivotRows"))).length === 3, "a fourth row field is refused with an explanation");
+		assert((await page.eval(pivotUi.axis("pivotRows"))).length === 4, "a fourth row field fits");
+		await page.eval(pivotUi.field("Transactions", "Row"));
+		assert(await hint() === limitText && (await page.eval(pivotUi.axis("pivotRows"))).length === 4, "a fifth row field is refused with an explanation");
 		await page.eval(pivotUi.field("Transactions", "Column"));
-		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status", "the four-field limit also stops a second column field");
+		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Transactions", "a second column field fits beside four rows");
+		await page.eval(pivotUi.field("Net sales", "Column"));
+		assert((await page.eval(pivotUi.axis("pivotColumns"))).join() === "Status,Transactions" && await hint() === limitText, "the six-field limit also stops a third column field");
+		await page.eval("document.querySelectorAll('#pivotColumns .pivot-axis-field')[1].querySelector('button[title^=Remove]').click(); true");
+		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field')[3].querySelector('button[title^=Remove]').click(); true");
 		await page.eval("document.querySelectorAll('#pivotRows .pivot-axis-field')[2].querySelector('button[title^=Remove]').click(); true");
 		assert((await page.eval(pivotUi.axis("pivotRows"))).join() === "Region,Restaurant", "removing a field takes it off its axis");
 		await page.eval(pivotUi.field("Transactions", "Column"));
