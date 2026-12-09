@@ -123,3 +123,14 @@ test("the remove button takes a field off its axis", () => {
 	assert.deepEqual(state.pivotDraft.rows, ["Status"]);
 	assert.equal(rowItems().length, 1, "the panel is redrawn");
 });
+
+test("choosing Is one of tells the person to separate the values with commas", () => {
+	setUp({ rows: ["Region"], columns: [], measures: [], filters: [] });
+	elements.pivotFilterColumn.value = "Region";
+	elements.pivotFilterOperator.value = "in_list";
+	elements.pivotFilterOperator.fire("change");
+	assert.equal(elements.pivotFilterValue.placeholder, "Value, value, …", "a list needs a visible example of its format");
+	elements.pivotFilterOperator.value = "equals";
+	elements.pivotFilterOperator.fire("change");
+	assert.equal(elements.pivotFilterValue.placeholder, "Value");
+});

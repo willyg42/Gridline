@@ -50,3 +50,26 @@ settle:
 - Whether automatic updates should stay on by default.
 - Whether Top 10 needs to be settable per field, or the collapsed ranking section is enough.
 - Whether the cell limit and truncation message are noticed and understood.
+
+## Self-walkthrough, 2026-12-09 (not a user session)
+
+One person who knew the interface walked tasks 1 to 3 in `gridline-desktop.exe`
+(demo data, 1,248,395,172 rows) to catch friction before the real sessions.
+This does not count towards the five sessions or the decisions above.
+
+- Task 1 (total by region): ticking Region and Net sales gives rows and a Sum,
+  but "Count of Rows" stays as a second value the task did not ask for.
+- Task 2 (split by status): Status goes across the top with its Column button;
+  worked first time.
+- Task 3 (share of grand total, no decimals): the value settings dialog has
+  Show values as and Decimals; worked, but Decimals is a free-text box that
+  shows "Automatic" with nothing saying a number belongs there.
+- Task 4 (Central and West): "Is one of" is the right condition, but the pivot's
+  filter form never said values are separated by commas (the data Filter panel
+  does). Fixed: the value box now reads "Value, value, …".
+- The field list in the pivot panel is a small scroll box (it shows about seven
+  fields and has a sideways scroll bar) on a large monitor.
+- Opening the Pivot panel the first time creates the Pivot worksheet before the
+  panel appears, so the first click can look like nothing happened.
+
+Watch for each of these in the real sessions before changing anything more.
