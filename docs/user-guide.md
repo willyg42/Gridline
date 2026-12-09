@@ -180,6 +180,18 @@ desktop app, after **File › Save**, it autosaves to that file.
   every cell of the pivot, not only the cells on screen, as a flat table with
   one line per row and column combination and a column for each value. The
   pivot's filters and ranking apply; totals are left out.
+- **Large exports** (only where the administrator turned them on). When more rows
+  match than a direct download holds, **Export all rows** asks what to do:
+  download the first rows now, or **Prepare in Snowflake**. Snowflake then writes
+  the file in the background, so you can keep working or close the tab. **File ›
+  Exports…** lists your files with their state (Preparing, Ready, Failed) and
+  size, and a message appears when one is ready. **Download** saves it, **Cancel**
+  stops one that is still preparing, and **Delete** removes a finished one. Files
+  are kept for 24 hours, are written as one CSV, TSV, JSON Lines or Parquet file
+  of up to 5 GB (use Parquet or fewer columns for more), and only you can
+  download them. The question appears only when the number of matching rows is
+  known: with a search or filters, count them first. Excel files and pivots are
+  always downloaded directly.
 
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.

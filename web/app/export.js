@@ -8,6 +8,7 @@ import { number } from "./format.js";
 import { buildCsv, csvFileName, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { measureName } from "./pivot-draft.js";
+import { chooseExport, prepareExport } from "./large-exports.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -81,12 +82,20 @@ async function exportAll(format = "csv") {
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {
+		const definition = pivotShowing
+			? pivotExportDefinition(pivotRequest(), state.worksheetName, format)
+			: exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format);
+		// More rows than a direct download holds may be prepared in Snowflake.
+		const choice = await chooseExport(format, pivotShowing);
+		if (choice === "cancel") return;
+		if (choice === "prepare") {
+			await prepareExport(definition);
+			return;
+		}
 		const response = await fetch("/api/v1/exports", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(pivotShowing
-				? pivotExportDefinition(pivotRequest(), state.worksheetName, format)
-				: exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format)),
+			body: JSON.stringify(definition),
 		});
 		const body = await response.json().catch(() => ({}));
 		if (!response.ok) {
