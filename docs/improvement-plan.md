@@ -380,6 +380,11 @@ instance is acceptable.
       had 24,998,278 rows, equal to Snowflake's own count, was not marked as
       cut and was ready in about 90 seconds. Cancelling a CSV export 15
       seconds in, while it was still sorting, removed the job.
+    - With the cap raised to 100,000,000 (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`,
+      which may now be set up to 1,000,000,000 for large exports only), the
+      whole table exported as one 1.59 GB Parquet file in 96 row groups, ready
+      about 8 minutes after starting and downloaded in 69 seconds; reading it
+      back found all 100,000,000 order ids present, in exact sequence, with
+      none missing.
     - Still open: the hosted caller's-rights case (the user stage of a caller,
-      and that the service's own role cannot read it), and a full
-      100,000,000-row file, which needs the 50,000,000-row cap raised.
+      and that the service's own role cannot read it).

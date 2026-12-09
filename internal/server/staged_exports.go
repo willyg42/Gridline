@@ -67,7 +67,7 @@ func newStagedExportStore(repository model.StagedExportRepository) *stagedExport
 		downloads: make(chan struct{}, stagedDownloadsAtOnce), stop: make(chan struct{}),
 	}
 	if value, err := strconv.ParseInt(os.Getenv("GRIDLINE_EXPORT_STAGED_MAX_ROWS"), 10, 64); err == nil && value > 0 {
-		store.rowLimit = min(value, model.MaxExportRowLimit)
+		store.rowLimit = min(value, model.MaxStagedExportRowLimit)
 	}
 	if value, err := strconv.Atoi(os.Getenv("GRIDLINE_EXPORT_STAGED_MAX_MINUTES")); err == nil && value > 0 {
 		store.timeout = time.Duration(min(value, 24*60)) * time.Minute

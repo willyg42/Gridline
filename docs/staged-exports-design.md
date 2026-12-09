@@ -150,8 +150,10 @@ Rules:
 - **Limits.** Each person has at most 2 running and 10 kept jobs. A job may
   run for `GRIDLINE_EXPORT_STAGED_MAX_MINUTES` (default 60). A check after
   that cancels it. The account's own statement timeout still applies too. The
-  row cap is `GRIDLINE_EXPORT_STAGED_MAX_ROWS`, which defaults to and cannot
-  exceed `model.MaxExportRowLimit` (50,000,000).
+  row cap is `GRIDLINE_EXPORT_STAGED_MAX_ROWS`, which defaults to
+  `model.MaxExportRowLimit` (50,000,000) and cannot exceed
+  `model.MaxStagedExportRowLimit` (1,000,000,000). Streamed exports keep the
+  50,000,000 ceiling.
 - **Cancel.** Cancelling a running job runs `SYSTEM$CANCEL_QUERY` and removes
   any files written so far.
 - **Expiry.** Files are kept for 24 hours, then removed with `REMOVE`.

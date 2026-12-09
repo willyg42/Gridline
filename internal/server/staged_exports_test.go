@@ -283,6 +283,27 @@ func TestExpiredStagedExportsAreRemovedAsTheirOwner(t *testing.T) {
 	}
 }
 
+func TestTheLargeExportRowLimitStartsAtTheStreamLimitAndMayBeRaised(t *testing.T) {
+	repository := func() model.StagedExportRepository { return newMemoryStagedRepository(10) }
+	t.Setenv("GRIDLINE_EXPORT_STAGED_MAX_ROWS", "")
+	if got := newStagedExportStore(repository()).rowLimit; got != model.MaxExportRowLimit {
+		t.Fatalf("default large export limit = %d, want %d", got, model.MaxExportRowLimit)
+	}
+	t.Setenv("GRIDLINE_EXPORT_STAGED_MAX_ROWS", "100000000")
+	if got := newStagedExportStore(repository()).rowLimit; got != 100_000_000 {
+		t.Fatalf("raised limit = %d, want 100000000", got)
+	}
+	t.Setenv("GRIDLINE_EXPORT_STAGED_MAX_ROWS", "5000000000")
+	if got := newStagedExportStore(repository()).rowLimit; got != model.MaxStagedExportRowLimit {
+		t.Fatalf("limit above the ceiling = %d, want %d", got, model.MaxStagedExportRowLimit)
+	}
+	// Streamed exports keep their own ceiling.
+	t.Setenv("GRIDLINE_EXPORT_MAX_ROWS", "100000000")
+	if got := newExportStore().rowLimit; got != model.MaxExportRowLimit {
+		t.Fatalf("streamed export limit = %d, want %d", got, model.MaxExportRowLimit)
+	}
+}
+
 func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
 	warehouse := newStagedWarehouse()
 	store := newStagedExportStore(newMemoryStagedRepository(10))

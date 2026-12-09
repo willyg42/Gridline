@@ -24,9 +24,11 @@ type snowflakeExport struct {
 	queryIDs  <-chan string
 }
 
-func (provider *Provider) exportSpec(spec model.QuerySpec, limit int64) (model.QuerySpec, error) {
-	if limit < 1 || limit > model.MaxExportRowLimit {
-		return model.QuerySpec{}, fmt.Errorf("an export is limited to %d rows", model.MaxExportRowLimit)
+// exportSpec checks an export's row limit against its ceiling (streamed
+// exports and large exports have different ones) and fixes its order.
+func (provider *Provider) exportSpec(spec model.QuerySpec, limit, ceiling int64) (model.QuerySpec, error) {
+	if limit < 1 || limit > ceiling {
+		return model.QuerySpec{}, fmt.Errorf("an export is limited to %d rows", ceiling)
 	}
 	spec.Cursor = ""
 	spec.Limit = int(limit)
@@ -42,7 +44,7 @@ func (provider *Provider) ValidateExport(parent context.Context, spec model.Quer
 	if err != nil {
 		return err
 	}
-	planSpec, err := scoped.exportSpec(spec, 1)
+	planSpec, err := scoped.exportSpec(spec, 1, model.MaxExportRowLimit)
 	if err != nil {
 		return err
 	}
@@ -55,7 +57,7 @@ func (provider *Provider) OpenExport(parent context.Context, spec model.QuerySpe
 	if err != nil {
 		return nil, err
 	}
-	planSpec, err := scoped.exportSpec(spec, limit)
+	planSpec, err := scoped.exportSpec(spec, limit, model.MaxExportRowLimit)
 	if err != nil {
 		return nil, err
 	}
