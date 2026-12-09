@@ -185,9 +185,12 @@ Rules:
    - Stream files from the stage as the running identity.
    - Remove the temporary copy after each download; stage files go on
      removal and on expiry.
-3. **Browser.**
-   - The "Prepare in Snowflake" choice in the export dialog.
-   - The Exports list with progress, cancel, download and remove.
+3. **Browser.** *(done)*
+   - The "Prepare in Snowflake" choice. Exports are File menu items, not a
+     dialog, so the choice is a small question that appears only when it
+     applies: Export all rows, with a known matching count above the direct
+     limit.
+   - The Exports list with progress, cancel, download and delete.
    - User guide updates.
 4. **Real account** *(needs the account)*:
    - The stage checks above.

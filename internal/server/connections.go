@@ -280,6 +280,12 @@ func (app application) handleConnection(w http.ResponseWriter, r *http.Request) 
 	switch r.Method {
 	case http.MethodGet:
 		response := map[string]any{"connection": app.connections.Info(), "workbooks": app.workbooks != nil, "largeExports": app.staged != nil}
+		if app.staged != nil && app.exports != nil {
+			// The browser offers a large export when more rows match than a
+			// direct download holds.
+			response["exportRowLimit"] = app.exports.rowLimit
+			response["largeExportRowLimit"] = app.staged.rowLimit
+		}
 		if app.connections.profiles != nil {
 			response["profiles"] = app.connections.profiles.List()
 			if last := app.connections.profiles.Last(); last != "" {

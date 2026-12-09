@@ -216,6 +216,32 @@ func TestConnectionEndpoints(t *testing.T) {
 	}
 }
 
+func TestConnectionTellsTheBrowserTheExportLimitsWhenLargeExportsAreOn(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	app := application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	off := httptest.NewRecorder()
+	app.routes().ServeHTTP(off, httptest.NewRequest(http.MethodGet, "/api/v1/connection", nil))
+	if !strings.Contains(off.Body.String(), `"largeExports":false`) || strings.Contains(off.Body.String(), "exportRowLimit") {
+		t.Fatalf("off: %s", off.Body.String())
+	}
+	app.staged = newStagedExportStore(newMemoryStagedRepository(10))
+	defer app.staged.Close()
+	app.staged.rowLimit = 40_000_000
+	on := httptest.NewRecorder()
+	app.routes().ServeHTTP(on, httptest.NewRequest(http.MethodGet, "/api/v1/connection", nil))
+	var body struct {
+		LargeExports        bool  `json:"largeExports"`
+		ExportRowLimit      int64 `json:"exportRowLimit"`
+		LargeExportRowLimit int64 `json:"largeExportRowLimit"`
+	}
+	if err := json.Unmarshal(on.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if !body.LargeExports || body.ExportRowLimit != 1_000_000 || body.LargeExportRowLimit != 40_000_000 {
+		t.Fatalf("on: %s", on.Body.String())
+	}
+}
+
 func TestManagedEndpointReturnsForbidden(t *testing.T) {
 	manager, _, _ := testManager(t, true)
 	app := application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}

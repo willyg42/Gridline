@@ -48,6 +48,7 @@
               <button class="menu-item indented" type="button" role="menuitem" data-export-format="parquet">Parquet</button>
               <button class="menu-item indented" type="button" role="menuitem" data-export-format="jsonl">JSON Lines</button>
               <button class="menu-item indented" type="button" role="menuitem" data-export-format="tsv">TSV</button>
+              <button class="menu-item" id="largeExportsButton" type="button" role="menuitem" hidden>Exports…</button>
             </div>
           </details>
           <input type="file" id="openWorkbookInput" accept=".gridline,application/json" hidden>
@@ -547,6 +548,23 @@
 		<button class="button primary" id="serverShareConfirm" type="submit">Save</button>
 	  </div>
 	</form>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog" id="largeExportChoiceDialog" aria-labelledby="largeExportChoiceTitle">
+	<h2 id="largeExportChoiceTitle">Export all rows</h2>
+	<p id="largeExportChoiceText"></p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="largeExportChoiceCancel" type="button">Cancel</button>
+	  <button class="button ghost" id="largeExportChoiceDirect" type="button">Download the first rows</button>
+	  <button class="button primary" id="largeExportChoicePrepare" type="button">Prepare in Snowflake</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog" id="largeExportsDialog" aria-labelledby="largeExportsTitle">
+	<h2 id="largeExportsTitle">Exports</h2>
+	<p class="server-workbook-status" id="largeExportsStatus" role="status"></p>
+	<ul class="server-workbook-list" id="largeExportsList" aria-label="Exports"></ul>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="largeExportsClose" type="button">Close</button>
+	</div>
   </dialog>
   <dialog class="delete-sheet-dialog save-changes-dialog" id="saveChangesDialog" aria-labelledby="saveChangesTitle">
 	<h2 id="saveChangesTitle">Save changes to this workbook?</h2>

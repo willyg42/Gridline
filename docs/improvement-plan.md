@@ -353,6 +353,6 @@ instance is acceptable.
   - [x] Jobs and API: `COPY INTO` per format, async submit, status, cancel and
     the sweeper, tested against a fake Snowflake.
   - [x] Download from the stage as the running identity, and cleanup.
-  - [ ] Browser: "Prepare in Snowflake" and the Exports list.
+  - [x] Browser: "Prepare in Snowflake" and the Exports list.
   - [ ] Stage checks and a 100-million-row export against a real account
     *(needs the account)*.
