@@ -52,15 +52,16 @@ test("a field moves between axes and within one", () => {
 	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: [] }, "rows", "c", 0).rows, ["c", "a", "b"]);
 });
 
-test("limits: three rows, two columns, four fields", () => {
-	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: [] }, "rows", "d"), { refused: limitMessage });
-	assert.deepEqual(placeField({ rows: [], columns: ["a", "b"] }, "columns", "c"), { refused: limitMessage });
-	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: ["d"] }, "columns", "e"), { refused: limitMessage });
-	assert.ok(placeField({ rows: ["a", "b", "c"], columns: [] }, "columns", "d").rows, "the fourth field fits on the other axis");
+test("limits: four rows, three columns, six fields", () => {
+	assert.deepEqual(placeField({ rows: ["a", "b", "c", "d"], columns: [] }, "rows", "e"), { refused: limitMessage });
+	assert.deepEqual(placeField({ rows: [], columns: ["a", "b", "c"] }, "columns", "d"), { refused: limitMessage });
+	assert.deepEqual(placeField({ rows: ["a", "b", "c", "d"], columns: ["e", "f"] }, "columns", "g"), { refused: limitMessage });
+	assert.ok(placeField({ rows: ["a", "b", "c", "d"], columns: [] }, "columns", "e").rows, "a fifth field fits on the other axis");
+	assert.ok(placeField({ rows: ["a", "b", "c", "d"], columns: ["e"] }, "columns", "f").rows, "and a sixth");
 });
 
 test("moving a field within a full axis is allowed", () => {
-	assert.deepEqual(placeField({ rows: ["a", "b", "c"], columns: ["d"] }, "rows", "a", 2).rows, ["b", "c", "a"]);
+	assert.deepEqual(placeField({ rows: ["a", "b", "c", "d"], columns: ["e", "f"] }, "rows", "a", 2).rows, ["b", "c", "a", "d"]);
 });
 
 test("a bad request places nothing", () => {
@@ -235,7 +236,7 @@ test("ticking a number adds a Sum, ticking anything else adds a row", async () =
 	assert.deepEqual(number.measures, [{ function: "count", column: "" }, { function: "sum", column: "net_sales" }]);
 	assert.deepEqual(tickField(empty, "region", "region", false).rows, ["region"]);
 	assert.equal(tickField({ ...empty, measures: Array(8).fill({ function: "count", column: "" }) }, "net_sales", "net_sales", true).refused, valueLimitMessage);
-	assert.ok(tickField({ rows: ["a", "b", "c"], columns: [], measures: [] }, "d", "d", false).refused, "the row limit still applies");
+	assert.ok(tickField({ rows: ["a", "b", "c", "d"], columns: [], measures: [] }, "e", "e", false).refused, "the row limit still applies");
 	assert.equal(fieldUsage({ rows: ["day@month"], columns: [], measures: [] }, "day"), "rows");
 	assert.equal(fieldUsage(number, "net_sales"), "values");
 	assert.equal(fieldUsage(number, "region"), "");

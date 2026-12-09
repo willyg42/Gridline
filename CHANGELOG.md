@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Changed
+- Pivots now take up to four row fields, three column fields and six fields combined (before: three, two and four). Timed on a real warehouse: five and six combined fields over 5,000,000 rows ran in 1.5 to 3.5 seconds on an X-Small warehouse, about the same as four.
 - The search box now works on any table opened from a local sign-in. It searches the table's text columns (at most eight); before, search stayed off unless the operator had set `SNOWFLAKE_SEARCH_COLUMNS`. That setting also accepts `auto`, and hosted deployments keep search off until it is set.
 - The row limit for large exports (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`) may now be set up to 1,000,000,000; it still defaults to 50,000,000, and direct downloads keep their own limit. A 100,000,000-row table exported whole as one Parquet file (1.59 GB, about 8 minutes on an X-Small warehouse) with every row present and in order.
 - Searching a table that has no search columns configured now says so: "search is not turned on for this table; whoever runs Gridline can turn it on by setting SNOWFLAKE_SEARCH_COLUMNS to the columns to search". Before, the browser showed only "Snowflake request failed; check the server logs", because the helpful message contained the word Snowflake and was hidden with other provider errors. Found while testing a real account.

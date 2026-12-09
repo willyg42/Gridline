@@ -31,7 +31,7 @@ func PivotCap(limit int) int {
 	return MaximumAggregateRows
 }
 
-const maximumAggregateDimensions = 4
+const maximumAggregateDimensions = 6
 
 type AggregateMeasure struct {
 	Column   string `json:"column,omitempty"`
@@ -205,11 +205,11 @@ func ValidatePivotSpec(spec *PivotSpec) error {
 		return err
 	}
 	// Either axis may be empty (rows only, or columns only), but not both.
-	if len(spec.Rows) > 3 {
-		return errors.New("pivot tables support at most three row fields")
+	if len(spec.Rows) > 4 {
+		return errors.New("pivot tables support at most four row fields")
 	}
-	if len(spec.Columns) > 2 {
-		return errors.New("pivot tables support at most two column fields")
+	if len(spec.Columns) > 3 {
+		return errors.New("pivot tables support at most three column fields")
 	}
 	if len(spec.Rows)+len(spec.Columns) < 1 {
 		return errors.New("pivot tables require at least one row or column field")

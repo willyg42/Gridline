@@ -299,8 +299,13 @@ Size: **S** is under a day, **M** one to three days, **L** a week or more.
 - [ ] **26. Pivot follow-ups.** *(M each)*
   - [x] Top N on any row field.
   - [x] Export the full pivot result rather than only the cells shown.
-  - [ ] Time five and six combined fields on a real warehouse and raise the
-    field limits if it is fast enough.
+  - [x] Time five and six combined fields on a real warehouse and raise the
+    field limits if it is fast enough. On 2026-12-09, a 5,000,000-row table on
+    an X-Small warehouse: four fields took 0.9 to 4.5 s (the first was cold),
+    five took 1.5 to 1.8 s, six took 1.8 to 3.5 s (day-level buckets the
+    slowest), each with a count, a sum and totals. The 5,000-cell cap, not the
+    field count, was what truncated them. Limits raised to four rows, three
+    columns and six combined.
   - [x] Show an estimated cost beside the cell limit: the last pivot's
     warehouse time on this table × the warehouse size's credits per hour,
     shown as a guide (nothing is shown for another table or an unseen size).

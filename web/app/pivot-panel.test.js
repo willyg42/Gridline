@@ -89,11 +89,11 @@ test("a field dropped on the other axis moves there", () => {
 });
 
 test("a drop that would break the field limit is refused with a message", () => {
-	setUp({ rows: ["Region", "Status", "Segment"], columns: ["Year"], measures: [] });
+	setUp({ rows: ["Region", "Status", "Segment", "Store"], columns: ["Year", "Month"], measures: [] });
 	state.pivotDraggedField = "Extra";
 	elements.pivotRows.fire("drop");
-	assert.deepEqual(state.pivotDraft.rows, ["Region", "Status", "Segment"]);
-	assert.match(elements.pivotHint.textContent, /at most three row fields/);
+	assert.deepEqual(state.pivotDraft.rows, ["Region", "Status", "Segment", "Store"]);
+	assert.match(elements.pivotHint.textContent, /at most four row fields/);
 });
 
 test("a field dropped on Values becomes a sum or a count, and moves out of its axis", () => {
