@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 )
 
@@ -111,6 +112,10 @@ type StagedExporter interface {
 	// returns its query id.
 	WriteStagedExport(ctx context.Context, write StagedWrite) (string, error)
 	StagedFiles(ctx context.Context, jobID string) ([]StagedFile, error)
+	// OpenStagedFile reads one finished file from the stage and reports its
+	// size. Closing it releases anything kept while reading, such as a
+	// temporary copy.
+	OpenStagedFile(ctx context.Context, jobID, name string) (io.ReadCloser, int64, error)
 	RemoveStagedFiles(ctx context.Context, jobID string) error
 	CancelQuery(ctx context.Context, queryID string) error
 }
