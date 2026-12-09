@@ -34,6 +34,9 @@ change log records what shipped). Add anything new you notice while working.
 - Table search: include columns, favorites, row-count and last-changed hints, a
   column preview with sample values, and a catalog cached and refreshed in the
   background.
+- The table list for a database is fetched once per connection, so a table
+  created or granted afterwards does not appear until the connection is made
+  again. Add a refresh to the table picker and an expiry for the cached list.
 
 ## Desktop
 
@@ -62,7 +65,8 @@ change log records what shipped). Add anything new you notice while working.
   (cell, value, formula); promote translatable formula columns to warehouse
   calculated columns so they export with the data.
 - Tell the browser when an export was cut at the row cap (the headers are sent
-  first, so today it is only logged).
+  first, so today it is only logged). Large exports already report it
+  (`truncated`).
 - Parquet: typed integers, decimals and dates once the providers expose exact
   column types.
 
