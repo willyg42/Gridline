@@ -2,7 +2,6 @@ package snowflake
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -38,7 +37,7 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		return aggregateQueryPlan{}, err
 	}
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
-		return aggregateQueryPlan{}, errors.New("search is disabled for this source; configure SNOWFLAKE_SEARCH_COLUMNS with optimized fields")
+		return aggregateQueryPlan{}, model.ErrSearchDisabled
 	}
 	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
 	if err != nil {
