@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Changed
+- Fixed: on a real Snowflake account a DATE column showed a time and a zone (`2026-04-23T00:00:00Z`) in the grid, in direct exports and in pivot exports; it now shows the date alone (`2026-04-23`). Timestamps keep their time. Found while testing large exports on a real account.
 - Fixed: a saved pivot with more than five values came back with only the first five; all eight are now kept.
 - In the desktop app the Open and Save dialogs start in the folder of the file the window autosaves to, or else of the most recent workbook, instead of the system's default folder.
 - Replacing the workbook (Open, Recent, New workbook, a dropped or double-clicked file) asks "Save changes to this workbook?" with Save…, Don't save and Cancel, in Gridline's own dialog instead of the browser's confirm box. It asks only when the workbook has changes that are in no file: a window autosaving to a file, a workbook just saved or opened, and an empty one are replaced without a question, also after the app is restarted. Errors from Recent and Show in folder appear as a message in the window instead of a browser alert. Also fixed: if a desktop open failed after the question, the browser copy already held the other file's workbook, which a reload would then have shown while autosaving to the current file; the copy is now put back.
