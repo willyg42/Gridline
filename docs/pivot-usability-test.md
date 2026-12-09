@@ -72,7 +72,11 @@ This does not count towards the five sessions or the decisions above.
 - The field list in the pivot panel is a small scroll box (it shows about seven
   fields and had a sideways scroll bar) on a large monitor. Fixed: it grows with
   the window and no longer scrolls sideways.
-- Opening the Pivot panel the first time creates the Pivot worksheet before the
-  panel appears, so the first click can look like nothing happened.
+- The first click on Pivot seemed to do nothing. Not an app problem: that click
+  came straight after maximizing the window and only gave it focus. A single
+  click then opens the panel and its new worksheet at once (156 ms in the
+  browser on demo data, and immediately in the desktop window). On a real
+  warehouse the panel waits for the new worksheet's first page (0.6 to 1.0 s in
+  the real-account tests); watch whether that wait is noticed.
 
 Watch for each of these in the real sessions before changing anything more.
