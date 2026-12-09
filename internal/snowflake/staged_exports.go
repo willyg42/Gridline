@@ -145,7 +145,7 @@ func (provider *Provider) stagedPlan(ctx context.Context, spec model.QuerySpec, 
 	if err != nil {
 		return offsetQueryPlan{}, err
 	}
-	planSpec, err := scoped.exportSpec(spec, limit)
+	planSpec, err := scoped.exportSpec(spec, limit, model.MaxStagedExportRowLimit)
 	if err != nil {
 		return offsetQueryPlan{}, err
 	}

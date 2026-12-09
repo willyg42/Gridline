@@ -7,6 +7,12 @@ import (
 // MaxExportRowLimit is the most rows any export may be configured to return.
 const MaxExportRowLimit = 50_000_000
 
+// MaxStagedExportRowLimit is the most rows an operator may allow a large
+// export, which Snowflake writes to a file instead of streaming through the
+// server. A large export starts at MaxExportRowLimit until
+// GRIDLINE_EXPORT_STAGED_MAX_ROWS raises it.
+const MaxStagedExportRowLimit = 1_000_000_000
+
 // ExportColumn describes one column of an export.
 type ExportColumn struct {
 	Header string
