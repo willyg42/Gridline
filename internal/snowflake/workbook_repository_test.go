@@ -166,6 +166,66 @@ func TestAWorkbookIsReadWithUTCTimes(t *testing.T) {
 	}
 }
 
+func TestTheTrashListsAndRestoresOnlyTheOwnersWorkbooks(t *testing.T) {
+	wall := time.Date(2026, 12, 8, 16, 0, 0, 0, time.FixedZone("local", 3600))
+	repository, fake := openFakeWorkbooks(t,
+		fakesql.Response{Match: "DELETED_AT IS NOT NULL ORDER BY DELETED_AT DESC",
+			Columns: []string{"WORKBOOK_ID", "OWNER", "NAME", "REVISION", "CREATED_AT", "UPDATED_AT", "UPDATED_BY", "VERSIONED_AT", "DELETED_AT"},
+			Rows:    [][]driver.Value{{"w1", "ANA", "Plan", int64(3), wall, wall, "ANA", wall, wall}}},
+		fakesql.Response{Match: "SET DELETED_AT = NULL", Affected: 1, Times: 1},
+		fakesql.Response{Match: "SET DELETED_AT = NULL", Affected: 0},
+	)
+	trashed, err := repository.ListTrashed(context.Background(), "ANA")
+	if err != nil || len(trashed) != 1 || trashed[0].DeletedAt == nil || !trashed[0].DeletedAt.Equal(time.Date(2026, 12, 8, 16, 0, 0, 0, time.UTC)) {
+		t.Fatalf("trashed = %+v, err = %v", trashed, err)
+	}
+	list := fake.Calls[len(tableChecks)]
+	if !strings.Contains(list.Query, "WHERE OWNER = ? AND DELETED_AT IS NOT NULL") || list.ArgValues()[0] != "ANA" {
+		t.Fatalf("list = %s %v", list.Query, list.ArgValues())
+	}
+	if restored, err := repository.Untrash(context.Background(), "w1", "ANA"); err != nil || !restored {
+		t.Fatalf("restored = %v, err = %v", restored, err)
+	}
+	untrash := fake.Calls[len(tableChecks)+1]
+	if !strings.Contains(untrash.Query, "WHERE WORKBOOK_ID = ? AND OWNER = ? AND DELETED_AT IS NOT NULL") {
+		t.Fatalf("untrash = %s", untrash.Query)
+	}
+	if restored, err := repository.Untrash(context.Background(), "w1", "BEN"); err != nil || restored {
+		t.Fatalf("nothing to restore: restored = %v, err = %v", restored, err)
+	}
+}
+
+func TestVersionsAreListedNewestFirstWithoutContent(t *testing.T) {
+	wall := time.Date(2026, 12, 8, 16, 0, 0, 0, time.FixedZone("local", 3600))
+	repository, fake := openFakeWorkbooks(t,
+		fakesql.Response{Match: "SELECT VERSION_ID, REVISION, SAVED_AT, SAVED_BY, KIND FROM " + workbookTable + "_VERSIONS",
+			Columns: []string{"VERSION_ID", "REVISION", "SAVED_AT", "SAVED_BY", "KIND"},
+			Rows:    [][]driver.Value{{"v2", int64(2), wall, "ANA", "autosave"}, {"v1", int64(1), wall, "ANA", "save"}}},
+		fakesql.Response{Match: "SELECT VERSION_ID, REVISION, SAVED_AT, SAVED_BY, KIND, CONTENT", Times: 1,
+			Columns: []string{"VERSION_ID", "REVISION", "SAVED_AT", "SAVED_BY", "KIND", "CONTENT"},
+			Rows:    [][]driver.Value{{"v1", int64(1), wall, "ANA", "save", "{}"}}},
+		fakesql.Response{Match: "SELECT VERSION_ID, REVISION, SAVED_AT, SAVED_BY, KIND, CONTENT",
+			Columns: []string{"VERSION_ID", "REVISION", "SAVED_AT", "SAVED_BY", "KIND", "CONTENT"}},
+	)
+	versions, err := repository.ListVersions(context.Background(), "w1")
+	if err != nil || len(versions) != 2 || versions[0].ID != "v2" || versions[1].Kind != "save" || versions[0].SavedAt.Location() != time.UTC || versions[0].WorkbookID != "w1" {
+		t.Fatalf("versions = %+v, err = %v", versions, err)
+	}
+	if list := fake.Calls[len(tableChecks)].Query; !strings.Contains(list, "ORDER BY SAVED_AT DESC, REVISION DESC") || strings.Contains(list, "CONTENT") {
+		t.Fatalf("list = %s", list)
+	}
+	version, found, err := repository.GetVersion(context.Background(), "w1", "v1")
+	if err != nil || !found || version.Content != "{}" || version.Revision != 1 {
+		t.Fatalf("version = %+v, found = %v, err = %v", version, found, err)
+	}
+	if args := fake.Calls[len(tableChecks)+1].ArgValues(); args[0] != "w1" || args[1] != "v1" {
+		t.Fatalf("the version is read within its workbook: %v", args)
+	}
+	if _, found, err := repository.GetVersion(context.Background(), "w1", "v9"); err != nil || found {
+		t.Fatalf("missing version: found = %v, err = %v", found, err)
+	}
+}
+
 func TestEmptyingTheTrashDeletesHistoryFirst(t *testing.T) {
 	repository, fake := openFakeWorkbooks(t,
 		fakesql.Response{Match: "DELETE FROM " + workbookTable + "_VERSIONS", Affected: 4},

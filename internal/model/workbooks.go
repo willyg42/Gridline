@@ -40,6 +40,7 @@ type WorkbookVersion struct {
 const (
 	WorkbookSaveKind     = "save"
 	WorkbookAutosaveKind = "autosave"
+	WorkbookRestoreKind  = "restore"
 )
 
 // A WorkbookSave replaces a workbook's content if it is still at BaseRevision.
@@ -84,6 +85,16 @@ type WorkbookRepository interface {
 	Save(ctx context.Context, save WorkbookSave, keepVersions int) (revision int64, found bool, err error)
 	// Trash moves the owner's workbook to the trash.
 	Trash(ctx context.Context, id, owner string, at time.Time) (bool, error)
+	// ListTrashed returns the owner's workbooks in the trash, most recently
+	// deleted first, without content.
+	ListTrashed(ctx context.Context, owner string) ([]Workbook, error)
+	// Untrash takes the owner's workbook out of the trash. It reports false
+	// when the owner has no such workbook in the trash.
+	Untrash(ctx context.Context, id, owner string) (bool, error)
+	// ListVersions returns a workbook's history, newest first, without content.
+	ListVersions(ctx context.Context, id string) ([]WorkbookVersion, error)
+	// GetVersion returns one entry of a workbook's history, with content.
+	GetVersion(ctx context.Context, id, versionID string) (WorkbookVersion, bool, error)
 	// DeleteTrashed permanently deletes workbooks, with their history and
 	// shares, that were moved to the trash before cutoff.
 	DeleteTrashed(ctx context.Context, cutoff time.Time) (int64, error)

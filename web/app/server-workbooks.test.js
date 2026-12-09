@@ -149,6 +149,7 @@ test("a workbook shared with you is view only: nothing is saved and the bar says
 	assert.match(elements.serverConflictText.textContent, /^View only: ANA shared this workbook with you/);
 	assert.equal(elements.serverConflictReload.hidden, true);
 	assert.equal(elements.shareServerWorkbook.hidden, true, "only the owner shares");
+	assert.equal(elements.serverHistoryButton.hidden, false, "viewers see the history too");
 	assert.equal(autosave.hasUnsavedWork(), false, "exploring a shared workbook is not work to save");
 	autosave.noteServerTarget(null);
 });
@@ -161,6 +162,7 @@ test("the owner of a bound workbook can share it", async () => {
 	autosave.noteWrittenToFile();
 	await serverWorkbooks.registerServerWorkbookEvents();
 	assert.equal(elements.shareServerWorkbook.hidden, false);
+	assert.equal(elements.serverHistoryButton.hidden, false);
 	assert.equal(elements.serverConflictBar.hidden, true);
 	autosave.noteServerTarget(null);
 });

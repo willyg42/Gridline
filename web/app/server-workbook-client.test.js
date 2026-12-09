@@ -1,9 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, describeShares, describeViewOnly, parsePeople, readServerBinding, serverBindingKey,
-	startupAction, writeServerBinding,
+	WorkbookConflict, WorkbookGone, copyName, createWorkbookClient, describeConflict, describeShares, describeTrashed, describeVersion, describeViewOnly, parsePeople,
+	readServerBinding, serverBindingKey, startupAction, writeServerBinding,
 } from "./server-workbook-client.js";
+
+test("restoring a version sends the revision it started from, and a stale one conflicts", async () => {
+	let status = 200;
+	const latest = { id: "w1", revision: 7, updatedBy: "ANA" };
+	const { fetchImpl, calls } = fakeFetch(() => ({ status, body: status === 409 ? { error: "changed", workbook: latest } : { id: "w1", revision: 5, content: { format: "gridline-workbook" } } }));
+	const client = createWorkbookClient(fetchImpl);
+	const restored = await client.restoreVersion({ id: "w1", revision: 4 }, "v/1");
+	assert.equal(restored.revision, 5);
+	assert.equal(calls[0].path, "/api/v1/workbooks/w1/versions/v%2F1/restore");
+	assert.equal(calls[0].method, "POST");
+	assert.deepEqual(JSON.parse(calls[0].body), { baseRevision: 4 });
+	status = 409;
+	await assert.rejects(client.restoreVersion({ id: "w1", revision: 4 }, "v1"), (error) => error instanceof WorkbookConflict && error.latest === latest);
+	status = 404;
+	await assert.rejects(client.versions("w1"), WorkbookGone);
+	await assert.rejects(client.version("w1", "v1"), WorkbookGone);
+});
+
+test("delete moves to the trash, and the trash lists and restores", async () => {
+	const { fetchImpl, calls } = fakeFetch((path) => (path.endsWith("/trash") ? { body: { workbooks: [{ id: "w1", name: "Plan" }] } } : path.endsWith("/restore") ? { body: { id: "w1", name: "Plan", revision: 2 } } : { status: 204 }));
+	const client = createWorkbookClient(fetchImpl);
+	await client.remove("w1");
+	assert.equal(calls[0].method, "DELETE");
+	assert.equal(calls[0].path, "/api/v1/workbooks/w1");
+	assert.deepEqual(await client.trash(), [{ id: "w1", name: "Plan" }]);
+	assert.equal(calls[1].path, "/api/v1/workbooks/trash");
+	assert.equal((await client.untrash("w1")).revision, 2);
+	assert.equal(calls[2].path, "/api/v1/workbooks/w1/restore");
+	assert.equal(calls[2].method, "POST");
+});
+
+test("history and trash rows say what happened", () => {
+	assert.equal(describeVersion({ kind: "autosave", savedBy: "ANA" }), "Autosaved by ANA");
+	assert.equal(describeVersion({ kind: "restore", savedBy: "ANA" }), "Restored an earlier version by ANA");
+	assert.equal(describeVersion({ kind: "save" }), "Saved");
+	assert.equal(describeVersion({ kind: "save", savedBy: "ANA" }, true), "Current version · Saved by ANA");
+	assert.equal(describeTrashed({ deletedAt: "a", deleteAfter: "b" }, (iso) => iso.toUpperCase()), "Deleted A · removed for good after B");
+});
 
 function memoryStorage() {
 	const values = new Map();

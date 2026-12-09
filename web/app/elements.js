@@ -270,4 +270,13 @@ export const elements = {
 	serverShareStatus: document.querySelector("#serverShareStatus"),
 	serverShareCancel: document.querySelector("#serverShareCancel"),
 	serverShareConfirm: document.querySelector("#serverShareConfirm"),
+	serverTrashToggle: document.querySelector("#serverTrashToggle"),
+	serverOpenTitle: document.querySelector("#serverOpenTitle"),
+	serverHistoryButton: document.querySelector("#serverHistoryButton"),
+	serverHistoryDialog: document.querySelector("#serverHistoryDialog"),
+	serverHistoryStatus: document.querySelector("#serverHistoryStatus"),
+	serverVersionList: document.querySelector("#serverVersionList"),
+	serverHistoryCancel: document.querySelector("#serverHistoryCancel"),
+	serverVersionCopy: document.querySelector("#serverVersionCopy"),
+	serverVersionRestore: document.querySelector("#serverVersionRestore"),
 };

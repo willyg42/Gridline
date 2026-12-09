@@ -637,7 +637,18 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .server-workbook-list button { display: flex; width: 100%; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 0; background: transparent; color: #263247; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .server-workbook-list button:hover, .server-workbook-list button:focus-visible { background: #f2f6ff; }
 .server-workbook-list .current { font-weight: 700; }
-.server-workbook-list time { flex: 0 0 auto; color: #667085; font-size: 12px; }.server-workbook-name textarea { padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
+.server-workbook-list time { flex: 0 0 auto; color: #667085; font-size: 12px; }
+.server-workbook-list li.with-action { display: flex; align-items: center; }
+.server-workbook-list li.with-action > button:first-child { flex: 1 1 auto; min-width: 0; }
+.server-workbook-list .row-action { flex: 0 0 auto; width: auto; margin-right: 8px; padding: 4px 10px; border: 1px solid #d0d5dd; border-radius: 6px; color: #344054; font-size: 12px; }
+.server-workbook-list .row-action:hover, .server-workbook-list .row-action:focus-visible { background: #f2f6ff; }
+.server-workbook-list .stacked { display: flex; flex-direction: column; gap: 2px; }
+.server-workbook-list .detail { color: #667085; font-size: 12px; }
+.server-workbook-list button[aria-pressed="true"] { background: #e8efff; box-shadow: inset 3px 0 0 #2f6feb; }
+.server-workbook-list button:disabled:not(.row-action) { background: transparent; cursor: default; }
+.server-trash-toggle { margin-right: auto; }
+.server-workbook-dialog .delete-sheet-actions .button:disabled { opacity: .45; cursor: default; }
+.server-workbook-name textarea { padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-weight: 400; resize: vertical; }
 .server-workbook-list .list-heading { padding: 8px 12px 4px; color: #667085; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .server-workbook-list li.list-heading + li { border-top: 0; }
 .server-workbook-list .owner { color: #667085; font-weight: 400; }

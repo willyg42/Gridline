@@ -132,12 +132,15 @@ copies:
 - Autosaves record a version only when the last recorded one is more than ten
   minutes old, so history stays readable after an afternoon of edits.
 - Restoring a version saves its content as the current workbook (a new revision
-  and a `restore` entry), so restoring can itself be undone.
+  and a `restore` entry), so restoring can itself be undone. If the current
+  workbook holds autosaves not yet in the history, they are recorded first, as
+  an `autosave` entry, so nothing is lost.
 - Each workbook keeps its newest 100 versions; older ones are deleted when a new
   one is recorded.
 
-The history list shows when, who and the kind of each version. Opening a
-version shows it read-only, with Restore for the owner.
+The history list shows when, who and the kind of each version, and marks the
+one the window has open. Picking a version offers Restore (owner only) and Save
+as a copy, which makes it a new workbook of the person's own.
 
 ## Delete and the trash
 
@@ -197,7 +200,8 @@ not credentials: the role check above runs on every request.
    Save a copy. Only the owner sees the list of people (viewers get 403). A
    viewer's window never autosaves, and on reload it takes the owner's newer
    copy, since nothing a viewer changes is kept.
-4. **History and the trash.** The versions list and restore, the trash list.
+4. **History and the trash.** *(Done.)* The versions list, restore and save as
+   a copy; Delete in the open dialog and the trash list with Restore.
 
 Each change is tested with fakes and merged on its own. Trying it with two
 people against a real account waits for the step 28 checks, which need that

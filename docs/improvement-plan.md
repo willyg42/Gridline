@@ -341,7 +341,7 @@ instance is acceptable.
   - [x] Open from and save to the server in the browser, with autosave and the
     conflict bar.
   - [x] Read-only sharing by name, view-only mode and Save a copy.
-  - [ ] Version history with restore, and the trash.
+  - [x] Version history with restore, and the trash.
   - [ ] Two people share a workbook against a real account *(needs the
     account)*.
 

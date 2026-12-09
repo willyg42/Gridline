@@ -38,6 +38,7 @@
               <button class="menu-item" id="saveAsWorkbookButton" type="button" role="menuitem">Save as…<kbd data-shortcut="Shift S"></kbd></button>
               <button class="menu-item" id="saveServerWorkbookButton" type="button" role="menuitem" hidden>Save to server…</button>
               <button class="menu-item" id="shareServerWorkbookButton" type="button" role="menuitem" hidden>Share…</button>
+              <button class="menu-item" id="serverHistoryButton" type="button" role="menuitem" hidden>Version history…</button>
               <button class="menu-item" id="showInFolderButton" type="button" role="menuitem" hidden>Show in folder</button>
               <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="exportButton" type="button" role="menuitem">Export view as CSV</button>
@@ -505,7 +506,18 @@
 	<p class="server-workbook-status" id="serverOpenStatus" role="status"></p>
 	<ul class="server-workbook-list" id="serverWorkbookList" aria-label="Your workbooks"></ul>
 	<div class="delete-sheet-actions">
+	  <button class="button ghost server-trash-toggle" id="serverTrashToggle" type="button">Trash</button>
 	  <button class="button ghost" id="serverOpenCancel" type="button">Cancel</button>
+	</div>
+  </dialog>
+  <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverHistoryDialog" aria-labelledby="serverHistoryTitle">
+	<h2 id="serverHistoryTitle">Version history</h2>
+	<p class="server-workbook-status" id="serverHistoryStatus" role="status"></p>
+	<ul class="server-workbook-list" id="serverVersionList" aria-label="Versions"></ul>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="serverHistoryCancel" type="button">Close</button>
+	  <button class="button ghost" id="serverVersionCopy" type="button" disabled>Save as a copy</button>
+	  <button class="button primary" id="serverVersionRestore" type="button" disabled>Restore this version</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverSaveDialog" aria-labelledby="serverSaveTitle">
