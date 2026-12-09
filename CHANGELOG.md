@@ -6,6 +6,7 @@ tags.
 ## Unreleased
 
 ### Changed
+- Large exports were checked on a real account with a 100,000,000-row table: CSV and Parquet were cut at the 50,000,000-row limit, ready in about 7 minutes, and the Parquet file read back with exactly 50,000,000 rows in order (see the improvement plan, step 31).
 - Fixed: on a real Snowflake account a DATE column showed a time and a zone (`2026-04-23T00:00:00Z`) in the grid, in direct exports and in pivot exports; it now shows the date alone (`2026-04-23`). Timestamps keep their time. Found while testing large exports on a real account.
 - Fixed: a saved pivot with more than five values came back with only the first five; all eight are now kept.
 - In the desktop app the Open and Save dialogs start in the folder of the file the window autosaves to, or else of the most recent workbook, instead of the system's default folder.

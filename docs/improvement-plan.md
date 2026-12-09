@@ -361,6 +361,14 @@ instance is acceptable.
       seconds), downloaded in full with the right size; both exactly in the
       sorted order; cancel (`SYSTEM$CANCEL_QUERY`, then `REMOVE`) and delete;
       all statements ran as the signed-in user.
+    - Also on 2026-12-09, a 100,000,000-row table on an X-Small warehouse,
+      sorted by the first column, CSV and Parquet started together: the
+      result was cut at the 50,000,000-row limit and shown as cut. Both were
+      ready about 7 minutes after starting (the two sorted queries took about
+      5 minutes in parallel, then the copies took 57 and 113 seconds). The
+      CSV was 3.7 GB in one file; the Parquet file was 796 MB in 48 row
+      groups, downloaded in 46 seconds, and read back with exactly 50,000,000
+      rows in order. Delete removed both.
     - Still open: the hosted caller's-rights case (the user stage of a caller,
-      and that the service's own role cannot read it), 100,000,000 rows in each
-      format, and a result cut at the row limit.
+      and that the service's own role cannot read it), and a full
+      100,000,000-row file, which needs the 50,000,000-row cap raised.
