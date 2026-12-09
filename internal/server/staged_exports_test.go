@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -25,6 +26,8 @@ type stagedWarehouse struct {
 	cancelled []string
 	removed   []string
 	files     map[string][]model.StagedFile
+	opened    []string
+	closed    int
 }
 
 func newStagedWarehouse() *stagedWarehouse {
@@ -61,6 +64,24 @@ func (warehouse *stagedWarehouse) StagedFiles(_ context.Context, job string) ([]
 	warehouse.mu.Lock()
 	defer warehouse.mu.Unlock()
 	return warehouse.files[job], nil
+}
+
+func (warehouse *stagedWarehouse) OpenStagedFile(_ context.Context, job, name string) (io.ReadCloser, int64, error) {
+	warehouse.mu.Lock()
+	defer warehouse.mu.Unlock()
+	warehouse.opened = append(warehouse.opened, job+"/"+name)
+	content := "contents of " + name
+	return &closeCounter{Reader: strings.NewReader(content), closed: &warehouse.closed}, int64(len(content)), nil
+}
+
+type closeCounter struct {
+	io.Reader
+	closed *int
+}
+
+func (counter *closeCounter) Close() error {
+	*counter.closed++
+	return nil
 }
 
 func (warehouse *stagedWarehouse) RemoveStagedFiles(_ context.Context, job string) error {
@@ -279,6 +300,88 @@ func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
 	store.sweep(warehouse)
 	if len(warehouse.removed) != 1 || warehouse.removed[0] != job.ID {
 		t.Fatalf("removed = %v", warehouse.removed)
+	}
+}
+
+// readyStaged runs a job to the end with one file.
+func readyStaged(t *testing.T, handler http.Handler, warehouse *stagedWarehouse, person string) stagedExportView {
+	t.Helper()
+	job := startStaged(t, handler, person, "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 10})
+	stagedStatus(t, handler, person, job.ID)
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026.csv", Size: 100}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	if view := stagedStatus(t, handler, person, job.ID); view.Status != "ready" {
+		t.Fatalf("not ready: %+v", view)
+	}
+	return job
+}
+
+func TestAReadyStagedExportDownloadsOnAnyInstance(t *testing.T) {
+	a, b, warehouse, _ := stagedInstances(t)
+	job := readyStaged(t, a, warehouse, "ana")
+	response := do(b, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/files/Orders-2026.csv", "")
+	if response.Code != http.StatusOK || response.Body.String() != "contents of Orders-2026.csv" {
+		t.Fatalf("download: %d %s", response.Code, response.Body.String())
+	}
+	header := response.Header()
+	if header.Get("Content-Type") != "text/csv; charset=utf-8" || header.Get("Content-Disposition") != `attachment; filename="Orders-2026.csv"` ||
+		header.Get("Content-Length") != "27" || header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("headers = %v", header)
+	}
+	if len(warehouse.opened) != 1 || warehouse.opened[0] != job.ID+"/Orders-2026.csv" || warehouse.closed != 1 {
+		t.Fatalf("opened = %v closed = %d", warehouse.opened, warehouse.closed)
+	}
+	// The file stays until it expires or is removed, so the download can be
+	// repeated.
+	if len(warehouse.removed) != 0 {
+		t.Fatalf("removed = %v", warehouse.removed)
+	}
+	if again := do(a, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/files/Orders-2026.csv", ""); again.Code != http.StatusOK {
+		t.Fatalf("again: %d", again.Code)
+	}
+}
+
+func TestOnlyTheOwnerDownloadsOnlyListedFilesOfReadyExports(t *testing.T) {
+	a, _, warehouse, clock := stagedInstances(t)
+	running := startStaged(t, a, "ana", "csv")
+	ready := readyStaged(t, a, warehouse, "ana")
+	for _, request := range []struct {
+		person, path string
+	}{
+		{"ben", "/api/v1/export-jobs/" + ready.ID + "/files/Orders-2026.csv"},
+		{"ana", "/api/v1/export-jobs/" + ready.ID + "/files/other.csv"},
+		{"ana", "/api/v1/export-jobs/" + ready.ID + "/files/..%2F..%2Fsecret.csv"},
+		{"ana", "/api/v1/export-jobs/" + running.ID + "/files/Orders-2026.csv"},
+		{"ana", "/api/v1/export-jobs/not-an-id/files/Orders-2026.csv"},
+	} {
+		if response := do(a, request.person, http.MethodGet, request.path, ""); response.Code != http.StatusNotFound {
+			t.Fatalf("%s %s: %d", request.person, request.path, response.Code)
+		}
+	}
+	*clock = clock.Add(stagedKeepFor)
+	if response := do(a, "ana", http.MethodGet, "/api/v1/export-jobs/"+ready.ID+"/files/Orders-2026.csv", ""); response.Code != http.StatusNotFound {
+		t.Fatalf("expired: %d", response.Code)
+	}
+	if len(warehouse.opened) != 0 {
+		t.Fatalf("nothing may be read: %v", warehouse.opened)
+	}
+}
+
+func TestStagedDownloadsAreBoundedPerInstance(t *testing.T) {
+	warehouse := newStagedWarehouse()
+	app := identityApp()
+	app.provider = warehouse
+	app.staged = newStagedExportStore(newMemoryStagedRepository(10))
+	t.Cleanup(app.staged.Close)
+	handler := app.routes()
+	job := readyStaged(t, handler, warehouse, "ana")
+	for range stagedDownloadsAtOnce {
+		app.staged.downloads <- struct{}{}
+	}
+	response := do(handler, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/files/Orders-2026.csv", "")
+	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "try again") {
+		t.Fatalf("a full instance: %d %s", response.Code, response.Body.String())
 	}
 }
 

@@ -352,7 +352,7 @@ instance is acceptable.
   ran the query can read).
   - [x] Jobs and API: `COPY INTO` per format, async submit, status, cancel and
     the sweeper, tested against a fake Snowflake.
-  - [ ] Download from the stage as the running identity, and cleanup.
+  - [x] Download from the stage as the running identity, and cleanup.
   - [ ] Browser: "Prepare in Snowflake" and the Exports list.
   - [ ] Stage checks and a 100-million-row export against a real account
     *(needs the account)*.

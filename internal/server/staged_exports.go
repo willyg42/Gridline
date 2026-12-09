@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -31,6 +32,10 @@ const (
 	stagedMemoryMaximum   = 1000
 	// stagedStepTimeout bounds the Snowflake calls made while answering one request.
 	stagedStepTimeout = 30 * time.Second
+	// stagedDownloadsAtOnce bounds how many files one instance passes on at a
+	// time, each of which needs a temporary copy on disk.
+	stagedDownloadsAtOnce = 4
+	stagedCopyChunk       = 1 << 20
 )
 
 var stagedFormats = map[string]bool{"csv": true, "tsv": true, "jsonl": true, "parquet": true}
@@ -47,6 +52,7 @@ type stagedExportStore struct {
 	limits     model.StagedLimits
 	rowLimit   int64
 	timeout    time.Duration
+	downloads  chan struct{}
 
 	stop    chan struct{}
 	started sync.Once
@@ -57,7 +63,8 @@ func newStagedExportStore(repository model.StagedExportRepository) *stagedExport
 	store := &stagedExportStore{
 		repository: repository, logger: slog.Default(), now: time.Now,
 		limits:   model.StagedLimits{Running: stagedRunningPerOwner, Kept: stagedKeptPerOwner},
-		rowLimit: model.MaxExportRowLimit, timeout: stagedDefaultMinutes * time.Minute, stop: make(chan struct{}),
+		rowLimit: model.MaxExportRowLimit, timeout: stagedDefaultMinutes * time.Minute,
+		downloads: make(chan struct{}, stagedDownloadsAtOnce), stop: make(chan struct{}),
 	}
 	if value, err := strconv.ParseInt(os.Getenv("GRIDLINE_EXPORT_STAGED_MAX_ROWS"), 10, 64); err == nil && value > 0 {
 		store.rowLimit = min(value, model.MaxExportRowLimit)
@@ -456,6 +463,90 @@ func (app application) handleDeleteStagedExport(w http.ResponseWriter, r *http.R
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleDownloadStagedExport passes one finished file to the browser, read
+// from the stage as the identity that wrote it. The file stays in the stage
+// until the job expires or is removed, so a failed download can be retried.
+func (app application) handleDownloadStagedExport(w http.ResponseWriter, r *http.Request) {
+	exporter, ok := app.stagedExporterFor(w, r)
+	if !ok {
+		return
+	}
+	job, ok := app.ownedStagedExport(w, r)
+	if !ok {
+		return
+	}
+	name := r.PathValue("name")
+	var file *model.StagedFile
+	for index := range job.Files {
+		if job.Files[index].Name == name {
+			file = &job.Files[index]
+		}
+	}
+	if job.Phase != model.StagedReady || file == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export file not found"})
+		return
+	}
+	select {
+	case app.staged.downloads <- struct{}{}:
+		defer func() { <-app.staged.downloads }()
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "too many large downloads are running; try again in a minute"})
+		return
+	}
+	started := time.Now()
+	content, size, err := exporter.OpenStagedFile(r.Context(), job.ID, file.Name)
+	if err != nil {
+		app.writeProviderError(w, "read staged export file", err)
+		return
+	}
+	defer content.Close()
+	format, known := exportFormats[job.Format]
+	contentType := "application/octet-stream"
+	if known {
+		contentType = format.ContentType
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+job.FileName+`"`)
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	written, copyErr := copyExtendingDeadline(w, content)
+	outcome := "complete"
+	if copyErr != nil {
+		outcome = "failed"
+	}
+	app.logger.Info("staged export download", "person", job.Owner, "source", job.Spec.Source, "format", job.Format, "bytes", written,
+		"outcome", outcome, "duration", time.Since(started))
+	if copyErr != nil {
+		app.logger.Error("staged export download stopped", "person", job.Owner, "error", copyErr)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// copyExtendingDeadline copies a file to the response, moving the write
+// deadline on after each chunk so a long download is not cut off.
+func copyExtendingDeadline(w http.ResponseWriter, content io.Reader) (int64, error) {
+	buffer := make([]byte, stagedCopyChunk)
+	var written int64
+	for {
+		extendWriteDeadline(w)
+		read, err := content.Read(buffer)
+		if read > 0 {
+			sent, writeErr := w.Write(buffer[:read])
+			written += int64(sent)
+			if writeErr != nil {
+				return written, writeErr
+			}
+		}
+		if errors.Is(err, io.EOF) {
+			return written, nil
+		}
+		if err != nil {
+			return written, err
+		}
+	}
 }
 
 // ---- memory repository -----------------------------------------------------

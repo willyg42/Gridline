@@ -5,10 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/snowflakedb/gosnowflake/v2"
 
@@ -32,13 +36,23 @@ var (
 	stagedJobID    = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
 	stagedQueryID  = regexp.MustCompile(`^[0-9A-Fa-f-]{16,64}$`)
 	stagedFileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}\.(csv|tsv|jsonl|parquet)$`)
+	// stagedListedName is a file name as the stage lists it, which may carry a
+	// suffix Snowflake added.
+	stagedListedName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}$`)
 )
 
+// stagedDownloadArea is the folder, under the system's temporary folder, that
+// holds files while they are passed on to the browser.
+const stagedDownloadArea = "gridline-downloads"
+
 // backgroundQueries submits statements without waiting for them and reads
-// their state later, from any connection of the same identity.
+// their state later, from any connection of the same identity. It also copies
+// stage files to this machine.
 type backgroundQueries interface {
 	submit(ctx context.Context, db *sql.DB, query string, args ...any) (string, error)
 	state(ctx context.Context, db *sql.DB, queryID string) (model.StagedQueryState, error)
+	// get copies one stage file into a local folder.
+	get(ctx context.Context, db *sql.DB, stagePath, folder string) error
 }
 
 // driverQueries uses the Snowflake driver's asynchronous mode and query
@@ -93,6 +107,17 @@ func (driverQueries) state(ctx context.Context, db *sql.DB, queryID string) (mod
 		return nil
 	})
 	return result, err
+}
+
+func (driverQueries) get(ctx context.Context, db *sql.DB, stagePath, folder string) error {
+	// The driver writes the file straight to disk; reading it into a stream
+	// would hold the whole file in memory.
+	target := filepath.ToSlash(folder)
+	if strings.ContainsAny(target, "'\\") {
+		return errors.New("the download folder cannot be named in a Snowflake statement")
+	}
+	_, err := db.ExecContext(ctx, "GET "+stagePath+" 'file://"+target+"/'")
+	return err
 }
 
 func (provider *Provider) background() backgroundQueries {
@@ -262,6 +287,69 @@ func (provider *Provider) StagedFiles(ctx context.Context, jobID string) ([]mode
 		return nil, fmt.Errorf("list Snowflake export files: %w", err)
 	}
 	return files, nil
+}
+
+// OpenStagedFile copies one export file from the stage into a temporary folder
+// on this machine, as the identity that wrote it, and opens it. Closing the
+// file removes the copy.
+func (provider *Provider) OpenStagedFile(ctx context.Context, jobID, name string) (io.ReadCloser, int64, error) {
+	if !stagedJobID.MatchString(jobID) || !stagedListedName.MatchString(name) {
+		return nil, 0, errors.New("not an export file")
+	}
+	area := filepath.Join(os.TempDir(), stagedDownloadArea)
+	if err := os.MkdirAll(area, 0o700); err != nil {
+		return nil, 0, fmt.Errorf("prepare the download folder: %w", err)
+	}
+	removeAbandonedDownloads(area, time.Now())
+	folder, err := os.MkdirTemp(area, "export-")
+	if err != nil {
+		return nil, 0, fmt.Errorf("prepare the download folder: %w", err)
+	}
+	if err := provider.background().get(ctx, provider.db, stagedExportArea+jobID+"/"+name, folder); err != nil {
+		os.RemoveAll(folder)
+		return nil, 0, fmt.Errorf("read Snowflake export file: %w", err)
+	}
+	file, err := os.Open(filepath.Join(folder, name))
+	if err != nil {
+		os.RemoveAll(folder)
+		return nil, 0, fmt.Errorf("read Snowflake export file: %w", err)
+	}
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		os.RemoveAll(folder)
+		return nil, 0, fmt.Errorf("read Snowflake export file: %w", err)
+	}
+	return &downloadedFile{File: file, folder: folder}, info.Size(), nil
+}
+
+// downloadedFile is a temporary copy that is removed when it is closed.
+type downloadedFile struct {
+	*os.File
+	folder string
+}
+
+func (file *downloadedFile) Close() error {
+	err := file.File.Close()
+	if removeErr := os.RemoveAll(file.folder); err == nil {
+		err = removeErr
+	}
+	return err
+}
+
+// removeAbandonedDownloads removes copies left by a process that stopped while
+// passing a file on. No download takes a day.
+func removeAbandonedDownloads(area string, now time.Time) {
+	entries, err := os.ReadDir(area)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err == nil && entry.IsDir() && strings.HasPrefix(entry.Name(), "export-") && now.Sub(info.ModTime()) > 24*time.Hour {
+			os.RemoveAll(filepath.Join(area, entry.Name()))
+		}
+	}
 }
 
 func (provider *Provider) RemoveStagedFiles(ctx context.Context, jobID string) error {

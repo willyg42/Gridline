@@ -129,6 +129,9 @@ to demo data when configuration or authentication fails. Containers set
   `GRIDLINE_EXPORT_STAGED_MAX_ROWS` (default and most 50,000,000) and
   `GRIDLINE_EXPORT_STAGED_MAX_MINUTES` (default 60) limit them. Jobs are kept
   in memory, or in `<GRIDLINE_EXPORT_TABLE>_JOBS` when that table is set.
+  Downloads pass through a temporary copy under the system's temporary
+  folder (`gridline-downloads`), so each instance needs disk space for up to
+  four files of at most 5 GB at once.
 
 ### Saved connections
 

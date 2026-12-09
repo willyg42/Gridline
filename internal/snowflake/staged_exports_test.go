@@ -5,6 +5,10 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +22,9 @@ type fakeBackground struct {
 	queries []string
 	args    [][]any
 	states  map[string]model.StagedQueryState
+	gets    []string
+	folders []string
+	getErr  error
 }
 
 func (fake *fakeBackground) submit(_ context.Context, _ *sql.DB, query string, args ...any) (string, error) {
@@ -28,6 +35,90 @@ func (fake *fakeBackground) submit(_ context.Context, _ *sql.DB, query string, a
 
 func (fake *fakeBackground) state(_ context.Context, _ *sql.DB, queryID string) (model.StagedQueryState, error) {
 	return fake.states[queryID], nil
+}
+
+func (fake *fakeBackground) get(_ context.Context, _ *sql.DB, stagePath, folder string) error {
+	fake.gets = append(fake.gets, stagePath)
+	fake.folders = append(fake.folders, folder)
+	if fake.getErr != nil {
+		return fake.getErr
+	}
+	return os.WriteFile(filepath.Join(folder, path.Base(stagePath)), []byte("a,b\n1,2\n"), 0o600)
+}
+
+func TestOpenStagedFileReadsATemporaryCopyAndRemovesIt(t *testing.T) {
+	provider := seekTestProvider()
+	background := &fakeBackground{}
+	provider.queries = background
+	job := strings.Repeat("a", 32)
+	file, size, err := provider.OpenStagedFile(context.Background(), job, "orders.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := io.ReadAll(file)
+	if err != nil || string(content) != "a,b\n1,2\n" || size != 8 {
+		t.Fatalf("content = %q size = %d err = %v", content, size, err)
+	}
+	if background.gets[0] != "@~/gridline-exports/"+job+"/orders.csv" {
+		t.Fatalf("get = %s", background.gets[0])
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(background.folders[0]); !os.IsNotExist(err) {
+		t.Fatalf("the copy must be removed: %v", err)
+	}
+}
+
+func TestOpenStagedFileRemovesTheFolderWhenTheCopyFails(t *testing.T) {
+	provider := seekTestProvider()
+	background := &fakeBackground{getErr: errors.New("access denied")}
+	provider.queries = background
+	if _, _, err := provider.OpenStagedFile(context.Background(), strings.Repeat("a", 32), "orders.csv"); err == nil {
+		t.Fatal("expected an error")
+	}
+	if _, err := os.Stat(background.folders[0]); !os.IsNotExist(err) {
+		t.Fatalf("the folder must be removed: %v", err)
+	}
+}
+
+func TestOpenStagedFileRefusesNamesItDidNotList(t *testing.T) {
+	provider := seekTestProvider()
+	background := &fakeBackground{}
+	provider.queries = background
+	for _, name := range []string{"../secret.csv", "a/b.csv", ".hidden", "a'b.csv", ""} {
+		if _, _, err := provider.OpenStagedFile(context.Background(), strings.Repeat("a", 32), name); err == nil {
+			t.Fatalf("%q was accepted", name)
+		}
+	}
+	if _, _, err := provider.OpenStagedFile(context.Background(), "not-a-job", "orders.csv"); err == nil {
+		t.Fatal("a bad job id was accepted")
+	}
+	if len(background.gets) != 0 {
+		t.Fatalf("nothing may be read: %v", background.gets)
+	}
+}
+
+func TestAbandonedDownloadsAreRemovedAfterADay(t *testing.T) {
+	area := t.TempDir()
+	old, fresh, other := filepath.Join(area, "export-old"), filepath.Join(area, "export-new"), filepath.Join(area, "keep")
+	for _, folder := range []string{old, fresh, other} {
+		if err := os.Mkdir(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	for _, folder := range []string{old, other} {
+		if err := os.Chtimes(folder, now.Add(-25*time.Hour), now.Add(-25*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeAbandonedDownloads(area, now)
+	for folder, kept := range map[string]bool{old: false, fresh: true, other: true} {
+		if _, err := os.Stat(folder); (err == nil) != kept {
+			t.Fatalf("%s kept = %v, want %v", folder, err == nil, kept)
+		}
+	}
 }
 
 func TestStartStagedExportNumbersRowsInTheExportOrder(t *testing.T) {

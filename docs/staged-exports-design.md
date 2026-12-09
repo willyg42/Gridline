@@ -58,7 +58,8 @@ deployment, so its stage holds nothing a person could not already export.
 There is no stage to configure.
 
 **To verify against a real account** (with the step 28 probe):
-- a caller's-rights connection can `COPY INTO @~` and `GET` from it;
+- a caller's-rights connection can `COPY INTO @~` and `GET` from it (inside
+  the hosted container, `GET` also needs a writable temporary folder);
 - the service's own role cannot read a caller's user stage.
 
 If the first fails, staged exports stay off in caller mode. The design does
@@ -93,6 +94,16 @@ not fall back to a shared stage.
 6. `GET /api/v1/export-jobs/{job}/files/{name}` streams one file to the browser,
    reading it from the stage as the same identity. The browser talks only to
    this server; it never receives stage paths or cloud-storage URLs.
+   - The server copies the file with `GET` into a temporary folder on its own
+     disk, sends it with its size, and deletes the copy. The driver can also
+     return a `GET` as a stream, but it holds the whole file in memory first,
+     which a 5 GB file rules out.
+   - Each instance passes on at most four files at once, so it needs disk room
+     for four 5 GB files. Copies left by a process that stopped mid-download
+     are removed after a day.
+   - The file stays in the stage after a download, as downloads usually do,
+     so a dropped download can be repeated. It goes when the person removes the
+     job or it expires.
 
 Formats map onto Snowflake's own unload formats:
 
@@ -170,9 +181,10 @@ Rules:
    - The `COPY INTO` builder for each format.
    - Async submit, status checks, cancel and the sweeper.
    - All of it tested against the fake Snowflake.
-2. **Download and cleanup.**
+2. **Download and cleanup.** *(done)*
    - Stream files from the stage as the running identity.
-   - Remove files after download and on expiry.
+   - Remove the temporary copy after each download; stage files go on
+     removal and on expiry.
 3. **Browser.**
    - The "Prepare in Snowflake" choice in the export dialog.
    - The Exports list with progress, cancel, download and remove.
