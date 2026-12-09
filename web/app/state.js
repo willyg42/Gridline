@@ -39,6 +39,9 @@ export const state = {
 	sourceInfoController: null,
 	sourceSearchController: null,
 	spend: null,
+	// The warehouse time of the last pivot that ran, with its table: a guide to
+	// what the next one will cost. Not saved with the workbook.
+	lastPivot: null,
 	matchingState: "idle",
 	matchingController: null,
 	worksheetName: initialWorksheet.name,

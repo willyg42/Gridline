@@ -90,7 +90,38 @@ const spendUrl = /^\/api\/v1\/(pivot|distinct-values|column-statistics|matching-
 export function observeResult(url, payload) {
 	if (!spendUrl.test(String(url)) || !payload || payload.cached) return;
 	const parts = payload.leaf ? [payload.leaf, payload.rowTotals, payload.columnTotals, payload.grandTotal] : [payload];
-	for (const part of parts) if (part && !part.cached && Number.isFinite(part.elapsedMs)) recordSpend(part.elapsedMs);
+	let pivotMs = 0;
+	for (const part of parts) {
+		if (part && !part.cached && Number.isFinite(part.elapsedMs)) {
+			recordSpend(part.elapsedMs);
+			pivotMs += part.elapsedMs;
+		}
+	}
+	if (payload.leaf && pivotMs > 0) {
+		state.lastPivot = { source: state.source, ms: pivotMs };
+		renderPivotCost();
+	}
+}
+
+// renderPivotCost writes the note beside the pivot cell limit.
+export function renderPivotCost() {
+	if (!elements.pivotCost) return;
+	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+	const note = pivotCostNote(state.lastPivot, state.source, info?.creditsPerHour || 0);
+	elements.pivotCost.textContent = note.text;
+	elements.pivotCost.title = note.title;
+}
+
+// pivotCostNote is the short note beside the cell limit: what the last pivot on
+// this table cost, as a guide to the next. Empty when there is nothing honest
+// to say (another table, or a warehouse size the role cannot see).
+export function pivotCostNote(lastPivot, source, creditsPerHour) {
+	const credits = lastPivot && lastPivot.source === source ? creditsFor(lastPivot.ms, creditsPerHour) : null;
+	if (credits === null) return { text: "", title: "" };
+	return {
+		text: `Last run ≈${formatCredits(credits)}`,
+		title: `The last pivot on this table took ${(lastPivot.ms / 1000).toFixed(1)} s of warehouse time. A larger cell limit or more fields can take longer; billing is per second with a one-minute minimum when the warehouse resumes, so treat this as a guide.`,
+	};
 }
 
 export function renderFreshness() {

@@ -7,6 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
+import { renderPivotCost } from "./freshness.js";
 import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
@@ -352,6 +353,7 @@ function renderPivotPanel() {
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
 	elements.pivotLeafLimit.value = String(leafCap(draft));
+	renderPivotCost();
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
 	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && Number(state.exactCount ?? state.page?.approximateRows) >= largeSourceRows) elements.pivotHint.textContent = "Large source: automatic updates are off. Change fields, then click Update.";
 }

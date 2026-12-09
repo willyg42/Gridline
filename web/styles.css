@@ -590,6 +590,7 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .pivot-layout-options { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; }
 .pivot-layout-options label { display: flex; align-items: center; gap: 5px; font-size: 10px; }
 .data-grid th.pivot-row-label { cursor: pointer; }
+.pivot-cost { color: #6b7688; font-size: 10px; white-space: nowrap; }
 .pivot-live { display: flex; align-items: center; gap: 5px; color: #4f5b70; font-size: 10px; white-space: nowrap; }
 .pivot-filters { padding-top: 7px; border-top: 1px solid #edf0f4; }
 .pivot-filter-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }

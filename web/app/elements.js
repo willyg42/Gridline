@@ -159,6 +159,7 @@ export const elements = {
 	addPivotFilter: document.querySelector("#addPivotFilterButton"),
 	pivotFilterSuggestions: document.querySelector("#pivotFilterSuggestions"),
 	pivotLeafLimit: document.querySelector("#pivotLeafLimit"),
+	pivotCost: document.querySelector("#pivotCost"),
 	pivotRankingDetails: document.querySelector("#pivotRankingDetails"),
 	pivotLive: document.querySelector("#pivotLive"),
 	pivotGrandTotalRow: document.querySelector("#pivotGrandTotalRow"),

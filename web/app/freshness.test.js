@@ -71,3 +71,19 @@ test("the session tally counts uncached warehouse time once and restarts per sou
 	fresh.recordSpend(5);
 	assert.deepEqual({ source: state.spend.source, queries: state.spend.queries, ms: state.spend.elapsedMs }, { source: "B", queries: 1, ms: 5 });
 });
+
+test("the cell limit shows what the last pivot cost, as a guide to the next", () => {
+	state.source = "S";
+	state.spend = null;
+	state.lastPivot = null;
+	fresh.observeResult("/api/v1/pivot", { leaf: { elapsedMs: 1000 }, rowTotals: { elapsedMs: 500 }, columnTotals: null, grandTotal: { elapsedMs: 500 } });
+	assert.equal(state.lastPivot.ms, 2000, "every warehouse query of one pivot counts");
+	const note = fresh.pivotCostNote(state.lastPivot, "S", 4);
+	assert.match(note.text, /^Last run ≈0\.0022 credits$/);
+	assert.match(note.title, /2\.0 s/);
+	assert.equal(fresh.pivotCostNote(state.lastPivot, "OTHER", 4).text, "", "another table's cost says nothing");
+	assert.equal(fresh.pivotCostNote(state.lastPivot, "S", 0).text, "", "no size, no estimate");
+	assert.equal(fresh.pivotCostNote(null, "S", 4).text, "");
+	fresh.observeResult("/api/v1/pivot", { cached: true, leaf: { elapsedMs: 5 } });
+	assert.equal(state.lastPivot.ms, 2000, "a cached answer cost nothing and does not replace the figure");
+});
