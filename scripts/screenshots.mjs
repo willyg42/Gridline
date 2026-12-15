@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Page, buildBinary, findBrowser, freePort, helpers, sleep, waitForHttp } from "./smoke/harness.mjs";
+import { Page, accessToken, buildBinary, entryUrl, findBrowser, freePort, helpers, sleep, waitForHttp } from "./smoke/harness.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "docs", "images");
@@ -41,7 +41,7 @@ async function openDemoTable(page) {
 }
 
 async function scenes(page, baseUrl) {
-	await page.navigate(baseUrl);
+	await page.navigate(entryUrl(baseUrl));
 	await page.eval("localStorage.clear(); GridlineWorkbookStore.clear().then(() => true)");
 	await page.reload();
 	await page.eval(helpers);
@@ -81,7 +81,7 @@ async function main() {
 		const appPort = await freePort();
 		const debugPort = await freePort();
 		children.push(spawn(binary, [], {
-			env: { ...process.env, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`, GRIDLINE_OPEN_BROWSER: "false", APP_DATA_MODE: "demo", APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp },
+			env: { ...process.env, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`, GRIDLINE_OPEN_BROWSER: "false", APP_DATA_MODE: "demo", "GRIDLINE_ACCESS_TOKEN": accessToken, APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp },
 			stdio: "ignore",
 		}));
 		const baseUrl = `http://127.0.0.1:${appPort}`;

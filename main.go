@@ -79,6 +79,20 @@ func main() {
 
 	address := listenAddress(managed)
 	handler := runtime.Handler
+	// A local server acts as the person who signed in, so it asks for their
+	// access token. Deployments with a fixed connection keep their own access
+	// layer, and the desktop window above opens no port.
+	var access *server.AccessGuard
+	tokenFile := ""
+	if !managed && server.IsLoopbackListen(address) {
+		token, path, err := loadAccessToken(logger)
+		if err != nil {
+			logger.Error("could not create the access token", "error", err)
+			os.Exit(1)
+		}
+		access, tokenFile = server.NewAccessGuard(token), path
+		handler = access.Wrap(handler)
+	}
 	if server.IsLoopbackListen(address) {
 		handler = server.LocalGuard(strings.Split(os.Getenv("GRIDLINE_ALLOWED_HOSTS"), ","), handler)
 	}
@@ -101,8 +115,17 @@ func main() {
 	go func() {
 		serverErrors <- httpServer.Serve(listener)
 	}()
-	if !managed && server.IsLoopbackListen(address) && envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
-		openBrowser("http://" + browserHost(listener.Addr()))
+	if access != nil {
+		base := "http://" + browserHost(listener.Addr())
+		announceAccess(os.Stderr, isTerminal(os.Stderr), access, base, tokenFile)
+		if envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
+			link, err := access.LaunchLink(base)
+			if err != nil {
+				logger.Error("could not open the browser", "error", err)
+			} else {
+				openBrowser(link)
+			}
+		}
 	}
 
 	stop := make(chan os.Signal, 1)

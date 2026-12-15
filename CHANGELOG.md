@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Changed
+- The browser version now needs an access token, so another account on the same computer cannot use your signed-in session. Gridline opens your browser with a single-use link and you stay signed in; if the page asks for the link, start Gridline again or use the one shown in its window. Scripts can set `GRIDLINE_ACCESS_TOKEN` and send it as a bearer token.
+
 ## 0.3.0 - 2026-12-14
 
 ### Changed

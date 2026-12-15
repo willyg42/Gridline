@@ -42,7 +42,8 @@ covers every feature in detail.
    - **Desktop app** (`gridline-desktop`): opens in its own window. On Windows,
      open a saved `.gridline` file with **File ▸ Open**. Double-clicking the
      file does not open it yet.
-   - **Browser version** (`gridline`): opens in your web browser.
+   - **Browser version** (`gridline`): opens in your web browser. It only
+     answers the browser it opened, or one that used the link shown in its window.
 2. Unzip it and run it. If the latest release has no macOS downloads, build from
    source. Builds are not signed yet, so Windows or macOS
    may ask you to confirm the first launch.

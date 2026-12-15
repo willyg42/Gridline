@@ -14,7 +14,7 @@ Gridline is pre-1.0. Only the latest release receives security fixes.
 
 Understanding what Gridline does and does not protect helps you judge reports and deployments.
 
-- **Local mode (default).** The server listens on the loopback interface only and rejects requests whose `Host` is not a loopback name or whose `Origin` is a different site, which blocks DNS-rebinding and cross-site requests. Anyone who can run code as you on the same machine can still reach it.
+- **Local mode (default).** The server listens on the loopback interface only and rejects requests whose `Host` is not a loopback name or whose `Origin` is a different site, which blocks DNS-rebinding and cross-site requests. It also asks for an access token, so other accounts on the same computer cannot use your session; the desktop window opens no port at all. Anyone who can run code as you, or read your files, can still reach it.
 - **Credentials.** You type Snowflake credentials into the local UI. They are held in server memory and sent only to Snowflake. If you choose "Remember this connection", secrets go to the operating-system credential store and everything else to `connections.json` in your user config directory; secrets are never written to that file, logs, or API responses.
 - **Queries run as you.** Gridline issues read queries with your Snowflake identity, so Snowflake roles, row access policies, and masking policies apply. The browser sends structured query definitions, not SQL; the server validates identifiers, operators, and limits and builds parameterized SQL.
 - **Optional background counts** write to a cache table that you name and own. They are off by default.
