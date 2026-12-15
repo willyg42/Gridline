@@ -18,6 +18,7 @@ import { currentSelectionReference, renderSelection } from "./grid-selection.js"
 import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { loadMatchingCount } from "./row-count.js";
+import { showFindBar } from "./find-bar.js";
 import {
 	goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
@@ -140,6 +141,9 @@ export function onDocumentKeydown(event) {
 	if (plainChord && event.key.toLowerCase() === "k") {
 		event.preventDefault();
 		elements.search.focus();
+	}
+	if (plainChord && event.key.toLowerCase() === "f" && showFindBar()) {
+		event.preventDefault();
 	}
 	if (plainChord && event.key.toLowerCase() === "g") {
 		event.preventDefault();

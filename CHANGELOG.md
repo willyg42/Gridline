@@ -6,6 +6,9 @@ tags.
 ## Unreleased
 
 ### Added
+- Find in the loaded rows: Ctrl+F opens a find bar that jumps between the cells containing some text. Enter goes to the next match, Shift+Enter to the previous, and it wraps around. It covers only the rows loaded on screen; the search box above the grid still searches the whole table.
+
+### Added
 - Dark mode: the page follows the system's light or dark setting, and the ◐ button beside the help button switches between system, light and dark. The choice is remembered in the browser.
 
 ## 0.6.0 - 2026-12-15

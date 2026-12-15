@@ -441,7 +441,13 @@ function handledCombos(handle, before = () => {}) {
 }
 
 test("the shortcut sheet lists exactly the keys the page-wide handler acts on", () => {
-	const handled = handledCombos((press) => events.onDocumentKeydown(press), setUp);
+	// Find opens only over loaded rows, so this run has some.
+	const withRows = () => {
+		setUp();
+		state.page = { rows: [{ a: "x" }], columns: [{ key: "a" }] };
+		Object.assign(elements, { findBar: { hidden: true, classList: { toggle() {} } }, findInput: field("x"), findStatus: field(), findPrevious: field(), findNext: field() });
+	};
+	const handled = handledCombos((press) => events.onDocumentKeydown(press), withRows);
 	assert.deepEqual([...handled].sort(), [...shortcuts.combosFor("document")].sort());
 });
 

@@ -616,6 +616,13 @@
 		</div>
 	  </form>
 	</dialog>
+  <div class="find-bar" id="findBar" role="search" aria-label="Find in loaded rows" hidden>
+    <input id="findInput" type="search" autocomplete="off" spellcheck="false" placeholder="Find in loaded rows" aria-label="Find in loaded rows">
+    <span class="find-status" id="findStatus" role="status"></span>
+    <button type="button" id="findPrevious" title="Previous match (Shift+Enter)" aria-label="Previous match">↑</button>
+    <button type="button" id="findNext" title="Next match (Enter)" aria-label="Next match">↓</button>
+    <button type="button" id="findClose" title="Close (Esc)" aria-label="Close find">×</button>
+  </div>
   <div class="toast" id="toast" role="status"></div>
   <script src="/workbook-model.js" defer></script>
   <script src="/formula-engine.js" defer></script>
