@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-14
+
 ### Added
 - Right-click menus on cells, row numbers and column headers: cut, copy, paste, clear, filter by a cell's value, sort, hide, freeze, column totals and calculated columns. The menu key and Shift+F10 open them for the active cell.
 
