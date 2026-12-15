@@ -1,6 +1,8 @@
 package demo
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -35,5 +37,19 @@ func TestCursorRoundTrip(t *testing.T) {
 	got, err := decodeCursor(encodeCursor(want))
 	if err != nil || got != want {
 		t.Fatalf("round trip = %d, %v; want %d", got, err, want)
+	}
+}
+
+// A filter that matches next to nothing must not generate the whole table.
+func TestQueryBoundsAFilteredScan(t *testing.T) {
+	spec := model.QuerySpec{Limit: 100, Filters: []model.Filter{{Column: "order_id", Operator: "equals", Value: "ORD-0000000005"}}}
+	page, err := Provider{}.Query(context.Background(), spec)
+	if err != nil || len(page.Rows) != 1 || page.NextCursor != "" {
+		t.Fatalf("rows %d, next %q, error %v", len(page.Rows), page.NextCursor, err)
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := (Provider{}).Query(cancelled, spec); !errors.Is(err, context.Canceled) {
+		t.Fatalf("a cancelled query returned %v", err)
 	}
 }

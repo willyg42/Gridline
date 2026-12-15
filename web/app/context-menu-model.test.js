@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { contextMenuItems } from "./context-menu-model.js";
+
+const column = { key: "net", label: "Net", type: "number", sortable: true };
+const context = (extra = {}) => ({ kind: "header", column, index: 1, sort: "", direction: "asc", visibleColumns: 3, maximumPinned: 4, ...extra });
+const ids = (items) => items.map((entry) => entry?.id ?? "-").join(" ");
+const find = (items, id) => items.find((entry) => entry?.id === id);
+
+test("a header offers sorting, filtering, layout, totals and calculated columns", () => {
+	const items = contextMenuItems(context({ partial: true }));
+	assert.equal(ids(items), "copy - sort-asc sort-desc - filter - hide freeze - statistics - calculated-add");
+	assert.equal(find(items, "sort-asc").label, "Sort smallest to largest");
+	assert.equal(find(items, "statistics").label, "Total all rows");
+});
+
+test("the menu follows the column's state", () => {
+	const items = contextMenuItems(context({ sort: "net", direction: "desc", filtered: true, anyFrozen: true, visibleColumns: 1, index: 4 }));
+	assert.equal(find(items, "sort-desc").disabled, true);
+	assert.ok(find(items, "sort-clear") && find(items, "filter-clear") && find(items, "unfreeze"));
+	assert.equal(find(items, "hide").disabled, true);
+	assert.equal(find(items, "freeze").disabled, true);
+});
+
+test("a cell filters by its value; calculated or edited cells do not", () => {
+	const cell = contextMenuItems(context({ kind: "cell" }));
+	assert.equal(ids(cell), "cut copy paste clear - filter-value - sort-asc sort-desc - hide");
+	assert.equal(find(contextMenuItems(context({ kind: "cell", blank: true })), "filter-value").label, "Filter to blank cells");
+	assert.equal(find(contextMenuItems(context({ kind: "cell", edited: true })), "filter-value"), undefined);
+	assert.equal(find(contextMenuItems(context({ kind: "cell", alreadyFiltered: true })), "filter-value").disabled, true);
+	const calculated = contextMenuItems(context({ kind: "cell", column: { ...column, calculated: true, sortable: false } }));
+	assert.equal(ids(calculated), "cut copy paste clear - hide");
+});
+
+test("a row offers the clipboard", () => {
+	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy paste clear");
+});

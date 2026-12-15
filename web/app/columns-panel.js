@@ -230,6 +230,15 @@ function freezeColumns(keys) {
 	applyLocalColumnLayout();
 }
 
+export function freezeThroughColumn(index) {
+	if (!state.page?.columns.length) return;
+	freezeColumns(state.page.columns.slice(0, index + 1).map((column) => column.key));
+}
+
+export function hideColumn(key) {
+	toggleColumnVisibility(key, false);
+}
+
 function freezeFirstColumn() {
 	if (!state.page?.columns.length) return;
 	freezeColumns([state.page.columns[0].key]);
@@ -241,7 +250,7 @@ function freezeThroughSelection() {
 	freezeColumns(state.page.columns.slice(0, end + 1).map((column) => column.key));
 }
 
-function unfreezeColumns() {
+export function unfreezeColumns() {
 	state.columnLayout.pinned = [];
 	applyLocalColumnLayout();
 }

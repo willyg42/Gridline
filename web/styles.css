@@ -655,3 +655,4 @@ kbd { padding: 2px 5px; border: 1px solid #d7dce5; border-radius: 4px; backgroun
 .server-workbook-list .owner { color: #667085; font-weight: 400; }
 .server-workbook-list .large-export-info { flex: 1 1 auto; min-width: 0; padding: 10px 12px; color: #263247; font-size: 13px; overflow-wrap: anywhere; }
 .server-workbook-list .large-export-info + .row-action { margin-left: 0; }
+.context-menu { position: fixed; right: auto; max-height: calc(100vh - 8px); overflow-y: auto; }

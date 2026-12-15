@@ -1,0 +1,224 @@
+// The right-click menu on cells, row numbers and column headers. It only gathers
+// what was clicked and calls the same actions the toolbar and panels use.
+import { elements } from "./elements.js";
+import { maximumPinnedColumns, state } from "./state.js";
+import { actions } from "./actions.js";
+import { showToast } from "./toast.js";
+import { contextMenuItems } from "./context-menu-model.js";
+import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
+import { selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
+import { clearSelectionOverlays } from "./cell-edits.js";
+import { overlayForCell } from "./cell-values.js";
+import { onGridCopy, onGridCut } from "./grid-events.js";
+import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
+import { freezeThroughColumn, hideColumn, unfreezeColumns } from "./columns-panel.js";
+import { openFilterPanel } from "./filters-panel.js";
+import { openColumnStats } from "./column-stats.js";
+import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
+
+const maximumFilters = 24;
+let menu = null;
+
+export function closeContextMenu(refocus = false) {
+	if (!menu) return;
+	menu.remove();
+	menu = null;
+	if (refocus) elements.grid.focus({ preventScroll: true });
+}
+
+// targetOf works out what was right-clicked and selects it, as a spreadsheet
+// does, unless it is already inside the selection.
+function targetOf(event) {
+	const header = event.target.closest("th");
+	const cell = event.target.closest("td");
+	const bounds = selectionBounds();
+	const within = (value, start, end) => value >= start && value <= end;
+	if (header) {
+		if (header.dataset.column === undefined) return null;
+		const column = Number(header.dataset.column);
+		if (state.selection.mode !== "columns" || !within(column, bounds.startColumn, bounds.endColumn)) selectColumn(column);
+		return { kind: "header", column, element: header };
+	}
+	if (cell?.dataset.rowHeader !== undefined) {
+		const row = Number(cell.dataset.rowHeader);
+		if (state.selection.mode !== "rows" || !within(row, bounds.startRow, bounds.endRow)) selectRow(row);
+		return { kind: "row", row, element: cell };
+	}
+	// The keyboard's menu key targets the grid itself: use the active cell.
+	const fromKeyboard = event.target === elements.grid;
+	const row = fromKeyboard ? state.selection.focusRow : Number(cell?.dataset.row);
+	const column = fromKeyboard ? state.selection.focusColumn : Number(cell?.dataset.column);
+	if (!Number.isInteger(row) || !Number.isInteger(column)) return null;
+	if (!within(row, bounds.startRow, bounds.endRow) || !within(column, bounds.startColumn, bounds.endColumn)) selectCell(row, column);
+	const element = elements.body.querySelector(`td[data-row="${row}"][data-column="${column}"]`);
+	return { kind: "cell", row, column, element: element || elements.grid };
+}
+
+function contextFor(target) {
+	const column = state.page.columns[target.column];
+	const context = { kind: target.kind, column };
+	if (!column) return context;
+	const value = target.kind === "cell" ? state.page.rows[target.row]?.[column.key] : undefined;
+	return {
+		...context,
+		index: target.column,
+		value,
+		blank: value === null || value === undefined || value === "",
+		edited: target.kind === "cell" && Boolean(overlayForCell(target.row, target.column)),
+		sort: state.sort,
+		direction: state.direction,
+		filtered: state.filters.some((filter) => filter.column === column.key),
+		filtersFull: state.filters.length >= maximumFilters,
+		alreadyFiltered: state.filters.some((filter) => filter.column === column.key && (filter.operator === "is_blank" ? value === null || value === undefined || value === "" : filter.operator === "equals" && filter.value === String(value))),
+		visibleColumns: state.page.columns.length,
+		maximumPinned: maximumPinnedColumns,
+		anyFrozen: state.columnLayout.pinned.length > 0,
+		partial: Boolean(state.page.nextCursor || state.page.previousCursor),
+	};
+}
+
+// clipboard runs the grid's own copy or cut handler, so a menu copy carries the
+// same text and formulas as the keyboard one.
+function clipboard(command, handler) {
+	const once = (event) => {
+		event.stopPropagation();
+		handler(event);
+	};
+	document.addEventListener("copy", once, true);
+	document.addEventListener("cut", once, true);
+	try {
+		if (!document.execCommand(command)) showToast(`The browser did not allow that. Press Ctrl+${command === "cut" ? "X" : "C"} to ${command}.`);
+	} finally {
+		document.removeEventListener("copy", once, true);
+		document.removeEventListener("cut", once, true);
+	}
+}
+
+async function paste() {
+	try {
+		const text = await navigator.clipboard.readText();
+		requestPaste(text, lastCopiedPayload(text));
+	} catch {
+		showToast("The browser did not allow reading the clipboard. Press Ctrl+V to paste.");
+	}
+}
+
+function filterByValue({ column, value, blank }) {
+	// Join a group whose conditions all have to match, or start one.
+	const group = state.filters.map((filter) => normalizedFilter(filter).group).find((name) => groupLogic(state.filters, name) === "and") || nextFilterGroup(state.filters);
+	state.filters = [...state.filters, { column: column.key, operator: blank ? "is_blank" : "equals", value: blank ? "" : String(value), group, groupLogic: "and" }];
+	actions.resetPaging("Applying filter in Snowflake…");
+}
+
+function sortBy(column, direction) {
+	state.sort = column ? column.key : "";
+	state.direction = direction;
+	actions.resetPaging(column ? `Sorting by ${column.label}…` : "Clearing the sort…");
+}
+
+const runners = {
+	cut: () => clipboard("cut", onGridCut),
+	copy: () => clipboard("copy", onGridCopy),
+	paste,
+	clear: () => clearSelectionOverlays("Clear range"),
+	"filter-value": filterByValue,
+	"sort-asc": ({ column }) => sortBy(column, "asc"),
+	"sort-desc": ({ column }) => sortBy(column, "desc"),
+	"sort-clear": () => sortBy(null, "asc"),
+	filter: ({ column }) => openFilterPanel(column.key),
+	"filter-clear": ({ column }) => {
+		state.filters = state.filters.filter((filter) => filter.column !== column.key);
+		actions.resetPaging("Clearing filters…");
+	},
+	hide: ({ column }) => hideColumn(column.key),
+	freeze: ({ index }) => freezeThroughColumn(index),
+	unfreeze: () => unfreezeColumns(),
+	statistics: ({ index }) => {
+		selectColumn(index);
+		openColumnStats();
+	},
+	"calculated-edit": ({ column }) => {
+		const definition = calculatedColumnDefinition(column.key);
+		if (definition) openCalculatedColumnDialog(definition);
+	},
+	"calculated-add": () => openCalculatedColumnDialog(),
+};
+
+function buildMenu(items, context) {
+	const list = document.createElement("div");
+	list.className = "file-menu-list context-menu";
+	list.setAttribute("role", "menu");
+	list.setAttribute("aria-label", context.column ? `${context.column.label} actions` : "Row actions");
+	for (const entry of items) {
+		if (!entry) {
+			const separator = document.createElement("div");
+			separator.className = "menu-separator";
+			separator.setAttribute("role", "separator");
+			list.append(separator);
+			continue;
+		}
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "menu-item";
+		button.setAttribute("role", "menuitem");
+		button.dataset.action = entry.id;
+		button.textContent = entry.label;
+		button.disabled = entry.disabled;
+		const page = state.page;
+		button.addEventListener("click", () => {
+			closeContextMenu(true);
+			// Rows may have been replaced while the menu was open.
+			if (state.page === page) runners[entry.id](context);
+		});
+		list.append(button);
+	}
+	return list;
+}
+
+function onMenuKeydown(event) {
+	const items = [...menu.querySelectorAll(".menu-item:not(:disabled)")];
+	const current = items.indexOf(document.activeElement);
+	const moves = { ArrowDown: current + 1, ArrowUp: current < 0 ? items.length - 1 : current - 1, Home: 0, End: items.length - 1 };
+	if (event.key === "Escape" || event.key === "Tab") closeContextMenu(true);
+	else if (event.key in moves) items[(moves[event.key] + items.length) % items.length]?.focus();
+	else return;
+	event.preventDefault();
+	event.stopPropagation();
+}
+
+export function onGridContextMenu(event) {
+	closeContextMenu();
+	// A pivot result has its own controls, and an empty grid has nothing to act on.
+	if (state.pivotResult || !state.page?.rows.length) return;
+	const target = targetOf(event);
+	if (!target) return;
+	event.preventDefault();
+	const context = contextFor(target);
+	menu = buildMenu(contextMenuItems(context), context);
+	menu.addEventListener("keydown", onMenuKeydown);
+	menu.addEventListener("contextmenu", (inner) => inner.preventDefault());
+	document.body.append(menu);
+	// Open at the pointer, or beside the target for the keyboard, kept on screen.
+	const rect = target.element.getBoundingClientRect();
+	const x = event.clientX || rect.left + 12;
+	const y = event.clientY || rect.bottom;
+	menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
+	menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
+	menu.querySelector(".menu-item:not(:disabled)")?.focus({ preventScroll: true });
+}
+
+export function registerContextMenuEvents() {
+	elements.grid.addEventListener("contextmenu", onGridContextMenu);
+	// Not every browser turns these keys into a contextmenu event.
+	elements.grid.addEventListener("keydown", (event) => {
+		if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+		event.preventDefault();
+		onGridContextMenu({ target: elements.grid, clientX: 0, clientY: 0, preventDefault() {} });
+	});
+	document.addEventListener("mousedown", (event) => {
+		if (menu && !menu.contains(event.target)) closeContextMenu();
+	}, true);
+	elements.grid.addEventListener("scroll", () => closeContextMenu(), { passive: true });
+	window.addEventListener("resize", () => closeContextMenu());
+	window.addEventListener("blur", () => closeContextMenu());
+}

@@ -99,6 +99,7 @@ function buildHeader(window) {
   corner.textContent = "#";
 	corner.title = "Select all cells on this page";
 	corner.addEventListener("mousedown", (event) => {
+		if (event.button > 0) return;
 		event.preventDefault();
 		selectAllCells();
 	});
@@ -125,6 +126,7 @@ function buildHeader(window) {
 	selector.title = `Select ${column.label} column`;
 	selector.setAttribute("aria-label", `Select ${column.label} column`);
 	selector.addEventListener("mousedown", (event) => {
+		if (event.button > 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		selectColumn(columnIndex, event.shiftKey);

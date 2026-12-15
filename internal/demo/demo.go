@@ -20,6 +20,11 @@ import (
 
 const RowCount int64 = 1_248_395_172
 
+// maximumFilterScan is how many generated rows one search or filtered page looks
+// through. The rows are made on demand, so without a limit a filter that matches
+// very little would generate the whole table.
+const maximumFilterScan = 1_000_000
+
 type Provider struct{}
 
 var Columns = []model.Column{
@@ -33,7 +38,7 @@ var Columns = []model.Column{
 	{Key: "status", Label: "Status", Type: "status", Width: 110, Sortable: true},
 }
 
-func (Provider) Query(_ context.Context, spec model.QuerySpec) (model.QueryPage, error) {
+func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return model.QueryPage{}, errors.New("unknown demo source")
 	}
@@ -66,7 +71,14 @@ func (Provider) Query(_ context.Context, spec model.QuerySpec) (model.QueryPage,
 
 	rows := make([]map[string]any, 0, spec.Limit)
 	scan := start
-	for scan < RowCount && len(rows) < spec.Limit {
+	end := RowCount
+	if spec.Search != "" || len(spec.Filters) > 0 {
+		end = min(RowCount, start+maximumFilterScan)
+	}
+	for scan < end && len(rows) < spec.Limit {
+		if scan%4096 == 0 && ctx.Err() != nil {
+			return model.QueryPage{}, ctx.Err()
+		}
 		row := Row(scan)
 		scan++
 		if (spec.Search == "" || rowMatches(row, spec.Search)) && RowMatchesFilters(row, spec.Filters) {
@@ -101,7 +113,7 @@ func (Provider) Query(_ context.Context, spec model.QuerySpec) (model.QueryPage,
 		QueryID: fmt.Sprintf("demo-%x", start+int64(spec.Limit)), ElapsedMS: 42,
 		Warehouse: "DEMO_WH", CountMode: "exact",
 	}
-	if next < RowCount {
+	if next < end || (next < RowCount && len(rows) == spec.Limit) {
 		page.NextCursor = encodeCursor(next)
 	}
 	if start > 0 {
@@ -182,7 +194,7 @@ func previousPageStart(start int64, limit int, search string, filters []model.Fi
 		return max(0, start-int64(limit))
 	}
 	matches := 0
-	for index := start - 1; index >= 0; index-- {
+	for index := start - 1; index >= max(0, start-maximumFilterScan); index-- {
 		row := Row(index)
 		if (search == "" || rowMatches(row, search)) && RowMatchesFilters(row, filters) {
 			matches++

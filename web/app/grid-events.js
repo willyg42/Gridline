@@ -10,7 +10,7 @@ import { clearSelectionOverlays, focusFormulaBar, redoEdit, startTypingInCell, u
 import {
 	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectRow, selectionBounds,
 } from "./grid-selection.js";
-import { applyPreparedPaste, gridRangeClipboardType, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
+import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
 import { loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
@@ -139,7 +139,9 @@ export function moveSelection(movement, extend) {
 function writeSelectionToClipboard(event) {
 	const { text, cells } = selectionTSV();
 	event.clipboardData.setData("text/plain", text);
-	event.clipboardData.setData(gridRangeClipboardType, JSON.stringify(selectionClipboardPayload()));
+	const payload = JSON.stringify(selectionClipboardPayload());
+	event.clipboardData.setData(gridRangeClipboardType, payload);
+	rememberCopy(text, payload);
 	return cells;
 }
 

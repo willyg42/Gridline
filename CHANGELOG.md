@@ -5,6 +5,12 @@ tags.
 
 ## Unreleased
 
+### Added
+- Right-click menus on cells, row numbers and column headers: cut, copy, paste, clear, filter by a cell's value, sort, hide, freeze, column totals and calculated columns. The menu key and Shift+F10 open them for the active cell.
+
+### Fixed
+- Demo data: a search or filter that matches very little no longer keeps generating rows for minutes. A demo page now looks through at most a million of them, and stops when the request is cancelled. Snowflake tables are not affected.
+
 ## 0.3.1 - 2026-12-14
 
 ### Changed
