@@ -48,6 +48,11 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if !validDemoColumn(spec.Sort) {
 		return model.QueryPage{}, errors.New("unknown sort column")
 	}
+	for _, key := range spec.ThenBy {
+		if !validDemoColumn(key.Column) {
+			return model.QueryPage{}, errors.New("unknown sort column")
+		}
+	}
 	for _, filter := range spec.Filters {
 		column, ok := demoColumn(filter.Column)
 		if !ok {
@@ -86,13 +91,20 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		}
 	}
 
-	if spec.Sort != "order_id" || spec.Direction == "desc" {
+	if spec.Sort != "order_id" || spec.Direction == "desc" || len(spec.ThenBy) > 0 {
+		keys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
 		sort.SliceStable(rows, func(i, j int) bool {
-			left, right := fmt.Sprint(rows[i][spec.Sort]), fmt.Sprint(rows[j][spec.Sort])
-			if spec.Direction == "desc" {
-				return left > right
+			for _, key := range keys {
+				left, right := fmt.Sprint(rows[i][key.Column]), fmt.Sprint(rows[j][key.Column])
+				if left == right {
+					continue
+				}
+				if key.Direction == "desc" {
+					return left > right
+				}
+				return left < right
 			}
-			return left < right
+			return false
 		})
 	}
 	projectedRows := make([]map[string]any, len(rows))

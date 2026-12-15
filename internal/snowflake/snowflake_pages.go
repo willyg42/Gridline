@@ -182,7 +182,7 @@ func (provider *Provider) queryCurrent(parent context.Context, spec model.QueryS
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
 		return model.QueryPage{}, model.ErrSearchDisabled
 	}
-	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 {
+	if len(provider.cursorColumns) == 0 || len(spec.CalculatedColumns) > 0 || len(spec.ThenBy) > 0 {
 		return provider.queryOffsetCurrent(parent, spec)
 	}
 	plan, err := provider.buildSeekQueryPlan(spec)
@@ -391,30 +391,44 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 	orderSQL, windowOrder := "", ""
 	var windowArgs []any
 	if spec.Sort != "" {
-		sortSQL, sortExpression := "", ""
-		if calculation, found := calculationLookup[strings.ToLower(spec.Sort)]; found {
-			sortSQL = quoteSnowflakeIdentifier(calculation.spec.Key)
-			sortExpression, windowArgs = "("+calculation.expression.SQL+")", calculation.expression.Args
-			projections = appendProjectionIfMissing(projections, queryProjection{
-				key: calculation.spec.Key, sql: calculation.expression.SQL + " AS " + quoteSnowflakeIdentifier(calculation.spec.Key),
-				args: calculation.expression.Args, column: calculation.column,
-			})
-		} else {
-			sortColumn, found := provider.resolveColumn(spec.Sort)
-			if !found || !isSnowflakeSortable(sortColumn.databaseType) {
-				return offsetQueryPlan{}, fmt.Errorf("column %q cannot be sorted", spec.Sort)
+		sortKeys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
+		var orderParts, windowParts []string
+		for _, key := range sortKeys {
+			sortSQL, sortExpression := "", ""
+			if calculation, found := calculationLookup[strings.ToLower(key.Column)]; found {
+				sortSQL = quoteSnowflakeIdentifier(calculation.spec.Key)
+				sortExpression = "(" + calculation.expression.SQL + ")"
+				windowArgs = append(windowArgs, calculation.expression.Args...)
+				projections = appendProjectionIfMissing(projections, queryProjection{
+					key: calculation.spec.Key, sql: calculation.expression.SQL + " AS " + quoteSnowflakeIdentifier(calculation.spec.Key),
+					args: calculation.expression.Args, column: calculation.column,
+				})
+			} else {
+				sortColumn, found := provider.resolveColumn(key.Column)
+				if !found || !isSnowflakeSortable(sortColumn.databaseType) {
+					return offsetQueryPlan{}, fmt.Errorf("column %q cannot be sorted", key.Column)
+				}
+				sortSQL = quoteSnowflakeIdentifier(sortColumn.name)
+				sortExpression = sortSQL
 			}
-			sortSQL = quoteSnowflakeIdentifier(sortColumn.name)
-			sortExpression = sortSQL
+			direction := "ASC"
+			if key.Direction == "desc" {
+				direction = "DESC"
+			}
+			orderParts = append(orderParts, fmt.Sprintf("%s %s NULLS LAST", sortSQL, direction))
+			windowParts = append(windowParts, fmt.Sprintf("%s %s NULLS LAST", sortExpression, direction))
 		}
+		// Ties end in the configured key, in the first column's direction.
 		direction := "ASC"
 		if spec.Direction == "desc" {
 			direction = "DESC"
 		}
-		orderParts := []string{fmt.Sprintf("%s %s NULLS LAST", sortSQL, direction)}
-		windowParts := []string{fmt.Sprintf("%s %s NULLS LAST", sortExpression, direction)}
 		for _, cursorColumn := range provider.cursorColumns {
-			if !strings.EqualFold(cursorColumn.name, spec.Sort) {
+			named := false
+			for _, key := range sortKeys {
+				named = named || strings.EqualFold(cursorColumn.name, key.Column)
+			}
+			if !named {
 				orderParts = append(orderParts, fmt.Sprintf("%s %s", quoteSnowflakeIdentifier(cursorColumn.name), direction))
 				windowParts = append(windowParts, fmt.Sprintf("%s %s", quoteSnowflakeIdentifier(cursorColumn.name), direction))
 			}

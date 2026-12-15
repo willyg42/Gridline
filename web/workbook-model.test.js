@@ -278,3 +278,11 @@ test("keeps a raised pivot cell limit and drops any other value", () => {
 	assert.equal("leafLimit" in build(500), false, "the default is not stored");
 	assert.equal("leafLimit" in build(77), false);
 });
+
+test("a saved view keeps up to three further sort keys after a first sort", () => {
+	const keep = (view) => normalizeWorkbook({ activeId: "a", worksheets: [{ id: "a", name: "A", source: "DB.S.T", view }] });
+	const sheet = (workbook) => connectedTableForWorksheet(workbook.worksheets[0]).view;
+	const thenBy = [{ column: "b", direction: "desc" }, { column: "a", direction: "asc" }, { column: "c", direction: "sideways" }, { column: "d" }, { column: "e" }];
+	assert.deepEqual(sheet(keep({ sort: "a", thenBy })).thenBy, [{ column: "b", direction: "desc" }, { column: "c", direction: "asc" }, { column: "d", direction: "asc" }]);
+	assert.deepEqual(sheet(keep({ sort: "", thenBy })).thenBy, []);
+});

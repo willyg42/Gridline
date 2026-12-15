@@ -6,7 +6,7 @@ function jsonResponse(status, value) {
 	return { ok: status >= 200 && status < 300, status, json: async () => value };
 }
 
-const query = { source: "DB.PUBLIC.T", pageSize: 250, sort: "", direction: "asc", search: "", filters: [], columns: ["A"], calculatedColumns: [] };
+const query = { source: "DB.PUBLIC.T", pageSize: 250, sort: "", direction: "asc", thenBy: [], search: "", filters: [], columns: ["A"], calculatedColumns: [] };
 
 test("creates and reuses a query session", async () => {
 	let session = null;

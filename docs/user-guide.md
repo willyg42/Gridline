@@ -26,8 +26,11 @@ the source table.
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. The menu key or Shift+F10 opens it for the
   active cell.
-- Click a column header to sort it. Sorting, filtering and search all run in
-  Snowflake over the whole table.
+- Click a column header to sort it. Hold Shift and click more headers to sort
+  by up to four columns: later columns settle ties in the earlier ones, and the
+  headings are numbered 1, 2, 3 and 4. Shift+click a column again to reverse it,
+  or use Then sort in the right-click menu; a plain click goes back to one
+  column. Sorting, filtering and search all run in Snowflake over the whole table.
 - **Rows available** is the size of the whole table. While a search or filter
   applies, **Matching rows** counts the rows it selects when you ask.
 - Click a column's letter to select the whole column, then **Column
