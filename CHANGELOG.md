@@ -5,7 +5,10 @@ tags.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-14
+
 ### Changed
+- Release downloads are built with the latest stable Go, which includes its security fixes.
 - Fixed: paging a large table without a configured key could repeat some rows and never show others when it was sorted, filtered or searched. On a real 100,000,000-row table, re-reading one sorted page returned 500 different rows. Those pages now end in a fixed tie-breaker (the configured key, or a hash of every column), which costs about 0.5 to 2 seconds a page at that size. Plain browsing is unchanged.
 - Numbers are no longer rounded to three decimals: `0.00001234` showed as `0` and `1234.56789` as `1,234.568`. Currency, percentages and a chosen number of decimals round as before.
 - Selecting a column of a table that is only partly loaded now says **Loaded rows only** in the status bar, and the footer button reads **Total all rows**. Column statistics include the Sum and Average of a number column over the whole table.
