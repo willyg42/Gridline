@@ -97,7 +97,8 @@ shows "hosted"). This is how the Snowpark Container Services deployment works
    and passphrase variables exist for secret managers that inject environment
    variables, which can be more widely observable on some hosts.
 3. Copy `.env.example` to `.env`, set `APP_DATA_MODE=snowflake`, and start the
-   app with `.scriptsun.ps1`.
+   app with `.scripts
+un.ps1`.
 
 The app pings Snowflake at startup and exits rather than silently falling back
 to demo data when configuration or authentication fails. Containers set
@@ -124,6 +125,9 @@ to demo data when configuration or authentication fails. Containers set
   `SNOWFLAKE_COUNT_CACHE_TTL`; `off` disables exact counts, and
   `SNOWFLAKE_APPROXIMATE_ROWS` can supply an estimate instead. Full-table counts
   never change with search or filters.
+- `GRIDLINE_QUERY_TIMEOUT_SECONDS` sets how long a page, count, pivot or
+  statistic query may run before it is cancelled (60 by default; 10 to 1,800).
+  A large sort on a small warehouse may need more.
 - `GRIDLINE_EXPORT_MAX_ROWS` and `GRIDLINE_EXPORT_MAX_MINUTES` raise the
   export limits (1,000,000 rows and 15 minutes by default).
 - `GRIDLINE_EXPORT_STAGED=on` turns on large exports that Snowflake writes in

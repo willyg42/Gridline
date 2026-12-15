@@ -6,14 +6,40 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"regexp"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/willyg42/gridline/internal/model"
 )
 
-const snowflakeQueryTimeout = 60 * time.Second
+// snowflakeQueryTimeout bounds each warehouse query for a page, a count of
+// matching rows, a pivot or a column statistic. A large sort on a small
+// warehouse can need longer, so GRIDLINE_QUERY_TIMEOUT_SECONDS raises it.
+var snowflakeQueryTimeout = queryTimeoutFrom(os.Getenv("GRIDLINE_QUERY_TIMEOUT_SECONDS"))
+
+const (
+	defaultQueryTimeout = 60 * time.Second
+	minimumQueryTimeout = 10 * time.Second
+	maximumQueryTimeout = 30 * time.Minute
+)
+
+// queryTimeoutFrom reads a number of seconds. A missing, unreadable or
+// out-of-range value (under 10 seconds or over 30 minutes) means the default.
+func queryTimeoutFrom(value string) time.Duration {
+	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		return defaultQueryTimeout
+	}
+	timeout := time.Duration(seconds) * time.Second
+	if timeout < minimumQueryTimeout || timeout > maximumQueryTimeout {
+		return defaultQueryTimeout
+	}
+	return timeout
+}
 
 const snowflakeCountTimeout = 5 * time.Minute
 
