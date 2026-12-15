@@ -10,6 +10,7 @@ export const elements = {
 	metricsEmpty: document.querySelector("#metricsEmpty"),
 	savedState: document.querySelector("#savedState"),
 	helpButton: document.querySelector("#helpButton"),
+	themeButton: document.querySelector("#themeButton"),
 	shortcutDialog: document.querySelector("#shortcutDialog"),
 	shortcutList: document.querySelector("#shortcutList"),
 	closeShortcuts: document.querySelector("#closeShortcutsButton"),

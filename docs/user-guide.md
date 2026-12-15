@@ -41,6 +41,9 @@ the source table.
   column or change the search or filters, press **Compute** to update.
 - A column of numbers also gets its **Sum** and **Average** there. When the
   table has more rows than are loaded, the button reads **Total all rows**.
+- The ◐ button at the top right switches between the system's light or dark
+  setting, light and dark. Chart and conditional-format colors do not change
+  with the theme yet.
 
 ### Jumping to a row or cell
 
