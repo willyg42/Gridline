@@ -62,9 +62,10 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   counts only rows that are loaded in the grid; a column selection on a larger
   table says **Loaded rows only**. Use **Total all rows** for the whole column.
 
-Typed values stay attached to the right rows. When a table has a verified row
-key they follow the row through sorts and filters; otherwise they belong to the
-current sort and filter, so a change can never move an edit onto a different
+When a table has a verified row key, typed values follow their row through
+sorts and filters. Otherwise they belong to a row's position under the current
+sort and filter: if the table's data changes, or Snowflake returns an unsorted,
+unfiltered table in another order, a typed value can end up beside a different
 row. A formula that refers to a row that is not loaded, or a hidden column,
 shows `#REF!`.
 
