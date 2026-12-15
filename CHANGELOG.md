@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Added
+- Sort by up to four columns: Shift+click more headers, or choose Then sort in a column's right-click menu. Headings are numbered, a plain click returns to one column, and the order is saved with the worksheet and used by exports.
+
 ## 0.5.0 - 2026-12-14
 
 ### Added

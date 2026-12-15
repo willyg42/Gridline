@@ -50,3 +50,20 @@ func TestValidateQuerySpecChecksCalculatedColumns(t *testing.T) {
 		t.Fatalf("a valid calculated column was rejected: %v", err)
 	}
 }
+
+func TestValidateQuerySpecChecksFurtherSorts(t *testing.T) {
+	good := QuerySpec{Sort: "region", ThenBy: []SortKey{{Column: "net_sales"}}}
+	if err := ValidateQuerySpec(&good); err != nil || good.ThenBy[0].Direction != "asc" {
+		t.Fatalf("expected a default direction, got %v %+v", err, good.ThenBy)
+	}
+	for name, spec := range map[string]QuerySpec{
+		"no first sort": {ThenBy: []SortKey{{Column: "a"}}},
+		"repeated":      {Sort: "a", ThenBy: []SortKey{{Column: "A"}}},
+		"bad direction": {Sort: "a", ThenBy: []SortKey{{Column: "b", Direction: "up"}}},
+		"too many":      {Sort: "a", ThenBy: []SortKey{{Column: "b"}, {Column: "c"}, {Column: "d"}, {Column: "e"}}},
+	} {
+		if err := ValidateQuerySpec(&spec); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}

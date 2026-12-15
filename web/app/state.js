@@ -26,6 +26,7 @@ export const state = {
 	cursorHistory: new Map([[1, ""]]),
 	sort: initialConnectedTable.view.sort,
 	direction: initialConnectedTable.view.direction,
+	thenBy: initialConnectedTable.view.thenBy || [],
 	search: initialConnectedTable.view.search,
 	filters: initialConnectedTable.view.filters,
 	pivot: initialConnectedTable.view.pivot || { rows: [], columns: [], measures: [] },

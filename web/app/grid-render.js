@@ -6,6 +6,7 @@ import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualC
 import { actions } from "./actions.js";
 import { formatDateValue, formatNumericValue, number } from "./format.js";
 import { showToast } from "./toast.js";
+import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
 import { columnPinnedOffsets } from "./column-layout.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -133,14 +134,23 @@ function buildHeader(window) {
 	});
 	const label = document.createElement("span");
 	label.className = "column-label";
-    const arrow = state.sort === column.key ? (state.direction === "asc" ? " ↑" : " ↓") : "";
+    const arrow = sortArrow(state, column.key);
 	label.textContent = column.label + arrow;
-	label.title = column.calculated ? column.expression : column.sortable ? `Sort by ${column.label}` : column.label;
+	label.title = column.calculated ? column.expression : column.sortable ? `Sort by ${column.label} (Shift+click to sort by several columns)` : column.label;
 	label.addEventListener("click", (event) => {
 		event.stopPropagation();
 		if (!column.sortable) return;
-		state.direction = state.sort === column.key && state.direction === "asc" ? "desc" : "asc";
-		state.sort = column.key;
+		if (event.shiftKey) {
+			const next = sortWith(state, column.key);
+			if (!next) {
+				showToast("Sort by at most four columns.");
+				return;
+			}
+			Object.assign(state, next);
+			actions.resetPaging(`Adding ${column.label} to the sort…`);
+			return;
+		}
+		Object.assign(state, sortOnly(state, column.key));
 		const directionLabel = state.direction === "asc" ? "ascending" : "descending";
 		actions.resetPaging(`Sorting by ${column.label} (${directionLabel})…`);
 	});

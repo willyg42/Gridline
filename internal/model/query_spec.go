@@ -29,6 +29,30 @@ func ValidateQuerySpec(spec *QuerySpec) error {
 	if spec.Direction != "asc" && spec.Direction != "desc" {
 		return errors.New("direction must be asc or desc")
 	}
+	if len(spec.ThenBy) > MaximumThenBy {
+		return fmt.Errorf("a maximum of %d further sort columns is supported", MaximumThenBy)
+	}
+	if len(spec.ThenBy) > 0 && strings.TrimSpace(spec.Sort) == "" {
+		return errors.New("further sort columns need a first sort column")
+	}
+	seenSorts := map[string]bool{strings.ToLower(strings.TrimSpace(spec.Sort)): true}
+	for index, key := range spec.ThenBy {
+		key.Column = strings.TrimSpace(key.Column)
+		if key.Column == "" {
+			return errors.New("each further sort needs a column")
+		}
+		if key.Direction == "" {
+			key.Direction = "asc"
+		}
+		if key.Direction != "asc" && key.Direction != "desc" {
+			return errors.New("sort direction must be asc or desc")
+		}
+		if seenSorts[strings.ToLower(key.Column)] {
+			return fmt.Errorf("column %q is already sorted", key.Column)
+		}
+		seenSorts[strings.ToLower(key.Column)] = true
+		spec.ThenBy[index] = key
+	}
 	if len(spec.Filters) > 24 {
 		return errors.New("a maximum of 24 filters is supported")
 	}

@@ -18,16 +18,28 @@ type Column struct {
 }
 
 type QuerySpec struct {
-	Source            string                 `json:"source"`
-	Cursor            string                 `json:"-"`
-	Limit             int                    `json:"limit"`
-	Sort              string                 `json:"sort"`
-	Direction         string                 `json:"direction"`
+	Source    string `json:"source"`
+	Cursor    string `json:"-"`
+	Limit     int    `json:"limit"`
+	Sort      string `json:"sort"`
+	Direction string `json:"direction"`
+	// ThenBy lists further sort keys applied, in order, to rows that tie on
+	// Sort. It needs a primary Sort and is limited to MaximumThenBy keys.
+	ThenBy            []SortKey              `json:"thenBy,omitempty"`
 	Search            string                 `json:"search"`
 	Filters           []Filter               `json:"filters"`
 	Columns           []string               `json:"columns"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 }
+
+// SortKey is one further ordering column and its direction ("asc" or "desc").
+type SortKey struct {
+	Column    string `json:"column"`
+	Direction string `json:"direction"`
+}
+
+// MaximumThenBy is how many sort keys may follow the primary one.
+const MaximumThenBy = 3
 
 type Filter struct {
 	Column   string `json:"column"`

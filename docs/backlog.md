@@ -99,8 +99,6 @@ improvement plan turns it on.
 
 - Saved views: export and import a worksheet's query definition.
 - Query history for the session, with re-run.
-- Multi-column sort, and a right-click header menu (sort, filter, hide, freeze,
-  format).
 - A command palette for every action, and find-next in results.
 - Natural language to a structured filter and pivot (never raw SQL from the
   browser), shown for review before it runs.

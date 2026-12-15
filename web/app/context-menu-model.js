@@ -12,13 +12,18 @@ const item = (id, label, disabled = false) => ({ id, label, disabled });
 
 const clipboardItems = () => [item("cut", "Cut"), item("copy", "Copy"), item("paste", "Paste"), item("clear", "Clear contents")];
 
-function sortItems({ column, sort, direction }) {
+function sortItems({ column, sort, direction, thenBy = [] }) {
 	if (!column.sortable) return [];
 	const [ascending, descending] = sortLabels(column.type);
 	const sorted = sort === column.key;
+	const further = thenBy.find((key) => key.column === column.key);
+	const canAdd = Boolean(sort) && !sorted;
+	const full = !further && thenBy.length >= 3;
 	return [
 		item("sort-asc", ascending, sorted && direction === "asc"),
 		item("sort-desc", descending, sorted && direction === "desc"),
+		...(canAdd ? [item("sort-then-asc", ascending.replace(/^Sort/, "Then sort"), full || further?.direction === "asc"), item("sort-then-desc", descending.replace(/^Sort/, "Then sort"), full || further?.direction === "desc")] : []),
+		...(further ? [item("sort-remove", "Remove from sort")] : []),
 		...(sorted ? [item("sort-clear", "Clear sort")] : []),
 	];
 }

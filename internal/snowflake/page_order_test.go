@@ -52,3 +52,21 @@ func TestOffsetPagesEndInAStableOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestOffsetPlanOrdersByEveryKeyThenTheRowKey(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	provider.cursorColumns = []snowflakeColumn{provider.columns[0]}
+	spec := model.QuerySpec{Limit: 100, Sort: "region", Direction: "asc", ThenBy: []model.SortKey{{Column: "net_sales", Direction: "desc"}}}
+	plan, err := provider.buildOffsetQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `ORDER BY "REGION" ASC NULLS LAST, "NET_SALES" DESC NULLS LAST`
+	if !strings.Contains(plan.SQL, want) {
+		t.Fatalf("expected %q in %s", want, plan.SQL)
+	}
+	spec.ThenBy = []model.SortKey{{Column: "no_such_column", Direction: "asc"}}
+	if _, err := provider.buildOffsetQueryPlan(spec); err == nil {
+		t.Fatal("expected an unknown further sort column to be refused")
+	}
+}

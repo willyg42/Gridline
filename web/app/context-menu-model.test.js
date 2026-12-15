@@ -35,3 +35,15 @@ test("a cell filters by its value; calculated or edited cells do not", () => {
 test("a row offers the clipboard", () => {
 	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy paste clear");
 });
+
+test("with a sort in place another column can be added to it", () => {
+	const other = { key: "region", label: "Region", type: "text", sortable: true };
+	const items = contextMenuItems(context({ kind: "header", column: other, sort: "net", direction: "asc" }));
+	assert.equal(find(items, "sort-then-asc").label, "Then sort A to Z");
+	assert.equal(find(items, "sort-clear"), undefined);
+	const further = contextMenuItems(context({ kind: "header", column: other, sort: "net", thenBy: [{ column: "region", direction: "desc" }] }));
+	assert.equal(find(further, "sort-then-desc").disabled, true);
+	assert.ok(find(further, "sort-remove"));
+	const full = contextMenuItems(context({ kind: "header", column: other, sort: "net", thenBy: ["a", "b", "c"].map((column) => ({ column, direction: "asc" })) }));
+	assert.equal(find(full, "sort-then-asc").disabled, true);
+});

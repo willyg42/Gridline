@@ -53,6 +53,7 @@ function setUp({ pageSize = 3 } = {}) {
 	state.pageSize = pageSize;
 	state.sort = "";
 	state.direction = "asc";
+	state.thenBy = [];
 	state.search = "";
 	state.filters = [];
 	state.calculatedColumns = [];
@@ -111,7 +112,7 @@ test("a snapshot of the query copies the live settings", () => {
 	state.calculatedColumns = [{ key: "__calculated__a", name: "A", expression: "=1", type: "number", extra: "no" }];
 	const snapshot = load.createQuerySnapshot();
 	assert.deepEqual(snapshot, {
-		source: "DB.S.T", pageSize: 3, sort: "n", direction: "desc", search: "x", filters: [{ column: "n", operator: "gt", value: "1" }], columns: [],
+		source: "DB.S.T", pageSize: 3, sort: "n", direction: "desc", thenBy: [], search: "x", filters: [{ column: "n", operator: "gt", value: "1" }], columns: [],
 		calculatedColumns: [{ key: "__calculated__a", name: "A", expression: "=1", type: "number" }],
 	});
 	state.filters[0].value = "changed";

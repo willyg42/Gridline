@@ -47,6 +47,7 @@ export function drillThroughPath(path, options = {}) {
 			...defaultWorksheetView(),
 			sort: state.sort,
 			direction: state.direction,
+			thenBy: structuredClone(state.thenBy),
 			search: state.search,
 			filters: [...structuredClone(state.filters), ...pivotFiltersForRequest(state.pivot?.filters), ...detailFilters],
 			pageSize: state.pageSize,
@@ -70,7 +71,7 @@ export function insertPivotWorksheet() {
 		tableName: `${activeConnectedTable()?.name || "Connected table"} pivot`,
 		source: state.source,
 		columnLayout: state.columnLayout,
-		view: { ...defaultWorksheetView(), sort: state.sort, direction: state.direction, search: state.search, filters: structuredClone(state.filters), pageSize: state.pageSize },
+		view: { ...defaultWorksheetView(), sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy), search: state.search, filters: structuredClone(state.filters), pageSize: state.pageSize },
 		calculatedColumns: state.calculatedColumns,
 	});
 	state.worksheets.push(sheet);

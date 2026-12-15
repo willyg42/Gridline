@@ -15,6 +15,7 @@
 			limit: query.pageSize,
 			sort: query.sort,
 			direction: query.direction,
+			thenBy: query.thenBy,
 			search: query.search,
 			filters: query.filters,
 			columns: query.columns,

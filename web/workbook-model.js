@@ -15,8 +15,23 @@
 		return { order: [], hidden: [], pinned: [], widths: {} };
 	}
 
+	// normalizeThenBy keeps up to three further sort keys, each with a column and
+	// a direction, and only after a first sort.
+	function normalizeThenBy(value, sort) {
+		if (!sort || !Array.isArray(value)) return [];
+		const seen = new Set([sort]);
+		const keys = [];
+		for (const key of value) {
+			const column = typeof key?.column === "string" ? key.column : "";
+			if (!column || seen.has(column) || keys.length >= 3) continue;
+			seen.add(column);
+			keys.push({ column, direction: key.direction === "desc" ? "desc" : "asc" });
+		}
+		return keys;
+	}
+
 	function defaultWorksheetView() {
-		return { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, pivot: { rows: [], columns: [], measures: [] } };
+		return { sort: "", direction: "asc", thenBy: [], search: "", filters: [], pageSize: 250, pivot: { rows: [], columns: [], measures: [] } };
 	}
 
 	// A grouping (version 2 workbooks) is a pivot with rows and no columns; it is
@@ -100,6 +115,7 @@
 			...defaultWorksheetView(),
 			...source,
 			direction: source.direction === "desc" ? "desc" : "asc",
+			thenBy: normalizeThenBy(source.thenBy, source.sort),
 			filters: Array.isArray(source.filters) ? source.filters.map((filter) => ({ ...filter })) : [],
 			pivot,
 			pageSize,

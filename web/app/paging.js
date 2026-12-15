@@ -9,6 +9,7 @@ export function isCalculatedColumnKey(key) {
 export function buildQueryParams(cursor, query) {
 	const params = new URLSearchParams({ source: query.source, limit: String(query.pageSize), sort: query.sort, direction: query.direction });
 	if (cursor) params.set("cursor", cursor);
+	if (query.thenBy?.length) params.set("thenBy", JSON.stringify(query.thenBy));
 	if (query.search) params.set("search", query.search);
 	if (query.filters.length) params.set("filters", JSON.stringify(query.filters));
 	if (query.columns.length) params.set("columns", JSON.stringify(query.columns));
