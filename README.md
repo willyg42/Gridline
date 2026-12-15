@@ -43,8 +43,8 @@ covers every feature in detail.
      open a saved `.gridline` file with **File ▸ Open**. Double-clicking the
      file does not open it yet.
    - **Browser version** (`gridline`): opens in your web browser.
-2. Unzip it and run it. Release v0.2.0 has no macOS downloads; on a Mac use
-   v0.1.3 or build from source. Builds are not signed yet, so Windows or macOS
+2. Unzip it and run it. If the latest release has no macOS downloads, build from
+   source. Builds are not signed yet, so Windows or macOS
    may ask you to confirm the first launch.
 3. Choose **Explore the demo data** to look around with a sample table of 1.2
    billion rows, or **Connect to Snowflake** to use your own.
