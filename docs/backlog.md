@@ -102,4 +102,4 @@ improvement plan turns it on.
 - A command palette for every action.
 - Natural language to a structured filter and pivot (never raw SQL from the
   browser), shown for review before it runs.
-- High contrast, dark-mode colors for charts and conditional formats, and a screen-reader pass.
+- High contrast and a screen-reader pass.

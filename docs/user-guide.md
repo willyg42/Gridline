@@ -45,8 +45,8 @@ the source table.
   match and Shift+Enter to the previous. It does not look beyond those rows;
   use the search box (Ctrl+K) to search the whole table.
 - The ◐ button at the top right switches between the system's light or dark
-  setting, light and dark. Chart and conditional-format colors do not change
-  with the theme yet.
+  setting, light and dark. Chart and conditional-format colors are chosen to read
+  on either.
 
 ### Jumping to a row or cell
 

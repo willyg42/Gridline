@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  --conditional-red-text: #c00000;
   /* Every color below is themed: light here, dark in the two blocks that follow. */
   --c-0000002e: #0000002e;
   --c-15213866: #15213866;
@@ -219,6 +220,7 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --conditional-red-text: #ff8c8c;
   --c-0000002e: #e8e8e82e;
   --c-15213866: #b3c2de66;
   --c-17213a44: #b2bedb44;
@@ -433,6 +435,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --conditional-red-text: #ff8c8c;
     --c-0000002e: #e8e8e82e;
     --c-15213866: #b3c2de66;
     --c-17213a44: #b2bedb44;
@@ -1022,8 +1025,9 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .chart-axis-label { fill: var(--c-778397); font: 9px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--c-48556b); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
 .chart-axis-title { fill: var(--c-536078); font: 600 9px "DM Sans", sans-serif; }
-.chart-slice-label { fill: var(--c-ffffff); font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--c-0000002e); stroke-width: 2px; }
+.chart-slice-label { fill: #fff; font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--c-0000002e); stroke-width: 2px; }
 .chart-donut-total { fill: var(--ink); font: 700 15px "DM Sans", sans-serif; pointer-events: none; }
+.chart-slice { stroke: var(--surface); stroke-width: 1.5; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
 .chart-mark:hover { opacity: .72; }
 .chart-legend { position: absolute; right: 11px; top: 8px; display: flex; max-width: 68%; flex-wrap: wrap; justify-content: flex-end; gap: 5px 10px; color: var(--c-68758a); font-size: 8px; pointer-events: none; }
@@ -1306,3 +1310,4 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .find-bar .find-status { min-width: 130px; color: var(--muted); font-size: 11px; }
 .find-bar button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .find-bar button:disabled { opacity: .4; cursor: default; }
+.data-grid td.on-pale-fill { color: #172033; }
