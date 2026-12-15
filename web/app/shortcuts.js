@@ -19,6 +19,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "A"], label: "Select all loaded cells", handler: "grid", combos: ["Ctrl+A"] },
 			{ keys: ["Ctrl", "G"], label: "Go to a row or cell", handler: "document", combos: ["Ctrl+G"] },
 			{ keys: ["Ctrl", "K"], label: "Search rows", handler: "document", combos: ["Ctrl+K"] },
+			{ keys: ["Shift", "F10"], label: "Open the menu for the selection", handler: "browser" },
 		],
 	},
 	{

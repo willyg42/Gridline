@@ -17,6 +17,18 @@ export function selectionTSV() {
 	return selectionToTSV(selectionBounds(), (row, column) => getCellValue(row, column));
 }
 
+// The last range copied here, so a menu paste, which can only read plain text,
+// still brings its formulas along.
+let lastCopy = { text: "", payload: "" };
+
+export function rememberCopy(text, payload) {
+	lastCopy = { text, payload };
+}
+
+export function lastCopiedPayload(text) {
+	return text.replace(/\r\n/g, "\n") === lastCopy.text ? lastCopy.payload : "";
+}
+
 export function selectionClipboardPayload() {
 	const bounds = selectionBounds();
 	const matrix = [];

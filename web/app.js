@@ -28,6 +28,7 @@ import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
 import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/workbook-persistence.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
+import { registerContextMenuEvents } from "./app/context-menu.js";
 import { registerToolbarEvents } from "./app/toolbar-events.js";
 import { registerShortcutSheet } from "./app/shortcuts.js";
 
@@ -57,6 +58,7 @@ registerActions({
 
 registerToolbarEvents();
 registerGridEvents();
+registerContextMenuEvents();
 registerColumnsPanelEvents();
 registerFilterEvents();
 registerColumnStatsEvents();

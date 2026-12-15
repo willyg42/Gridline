@@ -19,6 +19,10 @@ the source table.
 - **Filter** builds conditions by column type: text, lists, ranges, blanks and
   relative dates, grouped with All or Any. Value suggestions show at most 100
   matching values. Click a filter chip to edit it.
+- Right-click a cell, row number or column header for a menu: cut, copy, paste
+  and clear; filter by that cell's value; sort, hide or freeze the column; its
+  totals; and calculated columns. The menu key or Shift+F10 opens it for the
+  active cell.
 - Click a column header to sort it. Sorting, filtering and search all run in
   Snowflake over the whole table.
 - **Rows available** is the size of the whole table. While a search or filter
