@@ -1297,3 +1297,12 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .server-workbook-list .large-export-info { flex: 1 1 auto; min-width: 0; padding: 10px 12px; color: var(--c-263247); font-size: 13px; overflow-wrap: anywhere; }
 .server-workbook-list .large-export-info + .row-action { margin-left: 0; }
 .context-menu { position: fixed; right: auto; max-height: calc(100vh - 8px); overflow-y: auto; }
+
+/* Find in the loaded rows (Ctrl+F). */
+.find-bar { position: fixed; z-index: 40; top: 64px; right: 40px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 10px 30px #17213a2e; }
+.find-bar[hidden] { display: none; }
+.find-bar input { width: 220px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.find-bar.no-match input { border-color: #c33b4b; }
+.find-bar .find-status { min-width: 130px; color: var(--muted); font-size: 11px; }
+.find-bar button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
+.find-bar button:disabled { opacity: .4; cursor: default; }
