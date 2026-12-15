@@ -6,6 +6,8 @@ tags.
 ## Unreleased
 
 ### Changed
+- Numbers are no longer rounded to three decimals: `0.00001234` showed as `0` and `1234.56789` as `1,234.568`. Currency, percentages and a chosen number of decimals round as before.
+- Selecting a column of a table that is only partly loaded now says **Loaded rows only** in the status bar, and the footer button reads **Total all rows**. Column statistics include the Sum and Average of a number column over the whole table.
 - A new pivot no longer keeps its starting Count of Rows once you tick a number: ticking Net sales gives just the Sum, and unticking every value brings the count back. The Decimals box says it takes 0 to 6, and the pivot panel's field list is taller on large screens and no longer scrolls sideways. From a walkthrough in the desktop window.
 - Pivots now take up to four row fields, three column fields and six fields combined (before: three, two and four). Timed on a real warehouse: five and six combined fields over 5,000,000 rows ran in 1.5 to 3.5 seconds on an X-Small warehouse, about the same as four.
 - The search box now works on any table opened from a local sign-in. It searches the table's text columns (at most eight); before, search stayed off unless the operator had set `SNOWFLAKE_SEARCH_COLUMNS`. That setting also accepts `auto`, and hosted deployments keep search off until it is set.

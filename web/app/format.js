@@ -3,12 +3,17 @@
 // number formats whole numbers with thousands separators ("1,234").
 export const number = new Intl.NumberFormat("en-US");
 
+// Automatic numbers are not rounded: a decimal that arrives as text keeps every
+// digit, and a floating-point number shows its 15 reliable ones. Currency,
+// percent and a chosen number of decimals round as asked.
 export function formatNumericValue(value, kind, decimals) {
 	const options = {};
 	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
 	if (kind === "percent") options.style = "percent";
 	if (Number.isInteger(decimals)) Object.assign(options, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 	else if (kind === "percent") options.minimumFractionDigits = 1;
+	else if (kind === "number" && typeof value === "string") options.maximumFractionDigits = 20;
+	else if (kind === "number" && !Number.isInteger(value)) options.maximumSignificantDigits = 15;
 	return new Intl.NumberFormat("en-US", options).format(value);
 }
 
@@ -25,8 +30,11 @@ export function formatDateValue(value) {
 	return new Intl.DateTimeFormat("en-US", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "UTC" }).format(date);
 }
 
+// A summary such as an average keeps six decimals, and six digits when it is
+// smaller than one, so a small value never reads as zero.
 export function formatSummaryNumber(value) {
-	return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(value);
+	const options = Math.abs(Number(value)) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 6 };
+	return new Intl.NumberFormat("en-US", options).format(value);
 }
 
 export function compactNumber(value) {

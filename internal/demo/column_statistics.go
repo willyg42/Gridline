@@ -60,6 +60,13 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 		result.TopValues = topValues(counts, textValues)
 	} else if len(numbers) > 0 {
 		result.Histogram = histogram(numbers)
+		if result.Kind == "number" {
+			total := 0.0
+			for _, number := range numbers {
+				total += number
+			}
+			result.Sum, result.Average = total, total/float64(len(numbers))
+		}
 	}
 	result.QueryID = "demo-column-statistics"
 	result.ElapsedMS = time.Since(started).Milliseconds()

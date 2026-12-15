@@ -41,13 +41,16 @@ type ColumnStatistics struct {
 	Distinct int64  `json:"distinct"`
 	// DistinctApproximate is true when the provider estimated the distinct
 	// count rather than counting it exactly.
-	DistinctApproximate bool              `json:"distinctApproximate"`
-	Minimum             any               `json:"minimum"`
-	Maximum             any               `json:"maximum"`
-	Histogram           []HistogramBucket `json:"histogram,omitempty"`
-	TopValues           []DistinctValue   `json:"topValues,omitempty"`
-	QueryID             string            `json:"queryId"`
-	ElapsedMS           int64             `json:"elapsedMs"`
+	DistinctApproximate bool `json:"distinctApproximate"`
+	Minimum             any  `json:"minimum"`
+	Maximum             any  `json:"maximum"`
+	// Sum and Average are filled for number columns only.
+	Sum       any               `json:"sum,omitempty"`
+	Average   any               `json:"average,omitempty"`
+	Histogram []HistogramBucket `json:"histogram,omitempty"`
+	TopValues []DistinctValue   `json:"topValues,omitempty"`
+	QueryID   string            `json:"queryId"`
+	ElapsedMS int64             `json:"elapsedMs"`
 }
 
 type TableColumnStatistician interface {

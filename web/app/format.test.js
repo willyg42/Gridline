@@ -39,8 +39,18 @@ test("values that are not dates format as an empty string", () => {
 	assert.equal(formatDateValue(undefined), "");
 });
 
-test("summary numbers keep at most three decimals", () => {
-	assert.equal(formatSummaryNumber(1234.56789), "1,234.568");
+test("automatic numbers are not rounded", () => {
+	assert.equal(formatNumericValue(0.00001234, "number"), "0.00001234");
+	assert.equal(formatNumericValue("1234.56789", "number"), "1,234.56789");
+	assert.equal(formatNumericValue("12345678901234567.89", "number"), "12,345,678,901,234,567.89");
+	assert.equal(formatNumericValue("1234.50", "number"), "1,234.5");
+	assert.equal(formatNumericValue(0.1 + 0.2, "number"), "0.3");
+	assert.equal(formatNumericValue("1234.56789", "number", 2), "1,234.57");
+});
+
+test("summary numbers keep six decimals and never turn a small value into zero", () => {
+	assert.equal(formatSummaryNumber(1234.56789123), "1,234.567891");
+	assert.equal(formatSummaryNumber(0.0000000123), "0.0000000123");
 	assert.equal(formatSummaryNumber(10), "10");
 	assert.equal(formatSummaryNumber(0.1 + 0.2), "0.3");
 });

@@ -29,6 +29,8 @@ the source table.
   the current search and filters. Numbers and dates get a ten-bar
   distribution; text gets its ten most common values. If you pick another
   column or change the search or filters, press **Compute** to update.
+- A column of numbers also gets its **Sum** and **Average** there. When the
+  table has more rows than are loaded, the button reads **Total all rows**.
 
 ### Jumping to a row or cell
 
@@ -56,7 +58,9 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
   cells within the loaded rows.
-- The status bar shows Count, Sum, Average, Min and Max for the selection.
+- The status bar shows Count, Sum, Average, Min and Max for the selection. It
+  counts only rows that are loaded in the grid; a column selection on a larger
+  table says **Loaded rows only**. Use **Total all rows** for the whole column.
 
 Typed values stay attached to the right rows. When a table has a verified row
 key they follow the row through sorts and filters; otherwise they belong to the
@@ -68,7 +72,8 @@ shows `#REF!`.
 
 Select cells to show them as numbers, currency, percentages, dates or plain
 text, change decimal places and alignment, or clear formatting. Formatting
-changes only how values look.
+changes only how values look. Plain numbers show every decimal the value has;
+currency and percentages round to their usual places.
 
 **Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than, less
 than, between, equal to, text contains, blank or not blank, top or bottom N

@@ -239,6 +239,9 @@ function buildRow(rowData, rowIndex, window, paint = null) {
   return row;
 }
 
+// Passing decimal text straight to the formatter keeps digits a number would lose.
+const plainDecimal = /^-?\d+(\.\d+)?$/;
+
 export function setCellContent(cell, value, type, format = "", cellFormat = null) {
 	if (cellFormat?.alignment) cell.classList.add(`cell-align-${cellFormat.alignment}`);
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
@@ -246,7 +249,7 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	else if (typeof value === "string" && value.startsWith("#")) cell.textContent = value;
 	else if (numberFormat === "text") cell.textContent = String(value);
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
-	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(Number(value), numberFormat, cellFormat?.decimals);
+	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, cellFormat?.decimals);
   else if (!cellFormat?.numberFormat && type === "status") {
     const badge = document.createElement("span");
     badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;
