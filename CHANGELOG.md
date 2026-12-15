@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Added
+- Dark mode: the page follows the system's light or dark setting, and the ◐ button beside the help button switches between system, light and dark. The choice is remembered in the browser.
+
 ## 0.6.0 - 2026-12-15
 
 ### Added
