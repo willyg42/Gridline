@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-15
+
 ### Added
 - `GRIDLINE_QUERY_TIMEOUT_SECONDS` raises the 60-second limit on warehouse queries (up to 1,800 seconds), for large sorts on small warehouses.
 
