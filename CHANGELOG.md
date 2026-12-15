@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Changed
+- Dark mode now covers charts and conditional formats: pie slices are separated by the page color, a fill with no text color gets dark text, and "Red text" lightens on a dark page.
+
 ### Added
 - Find in the loaded rows: Ctrl+F opens a find bar that jumps between the cells containing some text. Enter goes to the next match, Shift+Enter to the previous, and it wraps around. It covers only the rows loaded on screen; the search box above the grid still searches the whole table.
 

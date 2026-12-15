@@ -94,7 +94,7 @@ function renderPieChart(body, chart, data, title) {
 	const layout = pieSlices(data, chart.size);
 	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
 	for (const slice of layout.slices) {
-		const mark = svgElement("path", { d: slice.path, fill: slice.color, stroke: "#ffffff", "stroke-width": 1.5, class: "chart-mark", tabindex: 0 });
+		const mark = svgElement("path", { d: slice.path, fill: slice.color, class: "chart-mark chart-slice", tabindex: 0 });
 		appendMark(svg, mark, data, slice.categoryIndex, -1, slice.value, sliceTitle(data, slice));
 		if (slice.label) {
 			const label = svgElement("text", { x: slice.label.x, y: slice.label.y, "text-anchor": "middle", class: "chart-slice-label" });

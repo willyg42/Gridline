@@ -126,3 +126,19 @@ test("the painter colors matching cells and leaves others alone", () => {
 	setUp();
 	assert.equal(panel.conditionalPainter(), null, "no rules, no painter");
 });
+
+test("a fill with no text color gets dark text, and red text follows the theme", () => {
+	setUp([
+		{ id: "a", column: "region", condition: "equal_to", value: "West", style: "red-fill" },
+		{ id: "b", column: "net_sales", condition: "top", count: 1, style: "red-text" },
+	]);
+	const paint = panel.conditionalPainter();
+	const filled = node("td");
+	paint(filled, state.page.columns[0], "West");
+	assert.equal(filled.style.backgroundColor, "#ffc7ce");
+	assert.ok(filled.classList.contains("on-pale-fill"));
+	const red = node("td");
+	paint(red, state.page.columns[1], 40);
+	assert.equal(red.style.color, "var(--conditional-red-text)");
+	assert.equal(red.classList.contains("on-pale-fill"), false);
+});

@@ -21,6 +21,10 @@ export function activeRules() {
 	return normalizeRules(state.conditionalFormats, columnTypes());
 }
 
+// themedText lets the plain red of "Red text" lighten on a dark page; the
+// other text colors are chosen to sit on their own pale fill.
+const themedText = (text) => (text === "#c00000" ? "var(--conditional-red-text)" : text);
+
 // conditionalPainter returns a function that colors one rendered cell, or null
 // when the worksheet has no rule for a shown column. Ranking rules (top, bottom,
 // color scale) are worked out once, over every loaded row.
@@ -37,7 +41,9 @@ export function conditionalPainter() {
 		if (!style) return;
 		cell.classList.add("conditional-format");
 		if (style.fill) cell.style.backgroundColor = style.fill;
-		if (style.text) cell.style.color = style.text;
+		if (style.text) cell.style.color = themedText(style.text);
+		// A pale fill needs dark text, whichever theme the page is in.
+		else if (style.fill) cell.classList.add("on-pale-fill");
 	};
 }
 
