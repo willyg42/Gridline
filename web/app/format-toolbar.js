@@ -6,7 +6,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { formatForCell, formulaCellKey } from "./cell-values.js";
+import { formatForCell, formulaCellKey, getCellValue } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { selectedCellCount, selectionBounds } from "./grid-selection.js";
 
@@ -103,7 +103,8 @@ function defaultDecimalsForActiveCell() {
 	const kind = format?.numberFormat || state.page.columns[column]?.type;
 	if (kind === "currency") return 2;
 	if (kind === "percent") return 1;
-	return 0;
+	const shown = /\.(\d+)$/.exec(String(getCellValue(row, column) ?? ""));
+	return Math.min(6, shown ? shown[1].length : 0);
 }
 
 export function adjustSelectionDecimals(delta) {

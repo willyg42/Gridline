@@ -20,7 +20,10 @@ const keyFor = (column) => JSON.stringify(statisticsDefinition(state, column));
 
 export function renderColumnStatsButton() {
 	if (!elements.columnStatsButton) return;
-	elements.columnStatsButton.hidden = !selectedColumn();
+	const column = selectedColumn();
+	elements.columnStatsButton.hidden = !column;
+	const partial = Boolean(state.page?.nextCursor || state.page?.previousCursor);
+	elements.columnStatsButton.textContent = column && partial && ["number", "currency", "percent"].includes(column.type) ? "Total all rows" : "Column statistics";
 	renderColumnStatsPanel();
 }
 

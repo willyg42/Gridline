@@ -22,15 +22,20 @@ export function statisticsDefinition({ source, search, filters, calculatedColumn
 const numberKinds = ["number", "currency", "percent"];
 
 function formatNumber(value, column) {
-	return ["currency", "percent"].includes(column.type) ? formatNumericValue(value, column.type) : formatSummaryNumber(value);
+	return formatNumericValue(value, ["currency", "percent"].includes(column.type) ? column.type : "number");
+}
+
+function formatAverage(value, column) {
+	const numeric = Number(value);
+	return column.type === "currency" ? formatNumericValue(numeric, "currency") : formatSummaryNumber(numeric);
 }
 
 export function formatStatisticValue(value, kind, column) {
 	if (value === null || value === undefined || value === "") return "—";
 	if (kind === "date") return formatDateValue(value) || String(value);
 	if (kind === "number" && numberKinds.includes(column.type)) {
-		const numeric = Number(value);
-		if (Number.isFinite(numeric)) return formatNumber(numeric, column);
+		// Decimal text goes through unchanged so no digit is lost.
+		if (Number.isFinite(Number(value))) return formatNumber(typeof value === "string" ? value : Number(value), column);
 	}
 	return String(value);
 }
@@ -46,6 +51,10 @@ function share(count, rows) {
 export function statisticsSummary(result, column) {
 	return [
 		{ label: "Rows", value: number.format(result.rows) },
+		...(result.sum === null || result.sum === undefined ? [] : [
+			{ label: "Sum", value: formatStatisticValue(result.sum, "number", column) },
+			{ label: "Average", value: formatAverage(result.average, column) },
+		]),
 		{ label: "Blank", value: `${number.format(result.blank)}${share(result.blank, result.rows)}` },
 		{
 			label: "Distinct values", value: `${result.distinctApproximate ? "≈ " : ""}${number.format(result.distinct)}`,
@@ -58,7 +67,7 @@ export function statisticsSummary(result, column) {
 
 function bound(value, kind, column) {
 	if (kind === "date") return formatDateValue(new Date(value * 1000).toISOString());
-	return formatNumber(value, column);
+	return ["currency", "percent"].includes(column.type) ? formatNumericValue(value, column.type) : formatSummaryNumber(value);
 }
 
 // statisticsBars is the chart under the summary: a histogram for numbers and

@@ -13,7 +13,8 @@ small one, and nothing is copied to your computer.
 ## What you can do
 
 - **Find a table by typing** its name, and open it in a familiar grid with
-  sorting, filters and search over the whole table, not just what is on screen.
+  sorting and filters over the whole table, not just what is on screen, and
+  search across its text columns.
 - **Work like a spreadsheet:** select ranges, copy and paste, type values and
   formulas, fill down, format numbers and dates, undo and redo, with the
   keyboard shortcuts you already know (press `?` to see them all).
@@ -39,7 +40,8 @@ covers every feature in detail.
 1. Download Gridline for Windows, macOS or Linux from the
    [releases page](https://github.com/willyg42/Gridline/releases).
    - **Desktop app** (`gridline-desktop`): opens in its own window. On Windows,
-     double-clicking a `.gridline` file opens it in the app.
+     open a saved `.gridline` file with **File ▸ Open**. Double-clicking the
+     file does not open it yet.
    - **Browser version** (`gridline`): opens in your web browser.
 2. Unzip it and run it. Release v0.2.0 has no macOS downloads; on a Mac use
    v0.1.3 or build from source. Builds are not signed yet, so Windows or macOS

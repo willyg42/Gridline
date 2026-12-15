@@ -13,8 +13,8 @@ import (
 func TestColumnStatisticsOfANumberReadsASummaryAndAHistogram(t *testing.T) {
 	db, fake := fakesql.New(t,
 		fakesql.Response{
-			Match: "APPROX_COUNT_DISTINCT", Columns: []string{"ROWS", "BLANK", "DISTINCT", "MIN_V", "MAX_V", "MIN_N", "MAX_N"},
-			Rows: [][]driver.Value{{int64(1000), int64(4), int64(950), float64(10), float64(110), float64(10), float64(110)}},
+			Match: "APPROX_COUNT_DISTINCT", Columns: []string{"ROWS", "BLANK", "DISTINCT", "MIN_V", "MAX_V", "MIN_N", "MAX_N", "SUM_V", "AVG_V"},
+			Rows: [][]driver.Value{{int64(1000), int64(4), int64(950), float64(10), float64(110), float64(10), float64(110), "12345678901234567.89", "59.500000"}},
 		},
 		fakesql.Response{
 			Match: "BUCKET", Columns: []string{"BUCKET", "COUNT"},
@@ -39,6 +39,9 @@ func TestColumnStatisticsOfANumberReadsASummaryAndAHistogram(t *testing.T) {
 		t.Fatalf("queries = %d", fake.CallCount())
 	}
 	summary := fake.Calls[0]
+	if !strings.Contains(summary.Query, "SUM(V), AVG(V)") || result.Sum != "12345678901234567.89" || result.Average != "59.500000" {
+		t.Fatalf("totals must come from the column, exactly: %v %v %s", result.Sum, result.Average, summary.Query)
+	}
 	if !strings.Contains(summary.Query, `SELECT "NET_SALES" AS V`) || !strings.Contains(summary.Query, "V::FLOAT AS N") {
 		t.Fatalf("summary = %s", summary.Query)
 	}
@@ -54,8 +57,8 @@ func TestColumnStatisticsOfANumberReadsASummaryAndAHistogram(t *testing.T) {
 func TestColumnStatisticsOfTextReadsTopValues(t *testing.T) {
 	db, fake := fakesql.New(t,
 		fakesql.Response{
-			Match: "APPROX_COUNT_DISTINCT", Columns: []string{"ROWS", "BLANK", "DISTINCT", "MIN_V", "MAX_V", "MIN_N", "MAX_N"},
-			Rows: [][]driver.Value{{int64(30), int64(0), int64(3), "Central", "West", nil, nil}},
+			Match: "APPROX_COUNT_DISTINCT", Columns: []string{"ROWS", "BLANK", "DISTINCT", "MIN_V", "MAX_V", "MIN_N", "MAX_N", "SUM_V", "AVG_V"},
+			Rows: [][]driver.Value{{int64(30), int64(0), int64(3), "Central", "West", nil, nil, nil, nil}},
 		},
 		fakesql.Response{
 			Match: "ORDER BY 2 DESC", Columns: []string{"VALUE", "COUNT"},
@@ -66,6 +69,9 @@ func TestColumnStatisticsOfTextReadsTopValues(t *testing.T) {
 	result, err := provider.ColumnStatistics(context.Background(), model.ColumnStatisticsSpec{Column: "region"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(fake.Calls[0].Query, "NULL, NULL") || result.Sum != nil {
+		t.Fatalf("text has no totals: %s", fake.Calls[0].Query)
 	}
 	if result.Kind != "text" || result.Minimum != "Central" || result.Maximum != "West" || len(result.Histogram) != 0 {
 		t.Fatalf("result = %+v", result)

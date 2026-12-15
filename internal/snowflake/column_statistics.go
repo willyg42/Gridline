@@ -42,14 +42,20 @@ func (provider *Provider) ColumnStatistics(parent context.Context, spec model.Co
 	started := time.Now()
 
 	result := model.ColumnStatistics{Column: spec.Column, Kind: plan.kind, DistinctApproximate: true}
-	var minimum, maximum any
+	var minimum, maximum, sum, average any
 	var low, high sql.NullFloat64
-	summary := plan.scopedSQL + "\nSELECT COUNT(*), COUNT_IF(V IS NULL OR TRIM(TO_VARCHAR(V)) = ''), APPROX_COUNT_DISTINCT(V), MIN(V), MAX(V), MIN(N), MAX(N)\nFROM scoped"
-	if err := scoped.db.QueryRowContext(summaryCtx, summary, plan.args...).Scan(&result.Rows, &result.Blank, &result.Distinct, &minimum, &maximum, &low, &high); err != nil {
+	// Totals are taken from the column itself, so decimals stay exact.
+	totals := "NULL, NULL"
+	if plan.kind == "number" {
+		totals = "SUM(V), AVG(V)"
+	}
+	summary := plan.scopedSQL + "\nSELECT COUNT(*), COUNT_IF(V IS NULL OR TRIM(TO_VARCHAR(V)) = ''), APPROX_COUNT_DISTINCT(V), MIN(V), MAX(V), MIN(N), MAX(N), " + totals + "\nFROM scoped"
+	if err := scoped.db.QueryRowContext(summaryCtx, summary, plan.args...).Scan(&result.Rows, &result.Blank, &result.Distinct, &minimum, &maximum, &low, &high, &sum, &average); err != nil {
 		return model.ColumnStatistics{}, fmt.Errorf("query Snowflake column statistics: %w", err)
 	}
 	result.Minimum = normalizeSnowflakeDimensionValue(minimum, plan.format)
 	result.Maximum = normalizeSnowflakeDimensionValue(maximum, plan.format)
+	result.Sum, result.Average = normalizeSnowflakeValue(sum), normalizeSnowflakeValue(average)
 	result.QueryID = receivedQueryID(queryIDs)
 
 	switch {

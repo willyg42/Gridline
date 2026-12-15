@@ -48,7 +48,9 @@ function fillValue(cell, measure, key, value, totals, type) {
 		else actions.setCellContent(cell, fraction, "percent", "", { numberFormat: "percent", ...(format?.decimals !== undefined ? { decimals: format.decimals } : {}) });
 		return;
 	}
-	actions.setCellContent(cell, value, type, "", format);
+	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
+	const shown = automatic ? Math.round(Number(value) * 1e6) / 1e6 : value;
+	actions.setCellContent(cell, shown, type, "", format);
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.

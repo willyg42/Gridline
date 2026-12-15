@@ -180,8 +180,18 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 		parts.push(`Min ${formatSummaryNumber(Math.min(...numericValues))}`);
 		parts.push(`Max ${formatSummaryNumber(Math.max(...numericValues))}`);
 	}
+	if (coversLoadedRowsOnly(bounds)) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})`);
 	elements.selectionSummary.textContent = parts.join("  ·  ");
 	renderColumnStatsButton();
+}
+
+// A column selection looks like the whole column. When the table has more rows
+// than the browser holds, the summary says what it covers.
+export function coversLoadedRowsOnly(bounds = selectionBounds()) {
+	const page = state.page;
+	if (!page?.rows.length || !(page.nextCursor || page.previousCursor)) return false;
+	if (state.selection.mode === "columns" || state.selection.mode === "all") return true;
+	return page.rows.length > 1 && bounds.startRow === 0 && bounds.endRow === page.rows.length - 1;
 }
 
 export function selectedCellCount(bounds = selectionBounds()) {

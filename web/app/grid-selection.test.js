@@ -90,6 +90,17 @@ test("the summary counts filled cells and totals only numeric columns", () => {
 	assert.equal(elements.selectionSummary.textContent, "Count 6  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
 });
 
+test("a column selection says when only loaded rows are counted", () => {
+	setUp();
+	state.page.nextCursor = "more";
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "Loaded rows only (4)  ·  Count 3  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	assert.ok(!elements.selectionSummary.textContent.startsWith("Loaded"), "a range inside the loaded rows is exactly what it says");
+});
+
 test("the summary skips text that is not a number and omits totals when nothing is numeric", () => {
 	setUp();
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 3, focusColumn: 1 };
