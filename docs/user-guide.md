@@ -16,9 +16,12 @@ the source table.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
   12 frozen), and restore the default layout.
-- **Filter** builds conditions by column type: text, lists, ranges, blanks and
-  relative dates, grouped with All or Any. Value suggestions show at most 100
-  matching values. Click a filter chip to edit it.
+- A column's filter button lists its values with their row counts. Tick the
+  ones to keep and apply. The list shows the 100 most common; search to find
+  others, and your ticks stay while you search. Up to 500 can be ticked.
+- **Filter** also builds conditions by column type: text, ranges, blanks and
+  relative dates, grouped with All or Any. Dates are filtered by condition, not
+  by ticking. Click a filter chip to edit it.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. The menu key or Shift+F10 opens it for the

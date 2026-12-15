@@ -261,7 +261,11 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 	case "not_equals":
 		return !strings.EqualFold(left, filter.Value)
 	case "in_list":
-		for _, candidate := range model.SplitFilterList(filter.Value) {
+		values, blank := model.FilterList(filter)
+		if blank && (value == nil || strings.TrimSpace(left) == "") {
+			return true
+		}
+		for _, candidate := range values {
 			if strings.EqualFold(left, candidate) {
 				return true
 			}

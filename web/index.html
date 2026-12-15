@@ -255,6 +255,10 @@
 			  <label id="filterValueLabel">Value<input id="filterValue" list="filterValueSuggestions" required autocomplete="off"><datalist id="filterValueSuggestions"></datalist></label>
 			  <label id="filterValueToLabel" hidden>And<input id="filterValueTo"></label>
 			</div>
+			<div class="filter-pick" id="filterPick" hidden>
+			  <label class="filter-pick-all"><input type="checkbox" id="filterPickAll">Select all shown</label>
+			  <div class="filter-pick-list" id="filterPickList" role="group" aria-label="Values"></div>
+			</div>
 			<div class="filter-panel-actions">
 			  <small id="filterHint">Choose a column and condition.</small>
 			  <button class="button ghost" id="cancelFilterEditButton" type="button" hidden>Cancel edit</button>

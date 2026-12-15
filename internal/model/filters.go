@@ -50,6 +50,27 @@ func SplitFilterList(value string) []string {
 	return result
 }
 
+// MaximumListValues bounds an "in_list" filter.
+const MaximumListValues = 500
+
+// FilterList returns what an "in_list" filter matches: the values, and whether
+// blank cells are among them.
+func FilterList(filter Filter) ([]string, bool) {
+	if len(filter.Values) == 0 {
+		return SplitFilterList(filter.Value), false
+	}
+	values := make([]string, 0, len(filter.Values))
+	blank := false
+	for _, value := range filter.Values {
+		if value == "" {
+			blank = true
+		} else {
+			values = append(values, value)
+		}
+	}
+	return values, blank
+}
+
 func ValidateFilter(column Column, filter Filter) error {
 	allowed := map[string]map[string]bool{
 		"text":     {"equals": true, "not_equals": true, "contains": true, "not_contains": true, "starts_with": true, "ends_with": true, "in_list": true, "is_blank": true, "is_not_blank": true},
@@ -66,9 +87,9 @@ func ValidateFilter(column Column, filter Filter) error {
 		return nil
 	}
 	if filter.Operator == "in_list" {
-		values := SplitFilterList(filter.Value)
-		if len(values) < 1 || len(values) > 50 {
-			return errors.New("in-list filters require between 1 and 50 comma-separated values")
+		values, blank := FilterList(filter)
+		if (len(values) == 0 && !blank) || len(values) > MaximumListValues {
+			return fmt.Errorf("in-list filters require between 1 and %d values", MaximumListValues)
 		}
 	}
 	if filter.Operator == "last_n_days" {
@@ -81,7 +102,7 @@ func ValidateFilter(column Column, filter Filter) error {
 	if column.Type == "number" || column.Type == "currency" || column.Type == "percent" {
 		values := []string{filter.Value}
 		if filter.Operator == "in_list" {
-			values = SplitFilterList(filter.Value)
+			values, _ = FilterList(filter)
 		}
 		for _, value := range values {
 			if _, err := strconv.ParseFloat(value, 64); err != nil {

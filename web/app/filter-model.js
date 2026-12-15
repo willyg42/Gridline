@@ -2,6 +2,8 @@
 // which need a value, how groups are numbered and described. Pure functions;
 // the panel and chips that use them live in filters-panel.js.
 
+import { formatNumericValue } from "./format.js";
+
 // Each entry is [operator sent to the server, label shown to the user].
 export const filterOperators = {
 	text: [["equals", "Equals"], ["not_equals", "Does not equal"], ["contains", "Contains"], ["not_contains", "Does not contain"], ["starts_with", "Starts with"], ["ends_with", "Ends with"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
@@ -26,6 +28,27 @@ export function operatorLabel(columnType, operator) {
 // workbooks have none) and restricts its logic to "and" or "or".
 export function normalizedFilter(filter) {
 	return { ...filter, group: filter.group || "group-1", groupLogic: filter.groupLogic === "or" ? "or" : "and" };
+}
+
+export const maximumListValues = 500;
+
+// valueText is how a listed value reads, matching how the grid shows it.
+export function valueText(value, columnType) {
+	if (value === "") return "(Blanks)";
+	if ((columnType === "currency" || columnType === "percent") && Number.isFinite(Number(value))) return formatNumericValue(Number(value), columnType);
+	return value;
+}
+
+// listValues is what an "is one of" condition matches; "" stands for blank.
+// Conditions saved before values were kept apart hold one comma-separated text.
+export function listValues(filter) {
+	if (filter.values?.length) return filter.values;
+	return String(filter.value || "").split(",").map((value) => value.trim()).filter(Boolean);
+}
+
+// picksValues says whether a column's values can be ticked from a list.
+export function picksValues(columnType) {
+	return operatorsFor(columnType).some(([operator]) => operator === "in_list");
 }
 
 export function filterNeedsValue(operator) {
@@ -75,7 +98,11 @@ export function filterHint(columnType, operator) {
 // describeFilter is the text of a condition's chip, such as "Region Equals Central".
 // The column is optional: a column that no longer exists is shown by its key.
 export function describeFilter(filter, column) {
-	const value = filterUsesRangeInput(filter.operator) ? `${filter.value} and ${filter.valueTo}` : filterNeedsValue(filter.operator) ? filter.value : "";
+	let value = filterUsesRangeInput(filter.operator) ? `${filter.value} and ${filter.valueTo}` : filterNeedsValue(filter.operator) ? filter.value : "";
+	if (filter.operator === "in_list") {
+		const values = listValues(filter).map((entry) => valueText(entry, column?.type));
+		value = values.length > 3 ? `${values.length} values` : values.join(", ");
+	}
 	return `${column?.label || filter.column} ${operatorLabel(column?.type, filter.operator)}${value ? ` ${value}` : ""}`;
 }
 

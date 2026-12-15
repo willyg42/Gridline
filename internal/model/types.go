@@ -30,12 +30,15 @@ type QuerySpec struct {
 }
 
 type Filter struct {
-	Column     string `json:"column"`
-	Operator   string `json:"operator"`
-	Value      string `json:"value"`
-	ValueTo    string `json:"valueTo,omitempty"`
-	Group      string `json:"group,omitempty"`
-	GroupLogic string `json:"groupLogic,omitempty"`
+	Column   string `json:"column"`
+	Operator string `json:"operator"`
+	Value    string `json:"value"`
+	// Values holds the ticked values of an "in_list" filter, each kept whole.
+	// An empty entry stands for blank cells. Without it Value is split on commas.
+	Values     []string `json:"values,omitempty"`
+	ValueTo    string   `json:"valueTo,omitempty"`
+	Group      string   `json:"group,omitempty"`
+	GroupLogic string   `json:"groupLogic,omitempty"`
 }
 
 type QueryPage struct {

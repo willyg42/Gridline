@@ -8,9 +8,10 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
-	describeFilter, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor,
+	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor,
 	nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
+import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 
 const filterableColumns = () => state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas);
 
@@ -49,6 +50,8 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	closeOtherPanels("filters");
 	elements.filterPanel.hidden = false;
 	elements.filterButton.classList.add("active");
+	// Opening a column that already has ticked values shows those ticks.
+	if (filterIndex < 0 && columnKey) filterIndex = state.filters.findIndex((filter) => filter.column === columnKey && filter.operator === "in_list");
 	state.editingFilterIndex = filterIndex;
 	const editing = filterIndex >= 0 ? normalizedFilter(state.filters[filterIndex]) : null;
 	if (editing) {
@@ -59,10 +62,18 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	}
 	if (columnKey) elements.filterColumn.value = columnKey;
 	updateFilterOperators();
+	resetPickedValues(editing?.operator === "in_list" ? listValues(editing) : []);
+	// Opened from a column, the values are offered to tick.
+	if (columnKey && !editing && picksValues(chosenColumn()?.type)) {
+		elements.filterOperator.value = "in_list";
+		elements.filterValue.value = "";
+		updateSecondFilterValue();
+		elements.filterHint.textContent = hintFor(chosenColumn().type);
+	}
 	if (editing) {
 		elements.filterOperator.value = editing.operator;
 		updateSecondFilterValue();
-		elements.filterValue.value = editing.value || "";
+		elements.filterValue.value = editing.operator === "in_list" ? "" : editing.value || "";
 		elements.filterValueTo.value = editing.valueTo || "";
 	}
 	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
@@ -77,6 +88,11 @@ export function closeFilterPanel() {
 	elements.filterButton.classList.remove("active");
 	state.editingFilterIndex = -1;
 }
+
+const chosenColumn = () => state.availableColumns.find((item) => item.key === elements.filterColumn.value);
+const picking = () => elements.filterOperator.value === "in_list";
+
+const hintFor = (columnType) => (picking() ? "Tick the values to keep." : filterHint(columnType, elements.filterOperator.value));
 
 // updateFilterOperators fills the condition list for the chosen column and sets
 // the value inputs to suit it, keeping the chosen condition when the new column offers it.
@@ -94,13 +110,13 @@ function updateFilterOperators() {
 	if ([...elements.filterOperator.options].some((option) => option.value === previousOperator)) {
 		elements.filterOperator.value = previousOperator;
 	}
-	const inputType = inputTypeFor(column.type, elements.filterOperator.value);
+	const inputType = picking() ? "search" : inputTypeFor(column.type, elements.filterOperator.value);
 	elements.filterValue.type = inputType;
 	elements.filterValueTo.type = inputType;
 	elements.filterValue.step = inputType === "number" ? "any" : "";
 	elements.filterValueTo.step = inputType === "number" ? "any" : "";
 	updateSecondFilterValue();
-	elements.filterHint.textContent = filterHint(column.type, elements.filterOperator.value);
+	elements.filterHint.textContent = hintFor(column.type);
 	scheduleDistinctFilterValues();
 }
 
@@ -109,12 +125,18 @@ function updateSecondFilterValue() {
 	const between = filterUsesRangeInput(elements.filterOperator.value);
 	const valueRequired = filterNeedsValue(elements.filterOperator.value);
 	elements.filterValueLabel.hidden = !valueRequired;
-	elements.filterValue.required = valueRequired;
+	// Ticking replaces typing: the value box then searches the list.
+	elements.filterValue.required = valueRequired && !picking();
+	elements.filterPick.hidden = !picking();
+	if (picking()) {
+		elements.filterValue.type = "search";
+		elements.filterValue.removeAttribute("list");
+	} else elements.filterValue.setAttribute("list", "filterValueSuggestions");
 	if (!valueRequired) elements.filterValue.value = "";
 	elements.filterValueToLabel.hidden = !between;
 	elements.filterValueTo.required = between;
 	if (!between) elements.filterValueTo.value = "";
-	elements.filterValueLabel.firstChild.textContent = valueLabelFor(elements.filterOperator.value);
+	elements.filterValueLabel.firstChild.textContent = picking() ? "Search values" : valueLabelFor(elements.filterOperator.value);
 	scheduleDistinctFilterValues();
 }
 
@@ -180,17 +202,24 @@ async function loadDistinctFilterValues() {
 	elements.filterValueStatus.textContent = "Loading values from Snowflake…";
 	try {
 		const filters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
+		const columnKey = elements.filterColumn.value;
+		const search = elements.filterValue.value.trim();
 		const result = await api("/api/v1/distinct-values", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
-				source: state.source, column: elements.filterColumn.value, search: elements.filterValue.value.trim(), filters, limit: 50,
+				source: state.source, column: columnKey, search, filters, limit: picking() ? 100 : 50,
 				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 			}),
 			signal: controller.signal,
 			fallbackMessage: "Could not load values",
 		});
 		if (controller.signal.aborted) return;
+		if (picking()) {
+			renderValueList(result.values || [], chosenColumn()?.type, search);
+			elements.filterValueStatus.textContent = result.truncated ? `${number.format(result.values.length)} most common values · search for others` : `${number.format(result.values?.length || 0)} values`;
+			return;
+		}
 		elements.filterValueSuggestions.replaceChildren();
 		for (const item of result.values || []) {
 			const option = document.createElement("option");
@@ -213,7 +242,12 @@ export function registerFilterEvents() {
 		else closeFilterPanel();
 	});
 	elements.closeFilter.addEventListener("click", closeFilterPanel);
-	elements.filterColumn.addEventListener("change", updateFilterOperators);
+	registerValueListEvents();
+	elements.filterColumn.addEventListener("change", () => {
+		resetPickedValues();
+		elements.filterValue.value = "";
+		updateFilterOperators();
+	});
 	elements.filterOperator.addEventListener("change", updateFilterOperators);
 	elements.filterValue.addEventListener("input", scheduleDistinctFilterValues);
 	elements.filterGroup.addEventListener("change", () => {
@@ -238,6 +272,14 @@ export function registerFilterEvents() {
 			groupLogic: elements.filterGroupLogic.value,
 		};
 		if (filterUsesRangeInput(filter.operator)) filter.valueTo = elements.filterValueTo.value.trim();
+		if (filter.operator === "in_list") {
+			filter.value = "";
+			filter.values = pickedValues();
+			if (!filter.values.length || filter.values.length > maximumListValues) {
+				elements.filterValueStatus.textContent = "Tick at least one value.";
+				return;
+			}
+		}
 		state.filters = state.filters.map((existing) => normalizedFilter(existing).group === group ? { ...existing, group, groupLogic: filter.groupLogic } : existing);
 		const wasEditing = state.editingFilterIndex >= 0;
 		if (wasEditing) state.filters[state.editingFilterIndex] = filter;

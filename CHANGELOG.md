@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Added
+- Filter by ticking values: opening a column's filter lists its values with row counts, a search box and a Select all box. Values that contain commas stay whole, and blank cells can be ticked. Dates still use conditions.
+
 ## 0.4.0 - 2026-12-14
 
 ### Added
