@@ -217,6 +217,40 @@ func (provider *Provider) buildFilterPredicatesWithCalculations(filters []model.
 	return strings.Join(groupPredicates, " AND "), args, nil
 }
 
+// listPredicate matches any of the listed values, and blank cells when asked.
+// identifierArgs are the placeholders inside identifier, needed once for each
+// time it appears.
+func listPredicate(columnType, identifier string, identifierArgs []any, filter model.Filter) (string, []any, error) {
+	values, blank := model.FilterList(filter)
+	predicates := []string{}
+	args := []any(nil)
+	if len(values) > 0 {
+		text := columnType == "text" || columnType == "status"
+		column, placeholder := "TO_DOUBLE("+identifier+")", "TO_DOUBLE(?)"
+		if text {
+			column, placeholder = "LOWER(TO_VARCHAR("+identifier+"))", "?"
+		}
+		placeholders := make([]string, len(values))
+		args = append(args, identifierArgs...)
+		for index, value := range values {
+			placeholders[index] = placeholder
+			if text {
+				value = strings.ToLower(value)
+			}
+			args = append(args, value)
+		}
+		predicates = append(predicates, column+" IN ("+strings.Join(placeholders, ", ")+")")
+	}
+	if blank {
+		args = append(args, identifierArgs...)
+		predicates = append(predicates, "COALESCE(TO_VARCHAR("+identifier+"), '') = ''")
+	}
+	if len(predicates) == 1 {
+		return predicates[0], args, nil
+	}
+	return "(" + strings.Join(predicates, " OR ") + ")", args, nil
+}
+
 func (provider *Provider) compileFilterPredicate(filter model.Filter, calculations map[string]compiledCalculation) (string, []any, error) {
 	column, found := provider.resolveColumn(filter.Column)
 	metadata := model.Column{}
@@ -242,23 +276,7 @@ func (provider *Provider) compileFilterPredicate(filter model.Filter, calculatio
 		return fmt.Sprintf("COALESCE(TO_VARCHAR(%s), '') <> ''", identifier), args, nil
 	}
 	if filter.Operator == "in_list" {
-		values := model.SplitFilterList(filter.Value)
-		placeholders := make([]string, len(values))
-		for index, value := range values {
-			placeholders[index] = "?"
-			if metadata.Type == "text" || metadata.Type == "status" {
-				args = append(args, strings.ToLower(value))
-			} else {
-				args = append(args, value)
-			}
-		}
-		if metadata.Type == "text" || metadata.Type == "status" {
-			return fmt.Sprintf("LOWER(TO_VARCHAR(%s)) IN (%s)", identifier, strings.Join(placeholders, ", ")), args, nil
-		}
-		for index := range placeholders {
-			placeholders[index] = "TO_DOUBLE(?)"
-		}
-		return fmt.Sprintf("TO_DOUBLE(%s) IN (%s)", identifier, strings.Join(placeholders, ", ")), args, nil
+		return listPredicate(metadata.Type, identifier, args, filter)
 	}
 	switch metadata.Type {
 	case "text", "status":

@@ -54,7 +54,7 @@ export async function run(page, baseUrl) {
 		for (const operator of ["equals", "contains", "starts_with", "in_list", "is_blank", "is_not_blank"]) assert(text.operators.includes(operator), `text columns should offer ${operator}: ${text.operators}`);
 		assert(text.type === "text" && text.toHidden, "a text column uses a text input and no second value");
 		const list = await describe("region", "in_list");
-		assert(list.type === "text" && /50 values/.test(list.hint), `a list condition explains the 50 value limit: ${list.hint}`);
+		assert(list.type === "search" && /Tick/.test(list.hint) && !list.valueRequired, `a list condition asks for ticks, with a search box: ${list.type} ${list.hint}`);
 		const money = await describe("net_sales");
 		for (const operator of ["greater_than", "less_than_or_equal", "between", "not_between", "is_blank"]) assert(money.operators.includes(operator), `currency columns should offer ${operator}: ${money.operators}`);
 		assert(!money.operators.includes("contains") && money.type === "number", "a currency column uses number input and no text operators");
@@ -135,6 +135,21 @@ export async function run(page, baseUrl) {
 		await page.until("$('filterChips').textContent.includes('Net sales Between 100 and 200')", "a range chip");
 		await page.eval("$('clearAllFiltersButton').click(); true");
 		await page.until("$('filterChips').textContent.trim() === '' && $('filterChips').hidden && dataRows().length > 5", "all filters to clear");
+	});
+
+	await step("filters by ticking values from a column's list", async () => {
+		await page.eval("document.querySelector('#gridHead th[data-column-key=region] .column-filter-button').click(); true");
+		await page.until("$('filterOperator').value === 'in_list' && document.querySelectorAll('#filterPickList input').length > 2", "the region values");
+		await page.eval(`(async () => {
+			const box = (name) => [...document.querySelectorAll('#filterPickList label')].find((row) => row.querySelector('span').textContent === name).querySelector('input');
+			box('Central').click(); box('West').click(); $('applyFilterButton').click(); return true;
+		})()`);
+		await page.until("$('filterChips').textContent.includes('Central, West') && dataRows().length > 3 && dataRows().every((tr) => ['Central', 'West'].includes(tr.querySelector('td[data-column-key=region]').textContent))", "only the ticked regions");
+		// The column's button shows the ticks again.
+		await page.eval("document.querySelector('#gridHead th[data-column-key=region] .column-filter-button').click(); true");
+		await page.until("$('applyFilterButton').textContent === 'Update filter' && document.querySelectorAll('#filterPickList input:checked').length === 2", "the ticked values");
+		await page.eval("$('clearAllFiltersButton').click(); true");
+		await page.until("$('filterChips').textContent.trim() === '' && dataRows().length > 5", "the filter to clear");
 	});
 
 	await step("suggests values from the full dataset as you type", async () => {

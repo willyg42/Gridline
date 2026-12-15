@@ -147,3 +147,15 @@ test("the group's logic comes from its first condition", () => {
 	assert.equal(groups[0].logic, "and");
 	assert.deepEqual(groupedFilters([]), []);
 });
+
+test("an is-one-of condition keeps listed values whole and reads older ones", async () => {
+	const { describeFilter, listValues, picksValues } = await import("./filter-model.js");
+	assert.deepEqual(listValues({ values: ["Smith, John", ""] }), ["Smith, John", ""]);
+	assert.deepEqual(listValues({ value: "West, Central" }), ["West", "Central"]);
+	const column = { label: "Name", type: "text" };
+	assert.equal(describeFilter({ column: "name", operator: "in_list", values: ["Lee", ""] }, column), "Name Is one of Lee, (Blanks)");
+	assert.equal(describeFilter({ column: "name", operator: "in_list", values: ["a", "b", "c", "d"] }, column), "Name Is one of 4 values");
+	assert.equal(describeFilter({ column: "pct", operator: "in_list", values: ["0.205"] }, { label: "Labor %", type: "percent" }), "Labor % Is one of 20.5%");
+	assert.equal(picksValues("text"), true);
+	assert.equal(picksValues("date"), false);
+});

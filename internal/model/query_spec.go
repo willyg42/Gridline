@@ -34,7 +34,7 @@ func ValidateQuerySpec(spec *QuerySpec) error {
 	}
 	groupLogics := make(map[string]string)
 	for index, filter := range spec.Filters {
-		if strings.TrimSpace(filter.Column) == "" || strings.TrimSpace(filter.Operator) == "" || (filterRequiresValue(filter.Operator) && strings.TrimSpace(filter.Value) == "") {
+		if strings.TrimSpace(filter.Column) == "" || strings.TrimSpace(filter.Operator) == "" || (filterRequiresValue(filter.Operator) && strings.TrimSpace(filter.Value) == "" && !(filter.Operator == "in_list" && len(filter.Values) > 0)) {
 			return errors.New("each filter requires a column, operator, and value")
 		}
 		if FilterUsesRange(filter.Operator) && strings.TrimSpace(filter.ValueTo) == "" {
