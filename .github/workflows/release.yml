@@ -34,12 +34,6 @@ jobs:
           - { os: ubuntu-latest, goos: linux, goarch: arm64, cgo: "0" }
           - { os: windows-latest, goos: windows, goarch: amd64, cgo: "0" }
           - { os: windows-latest, goos: windows, goarch: arm64, cgo: "0" }
-          # macOS needs cgo for the system keychain, so build on a macOS runner.
-          # GitHub's hosted macOS runners are sometimes short of capacity; a job
-          # that is never picked up is cancelled with "not acquired by Runner".
-          # Re-run the failed jobs and the release publishes once they finish.
-          - { os: macos-latest, goos: darwin, goarch: arm64, cgo: "1" }
-          - { os: macos-latest, goos: darwin, goarch: amd64, cgo: "1" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -87,8 +81,6 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, goos: windows, goarch: amd64, tags: "desktop,production", ldflags: "-H=windowsgui" }
-          - { os: macos-latest, goos: darwin, goarch: arm64, tags: "desktop,production", ldflags: "" }
-          - { os: macos-latest, goos: darwin, goarch: amd64, tags: "desktop,production", ldflags: "" }
           - { os: ubuntu-latest, goos: linux, goarch: amd64, tags: "desktop,production,webkit2_41", ldflags: "" }
     runs-on: ${{ matrix.os }}
     steps:
@@ -134,6 +126,98 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
 
+  # macOS builds. They need cgo for the system keychain, so they run on macOS
+  # runners, which GitHub sometimes cannot supply for a long while (a job that
+  # is never picked up is cancelled with "not acquired by Runner"). They run
+  # alongside the others but never hold up the release: publish-macos adds
+  # whatever finishes to the release afterwards.
+  build-macos:
+    needs: secret-scan
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, goos: darwin, goarch: arm64, cgo: "1" }
+          - { os: macos-latest, goos: darwin, goarch: amd64, cgo: "1" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # Ship the newest standard library, with its security fixes, not the
+          # oldest version go.mod accepts.
+          go-version: stable
+          check-latest: true
+      - name: Build
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: |
+          name="gridline_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
+          mkdir -p "dist/$name"
+          binary=gridline
+          if [ "$GOOS" = "windows" ]; then binary=gridline.exe; fi
+          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$name/$binary" .
+          cp LICENSE NOTICE README.md "dist/$name/"
+          node scripts/check-secrets.mjs --dir "dist/$name"
+          cd dist
+          if [ "$GOOS" = "windows" ]; then
+            7z a "$name.zip" "$name" > /dev/null
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gridline_${{ matrix.goos }}_${{ matrix.goarch }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+
+  build-desktop-macos:
+    needs: secret-scan
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, goos: darwin, goarch: arm64, tags: "desktop,production", ldflags: "" }
+          - { os: macos-latest, goos: darwin, goarch: amd64, tags: "desktop,production", ldflags: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          # Ship the newest standard library, with its security fixes, not the
+          # oldest version go.mod accepts.
+          go-version: stable
+          check-latest: true
+      - name: Build
+        shell: bash
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "1"
+          # The macOS window library uses UTType, which lives in this framework.
+          CGO_LDFLAGS: "-framework UniformTypeIdentifiers"
+        run: |
+          name="gridline-desktop_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
+          mkdir -p "dist/$name"
+          binary=gridline-desktop
+          go build -trimpath -tags "${{ matrix.tags }}" \
+            -ldflags "-s -w ${{ matrix.ldflags }} -X main.version=${GITHUB_REF_NAME}" \
+            -o "dist/$name/$binary" .
+          cp LICENSE NOTICE README.md "dist/$name/"
+          cd dist
+          tar -czf "$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gridline-desktop_${{ matrix.goos }}_${{ matrix.goarch }}
+          path: |
+            dist/*.tar.gz
+
   publish:
     needs: [build, build-desktop]
     runs-on: ubuntu-latest
@@ -160,3 +244,34 @@ jobs:
               --title "$GITHUB_REF_NAME" \
               --generate-notes
           fi
+
+  # Adds the macOS builds that finished to the release, once it exists, and
+  # rewrites the checksums to cover them. If none finished it does nothing, and
+  # re-running the failed macOS jobs and then this job adds them later.
+  publish-macos:
+    needs: [publish, build-macos, build-desktop-macos]
+    if: ${{ always() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: "*darwin*"
+          path: macos
+          merge-multiple: true
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! ls macos/* > /dev/null 2>&1; then
+            echo "No macOS builds finished; the release stays without them."
+            exit 0
+          fi
+          mkdir all
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir all --pattern '*' --clobber
+          rm -f all/checksums.txt
+          cp macos/* all/
+          (cd all && sha256sum * > checksums.txt)
+          gh release upload "$GITHUB_REF_NAME" macos/* all/checksums.txt --repo "$GITHUB_REPOSITORY" --clobber
