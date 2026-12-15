@@ -5,19 +5,17 @@ tags.
 
 ## Unreleased
 
-### Changed
-- Dark mode now covers charts and conditional formats: pie slices are separated by the page color, a fill with no text color gets dark text, and "Red text" lightens on a dark page.
+## 0.7.0 - 2026-12-15
 
-### Added
-- Find in the loaded rows: Ctrl+F opens a find bar that jumps between the cells containing some text. Enter goes to the next match, Shift+Enter to the previous, and it wraps around. It covers only the rows loaded on screen; the search box above the grid still searches the whole table.
-
-### Added
-- Dark mode: the page follows the system's light or dark setting, and the ◐ button beside the help button switches between system, light and dark. The choice is remembered in the browser.
-
-## 0.6.0 - 2026-12-15
+Version 0.6.0 was tagged but never published, because GitHub had no macOS runners free; its change is included here.
 
 ### Added
 - Sort by up to four columns: Shift+click more headers, or choose Then sort in a column's right-click menu. Headings are numbered, a plain click returns to one column, and the order is saved with the worksheet and used by exports.
+- Dark mode: the page follows the system's light or dark setting, and the ◐ button beside the help button switches between system, light and dark. The choice is remembered in the browser. Charts and conditional formats read on either: pie slices are separated by the page color, a fill with no text color gets dark text, and "Red text" lightens on a dark page.
+- Find in the loaded rows: Ctrl+F opens a find bar that jumps between the cells containing some text. Enter goes to the next match, Shift+Enter to the previous, and it wraps around. It covers only the rows loaded on screen; the search box above the grid still searches the whole table.
+
+### Changed
+- macOS builds now run beside the others and no longer hold up a release; they are added to it when they finish.
 
 ## 0.5.0 - 2026-12-14
 
