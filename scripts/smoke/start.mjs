@@ -1,6 +1,6 @@
 // Smoke test: first run: the welcome card, finding a table and opening it.
 // Run on its own with: node scripts/smoke/start.mjs
-import { assert, clearSite, helpers, runFeature, step } from "./harness.mjs";
+import { assert, clearSite, entryUrl, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "start";
 
@@ -8,7 +8,7 @@ export async function run(page, baseUrl) {
 	await clearSite(page, baseUrl);
 
 	await step("loads the app and lists the demo database", async () => {
-		await page.navigate(baseUrl);
+		await page.navigate(entryUrl(baseUrl));
 		await page.eval("localStorage.clear(); GridlineWorkbookStore.clear().then(() => true)");
 		await page.reload();
 		await page.eval(helpers);

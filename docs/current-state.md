@@ -24,6 +24,7 @@ What works today and where its limits are. Update it in the pull request that ch
 - Cell selections expose a pointer fill handle in all four directions. Formulas translate relative references, compatible numeric and ISO-date pairs extend as a series, and Fill Down/Right shortcuts use the same atomic action history. Fills remain within the loaded bounded window.
 - Cell formulas and calculated columns have mode-aware autocomplete, keyboard insertion, signatures, examples, and draft diagnostics. Calculated-column structured references search available columns and continue to compile through the server allowlist; cell formula help explicitly describes its loaded-window boundary.
 - Overlays use stable provider row IDs when available. Keyless overlays are scoped to the structured query definition so sorting, filtering, or projection changes cannot reattach them to different rows.
+- A local browser-version server requires an access token (a cookie set by a single-use launch link, or a bearer token). It is kept in the user configuration folder.
 - Snowflake credentials remain server-side. Browser requests contain structured definitions rather than SQL.
 - Local deployments support RSA key-pair authentication. Snowpark Container Services deployments instead use the rotating OAuth token mounted by Snowflake; no private key is included in the container image or service specification.
 - Browser responses include content-type, framing, permissions, referrer, and content-security headers suitable for the current same-origin application.
