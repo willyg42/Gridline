@@ -311,6 +311,8 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 		return model.QueryPage{}, err
 	}
 
+	plan.SQL = provider.stablePageSQL(plan.SQL, spec)
+
 	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
 	defer cancel()
 	queryIDs := make(chan string, 1)
@@ -436,6 +438,43 @@ WHERE %s
 	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor,
 		selectSQL: selectSQL, projectionArgs: projectionArgs, whereSQL: whereSQL, whereArgs: whereArgs,
 		windowOrder: windowOrder, windowArgs: windowArgs}, nil
+}
+
+// stablePageSQL finishes the ordering of an offset page so that separate
+// queries agree on which row is where. Without it, Snowflake returns rows with
+// equal sort values, and filtered or searched rows, in a different order each
+// time, so pages repeat some rows and never show others.
+//
+// A configured key settles the order; a sorted query already ends with it.
+// Otherwise a hash of every source column does: rows that still tie are
+// identical. Plain browsing is left unordered, because ordering a whole large
+// table costs far more than reading it and its pages have stayed consistent.
+// Exports read the result once and are not changed.
+func (provider *Provider) stablePageSQL(query string, spec model.QuerySpec) string {
+	if spec.Sort == "" && spec.Search == "" && len(spec.Filters) == 0 {
+		return query
+	}
+	var terms []string
+	switch {
+	case len(provider.cursorColumns) == 0:
+		names := make([]string, len(provider.columns))
+		for index, column := range provider.columns {
+			names[index] = quoteSnowflakeIdentifier(column.name)
+		}
+		terms = []string{"HASH(" + strings.Join(names, ", ") + ")"}
+	case spec.Sort == "":
+		for _, column := range provider.cursorColumns {
+			terms = append(terms, quoteSnowflakeIdentifier(column.name))
+		}
+	default:
+		return query
+	}
+	const paging = "\nLIMIT ? OFFSET ?"
+	separator := ", "
+	if spec.Sort == "" {
+		separator = "\nORDER BY "
+	}
+	return strings.TrimSuffix(query, paging) + separator + strings.Join(terms, ", ") + paging
 }
 
 func trackStableRowID(seen map[string]struct{}, rowID, column string) error {
