@@ -1,0 +1,57 @@
+// Undo and redo for what shapes the rows on screen: the sort, the filters and
+// the search. They share the stack of cell edits, so Ctrl+Z steps back through
+// both in the order they happened. An action is
+// { label, domain: "query", previous, next } with a definition for each side.
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { editHistoryLimit, pushAction } from "./edit-history.js";
+
+const copy = (value) => structuredClone(value);
+
+// definitionOf is the part of a query the history keeps.
+export function definitionOf(source) {
+	return { sort: source.sort || "", direction: source.direction || "asc", thenBy: copy(source.thenBy || []), search: source.search || "", filters: copy(source.filters || []) };
+}
+
+// changeLabel names what differs between two definitions.
+export function changeLabel(previous, next) {
+	const parts = [];
+	if (JSON.stringify([previous.sort, previous.direction, previous.thenBy]) !== JSON.stringify([next.sort, next.direction, next.thenBy])) parts.push("Sort");
+	if (JSON.stringify(previous.filters) !== JSON.stringify(next.filters)) parts.push("Filter");
+	if (previous.search !== next.search) parts.push("Search");
+	return parts.length === 1 ? parts[0] : parts.length ? "Query change" : "";
+}
+
+// rememberLoadedQuery notes the definition the rows on screen were read with, the
+// starting point of the next change.
+export function rememberLoadedQuery(query) {
+	state.queryBaseline = definitionOf(query);
+}
+
+// recordQueryChange puts the change since the last load on the undo stack. It
+// does nothing when nothing relevant changed or the starting point is unknown.
+export function recordQueryChange() {
+	const next = definitionOf(state);
+	const previous = state.queryBaseline;
+	state.queryBaseline = next;
+	if (!previous) return false;
+	const label = changeLabel(previous, next);
+	if (!label) return false;
+	pushAction(state.editUndo, { label, domain: "query", previous, next }, editHistoryLimit);
+	state.editRedo = [];
+	return true;
+}
+
+// applyQueryDefinition makes a stored definition current and reloads the rows.
+export function applyQueryDefinition(definition, message) {
+	const target = definitionOf(definition);
+	state.sort = target.sort;
+	state.direction = target.direction;
+	state.thenBy = target.thenBy;
+	state.search = target.search;
+	state.filters = target.filters;
+	state.queryBaseline = target;
+	if (elements.search) elements.search.value = target.search;
+	actions.resetPaging(message, { recordHistory: false });
+}

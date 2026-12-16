@@ -21,7 +21,7 @@ export function freshRuntime({ view, columnLayout }) {
 		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), ...view,
 		exactCount: null, countState: "idle", selection: defaultSelection(), pageCache: new Map(), prefetches: new Map(),
 		prefetchGeneration: 0, availableColumns: [], layoutReady: columnLayout.order.length > 0,
-		editUndo: [], editRedo: [], formulaEditing: false, querySession: null, gridScrollTop: 0,
+		editUndo: [], editRedo: [], queryBaseline: null, formulaEditing: false, querySession: null, gridScrollTop: 0,
 		pageSegments: [], pageRowNumbers: [], locationBack: [], locationForward: [],
 		pivotResult: null, pivotCollapsed: new Set(),
 	};
@@ -37,7 +37,7 @@ export function snapshotRuntime(state, gridScrollTop) {
 		pageSize: state.pageSize, exactCount: state.exactCount, countState: state.countState, selection: state.selection,
 		pageCache: state.pageCache, prefetches: new Map(), prefetchGeneration: state.prefetchGeneration,
 		availableColumns: state.availableColumns, layoutReady: state.layoutReady,
-		formulas: state.formulas, values: state.values, formats: state.formats, editUndo: state.editUndo, editRedo: state.editRedo,
+		formulas: state.formulas, values: state.values, formats: state.formats, editUndo: state.editUndo, editRedo: state.editRedo, queryBaseline: state.queryBaseline,
 		calculatedColumns: state.calculatedColumns,
 		querySession: state.querySession?.id ? state.querySession : null,
 		gridScrollTop,

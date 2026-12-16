@@ -8,6 +8,7 @@ import { number } from "./format.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { createFormulaRecord, formulaCellKey, overlayForCell } from "./cell-values.js";
+import { applyQueryDefinition } from "./query-history.js";
 import { clampColumn, clampRow, renderSelection, selectionBounds } from "./grid-selection.js";
 
 export function activeFormulaTarget() {
@@ -79,11 +80,15 @@ export function undoEdit() {
 		actions.showToast("Nothing to undo");
 		return;
 	}
-	applyEditAction(action, "previous");
 	state.editRedo.push(action);
+	actions.showToast(`${action.label} undone`);
+	if (action.domain === "query") {
+		applyQueryDefinition(action.previous, `Undoing the ${action.label.toLowerCase()}…`);
+		return;
+	}
+	applyEditAction(action, "previous");
 	actions.persistWorkbook();
 	actions.render();
-	actions.showToast(`${action.label} undone`);
 }
 
 export function redoEdit() {
@@ -92,11 +97,15 @@ export function redoEdit() {
 		actions.showToast("Nothing to redo");
 		return;
 	}
-	applyEditAction(action, "next");
 	state.editUndo.push(action);
+	actions.showToast(`${action.label} restored`);
+	if (action.domain === "query") {
+		applyQueryDefinition(action.next, `Restoring the ${action.label.toLowerCase()}…`);
+		return;
+	}
+	applyEditAction(action, "next");
 	actions.persistWorkbook();
 	actions.render();
-	actions.showToast(`${action.label} restored`);
 }
 
 export function clearSelectionOverlays(label = "Clear range") {
