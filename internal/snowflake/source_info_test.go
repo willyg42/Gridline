@@ -14,8 +14,8 @@ func infoProvider(t *testing.T, kind string, extra ...fakesql.Response) (*Provid
 	t.Helper()
 	changed := time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)
 	responses := append([]fakesql.Response{
-		{Match: "LAST_ALTERED", Columns: []string{"LAST_ALTERED"}, Rows: [][]driver.Value{{changed}}},
-		{Match: "INFORMATION_SCHEMA.TABLES", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE"}, Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", kind}}},
+		{Match: "SELECT LAST_ALTERED FROM", Columns: []string{"LAST_ALTERED"}, Rows: [][]driver.Value{{changed}}},
+		{Match: "TABLE_TYPE, ROW_COUNT", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE", "ROW_COUNT", "LAST_ALTERED"}, Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", kind, nil, nil}}},
 	}, extra...)
 	db, fake := fakesql.New(t, responses...)
 	meta := model.DataSource{Identifier: `"SALES"."PUBLIC"."ORDERS"`, Database: "SALES", Schema: "PUBLIC", Table: "ORDERS", Type: kind}

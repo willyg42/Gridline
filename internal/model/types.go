@@ -78,6 +78,10 @@ type DataSource struct {
 	Schema     string `json:"schema"`
 	Table      string `json:"table"`
 	Type       string `json:"type,omitempty"`
+	// RowCount and LastAltered come from the catalog's own metadata, so they
+	// cost nothing to read; they are absent for views and when not reported.
+	RowCount    *int64 `json:"rowCount,omitempty"`
+	LastAltered string `json:"lastAltered,omitempty"` // RFC 3339
 }
 
 type TableProvider interface {

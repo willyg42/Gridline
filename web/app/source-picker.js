@@ -3,7 +3,7 @@
 //
 // A source is { identifier, database, schema, table, type }. A column is
 // { key, label, type }.
-import { number } from "./format.js";
+import { agoText, compactNumber, number } from "./format.js";
 import { columnMatchesQuery } from "./column-layout.js";
 
 // The picker and the Columns panel search columns the same way.
@@ -20,11 +20,24 @@ export function schemaChoices(sources, database) {
 	return [...new Set(sources.filter((source) => source.database === database).map((source) => source.schema))];
 }
 
+// sourceHint is what the catalog already knows about a table, such as "1.2M rows ·
+// changed 3 d ago"; views report neither, and an unknown part is left out.
+export function sourceHint(source, nowMs = Date.now()) {
+	const parts = [];
+	if (Number.isFinite(source.rowCount)) parts.push(`${compactNumber(source.rowCount)} ${source.rowCount === 1 ? "row" : "rows"}`);
+	const changed = Date.parse(source.lastAltered);
+	if (Number.isFinite(changed)) parts.push(`changed ${agoText(nowMs, changed)}`);
+	return parts.join(" · ");
+}
+
 // tableChoices are the tables and views in one schema, as select options.
 export function tableChoices(sources, database, schema) {
 	return sources
 		.filter((source) => source.database === database && source.schema === schema)
-		.map((source) => ({ value: source.identifier, label: `${source.table} · ${source.type || "TABLE"}` }));
+		.map((source) => {
+			const hint = sourceHint(source);
+			return { value: source.identifier, label: `${source.table} · ${source.type || "TABLE"}${hint ? ` · ${hint}` : ""}` };
+		});
 }
 
 // ---- Finding a table by typing, and recently opened tables ----

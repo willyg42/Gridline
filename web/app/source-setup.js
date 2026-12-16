@@ -12,7 +12,7 @@ import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { newCursorHistory } from "./paging.js";
 import {
 	addRecentSource, columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
-	schemaChoices, searchSummary, selectionToggle, sourceChangeState, tableChoices, writeRecentSources,
+	schemaChoices, searchSummary, selectionToggle, sourceChangeState, sourceHint, tableChoices, writeRecentSources,
 } from "./source-picker.js";
 
 // Recently opened tables are remembered per connection, so a table from one
@@ -31,7 +31,7 @@ function renderSearchResults(sources, summary) {
 		const where = document.createElement("span");
 		where.textContent = [source.database, source.schema].filter(Boolean).join(" / ");
 		const kind = document.createElement("small");
-		kind.textContent = source.type || "TABLE";
+		kind.textContent = [source.type || "TABLE", sourceHint(source)].filter(Boolean).join(" · ");
 		item.append(name, where, kind);
 		item.addEventListener("click", () => chooseSource(source));
 		return item;
