@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Changed
+- A direct export that will be cut at the row limit now says so when the number of matching rows is known: "only the first 1,000,000 of 5,000,000 matching rows fit in one download". Before, the message only said "up to 1,000,000".
+
 ## 0.11.0 - 2026-12-16
 
 ### Added

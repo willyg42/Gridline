@@ -9,6 +9,8 @@ import { buildCsv, csvFileName, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { measureName } from "./pivot-draft.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
+import { exportRows } from "./large-export-client.js";
+import { currentMatching, matchingFiltered } from "./row-count.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -65,7 +67,12 @@ export function pivotExportDefinition(pivot, fileName, format = "csv") {
 export const exportHeading = (pivotShowing) => (pivotShowing ? "Export full pivot" : "Export all rows");
 
 // exportStartedText is the message once the download has started.
-export function exportStartedText(body, pivotShowing, formatNumber) {
+// When the matching row count is known and larger than the limit, it says the
+// file is cut, since the download itself shows no sign of that.
+export function exportStartedText(body, pivotShowing, formatNumber, knownRows = null) {
+	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
+		return `Export started: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one download, as ${body.fileName}. Narrow the filter to get the rest.`;
+	}
 	return `Export started: every ${pivotShowing ? "pivot cell" : "matching row"}, up to ${formatNumber(body.rowLimit)}, downloads as ${body.fileName}`;
 }
 
@@ -108,7 +115,8 @@ async function exportAll(format = "csv") {
 		document.body.append(link);
 		link.click();
 		link.remove();
-		actions.showToast(exportStartedText(body, pivotShowing, (value) => number.format(value)));
+		const knownRows = exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
+		actions.showToast(exportStartedText(body, pivotShowing, (value) => number.format(value), knownRows));
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {

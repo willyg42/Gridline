@@ -22,3 +22,11 @@ test("an export definition drops paging and carries the file name", () => {
 	assert.deepEqual(out, { source: "S", sort: "a", direction: "asc", search: "x", filters: [], columns: ["a"], calculatedColumns: [], fileName: "Sheet 1", format: "csv" });
 	assert.equal(exportDefinition({}, "S", "parquet").format, "parquet");
 });
+
+test("a cut export says so when the matching count is known", () => {
+	const body = { rowLimit: 1000, fileName: "Sheet-1.csv" };
+	assert.match(exportStartedText(body, false, String, 5000), /only the first 1000 of 5000 matching rows.*Narrow the filter/);
+	assert.equal(exportStartedText(body, false, String, 900), "Export started: every matching row, up to 1000, downloads as Sheet-1.csv");
+	assert.equal(exportStartedText(body, false, String, null), "Export started: every matching row, up to 1000, downloads as Sheet-1.csv");
+	assert.match(exportStartedText(body, true, String, 5000), /every pivot cell/);
+});
