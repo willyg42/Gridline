@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	columnLayoutFor, columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, schemaChoices,
-	selectionToggle, sourceChangeState, sourceHint, tableChoices,
+	matchedColumnsText, selectionToggle, sourceChangeState, sourceHint, tableChoices,
 } from "./source-picker.js";
 import { freshRuntime } from "./worksheet-state.js";
 
@@ -183,4 +183,10 @@ test("a table's hint gives its size and when it last changed, and views give nei
 	assert.equal(sourceHint({ rowCount: 0 }, now), "0 rows");
 	assert.equal(sourceHint({ type: "VIEW" }, now), "");
 	assert.match(tableChoices([{ identifier: "A.P.T", database: "A", schema: "P", table: "T", type: "TABLE", rowCount: 5000 }], "A", "P")[0].label, /^T · TABLE · 5K rows/);
+});
+
+test("a table found by its columns says which", () => {
+	assert.equal(matchedColumnsText({ matchedColumns: ["REGION", "SUB_REGION"] }), "Columns: REGION, SUB_REGION");
+	assert.equal(matchedColumnsText({}), "");
+	assert.equal(matchedColumnsText({ matchedColumns: [] }), "");
 });
