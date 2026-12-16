@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-16
+
 ### Added
 - The Account field accepts what you have to hand: the address you sign in to, a Snowsight address (`app.snowflake.com/myorg/myaccount/...`, including the older region/locator form), a host name or the bare identifier. A line under the field says which account it resolves to before you connect.
 
