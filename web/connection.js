@@ -77,6 +77,36 @@
 		return none;
 	}
 
+	// accountFromInput mirrors the server: it reduces a pasted sign-in address, a
+	// Snowsight address or a host name to the account identifier it names.
+	function accountFromInput(raw) {
+		let account = String(raw || "").trim();
+		const scheme = account.indexOf("://");
+		if (scheme >= 0) account = account.slice(scheme + 3);
+		account = account.split(/[?#]/)[0];
+		const slash = account.indexOf("/");
+		if (slash >= 0) {
+			const host = account.slice(0, slash);
+			const lowered = host.toLowerCase();
+			if (lowered.endsWith(".snowflake.com") && !lowered.endsWith(".snowflakecomputing.com")) {
+				const segments = account.slice(slash + 1).split("/").filter(Boolean);
+				if (segments.length >= 2) return segments[0].includes(".") ? `${segments[1]}.${segments[0]}` : `${segments[0]}-${segments[1]}`;
+			}
+			account = host;
+		}
+		return account.replace(/\.snowflakecomputing\.com.*$/i, "").replace(/^[/ ]+|[/ ]+$/g, "");
+	}
+
+	// accountHint says which account a pasted value resolves to; empty when the
+	// text already is an identifier, so only a conversion is announced.
+	function accountHint(raw) {
+		const typed = String(raw || "").trim();
+		if (!typed) return "";
+		const account = accountFromInput(typed);
+		if (!account || /\s/.test(account)) return "Paste your account identifier (like myorg-myaccount) or the address you sign in to.";
+		return account === typed ? "" : `Will connect to account ${account}`;
+	}
+
 	// sentence makes a server message read as a sentence: capital first, ending in punctuation.
 	function sentence(message) {
 		const text = String(message || "").trim();
@@ -214,6 +244,7 @@
 			$("conn_deleteProfile").hidden = !profile;
 			if (!profile) return;
 			fields.account.value = profile.account || "";
+			showAccountHint();
 			fields.user.value = profile.user || "";
 			fields.authMethod.value = profile.authMethod || "external_browser";
 			fields.warehouse.value = profile.warehouse || "";
@@ -321,6 +352,16 @@
 			if (picker && Observer) new Observer(renderWelcome).observe(picker, { attributes: true, attributeFilter: ["hidden"] });
 		}
 
+		const accountHintElement = $("conn_accountHint");
+		const showAccountHint = () => {
+			if (!accountHintElement) return;
+			const hint = accountHint(fields.account.value);
+			accountHintElement.textContent = hint;
+			accountHintElement.hidden = !hint;
+		};
+		fields.account.addEventListener("input", showAccountHint);
+		showAccountHint();
+
 		syncVisibility();
 		const reconnectKey = "gridline:reconnect-attempted";
 		refresh().then(() => {
@@ -332,5 +373,5 @@
 		});
 	}
 
-	return { connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
+	return { accountFromInput, accountHint, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
 });

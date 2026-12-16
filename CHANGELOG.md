@@ -5,6 +5,12 @@ tags.
 
 ## Unreleased
 
+### Added
+- The Account field accepts what you have to hand: the address you sign in to, a Snowsight address (`app.snowflake.com/myorg/myaccount/...`, including the older region/locator form), a host name or the bare identifier. A line under the field says which account it resolves to before you connect.
+
+### Changed
+- Connection failures are explained in plain language: account not found, wrong user name or password, a key pair or access token Snowflake did not accept, a role or database that does not exist or is not allowed, no warehouse, a sign-in window that was closed or timed out, and an unreachable network. Provider codes are no longer shown.
+
 ## 0.8.0 - 2026-12-16
 
 ### Added

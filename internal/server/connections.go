@@ -214,10 +214,29 @@ var accountSuffix = regexp.MustCompile(`(?i)\.snowflakecomputing\.com.*$`)
 
 // normalizeAccountIdentifier accepts what people actually paste: a full
 // https URL, a hostname, or the bare identifier.
+//
+// A Snowsight address (app.snowflake.com/myorg/myaccount/..., or the older
+// app.snowflake.com/us-east-2.aws/xy12345/...) is turned into the identifier it
+// names; anything after the host, such as a path, query or fragment, is dropped.
 func normalizeAccountIdentifier(raw string) string {
 	account := strings.TrimSpace(raw)
 	if index := strings.Index(account, "://"); index >= 0 {
 		account = account[index+3:]
+	}
+	if index := strings.IndexAny(account, "?#"); index >= 0 {
+		account = account[:index]
+	}
+	if host, path, found := strings.Cut(account, "/"); found {
+		if lowered := strings.ToLower(host); lowered == "app.snowflake.com" || strings.HasSuffix(lowered, ".snowflake.com") && !strings.HasSuffix(lowered, ".snowflakecomputing.com") {
+			segments := strings.FieldsFunc(path, func(r rune) bool { return r == '/' })
+			switch {
+			case len(segments) >= 2 && strings.Contains(segments[0], "."):
+				return segments[1] + "." + segments[0]
+			case len(segments) >= 2:
+				return segments[0] + "-" + segments[1]
+			}
+		}
+		account = host
 	}
 	account = accountSuffix.ReplaceAllString(account, "")
 	return strings.Trim(account, "/ ")
@@ -236,10 +255,42 @@ var connectionFieldNames = strings.NewReplacer(
 	"SNOWFLAKE_COUNT_CACHE_TABLE", "Count cache table",
 )
 
+// connectionProblems turns what Snowflake and the network report into a
+// sentence a person can act on; the first match wins. The detailed provider
+// text is not shown.
+var connectionProblems = []struct {
+	markers []string
+	message string
+}{
+	{[]string{"HTTP: 404", "no such host", "failed to find account"},
+		"Snowflake could not find that account. Check the account identifier (for example myorg-myaccount), or paste the address you use to sign in."},
+	{[]string{"390100", "Incorrect username or password"},
+		"Snowflake did not accept that user name and password. Check both, and that the user can sign in with a password."},
+	{[]string{"390144", "JWT token is invalid"},
+		"Snowflake did not accept that key pair. Check that the key belongs to this user and that its public half is registered on the user."},
+	{[]string{"390303", "Invalid OAuth access token", "programmatic access token"},
+		"Snowflake did not accept that access token. It may have expired, been revoked, or belong to another user."},
+	{[]string{"390189", "role '"},
+		"That role does not exist or this user cannot use it. Leave the role empty to use the user's default role."},
+	{[]string{"390201", "requested database does not exist"},
+		"That database does not exist or this role cannot see it. Check the name, or try another role."},
+	{[]string{"000606", "no active warehouse", "warehouse '"},
+		"No warehouse is available to run queries. Enter a warehouse this role can use, or ask for one to be set as the user's default."},
+	{[]string{"failed to get saml response", "authentication timed out"},
+		"The sign-in window was closed or timed out before it finished. Try again and complete the sign-in in your browser."},
+	{[]string{"context deadline exceeded", "i/o timeout", "connection refused", "dial tcp", "TLS handshake timeout"},
+		"Could not reach Snowflake. Check your network connection, proxy and VPN, then try again."},
+}
+
 func friendlyConnectionError(err error) error {
 	message := err.Error()
-	if strings.Contains(message, "HTTP: 404") {
-		return connectionError{"Snowflake could not find that account. Check the account identifier (for example myorg-myaccount)."}
+	lowered := strings.ToLower(message)
+	for _, problem := range connectionProblems {
+		for _, marker := range problem.markers {
+			if strings.Contains(lowered, strings.ToLower(marker)) {
+				return connectionError{problem.message}
+			}
+		}
 	}
 	return connectionError{connectionFieldNames.Replace(message)}
 }

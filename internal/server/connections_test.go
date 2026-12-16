@@ -57,9 +57,13 @@ func testManager(t *testing.T, managed bool) (*connectionManager, *[]snowflake.S
 func TestNormalizeAccountIdentifier(t *testing.T) {
 	cases := map[string]string{
 		"myorg-myacct": "myorg-myacct",
-		"  https://myorg-myacct.snowflakecomputing.com/": "myorg-myacct",
-		"xy12345.us-east-1.snowflakecomputing.com":       "xy12345.us-east-1",
-		"xy12345.us-east-1":                              "xy12345.us-east-1",
+		"  https://myorg-myacct.snowflakecomputing.com/":        "myorg-myacct",
+		"xy12345.us-east-1.snowflakecomputing.com":              "xy12345.us-east-1",
+		"xy12345.us-east-1":                                     "xy12345.us-east-1",
+		"https://app.snowflake.com/myorg/myacct/#/homepage":     "myorg-myacct",
+		"app.snowflake.com/us-east-2.aws/xy12345/worksheets":    "xy12345.us-east-2.aws",
+		"https://myorg-myacct.snowflakecomputing.com/console#/": "myorg-myacct",
+		"myorg-myacct?x=1":                                      "myorg-myacct",
 	}
 	for input, want := range cases {
 		if got := normalizeAccountIdentifier(input); got != want {
@@ -104,7 +108,7 @@ func TestFailedConnectKeepsExistingProvider(t *testing.T) {
 	resets := 0
 	manager.setOnChange(func() { resets++ })
 	_, err := manager.Connect(connectionRequest{Account: "bad-account", User: "ada", AuthMethod: "password", Password: "x", Database: "D"})
-	if err == nil || !strings.Contains(err.Error(), "Incorrect username or password") {
+	if err == nil || !strings.Contains(err.Error(), "user name and password") {
 		t.Fatalf("err = %v", err)
 	}
 	if resets != 0 || manager.Info().State != "demo" {
@@ -205,7 +209,7 @@ func TestConnectionEndpoints(t *testing.T) {
 	bad, _ := json.Marshal(connectionRequest{Account: "bad-account", User: "ada", AuthMethod: "password", Password: "x", Database: "D"})
 	failed := httptest.NewRecorder()
 	handler.ServeHTTP(failed, httptest.NewRequest(http.MethodPost, "/api/v1/connection", bytes.NewReader(bad)))
-	if failed.Code != 400 || !strings.Contains(failed.Body.String(), "Incorrect username or password") {
+	if failed.Code != 400 || !strings.Contains(failed.Body.String(), "user name and password") {
 		t.Fatalf("failed POST: %d %s", failed.Code, failed.Body.String())
 	}
 
@@ -371,5 +375,31 @@ func TestASignedInPersonCanSearchTheirTableWithoutConfiguringIt(t *testing.T) {
 	}
 	if settings.SearchColumns != "auto" {
 		t.Fatalf("search columns = %q, want auto so the search box works on any table", settings.SearchColumns)
+	}
+}
+
+func TestFriendlyConnectionErrorExplainsCommonFailures(t *testing.T) {
+	cases := map[string]string{
+		"260008: HTTP: 404 not found":                                                                "could not find that account",
+		"390100 (08004): Incorrect username or password was specified.":                              "user name and password",
+		"390144 (08004): JWT token is invalid.":                                                      "key pair",
+		"390303 (08004): Invalid OAuth access token.":                                                "access token",
+		"390189 (08004): Role 'X' specified in the connect string does not exist or not authorized.": "role does not exist",
+		"390201 (08004): The requested database does not exist":                                      "database does not exist",
+		"000606 (57P03): No active warehouse selected in the current session.":                       "No warehouse",
+		"failed to get SAML response: authentication timed out":                                      "sign-in window",
+		"dial tcp 1.2.3.4:443: i/o timeout":                                                          "Could not reach Snowflake",
+	}
+	for raw, want := range cases {
+		got := friendlyConnectionError(errors.New(raw)).Error()
+		if !strings.Contains(got, want) {
+			t.Errorf("%q became %q; want it to mention %q", raw, got, want)
+		}
+		if strings.Contains(got, "390") || strings.Contains(got, "JWT") {
+			t.Errorf("%q: the provider code should not be shown: %q", raw, got)
+		}
+	}
+	if got := friendlyConnectionError(errors.New("missing SNOWFLAKE_ACCOUNT")).Error(); got != "missing Account" {
+		t.Errorf("settings problems keep their field names: %q", got)
 	}
 }

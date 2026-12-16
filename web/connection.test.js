@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { connectionId, switchWorkbook, requestBody, workbookKey, activeKey } = require("./connection.js");
+const Connection = require("./connection.js");
+const { connectionId, switchWorkbook, requestBody, workbookKey, activeKey } = Connection;
 
 function memoryStorage() {
 	const data = new Map();
@@ -143,4 +144,16 @@ test("server messages read as sentences", () => {
 	assert.equal(sentence("Account not found."), "Account not found.");
 	assert.equal(sentence("  is it up? "), "Is it up?");
 	assert.equal(sentence(""), "");
+});
+
+test("a pasted address resolves to the account it names", () => {
+	const { accountFromInput, accountHint } = Connection;
+	assert.equal(accountFromInput("https://app.snowflake.com/myorg/myacct/#/homepage"), "myorg-myacct");
+	assert.equal(accountFromInput("app.snowflake.com/us-east-2.aws/xy12345/worksheets"), "xy12345.us-east-2.aws");
+	assert.equal(accountFromInput(" https://myorg-myacct.snowflakecomputing.com/console#/ "), "myorg-myacct");
+	assert.equal(accountFromInput("xy12345.us-east-1.snowflakecomputing.com"), "xy12345.us-east-1");
+	assert.equal(accountHint("myorg-myacct"), "");
+	assert.equal(accountHint(""), "");
+	assert.equal(accountHint("https://myorg-myacct.snowflakecomputing.com"), "Will connect to account myorg-myacct");
+	assert.match(accountHint("my company account"), /Paste your account identifier/);
 });

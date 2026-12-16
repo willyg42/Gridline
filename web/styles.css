@@ -1200,6 +1200,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 }
 
 .connect-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
+.connect-hint { margin: -4px 0 8px; color: var(--muted); font-size: 11px; }
 .connect-dialog textarea { width: 100%; padding: 8px 9px; border: 1px solid var(--c-cfd8e7); border-radius: 7px; font: 10px "JetBrains Mono", monospace; resize: vertical; }
 .connect-stack { display: grid; gap: 10px; }
 .connect-inline { display: flex; gap: 8px; }
