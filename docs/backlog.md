@@ -35,9 +35,6 @@ change log records what shipped). Add anything new you notice while working.
   background.
 - Local search covers the first eight text columns. Let the person choose which
   columns the search box covers (with a note on cost) for wide tables.
-- The table list for a database is fetched once per connection, so a table
-  created or granted afterwards does not appear until the connection is made
-  again. Add a refresh to the table picker and an expiry for the cached list.
 
 ## Desktop
 
