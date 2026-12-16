@@ -34,6 +34,7 @@ export const elements = {
   densityButton: document.querySelector("#densityButton"),
   sqlButton: document.querySelector("#sqlButton"),
   sqlDialog: document.querySelector("#sqlDialog"),
+  sqlHistoryLink: document.querySelector("#sqlHistoryLink"),
   sqlText: document.querySelector("#sqlText"),
   sqlMeta: document.querySelector("#sqlMeta"),
   sqlCopy: document.querySelector("#sqlCopy"),

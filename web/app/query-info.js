@@ -21,6 +21,22 @@ export function queryInfo(result) {
 	};
 }
 
+// queryHistoryLink is the address of a query in Snowsight's query history, for
+// an account named org-account or locator.region; empty when it cannot be built.
+export function queryHistoryLink(account, queryId) {
+	if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(queryId || "")) return "";
+	const name = String(account || "").trim();
+	let path = "";
+	if (/^[A-Za-z0-9_]+-[A-Za-z0-9_-]+$/.test(name)) {
+		const split = name.indexOf("-");
+		path = `${name.slice(0, split)}/${name.slice(split + 1)}`;
+	} else if (/^[A-Za-z0-9_]+\.[A-Za-z0-9_.-]+$/.test(name)) {
+		const split = name.indexOf(".");
+		path = `${name.slice(split + 1)}/${name.slice(0, split)}`;
+	}
+	return path ? `https://app.snowflake.com/${path}/#/compute/history/queries/${queryId}/detail` : "";
+}
+
 export function activeResult() {
 	return state.pivotResult?.leaf || state.page;
 }
@@ -40,7 +56,26 @@ function renderQueryDialog() {
 	elements.sqlMeta.textContent = describeQuery(info);
 	elements.sqlCopy.disabled = !info.sql;
 	elements.sqlCopyStatus.textContent = "";
+	showHistoryLink(info);
 	return info;
+}
+
+// showHistoryLink offers the query in Snowflake's history when a live connection
+// names its account; it needs one small request, so it fills in after the dialog opens.
+async function showHistoryLink(info) {
+	elements.sqlHistoryLink.hidden = true;
+	if (!info.queryId) return;
+	try {
+		const payload = await (await fetch("/api/v1/connection")).json();
+		const connection = payload.connection || payload;
+		const link = connection.state === "connected" ? queryHistoryLink(connection.account, info.queryId) : "";
+		if (link && queryInfo(activeResult()).queryId === info.queryId) {
+			elements.sqlHistoryLink.href = link;
+			elements.sqlHistoryLink.hidden = false;
+		}
+	} catch {
+		// Without the account there is simply no link.
+	}
 }
 
 export function registerQueryInfoEvents() {
