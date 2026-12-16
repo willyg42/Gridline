@@ -144,7 +144,7 @@ func (provider *Provider) SourcesIn(parent context.Context, requested string) ([
 	if cached, ok := provider.catalogs[database]; ok && time.Now().Before(cached.expires) && !model.FreshCatalog(parent) {
 		return append([]model.DataSource(nil), cached.sources...), nil
 	}
-	query := fmt.Sprintf(`SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
+	query := fmt.Sprintf(`SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE, ROW_COUNT, LAST_ALTERED
 FROM %s.INFORMATION_SCHEMA.TABLES
 WHERE TABLE_SCHEMA <> 'INFORMATION_SCHEMA'`, quoteSnowflakeIdentifier(database))
 	args := make([]any, 0, 1)
@@ -163,8 +163,16 @@ WHERE TABLE_SCHEMA <> 'INFORMATION_SCHEMA'`, quoteSnowflakeIdentifier(database))
 	sources := make([]model.DataSource, 0)
 	for rows.Next() {
 		var source model.DataSource
-		if err := rows.Scan(&source.Database, &source.Schema, &source.Table, &source.Type); err != nil {
+		var rowCount sql.NullInt64
+		var lastAltered sql.NullTime
+		if err := rows.Scan(&source.Database, &source.Schema, &source.Table, &source.Type, &rowCount, &lastAltered); err != nil {
 			return nil, fmt.Errorf("scan Snowflake source: %w", err)
+		}
+		if rowCount.Valid && source.Type != "VIEW" {
+			source.RowCount = &rowCount.Int64
+		}
+		if lastAltered.Valid {
+			source.LastAltered = lastAltered.Time.UTC().Format(time.RFC3339)
 		}
 		source.Identifier = qualifiedSourceIdentifier(source.Database, source.Schema, source.Table)
 		sources = append(sources, source)

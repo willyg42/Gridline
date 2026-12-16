@@ -6,7 +6,7 @@
 import { api, apiHooks } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
-import { number } from "./format.js";
+import { agoText, number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
 export function creditsFor(elapsedMs, creditsPerHour) {
@@ -21,16 +21,7 @@ export function formatCredits(credits) {
 	return `${credits < 0.01 ? credits.toFixed(4) : credits < 1 ? credits.toFixed(3) : credits.toFixed(2)} credits`;
 }
 
-export function agoText(nowMs, thenMs) {
-	if (!Number.isFinite(thenMs)) return "";
-	const seconds = Math.max(0, Math.round((nowMs - thenMs) / 1000));
-	if (seconds < 45) return "just now";
-	const minutes = Math.round(seconds / 60);
-	if (minutes < 60) return `${minutes} min ago`;
-	const hours = Math.round(minutes / 60);
-	if (hours < 48) return `${hours} h ago`;
-	return `${Math.round(hours / 24)} d ago`;
-}
+export { agoText };
 
 // freshnessDisplay says how old the data on screen is and when its table changed.
 export function freshnessDisplay({ readAt, info, nowMs }) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	columnLayoutFor, columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, schemaChoices,
-	selectionToggle, sourceChangeState, tableChoices,
+	selectionToggle, sourceChangeState, sourceHint, tableChoices,
 } from "./source-picker.js";
 import { freshRuntime } from "./worksheet-state.js";
 
@@ -174,4 +174,13 @@ test("the search line says what was found and what was not covered", async () =>
 	assert.equal(searchSummary({ query: "ord", count: 4, searched: 2, total: 3 }), "4 matches · searched 2 of 3 databases");
 	assert.equal(searchSummary({ query: "zz", count: 0, searched: 3, total: 3 }), "No matching tables or views");
 	assert.equal(searchSummary({ query: "zz", count: 0, searched: 40, total: 90, partial: true }), "No matches in the 40 of 90 databases searched");
+});
+
+test("a table's hint gives its size and when it last changed, and views give neither", () => {
+	const now = Date.parse("2026-12-16T12:00:00Z");
+	assert.equal(sourceHint({ rowCount: 1_200_000, lastAltered: "2026-12-13T12:00:00Z" }, now), "1.2M rows · changed 3 d ago");
+	assert.equal(sourceHint({ rowCount: 1, lastAltered: "2026-12-16T11:59:30Z" }, now), "1 row · changed just now");
+	assert.equal(sourceHint({ rowCount: 0 }, now), "0 rows");
+	assert.equal(sourceHint({ type: "VIEW" }, now), "");
+	assert.match(tableChoices([{ identifier: "A.P.T", database: "A", schema: "P", table: "T", type: "TABLE", rowCount: 5000 }], "A", "P")[0].label, /^T · TABLE · 5K rows/);
 });

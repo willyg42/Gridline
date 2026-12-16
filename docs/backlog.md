@@ -27,9 +27,8 @@ change log records what shipped). Add anything new you notice while working.
 ## Connecting and finding data
 
 - Warehouse and role pickers filled after connecting (the connect form still takes them as typed text).
-- Table search: include columns, favorites, row-count and last-changed hints, a
-  column preview with sample values, and a catalog cached and refreshed in the
-  background.
+- Table search: include columns, favorites, a column preview with sample
+  values, and a catalog cached and refreshed in the background.
 - Local search covers the first eight text columns. Let the person choose which
   columns the search box covers (with a note on cost) for wide tables.
 

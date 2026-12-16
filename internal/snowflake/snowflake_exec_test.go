@@ -170,13 +170,19 @@ func TestDistinctValuesBindsEscapedSearchInSqlOrder(t *testing.T) {
 
 func TestSourcesInCachesPerDatabase(t *testing.T) {
 	db, fake := fakesql.New(t, fakesql.Response{
-		Match: "INFORMATION_SCHEMA.TABLES", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE"},
-		Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", "BASE TABLE"}, {"SALES", "PUBLIC", "ITEMS", "VIEW"}},
+		Match: "INFORMATION_SCHEMA.TABLES", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE", "ROW_COUNT", "LAST_ALTERED"},
+		Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", "BASE TABLE", int64(1200), time.Date(2026, 12, 1, 8, 30, 0, 0, time.UTC)}, {"SALES", "PUBLIC", "ITEMS", "VIEW", nil, nil}},
 	})
 	provider := &Provider{db: db}
 	first, err := provider.SourcesIn(context.Background(), "SALES")
 	if err != nil || len(first) != 2 || first[0].Identifier != `"SALES"."PUBLIC"."ORDERS"` {
 		t.Fatalf("sources = %+v err = %v", first, err)
+	}
+	if first[0].RowCount == nil || *first[0].RowCount != 1200 || first[0].LastAltered != "2026-12-01T08:30:00Z" {
+		t.Fatalf("the catalog's row count and last change should be kept: %+v", first[0])
+	}
+	if first[1].RowCount != nil || first[1].LastAltered != "" {
+		t.Fatalf("a view reports neither: %+v", first[1])
 	}
 	if _, err := provider.SourcesIn(context.Background(), "SALES"); err != nil {
 		t.Fatal(err)
@@ -191,8 +197,8 @@ func TestSourcesInCachesPerDatabase(t *testing.T) {
 
 func TestSourcesInRefreshesOnRequestAndAfterExpiry(t *testing.T) {
 	db, fake := fakesql.New(t, fakesql.Response{
-		Match: "INFORMATION_SCHEMA.TABLES", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE"},
-		Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", "BASE TABLE"}},
+		Match: "INFORMATION_SCHEMA.TABLES", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE", "ROW_COUNT", "LAST_ALTERED"},
+		Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", "BASE TABLE", nil, nil}},
 	})
 	provider := &Provider{db: db}
 	ctx := context.Background()

@@ -40,3 +40,14 @@ export function formatSummaryNumber(value) {
 export function compactNumber(value) {
 	return new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 2 }).format(value);
 }
+
+export function agoText(nowMs, thenMs) {
+	if (!Number.isFinite(thenMs)) return "";
+	const seconds = Math.max(0, Math.round((nowMs - thenMs) / 1000));
+	if (seconds < 45) return "just now";
+	const minutes = Math.round(seconds / 60);
+	if (minutes < 60) return `${minutes} min ago`;
+	const hours = Math.round(minutes / 60);
+	if (hours < 48) return `${hours} h ago`;
+	return `${Math.round(hours / 24)} d ago`;
+}
