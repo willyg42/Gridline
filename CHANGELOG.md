@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.13.0 - 2026-12-16
+
 ### Added
 - Once you are connected, the connect dialog's Warehouse and Role fields suggest the warehouses and roles your sign-in can use (`GET /api/v1/connection-choices`), so you pick a name instead of typing it from memory; the fields still accept any text. A hosted deployment, whose connection cannot be changed from the browser, offers none. Checked on a real account.
 
