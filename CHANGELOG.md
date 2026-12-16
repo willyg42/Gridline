@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.11.0 - 2026-12-16
+
 ### Added
 - The query dialog has an "Open in Snowflake history" link to the query's page in Snowsight, shown when you connected with your own sign-in (the account is known). A hosted deployment does not show the account to the browser, so it has no link there. Checked on a real account.
 
