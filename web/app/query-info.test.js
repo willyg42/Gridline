@@ -26,3 +26,9 @@ test("the history link names the account and the query, and is empty when it can
 	assert.equal(queryHistoryLink("", id), "");
 	assert.equal(queryHistoryLink("bad account", id), "");
 });
+
+test("the dialog's summary adds the data scanned when Snowflake reports it", () => {
+	const info = queryInfo({ sql: "SELECT 1", queryId: "q-1", elapsedMs: 10, warehouse: "WH" });
+	assert.equal(describeQuery(info, { bytesScanned: 30568960 }), "Query ID q-1 · 10 ms · 29 MB scanned · WH");
+	assert.equal(describeQuery(info, null), "Query ID q-1 · 10 ms · WH");
+});
