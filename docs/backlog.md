@@ -41,8 +41,10 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Trust, cost and limits
 
-- Show the SQL: add bytes scanned (the link to Snowflake's query history exists
-  for local sign-ins; a hosted deployment does not tell the browser its account).
+- Show the SQL: the link to Snowflake's query history exists for local sign-ins
+  (a hosted deployment does not tell the browser its account). Partitions
+  scanned and the cache share are not in the information-schema history; they
+  would need account-usage access.
 - Every truncated result should say why and offer the full path (export, a
   narrower filter).
 - Cost guardrails: daily and per-workbook estimates, a confirmation before an

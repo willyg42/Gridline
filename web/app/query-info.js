@@ -4,6 +4,7 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
+import { formatBytes } from "./large-export-client.js";
 
 // queryInfo describes the result on screen: a group, a pivot's detail query,
 // or the current page of rows.
@@ -41,10 +42,11 @@ export function activeResult() {
 	return state.pivotResult?.leaf || state.page;
 }
 
-export function describeQuery(info) {
+export function describeQuery(info, stats = null) {
 	const parts = [];
 	if (info.queryId) parts.push(`Query ID ${info.queryId}`);
 	if (info.elapsedMs !== null && info.elapsedMs !== undefined) parts.push(`${info.elapsedMs.toLocaleString("en-US")} ms`);
+	if (stats && Number.isFinite(stats.bytesScanned)) parts.push(`${formatBytes(stats.bytesScanned)} scanned`);
 	if (info.warehouse) parts.push(info.warehouse);
 	return parts.join(" · ");
 }
@@ -57,7 +59,22 @@ function renderQueryDialog() {
 	elements.sqlCopy.disabled = !info.sql;
 	elements.sqlCopyStatus.textContent = "";
 	showHistoryLink(info);
+	showScannedBytes(info);
 	return info;
+}
+
+// showScannedBytes adds how much data the query read, once Snowflake's history
+// has it; a live connection only, and silently nothing when it is not there.
+async function showScannedBytes(info) {
+	if (!info.queryId || !state.source) return;
+	try {
+		const response = await fetch(`/api/v1/query-stats?${new URLSearchParams({ source: state.source, queryId: info.queryId })}`);
+		if (!response.ok) return;
+		const stats = await response.json();
+		if (queryInfo(activeResult()).queryId === info.queryId) elements.sqlMeta.textContent = describeQuery(info, stats);
+	} catch {
+		// The size is a convenience; the dialog works without it.
+	}
 }
 
 // showHistoryLink offers the query in Snowflake's history when a live connection
