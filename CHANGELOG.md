@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.14.0 - 2026-12-16
+
 ### Added
 - Searching for a table also finds tables by the columns they have: when there is room after the name matches, a table whose columns match every word you typed (and whose name did not) is listed with the matching columns ("Columns: REGION, NET_SALES"). Column names come from one bounded read per database (at most 50,000 columns, kept for 10 minutes). Checked on a real account.
 
