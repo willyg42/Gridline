@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-16
+
 ### Added
 - Table lists and search results show what the catalog already knows about each table: its row count and when it last changed (for example "5M rows · changed 7 d ago"). Views show neither. This reads Snowflake's own metadata, so it costs no extra query. Checked on a real account.
 
