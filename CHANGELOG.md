@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.7.2 - 2026-12-16
+
 ### Changed
 - Jumping deep into a sorted, filtered or searched table is much faster when the target lies in the second half of the result: the page is read from the far end of the sort and turned around, so Snowflake skips far fewer rows. On a 5,000,000-row table, row 4,500,001 sorted by order ID went from 7.4 s to 1.0 s. It needs one count of the matching rows first, only for offsets of 100,000 or more, and it is not used with calculated columns.
 
