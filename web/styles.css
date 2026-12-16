@@ -1314,3 +1314,5 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .find-bar button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .find-bar button:disabled { opacity: .4; cursor: default; }
 .data-grid td.on-pale-fill { color: #172033; }
+.sql-history-link { color: var(--blue); font-size: 11px; font-weight: 700; }
+.sql-history-link[hidden] { display: none; }
