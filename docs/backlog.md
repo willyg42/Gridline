@@ -26,10 +26,7 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Connecting and finding data
 
-- Connect by pasting what you have: say on the form that an account URL is
-  accepted and show the account it resolves to; make warehouse and role pickers
-  filled after connecting; explain failures in plain language (account not
-  found, no warehouse, role cannot use the warehouse, sign-in window closed).
+- Warehouse and role pickers filled after connecting (the connect form still takes them as typed text).
 - Table search: include columns, favorites, row-count and last-changed hints, a
   column preview with sample values, and a catalog cached and refreshed in the
   background.
