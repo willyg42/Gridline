@@ -295,7 +295,28 @@
 			}
 		}
 
+		// Once connected, the warehouses and roles this sign-in can use are offered
+		// as suggestions; the fields still take any typed name.
+		async function loadChoices() {
+			if (current.state !== "connected" || !$("conn_warehouseChoices")) return;
+			try {
+				const choices = await (await fetchImpl("/api/v1/connection-choices")).json();
+				fillChoices($("conn_warehouseChoices"), choices.warehouses);
+				fillChoices($("conn_roleChoices"), choices.roles);
+			} catch {
+				// Suggestions are optional.
+			}
+		}
+		function fillChoices(list, names) {
+			list.replaceChildren(...(Array.isArray(names) ? names : []).map((name) => {
+				const option = document.createElement("option");
+				option.value = name;
+				return option;
+			}));
+		}
+
 		button.addEventListener("click", () => {
+			loadChoices();
 			setStatus(current.state === "connected"
 				? `Connected to ${current.account} as ${current.user}.`
 				: "Showing built-in demo data. Connect to browse your own tables.", false);

@@ -26,7 +26,7 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Connecting and finding data
 
-- Warehouse and role pickers filled after connecting (the connect form still takes them as typed text).
+- The connect form suggests warehouses and roles only after a first connection; before that it takes typed text, and a role picker that switches roles without a new sign-in does not exist.
 - Table search: include columns, favorites, a column preview with sample
   values, and a catalog cached and refreshed in the background.
 - Local search covers the first eight text columns. Let the person choose which

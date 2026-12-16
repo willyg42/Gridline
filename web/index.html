@@ -481,8 +481,8 @@
 		<label data-auth="pat" hidden>Access token<input id="conn_token" type="password" autocomplete="new-password"></label>
 		<div data-auth="key_pair" hidden class="connect-stack"><label>Private key file path, or paste the PEM<textarea id="conn_privateKey" rows="3" spellcheck="false"></textarea></label><label>Key passphrase (if encrypted)<input id="conn_passphrase" type="password" autocomplete="new-password"></label></div>
 		<div class="chart-dialog-grid">
-		  <label>Warehouse<input id="conn_warehouse" placeholder="COMPUTE_WH"></label>
-		  <label>Role (optional)<input id="conn_role"></label>
+		  <label>Warehouse<input id="conn_warehouse" list="conn_warehouseChoices" placeholder="COMPUTE_WH"><datalist id="conn_warehouseChoices"></datalist></label>
+		  <label>Role (optional)<input id="conn_role" list="conn_roleChoices"><datalist id="conn_roleChoices"></datalist></label>
 		  <label>Database (optional)<input id="conn_database" placeholder="Pick after connecting"></label>
 		  <label>Schema (optional)<input id="conn_schema"></label>
 		</div>
