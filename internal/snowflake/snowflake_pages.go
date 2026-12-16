@@ -30,6 +30,11 @@ type offsetQueryPlan struct {
 	// a window function; empty when the rows have no order.
 	windowOrder string
 	windowArgs  []any
+	// For reading a deep page from the other end of the sort: the rows' FROM and
+	// WHERE without an ORDER BY, a count of them, and the ORDER BY terms.
+	baseSQL    string
+	countSQL   string
+	orderTerms []string
 }
 
 type snowflakeCursor struct {
@@ -315,10 +320,17 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 
 	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
 	defer cancel()
+	started := time.Now()
+	statement, arguments := plan.SQL, plan.Args
+	// The count runs before the query-ID channel is attached: the driver closes
+	// that channel after the first statement, and a second one would panic.
+	reversed, readFromEnd := provider.planReversedPage(ctx, plan, spec)
+	if readFromEnd {
+		statement, arguments = reversed.SQL, reversed.Args
+	}
 	queryIDs := make(chan string, 1)
 	ctx = gosnowflake.WithQueryIDChan(ctx, queryIDs)
-	started := time.Now()
-	rows, err := provider.db.QueryContext(ctx, plan.SQL, plan.Args...)
+	rows, err := provider.db.QueryContext(ctx, statement, arguments...)
 	if err != nil {
 		return model.QueryPage{}, fmt.Errorf("query Snowflake: %w", err)
 	}
@@ -347,6 +359,16 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 		result = result[:spec.Limit]
 		rowIDs = rowIDs[:spec.Limit]
 	}
+	if readFromEnd {
+		// The rows came from the far end of the sort, last row first.
+		for left, right := 0, len(result)-1; left < right; left, right = left+1, right-1 {
+			result[left], result[right] = result[right], result[left]
+		}
+		for index := range rowIDs {
+			rowIDs[index] = fmt.Sprintf("offset:%d", plan.Cursor.Offset+int64(index))
+		}
+		hasMore = reversed.HasMore
+	}
 	queryID := receivedQueryID(queryIDs)
 	returnedColumns := make([]model.Column, 0, len(plan.Projections))
 	for _, projection := range plan.Projections {
@@ -357,7 +379,7 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 	availableColumns := append(provider.uiColumns(), calculatedUIColumns(plan.Calculations)...)
 	page := model.QueryPage{
 		Columns: returnedColumns, AvailableColumns: availableColumns, Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
-		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
+		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(statement, arguments), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
 		CountMode: provider.countMode, SupportsWarehouseFormulas: true,
 	}
 	if plan.Cursor.Offset > 0 {
@@ -390,6 +412,7 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 	searchSQL := searchPredicateSQL(provider.searchColumns)
 	orderSQL, windowOrder := "", ""
 	var windowArgs []any
+	var orderTerms []string
 	if spec.Sort != "" {
 		sortKeys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
 		var orderParts, windowParts []string
@@ -433,6 +456,7 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 				windowParts = append(windowParts, fmt.Sprintf("%s %s", quoteSnowflakeIdentifier(cursorColumn.name), direction))
 			}
 		}
+		orderTerms = orderParts
 		orderSQL = "\nORDER BY " + strings.Join(orderParts, ", ")
 		windowOrder = strings.Join(windowParts, ", ")
 	}
@@ -443,15 +467,17 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 		projectionArgs = append(projectionArgs, projection.args...)
 	}
 	selectSQL := strings.Join(projectionSQL, ", ")
-	whereSQL := fmt.Sprintf(`FROM %s
+	baseSQL := fmt.Sprintf(`FROM %s
 WHERE %s
-  AND %s%s`, provider.source, searchSQL, filterSQL, orderSQL)
+  AND %s`, provider.source, searchSQL, filterSQL)
+	whereSQL := baseSQL + orderSQL
 	whereArgs := append(searchArgs(spec.Search, len(provider.searchColumns)), filterArgs...)
 	query := "SELECT " + selectSQL + "\n" + whereSQL + "\nLIMIT ? OFFSET ?"
 	args := append(append(append([]any{}, projectionArgs...), whereArgs...), spec.Limit+1, cursor.Offset)
 	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor,
 		selectSQL: selectSQL, projectionArgs: projectionArgs, whereSQL: whereSQL, whereArgs: whereArgs,
-		windowOrder: windowOrder, windowArgs: windowArgs}, nil
+		windowOrder: windowOrder, windowArgs: windowArgs,
+		baseSQL: baseSQL, countSQL: "SELECT COUNT(*)\n" + baseSQL, orderTerms: orderTerms}, nil
 }
 
 // stablePageSQL finishes the ordering of an offset page so that separate
@@ -465,22 +491,8 @@ WHERE %s
 // table costs far more than reading it and its pages have stayed consistent.
 // Exports read the result once and are not changed.
 func (provider *Provider) stablePageSQL(query string, spec model.QuerySpec) string {
-	if spec.Sort == "" && spec.Search == "" && len(spec.Filters) == 0 {
-		return query
-	}
-	var terms []string
-	switch {
-	case len(provider.cursorColumns) == 0:
-		names := make([]string, len(provider.columns))
-		for index, column := range provider.columns {
-			names[index] = quoteSnowflakeIdentifier(column.name)
-		}
-		terms = []string{"HASH(" + strings.Join(names, ", ") + ")"}
-	case spec.Sort == "":
-		for _, column := range provider.cursorColumns {
-			terms = append(terms, quoteSnowflakeIdentifier(column.name))
-		}
-	default:
+	terms := provider.stableTieTerms(spec)
+	if len(terms) == 0 {
 		return query
 	}
 	const paging = "\nLIMIT ? OFFSET ?"
@@ -489,6 +501,90 @@ func (provider *Provider) stablePageSQL(query string, spec model.QuerySpec) stri
 		separator = "\nORDER BY "
 	}
 	return strings.TrimSuffix(query, paging) + separator + strings.Join(terms, ", ") + paging
+}
+
+// stableTieTerms are the ORDER BY terms stablePageSQL adds to settle ties, in
+// ascending order; none when the query is left as it is.
+func (provider *Provider) stableTieTerms(spec model.QuerySpec) []string {
+	if spec.Sort == "" && spec.Search == "" && len(spec.Filters) == 0 {
+		return nil
+	}
+	switch {
+	case len(provider.cursorColumns) == 0:
+		names := make([]string, len(provider.columns))
+		for index, column := range provider.columns {
+			names[index] = quoteSnowflakeIdentifier(column.name)
+		}
+		return []string{"HASH(" + strings.Join(names, ", ") + ")"}
+	case spec.Sort == "":
+		terms := make([]string, 0, len(provider.cursorColumns))
+		for _, column := range provider.cursorColumns {
+			terms = append(terms, quoteSnowflakeIdentifier(column.name))
+		}
+		return terms
+	}
+	return nil
+}
+
+// minimumReversedOffset is how deep a sorted page must be before reading it from
+// the far end of the sort is worth a count first.
+const minimumReversedOffset = 100_000
+
+// reverseOrderTerm turns one ORDER BY term into its exact opposite, nulls
+// included, so a sort read backwards lists the same rows in reverse.
+func reverseOrderTerm(term string) string {
+	switch {
+	case strings.HasSuffix(term, " ASC NULLS LAST"):
+		return strings.TrimSuffix(term, " ASC NULLS LAST") + " DESC NULLS FIRST"
+	case strings.HasSuffix(term, " DESC NULLS LAST"):
+		return strings.TrimSuffix(term, " DESC NULLS LAST") + " ASC NULLS FIRST"
+	case strings.HasSuffix(term, " ASC"):
+		return strings.TrimSuffix(term, " ASC") + " DESC"
+	case strings.HasSuffix(term, " DESC"):
+		return strings.TrimSuffix(term, " DESC") + " ASC"
+	}
+	return term + " DESC"
+}
+
+// reversedPage is a deep sorted page planned from the far end of the sort.
+type reversedPage struct {
+	SQL     string
+	Args    []any
+	Rows    int  // rows the page holds
+	HasMore bool // whether rows follow it
+}
+
+// planReversedPage reads a page that lies in the second half of a sorted result
+// from the end instead. Snowflake's cost grows with the offset it must skip, so
+// a page 4,500,000 rows into 5,000,000 is far cheaper as the 500,000th page from
+// the other end, turned around afterwards. The total is counted first (a
+// metadata read for a whole table, a scan with filters), so a page is never
+// planned from a stale number. It reports ok=false whenever the ordinary query
+// is as good: no sort, a calculated column, a shallow offset, or a failed count.
+func (provider *Provider) planReversedPage(ctx context.Context, plan offsetQueryPlan, spec model.QuerySpec) (reversedPage, bool) {
+	offset := plan.Cursor.Offset
+	if len(plan.orderTerms) == 0 || len(spec.CalculatedColumns) > 0 || offset < minimumReversedOffset || plan.countSQL == "" {
+		return reversedPage{}, false
+	}
+	var total int64
+	if err := provider.db.QueryRowContext(ctx, plan.countSQL, plan.whereArgs...).Scan(&total); err != nil {
+		return reversedPage{}, false
+	}
+	remaining := total - offset
+	if remaining <= 0 || offset*2 <= total {
+		return reversedPage{}, false
+	}
+	rows := remaining
+	if rows > int64(spec.Limit) {
+		rows = int64(spec.Limit)
+	}
+	terms := append(append([]string{}, plan.orderTerms...), provider.stableTieTerms(spec)...)
+	for index, term := range terms {
+		terms[index] = reverseOrderTerm(term)
+	}
+	query := "SELECT " + plan.selectSQL + "\n" + plan.baseSQL + "\nORDER BY " + strings.Join(terms, ", ") + "\nLIMIT ? OFFSET ?"
+	args := append(append(append([]any{}, plan.projectionArgs...), plan.whereArgs...), rows, total-offset-rows)
+	return reversedPage{SQL: query, Args: args, Rows: int(rows), HasMore: remaining > int64(spec.Limit)}, true
 }
 
 func trackStableRowID(seen map[string]struct{}, rowID, column string) error {
