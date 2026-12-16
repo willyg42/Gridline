@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-16
+
 ### Added
 - The table picker has a refresh button (↻) that reloads the tables of the chosen database, so a table created or shared after you connected appears without reconnecting. The picker's table lists also expire on their own after 10 minutes.
 
