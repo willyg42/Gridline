@@ -254,6 +254,7 @@ export const elements = {
 	toggleSourceColumns: document.querySelector("#toggleSourceColumns"),
 	openWorksheet: document.querySelector("#openWorksheetButton"),
 	sourceSetupStatus: document.querySelector("#sourceSetupStatus"),
+	sourceRefresh: document.querySelector("#sourceRefreshButton"),
 	connectedTableFrame: document.querySelector("#connectedTableFrame"),
 	connectedTableName: document.querySelector("#connectedTableName"),
 	connectedTableSource: document.querySelector("#connectedTableSource"),

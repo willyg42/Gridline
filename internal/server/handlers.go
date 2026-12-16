@@ -228,7 +228,11 @@ func (app application) handleSources(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "database selection is not enabled"})
 			return
 		}
-		sources, err = browser.SourcesIn(r.Context(), database)
+		ctx := r.Context()
+		if r.URL.Query().Get("refresh") == "1" {
+			ctx = model.WithFreshCatalog(ctx)
+		}
+		sources, err = browser.SourcesIn(ctx, database)
 	} else {
 		sources, err = catalog.Sources(r.Context())
 	}

@@ -114,6 +114,20 @@ type DatabaseCatalog interface {
 	SourcesIn(context.Context, string) ([]DataSource, error)
 }
 
+type freshCatalogKey struct{}
+
+// WithFreshCatalog asks a catalog to list from the warehouse instead of from
+// any list it kept earlier.
+func WithFreshCatalog(ctx context.Context) context.Context {
+	return context.WithValue(ctx, freshCatalogKey{}, true)
+}
+
+// FreshCatalog reports whether the caller asked for an uncached list.
+func FreshCatalog(ctx context.Context) bool {
+	fresh, _ := ctx.Value(freshCatalogKey{}).(bool)
+	return fresh
+}
+
 type SourceCatalog interface {
 	Sources(context.Context) ([]DataSource, error)
 	SourceColumns(context.Context, string) ([]Column, error)

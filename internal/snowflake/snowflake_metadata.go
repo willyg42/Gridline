@@ -121,6 +121,15 @@ func (provider *Provider) Databases(parent context.Context) ([]string, error) {
 	return databases, nil
 }
 
+// sourceCatalogTTL is how long a database's table list is kept; a person can
+// refresh it sooner from the table picker.
+const sourceCatalogTTL = 10 * time.Minute
+
+type cachedCatalog struct {
+	sources []model.DataSource
+	expires time.Time
+}
+
 // SourcesIn lists the tables and views in one database, caching the result.
 func (provider *Provider) SourcesIn(parent context.Context, requested string) ([]model.DataSource, error) {
 	database := unquoteSnowflakeIdentifier(requested)
@@ -132,8 +141,8 @@ func (provider *Provider) SourcesIn(parent context.Context, requested string) ([
 	}
 	provider.sourcesMu.Lock()
 	defer provider.sourcesMu.Unlock()
-	if cached, ok := provider.catalogs[database]; ok {
-		return append([]model.DataSource(nil), cached...), nil
+	if cached, ok := provider.catalogs[database]; ok && time.Now().Before(cached.expires) && !model.FreshCatalog(parent) {
+		return append([]model.DataSource(nil), cached.sources...), nil
 	}
 	query := fmt.Sprintf(`SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
 FROM %s.INFORMATION_SCHEMA.TABLES
@@ -164,9 +173,9 @@ WHERE TABLE_SCHEMA <> 'INFORMATION_SCHEMA'`, quoteSnowflakeIdentifier(database))
 		return nil, fmt.Errorf("read Snowflake sources: %w", err)
 	}
 	if provider.catalogs == nil {
-		provider.catalogs = make(map[string][]model.DataSource)
+		provider.catalogs = make(map[string]cachedCatalog)
 	}
-	provider.catalogs[database] = sources
+	provider.catalogs[database] = cachedCatalog{sources: sources, expires: time.Now().Add(sourceCatalogTTL)}
 	return append([]model.DataSource(nil), sources...), nil
 }
 

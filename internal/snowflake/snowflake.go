@@ -69,7 +69,7 @@ type Provider struct {
 	searchConfig    string
 	sourcesMu       sync.Mutex
 	scopedProviders map[string]*Provider
-	catalogs        map[string][]model.DataSource
+	catalogs        map[string]cachedCatalog
 	infoCache       sourceInfoCache
 	// queries runs staged-export statements in the background; nil uses the
 	// driver (tests replace it).

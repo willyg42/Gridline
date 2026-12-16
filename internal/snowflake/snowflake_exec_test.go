@@ -189,6 +189,33 @@ func TestSourcesInCachesPerDatabase(t *testing.T) {
 	}
 }
 
+func TestSourcesInRefreshesOnRequestAndAfterExpiry(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match: "INFORMATION_SCHEMA.TABLES", Columns: []string{"TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE"},
+		Rows: [][]driver.Value{{"SALES", "PUBLIC", "ORDERS", "BASE TABLE"}},
+	})
+	provider := &Provider{db: db}
+	ctx := context.Background()
+	if _, err := provider.SourcesIn(ctx, "SALES"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.SourcesIn(model.WithFreshCatalog(ctx), "SALES"); err != nil {
+		t.Fatal(err)
+	}
+	if fake.CallCount() != 2 {
+		t.Fatalf("a refresh must read the warehouse again, queries = %d", fake.CallCount())
+	}
+	if _, err := provider.SourcesIn(ctx, "SALES"); err != nil || fake.CallCount() != 2 {
+		t.Fatalf("a refresh must also refill the cache, queries = %d err = %v", fake.CallCount(), err)
+	}
+	entry := provider.catalogs["SALES"]
+	entry.expires = time.Now().Add(-time.Second)
+	provider.catalogs["SALES"] = entry
+	if _, err := provider.SourcesIn(ctx, "SALES"); err != nil || fake.CallCount() != 3 {
+		t.Fatalf("an expired list must be read again, queries = %d err = %v", fake.CallCount(), err)
+	}
+}
+
 func TestDatabasesListsAndSortsNames(t *testing.T) {
 	db, _ := fakesql.New(t, fakesql.Response{
 		Match: "SHOW TERSE DATABASES", Columns: []string{"created_on", "name", "kind"},

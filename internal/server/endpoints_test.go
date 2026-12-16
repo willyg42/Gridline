@@ -102,3 +102,30 @@ func TestCountStatusEndpoint(t *testing.T) {
 		t.Fatalf("queued POST = %d", queued.Code)
 	}
 }
+
+type freshCatalogStub struct {
+	demo.Provider
+	fresh *[]bool
+}
+
+func (freshCatalogStub) Databases(context.Context) ([]string, error) { return []string{"SALES"}, nil }
+
+func (stub freshCatalogStub) SourcesIn(ctx context.Context, _ string) ([]model.DataSource, error) {
+	*stub.fresh = append(*stub.fresh, model.FreshCatalog(ctx))
+	return nil, nil
+}
+
+func TestSourcesEndpointPassesRefreshToTheCatalog(t *testing.T) {
+	var fresh []bool
+	app := application{provider: freshCatalogStub{fresh: &fresh}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for _, target := range []string{"/api/v1/sources?database=SALES", "/api/v1/sources?database=SALES&refresh=1"} {
+		recorder := httptest.NewRecorder()
+		app.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+		if recorder.Code != 200 {
+			t.Fatalf("%s: %d %s", target, recorder.Code, recorder.Body.String())
+		}
+	}
+	if len(fresh) != 2 || fresh[0] || !fresh[1] {
+		t.Fatalf("only the refresh request should ask for a fresh list: %v", fresh)
+	}
+}

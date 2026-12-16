@@ -126,11 +126,38 @@ export async function showSourceSetup() {
 }
 
 // loadDatabaseSources fetches a database's tables the first time it is chosen.
-async function loadDatabaseSources(database) {
-	if (!database || state.sources.some((source) => source.database === database)) return;
+async function loadDatabaseSources(database, { refresh = false } = {}) {
+	if (!database || (!refresh && state.sources.some((source) => source.database === database))) return;
 	elements.sourceSetupStatus.textContent = `Loading tables in ${database}…`;
-	const { sources = [] } = await api(`/api/v1/sources?${new URLSearchParams({ database })}`, { fallbackMessage: "Could not load sources" });
-	state.sources = state.sources.concat(sources);
+	const query = new URLSearchParams({ database });
+	if (refresh) query.set("refresh", "1");
+	const { sources = [] } = await api(`/api/v1/sources?${query}`, { fallbackMessage: "Could not load sources" });
+	state.sources = state.sources.filter((source) => source.database !== database).concat(sources);
+}
+
+// refreshSourceList reloads the chosen database's tables, keeping the choice.
+export async function refreshSourceList() {
+	const database = elements.sourceDatabase.value;
+	const schema = elements.sourceSchema.value;
+	const table = elements.sourceTableSelect.value;
+	elements.sourceRefresh.disabled = true;
+	try {
+		await loadDatabaseSources(database, { refresh: true });
+		renderSourceSelectors();
+		elements.sourceDatabase.value = database;
+		renderSourceSchemas();
+		if ([...elements.sourceSchema.options].some((option) => option.value === schema)) {
+			elements.sourceSchema.value = schema;
+			renderSourceTables();
+			if ([...elements.sourceTableSelect.options].some((option) => option.value === table)) elements.sourceTableSelect.value = table;
+		}
+		elements.sourceSetupStatus.textContent = `Refreshed the tables in ${database}`;
+	} catch (error) {
+		elements.sourceSetupStatus.textContent = error.message;
+		actions.showToast(error.message);
+	} finally {
+		elements.sourceRefresh.disabled = false;
+	}
 }
 
 function renderSourceSelectors() {
@@ -274,6 +301,7 @@ export function registerSourceSetupEvents() {
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(runSourceSearch, 250);
 	});
+	elements.sourceRefresh.addEventListener("click", refreshSourceList);
 	elements.sourceSchema.addEventListener("change", renderSourceTables);
 	elements.sourceTableSelect.addEventListener("change", loadSetupColumns);
 	elements.sourceColumnSearch.addEventListener("input", renderSetupColumns);
