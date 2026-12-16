@@ -129,3 +129,28 @@ func TestSourcesEndpointPassesRefreshToTheCatalog(t *testing.T) {
 		t.Fatalf("only the refresh request should ask for a fresh list: %v", fresh)
 	}
 }
+
+type choicesStub struct{ demo.Provider }
+
+func (choicesStub) ConnectionChoices(context.Context) (model.ConnectionChoices, error) {
+	return model.ConnectionChoices{Warehouses: []string{"WH"}, Roles: []string{"ANALYST"}}, nil
+}
+
+func TestConnectionChoicesEndpointListsForLocalConnectionsOnly(t *testing.T) {
+	manager, _, _ := testManager(t, false)
+	manager.provider = choicesStub{}
+	app := application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	local := httptest.NewRecorder()
+	app.routes().ServeHTTP(local, httptest.NewRequest(http.MethodGet, "/api/v1/connection-choices", nil))
+	if local.Code != 200 || !strings.Contains(local.Body.String(), `"WH"`) || !strings.Contains(local.Body.String(), `"ANALYST"`) {
+		t.Fatalf("local: %d %s", local.Code, local.Body.String())
+	}
+	hostedManager, _, _ := testManager(t, true)
+	hostedManager.provider = choicesStub{}
+	hosted := application{connections: hostedManager, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	managed := httptest.NewRecorder()
+	hosted.routes().ServeHTTP(managed, httptest.NewRequest(http.MethodGet, "/api/v1/connection-choices", nil))
+	if managed.Code != 200 || strings.Contains(managed.Body.String(), "WH") || strings.Contains(managed.Body.String(), "ANALYST") {
+		t.Fatalf("a hosted deployment must not list names: %d %s", managed.Code, managed.Body.String())
+	}
+}
