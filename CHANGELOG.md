@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.12.0 - 2026-12-16
+
 ### Added
 - The query dialog shows how much data the query scanned (for example "29 MB scanned") once Snowflake's history has it. It reads the signed-in user's own recent queries (the last six hours) through `GET /api/v1/query-stats`; when the history does not have the query, the dialog simply omits the figure. Checked on a real account.
 
