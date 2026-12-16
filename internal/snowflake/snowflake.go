@@ -70,6 +70,8 @@ type Provider struct {
 	sourcesMu       sync.Mutex
 	scopedProviders map[string]*Provider
 	catalogs        map[string]cachedCatalog
+	columnsMu       sync.Mutex
+	columnCatalogs  map[string]cachedColumnNames
 	infoCache       sourceInfoCache
 	// queries runs staged-export statements in the background; nil uses the
 	// driver (tests replace it).

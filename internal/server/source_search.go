@@ -92,6 +92,68 @@ func rankSources(sources []model.DataSource, query string, limit int) []model.Da
 	return out
 }
 
+// maximumMatchedColumns is how many matching column names one result lists.
+const maximumMatchedColumns = 5
+
+// rankByColumns finds tables whose column names match the words of the query
+// where their own names did not: every word must appear in the table's path or
+// in one of its columns, and at least one in a column. Tables in skip (already
+// found by name) are left out. The matching columns are listed on the result.
+func rankByColumns(sources []model.DataSource, columns map[string][]string, query string, skip map[string]bool, limit int) []model.DataSource {
+	words := strings.Fields(strings.ToLower(query))
+	if len(words) == 0 || limit <= 0 || len(columns) == 0 {
+		return nil
+	}
+	var found []model.DataSource
+	for _, source := range sources {
+		if skip[source.Identifier] {
+			continue
+		}
+		path := strings.ToLower(source.Database + "." + source.Schema + "." + source.Table)
+		matched := map[string]bool{}
+		ok, viaColumn := true, false
+		for _, word := range words {
+			if strings.Contains(path, word) {
+				continue
+			}
+			hit := false
+			for _, column := range columns[source.Identifier] {
+				if strings.Contains(strings.ToLower(column), word) {
+					matched[column], hit, viaColumn = true, true, true
+				}
+			}
+			if !hit {
+				ok = false
+				break
+			}
+		}
+		if !ok || !viaColumn {
+			continue
+		}
+		names := make([]string, 0, len(matched))
+		for _, column := range columns[source.Identifier] {
+			if matched[column] {
+				names = append(names, column)
+			}
+		}
+		if len(names) > maximumMatchedColumns {
+			names = names[:maximumMatchedColumns]
+		}
+		source.MatchedColumns = names
+		found = append(found, source)
+	}
+	sort.SliceStable(found, func(i, j int) bool {
+		if len(found[i].Table) != len(found[j].Table) {
+			return len(found[i].Table) < len(found[j].Table)
+		}
+		return found[i].Identifier < found[j].Identifier
+	})
+	if len(found) > limit {
+		found = found[:limit]
+	}
+	return found
+}
+
 func (app application) handleSourceSearch(w http.ResponseWriter, r *http.Request) {
 	provider, err := app.providerFor(r.Context())
 	if err != nil {
@@ -155,6 +217,22 @@ func (app application) handleSourceSearch(w http.ResponseWriter, r *http.Request
 	response.Sources = rankSources(all, query, limit)
 	if response.Sources == nil {
 		response.Sources = []model.DataSource{}
+	}
+	// Room left over after the name matches goes to tables found by their columns.
+	if lister, ok := provider.(model.ColumnCatalog); ok && len(response.Sources) < limit && ctx.Err() == nil {
+		skip := make(map[string]bool, len(response.Sources))
+		for _, source := range response.Sources {
+			skip[source.Identifier] = true
+		}
+		byColumn := map[string][]string{}
+		for _, database := range databases {
+			if names, err := lister.ColumnNamesIn(ctx, database); err == nil {
+				for identifier, columns := range names {
+					byColumn[identifier] = columns
+				}
+			}
+		}
+		response.Sources = append(response.Sources, rankByColumns(all, byColumn, query, skip, limit-len(response.Sources))...)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, response)

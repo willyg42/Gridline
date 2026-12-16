@@ -30,6 +30,13 @@ export function sourceHint(source, nowMs = Date.now()) {
 	return parts.join(" · ");
 }
 
+// matchedColumnsText says which columns a search found a table by, such as
+// "Columns: REGION, SUB_REGION"; empty when the table was found by its name.
+export function matchedColumnsText(source) {
+	const columns = Array.isArray(source.matchedColumns) ? source.matchedColumns : [];
+	return columns.length ? `Columns: ${columns.join(", ")}` : "";
+}
+
 // tableChoices are the tables and views in one schema, as select options.
 export function tableChoices(sources, database, schema) {
 	return sources

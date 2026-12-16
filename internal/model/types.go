@@ -82,6 +82,9 @@ type DataSource struct {
 	// cost nothing to read; they are absent for views and when not reported.
 	RowCount    *int64 `json:"rowCount,omitempty"`
 	LastAltered string `json:"lastAltered,omitempty"` // RFC 3339
+	// MatchedColumns names the columns a search matched when the table itself
+	// was found through them rather than through its name.
+	MatchedColumns []string `json:"matchedColumns,omitempty"`
 }
 
 type TableProvider interface {
@@ -130,6 +133,13 @@ func WithFreshCatalog(ctx context.Context) context.Context {
 func FreshCatalog(ctx context.Context) bool {
 	fresh, _ := ctx.Value(freshCatalogKey{}).(bool)
 	return fresh
+}
+
+// ColumnCatalog is implemented by providers that can list the column names of
+// every table in a database in one call, so a search can find a table by the
+// columns it has. The map is keyed by the table's identifier.
+type ColumnCatalog interface {
+	ColumnNamesIn(context.Context, string) (map[string][]string, error)
 }
 
 type SourceCatalog interface {

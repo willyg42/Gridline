@@ -92,7 +92,7 @@ func TestSnowflakeSourceMetadata(t *testing.T) {
 		{"ANALYTICS_DB", "FACT", `"Schema.With.Dot"."Table Name"`, model.DataSource{Identifier: `"ANALYTICS_DB"."Schema.With.Dot"."Table Name"`, Database: "ANALYTICS_DB", Schema: "Schema.With.Dot", Table: "Table Name"}},
 	}
 	for _, test := range tests {
-		if got := snowflakeSourceMetadata(test.database, test.schema, test.source); got != test.want {
+		if got := snowflakeSourceMetadata(test.database, test.schema, test.source); !reflect.DeepEqual(got, test.want) {
 			t.Errorf("metadata for %q = %#v; want %#v", test.source, got, test.want)
 		}
 	}
