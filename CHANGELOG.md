@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- File › Download support bundle: a zip with the version, platform and the last 1,000 log lines (secrets and your home folder removed) to attach when asking for help. Local runs only.
+
 ## 0.22.0 - 2026-12-17
 
 ### Changed
