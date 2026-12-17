@@ -15,6 +15,8 @@ import {
 	normalizeLayout, visibleColumnCount, withFrozen, withPinToggled, withVisibility,
 } from "./column-layout.js";
 
+import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
+
 const availableKeys = () => state.availableColumns.map((column) => column.key);
 
 // normalizeColumnLayout reconciles the saved layout with the columns the source
@@ -57,6 +59,7 @@ export function startColumnResize(event, column) {
 	event.stopPropagation();
 	const startX = event.clientX;
 	const startWidth = column.width;
+	const before = layoutSnapshot(state.columnLayout);
 	document.body.classList.add("resizing-column");
 	const onMove = (moveEvent) => {
 		const width = clampColumnWidth(startWidth + moveEvent.clientX - startX);
@@ -80,6 +83,7 @@ export function startColumnResize(event, column) {
 		document.body.classList.remove("resizing-column");
 		document.removeEventListener("mousemove", onMove);
 		document.removeEventListener("mouseup", onUp);
+		recordLayoutChange(before);
 		actions.persistWorkbook();
 		applyColumnLayoutToPage();
 		actions.render();
@@ -184,7 +188,9 @@ export function renderColumnPanel() {
 function moveColumn(sourceKey, targetKey) {
 	const order = moveColumnInOrder(state.columnLayout.order, sourceKey, targetKey);
 	if (!order) return;
+	const before = layoutSnapshot(state.columnLayout);
 	state.columnLayout.order = order;
+	recordLayoutChange(before);
 	applyLocalColumnLayout();
 }
 
@@ -195,7 +201,9 @@ function toggleColumnVisibility(key, visible) {
 		renderColumnPanel();
 		return;
 	}
+	const before = layoutSnapshot(state.columnLayout);
 	Object.assign(state.columnLayout, change);
+	recordLayoutChange(before);
 	actions.persistWorkbook();
 	renderColumnPanel();
 	if (isCalculatedColumnKey(key)) {
@@ -216,7 +224,9 @@ function toggleColumnPin(key) {
 		actions.showToast(`Freeze supports up to ${maximumPinnedColumns} columns`);
 		return;
 	}
+	const before = layoutSnapshot(state.columnLayout);
 	Object.assign(state.columnLayout, change);
+	recordLayoutChange(before);
 	applyLocalColumnLayout();
 }
 
@@ -226,7 +236,9 @@ function freezeColumns(keys) {
 		actions.showToast(`Freeze through selection supports up to ${maximumPinnedColumns} columns`);
 		return;
 	}
+	const before = layoutSnapshot(state.columnLayout);
 	Object.assign(state.columnLayout, change);
+	recordLayoutChange(before);
 	applyLocalColumnLayout();
 }
 
@@ -251,12 +263,32 @@ function freezeThroughSelection() {
 }
 
 export function unfreezeColumns() {
+	const before = layoutSnapshot(state.columnLayout);
 	state.columnLayout.pinned = [];
+	recordLayoutChange(before);
+	applyLocalColumnLayout();
+}
+
+// restoreColumnLayout puts a remembered layout back (undo and redo). A change in
+// which columns are shown needs the rows read again; anything else is local.
+export function restoreColumnLayout(snapshot) {
+	const hiddenBefore = JSON.stringify([...state.columnLayout.hidden].sort());
+	const restored = normalizeLayout(layoutSnapshot(snapshot), availableKeys(), maximumPinnedColumns);
+	const reload = JSON.stringify([...restored.hidden].sort()) !== hiddenBefore;
+	Object.assign(state.columnLayout, restored);
+	if (reload) {
+		actions.persistWorkbook();
+		renderColumnPanel();
+		actions.resetPaging("Restoring the column layout…", { recordHistory: false });
+		return;
+	}
 	applyLocalColumnLayout();
 }
 
 function restoreDefaultColumns() {
+	const before = layoutSnapshot(state.columnLayout);
 	state.columnLayout = defaultLayout(availableKeys());
+	recordLayoutChange(before);
 	actions.persistWorkbook();
 	renderColumnPanel();
 	actions.resetPaging("Restoring the default column layout…");
