@@ -291,6 +291,17 @@
 			cells: source.cells && typeof source.cells === "object" && !Array.isArray(source.cells) ? { ...source.cells } : {},
 			objects,
 			activeObjectId,
+			chartDock: normalizeChartDock(source.chartDock),
+		};
+	}
+
+	// normalizeChartDock keeps the chart dock's collapsed state and dragged height
+	// (0 means the default height) within what the dock can show.
+	function normalizeChartDock(dock) {
+		const height = Number(dock?.height);
+		return {
+			collapsed: dock?.collapsed === true,
+			height: Number.isFinite(height) && height >= 120 && height <= 2000 ? Math.round(height) : 0,
 		};
 	}
 
@@ -325,6 +336,7 @@
 				name: sheet.name,
 				cells: { ...(sheet.cells || {}) },
 				activeObjectId: sheet.activeObjectId,
+				chartDock: normalizeChartDock(sheet.chartDock),
 				objects: (sheet.objects || []).map((object) => object.type === "connectedTable" ? {
 						id: object.id,
 						type: "connectedTable",

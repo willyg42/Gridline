@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex,
-	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedWidth,
+	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, sliceTitle, stackedBarMarks, truncationText,
 } from "./chart-view.js";
 
@@ -337,4 +337,11 @@ test("axes skip zero for clustered values and keep tick labels distinct", () => 
 	assert.deepEqual(axisTickTexts([491600000, 491650000, 491700000], { function: "sum" }), ["491.6M", "491.65M", "491.7M"], "compact labels gain decimals before going long");
 	assert.deepEqual(niceAxis([-30, -10]).ticks.at(-1), 0, "negative values run up to zero");
 	assert.deepEqual(niceAxis([5, 5]).ticks.length > 1, true, "a single value still has an axis");
+});
+
+test("dragging the dock's top edge up grows it, within a minimum and most of the window", () => {
+	assert.equal(resizedDockHeight(300, 50, 1000), 350);
+	assert.equal(resizedDockHeight(300, -400, 1000), 140, "never smaller than a usable minimum");
+	assert.equal(resizedDockHeight(300, 900, 1000), 700, "never more than 70% of the space");
+	assert.equal(resizedDockHeight(300, 900, 100), 140, "a tiny window still gets the minimum");
 });

@@ -219,6 +219,34 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+	await step("resizes and collapses the chart dock, and keeps both in the workbook", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden", "the pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && !$('chartDock').hidden", "the dock");
+		const before = await page.eval("$('chartDock').getBoundingClientRect().height");
+		await page.eval("$('chartDockHandle').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); true");
+		await page.until(`Math.abs($('chartDock').getBoundingClientRect().height - ${before}) > 10`, "the dock to change height");
+		assert(await page.eval("$('chartDock').getBoundingClientRect().height") > before, "ArrowUp makes the dock taller");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => /\"chartDock\":\\{\"collapsed\":false,\"height\":[1-9]/.test(text || ''))", "the height saved");
+		await page.eval("$('chartDockToggle').click(); true");
+		await page.until("$('chartDock').classList.contains('collapsed') && $('chartDockHandle').hidden", "the dock to collapse");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => /\"collapsed\":true/.test(text || ''))", "the collapsed state saved");
+		await page.eval("$('chartDockToggle').click(); true");
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the edit dialog");
+		await page.eval("$('deleteChartButton').click(); true");
+		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 0", "the chart removed");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

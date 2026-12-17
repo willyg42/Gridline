@@ -294,3 +294,12 @@ test("a saved view keeps the chosen search columns, without repeats or non-text 
 	assert.deepEqual(sheet(keep({})).searchColumns, [], "an older workbook searches the default columns");
 	assert.equal(sheet(keep({ searchColumns: Array.from({ length: 20 }, (_, i) => `c${i}`) })).searchColumns.length, 16);
 });
+
+test("a worksheet keeps its chart dock's collapsed state and dragged height", () => {
+	const load = (chartDock) => normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [], chartDock }] }).worksheets[0].chartDock;
+	assert.deepEqual(load({ collapsed: true, height: 300.4 }), { collapsed: true, height: 300 });
+	assert.deepEqual(load(undefined), { collapsed: false, height: 0 }, "an older workbook uses the default dock");
+	assert.deepEqual(load({ collapsed: "yes", height: 5 }), { collapsed: false, height: 0 }, "nonsense is ignored");
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [], chartDock: { collapsed: true, height: 260 } }] });
+	assert.deepEqual(serializeWorkbook(workbook).worksheets[0].chartDock, { collapsed: true, height: 260 });
+});
