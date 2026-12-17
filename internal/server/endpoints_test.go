@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -152,5 +153,29 @@ func TestConnectionChoicesEndpointListsForLocalConnectionsOnly(t *testing.T) {
 	hosted.routes().ServeHTTP(managed, httptest.NewRequest(http.MethodGet, "/api/v1/connection-choices", nil))
 	if managed.Code != 200 || strings.Contains(managed.Body.String(), "WH") || strings.Contains(managed.Body.String(), "ANALYST") {
 		t.Fatalf("a hosted deployment must not list names: %d %s", managed.Code, managed.Body.String())
+	}
+}
+
+type failingSampleStub struct{ demo.Provider }
+
+func (failingSampleStub) SourceSample(context.Context, string) (map[string]string, error) {
+	return nil, errors.New("Snowflake said no")
+}
+
+func TestSourceSampleEndpointGivesValuesAndNeverFailsThePicker(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	manager, _, _ := testManager(t, false)
+	manager.provider = demo.Provider{}
+	app := application{connections: manager, logger: logger}
+	ok := httptest.NewRecorder()
+	app.routes().ServeHTTP(ok, httptest.NewRequest(http.MethodGet, "/api/v1/source-sample?source=DEMO.PUBLIC.RESTAURANT_PERFORMANCE", nil))
+	if ok.Code != 200 || !strings.Contains(ok.Body.String(), `"samples":{"`) || strings.Contains(ok.Body.String(), `"samples":{}`) {
+		t.Fatalf("demo sample: %d %s", ok.Code, ok.Body.String())
+	}
+	manager.provider = failingSampleStub{}
+	failed := httptest.NewRecorder()
+	app.routes().ServeHTTP(failed, httptest.NewRequest(http.MethodGet, "/api/v1/source-sample?source=x", nil))
+	if failed.Code != 200 || !strings.Contains(failed.Body.String(), `"samples":{}`) || strings.Contains(failed.Body.String(), "said no") {
+		t.Fatalf("a failed sample must be an empty, quiet answer: %d %s", failed.Code, failed.Body.String())
 	}
 }

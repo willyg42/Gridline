@@ -765,6 +765,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .source-column-option:nth-child(2n) { border-right: 0; }
 .source-column-option strong { overflow: hidden; color: var(--c-3f4b60); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .source-column-option span { color: var(--c-9aa3b3); font: 8px "JetBrains Mono", monospace; text-transform: uppercase; }
+.source-column-sample { grid-column: 2 / -1; overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .source-column-option input { accent-color: var(--blue); }
 .source-column-empty { grid-column: 1 / -1; padding: 28px; color: var(--c-929cad); font-size: 11px; text-align: center; }
 .source-setup-actions { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; }

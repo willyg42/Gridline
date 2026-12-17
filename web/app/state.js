@@ -64,6 +64,7 @@ export const state = {
 	sources: [],
 	databases: [],
 	setupColumns: [],
+	setupSamples: {},
 	setupSelectedColumns: new Set(),
 	formulas: initialConnectedTable.formulas,
 	values: initialConnectedTable.values || {},

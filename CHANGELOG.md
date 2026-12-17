@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Added
+- The table picker shows an example value beside each column (the first non-empty value in the first five rows, read with one bounded statement as you). It appears a moment after the column list and never blocks opening the table.
+
 ## 0.16.0 - 2026-12-16
 
 ### Added

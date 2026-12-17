@@ -32,7 +32,7 @@ change log records what shipped). Add anything new you notice while working.
 ## Connecting and finding data
 
 - The connect form suggests warehouses and roles only after a first connection; before that it takes typed text, and a role picker that switches roles without a new sign-in does not exist.
-- Table search: a column preview with sample values, and a catalog
+- Table search: a catalog
   refreshed in the background (column names are searched, from a list capped at
   50,000 columns per database; a larger catalog is searched only in part).
 - Local search covers the first eight text columns. Let the person choose which

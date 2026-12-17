@@ -232,9 +232,11 @@ async function loadSetupColumns() {
 		const { columns = [] } = await api(`/api/v1/source-columns?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "Could not discover columns" });
 		if (controller.signal.aborted || source !== elements.sourceTableSelect.value) return;
 		state.setupColumns = columns;
+		state.setupSamples = {};
 		state.setupSelectedColumns = new Set(state.setupColumns.map((column) => column.key));
 		renderSetupColumns();
 		elements.sourceSetupStatus.textContent = "Ready to query Snowflake";
+		loadSetupSamples(source, controller);
 	} catch (error) {
 		if (error.name !== "AbortError" && source === elements.sourceTableSelect.value) {
 			elements.sourceSetupStatus.textContent = error.message;
@@ -243,6 +245,17 @@ async function loadSetupColumns() {
 	} finally {
 		if (state.setupColumnsController === controller) state.setupColumnsController = null;
 	}
+}
+
+// loadSetupSamples adds an example value beside each column once the table
+// answers. It is best effort and never delays or blocks opening the table.
+async function loadSetupSamples(source, controller) {
+	try {
+		const { samples = {} } = await api(`/api/v1/source-sample?${new URLSearchParams({ source })}`, { signal: controller.signal, fallbackMessage: "" });
+		if (controller.signal.aborted || source !== elements.sourceTableSelect.value) return;
+		state.setupSamples = samples;
+		renderSetupColumns();
+	} catch { /* the picker works the same without examples */ }
 }
 
 function renderSetupColumns() {
@@ -265,6 +278,14 @@ function renderSetupColumns() {
 		const type = document.createElement("span");
 		type.textContent = column.type;
 		label.append(checkbox, name, type);
+		const sample = state.setupSamples?.[column.key];
+		if (sample) {
+			const example = document.createElement("small");
+			example.className = "source-column-sample";
+			example.textContent = `e.g. ${sample}`;
+			example.title = sample;
+			label.append(example);
+		}
 		elements.sourceColumnList.append(label);
 	});
 	if (!elements.sourceColumnList.children.length) {

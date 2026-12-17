@@ -119,6 +119,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/databases", app.handleDatabases)
 	mux.HandleFunc("GET /api/v1/source-search", app.handleSourceSearch)
 	mux.HandleFunc("GET /api/v1/source-columns", app.handleSourceColumns)
+	mux.HandleFunc("GET /api/v1/source-sample", app.handleSourceSample)
 	mux.HandleFunc("GET /api/v1/source-info", app.handleSourceInfo)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
 	mux.HandleFunc("GET /api/v1/connection-choices", app.handleConnectionChoices)
