@@ -76,9 +76,10 @@ change log records what shipped). Add anything new you notice while working.
 - Large exports write one file of at most 5 GB, so a very large JSON Lines or
   CSV export fails (it says so). Splitting the result across several files, with
   a download for each, would lift that limit.
-- A direct export is cut at the row cap without the browser being told when the matching count is not known (the headers are sent first, so today it is only
-  logged); the browser already says so when the count is known. Large exports
-  report it (`truncated`).
+- A direct export is cut at the row cap without the browser being told (the
+  headers are sent first, so the cut is only logged). The browser says so when
+  the matching count is known, and says the file may stop at the limit when it
+  is not; it cannot say whether it did. Large exports report it (`truncated`).
 - Parquet: typed integers, decimals and dates once the providers expose exact
   column types.
 

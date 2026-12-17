@@ -73,6 +73,10 @@ export function exportStartedText(body, pivotShowing, formatNumber, knownRows = 
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
 		return `Export started: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one download, as ${body.fileName}. Narrow the filter to get the rest.`;
 	}
+	if (!pivotShowing && Number.isFinite(body.rowLimit) && !Number.isFinite(knownRows)) {
+		// The count is unknown, so the file may stop at the limit without a sign of it.
+		return `Export started: up to ${formatNumber(body.rowLimit)} matching rows download as ${body.fileName}. If more rows match, the file stops there; use Count matches to check.`;
+	}
 	return `Export started: every ${pivotShowing ? "pivot cell" : "matching row"}, up to ${formatNumber(body.rowLimit)}, downloads as ${body.fileName}`;
 }
 
