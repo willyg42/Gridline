@@ -75,9 +75,47 @@ export function writeRecentSources(storage, connectionId, recents) {
 	try { storage.setItem(recentSourcesKey(connectionId), JSON.stringify(recents)); } catch { /* recents are a courtesy */ }
 }
 
+// ---- Favorite tables: starred in the picker, listed first, kept per connection ----
+
+export const favoriteSourcesLimit = 30;
+
+export function favoriteSourcesKey(connectionId) {
+	return `gridline:favorite-sources:${connectionId || "demo"}`;
+}
+
+const sourceEntry = (source) => ({ identifier: source.identifier, database: source.database, schema: source.schema, table: source.table, type: source.type || "TABLE" });
+
+export function isFavoriteSource(favorites, source) {
+	return favorites.some((item) => item.identifier === source.identifier);
+}
+
+// toggleFavoriteSource stars a source (newest first, up to the limit) or removes the star.
+export function toggleFavoriteSource(favorites, source, limit = favoriteSourcesLimit) {
+	if (isFavoriteSource(favorites, source)) return favorites.filter((item) => item.identifier !== source.identifier);
+	return [sourceEntry(source), ...favorites].slice(0, limit);
+}
+
+export function readFavoriteSources(storage, connectionId) {
+	try {
+		const parsed = JSON.parse(storage.getItem(favoriteSourcesKey(connectionId)) || "[]");
+		return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.identifier === "string" && typeof item.table === "string").slice(0, favoriteSourcesLimit) : [];
+	} catch {
+		return [];
+	}
+}
+
+export function writeFavoriteSources(storage, connectionId, favorites) {
+	try { storage.setItem(favoriteSourcesKey(connectionId), JSON.stringify(favorites)); } catch { /* stars are a courtesy */ }
+}
+
+// favoritesThenRecents is the list shown before anything is typed.
+export function favoritesThenRecents(favorites, recents) {
+	return [...favorites, ...recents.filter((item) => !isFavoriteSource(favorites, item))];
+}
+
 // searchSummary is the line under the search box.
 export function searchSummary({ query, count, searched, total, partial }) {
-	if (!query) return count ? "Recently opened" : "";
+	if (!query) return count ? "Starred and recently opened tables" : "";
 	if (!count) return partial ? `No matches in the ${searched} of ${total} databases searched` : "No matching tables or views";
 	const matches = `${number.format(count)} match${count === 1 ? "" : "es"}`;
 	return partial || searched < total ? `${matches} · searched ${searched} of ${total} databases` : matches;

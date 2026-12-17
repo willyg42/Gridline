@@ -11,7 +11,7 @@ import { renderWorksheetName } from "./worksheets.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { newCursorHistory } from "./paging.js";
 import {
-	addRecentSource, columnMatchesQuery, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
+	addRecentSource, columnMatchesQuery, favoritesThenRecents, isFavoriteSource, readFavoriteSources, toggleFavoriteSource, writeFavoriteSources, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
 	schemaChoices, searchSummary, selectionToggle, matchedColumnsText, sourceChangeState, sourceHint, tableChoices, writeRecentSources,
 } from "./source-picker.js";
 
@@ -21,7 +21,10 @@ const activeConnectionId = () => { try { return localStorage.getItem("gridline:c
 
 function renderSearchResults(sources, summary) {
 	elements.sourceSearchStatus.textContent = summary;
+	const favorites = readFavoriteSources(localStorage, activeConnectionId());
 	elements.sourceSearchResults.replaceChildren(...sources.map((source) => {
+		const row = document.createElement("div");
+		row.className = "source-result-row";
 		const item = document.createElement("button");
 		item.type = "button";
 		item.className = "source-result";
@@ -34,13 +37,31 @@ function renderSearchResults(sources, summary) {
 		kind.textContent = [source.type || "TABLE", sourceHint(source), matchedColumnsText(source)].filter(Boolean).join(" · ");
 		item.append(name, where, kind);
 		item.addEventListener("click", () => chooseSource(source));
-		return item;
+		const star = document.createElement("button");
+		star.type = "button";
+		star.className = "source-star";
+		const showStar = (starred) => {
+			star.textContent = starred ? "★" : "☆";
+			star.title = starred ? "Remove from starred tables" : "Star this table";
+			star.setAttribute("aria-label", `${starred ? "Unstar" : "Star"} ${source.table}`);
+			star.setAttribute("aria-pressed", String(starred));
+		};
+		showStar(isFavoriteSource(favorites, source));
+		star.addEventListener("click", () => {
+			const id = activeConnectionId();
+			const updated = toggleFavoriteSource(readFavoriteSources(localStorage, id), source);
+			writeFavoriteSources(localStorage, id, updated);
+			if (elements.sourceSearchInput.value.trim().length < 2) showRecentSources();
+			else showStar(isFavoriteSource(updated, source));
+		});
+		row.append(item, star);
+		return row;
 	}));
 }
 
 // showRecentSources fills the results with recently opened tables when the box is empty.
 export function showRecentSources() {
-	const recents = readRecentSources(localStorage, activeConnectionId());
+	const recents = favoritesThenRecents(readFavoriteSources(localStorage, activeConnectionId()), readRecentSources(localStorage, activeConnectionId()));
 	renderSearchResults(recents, searchSummary({ query: "", count: recents.length }));
 }
 

@@ -25,9 +25,9 @@ export async function run(page, baseUrl) {
 
 	await step("finds a table by typing and lists it as recent afterwards", async () => {
 		await page.eval("$('sourceSearchInput').value = 'restaur'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); true");
-		await page.until("document.querySelectorAll('#sourceSearchResults button').length === 1", "one search result for the demo table");
+		await page.until("document.querySelectorAll('#sourceSearchResults .source-result').length === 1", "one search result for the demo table");
 		assert((await page.eval("$('sourceSearchResults').textContent")).includes("RESTAURANT_PERFORMANCE"), "the result should name the table");
-		await page.eval("document.querySelector('#sourceSearchResults button').click(); true");
+		await page.eval("document.querySelector('#sourceSearchResults .source-result').click(); true");
 		await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE')", "the chosen table selected in the picker");
 		await page.until("!$('openWorksheetButton').disabled", "columns discovered for the chosen table");
 	});

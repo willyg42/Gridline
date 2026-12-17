@@ -351,8 +351,8 @@ async function openDemoTable(page, baseUrl) {
 	await page.eval("if (!$('welcome').hidden) $('welcomeDemo').click(); true");
 	await page.until("!$('sourceSetup').hidden && $('sourceDatabase').value === 'DEMO'", "the table picker");
 	await page.eval("$('sourceSearchInput').value = 'restaur'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); true");
-	await page.until("document.querySelectorAll('#sourceSearchResults button').length === 1", "the demo table in the search results");
-	await page.eval("document.querySelector('#sourceSearchResults button').click(); true");
+	await page.until("document.querySelectorAll('#sourceSearchResults .source-result').length === 1", "the demo table in the search results");
+	await page.eval("document.querySelector('#sourceSearchResults .source-result').click(); true");
 	await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE') && !$('openWorksheetButton').disabled", "the demo table chosen");
 	await page.eval("$('openWorksheetButton').click(); true");
 	await page.until("dataRows().length > 5 && /\\d/.test($('rowCount').textContent)", "rows and a row count in the grid");
