@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.18.0 - 2026-12-16
+
 ### Added
 - Column statistics and "Total all rows" ask before reading a table of 100 million rows or more ("Read the whole table?"), once per table per session. Cancel leaves everything as it was.
 
