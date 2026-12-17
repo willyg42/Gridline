@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.21.0 - 2026-12-16
+
 ### Changed
 
 - With a Top N or value rule on a pivot, the total row is labelled "All rows" (hover for why), since it still covers every row and not only the rows shown.
