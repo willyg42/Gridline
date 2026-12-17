@@ -9,6 +9,18 @@ tags.
 
 - A ▾ beside the search box lets you choose which columns the search covers (up to 16), instead of only the table's first eight text columns. The choice is saved with the worksheet, applies to the row count, pivots, column statistics and exports, and can be undone. A note explains that each added column adds work for Snowflake on a large table.
 
+## 0.24.0 - 2026-12-17
+
+### Changed
+
+- Accessibility: muted text, links and small labels now meet the 4.5:1 contrast ratio in both the light and the dark theme (they were around 3:1), keyboard focus shows a clear ring on every control, the page arrows and the SQL block have names a screen reader can read, and reduced-motion and high-contrast system settings are honoured.
+
+## 0.23.0 - 2026-12-17
+
+### Added
+
+- File › Download support bundle: a zip with the version, platform and the last 1,000 log lines (secrets and your home folder removed) to attach when asking for help. Local runs only.
+
 ## 0.22.0 - 2026-12-17
 
 ### Changed

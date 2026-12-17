@@ -97,6 +97,7 @@ func NewCallerRuntime(source CallerSource, logger *slog.Logger, options ...Runti
 }
 
 func finishRuntime(app application, mode string, managed bool, options []RuntimeOption) Runtime {
+	app.supportMode, app.supportManaged = mode, managed
 	for _, option := range options {
 		option(&app)
 	}

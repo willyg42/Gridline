@@ -64,8 +64,9 @@ change log records what shipped). Add anything new you notice while working.
   and exports and exact counts are explicit actions.
 - Snapshots: pin a result as of a time where the source supports it, refresh on
   open or on a schedule, and show what changed since the last refresh.
-- A support bundle: version, redacted logs and environment (never credentials)
-  in one file, with a visible log folder.
+- The support bundle holds the last 1,000 log lines of this run only; logs are
+  not written to a file, so there is no log folder to open and nothing survives a
+  restart. Writing a rotating log file would let a bundle cover a crash.
 
 ## Exports
 
@@ -109,4 +110,4 @@ improvement plan turns it on.
 - A command palette for every action.
 - Natural language to a structured filter and pivot (never raw SQL from the
   browser), shown for review before it runs.
-- High contrast and a screen-reader pass.
+- A full screen-reader walkthrough with a real reader (names, focus order and contrast were checked by script and by keyboard, not with assistive software), and a check of forced-colors mode on Windows.

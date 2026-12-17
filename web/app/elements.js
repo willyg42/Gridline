@@ -80,6 +80,7 @@ export const elements = {
   exportAllItems: [...document.querySelectorAll("[data-export-format]")],
   exportAllHeading: document.querySelector("#exportAllHeading"),
 	largeExportsButton: document.querySelector("#largeExportsButton"),
+	supportBundle: document.querySelector("#supportBundleButton"),
 	largeExportChoiceDialog: document.querySelector("#largeExportChoiceDialog"),
 	largeExportChoiceText: document.querySelector("#largeExportChoiceText"),
 	largeExportChoiceCancel: document.querySelector("#largeExportChoiceCancel"),
