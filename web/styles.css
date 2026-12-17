@@ -1069,6 +1069,10 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .chart-dialog-actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .chart-dialog-actions span { flex: 1; }
 .data-grid { width: max-content; min-width: 100%; border-spacing: 0; table-layout: fixed; font-size: 11px; user-select: none; }
+/* A pivot with a few columns keeps readable widths instead of stretching across the window. */
+.summary-view .data-grid { min-width: 0; }
+.summary-view .data-grid th:not(.row-number) { min-width: 150px; }
+.summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: 38px; padding: 0 10px; background: var(--c-f7f8fa); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--c-5f6b80); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }
 .data-grid th.sortable { cursor: default; }
 .data-grid th.sortable:hover { background: var(--c-f0f3f7); }

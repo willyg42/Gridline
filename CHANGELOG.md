@@ -5,6 +5,12 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- With a Top N or value rule on a pivot, the total row is labelled "All rows" (hover for why), since it still covers every row and not only the rows shown.
+- A pivot with few columns keeps readable column widths instead of stretching across the whole window.
+- The refresh note next to the refresh button no longer repeats the query time, which the status strip already shows (and which could differ for a pivot).
+
 ## 0.20.0 - 2026-12-16
 
 ### Added

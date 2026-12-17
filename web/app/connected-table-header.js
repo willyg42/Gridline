@@ -1,7 +1,6 @@
 // The strip above the grid: the connected table's name, source and refresh status.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
-import { number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
 
 // statusStrip says what the strip under the title shows: nothing before a
@@ -46,7 +45,6 @@ export function renderConnectedTableHeader() {
 		return;
 	}
 	const refreshed = new Date(table.lastRefreshedAt);
-	const elapsed = Number.isFinite(table.lastElapsedMS) ? ` · ${number.format(table.lastElapsedMS)} ms` : "";
-	elements.connectedTableRefreshState.textContent = `Refreshed ${refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${elapsed}`;
+	elements.connectedTableRefreshState.textContent = `Refreshed ${refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
 	elements.connectedTableRefreshState.title = table.lastQueryId ? `Snowflake query ${table.lastQueryId}` : refreshed.toLocaleString();
 }
