@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.24.0 - 2026-12-17
+
 ### Changed
 
 - Accessibility: muted text, links and small labels now meet the 4.5:1 contrast ratio in both the light and the dark theme (they were around 3:1), keyboard focus shows a clear ring on every control, the page arrows and the SQL block have names a screen reader can read, and reduced-motion and high-contrast system settings are honoured.
