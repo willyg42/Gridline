@@ -883,7 +883,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .column-freeze-actions button:hover:not(:disabled) { border-color: var(--c-a9bde3); background: var(--c-f2f6ff); color: var(--blue); }
 .column-freeze-actions button:disabled { color: var(--c-b4bdca); cursor: default; }
 .column-list { max-height: 330px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
-.column-list-item { min-height: 42px; display: grid; grid-template-columns: 20px 20px 1fr 28px; align-items: center; gap: 6px; padding: 5px 7px; border-bottom: 1px solid var(--c-edf0f4); background: var(--c-ffffff); }
+.column-list-item { min-height: 42px; display: grid; grid-template-columns: 20px 20px 1fr auto; align-items: center; gap: 6px; padding: 5px 7px; border-bottom: 1px solid var(--c-edf0f4); background: var(--c-ffffff); }
 .column-list-item:last-child { border-bottom: 0; }
 .column-list-item:hover { background: var(--c-f8faff); }
 .column-list-item.dragging { opacity: .42; background: var(--blue-soft); }
@@ -893,7 +893,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .column-list-details strong, .column-list-details span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .column-list-details strong { color: var(--c-39465c); font-size: 11px; }
 .column-list-details span { margin-top: 1px; color: var(--c-99a2b2); font: 9px "JetBrains Mono", monospace; text-transform: uppercase; }
-.column-pin-button { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--c-a0a9b8); }
+.column-pin-button { min-width: 26px; height: 26px; padding: 0 8px; font-size: 11px; border: 0; border-radius: 6px; background: transparent; color: var(--c-a0a9b8); }
 .column-pin-button:hover:not(:disabled), .column-pin-button.active { background: var(--blue-soft); color: var(--blue); }
 .column-pin-button:disabled { opacity: .3; cursor: default; }
 .column-list-empty { padding: 26px 12px; color: var(--c-929cad); font-size: 11px; text-align: center; }

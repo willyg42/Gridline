@@ -163,7 +163,7 @@ export function renderColumnPanel() {
 		pin.type = "button";
 		pin.className = "column-pin-button";
 		if (pinned.has(key)) pin.classList.add("active");
-		pin.textContent = pinned.has(key) ? "●" : "○";
+		pin.textContent = pinned.has(key) ? "Pinned" : "Pin";
 		pin.title = pinned.has(key) ? `Unpin ${column.label}` : `Pin ${column.label}`;
 		pin.setAttribute("aria-label", pin.title);
 		pin.disabled = hidden.has(key);
