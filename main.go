@@ -59,7 +59,16 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		profiles = openProfileStore(logger)
 	}
 	if !managed && supportLogs != nil {
-		options = append(options, server.WithSupportBundle(version, supportLogs))
+		logDir := ""
+		if dir, err := server.DefaultLogDir(); err == nil {
+			if runLog, err := server.OpenRunLog(dir); err != nil {
+				logger.Warn("the run log file could not be opened; logs stay in memory", "error", err)
+			} else {
+				supportLogs.Tee(runLog)
+				logDir = dir
+			}
+		}
+		options = append(options, server.WithSupportBundle(version, supportLogs, logDir))
 	}
 	return server.NewRuntime(provider, mode, managed, profiles, logger, options...), nil
 }

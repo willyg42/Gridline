@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -51,6 +52,10 @@ func TestLogBufferKeepsTheLatestLines(t *testing.T) {
 func TestSupportBundleEndpoint(t *testing.T) {
 	logs := NewLogBuffer(10)
 	_, _ = logs.Write([]byte(`{"msg":"login","password":"hunter2"}` + "\n" + `{"msg":"ok"}` + "\n"))
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, previousLogName), []byte(`{"msg":"crash before","token":"s3cret"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	app := application{logger: slog.New(slog.NewTextHandler(io.Discard, nil)), supportMode: "demo"}
 
 	missing := httptest.NewRecorder()
@@ -59,7 +64,7 @@ func TestSupportBundleEndpoint(t *testing.T) {
 		t.Fatalf("without the option the bundle must be off, got %d", missing.Code)
 	}
 
-	app.support = &supportInfo{version: "v9.9.9", logs: logs}
+	app.support = &supportInfo{version: "v9.9.9", logs: logs, logDir: dir}
 	rec := httptest.NewRecorder()
 	app.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/support-bundle", nil))
 	if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/zip" || !strings.Contains(rec.Header().Get("Content-Disposition"), "gridline-support-") {
@@ -79,7 +84,47 @@ func TestSupportBundleEndpoint(t *testing.T) {
 	if !strings.Contains(files["summary.txt"], "Version: v9.9.9") || !strings.Contains(files["summary.txt"], "Log lines: 2") {
 		t.Fatalf("summary: %s", files["summary.txt"])
 	}
+	if !strings.Contains(files["previous-run.jsonl"], "crash before") || strings.Contains(files["previous-run.jsonl"], "s3cret") {
+		t.Fatalf("previous run: %q", files["previous-run.jsonl"])
+	}
 	if strings.Contains(files["logs.jsonl"], "hunter2") || !strings.Contains(files["logs.jsonl"], `"msg":"ok"`) {
 		t.Fatalf("logs: %s", files["logs.jsonl"])
+	}
+}
+
+func TestRunLogKeepsThePreviousRunAndStopsAtItsLimit(t *testing.T) {
+	dir := t.TempDir()
+	first, err := openRunLog(dir, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = first.Write([]byte("first run line\n"))
+	_, _ = first.Write([]byte("beyond the limit\n"))
+	_, _ = first.Write([]byte("never written\n"))
+	first.Close()
+	second, err := openRunLog(dir, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	_, _ = second.Write([]byte("second run line\n"))
+	previous := readPreviousRunLog(dir, 10)
+	if strings.Join(previous, "|") != "first run line|beyond the limit" {
+		t.Fatalf("previous run: %q", previous)
+	}
+	current, _ := os.ReadFile(filepath.Join(dir, runLogName))
+	if string(current) != "second run line\n" {
+		t.Fatalf("current run: %q", current)
+	}
+}
+
+func TestLogBufferTeeReplaysKeptLinesThenFollows(t *testing.T) {
+	buffer := NewLogBuffer(5)
+	_, _ = buffer.Write([]byte("early\n"))
+	var out strings.Builder
+	buffer.Tee(&out)
+	_, _ = buffer.Write([]byte("late\n"))
+	if out.String() != "early\nlate\n" {
+		t.Fatalf("tee got %q", out.String())
 	}
 }

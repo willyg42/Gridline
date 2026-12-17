@@ -21,7 +21,7 @@ tags.
 
 ### Added
 
-- File › Download support bundle: a zip with the version, platform and the last 1,000 log lines (secrets and your home folder removed) to attach when asking for help. Local runs only.
+- File › Download support bundle: a zip with the version, platform and the last 1,000 log lines (secrets and your home folder removed) to attach when asking for help. Local runs only. Local runs now also keep a log file for the current and previous run, and the bundle includes the previous run so a crash can be looked into after a restart.
 
 ## 0.22.0 - 2026-12-17
 

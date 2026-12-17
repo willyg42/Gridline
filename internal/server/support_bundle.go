@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"regexp"
@@ -23,6 +24,7 @@ type LogBuffer struct {
 	lines   []string
 	max     int
 	partial string
+	tee     io.Writer
 }
 
 // NewLogBuffer returns a buffer that keeps at most max lines.
@@ -33,10 +35,23 @@ func NewLogBuffer(max int) *LogBuffer {
 	return &LogBuffer{max: max}
 }
 
+// Tee also sends every line to writer from now on, after the lines already kept.
+func (buffer *LogBuffer) Tee(writer io.Writer) {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	for _, line := range buffer.lines {
+		_, _ = writer.Write([]byte(line + "\n"))
+	}
+	buffer.tee = writer
+}
+
 // Write implements io.Writer; it never fails, so it is safe beside other writers.
 func (buffer *LogBuffer) Write(data []byte) (int, error) {
 	buffer.mu.Lock()
 	defer buffer.mu.Unlock()
+	if buffer.tee != nil {
+		_, _ = buffer.tee.Write(data)
+	}
 	text := buffer.partial + string(data)
 	parts := strings.Split(text, "\n")
 	buffer.partial = parts[len(parts)-1]
@@ -63,14 +78,16 @@ func (buffer *LogBuffer) Lines() []string {
 type supportInfo struct {
 	version string
 	logs    *LogBuffer
+	// logDir holds the previous run's log file, when there is one.
+	logDir string
 }
 
-// WithSupportBundle turns on GET /api/v1/support-bundle: a zip with the version,
+// WithSupportBundle (logDir may be empty) turns on GET /api/v1/support-bundle: a zip with the version,
 // the platform and the recent log lines with secrets removed. Use it for local
 // runs only; a hosted deployment should not hand its logs to every caller.
-func WithSupportBundle(version string, logs *LogBuffer) RuntimeOption {
+func WithSupportBundle(version string, logs *LogBuffer, logDir string) RuntimeOption {
 	return func(app *application) {
-		app.support = &supportInfo{version: version, logs: logs}
+		app.support = &supportInfo{version: version, logs: logs, logDir: logDir}
 	}
 }
 
@@ -105,6 +122,7 @@ func (info supportInfo) buildSupportBundle(mode string, managed bool, now time.T
 	if info.logs != nil {
 		lines = info.logs.Lines()
 	}
+	previous := readPreviousRunLog(info.logDir, supportLogLines)
 	summary := fmt.Sprintf(`Gridline support bundle
 Created: %s
 Version: %s
@@ -113,19 +131,29 @@ Go: %s
 Data mode: %s
 Managed: %t
 Log lines: %d (most recent, oldest first)
+Previous run lines: %d (previous-run.jsonl; the run before this one, for a crash or restart)
 
 Secrets, tokens, passwords and key material are removed from the log lines and
 your home folder is shortened to ~. Error messages can still name tables or
 accounts, so read logs.jsonl before sending it.
-`, now.UTC().Format(time.RFC3339), info.version, runtime.GOOS, runtime.GOARCH, runtime.Version(), mode, managed, len(lines))
+`, now.UTC().Format(time.RFC3339), info.version, runtime.GOOS, runtime.GOARCH, runtime.Version(), mode, managed, len(lines), len(previous))
 	var logText strings.Builder
 	for _, line := range lines {
 		logText.WriteString(redactLine(line))
 		logText.WriteByte('\n')
 	}
+	var previousText strings.Builder
+	for _, line := range previous {
+		previousText.WriteString(redactLine(line))
+		previousText.WriteByte('\n')
+	}
 	var buffer bytes.Buffer
 	archive := zip.NewWriter(&buffer)
-	for _, file := range []struct{ name, body string }{{"summary.txt", summary}, {"logs.jsonl", logText.String()}} {
+	files := []struct{ name, body string }{{"summary.txt", summary}, {"logs.jsonl", logText.String()}}
+	if len(previous) > 0 {
+		files = append(files, struct{ name, body string }{"previous-run.jsonl", previousText.String()})
+	}
+	for _, file := range files {
 		writer, err := archive.Create(file.name)
 		if err != nil {
 			return nil, err
