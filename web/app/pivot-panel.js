@@ -299,6 +299,7 @@ function renderPivotPanel() {
 		tick.type = "checkbox";
 		tick.checked = Boolean(fieldUsage(draft, column.key));
 		tick.setAttribute("aria-label", `Use ${column.label}`);
+		tick.title = numericColumns([column]).length > 0 ? `Show the total of ${column.label}` : `Group rows by ${column.label}`;
 		tick.addEventListener("change", () => toggleFieldUse(column, pickedKey(), tick.checked));
 		field.append(tick, name);
 		if (column.type === "date") field.append(bucketSelect(column.label, fieldBuckets.get(column.key) || "", (bucket) => fieldBuckets.set(column.key, bucket)));

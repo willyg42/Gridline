@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- The Columns panel pin control says "Pin" or "Pinned" instead of a bare circle, and the pivot field ticks explain what they do on hover.
+
 ## 0.21.0 - 2026-12-16
 
 ### Changed
