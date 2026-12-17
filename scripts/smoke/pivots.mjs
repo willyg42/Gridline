@@ -419,6 +419,33 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
 	});
+	await step("a pivot worksheet follows its data worksheet's search until it gets its own", async () => {
+		const search = async (text, rows) => {
+			await page.eval(`$('searchInput').value = '${text}'; fire($('searchInput'), 'input'); true`);
+			await page.until(`$('searchInput').value === '${text}' && (${rows ? "dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('" + text + "'))" : "dataRows().length > 3"})`, `the ${text || "cleared"} search`);
+		};
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
+		await search("Midwest", true);
+		const tabsBefore = await page.eval("$('sheetTabs').children.length");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && $('searchInput').value === 'Midwest' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Midwest'))`, "the new pivot worksheet with the data worksheet's search");
+		const pivotName = await page.eval("$('sheetTabs').lastElementChild.textContent.trim()");
+		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
+		await open("Worksheet 1");
+		await page.until("$('pivotBanner').hidden && $('searchInput').value === 'Midwest'", "the data worksheet again");
+		await search("Central", true);
+		await open(pivotName);
+		await page.until("$('searchInput').value === 'Central' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Central'))", "the pivot worksheet to take the new search");
+		// Its own search ends the link.
+		await search("Northeast", true);
+		await open("Worksheet 1");
+		await page.until("$('searchInput').value === 'Central'", "the data worksheet keeps its own search");
+		await search("Southeast", true);
+		await open(pivotName);
+		await page.until("$('searchInput').value === 'Northeast' && dataRows().length > 3", "the pivot worksheet to keep its own search");
+		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- A pivot worksheet now follows the search and filters of the worksheet it was made from, taking the current ones whenever you open it (the pivot banner says so). Editing the search or filters on the pivot worksheet itself gives it its own from then on.
+
 ## 0.27.0 - 2026-12-17
 
 ### Changed

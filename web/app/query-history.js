@@ -7,6 +7,8 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { updateSearchScope } from "./search-scope-view.js";
+import { changedOwnScope } from "./pivot-follow.js";
+import { activeConnectedTable } from "./workbook-access.js";
 
 const copy = (value) => structuredClone(value);
 
@@ -39,6 +41,12 @@ export function recordQueryChange() {
 	if (!previous) return false;
 	const label = changeLabel(previous, next);
 	if (!label) return false;
+	// Editing the search or filters on a pivot worksheet gives it its own.
+	const table = activeConnectedTable();
+	if (table?.followsWorksheetId && changedOwnScope(previous, next)) {
+		table.followsWorksheetId = "";
+		actions.showToast("This pivot now has its own search and filters");
+	}
 	pushAction(state.editUndo, { label, domain: "query", previous, next }, editHistoryLimit);
 	state.editRedo = [];
 	return true;

@@ -303,3 +303,12 @@ test("a worksheet keeps its chart dock's collapsed state and dragged height", ()
 	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [], chartDock: { collapsed: true, height: 260 } }] });
 	assert.deepEqual(serializeWorkbook(workbook).worksheets[0].chartDock, { collapsed: true, height: 260 });
 });
+
+test("a pivot worksheet remembers which worksheet it follows", () => {
+	const sheet = createDetailWorksheet({ index: 2, name: "Pivot", source: "DB.S.T", followsWorksheetId: "data-1" });
+	assert.equal(connectedTableForWorksheet(sheet).followsWorksheetId, "data-1");
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	assert.equal(serializeWorkbook(workbook).worksheets[0].objects[0].followsWorksheetId, "data-1");
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ name: "Detail", source: "DB.S.T" })).followsWorksheetId, "", "other worksheets follow nothing");
+	assert.equal(connectedTableForWorksheet(normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [] }] }).worksheets[0]).followsWorksheetId, "");
+});

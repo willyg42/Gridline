@@ -144,6 +144,7 @@
 			calculatedColumns: [],
 			lastRefreshedAt: "",
 			lastQueryId: "",
+			followsWorksheetId: "",
 			lastElapsedMS: null,
 			runtime: null,
 		};
@@ -173,6 +174,7 @@
 		table.formats = {};
 		table.conditionalFormats = Array.isArray(options.conditionalFormats) ? options.conditionalFormats.map((rule) => ({ ...rule })) : [];
 		table.calculatedColumns = Array.isArray(options.calculatedColumns) ? options.calculatedColumns.map((column) => ({ ...column })) : [];
+		table.followsWorksheetId = typeof options.followsWorksheetId === "string" ? options.followsWorksheetId : "";
 		return sheet;
 	}
 
@@ -198,6 +200,7 @@
 			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
 			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
 			lastQueryId: typeof source.lastQueryId === "string" ? source.lastQueryId : "",
+			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",
 			lastElapsedMS: source.lastElapsedMS !== null && source.lastElapsedMS !== "" && Number.isFinite(Number(source.lastElapsedMS)) ? Number(source.lastElapsedMS) : null,
 			runtime: null,
 		};
@@ -352,6 +355,7 @@
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
 						lastRefreshedAt: object.lastRefreshedAt || "",
 						lastQueryId: object.lastQueryId || "",
+						followsWorksheetId: object.followsWorksheetId || "",
 						lastElapsedMS: object.lastElapsedMS !== null && object.lastElapsedMS !== "" && Number.isFinite(Number(object.lastElapsedMS)) ? Number(object.lastElapsedMS) : null,
 					} : object.type === "chart" ? {
 						id: object.id,
