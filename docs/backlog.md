@@ -109,4 +109,4 @@ improvement plan turns it on.
 - A command palette for every action.
 - Natural language to a structured filter and pivot (never raw SQL from the
   browser), shown for review before it runs.
-- High contrast and a screen-reader pass.
+- A full screen-reader walkthrough with a real reader (names, focus order and contrast were checked by script and by keyboard, not with assistive software), and a check of forced-colors mode on Windows.
