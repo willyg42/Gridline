@@ -54,7 +54,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	// the same aggregate definition over the complete governed source.
 	for rowIndex := int64(0); rowIndex < 100_000; rowIndex++ {
 		row := Row(rowIndex)
-		if (spec.Search != "" && !rowMatches(row, spec.Search)) || !RowMatchesFilters(row, spec.Filters) {
+		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			continue
 		}
 		parts := make([]string, len(dimensions))

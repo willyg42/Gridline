@@ -32,7 +32,7 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 	var minimum, maximum any
 	for rowIndex := int64(0); rowIndex < 100_000; rowIndex++ {
 		row := Row(rowIndex)
-		if (spec.Search != "" && !rowMatches(row, spec.Search)) || !RowMatchesFilters(row, spec.Filters) {
+		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			continue
 		}
 		result.Rows++

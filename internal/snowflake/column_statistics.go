@@ -109,9 +109,9 @@ func (provider *Provider) buildColumnStatisticsPlan(spec model.ColumnStatisticsS
 	}
 	// The value is projected once in an inner query so the outer one can name
 	// it, and the numeric form is derived from that name.
-	scopedSQL := fmt.Sprintf("WITH scoped_values AS (\nSELECT %s AS V\nFROM %s\nWHERE %s AND %s\n),\nscoped AS (SELECT V, %s AS N FROM scoped_values)", value, provider.source, searchPredicateSQL(provider.searchColumns), filterSQL, numeric)
+	scopedSQL := fmt.Sprintf("WITH scoped_values AS (\nSELECT %s AS V\nFROM %s\nWHERE %s AND %s\n),\nscoped AS (SELECT V, %s AS N FROM scoped_values)", value, provider.source, searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns)), filterSQL, numeric)
 	args := append([]any(nil), valueArgs...)
-	args = append(args, searchArgs(spec.Search, len(provider.searchColumns))...)
+	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
 	return columnStatisticsPlan{kind: kind, format: format, scopedSQL: scopedSQL, args: args}, nil
 }

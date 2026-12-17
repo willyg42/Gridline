@@ -87,7 +87,7 @@ export function matchingFiltered() {
 
 function matchingDefinition() {
 	return {
-		source: state.source, search: state.search, filters: state.filters,
+		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
 		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 	};
 }

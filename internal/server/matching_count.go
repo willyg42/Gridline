@@ -20,6 +20,7 @@ import (
 type matchingCountRequest struct {
 	Source            string                       `json:"source"`
 	Search            string                       `json:"search"`
+	SearchColumns     []string                     `json:"searchColumns,omitempty"`
 	Filters           []model.Filter               `json:"filters"`
 	CalculatedColumns []model.CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 }
@@ -47,7 +48,7 @@ func (app application) handleMatchingCount(w http.ResponseWriter, r *http.Reques
 	started := time.Now()
 	measure := model.AggregateMeasure{Function: "count"}
 	result, err := app.aggregate(r.Context(), model.AggregateSpec{
-		Source: request.Source, Search: request.Search, Filters: request.Filters, CalculatedColumns: request.CalculatedColumns,
+		Source: request.Source, Search: request.Search, SearchColumns: request.SearchColumns, Filters: request.Filters, CalculatedColumns: request.CalculatedColumns,
 		Measures: []model.AggregateMeasure{measure}, Limit: 1,
 	})
 	if err != nil {

@@ -19,6 +19,7 @@ type ColumnStatisticsSpec struct {
 	Source            string                 `json:"source"`
 	Column            string                 `json:"column"`
 	Search            string                 `json:"search"`
+	SearchColumns     []string               `json:"searchColumns,omitempty"`
 	Filters           []Filter               `json:"filters"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 }
@@ -65,6 +66,11 @@ func ValidateColumnStatisticsSpec(spec *ColumnStatisticsSpec) error {
 	if len(spec.Search) > 500 {
 		return errors.New("search cannot exceed 500 characters")
 	}
+	searchColumns, err := ValidateSearchColumns(spec.SearchColumns)
+	if err != nil {
+		return err
+	}
+	spec.SearchColumns = searchColumns
 	query := QuerySpec{Limit: 25, Direction: "asc", Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns}
 	if err := ValidateQuerySpec(&query); err != nil {
 		return err

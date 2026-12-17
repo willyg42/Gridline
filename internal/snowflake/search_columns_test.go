@@ -2,52 +2,76 @@ package snowflake
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/willyg42/gridline/internal/model"
 )
 
-func searchTestColumns(types ...string) []snowflakeColumn {
-	columns := make([]snowflakeColumn, 0, len(types))
-	for index, databaseType := range types {
-		name := fmt.Sprintf("C%d", index)
-		columns = append(columns, snowflakeColumn{name: name, databaseType: databaseType, ui: model.Column{Key: name, Type: snowflakeUIType(name, databaseType)}})
+func searchTestProvider() *Provider {
+	text := func(name string) snowflakeColumn {
+		return snowflakeColumn{name: name, databaseType: "TEXT", ui: model.Column{Key: name, Type: "text"}}
 	}
-	return columns
+	columns := []snowflakeColumn{text("Region"), text("Name"), text("City"), {name: "Payload", databaseType: "BINARY", ui: model.Column{Key: "Payload", Type: "text"}}}
+	return &Provider{source: `"DB"."S"."T"`, columns: columns, searchColumns: []snowflakeColumn{columns[0]}}
 }
 
-func columnNames(columns []snowflakeColumn) string {
-	names := ""
-	for _, column := range columns {
-		names += column.name + " "
+func names(columns []snowflakeColumn) string {
+	parts := make([]string, len(columns))
+	for i, column := range columns {
+		parts[i] = column.name
 	}
-	return names
+	return strings.Join(parts, ",")
 }
 
-func TestAutomaticSearchUsesTheTextColumns(t *testing.T) {
-	columns := searchTestColumns("TEXT", "FIXED", "DATE", "VARCHAR", "BINARY", "TEXT")
-	columns[5].name, columns[5].ui.Type = "C5", "status"
-	if got := columnNames(chooseSearchColumns(columns, "auto")); got != "C0 C3 C5 " {
-		t.Fatalf("columns searched = %q", got)
+func TestSearchColumnsForChoosesTheRequestedTextColumns(t *testing.T) {
+	provider := searchTestProvider()
+	if got := names(provider.searchColumnsFor(nil)); got != "Region" {
+		t.Fatalf("default = %s", got)
+	}
+	if got := names(provider.searchColumnsFor([]string{"Name", "City", "Name"})); got != "Name,City" {
+		t.Fatalf("chosen = %s", got)
+	}
+	if got := names(provider.searchColumnsFor([]string{"Payload", "Nope"})); got != "Region" {
+		t.Fatalf("columns that cannot be searched fall back to the default, got %s", got)
+	}
+	provider.searchColumns = nil
+	if got := provider.searchColumnsFor([]string{"Name"}); len(got) != 0 {
+		t.Fatalf("a table with search turned off stays off, got %s", names(got))
 	}
 }
 
-func TestAutomaticSearchStopsAtEightColumns(t *testing.T) {
-	types := make([]string, 12)
-	for index := range types {
-		types[index] = "TEXT"
+func TestSearchColumnsForIsBounded(t *testing.T) {
+	provider := &Provider{}
+	var requested []string
+	for i := 0; i < model.MaximumSearchColumns+5; i++ {
+		name := fmt.Sprintf("C%d", i)
+		provider.columns = append(provider.columns, snowflakeColumn{name: name, databaseType: "TEXT", ui: model.Column{Key: name}})
+		requested = append(requested, name)
 	}
-	if got := len(chooseSearchColumns(searchTestColumns(types...), " AUTO ")); got != 8 {
-		t.Fatalf("searched %d columns; a very wide table must stay bounded", got)
+	provider.searchColumns = provider.columns[:1]
+	if got := len(provider.searchColumnsFor(requested)); got != model.MaximumSearchColumns {
+		t.Fatalf("searched %d columns", got)
 	}
 }
 
-func TestAnExplicitSearchListIsStillHonoured(t *testing.T) {
-	columns := searchTestColumns("TEXT", "FIXED", "TEXT")
-	if got := columnNames(chooseSearchColumns(columns, "c1, C2, missing")); got != "C1 C2 " {
-		t.Fatalf("columns searched = %q", got)
+func TestOffsetPlanSearchesOnlyTheChosenColumns(t *testing.T) {
+	provider := searchTestProvider()
+	plan, err := provider.buildOffsetQueryPlan(model.QuerySpec{Source: provider.source, Limit: 25, Search: "x", SearchColumns: []string{"Name", "City"}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := chooseSearchColumns(columns, ""); len(got) != 0 {
-		t.Fatalf("search must stay off when nothing is configured, got %q", columnNames(got))
+	if !strings.Contains(plan.SQL, `"Name"`) || !strings.Contains(plan.SQL, `"City"`) || strings.Contains(plan.SQL, `"Region" ILIKE`) {
+		t.Fatalf("expected the chosen columns only: %s", plan.SQL)
+	}
+	count := 0
+	for _, arg := range plan.Args {
+		if arg == "x" {
+			count++
+		}
+	}
+	// One bound value per chosen column, plus one for the match-rank term.
+	if count != 3 {
+		t.Fatalf("expected 3 bound search values for 2 columns, got %d in %#v", count, plan.Args)
 	}
 }

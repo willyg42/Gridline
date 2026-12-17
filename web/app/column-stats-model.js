@@ -12,9 +12,9 @@ export function statisticsColumn(selection, page, pivotResult) {
 
 // statisticsDefinition is the request: the column over the worksheet's current
 // search, filters and calculated columns.
-export function statisticsDefinition({ source, search, filters, calculatedColumns }, column) {
+export function statisticsDefinition({ source, search, searchColumns, filters, calculatedColumns }, column) {
 	return {
-		source, column: column.key, search: search || "", filters: filters || [],
+		source, column: column.key, search: search || "", ...(searchColumns?.length ? { searchColumns } : {}), filters: filters || [],
 		calculatedColumns: (calculatedColumns || []).map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 	};
 }

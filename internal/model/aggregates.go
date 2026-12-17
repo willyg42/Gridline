@@ -71,6 +71,7 @@ func (spec PivotSpec) RowRuleLevel() int {
 type AggregateSpec struct {
 	Source            string                 `json:"source"`
 	Search            string                 `json:"search"`
+	SearchColumns     []string               `json:"searchColumns,omitempty"`
 	Filters           []Filter               `json:"filters"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 	Dimensions        []string               `json:"dimensions"`
@@ -93,9 +94,10 @@ type AggregateResult struct {
 }
 
 type PivotSpec struct {
-	Source  string   `json:"source"`
-	Search  string   `json:"search"`
-	Filters []Filter `json:"filters"`
+	Source        string   `json:"source"`
+	Search        string   `json:"search"`
+	SearchColumns []string `json:"searchColumns,omitempty"`
+	Filters       []Filter `json:"filters"`
 	// PivotFilters narrow the pivot without changing the worksheet's own
 	// filters. They are folded into Filters (as groups of their own, combined
 	// by AND) before anything else sees the spec.
@@ -129,6 +131,11 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	if len(spec.Search) > 500 {
 		return errors.New("search cannot exceed 500 characters")
 	}
+	searchColumns, err := ValidateSearchColumns(spec.SearchColumns)
+	if err != nil {
+		return err
+	}
+	spec.SearchColumns = searchColumns
 	if spec.Limit == 0 {
 		spec.Limit = MaximumAggregateRows
 	}
@@ -218,7 +225,7 @@ func ValidatePivotSpec(spec *PivotSpec) error {
 		return fmt.Errorf("pivot tables support at most %d combined row and column fields", maximumAggregateDimensions)
 	}
 	aggregateSpec := AggregateSpec{
-		Source: spec.Source, Search: spec.Search, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
+		Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
 		Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: spec.Measures, Limit: spec.Limit,
 	}
 	if err := ValidateAggregateSpec(&aggregateSpec); err != nil {
@@ -286,7 +293,7 @@ func PivotRankRequest(spec PivotSpec) (AggregateSpec, bool) {
 		return AggregateSpec{}, false
 	}
 	return AggregateSpec{
-		Source: spec.Source, Search: spec.Search, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
+		Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
 		Dimensions: append([]string(nil), spec.Rows[:level+1]...), Measures: spec.Measures, Limit: PivotCap(spec.Limit),
 	}, true
 }
@@ -430,12 +437,12 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 }
 
 func PivotAggregateRequests(spec PivotSpec) []AggregateSpec {
-	base := AggregateSpec{Source: spec.Source, Search: spec.Search, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns, Measures: spec.Measures}
+	base := AggregateSpec{Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns, Measures: spec.Measures}
 	return []AggregateSpec{
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: base.Measures, Limit: spec.Limit},
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Rows, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
-		{Source: base.Source, Search: base.Search, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1},
+		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: base.Measures, Limit: spec.Limit},
+		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Rows, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
+		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
+		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1},
 	}
 }
 

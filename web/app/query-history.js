@@ -6,12 +6,13 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
+import { updateSearchScope } from "./search-scope-view.js";
 
 const copy = (value) => structuredClone(value);
 
 // definitionOf is the part of a query the history keeps.
 export function definitionOf(source) {
-	return { sort: source.sort || "", direction: source.direction || "asc", thenBy: copy(source.thenBy || []), search: source.search || "", filters: copy(source.filters || []) };
+	return { sort: source.sort || "", direction: source.direction || "asc", thenBy: copy(source.thenBy || []), search: source.search || "", searchColumns: copy(source.searchColumns || []), filters: copy(source.filters || []) };
 }
 
 // changeLabel names what differs between two definitions.
@@ -19,7 +20,7 @@ export function changeLabel(previous, next) {
 	const parts = [];
 	if (JSON.stringify([previous.sort, previous.direction, previous.thenBy]) !== JSON.stringify([next.sort, next.direction, next.thenBy])) parts.push("Sort");
 	if (JSON.stringify(previous.filters) !== JSON.stringify(next.filters)) parts.push("Filter");
-	if (previous.search !== next.search) parts.push("Search");
+	if (previous.search !== next.search || JSON.stringify(previous.searchColumns) !== JSON.stringify(next.searchColumns)) parts.push("Search");
 	return parts.length === 1 ? parts[0] : parts.length ? "Query change" : "";
 }
 
@@ -50,8 +51,12 @@ export function applyQueryDefinition(definition, message) {
 	state.direction = target.direction;
 	state.thenBy = target.thenBy;
 	state.search = target.search;
+	state.searchColumns = target.searchColumns;
 	state.filters = target.filters;
 	state.queryBaseline = target;
-	if (elements.search) elements.search.value = target.search;
+	if (elements.search) {
+		elements.search.value = target.search;
+		updateSearchScope();
+	}
 	actions.resetPaging(message, { recordHistory: false });
 }

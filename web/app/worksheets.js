@@ -4,6 +4,7 @@
 // shows its data, or the source picker if it has none yet.
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
+import { updateSearchScope } from "./search-scope-view.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -68,7 +69,7 @@ export function saveWorksheetTable() {
 	if (table) {
 		table.source = state.source;
 		table.columnLayout = state.columnLayout;
-		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, filters: state.filters, pageSize: state.pageSize, pivot: state.pivot };
+		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, pageSize: state.pageSize, pivot: state.pivot };
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;
@@ -114,6 +115,7 @@ function showWorksheet(sheet) {
 	state.edgeNavigationPending = false;
 	actions.updateLocationHistoryControls();
 	elements.search.value = state.search;
+	updateSearchScope();
 	elements.pageSize.value = String(state.pageSize);
 	renderWorksheetName();
 	actions.persistWorkbook();

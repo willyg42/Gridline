@@ -67,13 +67,13 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		projection = append(projection, expression+" AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index)))
 		resultColumns = append(resultColumns, measureColumn)
 	}
-	searchSQL := searchPredicateSQL(provider.searchColumns)
+	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 	groupClause := ""
 	if len(groupSQL) > 0 {
 		groupClause = "\nGROUP BY " + strings.Join(groupSQL, ", ") + "\nORDER BY " + strings.Join(groupSQL, ", ")
 	}
 	query := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s AND %s%s\nLIMIT ?", strings.Join(projection, ", "), provider.source, searchSQL, filterSQL, groupClause)
-	args := searchArgs(spec.Search, len(provider.searchColumns))
+	args := searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
 	return aggregateQueryPlan{SQL: query, Args: args, ResultColumns: resultColumns}, nil

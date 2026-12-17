@@ -29,6 +29,11 @@ func ValidateQuerySpec(spec *QuerySpec) error {
 	if spec.Direction != "asc" && spec.Direction != "desc" {
 		return errors.New("direction must be asc or desc")
 	}
+	searchColumns, err := ValidateSearchColumns(spec.SearchColumns)
+	if err != nil {
+		return err
+	}
+	spec.SearchColumns = searchColumns
 	if len(spec.ThenBy) > MaximumThenBy {
 		return fmt.Errorf("a maximum of %d further sort columns is supported", MaximumThenBy)
 	}

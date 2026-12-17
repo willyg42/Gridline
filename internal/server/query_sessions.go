@@ -67,6 +67,7 @@ func cloneQuerySpec(spec model.QuerySpec) model.QuerySpec {
 	clone.Filters = append([]model.Filter(nil), spec.Filters...)
 	clone.ThenBy = append([]model.SortKey(nil), spec.ThenBy...)
 	clone.Columns = append([]string(nil), spec.Columns...)
+	clone.SearchColumns = append([]string(nil), spec.SearchColumns...)
 	clone.CalculatedColumns = append([]model.CalculatedColumnSpec(nil), spec.CalculatedColumns...)
 	return clone
 }

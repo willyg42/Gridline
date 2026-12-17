@@ -116,7 +116,7 @@ export async function loadPage(cursor = "", options = {}) {
 export function createQuerySnapshot() {
 	return {
 		source: state.source, pageSize: state.pageSize, sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy),
-		search: state.search, filters: structuredClone(state.filters), columns: requestedColumnKeys(),
+		search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), columns: requestedColumnKeys(),
 		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 	};
 }

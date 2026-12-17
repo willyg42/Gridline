@@ -316,6 +316,38 @@ func chooseSearchColumns(columns []snowflakeColumn, configured string) []snowfla
 	return chosen
 }
 
+// searchColumnsFor returns the columns one request searches: the columns it
+// names (only text-like columns of this table, at most model.MaximumSearchColumns)
+// or, when it names none that exist, the table's default search columns.
+func (provider *Provider) searchColumnsFor(requested []string) []snowflakeColumn {
+	if len(requested) == 0 || len(provider.searchColumns) == 0 {
+		return provider.searchColumns
+	}
+	// Requests name columns by the keys the grid shows, which are the exact
+	// column names.
+	byKey := make(map[string]snowflakeColumn, len(provider.columns))
+	for _, column := range provider.columns {
+		byKey[column.ui.Key] = column
+	}
+	var chosen []snowflakeColumn
+	seen := map[string]bool{}
+	for _, name := range requested {
+		column, found := byKey[name]
+		if !found || !isSnowflakeSearchable(column.databaseType) || seen[column.name] {
+			continue
+		}
+		seen[column.name] = true
+		chosen = append(chosen, column)
+		if len(chosen) == model.MaximumSearchColumns {
+			break
+		}
+	}
+	if len(chosen) == 0 {
+		return provider.searchColumns
+	}
+	return chosen
+}
+
 func (provider *Provider) resolveColumn(configured string) (snowflakeColumn, bool) {
 	configured = strings.TrimSpace(configured)
 	if len(configured) >= 2 && configured[0] == '"' && configured[len(configured)-1] == '"' {

@@ -1334,6 +1334,19 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .sql-history-link { color: var(--blue-text); font-size: 11px; font-weight: 700; }
 .sql-history-link[hidden] { display: none; }
 
+.search-scope { position: relative; flex: 0 0 auto; margin-left: -4px; }
+.search-scope > summary { list-style: none; cursor: pointer; }
+.search-scope > summary::-webkit-details-marker { display: none; }
+.search-scope-button { width: 24px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--text-muted); font-size: 11px; }
+.search-scope-button:hover, .search-scope-button.active, .search-scope[open] > .search-scope-button { background: var(--blue-soft); color: var(--blue-text); }
+.search-scope-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 280px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--c-ffffff); box-shadow: 0 12px 32px #17213a22; }
+.search-scope-heading { font-size: 12px; font-weight: 700; color: var(--ink); }
+.search-scope-note { margin: 4px 0 8px; font-size: 11px; line-height: 1.4; color: var(--text-muted); }
+.search-scope-list { max-height: 300px; overflow: auto; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.search-scope-item { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; font-size: 11px; color: var(--ink); cursor: pointer; }
+.search-scope-item:hover { background: var(--blue-soft); }
+.search-scope-item small { color: var(--text-muted); font-size: 10px; }
+.search-scope-item input { accent-color: var(--blue); }
 /* Keyboard focus: one clear ring for every control, so focus is never only a color change. */
 button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible, pre[tabindex]:focus-visible,
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 1px; }
