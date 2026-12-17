@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.15.0 - 2026-12-16
+
 ### Added
 - Undo and redo (Ctrl+Z, Ctrl+Y) now also step back and forward through sorts, filters and searches, in order with cell edits. Each step reloads the rows with the earlier definition. Not yet covered: column layout, calculated columns and worksheet operations.
 
