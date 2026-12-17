@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.25.0 - 2026-12-17
+
 ### Added
 
 - A ▾ beside the search box lets you choose which columns the search covers (up to 16), instead of only the table's first eight text columns. The choice is saved with the worksheet, applies to the row count, pivots, column statistics and exports, and can be undone. A note explains that each added column adds work for Snowflake on a large table.
