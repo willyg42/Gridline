@@ -1364,3 +1364,7 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
   .data-grid td.active-cell { outline: 2px solid Highlight; outline-offset: -2px; }
   .data-grid td.range-selected { background: Highlight !important; color: HighlightText; }
 }
+
+.chart-dock { position: relative; }
+.chart-dock-handle { position: absolute; top: -3px; left: 0; right: 0; height: 7px; z-index: 2; cursor: ns-resize; }
+.chart-dock-handle:hover, .chart-dock-handle:focus-visible { background: var(--blue-text); opacity: .35; }

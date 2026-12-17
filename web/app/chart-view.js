@@ -349,6 +349,15 @@ export function dockCardSize(chart, area) {
 // dockToggleLabel is the text of the button that collapses and expands the dock.
 export const dockToggleLabel = (count, collapsed) => `${collapsed ? "▸" : "▾"} Charts (${count})`;
 
+export const minimumDockHeight = 140;
+
+// resizedDockHeight is the dock's height after dragging its top edge up by
+// `deltaUp` pixels, between a usable minimum and most of the window.
+export function resizedDockHeight(startHeight, deltaUp, available) {
+	const ceiling = Math.max(minimumDockHeight, Math.floor(available * 0.7));
+	return Math.round(Math.max(minimumDockHeight, Math.min(ceiling, startHeight + deltaUp)));
+}
+
 // resizedWidth is a card's width after dragging its right edge, within the allowed range.
 export function resizedWidth(startWidth, deltaX) {
 	return Math.round(Math.max(minimumChartSize.width, Math.min(maximumChartSize.width, startWidth + deltaX)));

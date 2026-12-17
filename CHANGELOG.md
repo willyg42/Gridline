@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- The chart dock's height can be dragged (or set with the arrow keys on its top edge; double-click resets it), and whether it is collapsed is saved with the worksheet.
+
 ## 0.26.0 - 2026-12-17
 
 ### Added

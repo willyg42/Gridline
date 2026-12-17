@@ -30,8 +30,6 @@ change log records what shipped). Add anything new you notice while working.
   a Top N rule the grand total still covers every row, not only the rows shown,
   and its row is labelled "All rows".
 - The live-update guard uses table size rather than an estimated query time.
-- The chart dock's height cannot be dragged, and its collapsed state is not
-  saved with the workbook.
 
 ## Connecting and finding data
 
