@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.19.0 - 2026-12-16
+
 ### Added
 - Undo and redo now also cover the column layout: hiding or showing columns, reordering, freezing and resizing, in order with cell edits, sorts and filters. Not yet covered: calculated columns and worksheet operations.
 
