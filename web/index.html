@@ -394,6 +394,13 @@
 		<div class="value-dialog-actions"><button class="button primary" id="pivotValueDone" type="submit">Done</button></div>
 	  </form>
 	</dialog>
+	<dialog class="value-dialog" id="scanDialog" aria-labelledby="scanDialogTitle">
+	  <form method="dialog" class="value-dialog-body">
+		<h2 id="scanDialogTitle">Read the whole table?</h2>
+		<p id="scanDialogText"></p>
+		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button primary" id="scanDialogConfirm" value="confirm" type="submit">Continue</button></div>
+	  </form>
+	</dialog>
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">
 	  <div class="sql-dialog-body">
 		<div class="chart-dialog-heading"><div><h2 id="sqlDialogTitle">Query</h2><span id="sqlMeta"></span></div></div>

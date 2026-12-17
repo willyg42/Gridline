@@ -53,9 +53,10 @@ change log records what shipped). Add anything new you notice while working.
   would need account-usage access.
 - Every truncated result should say why and offer the full path (export, a
   narrower filter).
-- Cost guardrails: daily and per-workbook estimates, a confirmation before an
-  action expected to scan a very large table, and a visible warehouse-suspended
-  state.
+- Cost guardrails: daily and per-workbook estimates and a visible
+  warehouse-suspended state. A confirmation already precedes column statistics
+  on tables of 100 million rows or more; pivots wait for an explicit Update there,
+  and exports and exact counts are explicit actions.
 - Snapshots: pin a result as of a time where the source supports it, refresh on
   open or on a schedule, and show what changed since the last refresh.
 - A support bundle: version, redacted logs and environment (never credentials)

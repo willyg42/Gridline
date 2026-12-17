@@ -5,6 +5,7 @@
 // query definition; when either changes the panel offers to compute again
 // rather than showing numbers for something else.
 import { api } from "./globals.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -27,9 +28,12 @@ export function renderColumnStatsButton() {
 	renderColumnStatsPanel();
 }
 
-export function openColumnStats() {
+export async function openColumnStats() {
 	const column = selectedColumn();
 	if (!column) return;
+	const label = elements.columnStatsButton.textContent === "Total all rows" ? "Totalling a column" : "Column statistics";
+	const question = largeScanQuestion(label);
+	if (question && !(await askLargeScan(question))) return;
 	closeOtherPanels("column-stats");
 	elements.columnStatsPanel.hidden = false;
 	loadColumnStats(column);

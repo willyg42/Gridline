@@ -137,6 +137,9 @@ export async function run(page, baseUrl) {
 		await pickColumn("region");
 		await page.until("!$('columnStatsButton').hidden", "the statistics button for a whole column");
 		await page.eval("$('columnStatsButton').click(); true");
+		// The demo table has over a billion rows, so the first read asks first.
+		await page.until("$('scanDialog').open", "the question before reading a very large table");
+		await page.eval("$('scanDialogConfirm').click(); true");
 		await page.until("!$('columnStatsPanel').hidden && $('columnStatsTitle').textContent === 'Region' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 6", "the six regions as most common values");
 		const regions = await page.eval(summary);
 		assert(regions.Rows === "100,000" && regions.Blank === "0 (0%)" && regions["Distinct values"] === "6" && regions.Minimum === "Central" && regions.Maximum === "West", `region statistics: ${JSON.stringify(regions)}`);
