@@ -69,8 +69,8 @@ test("the legend shows only when asked for, for more than one series, and not on
 
 test("a notice appears only when the pivot was cut down", () => {
 	assert.equal(truncationText(data()), "");
-	assert.equal(truncationText(data({ truncatedCategories: true })), "Showing first 2 categories");
-	assert.equal(truncationText(data({ truncatedCategories: true, truncatedSeries: true })), "Showing first 2 categories and 2 series");
+	assert.equal(truncationText(data({ truncatedCategories: true })), "Showing first 2 categories · narrow the pivot to chart the rest");
+	assert.equal(truncationText(data({ truncatedCategories: true, truncatedSeries: true })), "Showing first 2 categories and 2 series · narrow the pivot to chart the rest");
 });
 
 test("a card says why when there is nothing to draw", () => {

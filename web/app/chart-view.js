@@ -59,12 +59,12 @@ export function truncationText(data) {
 	if (isPie(data.config.type)) {
 		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
 		const parts = [];
-		if (data.truncatedCategories) parts.push(`Showing first ${data.categories.length} categories`);
+		if (data.truncatedCategories) parts.push(`Showing first ${data.categories.length} categories · narrow the pivot to chart the rest`);
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
 	if (!data.truncatedCategories && !data.truncatedSeries) return "";
-	return `Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""}`;
+	return `Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""} · narrow the pivot to chart the rest`;
 }
 
 // chartBodyState decides what a chart card shows: a message, the number tile, or the plot.
