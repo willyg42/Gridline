@@ -13,7 +13,7 @@ test("with a pivot showing, the export asks for every pivot cell and says so", (
 	assert.equal(exportHeading(false), "Export all rows");
 	const body = { rowLimit: 1000000, fileName: "Sheet-1.csv" };
 	assert.equal(exportStartedText(body, true, String), "Export started: every pivot cell, up to 1000000, downloads as Sheet-1.csv");
-	assert.equal(exportStartedText(body, false, String), "Export started: every matching row, up to 1000000, downloads as Sheet-1.csv");
+	assert.match(exportStartedText(body, false, String), /^Export started: up to 1000000 matching rows download as Sheet-1.csv\. If more rows match, the file stops there/);
 });
 
 test("an export definition drops paging and carries the file name", () => {
@@ -27,6 +27,6 @@ test("a cut export says so when the matching count is known", () => {
 	const body = { rowLimit: 1000, fileName: "Sheet-1.csv" };
 	assert.match(exportStartedText(body, false, String, 5000), /only the first 1000 of 5000 matching rows.*Narrow the filter/);
 	assert.equal(exportStartedText(body, false, String, 900), "Export started: every matching row, up to 1000, downloads as Sheet-1.csv");
-	assert.equal(exportStartedText(body, false, String, null), "Export started: every matching row, up to 1000, downloads as Sheet-1.csv");
+	assert.match(exportStartedText(body, false, String, null), /If more rows match, the file stops there; use Count matches/, "an unknown count is not presented as complete");
 	assert.match(exportStartedText(body, true, String, 5000), /every pivot cell/);
 });
