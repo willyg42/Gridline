@@ -151,6 +151,15 @@
               <input id="searchInput" type="search" placeholder="Search rows" autocomplete="off">
               <kbd id="searchShortcut">Ctrl K</kbd>
             </label>
+            <details class="search-scope" id="searchScope">
+              <summary class="search-scope-button" id="searchScopeButton" title="Choose the columns to search" aria-label="Choose the columns to search">▾</summary>
+              <div class="search-scope-panel" id="searchScopePanel" role="group" aria-label="Columns to search">
+                <div class="search-scope-heading">Search these columns</div>
+                <p class="search-scope-note" id="searchScopeNote"></p>
+                <div class="search-scope-list" id="searchScopeList"></div>
+                <button class="button ghost" id="searchScopeReset" type="button">Use the default columns</button>
+              </div>
+            </details>
           </div>
           <div class="format-bar" aria-label="Cell formatting">
             <select id="cellNumberFormat" aria-label="Number format">

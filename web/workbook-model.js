@@ -31,7 +31,7 @@
 	}
 
 	function defaultWorksheetView() {
-		return { sort: "", direction: "asc", thenBy: [], search: "", filters: [], pageSize: 250, pivot: { rows: [], columns: [], measures: [] } };
+		return { sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], pageSize: 250, pivot: { rows: [], columns: [], measures: [] } };
 	}
 
 	// A grouping (version 2 workbooks) is a pivot with rows and no columns; it is
@@ -116,6 +116,7 @@
 			...source,
 			direction: source.direction === "desc" ? "desc" : "asc",
 			thenBy: normalizeThenBy(source.thenBy, source.sort),
+			searchColumns: Array.isArray(source.searchColumns) ? [...new Set(source.searchColumns.filter((key) => typeof key === "string" && key))].slice(0, 16) : [],
 			filters: Array.isArray(source.filters) ? source.filters.map((filter) => ({ ...filter })) : [],
 			pivot,
 			pageSize,

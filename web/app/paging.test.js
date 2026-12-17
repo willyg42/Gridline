@@ -163,3 +163,11 @@ test("the latest page's metadata wins over the last segment's", () => {
 	assert.equal(page.queryId, "new");
 	assert.equal(page.elapsedMs, 5);
 });
+
+test("the chosen search columns are part of the page's identity", () => {
+	const plain = pageCacheKey("", baseQuery);
+	const scoped = pageCacheKey("", { ...baseQuery, search: "x", searchColumns: ["region"] });
+	assert.notEqual(scoped, pageCacheKey("", { ...baseQuery, search: "x" }));
+	assert.equal(plain, pageCacheKey("", { ...baseQuery, searchColumns: [] }), "an empty choice is the default");
+	assert.equal(buildQueryParams("", { ...baseQuery, searchColumns: ["region"] }).get("searchColumns"), '["region"]');
+});

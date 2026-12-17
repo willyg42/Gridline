@@ -86,7 +86,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		}
 		row := Row(scan)
 		scan++
-		if (spec.Search == "" || rowMatches(row, spec.Search)) && RowMatchesFilters(row, spec.Filters) {
+		if (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters) {
 			rows = append(rows, row)
 		}
 	}
@@ -129,7 +129,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		page.NextCursor = encodeCursor(next)
 	}
 	if start > 0 {
-		page.PreviousCursor = encodeCursor(previousPageStart(start, spec.Limit, spec.Search, spec.Filters))
+		page.PreviousCursor = encodeCursor(previousPageStart(start, spec.Limit, spec.Search, spec.SearchColumns, spec.Filters))
 	}
 	return page, nil
 }
@@ -201,14 +201,14 @@ func (Provider) SourceColumns(_ context.Context, source string) ([]model.Column,
 	return Columns, nil
 }
 
-func previousPageStart(start int64, limit int, search string, filters []model.Filter) int64 {
+func previousPageStart(start int64, limit int, search string, searchColumns []string, filters []model.Filter) int64 {
 	if search == "" && len(filters) == 0 {
 		return max(0, start-int64(limit))
 	}
 	matches := 0
 	for index := start - 1; index >= max(0, start-maximumFilterScan); index-- {
 		row := Row(index)
-		if (search == "" || rowMatches(row, search)) && RowMatchesFilters(row, filters) {
+		if (search == "" || rowMatches(row, search, searchColumns)) && RowMatchesFilters(row, filters) {
 			matches++
 			if matches == limit {
 				return index
@@ -353,8 +353,18 @@ func Row(index int64) map[string]any {
 	}
 }
 
-func rowMatches(row map[string]any, search string) bool {
+// rowMatches reports whether a row contains the search text in any column, or
+// only in the named columns when there are any.
+func rowMatches(row map[string]any, search string, columns []string) bool {
 	needle := strings.ToLower(strings.TrimSpace(search))
+	if len(columns) > 0 {
+		for _, name := range columns {
+			if value, found := row[name]; found && strings.Contains(strings.ToLower(fmt.Sprint(value)), needle) {
+				return true
+			}
+		}
+		return false
+	}
 	for _, value := range row {
 		if strings.Contains(strings.ToLower(fmt.Sprint(value)), needle) {
 			return true

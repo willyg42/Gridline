@@ -468,7 +468,7 @@ function updatePivotRowRule() {
 // takes it for the grid and for "Export full pivot".
 export function pivotRequest() {
 	return {
-		source: state.source, search: state.search, filters: state.filters,
+		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
 		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
 		rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),

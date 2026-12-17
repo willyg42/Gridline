@@ -96,7 +96,7 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		measureColumns[index] = column
 	}
 
-	searchSQL := searchPredicateSQL(provider.searchColumns)
+	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 
 	rowSQL := dimensionSQL[:len(spec.Rows)]
 	columnSQL := dimensionSQL[len(spec.Rows):]
@@ -163,7 +163,7 @@ SELECT %s
 FROM pivot_groups
 %sQUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
 ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionRef, ", "), strings.Join(orderSQL, ", "))
-	args := searchArgs(spec.Search, len(provider.searchColumns))
+	args := searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))
 	args = append(args, filterArgs...)
 	if spec.RowRule != nil {
 		rule := spec.RowRule

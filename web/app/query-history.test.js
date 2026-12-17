@@ -58,3 +58,18 @@ test("undoing a filter restores the search box too", () => {
 	assert.equal(state.search, "");
 	assert.equal(elements.search.value, "");
 });
+
+test("changing only the search columns is a search change that undo reverses", () => {
+	const calls = setUp();
+	Object.assign(state, { search: "west", searchColumns: [], availableColumns: [] });
+	elements.search = { value: "west", placeholder: "" };
+	history.rememberLoadedQuery(state);
+	state.searchColumns = ["region"];
+	assert.equal(history.recordQueryChange(), true);
+	assert.equal(state.editUndo.at(-1).label, "Search");
+	edits.undoEdit();
+	assert.deepEqual(state.searchColumns, []);
+	assert.equal(elements.search.placeholder, "Search rows");
+	assert.ok(calls.length > 0);
+	state.searchColumns = [];
+});

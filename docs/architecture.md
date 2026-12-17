@@ -116,7 +116,10 @@ to demo data when configuration or authentication fails. Containers set
 - `SNOWFLAKE_SEARCH_COLUMNS` is the allowlist of searchable columns; search is
   off for a source with none. `auto` searches the table's text columns, at
   most eight. A connection typed into the local UI uses `auto`; a hosted
-  deployment keeps search off until an operator sets the list. For substring search at scale, use Snowflake
+  deployment keeps search off until an operator sets the list. A request may
+  name its own `searchColumns` (up to 16, from the table's searchable columns;
+  unknown or unsearchable names are ignored, and none means the default list).
+  The choice never widens search on a source where it is off. For substring search at scale, use Snowflake
   Search Optimization Service on the governed source rather than widening the
   list.
 - `SNOWFLAKE_COUNT_MODE`: `exact` (default) runs a read-only `COUNT(*)` of the

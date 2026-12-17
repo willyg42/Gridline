@@ -17,6 +17,7 @@
 			direction: query.direction,
 			thenBy: query.thenBy,
 			search: query.search,
+			...(query.searchColumns?.length ? { searchColumns: query.searchColumns } : {}),
 			filters: query.filters,
 			columns: query.columns,
 			calculatedColumns: query.calculatedColumns,

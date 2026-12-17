@@ -53,3 +53,9 @@ test("numbers and dates get a histogram; text gets its most common values", () =
 	assert.deepEqual(text.bars.map((bar) => [bar.label, bar.count, bar.width]), [["West", 20, 1], ["East", 5, 0.25]]);
 	assert.deepEqual(statisticsBars({ kind: "text" }, page.columns[0]).bars, []);
 });
+
+test("the request names the search columns only when some are chosen", () => {
+	const base = { source: "DB.S.T", search: "west", filters: [], calculatedColumns: [] };
+	assert.equal("searchColumns" in statisticsDefinition(base, page.columns[0]), false);
+	assert.deepEqual(statisticsDefinition({ ...base, searchColumns: ["region"] }, page.columns[0]).searchColumns, ["region"]);
+});

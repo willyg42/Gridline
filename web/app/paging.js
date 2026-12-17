@@ -11,6 +11,7 @@ export function buildQueryParams(cursor, query) {
 	if (cursor) params.set("cursor", cursor);
 	if (query.thenBy?.length) params.set("thenBy", JSON.stringify(query.thenBy));
 	if (query.search) params.set("search", query.search);
+	if (query.searchColumns?.length) params.set("searchColumns", JSON.stringify(query.searchColumns));
 	if (query.filters.length) params.set("filters", JSON.stringify(query.filters));
 	if (query.columns.length) params.set("columns", JSON.stringify(query.columns));
 	if (query.calculatedColumns.length) params.set("calculatedColumns", JSON.stringify(query.calculatedColumns));

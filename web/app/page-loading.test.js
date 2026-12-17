@@ -112,7 +112,7 @@ test("a snapshot of the query copies the live settings", () => {
 	state.calculatedColumns = [{ key: "__calculated__a", name: "A", expression: "=1", type: "number", extra: "no" }];
 	const snapshot = load.createQuerySnapshot();
 	assert.deepEqual(snapshot, {
-		source: "DB.S.T", pageSize: 3, sort: "n", direction: "desc", thenBy: [], search: "x", filters: [{ column: "n", operator: "gt", value: "1" }], columns: [],
+		source: "DB.S.T", pageSize: 3, sort: "n", direction: "desc", thenBy: [], search: "x", searchColumns: [], filters: [{ column: "n", operator: "gt", value: "1" }], columns: [],
 		calculatedColumns: [{ key: "__calculated__a", name: "A", expression: "=1", type: "number" }],
 	});
 	state.filters[0].value = "changed";
@@ -1128,4 +1128,14 @@ test("columns the page leaves out are still offered when the source reports them
 	serve({ "": page });
 	await load.loadPage("", { pageIndex: 1 });
 	assert.deepEqual(state.availableColumns.map((column) => column.key), ["n", "hidden"]);
+});
+
+test("a snapshot carries the chosen search columns as a copy", () => {
+	setUp();
+	state.searchColumns = ["a", "b"];
+	const snapshot = load.createQuerySnapshot();
+	assert.deepEqual(snapshot.searchColumns, ["a", "b"]);
+	state.searchColumns.push("c");
+	assert.deepEqual(snapshot.searchColumns, ["a", "b"], "later changes do not reach a snapshot already taken");
+	state.searchColumns = [];
 });

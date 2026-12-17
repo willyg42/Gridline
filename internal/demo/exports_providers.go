@@ -69,7 +69,7 @@ func (export *demoExport) Next() ([]any, bool, error) {
 	for export.scan < RowCount {
 		row := Row(export.scan)
 		export.scan++
-		if (export.spec.Search != "" && !rowMatches(row, export.spec.Search)) || !RowMatchesFilters(row, export.spec.Filters) {
+		if (export.spec.Search != "" && !rowMatches(row, export.spec.Search, export.spec.SearchColumns)) || !RowMatchesFilters(row, export.spec.Filters) {
 			continue
 		}
 		if export.emitted >= export.limit {

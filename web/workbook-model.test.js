@@ -286,3 +286,11 @@ test("a saved view keeps up to three further sort keys after a first sort", () =
 	assert.deepEqual(sheet(keep({ sort: "a", thenBy })).thenBy, [{ column: "b", direction: "desc" }, { column: "c", direction: "asc" }, { column: "d", direction: "asc" }]);
 	assert.deepEqual(sheet(keep({ sort: "", thenBy })).thenBy, []);
 });
+
+test("a saved view keeps the chosen search columns, without repeats or non-text entries, up to sixteen", () => {
+	const keep = (view) => normalizeWorkbook({ activeId: "a", worksheets: [{ id: "a", name: "A", source: "DB.S.T", view }] });
+	const sheet = (workbook) => connectedTableForWorksheet(workbook.worksheets[0]).view;
+	assert.deepEqual(sheet(keep({ searchColumns: ["a", "b", "a", 5, ""] })).searchColumns, ["a", "b"]);
+	assert.deepEqual(sheet(keep({})).searchColumns, [], "an older workbook searches the default columns");
+	assert.equal(sheet(keep({ searchColumns: Array.from({ length: 20 }, (_, i) => `c${i}`) })).searchColumns.length, 16);
+});

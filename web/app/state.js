@@ -28,6 +28,7 @@ export const state = {
 	direction: initialConnectedTable.view.direction,
 	thenBy: initialConnectedTable.view.thenBy || [],
 	search: initialConnectedTable.view.search,
+	searchColumns: initialConnectedTable.view.searchColumns || [],
 	filters: initialConnectedTable.view.filters,
 	pivot: initialConnectedTable.view.pivot || { rows: [], columns: [], measures: [] },
 	pageSize: initialConnectedTable.view.pageSize,

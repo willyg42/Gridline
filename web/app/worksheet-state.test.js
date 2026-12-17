@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { defaultSelection, freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
 
 const view = {
-	sort: "region", direction: "desc", thenBy: [], search: "west", filters: [{ column: "a", operator: "equals", value: "1" }], pageSize: 100,
+	sort: "region", direction: "desc", thenBy: [], search: "west", searchColumns: ["a"], filters: [{ column: "a", operator: "equals", value: "1" }], pageSize: 100,
 	pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] },
 };
 const emptyLayout = { order: [], hidden: [], pinned: [], widths: {} };
@@ -12,7 +12,7 @@ const emptyLayout = { order: [], hidden: [], pinned: [], widths: {} };
 function liveState() {
 	return {
 		page: { rows: [1] }, cursor: "c", pageIndex: 3, cursorHistory: new Map([[1, ""], [3, "c"]]),
-		sort: "s", direction: "asc", thenBy: [{ column: "t", direction: "desc" }], search: "q", filters: [], pageSize: 50, exactCount: 99, countState: "ready",
+		sort: "s", direction: "asc", thenBy: [{ column: "t", direction: "desc" }], search: "q", searchColumns: ["b"], filters: [], pageSize: 50, exactCount: 99, countState: "ready",
 		selection: { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 2, focusColumn: 0 },
 		pageCache: new Map([["k", 1]]), prefetchGeneration: 4, availableColumns: [{ key: "a" }], layoutReady: true,
 		formulas: { f: 1 }, values: { v: 1 }, formats: { m: 1 }, editUndo: [{ label: "a" }], editRedo: [],

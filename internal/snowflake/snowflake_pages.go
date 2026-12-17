@@ -124,7 +124,7 @@ func (provider *Provider) buildSeekQueryPlan(spec model.QuerySpec) (seekQueryPla
 	for index, column := range tieColumns {
 		tieSQL[index] = quoteSnowflakeIdentifier(column.name)
 	}
-	searchSQL := searchPredicateSQL(provider.searchColumns)
+	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 	cursorPredicate, cursorArgs, err := buildSnowflakeCursorPredicate(sortSQL, tieSQL, comparison, cursor)
 	if err != nil {
 		return seekQueryPlan{}, err
@@ -140,7 +140,7 @@ WHERE %s
   AND %s
 ORDER BY %s
 LIMIT ?`, strings.Join(projection, ", "), provider.source, cursorPredicate, searchSQL, filterSQL, orderSQL)
-	args := append(cursorArgs, searchArgs(spec.Search, len(provider.searchColumns))...)
+	args := append(cursorArgs, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
 	return seekQueryPlan{
@@ -409,7 +409,7 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 	if err != nil {
 		return offsetQueryPlan{}, err
 	}
-	searchSQL := searchPredicateSQL(provider.searchColumns)
+	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 	orderSQL, windowOrder := "", ""
 	var windowArgs []any
 	var orderTerms []string
@@ -471,7 +471,7 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 WHERE %s
   AND %s`, provider.source, searchSQL, filterSQL)
 	whereSQL := baseSQL + orderSQL
-	whereArgs := append(searchArgs(spec.Search, len(provider.searchColumns)), filterArgs...)
+	whereArgs := append(searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns))), filterArgs...)
 	query := "SELECT " + selectSQL + "\n" + whereSQL + "\nLIMIT ? OFFSET ?"
 	args := append(append(append([]any{}, projectionArgs...), whereArgs...), spec.Limit+1, cursor.Offset)
 	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor,
