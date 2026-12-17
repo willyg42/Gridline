@@ -25,6 +25,7 @@ const known = [
 	"globalRowNumber",
 	"createQuerySnapshot",
 	"renderFormattingToolbar",
+	"restoreColumnLayout",
 ];
 
 function call(name, args) {

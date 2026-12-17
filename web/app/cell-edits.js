@@ -86,6 +86,10 @@ export function undoEdit() {
 		applyQueryDefinition(action.previous, `Undoing the ${action.label.toLowerCase()}…`);
 		return;
 	}
+	if (action.domain === "layout") {
+		actions.restoreColumnLayout(action.previous);
+		return;
+	}
 	applyEditAction(action, "previous");
 	actions.persistWorkbook();
 	actions.render();
@@ -101,6 +105,10 @@ export function redoEdit() {
 	actions.showToast(`${action.label} restored`);
 	if (action.domain === "query") {
 		applyQueryDefinition(action.next, `Restoring the ${action.label.toLowerCase()}…`);
+		return;
+	}
+	if (action.domain === "layout") {
+		actions.restoreColumnLayout(action.next);
 		return;
 	}
 	applyEditAction(action, "next");

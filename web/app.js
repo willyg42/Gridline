@@ -15,7 +15,7 @@ import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerWorksheetEvents, renderWorksheetName } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
-import { closeColumnsPanel, registerColumnsPanelEvents } from "./app/columns-panel.js";
+import { closeColumnsPanel, registerColumnsPanelEvents, restoreColumnLayout } from "./app/columns-panel.js";
 import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents } from "./app/conditional-format.js";
@@ -49,6 +49,7 @@ registerActions({
 	closeColumnsPanel,
 	closeFilterPanel,
 	resetPaging,
+	restoreColumnLayout,
 	setLoading,
 	setCellContent,
 	drillThroughPath,
