@@ -5,6 +5,7 @@
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
 import { updateSearchScope } from "./search-scope-view.js";
+import { followedScope, scopeDiffers } from "./pivot-follow.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -88,6 +89,23 @@ function captureActiveRuntime() {
 	table.runtime = snapshotRuntime(state, elements.grid.scrollTop);
 }
 
+// followDataWorksheet brings a pivot worksheet's search and filters up to date
+// with the worksheet it follows. When they differ, the pages it had loaded were
+// read with the old ones, so it starts from its saved view rather than its
+// remembered runtime.
+function followDataWorksheet(table) {
+	const scope = followedScope(table, state.worksheets, connectedTableForWorksheet);
+	if (!scope) return;
+	if (scope.unlink) {
+		table.followsWorksheetId = "";
+		return;
+	}
+	const current = table.runtime || table.view;
+	if (!scopeDiffers(current, scope)) return;
+	table.view = { ...table.view, search: scope.search, searchColumns: [...scope.searchColumns], filters: structuredClone(scope.filters) };
+	table.runtime = null;
+}
+
 // showWorksheet makes `sheet` the active worksheet: loads its saved state (or a
 // fresh one the first time) and then shows its data, or the source picker if it
 // has no source yet. Adding and switching differ only in how the sheet arrives.
@@ -97,6 +115,7 @@ function showWorksheet(sheet) {
 	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	const table = connectedTableForWorksheet(sheet);
+	followDataWorksheet(table);
 	state.worksheetName = sheet.name;
 	state.activeConnectedTableId = table.id;
 	state.source = table.source;

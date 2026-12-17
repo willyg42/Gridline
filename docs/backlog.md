@@ -20,8 +20,9 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Pivots and charts
 
-- A pivot worksheet is an ordinary worksheet whose table has a pivot; it does
-  not follow later changes to its data worksheet's filters.
+- A pivot worksheet follows its data worksheet's search and filters only until
+  its own are edited; there is no way to re-link it, and the sort is not
+  followed.
 - Pivot filters and their value suggestions ignore the other filters. The
   pivot API (pivot filters, a worksheet filter, a Top N row rule and a column
   field) was run against a real account on 2026-12-16 on a 5,000,000-row
