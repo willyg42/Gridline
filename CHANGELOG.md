@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.20.0 - 2026-12-16
+
 ### Added
 - Undo and redo now also cover calculated columns: adding one, changing its formula, and removing it (undoing a removal brings back the cell edits made in that column). Not yet covered: worksheet operations.
 
