@@ -65,6 +65,7 @@ export const state = {
 	databases: [],
 	setupColumns: [],
 	setupSamples: {},
+	scanApproved: new Set(),
 	setupSelectedColumns: new Set(),
 	formulas: initialConnectedTable.formulas,
 	values: initialConnectedTable.values || {},
