@@ -26,6 +26,7 @@ const known = [
 	"createQuerySnapshot",
 	"renderFormattingToolbar",
 	"restoreColumnLayout",
+	"restoreCalculatedColumns",
 ];
 
 function call(name, args) {
