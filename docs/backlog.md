@@ -8,7 +8,11 @@ change log records what shipped). Add anything new you notice while working.
 ## Spreadsheet editing
 
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the
-  column layout and calculated columns, but not worksheet operations.
+  column layout and calculated columns, but not worksheet operations. Each
+  worksheet keeps its own history, so adding, renaming or deleting a worksheet
+  has no stack to belong to (a deleted worksheet takes its history with it). It
+  would need a workbook-level history that Ctrl+Z consults first. Deleting
+  already asks for confirmation, so this is left until it is asked for.
 - Selections and sparse edits need a sweep of the remaining virtual-scrolling,
   source-refresh and page-cache-eviction edge cases.
 - Move interaction state to TypeScript module by module as each subsystem is
