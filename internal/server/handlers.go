@@ -38,6 +38,10 @@ type application struct {
 	// workbooks, when set, keeps workbooks on the server (hosted deployments
 	// with caller identity only).
 	workbooks *workbookStore
+	// support, when set, serves the support bundle (local runs only).
+	support        *supportInfo
+	supportMode    string
+	supportManaged bool
 }
 
 // providerFor returns the data provider for whoever made the request. With
@@ -122,6 +126,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/source-sample", app.handleSourceSample)
 	mux.HandleFunc("GET /api/v1/source-info", app.handleSourceInfo)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
+	mux.HandleFunc("GET /api/v1/support-bundle", app.handleSupportBundle)
 	mux.HandleFunc("GET /api/v1/connection-choices", app.handleConnectionChoices)
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
