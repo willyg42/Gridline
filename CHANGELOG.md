@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.30.0 - 2026-12-17
+
 ### Changed
 
 - When the number of matching rows is not known, the "Export started" message no longer says every matching row downloads: it says the file stops at the row limit if more rows match, and points to Count matches.
