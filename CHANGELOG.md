@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Local runs keep a log file for the current and previous run (5 MB cap each, readable only by you), and the support bundle includes the previous run so a crash can be looked into after a restart.
+
 ## 0.25.0 - 2026-12-17
 
 ### Added
