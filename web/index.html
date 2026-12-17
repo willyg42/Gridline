@@ -375,8 +375,8 @@
 				<option value="500">500</option>
 			  </select>
 			</label>
-            <button id="previousButton" disabled>‹</button>
-            <button id="nextButton" disabled>›</button>
+            <button id="previousButton" type="button" title="Previous page" aria-label="Previous page" disabled>‹</button>
+            <button id="nextButton" type="button" title="Next page" aria-label="Next page" disabled>›</button>
           </div>
         </footer>
       </section>
@@ -404,7 +404,7 @@
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">
 	  <div class="sql-dialog-body">
 		<div class="chart-dialog-heading"><div><h2 id="sqlDialogTitle">Query</h2><span id="sqlMeta"></span></div></div>
-		<pre id="sqlText" tabindex="0"></pre>
+		<pre id="sqlText" tabindex="0" role="region" aria-label="SQL text"></pre>
 		<div class="sql-dialog-actions"><a id="sqlHistoryLink" class="sql-history-link" target="_blank" rel="noopener noreferrer" hidden>Open in Snowflake history</a><span id="sqlCopyStatus" role="status"></span><button class="button ghost" id="sqlClose" type="button">Close</button><button class="button primary" id="sqlCopy" type="button">Copy SQL</button></div>
 	  </div>
 	</dialog>
