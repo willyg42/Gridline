@@ -143,7 +143,7 @@ test("a pivot with missing totals and a truncated leaf is summarised honestly", 
 	state.pivotResult = { ...pivot({ truncated: true, elapsedMs: 9 }), rowTotals: null, columnTotals: undefined, grandTotal: {} };
 	render();
 	assert.equal(elements.queryTime.textContent, "9 ms");
-	assert.equal(elements.visibleRows.textContent, "2 leaf cells · first 500 shown");
+	assert.equal(elements.visibleRows.textContent, "2 leaf cells · first 2 shown");
 });
 
 test("pivot views turn the formatting toolbar off", () => {

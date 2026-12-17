@@ -30,7 +30,7 @@ function renderPivotSummary() {
 	elements.activeColumnCount.textContent = `${number.format(state.pivotResult.leaf.rows.length)} pivot cells`;
 	elements.previous.disabled = true;
 	elements.next.disabled = true;
-	elements.visibleRows.textContent = `${number.format(state.pivotResult.leaf.rows.length)} leaf cells${state.pivotResult.leaf.truncated ? " · first 500 shown" : ""}`;
+	elements.visibleRows.textContent = `${number.format(state.pivotResult.leaf.rows.length)} leaf cells${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
 	elements.selectionSummary.textContent = "Pivot table · double-click a value for detail rows";
 	disableFormattingForSummary();
 	renderFilterControls();

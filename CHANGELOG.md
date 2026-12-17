@@ -7,6 +7,14 @@ tags.
 
 ### Changed
 
+- A chart that shows only the first categories of a large pivot now says to narrow the pivot to chart the rest, and the pivot's status line reports the real number of leaf cells shown instead of a fixed 500.
+
+## 0.28.0 - 2026-12-17
+
+### Changed
+
+- A chart that shows only the first categories of a large pivot now says to narrow the pivot to chart the rest, and the pivot's status line reports the real number of leaf cells shown instead of a fixed 500.
+
 - A pivot worksheet now follows the search and filters of the worksheet it was made from, taking the current ones whenever you open it (the pivot banner says so). Editing the search or filters on the pivot worksheet itself gives it its own from then on.
 
 ## 0.27.0 - 2026-12-17

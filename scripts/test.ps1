@@ -11,9 +11,12 @@ if (Test-Path -LiteralPath $localGo) { $env:PATH = "$localGo;$env:PATH" }
 
 Push-Location $projectRoot
 try {
+    # Skip local caches inside the project, judged by the path below the project
+    # root so a checkout that itself sits under a .runtime folder is still checked.
     $goFiles = Get-ChildItem -Recurse -Filter *.go |
-        Where-Object { $_.FullName -notmatch '\\\.(gopath|gocache|runtime)\\' } |
+        Where-Object { $_.FullName.Substring($projectRoot.Length) -notmatch '\\\.(gopath|gocache|runtime)\\' } |
         ForEach-Object FullName
+    if (-not $goFiles) { throw "No Go files found to check" }
     $unformatted = gofmt -l $goFiles
     if ($unformatted) { throw "gofmt would change: $unformatted" }
     go vet ./...
