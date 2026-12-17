@@ -74,6 +74,7 @@ export const state = {
 	editingCalculatedColumnId: "",
 	editUndo: [],
 	editRedo: [],
+	queryBaseline: null,
 	formulaEditing: false,
 	requestEpoch: 0,
 	countController: null,

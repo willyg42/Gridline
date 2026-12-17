@@ -22,6 +22,7 @@ import { selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
+import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -52,6 +53,7 @@ export async function loadPage(cursor = "", options = {}) {
 	const page = cachedPage || await getPageData(cursor, cacheKey, controller.signal, requestContext);
 	if (controller.signal.aborted || requestContext.epoch !== state.requestEpoch) return;
 	state.page = page;
+	rememberLoadedQuery(requestContext.query);
 	const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
 	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
 	normalizeColumnLayout();
@@ -321,6 +323,7 @@ function clearEdgeLoading() {
 }
 
 export function resetPaging(message, options = {}) {
+	if (options.recordHistory !== false) recordQueryChange();
 	invalidateAsyncRequests();
 	state.pivotResult = null;
 	state.querySession = null;

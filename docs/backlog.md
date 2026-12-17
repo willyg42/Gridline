@@ -7,8 +7,8 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Spreadsheet editing
 
-- Undo and redo cover values, formulas and formatting, but not column layout,
-  filters, sorts or worksheet operations.
+- Undo and redo cover values, formulas, formatting, sorts, filters and searches,
+  but not column layout, calculated columns or worksheet operations.
 - Selections and sparse edits need a sweep of the remaining virtual-scrolling,
   source-refresh and page-cache-eviction edge cases.
 - Move interaction state to TypeScript module by module as each subsystem is
