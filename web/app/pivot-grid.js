@@ -6,6 +6,8 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
+import { followNote } from "./pivot-follow.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { measureFormat, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel } from "./pivot-draft.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
@@ -219,12 +221,21 @@ export function renderPivotGrid() {
 	finishPivotGrid(fragment, header, visibleIndex + 1, matrix);
 }
 
+// followedWorksheetName is the name of the worksheet whose search and filters the
+// open pivot worksheet follows, or "" when it has its own.
+function followedWorksheetName() {
+	const id = activeConnectedTable()?.followsWorksheetId;
+	return id ? state.worksheets.find((sheet) => sheet.id === id)?.name || "" : "";
+}
+
 function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
 	elements.dataGrid.setAttribute("aria-rowcount", String(bodyRows + 1));
 	elements.dataGrid.setAttribute("aria-colcount", String(header.children.length));
 	elements.pivotBanner.hidden = false;
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));
+	const followed = followedWorksheetName();
+	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
 	elements.pivotButton.classList.add("active");
 }
 

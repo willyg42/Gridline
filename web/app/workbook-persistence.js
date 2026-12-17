@@ -63,7 +63,8 @@ export function drillThroughPath(path, options = {}) {
 
 // insertPivotWorksheet adds a worksheet beside the current one with the same
 // source, filters and calculated columns, and no pivot yet, and shows it. The
-// current worksheet is left as it was.
+// new worksheet follows the current one's search and filters until its own are
+// edited (see pivot-follow.js). The current worksheet is left as it was.
 export function insertPivotWorksheet() {
 	const names = state.worksheets.map((worksheet) => worksheet.name);
 	const sheet = createDetailWorksheet({
@@ -74,6 +75,7 @@ export function insertPivotWorksheet() {
 		columnLayout: state.columnLayout,
 		view: { ...defaultWorksheetView(), sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), pageSize: state.pageSize },
 		calculatedColumns: state.calculatedColumns,
+		followsWorksheetId: state.activeWorksheetId,
 	});
 	state.worksheets.push(sheet);
 	switchWorksheet(sheet.id);
