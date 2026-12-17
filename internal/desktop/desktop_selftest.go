@@ -76,8 +76,8 @@ const desktopSelfTestScript = `(async () => {
 		await until("the table picker", () => !$("sourceSetup").hidden);
 		$("sourceSearchInput").value = "restaur";
 		$("sourceSearchInput").dispatchEvent(new Event("input", { bubbles: true }));
-		await until("the demo table in the search results", () => document.querySelector("#sourceSearchResults button"));
-		document.querySelector("#sourceSearchResults button").click();
+		await until("the demo table in the search results", () => document.querySelector("#sourceSearchResults .source-result"));
+		document.querySelector("#sourceSearchResults .source-result").click();
 		await until("the demo table chosen", () => $("sourceTableSelect").value.includes("RESTAURANT_PERFORMANCE"));
 		await until("the table's columns", () => !$("openWorksheetButton").disabled);
 		$("openWorksheetButton").click();

@@ -699,6 +699,11 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .source-search-status { min-height: 14px; color: var(--muted); font-size: 11px; }
 .source-results { display: grid; max-height: 220px; overflow: auto; border-radius: 9px; }
 .source-results:empty { display: none; }
+.source-result-row { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid var(--line); background: var(--c-ffffff); }
+.source-result-row .source-result { border-bottom: 0; }
+.source-star { border: 0; background: transparent; color: var(--muted); font-size: 16px; padding: 0 12px; cursor: pointer; }
+.source-star[aria-pressed="true"] { color: #d99a00; }
+.source-star:hover, .source-star:focus-visible { background: var(--c-f1f6ff); outline: 0; }
 .source-result { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 12px; border: 0; border-bottom: 1px solid var(--line); background: var(--c-ffffff); text-align: left; font: inherit; color: var(--ink); cursor: pointer; }
 .source-result:hover, .source-result:focus-visible { background: var(--c-f1f6ff); outline: 0; }
 .source-result strong { font-size: 12px; }

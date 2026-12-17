@@ -5,6 +5,9 @@ tags.
 
 ## Unreleased
 
+### Added
+- Star tables in the table picker. Starred tables are listed first, then recently opened ones, and are remembered per connection in this browser.
+
 ## 0.15.0 - 2026-12-16
 
 ### Added

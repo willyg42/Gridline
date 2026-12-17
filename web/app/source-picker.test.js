@@ -167,7 +167,7 @@ test("recents are kept per connection and survive corrupt or missing storage", a
 
 test("the search line says what was found and what was not covered", async () => {
 	const { searchSummary } = await import("./source-picker.js");
-	assert.equal(searchSummary({ query: "", count: 2 }), "Recently opened");
+	assert.equal(searchSummary({ query: "", count: 2 }), "Starred and recently opened tables");
 	assert.equal(searchSummary({ query: "", count: 0 }), "");
 	assert.equal(searchSummary({ query: "ord", count: 1, searched: 3, total: 3 }), "1 match");
 	assert.equal(searchSummary({ query: "ord", count: 12, searched: 3, total: 3 }), "12 matches");
@@ -189,4 +189,26 @@ test("a table found by its columns says which", () => {
 	assert.equal(matchedColumnsText({ matchedColumns: ["REGION", "SUB_REGION"] }), "Columns: REGION, SUB_REGION");
 	assert.equal(matchedColumnsText({}), "");
 	assert.equal(matchedColumnsText({ matchedColumns: [] }), "");
+});
+
+test("starred tables toggle, persist per connection and list before recents", async () => {
+	const { toggleFavoriteSource, isFavoriteSource, readFavoriteSources, writeFavoriteSources, favoritesThenRecents, favoriteSourcesLimit } = await import("./source-picker.js");
+	const a = { identifier: "D.S.A", database: "D", schema: "S", table: "A" };
+	const b = { identifier: "D.S.B", database: "D", schema: "S", table: "B" };
+	let list = toggleFavoriteSource([], a);
+	list = toggleFavoriteSource(list, b);
+	assert.deepEqual(list.map((item) => item.table), ["B", "A"]);
+	assert.equal(isFavoriteSource(list, a), true);
+	assert.deepEqual(toggleFavoriteSource(list, a).map((item) => item.table), ["B"]);
+	assert.deepEqual(favoritesThenRecents(list, [a, { ...b, identifier: "D.S.C", table: "C" }]).map((item) => item.table), ["B", "A", "C"]);
+	const store = new Map();
+	const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) };
+	writeFavoriteSources(storage, "one", list);
+	assert.equal(readFavoriteSources(storage, "one").length, 2);
+	assert.equal(readFavoriteSources(storage, "two").length, 0);
+	store.set("gridline:favorite-sources:bad", "{not json");
+	assert.deepEqual(readFavoriteSources(storage, "bad"), []);
+	let long = [];
+	for (let index = 0; index < favoriteSourcesLimit + 3; index += 1) long = toggleFavoriteSource(long, { ...a, identifier: `x${index}`, table: `T${index}` });
+	assert.equal(long.length, favoriteSourcesLimit);
 });
