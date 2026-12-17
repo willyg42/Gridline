@@ -187,7 +187,12 @@ export function renderPivotGrid() {
 	totalNumber.className = "row-number";
 	const totalLabel = document.createElement("td");
 	totalLabel.className = "pivot-row-label";
-	totalLabel.textContent = "Grand total";
+	// A Top N or value rule hides rows from the grid, but the total still covers
+	// every row, so say so rather than implying it sums what is shown.
+	const rule = state.pivot.rowRule;
+	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator));
+	totalLabel.textContent = rowsHidden ? "All rows" : "Grand total";
+	if (rowsHidden) totalLabel.title = "Includes rows hidden by the Top or value rule";
 	totalRow.append(totalNumber, totalLabel);
 	for (const column of valueColumns) {
 		const columnTotal = matrix.columnTotals.get(column.key);

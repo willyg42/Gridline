@@ -27,8 +27,8 @@ change log records what shipped). Add anything new you notice while working.
   field) was run against a real account on 2026-12-16 on a 5,000,000-row
   table: the numbers agreed (two regions' counts added up to the filtered grand
   total) in 0.2 to 0.8 s each, apart from the first, cold, pivot at 2.8 s. With
-  a Top N rule the grand total still covers every row, not only the rows shown;
-  that has not been judged right or wrong.
+  a Top N rule the grand total still covers every row, not only the rows shown,
+  and its row is labelled "All rows".
 - The live-update guard uses table size rather than an estimated query time.
 - The chart dock's height cannot be dragged, and its collapsed state is not
   saved with the workbook.
