@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,6 +20,9 @@ import (
 // desktopRunner is set by main_desktop.go in builds made with the desktop tag. It
 // shows the application in a native window instead of listening on a port.
 var desktopRunner func(server.Runtime) error
+
+// supportLogs keeps recent log lines for the support bundle.
+var supportLogs *server.LogBuffer
 
 func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	caller, err := callerIdentityFromEnv()
@@ -54,6 +58,9 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if !managed {
 		profiles = openProfileStore(logger)
 	}
+	if !managed && supportLogs != nil {
+		options = append(options, server.WithSupportBundle(version, supportLogs))
+	}
 	return server.NewRuntime(provider, mode, managed, profiles, logger, options...), nil
 }
 
@@ -61,7 +68,9 @@ func main() {
 	if handleVersionFlag(os.Args[1:]) {
 		return
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	supportLogs = server.NewLogBuffer(0)
+	// The buffer comes first so a failing console never stops the lines being kept.
+	logger := slog.New(slog.NewJSONHandler(io.MultiWriter(supportLogs, os.Stdout), nil))
 	runtime, err := newRuntime(logger)
 	if err != nil {
 		logger.Error("data provider configuration failed", "error", err)
