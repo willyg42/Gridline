@@ -54,8 +54,9 @@ change log records what shipped). Add anything new you notice while working.
   (a hosted deployment does not tell the browser its account). Partitions
   scanned and the cache share are not in the information-schema history; they
   would need account-usage access.
-- Every truncated result should say why and offer the full path (export, a
-  narrower filter).
+- Truncated results: pivots, charts, filter values and exports say why and what
+  to do, except a direct export cut at the row cap when the matching count is
+  not known (below).
 - Cost guardrails: daily and per-workbook estimates and a visible
   warehouse-suspended state. A confirmation already precedes column statistics
   on tables of 100 million rows or more; pivots wait for an explicit Update there,

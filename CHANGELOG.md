@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- A chart that shows only the first categories of a large pivot now says to narrow the pivot to chart the rest, and the pivot's status line reports the real number of leaf cells shown instead of a fixed 500.
+
 ## 0.28.0 - 2026-12-17
 
 ### Changed
