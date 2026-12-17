@@ -1,0 +1,45 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fakeActions, loadBrowserModules } from "./test-env.js";
+
+const [{ state }, history, edits] = await loadBrowserModules(["./state.js", "./calculated-history.js", "./cell-edits.js"]);
+
+function setUp() {
+	const calls = [];
+	fakeActions({ restoreCalculatedColumns: (...args) => calls.push(args), persistWorkbook: () => {}, render: () => {}, showToast: () => {} });
+	Object.assign(state, {
+		calculatedColumns: [], columnLayout: { order: ["a"], hidden: [], pinned: [], widths: {} },
+		formulas: {}, values: {}, formats: {}, editUndo: [], editRedo: [], formulaValueCache: new Map(),
+	});
+	return calls;
+}
+
+test("adding a calculated column is recorded with copies of both sides", () => {
+	setUp();
+	const before = history.calculatedState();
+	assert.equal(history.recordCalculatedChange(before), false, "nothing changed yet");
+	state.calculatedColumns.push({ id: "1", key: "calc_1", name: "Margin", expression: "[a]*2" });
+	assert.equal(history.recordCalculatedChange(before), true);
+	const action = state.editUndo.at(-1);
+	assert.equal(action.domain, "calculated");
+	assert.equal(action.previous.columns.length, 0);
+	assert.equal(action.next.columns[0].name, "Margin");
+	state.calculatedColumns[0].name = "Changed";
+	assert.equal(action.next.columns[0].name, "Margin", "later edits must not alter the record");
+});
+
+test("removing a column keeps its cell edits so undo can bring them back", () => {
+	const calls = setUp();
+	state.calculatedColumns.push({ id: "1", key: "calc_1", name: "Margin", expression: "[a]*2" });
+	state.values = { "3:calc_1": 5, "3:a": 1 };
+	const before = history.calculatedState();
+	const keysOf = (overlay, column) => Object.keys(overlay).filter((key) => key.endsWith(`:${column}`));
+	const removed = history.collectOverlays(keysOf, "calc_1");
+	state.calculatedColumns = [];
+	history.recordCalculatedChange(before, removed);
+	assert.deepEqual(removed.values, { "3:calc_1": 5 });
+	edits.undoEdit();
+	assert.deepEqual([calls[0][0].columns.length, calls[0][2]], [1, true], "undo restores the column and its edits");
+	edits.redoEdit();
+	assert.deepEqual([calls[1][0].columns.length, calls[1][2]], [0, false], "redo removes them again");
+});

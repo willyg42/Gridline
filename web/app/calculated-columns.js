@@ -9,6 +9,7 @@ import { actions } from "./actions.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint } from "./formula-assistant-model.js";
+import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
 
 const engine = { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata };
@@ -82,9 +83,11 @@ function saveCalculatedColumn(event) {
 		if (!validateCalculatedFormulaDraft()) throw new Error(elements.calculatedColumnHint.textContent);
 		const column = calculatedColumnDraft();
 		const index = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
+		const before = calculatedState();
 		if (index >= 0) state.calculatedColumns[index] = column;
 		else state.calculatedColumns.push(column);
 		refreshCalculatedColumnMetadata();
+		recordCalculatedChange(before);
 		actions.persistWorkbook();
 		elements.calculatedColumnDialog.close();
 		state.editingCalculatedColumnId = "";
@@ -97,16 +100,40 @@ function saveCalculatedColumn(event) {
 function deleteCalculatedColumn() {
 	const index = state.calculatedColumns.findIndex((column) => column.id === state.editingCalculatedColumnId);
 	if (index < 0) return;
+	const before = calculatedState();
 	const [column] = state.calculatedColumns.splice(index, 1);
+	const removed = collectOverlays(overlayKeysOfColumn, column.key);
 	Object.assign(state.columnLayout, columnLayoutWithout(state.columnLayout, column.key));
 	for (const overlay of [state.formulas, state.values, state.formats]) {
 		for (const key of overlayKeysOfColumn(overlay, column.key)) delete overlay[key];
 	}
 	refreshCalculatedColumnMetadata();
+	recordCalculatedChange(before, removed);
 	actions.persistWorkbook();
 	elements.calculatedColumnDialog.close();
 	state.editingCalculatedColumnId = "";
 	actions.resetPaging(`Removing ${column.name}…`);
+}
+
+// restoreCalculatedColumns puts a remembered set of calculated columns and layout
+// back (undo and redo). `removed` is the overlays a removal took away: they come
+// back when `bringBack` is true and go again otherwise.
+export function restoreCalculatedColumns(snapshot, removed, bringBack) {
+	state.calculatedColumns = structuredClone(snapshot.columns);
+	state.columnLayout.order = [...snapshot.layout.order];
+	state.columnLayout.hidden = [...snapshot.layout.hidden];
+	state.columnLayout.pinned = [...snapshot.layout.pinned];
+	state.columnLayout.widths = { ...snapshot.layout.widths };
+	for (const [name, entries] of Object.entries(removed || {})) {
+		for (const [key, value] of Object.entries(entries)) {
+			if (bringBack) state[name][key] = structuredClone(value);
+			else delete state[name][key];
+		}
+	}
+	state.formulaValueCache?.clear();
+	refreshCalculatedColumnMetadata();
+	actions.persistWorkbook();
+	actions.resetPaging("Restoring calculated columns…", { recordHistory: false });
 }
 
 export function registerCalculatedColumnEvents() {

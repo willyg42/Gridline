@@ -90,6 +90,10 @@ export function undoEdit() {
 		actions.restoreColumnLayout(action.previous);
 		return;
 	}
+	if (action.domain === "calculated") {
+		actions.restoreCalculatedColumns(action.previous, action.removed, true);
+		return;
+	}
 	applyEditAction(action, "previous");
 	actions.persistWorkbook();
 	actions.render();
@@ -109,6 +113,10 @@ export function redoEdit() {
 	}
 	if (action.domain === "layout") {
 		actions.restoreColumnLayout(action.next);
+		return;
+	}
+	if (action.domain === "calculated") {
+		actions.restoreCalculatedColumns(action.next, action.removed, false);
 		return;
 	}
 	applyEditAction(action, "next");

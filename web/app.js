@@ -21,7 +21,7 @@ import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents } from "./app/conditional-format.js";
 import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
 import { registerChartEvents } from "./app/charts.js";
-import { registerCalculatedColumnEvents } from "./app/calculated-columns.js";
+import { registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
 import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, resetPaging, setLoading } from "./app/page-loading.js";
@@ -50,6 +50,7 @@ registerActions({
 	closeFilterPanel,
 	resetPaging,
 	restoreColumnLayout,
+	restoreCalculatedColumns,
 	setLoading,
 	setCellContent,
 	drillThroughPath,
