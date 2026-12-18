@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.38.0 - 2026-12-17
+
 ### Fixed
 
 - A large export with no sort order that is too big for one file is now also written as several files. Its query is run again once with a stored row number, so the parts neither repeat nor miss rows. Splitting into parts was also checked against the real test table.
