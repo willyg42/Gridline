@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.33.0 - 2026-12-17
+
 ### Added
 
 - The Compute tile now says when the warehouse is suspended (the next query resumes it, billed for at least a minute) or resuming, and its tooltip gives the auto-suspend time. The state is re-read at most every 15 seconds, when the window comes back, and once a minute while it is showing; it does not wake the warehouse.
