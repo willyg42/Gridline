@@ -73,7 +73,7 @@ func (store *stagedExportStore) splitAfterFailure(ctx context.Context, exporter 
 	}
 	result, err := store.startPart(ctx, exporter, next, false)
 	if errors.Is(err, model.ErrStagedNotSplittable) {
-		return job, false, nil
+		return store.renumber(ctx, exporter, job)
 	}
 	return result, true, err
 }
@@ -121,7 +121,7 @@ func (store *stagedExportStore) startPart(ctx context.Context, exporter model.St
 	copyID, err := exporter.WriteStagedExport(ctx, model.StagedWrite{
 		JobID: job.ID, Spec: job.Spec, ResultID: job.ResultID, Format: job.Format, RowLimit: job.RowLimit,
 		FileName: stagedPartFileName(job.FileName, next.Part),
-		FromRow:  next.Written, ToRow: min(next.Written+next.PartRows, job.Rows),
+		FromRow:  next.Written, ToRow: min(next.Written+next.PartRows, job.Rows), Numbered: job.Numbered,
 	})
 	if err != nil {
 		if errors.Is(err, model.ErrStagedNotSplittable) {
@@ -141,4 +141,30 @@ func (store *stagedExportStore) startPart(ctx context.Context, exporter model.St
 		return next, err
 	}
 	return claimed, nil
+}
+
+// renumber runs the export's query again with a row number added, for a result
+// that had no order to cut parts by. It is only done once a single file has
+// already failed, so exports that fit one file never pay for the number.
+func (store *stagedExportStore) renumber(ctx context.Context, exporter model.StagedExporter, job model.StagedExport) (model.StagedExport, bool, error) {
+	if job.Numbered {
+		return job, false, nil
+	}
+	next := job
+	next.Phase, next.QueryID, next.ResultID, next.Numbered = model.StagedQuerying, "", "", true
+	next.PartRows, next.Part, next.Written = 0, 0, 0
+	if won, err := store.claim(ctx, &next, model.StagedWriting); err != nil || !won {
+		return next, err == nil, err
+	}
+	queryID, err := exporter.StartStagedExport(ctx, job.Spec, job.RowLimit, true)
+	if err != nil {
+		failed, finishErr := store.finish(ctx, exporter, next, model.StagedFailed, stagedQueryFailed, err.Error())
+		return failed, true, finishErr
+	}
+	claimed := next
+	claimed.QueryID = queryID
+	if _, err := store.repository.Advance(ctx, claimed, model.StagedQuerying); err != nil {
+		return next, true, err
+	}
+	return claimed, true, nil
 }

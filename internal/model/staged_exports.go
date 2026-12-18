@@ -64,6 +64,9 @@ type StagedExport struct {
 	Part     int   `json:"part,omitempty"`
 	PartRows int64 `json:"partRows,omitempty"`
 	Written  int64 `json:"written,omitempty"`
+	// Numbered is set when the query was run again with a row number added,
+	// because the first run had no order to cut parts by.
+	Numbered bool `json:"numbered,omitempty"`
 	// Halved is set once a part has been retried at half the size.
 	Halved    bool      `json:"halved,omitempty"`
 	CreatedAt time.Time `json:"-"`
@@ -118,6 +121,9 @@ type StagedWrite struct {
 	// ToRow, when above zero, writes only rows FromRow+1 to ToRow of the
 	// ordered result, as one part of a split export.
 	FromRow, ToRow int64
+	// Numbered says the query carries a row number although the export has no
+	// order of its own.
+	Numbered bool
 }
 
 // StagedExporter is implemented by providers that can have the warehouse write
@@ -127,7 +133,9 @@ type StagedExporter interface {
 	// StartStagedExport submits the export's query without waiting and returns
 	// its query id. It asks for one row more than the limit, to tell when the
 	// result was cut short.
-	StartStagedExport(ctx context.Context, spec QuerySpec, limit int64) (string, error)
+	// numbered adds a row number even when the export has no order, so the
+	// result can be written in parts.
+	StartStagedExport(ctx context.Context, spec QuerySpec, limit int64, numbered bool) (string, error)
 	StagedQueryState(ctx context.Context, queryID string) (StagedQueryState, error)
 	// WriteStagedExport submits the copy of a finished query into the stage and
 	// returns its query id.

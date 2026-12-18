@@ -127,12 +127,12 @@ func (provider *Provider) background() backgroundQueries {
 	return driverQueries{}
 }
 
-func (provider *Provider) StartStagedExport(ctx context.Context, spec model.QuerySpec, limit int64) (string, error) {
+func (provider *Provider) StartStagedExport(ctx context.Context, spec model.QuerySpec, limit int64, numbered bool) (string, error) {
 	plan, err := provider.stagedPlan(ctx, spec, limit)
 	if err != nil {
 		return "", err
 	}
-	query, args := stagedQuery(plan, limit)
+	query, args := stagedQuery(plan, limit, numbered)
 	queryID, err := provider.background().submit(ctx, provider.db, query, args...)
 	if err != nil {
 		return "", fmt.Errorf("start Snowflake export: %w", err)
@@ -154,12 +154,16 @@ func (provider *Provider) stagedPlan(ctx context.Context, spec model.QuerySpec, 
 
 // stagedQuery is the export's rows, with a row number in the export's order
 // when it has one, and one row more than the limit.
-func stagedQuery(plan offsetQueryPlan, limit int64) (string, []any) {
+func stagedQuery(plan offsetQueryPlan, limit int64, numbered bool) (string, []any) {
 	selectSQL := plan.selectSQL
 	args := append([]any{}, plan.projectionArgs...)
 	if plan.windowOrder != "" {
 		selectSQL += ", ROW_NUMBER() OVER (ORDER BY " + plan.windowOrder + ") AS " + quoteSnowflakeIdentifier(stagedRowNumber)
 		args = append(args, plan.windowArgs...)
+	} else if numbered {
+		// The number is stored in the result, so every later read of it sees the
+		// same numbers, whatever order the rows were produced in.
+		selectSQL += ", ROW_NUMBER() OVER (ORDER BY SEQ8()) AS " + quoteSnowflakeIdentifier(stagedRowNumber)
 	}
 	args = append(args, plan.whereArgs...)
 	args = append(args, limit+1)
@@ -234,7 +238,7 @@ func stagedCopy(plan offsetQueryPlan, write model.StagedWrite) (string, error) {
 		selectSQL = "OBJECT_CONSTRUCT_KEEP_NULL(" + selectSQL + ")"
 	}
 	tail := fmt.Sprintf(" LIMIT %d", write.RowLimit)
-	if plan.windowOrder != "" {
+	if plan.windowOrder != "" || write.Numbered {
 		position := len(plan.Projections) + 1
 		tail = fmt.Sprintf(" WHERE $%[1]d <= %[2]d ORDER BY $%[1]d", position, write.RowLimit)
 		if write.ToRow > 0 {

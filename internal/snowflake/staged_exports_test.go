@@ -128,7 +128,7 @@ func TestStartStagedExportNumbersRowsInTheExportOrder(t *testing.T) {
 	_, err := provider.StartStagedExport(context.Background(), model.QuerySpec{
 		Columns: []string{"Region", "NetSales"}, Search: "we",
 		Filters: []model.Filter{{Column: "NetSales", Operator: "greater_than", Value: "10"}},
-	}, 5000)
+	}, 5000, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestStagedExportWithoutAnOrderHasNoRowNumber(t *testing.T) {
 	provider.cursorColumns = nil
 	background := &fakeBackground{}
 	provider.queries = background
-	if _, err := provider.StartStagedExport(context.Background(), model.QuerySpec{Columns: []string{"Region"}}, 10); err != nil {
+	if _, err := provider.StartStagedExport(context.Background(), model.QuerySpec{Columns: []string{"Region"}}, 10, false); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(background.queries[0], "ROW_NUMBER") {
@@ -382,5 +382,24 @@ func TestStagedCopyOfAPartNeedsARowOrder(t *testing.T) {
 	plan, _ := provider.stagedPlan(context.Background(), model.QuerySpec{Columns: []string{"Region"}}, 10)
 	if _, err := stagedCopy(plan, write); !errors.Is(err, model.ErrStagedNotSplittable) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestStagedExportWithoutAnOrderCanBeNumberedForParts(t *testing.T) {
+	provider := seekTestProvider()
+	provider.cursorColumns = nil
+	background := &fakeBackground{}
+	provider.queries = background
+	if _, err := provider.StartStagedExport(context.Background(), model.QuerySpec{Columns: []string{"Region"}}, 10, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(background.queries[0], "ROW_NUMBER() OVER (ORDER BY SEQ8())") {
+		t.Fatalf("the number is added when asked for:\n%s", background.queries[0])
+	}
+	plan, _ := provider.stagedPlan(context.Background(), model.QuerySpec{Columns: []string{"Region"}}, 10)
+	write := model.StagedWrite{JobID: strings.Repeat("a", 32), ResultID: "01b2-c3", Format: "csv", FileName: "orders-part-001.csv", RowLimit: 10, FromRow: 0, ToRow: 5, Numbered: true}
+	statement, err := stagedCopy(plan, write)
+	if err != nil || !strings.Contains(statement, "WHERE $2 > 0 AND $2 <= 5 ORDER BY $2)") {
+		t.Fatalf("part of a numbered result: %v\n%s", err, statement)
 	}
 }

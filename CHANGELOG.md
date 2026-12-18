@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- A large export with no sort order that is too big for one file is now also written as several files. Its query is run again once with a stored row number, so the parts neither repeat nor miss rows. Splitting into parts was also checked against the real test table.
+
 ### Added
 
 - A large export prepared in Snowflake that is too big for one 5 GB file is now written as several ordered files (`<name>-part-001`, `-part-002`, ...) instead of failing. The Exports list says how many files there are and has a button for each. An export that fits one file is unchanged, and one with no row order still fails with the same message.
