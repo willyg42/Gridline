@@ -69,8 +69,8 @@ change log records what shipped). Add anything new you notice while working.
 - Snapshots: pin a result as of a time where the source supports it, refresh on
   open or on a schedule, and show what changed since the last refresh.
 - Local runs write a log file (the current run and the one before it, 5 MB
-  each at most, in the Gridline folder of the user's config directory). A bundle
-  does not yet include a way to open that folder from the app.
+  each at most, in the Gridline folder of the user's config directory). File ›
+  Open log folder opens it.
 
 ## Exports
 

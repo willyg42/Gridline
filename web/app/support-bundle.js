@@ -28,6 +28,22 @@ export async function downloadSupportBundle({ fetchImpl = (...args) => fetch(...
 	return true;
 }
 
+// openLogFolder asks the server to show the folder that holds its log file in
+// the computer's file manager. Only a local run has one: the browser and the
+// server are then on the same computer.
+export async function openLogFolder({ fetchImpl = (...args) => fetch(...args) } = {}) {
+	try {
+		const response = await fetchImpl("/api/v1/open-log-folder", { method: "POST" });
+		if (response.ok) return true;
+		const body = await response.json().catch(() => ({}));
+		actions.showToast(body.error || "The log folder could not be opened");
+	} catch {
+		actions.showToast("The log folder could not be opened");
+	}
+	return false;
+}
+
 export function registerSupportBundleEvents() {
+	elements.openLogFolder?.addEventListener("click", () => openLogFolder());
 	elements.supportBundle?.addEventListener("click", () => downloadSupportBundle());
 }
