@@ -8,6 +8,11 @@ tags.
 ### Added
 
 - In the desktop app, Export all rows (and a prepared export's Download) opens a save dialog, writes the file where you choose, and offers "Show in folder" in the confirmation. A browser still downloads to its own download folder. Only export downloads can be saved this way, and the page never names the destination.
+- File › Export edits as CSV lists the values and formulas typed into the active worksheet (worksheet, row, column, kind, what was typed) as a file of its own. It appears when there are typed cells. Texts that a spreadsheet would run as a formula are marked with a leading apostrophe.
+
+### Changed
+
+- An export of all rows now says how many typed cells it leaves out and points to Export edits, since typed cells live in the browser and cannot be in a file the server writes.
 
 ## 0.31.0 - 2026-12-17
 
