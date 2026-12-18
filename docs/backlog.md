@@ -57,8 +57,11 @@ change log records what shipped). Add anything new you notice while working.
 - Truncated results: pivots, charts, filter values and exports say why and what
   to do, except a direct export cut at the row cap when the matching count is
   not known (below).
-- Cost guardrails: daily and per-workbook estimates and a visible
-  warehouse-suspended state. A confirmation already precedes column statistics
+- Cost guardrails: the Compute tile shows the warehouse state and today's
+  estimate for this browser, with an optional daily alert. Not done: a
+  per-workbook estimate, an alert that follows the person across browsers or
+  computers, and a spending cap that stops queries (the alert only tells). A
+  confirmation already precedes column statistics
   on tables of 100 million rows or more; pivots wait for an explicit Update there,
   and exports and exact counts are explicit actions.
 - Snapshots: pin a result as of a time where the source supports it, refresh on

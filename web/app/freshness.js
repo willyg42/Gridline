@@ -8,6 +8,8 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { agoText, number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { showToast } from "./toast.js";
+import { addSpend, dayKey, readLedger, readLimit, shouldAlert, writeLedger } from "./spend-ledger.js";
 
 export function creditsFor(elapsedMs, creditsPerHour) {
 	if (!Number.isFinite(elapsedMs) || !(creditsPerHour > 0)) return null;
@@ -45,22 +47,38 @@ export function freshnessDisplay({ readAt, info, nowMs }) {
 	return { value, detail: info.sample ? "Demo data" : "Change time unavailable", title: readTitle };
 }
 
-// computeDisplay shows the warehouse, its size, and the estimated cost.
-export function computeDisplay({ warehouse, info, lastMs, spend }) {
+// warehouseStateText says what the warehouse is doing when it is not simply
+// ready: a suspended one is resumed, and billed, by the next query.
+export function warehouseStateText(info) {
+	const state = String(info?.warehouseState || "").toUpperCase();
+	if (state === "SUSPENDED") return { label: "Suspended", note: "The warehouse is suspended; the next query resumes it, and a resume is billed for at least one minute. " };
+	if (state === "RESUMING" || state === "STARTING") return { label: "Resuming", note: "The warehouse is starting up. " };
+	if (state === "SUSPENDING") return { label: "Suspending", note: "" };
+	const seconds = Number(info?.autoSuspendSeconds) || 0;
+	if (state === "STARTED" && seconds > 0) return { label: "", note: `The warehouse suspends after ${seconds >= 120 ? `${Math.round(seconds / 60)} minutes` : `${seconds} seconds`} idle. ` };
+	return { label: "", note: "" };
+}
+
+// computeDisplay shows the warehouse, its size and state, and the estimated cost.
+export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null }) {
 	const size = info?.warehouseSize || "";
 	const rate = info?.creditsPerHour || 0;
+	const idle = warehouseStateText(info);
 	const parts = [size || "Query warehouse"];
-	let title = "";
+	if (idle.label) parts.unshift(idle.label);
+	let title = idle.note;
 	if (rate > 0) {
 		const last = creditsFor(lastMs, rate);
 		if (last !== null && lastMs > 0) parts.push(`≈${formatCredits(last)}`);
 		const session = creditsFor(spend?.elapsedMs, rate);
-		if (session !== null && spend.queries > 0) parts.push(`session ≈${formatCredits(session)}`);
-		title = `Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
+		if (today && today.queries > 0) parts.push(`today ≈${formatCredits(today.credits)}`);
+		else if (session !== null && spend.queries > 0) parts.push(`session ≈${formatCredits(session)}`);
+		title += `Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
+			`${today?.queries ? `Today in this browser: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
 			"Actual billing is per second with a one-minute minimum when the warehouse resumes, and the warehouse is shared, so treat this as a guide.";
 	} else if (info) {
-		title = "The warehouse size is not visible to this role, so no cost estimate is shown.";
+		title += "The warehouse size is not visible to this role, so no cost estimate is shown.";
 	}
 	return { value: warehouse || info?.warehouse || "—", detail: parts.join(" · "), title };
 }
@@ -72,6 +90,34 @@ export function recordSpend(elapsedMs) {
 	if (!state.spend || state.spend.source !== state.source) state.spend = { source: state.source, queries: 0, elapsedMs: 0 };
 	state.spend.queries += 1;
 	state.spend.elapsedMs += elapsedMs;
+	recordToday(elapsedMs);
+}
+
+// The day's tally is read once and kept; the browser's copy is rewritten as it grows.
+let ledger = null;
+
+// recordToday adds the query to today's estimate and, once a day, says so when
+// the person's own alert figure is reached.
+export function recordToday(elapsedMs, storage = globalThis.localStorage, now = new Date()) {
+	if (!storage) return;
+	const day = dayKey(now);
+	if (!ledger || ledger.day !== day) ledger = readLedger(storage, day);
+	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+	ledger = addSpend(ledger, day, creditsFor(elapsedMs, info?.creditsPerHour || 0));
+	const limit = readLimit(storage);
+	if (shouldAlert(ledger, limit)) {
+		ledger = { ...ledger, warned: true };
+		showToast(`Today's estimated warehouse use reached ${formatCredits(limit)}, your alert figure. It is an estimate; Gridline does not stop queries.`);
+	}
+	writeLedger(storage, ledger);
+}
+
+// todaySpend is today's tally, or null when nothing has run today.
+export function todaySpend(storage = globalThis.localStorage, now = new Date()) {
+	if (!storage) return null;
+	const day = dayKey(now);
+	if (!ledger || ledger.day !== day) ledger = readLedger(storage, day);
+	return ledger.queries > 0 ? ledger : null;
 }
 
 const spendUrl = /^\/api\/v1\/(pivot|distinct-values|column-statistics|matching-count|count)(\?|$)/;
@@ -125,7 +171,7 @@ export function renderFreshness() {
 	elements.freshnessMetric.classList.toggle("stale", Boolean(fresh.stale));
 	const spend = state.spend?.source === state.source ? state.spend : null;
 	const active = state.pivotResult?.leaf || state.page;
-	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend });
+	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
 	elements.warehouse.textContent = compute.value;
 	elements.warehouseDetail.textContent = compute.detail;
 	elements.warehouseMetric.title = compute.title;
@@ -146,8 +192,9 @@ export async function loadSourceInfo(force = false) {
 		state.sourceInfo = { source, info, fetchedAt: Date.now() };
 	} catch {
 		if (controller.signal.aborted) return;
-		// The stamps are a courtesy: without them the grid works as before.
-		state.sourceInfo = { source, info: null };
+		// The stamps are a courtesy: without them the grid works as before. A
+		// failed look-again keeps what was known rather than blanking it.
+		if (state.sourceInfo?.source !== source || !state.sourceInfo.info) state.sourceInfo = { source, info: null };
 	} finally {
 		if (state.sourceInfoController === controller) state.sourceInfoController = null;
 		renderFreshness();
@@ -158,4 +205,9 @@ export function registerFreshnessEvents() {
 	apiHooks.onResult = observeResult;
 	// "Read 2 min ago" has to keep moving while the page sits open.
 	setInterval(renderFreshness, 30_000);
+	// A warehouse suspends while the page sits idle, so look again when the
+	// window comes back and once a minute while it is showing.
+	const lookAgain = () => { if (!document.hidden) loadSourceInfo(true); };
+	document.addEventListener("visibilitychange", lookAgain);
+	setInterval(lookAgain, 60_000);
 }
