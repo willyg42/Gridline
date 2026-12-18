@@ -150,10 +150,12 @@ across files. A person who sorted the grid expects part 2 to continue where part
 - The first part holds 1,000,000 rows. Later parts are sized from what the
   finished parts weighed, aiming at about 3 GB. A part that fails is tried once
   more at half the rows before the job fails.
-- A result with no row order (the unordered case, which has no row number) is
-  not split, because two copies of the same unordered result could cut it
-  differently and repeat or miss rows. It fails as before, with the same
-  message.
+- A result with no row order has no row number to cut by, and two reads of the
+  same unordered result could cut it differently. So when a single file has
+  failed and the result is unordered, the query is run again once with a stored
+  row number (`ROW_NUMBER() OVER (ORDER BY SEQ8())`, so every later read sees the
+  same numbers) and the parts are cut from that. Exports that fit one file never
+  pay for the number. If that second query fails too, the job fails.
 - Parts run in sequence, so one job holds one running copy. Between parts the
   job is in a `splitting` phase that exactly one instance claims, the same way
   every other step is claimed, so two instances never write the same part. The
@@ -172,8 +174,11 @@ across files. A person who sorted the grid expects part 2 to continue where part
   the sort that produces the ordered result is the slow step; splitting does not
   speed it up.
 - Excel stays out: it is never staged.
-- Checked with a stand-in warehouse and the generated SQL; not yet against a real
-  account.
+- Checked with a stand-in warehouse and the generated SQL, and on 2026-12-18
+  against the 5,000,000-row test table with the first part forced to 1,000,000
+  rows: both a sorted and an unsorted export came out as two files of 1,000,000
+  and 4,000,000 rows, in order for the sorted one, with no row missing or
+  repeated across them (the real 5 GB failure itself was not reproduced).
 
 Pivot exports stay streamed: a pivot's leaf cells come from a grouping-sets
 query whose rows need filtering before they are written, and pivots rarely

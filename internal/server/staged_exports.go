@@ -128,7 +128,7 @@ func (store *stagedExportStore) start(ctx context.Context, exporter model.Staged
 	if err := store.repository.Create(ctx, job, store.limits); err != nil {
 		return model.StagedExport{}, err
 	}
-	queryID, err := exporter.StartStagedExport(ctx, spec, job.RowLimit)
+	queryID, err := exporter.StartStagedExport(ctx, spec, job.RowLimit, false)
 	if err != nil {
 		if _, removeErr := store.repository.Delete(context.WithoutCancel(ctx), id, owner); removeErr != nil {
 			store.logger.Error("remove staged export", "error", removeErr)
@@ -230,6 +230,11 @@ func (store *stagedExportStore) write(ctx context.Context, exporter model.Staged
 			return job, err
 		}
 		return next, nil
+	}
+	if job.Numbered {
+		// The query was run again for the row number: write it in parts straight away.
+		next.PartRows = min(stagedFirstPartRows, next.Rows)
+		return store.startPart(ctx, exporter, next, false)
 	}
 	copyID, err := exporter.WriteStagedExport(ctx, model.StagedWrite{
 		JobID: job.ID, Spec: job.Spec, ResultID: next.ResultID, Format: job.Format, FileName: job.FileName, RowLimit: job.RowLimit,
