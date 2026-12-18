@@ -6,6 +6,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
+import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import {
 	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, largeExportChoiceText, newlyReady, offerLargeExport,
@@ -153,12 +154,7 @@ function rowAction(label, title, run) {
 function download(job) {
 	const path = downloadPath(job);
 	if (!path) return;
-	const link = document.createElement("a");
-	link.href = path;
-	link.download = job.fileName;
-	document.body.append(link);
-	link.click();
-	link.remove();
+	saveDownload(path, job.fileName);
 }
 
 async function remove(job) {

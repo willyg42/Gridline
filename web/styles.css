@@ -1203,6 +1203,9 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .pagination button:disabled { color: var(--c-c3c9d3); cursor: default; }
 .toast { position: fixed; right: 26px; bottom: 24px; z-index: 10; transform: translateY(20px); opacity: 0; padding: 10px 14px; border-radius: 9px; background: #152138; color: white; font-size: 11px; box-shadow: 0 10px 30px #0b122044; transition: .2s ease; pointer-events: none; }
 .toast.show { transform: translateY(0); opacity: 1; }
+.toast.has-action { pointer-events: auto; }
+.toast button { margin-left: 12px; padding: 2px 8px; border: 1px solid #ffffff66; border-radius: 6px; background: transparent; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+.toast button:focus-visible { outline: 2px solid white; outline-offset: 2px; }
 
 @media (max-width: 1100px) {
   .workspace { padding: 22px 20px 30px; }
