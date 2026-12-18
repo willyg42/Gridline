@@ -54,6 +54,8 @@ export const elements = {
   searchScope: document.querySelector("#searchScope"),
   searchScopeButton: document.querySelector("#searchScopeButton"),
   searchScopeNote: document.querySelector("#searchScopeNote"),
+  searchScopeCost: document.querySelector("#searchScopeCost"),
+  searchScopeMore: document.querySelector("#searchScopeMore"),
   searchScopeList: document.querySelector("#searchScopeList"),
   searchScopeReset: document.querySelector("#searchScopeReset"),
   searchShortcut: document.querySelector("#searchShortcut"),

@@ -38,9 +38,8 @@ change log records what shipped). Add anything new you notice while working.
 - Table search: a catalog
   refreshed in the background (column names are searched, from a list capped at
   50,000 columns per database; a larger catalog is searched only in part).
-- The search column picker lists every column of the table, including ones a
-  search cannot cover (those are ignored). Offer only text columns, and show a
-  cost estimate before a wide search runs on a very large table.
+- The search column picker warns about cost only by row count and column count;
+  it does not estimate bytes scanned or credits.
 
 ## Desktop
 

@@ -30,3 +30,34 @@ export function searchScopeNote(columns) {
 	if (!count) return "Searching the table's default columns (its first text columns). Tick columns to search only those.";
 	return `Searching ${count === 1 ? "1 column" : `${count} columns`}. Each column adds work for Snowflake on a large table.`;
 }
+
+// Column types a search is meant for. Number, date and similar columns can be
+// searched too, but are offered only on request, so the list stays short.
+const textTypes = new Set(["text", "status"]);
+
+// searchableColumns lists the columns the picker offers: the text ones, plus any
+// already chosen so a saved choice never disappears, or every column when asked.
+export function searchableColumns(columns, chosen, showAll) {
+	const picked = new Set(chosen || []);
+	const list = Array.isArray(columns) ? columns : [];
+	return showAll ? list : list.filter((column) => textTypes.has(column.type) || picked.has(column.key));
+}
+
+// How many columns are hidden from the picker until "Show all columns" is used.
+export function hiddenColumnCount(columns, chosen) {
+	const list = Array.isArray(columns) ? columns : [];
+	return list.length - searchableColumns(list, chosen, false).length;
+}
+
+export const wideSearchColumns = 4;
+export const largeTableRows = 100_000_000;
+
+// searchCostNote warns before a wide search over a very large table: Snowflake
+// scans every chosen column for each row. Empty when the search is modest or the
+// table's size is not known.
+export function searchCostNote(columns, rows) {
+	const count = Array.isArray(columns) ? columns.length : 0;
+	if (count < wideSearchColumns || !(rows >= largeTableRows)) return "";
+	const size = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(rows);
+	return `${count} columns over about ${size} rows can run for a while and use warehouse credits. Fewer columns are cheaper.`;
+}

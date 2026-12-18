@@ -1341,6 +1341,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .search-scope-button:hover, .search-scope-button.active, .search-scope[open] > .search-scope-button { background: var(--blue-soft); color: var(--blue-text); }
 .search-scope-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 280px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--c-ffffff); box-shadow: 0 12px 32px #17213a22; }
 .search-scope-heading { font-size: 12px; font-weight: 700; color: var(--ink); }
+.search-scope-cost { color: var(--text); font-weight: 600; }
 .search-scope-note { margin: 4px 0 8px; font-size: 11px; line-height: 1.4; color: var(--text-muted); }
 .search-scope-list { max-height: 300px; overflow: auto; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .search-scope-item { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; font-size: 11px; color: var(--ink); cursor: pointer; }

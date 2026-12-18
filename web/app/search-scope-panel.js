@@ -3,12 +3,19 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { resetPaging } from "./page-loading.js";
-import { toggleSearchColumn } from "./search-scope.js";
+import { hiddenColumnCount, searchableColumns, toggleSearchColumn } from "./search-scope.js";
 import { updateSearchScope } from "./search-scope-view.js";
+
+let showAllColumns = false;
 
 function renderList() {
 	const chosen = new Set(state.searchColumns);
-	const items = state.availableColumns.map((column) => {
+	const hidden = hiddenColumnCount(state.availableColumns, state.searchColumns);
+	if (elements.searchScopeMore) {
+		elements.searchScopeMore.hidden = hidden === 0 && !showAllColumns;
+		elements.searchScopeMore.textContent = showAllColumns ? "Show text columns only" : `Show ${hidden} number and date column${hidden === 1 ? "" : "s"}`;
+	}
+	const items = searchableColumns(state.availableColumns, state.searchColumns, showAllColumns).map((column) => {
 		const label = document.createElement("label");
 		label.className = "search-scope-item";
 		const box = document.createElement("input");
@@ -47,7 +54,13 @@ export function registerSearchScopeEvents() {
 	const details = elements.searchScope;
 	if (!details) return;
 	details.addEventListener("toggle", () => {
-		if (details.open) renderList();
+		if (!details.open) return;
+		updateSearchScope();
+		renderList();
+	});
+	elements.searchScopeMore?.addEventListener("click", () => {
+		showAllColumns = !showAllColumns;
+		renderList();
 	});
 	elements.searchScopeReset?.addEventListener("click", () => {
 		state.searchColumns = [];
