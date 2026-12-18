@@ -1,3 +1,5 @@
+import { scopedFetch } from "./connection-scope.js";
+
 // The pure modules in web/ attach themselves to window as classic scripts.
 // This file is the one place that reads them, and re-exports them so every
 // other module imports them like any other module (and tests can fake them).
@@ -27,7 +29,7 @@ export const { buildChartData, normalizeChartObject } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;
 export const apiHooks = { onResult: null };
-export const api = window.GridlineApi.createApi((...args) => fetch(...args), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
+export const api = window.GridlineApi.createApi((url, init) => scopedFetch(url, init), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
 export const { applyOverlayChanges, calculateFillTarget, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
 export const { applyFormatChanges, commonFormatValue, mergeCellFormat, normalizeCellFormat } = window.GridlineCellFormatting;
 export const { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } = window.GridlineFormulaAuthoring;

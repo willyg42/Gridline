@@ -157,3 +157,26 @@ test("a pasted address resolves to the account it names", () => {
 	assert.equal(accountHint("https://myorg-myacct.snowflakecomputing.com"), "Will connect to account myorg-myacct");
 	assert.match(accountHint("my company account"), /Paste your account identifier/);
 });
+
+test("an added connection is never remembered and carries no profile name", () => {
+	const values = {
+		account: " org-east ", user: "ANA", authMethod: "password", password: "pw", passcode: "", token: "", privateKey: "", passphrase: "",
+		warehouse: "WH", role: "", database: "", schema: "", countMode: "exact", countCacheTable: "", remember: true, name: "Prod",
+	};
+	const body = Connection.addRequestBody(values);
+	assert.equal(body.account, "org-east");
+	assert.equal("remember" in body, false);
+	assert.equal("name" in body, false);
+	assert.equal(requestBody(values).remember, true, "the main sign-in still remembers when asked");
+});
+
+test("the dialog and the request scope name a connection the same way", async () => {
+	const { connectionLabel } = await import("./app/connection-scope.js");
+	for (const info of [
+		{ state: "connected", account: "org-east", user: "ANA", role: "READER" },
+		{ state: "connected", account: "org-west", user: "ANA" },
+		{ state: "connected", account: "org-west" },
+		{ state: "demo" },
+		null,
+	]) assert.equal(Connection.extraLabel(info), connectionLabel(info));
+});

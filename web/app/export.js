@@ -1,6 +1,7 @@
 // "Export view": downloads what is on screen as a CSV file. Only the current,
 // bounded view is exported (the loaded detail rows or the
 // pivot grid) — never the full source table.
+import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -140,7 +141,7 @@ async function exportAll(format = "csv") {
 			await prepareExport(definition);
 			return;
 		}
-		const response = await fetch("/api/v1/exports", {
+		const response = await scopedFetch("/api/v1/exports", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(definition),

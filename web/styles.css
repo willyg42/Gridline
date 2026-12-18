@@ -672,6 +672,11 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .table-title { width: min(420px, 34vw); max-width: 100%; padding: 1px 5px; margin-left: -6px; border: 1px solid transparent; border-radius: 6px; outline: 0; background: transparent; color: var(--ink); font: inherit; text-overflow: ellipsis; }
 .table-title:hover { border-color: var(--c-dbe2ed); background: var(--c-ffffff); }
 .table-title:focus { border-color: var(--c-8eb0f7); background: var(--c-ffffff); box-shadow: 0 0 0 2px #2563eb12; }
+.connect-extras { display: grid; gap: 6px; margin: 8px 0; }
+.connect-extra { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.table-connection { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.table-connection::before { content: "· "; }
+.table-connection.error { color: var(--danger, #b3261e); }
 .table-source { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .saved-state { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .saved-state > span:first-child { width: 6px; height: 6px; background: var(--c-31b989); border-radius: 50%; }

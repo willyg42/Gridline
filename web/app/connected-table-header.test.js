@@ -20,3 +20,11 @@ test("the saved label says where the workbook is kept", () => {
 	assert.equal(failed.tone, "failed");
 	assert.equal(autosave.describeSaved({ desktop: true, fileName: "plan.gridline", storeFailed: true }).text, "Not saved", "a failed write is never hidden");
 });
+
+test("a table on the main connection shows no connection; one on an added connection names it", () => {
+	assert.equal(header.connectionBadge("", true).hidden, true);
+	const open = header.connectionBadge("ANA @ org-east", true);
+	assert.deepEqual([open.hidden, open.text, open.error], [false, "ANA @ org-east", false]);
+	const closed = header.connectionBadge("ANA @ org-east", false);
+	assert.deepEqual([closed.hidden, closed.text, closed.error], [false, "ANA @ org-east · not signed in", true]);
+});

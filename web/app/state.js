@@ -1,5 +1,6 @@
 // The coordinator's single mutable state object, the loaded workbook, and the
 // tuning constants the paging and virtual-grid code share.
+import { scopedFetch } from "./connection-scope.js";
 import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient, workbookStore } from "./globals.js";
 
 export const workbookStorageKey = "snowflake-spreadsheet:workbook-v2";
@@ -121,7 +122,7 @@ export const gridReservedWidth = 202;
 export const rollingPageLimit = 5;
 export const maximumPinnedColumns = 12;
 export const querySessionClient = createQuerySessionClient({
-	fetchImpl: (...args) => fetch(...args),
+	fetchImpl: (url, init) => scopedFetch(url, init),
 	getSession: () => state.querySession,
 	setSession: (session) => { state.querySession = session; },
 	isCurrent: (epoch) => epoch === state.requestEpoch,

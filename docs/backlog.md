@@ -47,7 +47,7 @@ change log records what shipped). Add anything new you notice while working.
 - Drag a CSV onto the window to open it. This needs a decision first: a CSV is
   not a Snowflake source, so it would mean loading it into a temporary or
   scratch table, or a separate local-file mode.
-- Multiple windows or connections side by side. Designed, not built: see docs/multi-connection-design.md.
+- Multiple connections side by side: added from Connect to Snowflake and chosen per worksheet (see docs/multi-connection-design.md). Still to do: exports and large exports from an added connection (a ticket or job must remember its connection), signing back in from the "not signed in" notice with the account prefilled, and a second desktop window.
 
 ## Trust, cost and limits
 

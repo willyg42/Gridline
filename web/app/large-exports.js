@@ -8,11 +8,12 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
+import { scopedFetch } from "./connection-scope.js";
 import {
 	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, formatBytes, largeExportChoiceText, newlyReady, offerLargeExport,
 } from "./large-export-client.js";
 
-const client = createLargeExportClient({ fetchImpl: (...args) => fetch(...args) });
+const client = createLargeExportClient({ fetchImpl: (url, init) => scopedFetch(url, init) });
 const formatNumber = (value) => number.format(value);
 // Polling is quicker while the list is open.
 const pollOpenMs = 3000;
