@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.31.0 - 2026-12-17
+
 ### Changed
 
 - The search column picker lists text columns first; number and date columns are one click away ("Show N number and date columns"), and columns already chosen always stay listed.
