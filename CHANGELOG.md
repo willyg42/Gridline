@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- In the desktop app, Export all rows (and a prepared export's Download) opens a save dialog, writes the file where you choose, and offers "Show in folder" in the confirmation. A browser still downloads to its own download folder. Only export downloads can be saved this way, and the page never names the destination.
+
 ## 0.31.0 - 2026-12-17
 
 ### Changed

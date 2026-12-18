@@ -4,10 +4,13 @@ package desktop
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -30,6 +33,12 @@ type DesktopFiles struct {
 	ctx    context.Context
 	recent *recentWorkbooks
 	close  closeGate
+	// handler is the application's own handler, used to save an export to a
+	// file the person chose.
+	handler http.Handler
+
+	exportMu   sync.Mutex
+	lastExport string
 }
 
 var workbookFilter = wailsruntime.FileFilter{DisplayName: "Gridline workbooks (*" + workbookFileExtension + ")", Pattern: "*" + workbookFileExtension}
@@ -124,6 +133,48 @@ func (files *DesktopFiles) ShowWorkbookInFolder() error {
 	return revealInFolder(files.recent.currentPath())
 }
 
+// SaveDownload asks where to save an export and writes it there, then
+// remembers the file for ShowExportInFolder. The page names only the download
+// (never a destination) and only export downloads are accepted. It returns the
+// saved path, or "" if the person cancelled.
+func (files *DesktopFiles) SaveDownload(path, suggestedName string) (string, error) {
+	if !isSavableDownload(path) {
+		return "", errors.New("this download cannot be saved from here")
+	}
+	files.exportMu.Lock()
+	folder := filepath.Dir(files.lastExport)
+	files.exportMu.Unlock()
+	if folder == "." {
+		folder = files.recent.dialogFolder()
+	}
+	destination, err := wailsruntime.SaveFileDialog(files.ctx, wailsruntime.SaveDialogOptions{
+		Title:            "Save export",
+		DefaultDirectory: folder,
+		DefaultFilename:  filepath.Base(suggestedName),
+	})
+	if err != nil || destination == "" {
+		return "", err
+	}
+	if err := saveDownload(files.ctx, files.handler, path, destination); err != nil {
+		return "", err
+	}
+	files.exportMu.Lock()
+	files.lastExport = destination
+	files.exportMu.Unlock()
+	return destination, nil
+}
+
+// ShowExportInFolder reveals the export saved last.
+func (files *DesktopFiles) ShowExportInFolder() error {
+	files.exportMu.Lock()
+	path := files.lastExport
+	files.exportMu.Unlock()
+	if path == "" {
+		return errors.New("no export has been saved yet")
+	}
+	return revealInFolder(path)
+}
+
 // defaultRecentStorage is where the list lives, or "" when the platform has no
 // per-user config folder.
 func defaultRecentStorage() string {
@@ -214,7 +265,7 @@ func Run(app server.Runtime) error {
 		// The check must not read or change the person's recent-files list.
 		storage = ""
 	}
-	files := &DesktopFiles{recent: newRecentWorkbooks(storage)}
+	files := &DesktopFiles{recent: newRecentWorkbooks(storage), handler: app.Handler}
 	// A double-clicked workbook file arrives as a command-line argument.
 	if workingDirectory, err := os.Getwd(); err == nil {
 		files.recent.requestOpen(requestedWorkbookPath(os.Args[1:], workingDirectory))
