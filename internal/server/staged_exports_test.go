@@ -29,6 +29,7 @@ type stagedWarehouse struct {
 	opened    []string
 	closed    int
 	splitErr  error
+	numbered  []bool
 }
 
 func newStagedWarehouse() *stagedWarehouse {
@@ -42,9 +43,10 @@ func (warehouse *stagedWarehouse) submit() string {
 	return id
 }
 
-func (warehouse *stagedWarehouse) StartStagedExport(_ context.Context, _ model.QuerySpec, _ int64) (string, error) {
+func (warehouse *stagedWarehouse) StartStagedExport(_ context.Context, _ model.QuerySpec, _ int64, numbered bool) (string, error) {
 	warehouse.mu.Lock()
 	defer warehouse.mu.Unlock()
+	warehouse.numbered = append(warehouse.numbered, numbered)
 	return warehouse.submit(), nil
 }
 
@@ -58,7 +60,7 @@ func (warehouse *stagedWarehouse) WriteStagedExport(_ context.Context, write mod
 	warehouse.mu.Lock()
 	defer warehouse.mu.Unlock()
 	warehouse.writes = append(warehouse.writes, write)
-	if write.ToRow > 0 && warehouse.splitErr != nil {
+	if write.ToRow > 0 && !write.Numbered && warehouse.splitErr != nil {
 		return "", warehouse.splitErr
 	}
 	return warehouse.submit(), nil
@@ -532,14 +534,39 @@ func TestAFailedPartIsRetriedOnceAtHalfTheSize(t *testing.T) {
 	}
 }
 
-func TestAResultWithoutARowOrderIsNotSplit(t *testing.T) {
+func TestAResultWithoutARowOrderIsRunAgainWithARowNumber(t *testing.T) {
 	splitSizes(t)
 	a, b, warehouse, _ := stagedInstances(t)
 	warehouse.splitErr = model.ErrStagedNotSplittable
 	job := failedSingleFile(t, a, b, warehouse)
-	view := stagedStatus(t, a, "ana", job.ID)
-	if view.Status != "failed" || view.Problem != stagedWriteFailed {
-		t.Fatalf("without an order a part could repeat or miss rows, so the job fails as before: %+v", view)
+	// Without a row number a part could repeat or miss rows, so the query is
+	// run again with one, and only then written in parts.
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "preparing" {
+		t.Fatalf("running the query again: %+v, writes %d", view, len(warehouse.writes))
+	}
+	if len(warehouse.numbered) != 2 || warehouse.numbered[0] || !warehouse.numbered[1] {
+		t.Fatalf("the second run is numbered: %v", warehouse.numbered)
+	}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1001})
+	stagedStatus(t, b, "ana", job.ID)
+	// writes[1] is the part the warehouse refused for want of a row number.
+	if len(warehouse.writes) != 3 || warehouse.writes[2].ToRow != 400 || !warehouse.writes[2].Numbered || warehouse.writes[2].FileName != "Orders-2026-part-001.csv" {
+		t.Fatalf("part 1 of the numbered result: %+v", warehouse.writes)
+	}
+	if len(warehouse.removed) != 1 {
+		t.Fatalf("the failed file is removed once: %v", warehouse.removed)
+	}
+}
+
+func TestARowNumberIsAddedOnlyOnce(t *testing.T) {
+	splitSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	warehouse.splitErr = model.ErrStagedNotSplittable
+	job := failedSingleFile(t, a, b, warehouse)
+	stagedStatus(t, a, "ana", job.ID)
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "query failed"})
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "failed" {
+		t.Fatalf("a failed numbered query fails the job: %+v", view)
 	}
 }
 
