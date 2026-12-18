@@ -87,3 +87,41 @@ test("the cell limit shows what the last pivot cost, as a guide to the next", ()
 	fresh.observeResult("/api/v1/pivot", { cached: true, leaf: { elapsedMs: 5 } });
 	assert.equal(state.lastPivot.ms, 2000, "a cached answer cost nothing and does not replace the figure");
 });
+
+test("a suspended warehouse is said to be suspended and the next query to resume it", () => {
+	const suspended = fresh.computeDisplay({ warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2, warehouseState: "SUSPENDED" }, lastMs: 0, spend: null });
+	assert.match(suspended.detail, /^Suspended · Small/);
+	assert.match(suspended.title, /resumes it.*at least one minute/);
+	const resuming = fresh.warehouseStateText({ warehouseState: "RESUMING" });
+	assert.equal(resuming.label, "Resuming");
+	const running = fresh.warehouseStateText({ warehouseState: "STARTED", autoSuspendSeconds: 300 });
+	assert.equal(running.label, "");
+	assert.match(running.note, /suspends after 5 minutes idle/);
+	assert.deepEqual(fresh.warehouseStateText(null), { label: "", note: "" });
+});
+
+test("today's estimate replaces the session figure and names the alert", () => {
+	const out = fresh.computeDisplay({
+		warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2 }, lastMs: 0,
+		spend: { queries: 1, elapsedMs: 1000 }, today: { credits: 1.5, queries: 12 }, limit: 3,
+	});
+	assert.equal(out.detail, "Small · today ≈1.50 credits");
+	assert.match(out.title, /Today in this browser: about 1\.50 credits over 12 queries, against your alert at 3\.00 credits/);
+});
+
+test("a query is added to today's tally, and the alert speaks once when the figure is reached", () => {
+	const store = new Map([["gridline:spend:daily-alert", "0.5"]]);
+	const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) };
+	state.source = "A";
+	state.sourceInfo = { source: "A", info: { creditsPerHour: 1 } };
+	const day = new Date(2031, 0, 5);
+	fresh.recordToday(3_600_000 * 0.3, storage, day);
+	assert.equal(fresh.todaySpend(storage, day).queries, 1);
+	fresh.recordToday(3_600_000 * 0.3, storage, day);
+	fresh.recordToday(3_600_000 * 0.3, storage, day);
+	const saved = JSON.parse(store.get("gridline:spend:today"));
+	assert.equal(saved.queries, 3);
+	assert.ok(Math.abs(saved.credits - 0.9) < 1e-9);
+	assert.equal(saved.warned, true);
+	assert.equal(fresh.todaySpend(storage, new Date(2031, 0, 6)), null, "a new day starts with nothing");
+});

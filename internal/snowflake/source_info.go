@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,9 +26,14 @@ func creditsPerHourFor(size string) float64 {
 
 const sourceInfoTTL = 2 * time.Minute
 
+// warehouseStateTTL is how long a warehouse's state is trusted: it changes with
+// every query and every auto-suspend, unlike the rest of the information.
+const warehouseStateTTL = 15 * time.Second
+
 type cachedSourceInfo struct {
 	info    model.SourceInfo
 	expires time.Time
+	stateAt time.Time
 }
 
 type sourceInfoCache struct {
@@ -42,7 +48,10 @@ func (provider *Provider) SourceInfo(parent context.Context, source string) (mod
 	provider.infoCache.mu.Lock()
 	if cached, ok := provider.infoCache.entries[source]; ok && time.Now().Before(cached.expires) {
 		provider.infoCache.mu.Unlock()
-		return cached.info, nil
+		if cached.info.WarehouseState == "" || time.Since(cached.stateAt) < warehouseStateTTL {
+			return cached.info, nil
+		}
+		return provider.withFreshWarehouseState(parent, source, cached), nil
 	}
 	provider.infoCache.mu.Unlock()
 
@@ -70,32 +79,62 @@ func (provider *Provider) SourceInfo(parent context.Context, source string) (mod
 	}
 	info.Warehouse = name
 	if name != "" {
-		if size := provider.warehouseSize(ctx, name); size != "" {
-			info.WarehouseSize = size
-			info.CreditsPerHour = creditsPerHourFor(size)
+		details := provider.warehouseDetails(ctx, name)
+		if details.size != "" {
+			info.WarehouseSize = details.size
+			info.CreditsPerHour = creditsPerHourFor(details.size)
 		}
+		info.WarehouseState = details.state
+		info.AutoSuspendSeconds = details.autoSuspend
 	}
 
 	provider.infoCache.mu.Lock()
 	if provider.infoCache.entries == nil {
 		provider.infoCache.entries = make(map[string]cachedSourceInfo)
 	}
-	provider.infoCache.entries[source] = cachedSourceInfo{info: info, expires: time.Now().Add(sourceInfoTTL)}
+	provider.infoCache.entries[source] = cachedSourceInfo{info: info, expires: time.Now().Add(sourceInfoTTL), stateAt: time.Now()}
 	provider.infoCache.mu.Unlock()
 	return info, nil
 }
 
-// warehouseSize reads a warehouse's size, or "" when the role cannot see it.
-func (provider *Provider) warehouseSize(ctx context.Context, name string) string {
+// withFreshWarehouseState re-reads only the warehouse's state and keeps the rest
+// of a cached answer. SHOW WAREHOUSES is a metadata call: it does not run on, or
+// wake, the warehouse.
+func (provider *Provider) withFreshWarehouseState(parent context.Context, source string, cached cachedSourceInfo) model.SourceInfo {
+	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
+	defer cancel()
+	details := provider.warehouseDetails(ctx, cached.info.Warehouse)
+	info := cached.info
+	if details.state != "" {
+		info.WarehouseState = details.state
+		info.AutoSuspendSeconds = details.autoSuspend
+	}
+	provider.infoCache.mu.Lock()
+	if current, ok := provider.infoCache.entries[source]; ok {
+		current.info, current.stateAt = info, time.Now()
+		provider.infoCache.entries[source] = current
+	}
+	provider.infoCache.mu.Unlock()
+	return info
+}
+
+type warehouseDetails struct {
+	size, state string
+	autoSuspend int
+}
+
+// warehouseDetails reads a warehouse's size and state; the zero value means the
+// role cannot see it.
+func (provider *Provider) warehouseDetails(ctx context.Context, name string) warehouseDetails {
 	literal := strings.NewReplacer(`\`, `\`, `'`, `''`).Replace(unquoteSnowflakeIdentifier(name))
 	rows, err := provider.db.QueryContext(ctx, "SHOW WAREHOUSES LIKE '"+literal+"'")
 	if err != nil {
-		return ""
+		return warehouseDetails{}
 	}
 	defer rows.Close()
 	names, err := rows.Columns()
 	if err != nil {
-		return ""
+		return warehouseDetails{}
 	}
 	for rows.Next() {
 		values := make([]any, len(names))
@@ -104,9 +143,9 @@ func (provider *Provider) warehouseSize(ctx context.Context, name string) string
 			pointers[index] = &values[index]
 		}
 		if rows.Scan(pointers...) != nil {
-			return ""
+			return warehouseDetails{}
 		}
-		var found, size string
+		var found, size, state, suspend string
 		for index, column := range names {
 			text := fmt.Sprint(values[index])
 			switch strings.ToLower(column) {
@@ -114,12 +153,17 @@ func (provider *Provider) warehouseSize(ctx context.Context, name string) string
 				found = text
 			case "size":
 				size = text
+			case "state":
+				state = text
+			case "auto_suspend":
+				suspend = text
 			}
 		}
 		// LIKE treats _ and % as wildcards, so insist on the exact name.
 		if strings.EqualFold(found, unquoteSnowflakeIdentifier(name)) {
-			return size
+			seconds, _ := strconv.Atoi(strings.TrimSpace(suspend))
+			return warehouseDetails{size: size, state: strings.ToUpper(strings.TrimSpace(state)), autoSuspend: seconds}
 		}
 	}
-	return ""
+	return warehouseDetails{}
 }

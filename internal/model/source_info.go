@@ -21,6 +21,11 @@ type SourceInfo struct {
 	Warehouse      string     `json:"warehouse,omitempty"`
 	WarehouseSize  string     `json:"warehouseSize,omitempty"`
 	CreditsPerHour float64    `json:"creditsPerHour,omitempty"`
+	// WarehouseState is the warehouse's state when last read (STARTED,
+	// SUSPENDED, RESUMING and so on); empty when the role cannot see it.
+	// AutoSuspendSeconds is how long it idles before suspending (0 = never).
+	WarehouseState     string `json:"warehouseState,omitempty"`
+	AutoSuspendSeconds int    `json:"autoSuspendSeconds,omitempty"`
 	// Sample marks stand-in numbers from the demo provider.
 	Sample bool `json:"sample,omitempty"`
 }
