@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.39.0 - 2026-12-17
+
 ### Added
 
 - The local server can hold up to three more Snowflake connections beside the primary one (`/api/v1/connections`, and an `X-Gridline-Connection` header on a request). Each keeps its own sessions and cached results, and closing one never touches the others. There is no screen for it yet, so nothing changes in the app, and exports from an added connection are refused for now. Design: docs/multi-connection-design.md.
