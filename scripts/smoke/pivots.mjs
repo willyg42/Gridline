@@ -444,6 +444,10 @@ export async function run(page, baseUrl) {
 		await search("Southeast", true);
 		await open(pivotName);
 		await page.until("$('searchInput').value === 'Northeast' && dataRows().length > 3", "the pivot worksheet to keep its own search");
+		// The bar above the grid offers to follow the data worksheet again.
+		await page.until("!$('followBar').hidden && $('pivotRelink').textContent === 'Follow Worksheet 1 again'", "the bar to offer following Worksheet 1 again");
+		await page.eval("$('pivotRelink').click(); true");
+		await page.until("$('followBar').hidden && $('searchInput').value === 'Southeast' && dataRows().length > 3", "the pivot worksheet to follow Worksheet 1's search again");
 		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 	});
 }

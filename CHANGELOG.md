@@ -9,6 +9,12 @@ tags.
 
 - File › Open log folder shows the folder that holds Gridline's log file in the computer's file manager. It is available only in local runs (the browser and Gridline must be on the same computer), and it opens only that folder; the request names no path.
 
+## 0.35.0 - 2026-12-17
+
+### Added
+
+- A pivot worksheet whose search or filters were edited (so it stopped following its data worksheet) now shows a line above the grid with "Follow <worksheet> again". Choosing it takes the data worksheet's current search and filters again and reloads the pivot. The pause is saved with the workbook. The button is not offered once the data worksheet is deleted or reads another table.
+
 ## 0.34.0 - 2026-12-17
 
 ### Added
