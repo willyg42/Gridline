@@ -305,7 +305,7 @@ func TestStagedRepositoryEnforcesLimitsInOneStatement(t *testing.T) {
 		t.Fatal(err)
 	}
 	insert := fake.LastCall()
-	if !strings.Contains(insert.Query, "WHERE OWNER = ? AND PHASE IN (?, ?)) < ?") {
+	if !strings.Contains(insert.Query, "WHERE OWNER = ? AND PHASE IN (?, ?, ?)) < ?") {
 		t.Fatalf("insert = %s", insert.Query)
 	}
 	args := insert.ArgValues()
@@ -350,3 +350,37 @@ func TestStagedRepositoryAdvancesOnlyFromTheExpectedPhase(t *testing.T) {
 }
 
 const stagedTestDay = 24 * time.Hour
+
+func TestStagedCopyOfAPartCutsTheOrderedRowsByRange(t *testing.T) {
+	provider := seekTestProvider()
+	job := strings.Repeat("0f", 16)
+	write := model.StagedWrite{JobID: job, ResultID: "01b2c3d4-0000-1111", Format: "csv", FileName: "orders-part-002.csv", RowLimit: 100,
+		FromRow: 40, ToRow: 80, Spec: model.QuerySpec{Columns: []string{"Region", "NetSales"}}}
+	plan, err := provider.stagedPlan(context.Background(), write.Spec, write.RowLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement, err := stagedCopy(plan, write)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(statement, "WHERE $3 > 40 AND $3 <= 80 ORDER BY $3)") || !strings.Contains(statement, "/orders-part-002.csv\n") {
+		t.Fatalf("part = %s", statement)
+	}
+	// A part never runs past the export's own limit.
+	write.ToRow = 500
+	statement, _ = stagedCopy(plan, write)
+	if !strings.Contains(statement, "$3 > 40 AND $3 <= 100 ORDER BY") {
+		t.Fatalf("limit = %s", statement)
+	}
+}
+
+func TestStagedCopyOfAPartNeedsARowOrder(t *testing.T) {
+	provider := seekTestProvider()
+	provider.cursorColumns = nil
+	write := model.StagedWrite{JobID: strings.Repeat("a", 32), ResultID: "01b2-c3", Format: "csv", FileName: "orders-part-001.csv", RowLimit: 10, FromRow: 0, ToRow: 5}
+	plan, _ := provider.stagedPlan(context.Background(), model.QuerySpec{Columns: []string{"Region"}}, 10)
+	if _, err := stagedCopy(plan, write); !errors.Is(err, model.ErrStagedNotSplittable) {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -28,6 +28,7 @@ type stagedWarehouse struct {
 	files     map[string][]model.StagedFile
 	opened    []string
 	closed    int
+	splitErr  error
 }
 
 func newStagedWarehouse() *stagedWarehouse {
@@ -57,6 +58,9 @@ func (warehouse *stagedWarehouse) WriteStagedExport(_ context.Context, write mod
 	warehouse.mu.Lock()
 	defer warehouse.mu.Unlock()
 	warehouse.writes = append(warehouse.writes, write)
+	if write.ToRow > 0 && warehouse.splitErr != nil {
+		return "", warehouse.splitErr
+	}
 	return warehouse.submit(), nil
 }
 
@@ -432,5 +436,135 @@ func TestStagedExportsAreOffUnlessTurnedOn(t *testing.T) {
 	}
 	if response := do(handler, "ana", http.MethodGet, "/api/v1/export-jobs", ""); response.Code != http.StatusNotFound {
 		t.Fatalf("list while off: %d", response.Code)
+	}
+}
+
+// splitSizes makes parts small enough to follow in a test, and puts the sizes
+// back afterwards.
+func splitSizes(t *testing.T) {
+	t.Helper()
+	minRows, first, minPart := stagedSplitMinRows, stagedFirstPartRows, stagedMinPartRows
+	stagedSplitMinRows, stagedFirstPartRows, stagedMinPartRows = 100, 400, 100
+	t.Cleanup(func() { stagedSplitMinRows, stagedFirstPartRows, stagedMinPartRows = minRows, first, minPart })
+}
+
+// failedSingleFile runs a job to the point where its one-file write has failed.
+func failedSingleFile(t *testing.T, a, b http.Handler, warehouse *stagedWarehouse) stagedExportView {
+	t.Helper()
+	job := startStaged(t, a, "ana", "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1000})
+	stagedStatus(t, b, "ana", job.ID)
+	if len(warehouse.writes) != 1 || warehouse.writes[0].ToRow != 0 {
+		t.Fatalf("the first write is one file: %+v", warehouse.writes)
+	}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "file too big"})
+	return job
+}
+
+func TestAResultTooBigForOneFileIsWrittenAsOrderedParts(t *testing.T) {
+	splitSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	job := failedSingleFile(t, a, b, warehouse)
+
+	// The failed single file is dropped and part 1 starts, on whichever instance asks.
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "preparing" {
+		t.Fatalf("a failed single file starts parts, not a failure: %+v", view)
+	}
+	if len(warehouse.writes) != 2 {
+		t.Fatalf("writes = %+v", warehouse.writes)
+	}
+	first := warehouse.writes[1]
+	if first.FromRow != 0 || first.ToRow != 400 || first.FileName != "Orders-2026-part-001.csv" || first.ResultID != warehouse.writes[0].ResultID {
+		t.Fatalf("part 1 = %+v", first)
+	}
+	if len(warehouse.removed) != 1 {
+		t.Fatalf("the failed file was not removed: %v", warehouse.removed)
+	}
+
+	// Asking again, on the other instance, does not start a second copy of the part.
+	stagedStatus(t, b, "ana", job.ID)
+	if len(warehouse.writes) != 2 {
+		t.Fatalf("one copy per part, got %d", len(warehouse.writes))
+	}
+
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026-part-001.csv", Size: 4000}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	if view := stagedStatus(t, b, "ana", job.ID); view.Status != "preparing" {
+		t.Fatalf("rows are left: %+v", view)
+	}
+	second := warehouse.writes[2]
+	if second.FromRow != 400 || second.ToRow != 1000 || second.FileName != "Orders-2026-part-002.csv" {
+		t.Fatalf("part 2 continues where part 1 stopped: %+v", second)
+	}
+
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026-part-001.csv", Size: 4000}, {Name: "Orders-2026-part-002.csv", Size: 6000}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	view := stagedStatus(t, a, "ana", job.ID)
+	if view.Status != "ready" || len(view.Files) != 2 || view.Size != 10000 || view.Rows != 1000 {
+		t.Fatalf("ready = %+v", view)
+	}
+	if len(warehouse.writes) != 3 {
+		t.Fatalf("no copy after the last part: %d", len(warehouse.writes))
+	}
+}
+
+func TestAFailedPartIsRetriedOnceAtHalfTheSize(t *testing.T) {
+	splitSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	job := failedSingleFile(t, a, b, warehouse)
+	stagedStatus(t, a, "ana", job.ID)
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "still too big"})
+	stagedStatus(t, b, "ana", job.ID)
+	if len(warehouse.writes) != 3 {
+		t.Fatalf("writes = %+v", warehouse.writes)
+	}
+	retry := warehouse.writes[2]
+	if retry.FromRow != 0 || retry.ToRow != 200 || retry.FileName != "Orders-2026-part-001.csv" {
+		t.Fatalf("the same part at half the rows: %+v", retry)
+	}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "still too big"})
+	view := stagedStatus(t, a, "ana", job.ID)
+	if view.Status != "failed" || view.Problem != stagedWriteFailed {
+		t.Fatalf("a second failure ends the job: %+v", view)
+	}
+	if len(warehouse.writes) != 3 {
+		t.Fatalf("no third attempt: %d", len(warehouse.writes))
+	}
+}
+
+func TestAResultWithoutARowOrderIsNotSplit(t *testing.T) {
+	splitSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	warehouse.splitErr = model.ErrStagedNotSplittable
+	job := failedSingleFile(t, a, b, warehouse)
+	view := stagedStatus(t, a, "ana", job.ID)
+	if view.Status != "failed" || view.Problem != stagedWriteFailed {
+		t.Fatalf("without an order a part could repeat or miss rows, so the job fails as before: %+v", view)
+	}
+}
+
+func TestASmallResultThatFailsToWriteIsNotRetriedAsParts(t *testing.T) {
+	splitSizes(t)
+	stagedSplitMinRows = 5000
+	a, b, warehouse, _ := stagedInstances(t)
+	job := failedSingleFile(t, a, b, warehouse)
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "failed" || len(warehouse.writes) != 1 {
+		t.Fatalf("%+v, writes %d", view, len(warehouse.writes))
+	}
+}
+
+func TestPartFileNamesAndSizes(t *testing.T) {
+	if got := stagedPartFileName("Orders-2026.csv", 7); got != "Orders-2026-part-007.csv" {
+		t.Fatalf("name = %s", got)
+	}
+	if got := nextPartRows(0, 0); got != stagedFirstPartRows {
+		t.Fatalf("without data the first size is used, got %d", got)
+	}
+	// 1 KB a row: 3 GiB holds about three million rows.
+	if got := nextPartRows(1_000_000, 1_000_000*1024); got < 3_100_000 || got > 3_200_000 {
+		t.Fatalf("rows = %d", got)
+	}
+	if got := nextPartRows(10, 10<<30); got != stagedMinPartRows {
+		t.Fatalf("huge rows are floored, got %d", got)
 	}
 }

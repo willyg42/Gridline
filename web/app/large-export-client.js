@@ -86,14 +86,16 @@ export function describeLargeExport(job, formatNumber) {
 	switch (job.status) {
 	case "ready": {
 		const rows = job.truncated ? `first ${formatNumber(job.rows)} rows` : `${formatNumber(job.rows || 0)} rows`;
-		return { detail: `Ready · ${formatBytes(job.size)} · ${rows}`, actions: ["download", "delete"] };
+		const count = job.files?.length || 0;
+		const files = count > 1 ? `${formatNumber(count)} files · ` : "";
+		return { detail: `Ready · ${files}${formatBytes(job.size)} · ${rows}`, actions: ["download", "delete"] };
 	}
 	case "failed":
 		return { detail: `Failed: ${job.problem || "Snowflake could not prepare the file"}`, actions: ["remove"] };
 	case "cancelled":
 		return { detail: "Cancelled", actions: ["remove"] };
 	default:
-		return { detail: "Preparing in Snowflake…", actions: ["cancel"] };
+		return { detail: job.part > 1 ? `Preparing in Snowflake · writing file ${formatNumber(job.part)}…` : "Preparing in Snowflake…", actions: ["cancel"] };
 	}
 }
 
@@ -105,8 +107,9 @@ export function newlyReady(before, after) {
 	return after.filter((job) => job.status === "ready" && preparing.has(job.id));
 }
 
-// downloadPath is where a ready job's file is downloaded from.
-export function downloadPath(job) {
-	const file = job.files?.[0];
+// downloadPath is where one of a ready job's files is downloaded from: the
+// first by default. A result split across files has one per part.
+export function downloadPath(job, index = 0) {
+	const file = job.files?.[index];
 	return file ? `/api/v1/export-jobs/${encodeURIComponent(job.id)}/files/${encodeURIComponent(file.name)}` : "";
 }

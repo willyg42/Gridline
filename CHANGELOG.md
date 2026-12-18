@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- A large export prepared in Snowflake that is too big for one 5 GB file is now written as several ordered files (`<name>-part-001`, `-part-002`, ...) instead of failing. The Exports list says how many files there are and has a button for each. An export that fits one file is unchanged, and one with no row order still fails with the same message.
+
 ## 0.36.0 - 2026-12-17
 
 ### Added

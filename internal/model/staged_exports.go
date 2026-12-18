@@ -15,15 +15,24 @@ import (
 // The phases of a staged export. Querying and writing are running phases; the
 // others are final.
 const (
-	StagedQuerying  = "querying"
-	StagedWriting   = "writing"
+	StagedQuerying = "querying"
+	StagedWriting  = "writing"
+	// StagedSplitting is the moment between two parts of a split export, while
+	// one instance has claimed the next part and has yet to submit its copy.
+	StagedSplitting = "splitting"
 	StagedReady     = "ready"
 	StagedFailed    = "failed"
 	StagedCancelled = "cancelled"
 )
 
 // StagedRunning reports whether a phase is still running in Snowflake.
-func StagedRunning(phase string) bool { return phase == StagedQuerying || phase == StagedWriting }
+func StagedRunning(phase string) bool {
+	return phase == StagedQuerying || phase == StagedWriting || phase == StagedSplitting
+}
+
+// ErrStagedNotSplittable means the export's rows have no order a part can be
+// cut by, so the result can only be written as one file.
+var ErrStagedNotSplittable = errors.New("this export has no row order to split by")
 
 // StagedFile is one finished file in the stage.
 type StagedFile struct {
@@ -48,8 +57,17 @@ type StagedExport struct {
 	Truncated bool         `json:"truncated,omitempty"`
 	Files     []StagedFile `json:"files,omitempty"`
 	Problem   string       `json:"problem,omitempty"`
-	CreatedAt time.Time    `json:"-"`
-	ExpiresAt time.Time    `json:"-"`
+	// A result too large for one file is written as parts, one after another,
+	// each a range of the ordered rows. Part is the one being written (1-based),
+	// PartRows how many rows a part holds, Written the rows in finished parts.
+	// All are zero for an export written as one file.
+	Part     int   `json:"part,omitempty"`
+	PartRows int64 `json:"partRows,omitempty"`
+	Written  int64 `json:"written,omitempty"`
+	// Halved is set once a part has been retried at half the size.
+	Halved    bool      `json:"halved,omitempty"`
+	CreatedAt time.Time `json:"-"`
+	ExpiresAt time.Time `json:"-"`
 }
 
 // StagedLimits bounds how many jobs one person may have.
@@ -97,6 +115,9 @@ type StagedWrite struct {
 	Format   string
 	FileName string
 	RowLimit int64
+	// ToRow, when above zero, writes only rows FromRow+1 to ToRow of the
+	// ordered result, as one part of a split export.
+	FromRow, ToRow int64
 }
 
 // StagedExporter is implemented by providers that can have the warehouse write
