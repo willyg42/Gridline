@@ -52,6 +52,7 @@
               <button class="menu-item" id="exportEditsButton" type="button" role="menuitem" hidden>Export edits as CSV</button>
               <button class="menu-item" id="largeExportsButton" type="button" role="menuitem" hidden>Exports…</button>
               <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="dailyAlertButton" type="button" role="menuitem">Daily credit alert…</button>
               <button class="menu-item" id="supportBundleButton" type="button" role="menuitem">Download support bundle</button>
             </div>
           </details>
@@ -414,6 +415,15 @@
 		<h2 id="scanDialogTitle">Read the whole table?</h2>
 		<p id="scanDialogText"></p>
 		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit">Cancel</button><button class="button primary" id="scanDialogConfirm" value="confirm" type="submit">Continue</button></div>
+	  </form>
+	</dialog>
+	<dialog class="value-dialog" id="dailyAlertDialog" aria-labelledby="dailyAlertTitle">
+	  <form method="dialog" class="value-dialog-body" id="dailyAlertForm">
+		<h2 id="dailyAlertTitle">Daily credit alert</h2>
+		<p id="dailyAlertText"></p>
+		<label>Alert at (credits)<input id="dailyAlertInput" type="text" inputmode="decimal" placeholder="Off" autocomplete="off"></label>
+		<p class="field-error" id="dailyAlertError" role="alert" hidden></p>
+		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button primary" id="dailyAlertSave" type="submit">Save</button></div>
 	  </form>
 	</dialog>
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">

@@ -24,7 +24,7 @@ func infoProvider(t *testing.T, kind string, extra ...fakesql.Response) (*Provid
 }
 
 func TestSourceInfoForATableHasChangeTimeAndWarehouseCost(t *testing.T) {
-	provider, fake := infoProvider(t, "BASE TABLE", fakesql.Response{Match: "SHOW WAREHOUSES", Columns: []string{"name", "state", "size"}, Rows: [][]driver.Value{{"WH_OTHER", "STARTED", "Large"}, {"WH", "STARTED", "Medium"}}})
+	provider, fake := infoProvider(t, "BASE TABLE", fakesql.Response{Match: "SHOW WAREHOUSES", Columns: []string{"name", "state", "size", "auto_suspend"}, Rows: [][]driver.Value{{"WH_OTHER", "STARTED", "Large", "60"}, {"WH", "suspended", "Medium", "300"}}})
 	info, err := provider.SourceInfo(context.Background(), `"SALES"."PUBLIC"."ORDERS"`)
 	if err != nil {
 		t.Fatal(err)
@@ -35,9 +35,33 @@ func TestSourceInfoForATableHasChangeTimeAndWarehouseCost(t *testing.T) {
 	if info.WarehouseSize != "Medium" || info.CreditsPerHour != 4 || info.Warehouse != "WH" {
 		t.Errorf("warehouse: %+v", info)
 	}
+	if info.WarehouseState != "SUSPENDED" || info.AutoSuspendSeconds != 300 {
+		t.Errorf("state: %+v", info)
+	}
 	before := len(fake.Calls)
 	if _, err := provider.SourceInfo(context.Background(), `"SALES"."PUBLIC"."ORDERS"`); err != nil || len(fake.Calls) != before {
 		t.Errorf("a repeat should come from the cache: %v", err)
+	}
+}
+
+func TestAStaleWarehouseStateIsReadAgainWithoutRereadingTheRest(t *testing.T) {
+	provider, fake := infoProvider(t, "BASE TABLE", fakesql.Response{Match: "SHOW WAREHOUSES", Columns: []string{"name", "state", "size"}, Rows: [][]driver.Value{{"WH", "STARTED", "Small"}}})
+	const source = `"SALES"."PUBLIC"."ORDERS"`
+	if _, err := provider.SourceInfo(context.Background(), source); err != nil {
+		t.Fatal(err)
+	}
+	provider.infoCache.mu.Lock()
+	entry := provider.infoCache.entries[source]
+	entry.stateAt = time.Now().Add(-time.Minute)
+	provider.infoCache.entries[source] = entry
+	provider.infoCache.mu.Unlock()
+	before := len(fake.Calls)
+	info, err := provider.SourceInfo(context.Background(), source)
+	if err != nil || info.WarehouseState != "STARTED" || info.LastChangedAt == nil {
+		t.Fatalf("%+v %v", info, err)
+	}
+	if len(fake.Calls) != before+1 {
+		t.Errorf("only the warehouse state should be read again, calls %d -> %d", before, len(fake.Calls))
 	}
 }
 

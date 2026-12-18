@@ -7,12 +7,24 @@ tags.
 
 ### Added
 
-- In the desktop app, Export all rows (and a prepared export's Download) opens a save dialog, writes the file where you choose, and offers "Show in folder" in the confirmation. A browser still downloads to its own download folder. Only export downloads can be saved this way, and the page never names the destination.
 - File › Export edits as CSV lists the values and formulas typed into the active worksheet (worksheet, row, column, kind, what was typed) as a file of its own. It appears when there are typed cells. Texts that a spreadsheet would run as a formula are marked with a leading apostrophe.
 
 ### Changed
 
 - An export of all rows now says how many typed cells it leaves out and points to Export edits, since typed cells live in the browser and cannot be in a file the server writes.
+
+## 0.33.0 - 2026-12-17
+
+### Added
+
+- The Compute tile now says when the warehouse is suspended (the next query resumes it, billed for at least a minute) or resuming, and its tooltip gives the auto-suspend time. The state is re-read at most every 15 seconds, when the window comes back, and once a minute while it is showing; it does not wake the warehouse.
+- The Compute tile shows today's estimated warehouse use in this browser, and File › Daily credit alert… sets a figure at which Gridline says once a day that it was reached. The estimate is query time times the warehouse's hourly rate; the alert only tells and never stops a query.
+
+## 0.32.0 - 2026-12-17
+
+### Added
+
+- In the desktop app, Export all rows (and a prepared export's Download) opens a save dialog, writes the file where you choose, and offers "Show in folder" in the confirmation. A browser still downloads to its own download folder. Only export downloads can be saved this way, and the page never names the destination.
 
 ## 0.31.0 - 2026-12-17
 

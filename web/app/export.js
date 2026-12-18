@@ -117,6 +117,19 @@ function exportEdits() {
 	actions.showToast(`${number.format(edits.length)} typed ${edits.length === 1 ? "cell" : "cells"} exported`);
 }
 
+// exportSavedText is the message once the desktop window has saved the file. It
+// keeps the same warning as exportStartedText about a file that may stop at the
+// row limit.
+export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName) {
+	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
+		return `Saved ${savedName}: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one export. Narrow the filter to get the rest.`;
+	}
+	if (!pivotShowing && Number.isFinite(body.rowLimit) && !Number.isFinite(knownRows)) {
+		return `Saved ${savedName}: up to ${formatNumber(body.rowLimit)} matching rows. If more rows match, the file stops there; use Count matches to check.`;
+	}
+	return `Saved ${savedName}`;
+}
+
 // exportAll asks the server for a one-time download link and lets the browser
 // stream the file to disk, so no rows pass through page memory.
 // Each "Export all rows" menu item names its file type; all of them wait while
