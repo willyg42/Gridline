@@ -54,6 +54,7 @@ export const elements = {
   searchScope: document.querySelector("#searchScope"),
   searchScopeButton: document.querySelector("#searchScopeButton"),
   searchScopeNote: document.querySelector("#searchScopeNote"),
+  exportEdits: document.querySelector("#exportEditsButton"),
   dailyAlertButton: document.querySelector("#dailyAlertButton"),
   dailyAlertDialog: document.querySelector("#dailyAlertDialog"),
   dailyAlertForm: document.querySelector("#dailyAlertForm"),

@@ -10,6 +10,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { measureName } from "./pivot-draft.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
+import { describeEdits, editsCsv, editsFileName, editsNote } from "./edits-export.js";
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 
@@ -70,28 +71,50 @@ export const exportHeading = (pivotShowing) => (pivotShowing ? "Export full pivo
 // exportStartedText is the message once the download has started.
 // When the matching row count is known and larger than the limit, it says the
 // file is cut, since the download itself shows no sign of that.
-export function exportStartedText(body, pivotShowing, formatNumber, knownRows = null) {
+export function exportStartedText(body, pivotShowing, formatNumber, knownRows = null, editCount = 0) {
+	const note = editsNote(editCount);
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
-		return `Export started: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one download, as ${body.fileName}. Narrow the filter to get the rest.`;
+		return `Export started: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one download, as ${body.fileName}. Narrow the filter to get the rest.${note}`;
 	}
 	if (!pivotShowing && Number.isFinite(body.rowLimit) && !Number.isFinite(knownRows)) {
 		// The count is unknown, so the file may stop at the limit without a sign of it.
-		return `Export started: up to ${formatNumber(body.rowLimit)} matching rows download as ${body.fileName}. If more rows match, the file stops there; use Count matches to check.`;
+		return `Export started: up to ${formatNumber(body.rowLimit)} matching rows download as ${body.fileName}. If more rows match, the file stops there; use Count matches to check.${note}`;
 	}
-	return `Export started: every ${pivotShowing ? "pivot cell" : "matching row"}, up to ${formatNumber(body.rowLimit)}, downloads as ${body.fileName}`;
+	return `Export started: every ${pivotShowing ? "pivot cell" : "matching row"}, up to ${formatNumber(body.rowLimit)}, downloads as ${body.fileName}${note}`;
 }
 
 // exportSavedText is the message once the desktop window has saved the file. It
 // keeps the same warning as exportStartedText about a file that may stop at the
 // row limit.
-export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName) {
+export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName, editCount = 0) {
+	const note = editsNote(editCount);
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
-		return `Saved ${savedName}: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one export. Narrow the filter to get the rest.`;
+		return `Saved ${savedName}: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one export. Narrow the filter to get the rest.${note}`;
 	}
 	if (!pivotShowing && Number.isFinite(body.rowLimit) && !Number.isFinite(knownRows)) {
-		return `Saved ${savedName}: up to ${formatNumber(body.rowLimit)} matching rows. If more rows match, the file stops there; use Count matches to check.`;
+		return `Saved ${savedName}: up to ${formatNumber(body.rowLimit)} matching rows. If more rows match, the file stops there; use Count matches to check.${note}`;
 	}
-	return `Saved ${savedName}`;
+	return note ? `Saved ${savedName}.${note}` : `Saved ${savedName}`;
+}
+
+// The typed cells of the active worksheet, as lines for the edits file.
+export function currentEdits() {
+	const labels = Object.fromEntries((state.availableColumns || []).map((column) => [column.key, column.label || column.key]));
+	return describeEdits({ formulas: state.formulas, values: state.values }, state.worksheetName, labels);
+}
+
+function exportEdits() {
+	const edits = currentEdits();
+	if (!edits.length) {
+		actions.showToast("There are no typed cells to export");
+		return;
+	}
+	const link = document.createElement("a");
+	link.href = URL.createObjectURL(new Blob([editsCsv(edits)], { type: "text/csv" }));
+	link.download = editsFileName(state.worksheetName);
+	link.click();
+	URL.revokeObjectURL(link.href);
+	actions.showToast(`${number.format(edits.length)} typed ${edits.length === 1 ? "cell" : "cells"} exported`);
 }
 
 // exportAll asks the server for a one-time download link and lets the browser
@@ -130,11 +153,11 @@ async function exportAll(format = "csv") {
 		const knownRows = exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
 		const formatRows = (value) => number.format(value);
 		const outcome = await saveDownload(`/api/v1/exports/${encodeURIComponent(body.id)}/download`, body.fileName || "export.csv", {
-			savedMessage: (name) => exportSavedText(body, pivotShowing, formatRows, knownRows, name),
+			savedMessage: (name) => exportSavedText(body, pivotShowing, formatRows, knownRows, name, currentEdits().length),
 		});
 		// The desktop window reports its own result once the file is saved, or
 		// says nothing if the person cancelled; only a browser download "starts".
-		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows));
+		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, currentEdits().length));
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {
@@ -144,9 +167,15 @@ async function exportAll(format = "csv") {
 
 export function registerExportEvents() {
 	elements.export.addEventListener("click", exportCSV);
+	elements.exportEdits?.addEventListener("click", exportEdits);
 	for (const item of elements.exportAllItems) item.addEventListener("click", () => exportAll(item.dataset.exportFormat));
 	// The heading says what the items export each time the menu opens.
 	elements.fileMenu?.addEventListener("toggle", () => {
+		if (elements.exportEdits) {
+			const count = currentEdits().length;
+			elements.exportEdits.hidden = count === 0;
+			elements.exportEdits.textContent = `Export edits as CSV (${number.format(count)})`;
+		}
 		if (elements.exportAllHeading) elements.exportAllHeading.textContent = exportHeading(Boolean(state.pivotResult && pivotActive()));
 	});
 }

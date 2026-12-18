@@ -38,3 +38,10 @@ test("a saved export keeps the warning about a file that may stop at the row lim
 	assert.match(exportSavedText(body, false, String, 5000, "a.csv"), /^Saved a\.csv: only the first 1000 of 5000 matching rows.*Narrow the filter/);
 	assert.match(exportSavedText(body, false, String, null, "a.csv"), /the file stops there; use Count matches/);
 });
+
+test("an export says how many typed cells it leaves out", () => {
+	const body = { rowLimit: 1000, fileName: "a.csv" };
+	assert.match(exportStartedText(body, false, String, 5, 2), /2 typed cells are not in this file/);
+	assert.doesNotMatch(exportStartedText(body, false, String, 5, 0), /typed/);
+	assert.match(exportSavedText(body, false, String, 5, "a.csv", 1), /^Saved a\.csv\. 1 typed cell is not in this file/);
+});

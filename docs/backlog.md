@@ -74,9 +74,11 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Exports
 
-- Export the grid's edits and typed cell formulas as a separate sheet or file
-  (cell, value, formula); promote translatable formula columns to warehouse
-  calculated columns so they export with the data.
+- Typed cells export as a separate CSV (File › Export edits as CSV), not inside
+  the data file or as a sheet of an Excel export. Promote translatable formula
+  columns to warehouse calculated columns so they export with the data. A row
+  edited in a view without stable row ids is named by its row number in that
+  view, which changes if the sort or filter does.
 - Large exports write one file of at most 5 GB, so a very large JSON Lines or
   CSV export fails (it says so). Splitting the result across several files, with
   a download for each, would lift that limit.
