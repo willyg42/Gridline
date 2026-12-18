@@ -1,0 +1,90 @@
+# Several connections side by side (design, not built)
+
+Status: planned. Nothing here is built; this describes what would change and
+in what order.
+
+## What works today
+
+A local Gridline process holds **one** Snowflake connection (a
+`connectionManager`). The browser signs in at runtime; signing in again
+replaces it, and the replacement resets every query session, exact-count cache
+and aggregate cache, because they all belong to the old connection. A workbook
+can already hold several connected tables, but they are all tables of that one
+connection. Opening a second browser tab shares the same connection and the
+same server state. Hosted (per-person) and managed deployments each have one
+connection per person or per process, chosen by the operator.
+
+## What people want
+
+Two things, which are different amounts of work:
+
+1. **Two windows on one connection.** Another window to look at a second table
+   or the same table sorted differently.
+2. **Two connections at once.** One table from one account or role next to a
+   table from another, in the same workbook or in separate windows.
+
+## Decisions
+
+- **Windows are free; connections are not.** A second window (a browser tab,
+  or a second desktop window) already works on the shared connection, and each
+  keeps its own worksheet state. The one gap is that a second window does not
+  see the first window's unsaved workbook; that is a workbook question, not a
+  connection one, and is left alone.
+- **A connection is named in each request, not stored globally.** The server
+  keeps a small registry of open connections for the local person, each with an
+  opaque id. Every request that reaches Snowflake carries the id of the
+  connection it uses in a header (`X-Gridline-Connection`); without it the
+  request uses the primary connection, so older clients and tabs still work.
+- **Query sessions, exact counts and aggregates belong to a connection.**
+  Signing in again to the *same* connection id still resets them. Adding a
+  *second* connection resets nothing.
+- **A connected table in a workbook remembers its connection** by a non-secret
+  label (account, user, role, warehouse), never by credentials. Opening the
+  workbook on another day shows each table's connection as "not signed in" and
+  asks to sign in to that account; it does not guess one.
+- **Hosted and managed deployments stay single-connection.** The connection
+  there is the operator's or the caller's identity; letting a browser open more
+  would bypass both. The registry only exists in local-first mode.
+- **Secrets stay where they are.** The registry holds the same in-memory
+  credentials the manager holds now. Nothing about a connection is written to
+  the profile file except what "Remember" already writes, per connection.
+
+## Order of work
+
+1. **Registry in the server.** `connectionManager` becomes a map of id →
+   {provider, info}, with the first one the primary. `GET /api/v1/connections`
+   lists them (labels only); `POST` adds one; `DELETE /api/v1/connections/{id}`
+   closes one and releases its sessions. Requests read the header, and an
+   unknown id is a plain 404 ("that connection was closed"). The single
+   `/api/v1/connection` endpoint keeps working on the primary.
+2. **Per-connection state.** Query sessions, count caches and aggregate caches
+   record the connection id they were made on, and are released with it.
+3. **Browser: choose the connection per connected table.** The source picker
+   and "Connect" dialog gain "Add connection"; each connected table stores its
+   connection label and sends the id with its requests. The status bar shows the
+   connection of the active table.
+4. **Reconnect on open.** A table whose connection is not open says so and
+   offers to sign in; filling it in reuses the Connect dialog with the account
+   prefilled.
+5. **Second desktop window.** Open another native window on the same local
+   server (it is just another page on the same address); not before 1 to 4 are
+   done, because it is only useful with them.
+
+## Not decided
+
+- Whether a worksheet may combine columns from two connections. It cannot:
+  every table is a separate query, and a join across accounts is not possible in
+  Snowflake. Calculated columns stay within one table.
+- How many connections to allow. A small fixed limit (for example 4) keeps the
+  number of pools bounded; the number is a guess.
+- Whether signing out of the primary closes the others. Likely not.
+
+## Risks
+
+- A request that forgets its header silently uses the primary connection and
+  could show data from the wrong account. The header must be set in one place in
+  the browser's request code, and the response should say which connection
+  answered, so the status bar can show it.
+- Every cache key that is not already per-connection must become so; a missed
+  one is a data leak between accounts. Step 2 includes an audit and a test that
+  the same source name on two connections never shares a page or a count.

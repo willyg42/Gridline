@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- Added a design for several connections side by side (docs/multi-connection-design.md). Documentation only; Gridline still holds one connection.
+
 ## 0.37.0 - 2026-12-17
 
 ### Added
