@@ -106,7 +106,7 @@ func (app application) handleCreateQuerySession(w http.ResponseWriter, r *http.R
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not create query session"})
 		return
 	}
-	record, err := app.sessions.create(r.Context(), sessionID, principalFrom(r.Context()).ID, spec)
+	record, err := app.sessions.create(r.Context(), sessionID, ownerFrom(r.Context()), spec)
 	if err != nil {
 		if errors.Is(err, errQuerySessionCapacity) {
 			w.Header().Set("Retry-After", "2")
@@ -123,7 +123,7 @@ func (app application) handleCreateQuerySession(w http.ResponseWriter, r *http.R
 func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/query-sessions/")
 	parts := strings.Split(strings.Trim(path, "/"), "/")
-	owner := principalFrom(r.Context()).ID
+	owner := ownerFrom(r.Context())
 	if len(parts) == 1 && r.Method == http.MethodDelete {
 		if err := app.sessions.delete(r.Context(), parts[0], owner); err != nil {
 			app.logger.Error("close query session", "error", err)

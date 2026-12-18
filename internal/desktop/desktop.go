@@ -339,7 +339,7 @@ func Run(app server.Runtime) error {
 			return files.beforeClose(ctx)
 		},
 		OnShutdown: func(_ context.Context) {
-			server.CloseProvider(app.Manager.Provider())
+			app.Manager.CloseAll()
 		},
 	})
 	if err != nil || check == nil {

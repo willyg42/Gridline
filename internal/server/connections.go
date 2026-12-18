@@ -1,12 +1,14 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 
@@ -92,6 +94,15 @@ type connectionManager struct {
 	onChange   func()
 	open       providerFactory
 	profiles   *ProfileStore
+	// extras are connections added next to the primary one, by id. See
+	// docs/multi-connection-design.md.
+	extras map[string]*extraConnection
+}
+
+// extraConnection is a connection opened in addition to the primary one.
+type extraConnection struct {
+	provider model.TableProvider
+	info     connectionInfo
 }
 
 func newConnectionManager(provider model.TableProvider, info connectionInfo, profiles *ProfileStore) *connectionManager {
@@ -135,29 +146,9 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 		manager.mu.Unlock()
 	}()
 
-	if request.Profile != "" {
-		if manager.profiles == nil {
-			return connectionInfo{}, connectionError{"saved connections are not available"}
-		}
-		loaded, err := manager.profiles.Load(request.Profile)
-		if err != nil {
-			return connectionInfo{}, connectionError{err.Error()}
-		}
-		request = mergeProfileRequest(loaded, request)
-		request.Profile = loaded.Name
-	}
-	settings, err := settingsFromConnectionRequest(request)
+	request, provider, info, err := manager.openRequest(request)
 	if err != nil {
 		return connectionInfo{}, err
-	}
-	provider, err := manager.open(settings)
-	if err != nil {
-		return connectionInfo{}, friendlyConnectionError(err)
-	}
-	info := connectionInfo{
-		State: "connected", Account: settings.Account, User: settings.User, AuthMethod: request.AuthMethod,
-		Role: settings.Role, Warehouse: settings.Warehouse, Database: settings.Database, Schema: settings.Schema,
-		CountMode: settings.CountMode,
 	}
 
 	manager.mu.Lock()
@@ -181,6 +172,36 @@ func (manager *connectionManager) Connect(request connectionRequest) (connection
 		_ = manager.profiles.SetLast(request.Profile)
 	}
 	return info, nil
+}
+
+// openRequest opens a provider from a connection request, filling the request
+// in from a saved profile when it names one.
+func (manager *connectionManager) openRequest(request connectionRequest) (connectionRequest, model.TableProvider, connectionInfo, error) {
+	if request.Profile != "" {
+		if manager.profiles == nil {
+			return request, nil, connectionInfo{}, connectionError{"saved connections are not available"}
+		}
+		loaded, err := manager.profiles.Load(request.Profile)
+		if err != nil {
+			return request, nil, connectionInfo{}, connectionError{err.Error()}
+		}
+		request = mergeProfileRequest(loaded, request)
+		request.Profile = loaded.Name
+	}
+	settings, err := settingsFromConnectionRequest(request)
+	if err != nil {
+		return request, nil, connectionInfo{}, err
+	}
+	provider, err := manager.open(settings)
+	if err != nil {
+		return request, nil, connectionInfo{}, friendlyConnectionError(err)
+	}
+	info := connectionInfo{
+		State: "connected", Account: settings.Account, User: settings.User, AuthMethod: request.AuthMethod,
+		Role: settings.Role, Warehouse: settings.Warehouse, Database: settings.Database, Schema: settings.Schema,
+		CountMode: settings.CountMode,
+	}
+	return request, provider, info, nil
 }
 
 // Disconnect closes the Snowflake connection and returns to the demo dataset.
@@ -464,4 +485,187 @@ func (info connectionInfo) String() string {
 		return "demo"
 	}
 	return fmt.Sprintf("%s (%s)", info.Account, info.User)
+}
+
+// ---- connections added next to the primary one ----
+
+const maxExtraConnections = 3
+
+var (
+	errTooManyConnections = errors.New("close one of the other connections before adding another")
+	errNoSuchConnection   = errors.New("that connection was closed")
+)
+
+// extraConnectionView is what the browser sees of an added connection: an id
+// and the same non-secret description as the primary one.
+type extraConnectionView struct {
+	ID         string         `json:"id"`
+	Connection connectionInfo `json:"connection"`
+}
+
+// AddConnection opens another connection beside the primary one, which keeps
+// serving. It never resets the primary connection's sessions or caches.
+func (manager *connectionManager) AddConnection(request connectionRequest) (extraConnectionView, error) {
+	if manager.Info().Managed {
+		return extraConnectionView{}, errConnectionManaged
+	}
+	manager.mu.RLock()
+	count := len(manager.extras)
+	manager.mu.RUnlock()
+	if count >= maxExtraConnections {
+		return extraConnectionView{}, errTooManyConnections
+	}
+	// Saving "Remember" and the last-used profile belong to the primary
+	// connection; an added one is never written to the profile file.
+	request.Remember = false
+	_, provider, info, err := manager.openRequest(request)
+	if err != nil {
+		return extraConnectionView{}, err
+	}
+	id, err := model.NewID()
+	if err != nil {
+		CloseProvider(provider)
+		return extraConnectionView{}, err
+	}
+	manager.mu.Lock()
+	if len(manager.extras) >= maxExtraConnections {
+		manager.mu.Unlock()
+		CloseProvider(provider)
+		return extraConnectionView{}, errTooManyConnections
+	}
+	if manager.extras == nil {
+		manager.extras = make(map[string]*extraConnection)
+	}
+	manager.extras[id] = &extraConnection{provider: provider, info: info}
+	manager.mu.Unlock()
+	return extraConnectionView{ID: id, Connection: info}, nil
+}
+
+// RemoveConnection closes an added connection. It reports whether there was one.
+func (manager *connectionManager) RemoveConnection(id string) bool {
+	manager.mu.Lock()
+	extra, ok := manager.extras[id]
+	delete(manager.extras, id)
+	manager.mu.Unlock()
+	if ok {
+		CloseProvider(extra.provider)
+	}
+	return ok
+}
+
+// ExtraProvider returns the provider of an added connection.
+func (manager *connectionManager) ExtraProvider(id string) (model.TableProvider, bool) {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+	extra, ok := manager.extras[id]
+	if !ok {
+		return nil, false
+	}
+	return extra.provider, true
+}
+
+// Connections lists the added connections, oldest id first.
+func (manager *connectionManager) Connections() []extraConnectionView {
+	manager.mu.RLock()
+	defer manager.mu.RUnlock()
+	views := make([]extraConnectionView, 0, len(manager.extras))
+	for id, extra := range manager.extras {
+		views = append(views, extraConnectionView{ID: id, Connection: extra.info})
+	}
+	sort.Slice(views, func(i, j int) bool { return views[i].ID < views[j].ID })
+	return views
+}
+
+// CloseAll closes the primary connection and every added one, at shutdown.
+func (manager *connectionManager) CloseAll() {
+	manager.mu.Lock()
+	primary := manager.provider
+	extras := manager.extras
+	manager.extras = nil
+	manager.mu.Unlock()
+	CloseProvider(primary)
+	for _, extra := range extras {
+		CloseProvider(extra.provider)
+	}
+}
+
+func (app application) handleConnections(w http.ResponseWriter, r *http.Request) {
+	if app.connections == nil || app.connections.Info().Managed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": errConnectionManaged.Error()})
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, http.StatusOK, map[string]any{"connections": app.connections.Connections(), "max": maxExtraConnections})
+	case http.MethodPost:
+		var request connectionRequest
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&request); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid connection request"})
+			return
+		}
+		view, err := app.connections.AddConnection(request)
+		switch {
+		case err == nil:
+			writeJSON(w, http.StatusCreated, view)
+		case errors.Is(err, errTooManyConnections):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			app.writeConnectionResult(w, connectionInfo{}, err)
+		}
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+	}
+}
+
+func (app application) handleConnectionByID(w http.ResponseWriter, r *http.Request) {
+	if app.connections == nil || app.connections.Info().Managed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": errConnectionManaged.Error()})
+		return
+	}
+	if r.Method != http.MethodDelete {
+		w.Header().Set("Allow", "DELETE")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
+	}
+	id := r.PathValue("id")
+	if !app.connections.RemoveConnection(id) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errNoSuchConnection.Error()})
+		return
+	}
+	// What was made on the connection goes with it.
+	app.sessions.stopOwner(ownerID(localPrincipal.ID, id))
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// connectionHeader names, in a request, the added connection it runs on. A
+// request without it runs on the primary connection.
+const connectionHeader = "X-Gridline-Connection"
+
+type connectionContextKey struct{}
+
+// withConnection records the added connection a request runs on.
+func withConnection(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, connectionContextKey{}, id)
+}
+
+// connectionFrom returns the added connection a request runs on, or "".
+func connectionFrom(ctx context.Context) string {
+	id, _ := ctx.Value(connectionContextKey{}).(string)
+	return id
+}
+
+// ownerID is the key everything cached for a request is stored under: the
+// person, and the added connection when there is one, so the same source name
+// on two connections never shares a page, count or result.
+func ownerID(person, connection string) string {
+	if connection == "" {
+		return person
+	}
+	return person + "#" + connection
+}
+
+// ownerFrom is ownerID for the request in ctx.
+func ownerFrom(ctx context.Context) string {
+	return ownerID(principalFrom(ctx).ID, connectionFrom(ctx))
 }

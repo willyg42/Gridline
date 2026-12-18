@@ -1,7 +1,7 @@
-# Several connections side by side (design, not built)
+# Several connections side by side
 
-Status: planned. Nothing here is built; this describes what would change and
-in what order.
+Status: steps 1 and 2 below are built in the server and have no screen yet, so
+nothing changes for a person using the app. Steps 3 to 5 are planned.
 
 ## What works today
 
@@ -69,6 +69,22 @@ Two things, which are different amounts of work:
 5. **Second desktop window.** Open another native window on the same local
    server (it is just another page on the same address); not before 1 to 4 are
    done, because it is only useful with them.
+
+## What the server does now (steps 1 and 2)
+
+- `GET/POST /api/v1/connections` list and add connections beside the primary one
+  (at most 3); `DELETE /api/v1/connections/{id}` closes one. An added connection
+  is never saved to the profile file and never changes the primary.
+- A request with `X-Gridline-Connection: <id>` runs on that connection; an
+  unknown or closed id is a 404, never the primary. Managed and per-person
+  deployments refuse the header and the endpoints.
+- Query sessions and the aggregate cache are keyed by the person and the
+  connection, so the same table name on two connections never shares a page or a
+  result (counts live in each connection's own provider). Closing a connection
+  stops its running pages. Shutdown closes every connection.
+- Exports from an added connection are refused ("not available yet"): a download
+  link carries no header, so it would read from the primary connection. A ticket
+  or job has to remember its connection first.
 
 ## Not decided
 
