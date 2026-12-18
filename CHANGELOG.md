@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.40.0 - 2026-12-17
+
 ### Added
 
 - Connect to a second Snowflake account (or the same account in another role) without signing out of the first. In **Connect to Snowflake**, tick "Add as another connection", fill in the sign-in and choose **Add connection**; up to three can be open beside the main one, and each is listed there with a **Close** button. The "Choose data for this worksheet" screen then has a **Connection** choice, a worksheet remembers which connection it is on (by name only, never a credential), and the title bar names the connection when it is not the main one.
