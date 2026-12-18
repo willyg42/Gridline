@@ -9,7 +9,7 @@ import { number } from "./format.js";
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import {
-	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, largeExportChoiceText, newlyReady, offerLargeExport,
+	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, formatBytes, largeExportChoiceText, newlyReady, offerLargeExport,
 } from "./large-export-client.js";
 
 const client = createLargeExportClient({ fetchImpl: (...args) => fetch(...args) });
@@ -115,6 +115,8 @@ function renderList() {
 function exportItem(job) {
 	const item = document.createElement("li");
 	item.className = "with-action";
+	// Parts are numbered in their names, so name order is part order.
+	if (Array.isArray(job.files)) job.files.sort((left, right) => left.name.localeCompare(right.name));
 	const { detail, actions: available } = describeLargeExport(job, formatNumber);
 	const info = document.createElement("div");
 	info.className = "stacked large-export-info";
@@ -126,7 +128,12 @@ function exportItem(job) {
 	info.append(name, line);
 	item.append(info);
 	for (const action of available) {
-		if (action === "download") item.append(rowAction("Download", `Download ${job.fileName}`, () => download(job)));
+		if (action === "download") {
+			const count = job.files?.length || 0;
+			// One button per file when the result was split across several.
+			if (count > 1) job.files.forEach((file, index) => item.append(rowAction(`Part ${index + 1}`, `Download ${file.name} (${formatBytes(file.size)})`, () => download(job, index))));
+			else item.append(rowAction("Download", `Download ${job.fileName}`, () => download(job)));
+		}
 		if (action === "delete") item.append(rowAction("Delete", `Delete ${job.fileName} from Snowflake`, () => remove(job)));
 		if (action === "remove") item.append(rowAction("Remove", `Remove ${job.fileName} from the list`, () => remove(job)));
 		if (action === "cancel") item.append(rowAction("Cancel", `Stop preparing ${job.fileName}`, () => remove(job)));
@@ -151,10 +158,11 @@ function rowAction(label, title, run) {
 	return button;
 }
 
-function download(job) {
-	const path = downloadPath(job);
+function download(job, index = 0) {
+	const path = downloadPath(job, index);
 	if (!path) return;
-	saveDownload(path, job.fileName);
+	// A single file keeps the name the person chose; parts keep their own.
+	saveDownload(path, (job.files?.length || 0) > 1 ? job.files[index].name : job.fileName);
 }
 
 async function remove(job) {

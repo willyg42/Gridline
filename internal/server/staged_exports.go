@@ -87,9 +87,11 @@ type stagedExportView struct {
 	RowLimit  int64              `json:"rowLimit"`
 	Files     []model.StagedFile `json:"files,omitempty"`
 	Size      int64              `json:"size,omitempty"`
-	Problem   string             `json:"problem,omitempty"`
-	CreatedAt time.Time          `json:"createdAt"`
-	ExpiresAt time.Time          `json:"expiresAt"`
+	// Part is the part being written, for an export split into several files.
+	Part      int       `json:"part,omitempty"`
+	Problem   string    `json:"problem,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 func viewStagedExport(job model.StagedExport) stagedExportView {
@@ -104,7 +106,7 @@ func viewStagedExport(job model.StagedExport) stagedExportView {
 	}
 	view := stagedExportView{
 		ID: job.ID, FileName: job.FileName, Format: job.Format, Status: status, Rows: job.Rows, Truncated: job.Truncated,
-		RowLimit: job.RowLimit, Files: job.Files, Problem: job.Problem, CreatedAt: job.CreatedAt, ExpiresAt: job.ExpiresAt,
+		RowLimit: job.RowLimit, Part: job.Part, Files: job.Files, Problem: job.Problem, CreatedAt: job.CreatedAt, ExpiresAt: job.ExpiresAt,
 	}
 	for _, file := range job.Files {
 		view.Size += file.Size
@@ -163,6 +165,23 @@ func (store *stagedExportStore) advance(ctx context.Context, exporter model.Stag
 	case state.Failed && job.Phase == model.StagedQuerying:
 		return store.finish(ctx, exporter, job, model.StagedFailed, stagedQueryFailed, state.Problem)
 	case state.Failed:
+		// A write that failed may have been too big for one file: try parts, or
+		// a smaller part, before giving up.
+		var retried model.StagedExport
+		var applies bool
+		var err error
+		if job.PartRows == 0 {
+			retried, applies, err = store.splitAfterFailure(ctx, exporter, job)
+		} else {
+			retried, applies, err = store.retryPart(ctx, exporter, job)
+		}
+		if err != nil && !errors.Is(err, model.ErrStagedNotSplittable) {
+			return job, err
+		}
+		if applies {
+			store.logger.Info("staged export retried in parts", "person", job.Owner, "rows", job.Rows, "part", retried.Part, "partRows", retried.PartRows)
+			return retried, nil
+		}
 		return store.finish(ctx, exporter, job, model.StagedFailed, stagedWriteFailed, state.Problem)
 	case !state.Done:
 		if store.now().UTC().Sub(job.CreatedAt) > store.timeout {
@@ -174,28 +193,31 @@ func (store *stagedExportStore) advance(ctx context.Context, exporter model.Stag
 		return job, nil
 	case job.Phase == model.StagedQuerying:
 		return store.write(ctx, exporter, job, state.Rows)
+	case job.PartRows > 0:
+		return store.partFinished(ctx, exporter, job)
 	default:
 		files, err := exporter.StagedFiles(ctx, job.ID)
 		if err != nil {
 			return job, err
 		}
-		next := job
-		next.Phase, next.QueryID, next.Files = model.StagedReady, "", files
-		if won, err := store.claim(ctx, &next, job.Phase); err != nil || !won {
-			if err != nil {
-				return job, err
-			}
-			return next, nil
+		return store.ready(ctx, job, files)
+	}
+}
+
+// ready ends a job whose files are all written.
+func (store *stagedExportStore) ready(ctx context.Context, job model.StagedExport, files []model.StagedFile) (model.StagedExport, error) {
+	next := job
+	next.Phase, next.QueryID, next.Files = model.StagedReady, "", files
+	if won, err := store.claim(ctx, &next, job.Phase); err != nil || !won {
+		if err != nil {
+			return job, err
 		}
-		size := int64(0)
-		for _, file := range files {
-			size += file.Size
-		}
-		store.logger.Info("staged export", "person", job.Owner, "source", job.Spec.Source, "format", job.Format, "rows", job.Rows,
-			"bytes", size, "outcome", map[bool]string{true: "truncated", false: "complete"}[job.Truncated], "queryId", job.ResultID,
-			"duration", store.now().UTC().Sub(job.CreatedAt))
 		return next, nil
 	}
+	store.logger.Info("staged export", "person", job.Owner, "source", job.Spec.Source, "format", job.Format, "rows", job.Rows,
+		"bytes", filesSize(files), "files", len(files), "outcome", map[bool]string{true: "truncated", false: "complete"}[job.Truncated], "queryId", job.ResultID,
+		"duration", store.now().UTC().Sub(job.CreatedAt))
+	return next, nil
 }
 
 // write claims the copy step, then submits the copy of the finished query.
@@ -251,7 +273,7 @@ func (store *stagedExportStore) timeoutMessage() string {
 // finish ends a job with a message for the person; detail goes to the log.
 func (store *stagedExportStore) finish(ctx context.Context, exporter model.StagedExporter, job model.StagedExport, phase, message, detail string) (model.StagedExport, error) {
 	store.logger.Error("staged export stopped", "person", job.Owner, "source", job.Spec.Source, "phase", job.Phase, "detail", detail)
-	if job.Phase == model.StagedWriting {
+	if job.Phase == model.StagedWriting || job.Phase == model.StagedSplitting {
 		if err := exporter.RemoveStagedFiles(ctx, job.ID); err != nil {
 			store.logger.Error("remove staged export files", "error", err)
 		}

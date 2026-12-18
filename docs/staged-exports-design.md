@@ -120,61 +120,60 @@ or carriage return gets a leading `'`. Headers come from column labels, as
 they do now.
 
 Snowflake writes one file of up to 5 GB (`SINGLE = TRUE`, `MAX_FILE_SIZE`),
-the most it writes as one file. A larger result fails with a message
-suggesting Parquet (which compresses well), fewer columns or a filter. One file
-is what people expect from an export; splitting it into parts can come later if
-it is needed.
+the most it writes as one file. One file is what people expect from an export,
+so that is the first attempt. A larger, ordered result is then written as parts
+(next section); one that cannot be split fails with a message suggesting Parquet
+(which compresses well), fewer columns or a filter.
 
-## Splitting a result into parts (planned, not built)
+## Splitting a result into parts
 
-Today a result that does not fit one 5 GB file fails with a message. This is
-the design for writing it as several files instead. Nothing here is built yet.
+A result that does not fit one file (Snowflake writes at most 5 GB as one)
+is written as several files, one after another, each a range of the ordered
+rows.
 
 **Why not let Snowflake split it.** Dropping `SINGLE = TRUE` lets Snowflake
 write many files in parallel, but it does not promise which rows land in which
-file, so the sorted order that makes an export reproducible (and that the
-real-account checks above rely on) would be lost across files. A person
-who sorted the grid expects part 2 to continue where part 1 stopped.
+file, so the sorted order that makes an export reproducible would be lost
+across files. A person who sorted the grid expects part 2 to continue where part
+1 stopped.
 
-**Write parts one after another, each by row-number range.** The export query
-already carries a row number in the export's order (step 2 above) when the rows
-have an order, and a result without an order is a stable result of one query.
-Part *k* is a `COPY INTO ... SINGLE = TRUE` over `RESULT_SCAN` of the same
-finished query, with `WHERE row_number > a AND row_number <= b` (or `LIMIT` and
-`OFFSET` for the unordered case). Parts run in sequence, so one job never
-holds more than one running copy, and every part is a complete, independently
-readable file: a CSV or TSV with its own header, Parquet with its own footer, JSON
-Lines with whole objects.
+**How it works (built).**
+- An export still starts as one file. Only if that write fails, and the result
+  has at least 500,000 rows (`stagedSplitMinRows`), does the job start again as
+  parts. Results that fit one file are unchanged, and a small result that fails
+  to write fails as before.
+- Part *k* is a `COPY INTO ... SINGLE = TRUE` over `RESULT_SCAN` of the same
+  finished query, with `WHERE row_number > a AND row_number <= b ORDER BY
+  row_number`, named `<name>-part-001.<ext>`, `-part-002`, and so on. Each part
+  is complete on its own (a CSV or TSV with its own header, Parquet with its own
+  footer, JSON Lines with whole objects).
+- The first part holds 1,000,000 rows. Later parts are sized from what the
+  finished parts weighed, aiming at about 3 GB. A part that fails is tried once
+  more at half the rows before the job fails.
+- A result with no row order (the unordered case, which has no row number) is
+  not split, because two copies of the same unordered result could cut it
+  differently and repeat or miss rows. It fails as before, with the same
+  message.
+- Parts run in sequence, so one job holds one running copy. Between parts the
+  job is in a `splitting` phase that exactly one instance claims, the same way
+  every other step is claimed, so two instances never write the same part. The
+  job records `part`, `partRows` and `written`.
+- The Exports list shows "Ready · 3 files · size · rows" and one button per file
+  ("Part 1", "Part 2"); while writing it says which file. There is no zip: it
+  would have to be assembled on the server's disk or in memory.
 
-**Choosing the part size.** Bytes per row are unknown until rows are written.
-Before the first part, the job writes the first few hundred thousand rows as a
-probe file, reads its size from `LIST`, removes it, and sizes parts to about
-3 GB (so there is room for the variation between rows). A part that still comes
-back over the limit is the failure the message already describes; the job then
-halves the part size once and retries that part before it gives up.
-
-**Job state.** The job keeps the same phases and adds `part` and `parts`
-(planned from the row limit and the probe, corrected when the real row count is
-known). The step that claims a phase claims the next part the same way, so two
-instances never write the same part. Each finished part is recorded in the job's
-file list, which already holds a list of files. A part that fails fails the
-job and the parts already written stay listed until the job is removed.
-
-**What the person sees.** The Exports list shows "Ready · 3 files" and one
-Download button per file, named `<name>-part-001.csv`, `-part-002.csv` and so
-on. There is no zip: a zip would have to be assembled on the server's disk or
-in memory, which is the cost this design avoids. Each download is the existing
-single-file stream, so the four-at-once and temporary-folder limits are
-unchanged.
-
-**Open questions.**
-- The overall row limit (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`) still applies; with
-  parts it can be raised, but the sort that produces the ordered result is the
-  slow step and is not made faster by splitting.
+**Not done, and why.**
+- There is no probe of the row size before the first write. A probe would avoid
+  a failed 5 GB write that is then redone as parts, at the cost of another phase.
+  The failed attempt only happens for results that would have failed anyway.
+- The first part's size is a fixed guess. A table with rows over about 5 KB
+  fails its first part and is retried at half size once.
+- The overall row limit (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`) still applies, and
+  the sort that produces the ordered result is the slow step; splitting does not
+  speed it up.
 - Excel stays out: it is never staged.
-- The probe adds one small copy and a `LIST` for every large export. It could
-  be skipped when the table's size and row count in `SOURCE_INFO` already give
-  a usable bytes-per-row estimate.
+- Checked with a stand-in warehouse and the generated SQL; not yet against a real
+  account.
 
 Pivot exports stay streamed: a pivot's leaf cells come from a grouping-sets
 query whose rows need filtering before they are written, and pivots rarely

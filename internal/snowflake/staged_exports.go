@@ -35,7 +35,7 @@ const (
 var (
 	stagedJobID    = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
 	stagedQueryID  = regexp.MustCompile(`^[0-9A-Fa-f-]{16,64}$`)
-	stagedFileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}\.(csv|tsv|jsonl|parquet)$`)
+	stagedFileName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,72}\.(csv|tsv|jsonl|parquet)$`)
 	// stagedListedName is a file name as the stage lists it, which may carry a
 	// suffix Snowflake added.
 	stagedListedName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}$`)
@@ -237,6 +237,13 @@ func stagedCopy(plan offsetQueryPlan, write model.StagedWrite) (string, error) {
 	if plan.windowOrder != "" {
 		position := len(plan.Projections) + 1
 		tail = fmt.Sprintf(" WHERE $%[1]d <= %[2]d ORDER BY $%[1]d", position, write.RowLimit)
+		if write.ToRow > 0 {
+			tail = fmt.Sprintf(" WHERE $%[1]d > %[2]d AND $%[1]d <= %[3]d ORDER BY $%[1]d", position, write.FromRow, min(write.ToRow, write.RowLimit))
+		}
+	} else if write.ToRow > 0 {
+		// Without a row number, two copies of the same result could cut it
+		// differently, so a part could repeat or miss rows.
+		return "", model.ErrStagedNotSplittable
 	}
 	fileFormat := map[string]string{
 		"csv":     `TYPE = CSV FIELD_DELIMITER = ',' FIELD_OPTIONALLY_ENCLOSED_BY = '"' NULL_IF = ('') EMPTY_FIELD_AS_NULL = FALSE COMPRESSION = NONE`,

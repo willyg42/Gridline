@@ -53,9 +53,9 @@ func (repository *StagedExportRepository) Create(ctx context.Context, job model.
 	query := fmt.Sprintf(`INSERT INTO %[1]s (JOB_ID, OWNER, PHASE, DEFINITION, CREATED_AT, EXPIRES_AT)
 SELECT ?, ?, ?, ?, ?, ?
 WHERE (SELECT COUNT(*) FROM %[1]s WHERE OWNER = ?) < ?
-  AND (SELECT COUNT(*) FROM %[1]s WHERE OWNER = ? AND PHASE IN (?, ?)) < ?`, repository.table)
+  AND (SELECT COUNT(*) FROM %[1]s WHERE OWNER = ? AND PHASE IN (?, ?, ?)) < ?`, repository.table)
 	result, err := repository.db.ExecContext(ctx, query, job.ID, job.Owner, job.Phase, string(definition), job.CreatedAt.UTC(), job.ExpiresAt.UTC(),
-		job.Owner, limits.Kept, job.Owner, model.StagedQuerying, model.StagedWriting, limits.Running)
+		job.Owner, limits.Kept, job.Owner, model.StagedQuerying, model.StagedWriting, model.StagedSplitting, limits.Running)
 	if err != nil {
 		return fmt.Errorf("store export job: %w", err)
 	}

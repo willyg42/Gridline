@@ -99,3 +99,14 @@ test("the download path names the job's file", () => {
 	assert.equal(downloadPath({ id: "j1", files: [{ name: "Orders 2026.csv" }] }), "/api/v1/export-jobs/j1/files/Orders%202026.csv");
 	assert.equal(downloadPath({ id: "j1" }), "");
 });
+
+test("a result split across files says so, shows the part being written, and has a path per file", () => {
+	const format = (value) => String(value);
+	const files = [{ name: "a-part-001.csv", size: 2 }, { name: "a-part-002.csv", size: 3 }];
+	assert.equal(describeLargeExport({ status: "ready", size: 5, rows: 9, files }, format).detail, "Ready · 2 files · 5 bytes · 9 rows");
+	assert.equal(describeLargeExport({ status: "ready", size: 5, rows: 9, files: [files[0]] }, format).detail, "Ready · 5 bytes · 9 rows");
+	assert.equal(describeLargeExport({ status: "preparing", part: 3 }, format).detail, "Preparing in Snowflake · writing file 3…");
+	assert.equal(describeLargeExport({ status: "preparing", part: 1 }, format).detail, "Preparing in Snowflake…");
+	assert.equal(downloadPath({ id: "j1", files }, 1), "/api/v1/export-jobs/j1/files/a-part-002.csv");
+	assert.equal(downloadPath({ id: "j1", files }, 5), "");
+});

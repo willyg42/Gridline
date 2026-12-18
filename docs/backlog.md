@@ -78,11 +78,10 @@ change log records what shipped). Add anything new you notice while working.
   columns to warehouse calculated columns so they export with the data. A row
   edited in a view without stable row ids is named by its row number in that
   view, which changes if the sort or filter does.
-- Large exports write one file of at most 5 GB, so a very large JSON Lines or
-  CSV export fails (it says so). Splitting the result across several files, with
-  a download for each, would lift that limit. The design is written (see
-  docs/staged-exports-design.md, "Splitting a result into parts"); nothing is
-  built.
+- Large exports are written as one file; one that does not fit 5 GB is
+  retried as ordered parts (see docs/staged-exports-design.md). Not done: a
+  size probe before the first write, splitting an export that has no row order,
+  and a check against a real account.
 - A direct export is cut at the row cap without the browser being told (the
   headers are sent first, so the cut is only logged). The browser says so when
   the matching count is known, and says the file may stop at the limit when it
