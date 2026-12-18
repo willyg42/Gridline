@@ -106,7 +106,7 @@ func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) 
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
-	key, err := aggregateCacheKey(principalFrom(ctx), spec)
+	key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, spec)
 	if err != nil {
 		return model.AggregateResult{}, err
 	}
@@ -196,7 +196,7 @@ func (app application) cachedPivot(ctx context.Context, requests []model.Aggrega
 	}
 	results := make([]model.AggregateResult, len(requests))
 	for index, request := range requests {
-		key, err := aggregateCacheKey(principalFrom(ctx), request)
+		key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, request)
 		if err != nil {
 			return model.PivotResult{}, false
 		}
@@ -216,7 +216,7 @@ func (app application) cachePivot(ctx context.Context, requests []model.Aggregat
 	results := []model.AggregateResult{result.Leaf, result.RowTotals, result.ColumnTotals, result.GrandTotal}
 	now := time.Now()
 	for index, request := range requests {
-		key, err := aggregateCacheKey(principalFrom(ctx), request)
+		key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, request)
 		if err == nil {
 			app.aggregates.put(key, results[index], now)
 		}

@@ -270,6 +270,12 @@ type exportResponse struct {
 }
 
 func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
+	if connectionFrom(r.Context()) != "" {
+		// A download link carries no connection header, so it would read from the
+		// primary connection. Until a ticket remembers its connection, say so.
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "exports from an added connection are not available yet"})
+		return
+	}
 	var request exportRequest
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 	if err := decoder.Decode(&request); err != nil {

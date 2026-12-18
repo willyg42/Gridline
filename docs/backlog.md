@@ -47,7 +47,7 @@ change log records what shipped). Add anything new you notice while working.
 - Drag a CSV onto the window to open it. This needs a decision first: a CSV is
   not a Snowflake source, so it would mean loading it into a temporary or
   scratch table, or a separate local-file mode.
-- Multiple windows or connections side by side.
+- Multiple windows or connections side by side. Designed, not built: see docs/multi-connection-design.md.
 
 ## Trust, cost and limits
 

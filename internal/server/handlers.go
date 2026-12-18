@@ -52,6 +52,13 @@ func (app application) providerFor(ctx context.Context) (model.TableProvider, er
 		return app.people.For(ctx, principalFrom(ctx))
 	}
 	if app.connections != nil {
+		if id := connectionFrom(ctx); id != "" {
+			provider, ok := app.connections.ExtraProvider(id)
+			if !ok {
+				return nil, errNoSuchConnection
+			}
+			return provider, nil
+		}
 		return app.connections.Provider(), nil
 	}
 	return app.provider, nil
@@ -153,6 +160,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/column-statistics", app.handleColumnStatistics)
 	mux.HandleFunc("/api/v1/connection", app.handleConnection)
 	mux.HandleFunc("/api/v1/connection/profiles/", app.handleConnectionProfile)
+	mux.HandleFunc("/api/v1/connections", app.handleConnections)
+	mux.HandleFunc("/api/v1/connections/{id}", app.handleConnectionByID)
 	mux.Handle("/", webHandler())
 	return app.withMiddleware(mux)
 }
@@ -340,7 +349,21 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 		if app.people != nil {
 			app.people.Touch(principal.ID)
 		}
-		next.ServeHTTP(w, r.WithContext(withPrincipal(r.Context(), principal)))
+		ctx := withPrincipal(r.Context(), principal)
+		if id := r.Header.Get(connectionHeader); id != "" {
+			// Only a local run has added connections; everywhere else the header
+			// is refused rather than quietly answered from the primary one.
+			if app.connections == nil || app.connections.Info().Managed || app.people != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this deployment has one connection"})
+				return
+			}
+			if _, ok := app.connections.ExtraProvider(id); !ok {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": errNoSuchConnection.Error()})
+				return
+			}
+			ctx = withConnection(ctx, id)
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 		app.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(started))
 	})
 }

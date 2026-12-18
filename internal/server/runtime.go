@@ -137,6 +137,6 @@ func (runtime Runtime) Close() {
 		close()
 	}
 	if runtime.Manager != nil {
-		CloseProvider(runtime.Manager.Provider())
+		runtime.Manager.CloseAll()
 	}
 }
