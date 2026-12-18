@@ -2,6 +2,7 @@
 // the search. They share the stack of cell edits, so Ctrl+Z steps back through
 // both in the order they happened. An action is
 // { label, domain: "query", previous, next } with a definition for each side.
+import { updateFollowBar } from "./follow-bar.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -44,8 +45,10 @@ export function recordQueryChange() {
 	// Editing the search or filters on a pivot worksheet gives it its own.
 	const table = activeConnectedTable();
 	if (table?.followsWorksheetId && changedOwnScope(previous, next)) {
-		table.followsWorksheetId = "";
+		// Kept as a pause, so the pivot bar can offer to follow the worksheet again.
+		table.followPaused = true;
 		actions.showToast("This pivot now has its own search and filters");
+		updateFollowBar();
 	}
 	pushAction(state.editUndo, { label, domain: "query", previous, next }, editHistoryLimit);
 	state.editRedo = [];

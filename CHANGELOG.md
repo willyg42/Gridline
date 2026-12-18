@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- A pivot worksheet whose search or filters were edited (so it stopped following its data worksheet) now shows a line above the grid with "Follow <worksheet> again". Choosing it takes the data worksheet's current search and filters again and reloads the pivot. The pause is saved with the workbook. The button is not offered once the data worksheet is deleted or reads another table.
+
 ## 0.34.0 - 2026-12-17
 
 ### Added

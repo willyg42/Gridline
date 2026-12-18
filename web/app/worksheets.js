@@ -6,6 +6,7 @@ import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "
 import { elements } from "./elements.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { followedScope, scopeDiffers } from "./pivot-follow.js";
+import { updateFollowBar } from "./follow-bar.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -98,6 +99,7 @@ function followDataWorksheet(table) {
 	if (!scope) return;
 	if (scope.unlink) {
 		table.followsWorksheetId = "";
+		table.followPaused = false;
 		return;
 	}
 	const current = table.runtime || table.view;
@@ -137,6 +139,7 @@ function showWorksheet(sheet) {
 	updateSearchScope();
 	elements.pageSize.value = String(state.pageSize);
 	renderWorksheetName();
+	updateFollowBar();
 	actions.persistWorkbook();
 	if (state.page) {
 		elements.sourceSetup.hidden = true;
@@ -155,6 +158,19 @@ function showWorksheet(sheet) {
 		renderFilterControls();
 		actions.showSourceSetup();
 	}
+}
+
+// relinkPivot makes the open pivot worksheet follow its data worksheet's search
+// and filters again. Showing the worksheet again applies them the same way a
+// switch back to it would, and reloads the pivot if they differ.
+export function relinkPivot() {
+	const { sheet, table } = saveWorksheetTable();
+	if (!sheet || !table?.followPaused) return;
+	actions.invalidateAsyncRequests();
+	captureActiveRuntime();
+	table.followPaused = false;
+	showWorksheet(sheet);
+	actions.showToast("This pivot follows its data worksheet's search and filters again");
 }
 
 export function switchWorksheet(id) {
@@ -206,6 +222,7 @@ export function registerWorksheetEvents() {
 	elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());
 	elements.confirmDeleteWorksheet.addEventListener("click", confirmDeleteWorksheet);
 	elements.addSheet.addEventListener("click", addWorksheet);
+	elements.pivotRelink?.addEventListener("click", relinkPivot);
 	elements.sheetNameInput.addEventListener("blur", () => finishWorksheetRename(true));
 	elements.sheetNameInput.addEventListener("keydown", (event) => {
 		if (event.key === "Enter") finishWorksheetRename(true);

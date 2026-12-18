@@ -312,3 +312,15 @@ test("a pivot worksheet remembers which worksheet it follows", () => {
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ name: "Detail", source: "DB.S.T" })).followsWorksheetId, "", "other worksheets follow nothing");
 	assert.equal(connectedTableForWorksheet(normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [] }] }).worksheets[0]).followsWorksheetId, "");
 });
+
+test("a pivot worksheet remembers that its follow link is paused", () => {
+	const sheet = createDetailWorksheet({ index: 2, name: "Pivot", source: "DB.S.T", followsWorksheetId: "data-1" });
+	assert.equal(connectedTableForWorksheet(sheet).followPaused, false);
+	connectedTableForWorksheet(sheet).followPaused = true;
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	const saved = serializeWorkbook(workbook);
+	assert.equal(saved.worksheets[0].objects[0].followPaused, true);
+	const reloaded = normalizeWorkbook(JSON.parse(JSON.stringify(saved)));
+	assert.equal(connectedTableForWorksheet(reloaded.worksheets[0]).followPaused, true);
+	assert.equal(connectedTableForWorksheet(reloaded.worksheets[0]).followsWorksheetId, "data-1");
+});

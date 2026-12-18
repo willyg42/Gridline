@@ -14,7 +14,7 @@ const scopeOf = (view) => ({ search: view?.search || "", searchColumns: view?.se
 // now reads a different table, ends the link (`unlink: true`).
 export function followedScope(table, sheets, tableOf) {
 	const id = table?.followsWorksheetId;
-	if (!id) return null;
+	if (!id || table.followPaused) return null;
 	const origin = sheets.find((sheet) => sheet.id === id);
 	const originTable = origin ? tableOf(origin) : null;
 	if (!originTable || originTable.source !== table.source) return { unlink: true };
@@ -31,6 +31,18 @@ export function scopeDiffers(current, scope) {
 export function changedOwnScope(previous, next) {
 	return !same([previous.search, previous.searchColumns || [], previous.filters], [next.search, next.searchColumns || [], next.filters]);
 }
+
+// pausedOrigin is the worksheet a pivot used to follow and could follow again:
+// the person gave the pivot its own search or filters, and the worksheet is
+// still there and reads the same table. Null otherwise.
+export function pausedOrigin(table, sheets, tableOf) {
+	if (!table?.followsWorksheetId || !table.followPaused) return null;
+	const origin = sheets.find((sheet) => sheet.id === table.followsWorksheetId);
+	const originTable = origin ? tableOf(origin) : null;
+	return originTable && originTable.source === table.source ? origin : null;
+}
+
+export const relinkText = (originName) => `Follow ${originName} again`;
 
 export function followNote(originName) {
 	return `Search and filters follow ${originName}`;

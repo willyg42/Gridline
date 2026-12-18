@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { changedOwnScope, followNote, followedScope, scopeDiffers } from "./pivot-follow.js";
+import { changedOwnScope, followNote, followedScope, pausedOrigin, relinkText, scopeDiffers } from "./pivot-follow.js";
 
 const west = [{ column: "region", operator: "equals", value: "West" }];
 const sheets = [{ id: "data", t: { source: "DB.S.T", view: { search: "x", searchColumns: ["a"], filters: west } } }];
@@ -35,4 +35,15 @@ test("only a change of search or filters counts as the pivot taking its own", ()
 	assert.equal(changedOwnScope(base, { ...base, filters: west }), true);
 	assert.equal(changedOwnScope(base, { ...base, searchColumns: ["a"] }), true);
 	assert.equal(followNote("Worksheet 1"), "Search and filters follow Worksheet 1");
+});
+
+test("a paused pivot follows nothing but remembers what it followed", () => {
+	const paused = { followsWorksheetId: "data", followPaused: true, source: "DB.S.T" };
+	assert.equal(followedScope(paused, sheets, tableOf), null);
+	assert.equal(pausedOrigin(paused, sheets, tableOf)?.id, "data");
+	assert.equal(pausedOrigin({ ...paused, followPaused: false }, sheets, tableOf), null, "a pivot that follows is not paused");
+	assert.equal(pausedOrigin({ ...paused, followsWorksheetId: "gone" }, sheets, tableOf), null, "a deleted worksheet cannot be followed again");
+	assert.equal(pausedOrigin({ ...paused, source: "DB.S.OTHER" }, sheets, tableOf), null, "a worksheet on another table cannot either");
+	assert.equal(pausedOrigin(null, sheets, tableOf), null);
+	assert.equal(relinkText("Worksheet 1"), "Follow Worksheet 1 again");
 });

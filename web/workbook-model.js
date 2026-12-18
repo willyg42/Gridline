@@ -145,6 +145,7 @@
 			lastRefreshedAt: "",
 			lastQueryId: "",
 			followsWorksheetId: "",
+			followPaused: false,
 			lastElapsedMS: null,
 			runtime: null,
 		};
@@ -201,6 +202,7 @@
 			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
 			lastQueryId: typeof source.lastQueryId === "string" ? source.lastQueryId : "",
 			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",
+			followPaused: source.followPaused === true,
 			lastElapsedMS: source.lastElapsedMS !== null && source.lastElapsedMS !== "" && Number.isFinite(Number(source.lastElapsedMS)) ? Number(source.lastElapsedMS) : null,
 			runtime: null,
 		};
@@ -356,6 +358,7 @@
 						lastRefreshedAt: object.lastRefreshedAt || "",
 						lastQueryId: object.lastQueryId || "",
 						followsWorksheetId: object.followsWorksheetId || "",
+						followPaused: object.followPaused === true,
 						lastElapsedMS: object.lastElapsedMS !== null && object.lastElapsedMS !== "" && Number.isFinite(Number(object.lastElapsedMS)) ? Number(object.lastElapsedMS) : null,
 					} : object.type === "chart" ? {
 						id: object.id,
