@@ -2,7 +2,7 @@
 // button. Kept apart from the panel's events so query history can refresh it.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
-import { pruneSearchColumns, searchPlaceholder, searchScopeNote } from "./search-scope.js";
+import { pruneSearchColumns, searchPlaceholder, searchCostNote, searchScopeNote } from "./search-scope.js";
 
 // updateSearchScope refreshes everything that shows the choice.
 export function updateSearchScope() {
@@ -10,5 +10,10 @@ export function updateSearchScope() {
 	elements.search.placeholder = searchPlaceholder(state.searchColumns);
 	if (elements.searchScopeButton) elements.searchScopeButton.classList.toggle("active", state.searchColumns.length > 0);
 	if (elements.searchScopeNote) elements.searchScopeNote.textContent = searchScopeNote(state.searchColumns);
+	if (elements.searchScopeCost) {
+		const cost = searchCostNote(state.searchColumns, state.exactCount ?? state.page?.approximateRows);
+		elements.searchScopeCost.textContent = cost;
+		elements.searchScopeCost.hidden = !cost;
+	}
 	if (elements.searchScopeReset) elements.searchScopeReset.disabled = state.searchColumns.length === 0;
 }

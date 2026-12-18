@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { maximumSearchColumns, pruneSearchColumns, searchPlaceholder, searchScopeNote, toggleSearchColumn } from "./search-scope.js";
+import { hiddenColumnCount, maximumSearchColumns, pruneSearchColumns, searchCostNote, searchableColumns, searchPlaceholder, searchScopeNote, toggleSearchColumn } from "./search-scope.js";
 
 test("ticking adds in order, unticking removes, and a repeat changes nothing", () => {
 	let { columns } = toggleSearchColumn([], "b", true);
@@ -28,4 +28,23 @@ test("the placeholder and note say how many columns are searched", () => {
 	assert.equal(searchPlaceholder(["a", "b"]), "Search 2 columns");
 	assert.match(searchScopeNote([]), /default columns/);
 	assert.match(searchScopeNote(["a", "b"]), /2 columns/);
+});
+
+const sample = [{ key: "name", type: "text" }, { key: "state", type: "status" }, { key: "amount", type: "number" }, { key: "day", type: "date" }];
+
+test("the picker offers text columns, plus chosen ones, unless asked for all", () => {
+	assert.deepEqual(searchableColumns(sample, [], false).map((c) => c.key), ["name", "state"]);
+	assert.deepEqual(searchableColumns(sample, ["amount"], false).map((c) => c.key), ["name", "state", "amount"]);
+	assert.equal(searchableColumns(sample, [], true).length, 4);
+	assert.equal(hiddenColumnCount(sample, []), 2);
+	assert.equal(hiddenColumnCount(sample, ["day"]), 1);
+});
+
+test("a cost note appears only for a wide search on a very large table", () => {
+	const four = ["a", "b", "c", "d"];
+	assert.match(searchCostNote(four, 2_500_000_000), /4 columns over about 2\.5B rows/);
+	assert.equal(searchCostNote(["a", "b", "c"], 2_500_000_000), "");
+	assert.equal(searchCostNote(four, 5_000_000), "");
+	assert.equal(searchCostNote(four, undefined), "");
+	assert.equal(searchCostNote(four, 0), "");
 });

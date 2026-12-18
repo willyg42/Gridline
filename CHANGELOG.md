@@ -5,6 +5,11 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- The search column picker lists text columns first; number and date columns are one click away ("Show N number and date columns"), and columns already chosen always stay listed.
+- Choosing four or more search columns on a table of 100 million rows or more (exact or approximate) now shows a note that the search can run for a while and use warehouse credits.
+
 ## 0.30.0 - 2026-12-17
 
 ### Changed
