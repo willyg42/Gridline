@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- File › Open log folder shows the folder that holds Gridline's log file in the computer's file manager. It is available only in local runs (the browser and Gridline must be on the same computer), and it opens only that folder; the request names no path.
+
 ## 0.35.0 - 2026-12-17
 
 ### Added

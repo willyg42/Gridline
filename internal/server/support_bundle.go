@@ -80,6 +80,8 @@ type supportInfo struct {
 	logs    *LogBuffer
 	// logDir holds the previous run's log file, when there is one.
 	logDir string
+	// openFolder shows a folder in the file manager; nil uses the system's.
+	openFolder func(string) error
 }
 
 // WithSupportBundle (logDir may be empty) turns on GET /api/v1/support-bundle: a zip with the version,
