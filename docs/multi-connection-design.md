@@ -1,7 +1,8 @@
 # Several connections side by side
 
-Status: steps 1 and 2 below are built in the server and have no screen yet, so
-nothing changes for a person using the app. Steps 3 to 5 are planned.
+Status: steps 1 to 3 are built (server and browser). Step 4 is partly built: a
+table on a closed connection says "not signed in", but signing back in does not
+prefill the account yet. Step 5 and exports from an added connection are planned.
 
 ## What works today
 
@@ -69,6 +70,23 @@ Two things, which are different amounts of work:
 5. **Second desktop window.** Open another native window on the same local
    server (it is just another page on the same address); not before 1 to 4 are
    done, because it is only useful with them.
+
+## What the browser does now (step 3)
+
+- **Connect to Snowflake** has "Add as another connection" once signed in (never
+  in a hosted deployment). It posts to `/api/v1/connections`, keeps the page and
+  the main connection as they are, never remembers the connection, and refuses a
+  connection whose name (user, account, role) is already open. Open added
+  connections are listed with a Close button.
+- A connected table remembers its connection by a non-secret label (`user @
+  account · role`); an empty label is the main connection. The "Choose data for
+  this worksheet" screen shows a Connection choice once there is more than one.
+- Every request that reaches Snowflake goes through `scopedFetch`
+  (`web/app/connection-scope.js`), which adds the `X-Gridline-Connection` header
+  from the active table's label. A label that is not open fails the request
+  before it is sent, so a table is never read from the wrong account. Starting an
+  export is among the scoped requests, so the server's refusal applies.
+- Pivot and drill-through worksheets copy the connection of their source table.
 
 ## What the server does now (steps 1 and 2)
 

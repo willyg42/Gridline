@@ -53,6 +53,23 @@
 		return body;
 	}
 
+	// addRequestBody is the body for adding a connection beside the current one.
+	// An added connection is never remembered, so it carries no name or save flag.
+	function addRequestBody(values) {
+		const body = requestBody({ ...values, remember: false });
+		delete body.remember;
+		delete body.name;
+		return body;
+	}
+
+	// extraLabel names an added connection the way connection-scope.js does, so
+	// a table's remembered label finds it again.
+	function extraLabel(info) {
+		if (!info || info.state === "demo" || !info.account) return "";
+		const who = [info.user, info.account].filter(Boolean).join(" @ ");
+		return info.role ? `${who} · ${info.role}` : who;
+	}
+
 	const methodLabels = { external_browser: "Single sign-on", password: "Password", key_pair: "Key pair", pat: "Access token" };
 
 	// welcomeModel decides whether the welcome card shows and what is on it. It
@@ -155,8 +172,13 @@
 				element.hidden = !element.dataset.auth.split(" ").includes(method);
 			});
 			$("conn_cacheRow").hidden = fields.countMode.value !== "async";
-			$("conn_nameRow").hidden = !$("conn_remember").checked;
+			$("conn_nameRow").hidden = !$("conn_remember").checked || adding();
+			// Adding is offered once signed in, and never by a hosted deployment.
+			if ($("conn_addRow")) $("conn_addRow").hidden = current.state !== "connected" || Boolean(current.managed);
+			$("conn_remember").disabled = adding();
+			submit.textContent = adding() ? "Add connection" : "Connect";
 		}
+		function adding() { return Boolean($("conn_add")?.checked) && current.state === "connected" && !current.managed; }
 
 		const welcome = $("welcome");
 		const dismissedKey = "gridline:welcome-dismissed";
@@ -213,6 +235,46 @@
 			} catch (error) {
 				setWelcomeStatus(`${sentence(error.message)} Use "Connect to Snowflake" to edit this connection.`, true);
 				welcome.querySelectorAll(".welcome-card").forEach((card) => { card.disabled = false; });
+			}
+		}
+
+		let extras = [];
+		function renderExtras() {
+			const box = $("conn_extras");
+			if (!box) return;
+			box.hidden = extras.length === 0;
+			box.replaceChildren(...extras.map((extra) => {
+				const row = document.createElement("div");
+				row.className = "connect-extra";
+				const name = document.createElement("span");
+				name.textContent = extraLabel(extra.connection);
+				const close = document.createElement("button");
+				close.type = "button";
+				close.className = "button ghost";
+				close.textContent = "Close";
+				close.addEventListener("click", () => closeExtra(extra.id));
+				row.append(name, close);
+				return row;
+			}));
+		}
+		async function loadExtras() {
+			try {
+				const response = await fetchImpl("/api/v1/connections");
+				extras = response.ok ? (await response.json()).connections || [] : [];
+			} catch {
+				extras = [];
+			}
+			renderExtras();
+		}
+		async function closeExtra(id) {
+			try {
+				const response = await fetchImpl(`/api/v1/connections/${encodeURIComponent(id)}`, { method: "DELETE" });
+				if (!response.ok && response.status !== 404) throw new Error("Could not close that connection");
+				await loadExtras();
+				document.dispatchEvent(new document.defaultView.CustomEvent("gridline:connections-changed"));
+				setStatus("Connection closed. Tables that used it ask you to add it again.", false);
+			} catch (error) {
+				setStatus(error.message, true);
 			}
 		}
 
@@ -317,6 +379,8 @@
 
 		button.addEventListener("click", () => {
 			loadChoices();
+			loadExtras();
+			syncVisibility();
 			setStatus(current.state === "connected"
 				? `Connected to ${current.account} as ${current.user}.`
 				: "Showing built-in demo data. Connect to browse your own tables.", false);
@@ -348,18 +412,44 @@
 			// A saved profile connects with the secrets held in the system keychain
 			// unless the user typed fresh ones.
 			const reusesSavedSecrets = profile && !values.password && !values.token && !values.privateKey.includes("BEGIN");
-			const body = reusesSavedSecrets ? { profile, passcode: values.passcode.trim() } : requestBody(values);
+			const addingNow = adding();
+			const body = reusesSavedSecrets ? { profile, passcode: values.passcode.trim() } : addingNow ? addRequestBody(values) : requestBody(values);
 			submit.disabled = true;
 			setStatus(values.authMethod === "external_browser"
 				? "Complete sign-in in the browser window Snowflake just opened…"
 				: "Connecting…", false);
 			try {
+				if (addingNow) {
+					await addConnection(body);
+					return;
+				}
 				await finish(await send("POST", body));
 			} catch (error) {
 				setStatus(error.message, true);
 				submit.disabled = false;
 			}
 		});
+
+		// addConnection opens another connection and keeps the page, the workbook and the
+		// main connection exactly as they are.
+		async function addConnection(body) {
+			// Two connections with one name could not be told apart by a table that remembers it.
+			const wanted = extraLabel({ state: "connected", account: accountFromInput(body.account), user: body.user, role: body.role });
+			if (wanted && [extraLabel(current), ...extras.map((extra) => extraLabel(extra.connection))].includes(wanted)) {
+				throw new Error(`${wanted} is already open. Give the new connection a different role to tell them apart.`);
+			}
+			const response = await fetchImpl("/api/v1/connections", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+			const payload = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(payload.error || "Could not add the connection");
+			["password", "token", "passphrase", "passcode", "privateKey"].forEach((field) => { fields[field].value = ""; });
+			$("conn_add").checked = false;
+			syncVisibility();
+			await loadExtras();
+			document.dispatchEvent(new document.defaultView.CustomEvent("gridline:connections-changed"));
+			setStatus(`Added ${extraLabel(payload.connection)}. Choose it for a worksheet when you pick its table.`, false);
+			submit.disabled = false;
+		}
+		$("conn_add")?.addEventListener("change", syncVisibility);
 
 		if (welcome) {
 			$("welcomeConnect").addEventListener("click", () => button.click());
@@ -394,5 +484,5 @@
 		});
 	}
 
-	return { accountFromInput, accountHint, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
+	return { accountFromInput, accountHint, addRequestBody, extraLabel, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
 });

@@ -324,3 +324,15 @@ test("a pivot worksheet remembers that its follow link is paused", () => {
 	assert.equal(connectedTableForWorksheet(reloaded.worksheets[0]).followPaused, true);
 	assert.equal(connectedTableForWorksheet(reloaded.worksheets[0]).followsWorksheetId, "data-1");
 });
+
+test("a connected table remembers which connection it is on, by label only", () => {
+	const sheet = createDetailWorksheet({ index: 2, name: "Detail", source: "DB.S.T", connection: "ANA @ org-east · READER" });
+	assert.equal(connectedTableForWorksheet(sheet).connection, "ANA @ org-east · READER");
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	const saved = JSON.parse(JSON.stringify(serializeWorkbook(workbook)));
+	assert.equal(saved.worksheets[0].objects[0].connection, "ANA @ org-east · READER");
+	assert.equal(connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).connection, "ANA @ org-east · READER");
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ name: "Detail", source: "DB.S.T" })).connection, "", "the main connection is the empty label");
+	const odd = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [{ type: "connectedTable", id: "t", connection: 5 }] }] });
+	assert.equal(connectedTableForWorksheet(odd.worksheets[0]).connection, "", "a workbook from older versions or by hand cannot break it");
+});

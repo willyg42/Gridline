@@ -19,6 +19,8 @@ import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerWorksheetEvents, renderWorksheetName } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
+import { loadConnections, registerConnectionEvents } from "./app/connections.js";
+import { activeConnectedTable } from "./app/workbook-access.js";
 import { closeColumnsPanel, registerColumnsPanelEvents, restoreColumnLayout } from "./app/columns-panel.js";
 import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
@@ -89,6 +91,7 @@ registerQueryInfoEvents();
 registerWorksheetEvents();
 registerCalculatedColumnEvents();
 registerSourceSetupEvents();
+registerConnectionEvents();
 registerShortcutSheet();
 
 renderWorksheetName();
@@ -97,5 +100,9 @@ updateSearchScope();
 elements.pageSize.value = String(state.pageSize);
 updateLocationHistoryControls();
 persistWorkbook();
+// A table on an added connection needs the list of open connections before its
+// first request; any other table starts at once and the list follows.
+const connectionsReady = loadConnections();
+if (activeConnectedTable()?.connection) await connectionsReady;
 if (state.source) loadPage();
 else showSourceSetup();

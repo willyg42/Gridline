@@ -135,6 +135,7 @@
 			name: `Connected table ${index}`,
 			anchor: { row: 1, column: 1 },
 			source: "",
+			connection: "",
 			columnLayout: emptyColumnLayout(),
 			view: defaultWorksheetView(),
 			formulas: {},
@@ -168,6 +169,8 @@
 		sheet.name = typeof options.name === "string" && options.name.trim() ? options.name.trim().slice(0, 60) : sheet.name;
 		table.name = typeof options.tableName === "string" && options.tableName.trim() ? options.tableName.trim() : table.name;
 		table.source = typeof options.source === "string" ? options.source : "";
+		// A worksheet made from another one reads from the same connection.
+		table.connection = typeof options.connection === "string" ? options.connection : "";
 		table.columnLayout = normalizeColumnLayout(options.columnLayout);
 		table.view = normalizeView({ ...(options.view || {}), pivot: { rows: [], columns: [], measures: [] } });
 		table.formulas = {};
@@ -191,6 +194,7 @@
 				column: Math.max(1, Number(source.anchor?.column) || 1),
 			},
 			source: sourceIdentifier,
+			connection: typeof source.connection === "string" ? source.connection : "",
 			columnLayout: normalizeColumnLayout(source.columnLayout),
 			view: normalizeView(source.view),
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
@@ -348,6 +352,7 @@
 						name: object.name,
 						anchor: { ...object.anchor },
 						source: object.source,
+						connection: typeof object.connection === "string" ? object.connection : "",
 						columnLayout: normalizeColumnLayout(object.columnLayout),
 						view: normalizeView(object.view),
 						formulas: { ...(object.formulas || {}) },

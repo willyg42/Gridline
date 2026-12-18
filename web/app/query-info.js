@@ -5,6 +5,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { formatBytes } from "./large-export-client.js";
+import { scopedFetch } from "./connection-scope.js";
 
 // queryInfo describes the result on screen: a group, a pivot's detail query,
 // or the current page of rows.
@@ -68,7 +69,7 @@ function renderQueryDialog() {
 async function showScannedBytes(info) {
 	if (!info.queryId || !state.source) return;
 	try {
-		const response = await fetch(`/api/v1/query-stats?${new URLSearchParams({ source: state.source, queryId: info.queryId })}`);
+		const response = await scopedFetch(`/api/v1/query-stats?${new URLSearchParams({ source: state.source, queryId: info.queryId })}`);
 		if (!response.ok) return;
 		const stats = await response.json();
 		if (queryInfo(activeResult()).queryId === info.queryId) elements.sqlMeta.textContent = describeQuery(info, stats);

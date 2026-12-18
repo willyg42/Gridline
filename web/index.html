@@ -18,6 +18,7 @@
         <div class="title-row">
           <h1><input id="connectedTableName" class="table-title" maxlength="80" aria-label="Table name" title="Rename this table" value="Connected table 1"></h1>
           <span class="table-source" id="connectedTableSource">Choose a Snowflake source</span>
+          <span class="table-connection" id="connectedTableConnection" hidden></span>
           <span class="saved-state" id="savedState" hidden><span></span> <span id="savedStateText"></span></span>
         </div>
         <div class="topbar-actions">
@@ -133,6 +134,7 @@
 			  <div class="source-results" id="sourceSearchResults" role="listbox" aria-label="Matching tables and views"></div>
 			</div>
 			<div class="source-selectors">
+			  <label id="sourceConnectionRow" hidden>Connection<select id="sourceConnection"></select></label>
 			  <label>Database<select id="sourceDatabase"></select></label>
 			  <label>Schema<select id="sourceSchema"></select></label>
 			  <label>Table or view<select id="sourceTableSelect"></select></label>
@@ -530,6 +532,8 @@
 		</details>
 		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection (secrets go to your system keychain)</label>
 		<label id="conn_nameRow" hidden>Name<input id="conn_profileName" placeholder="Production"></label>
+		<label class="connect-remember" id="conn_addRow" hidden><input type="checkbox" id="conn_add"> Add as another connection (keeps the current one signed in)</label>
+		<div class="connect-extras" id="conn_extras" hidden></div>
 		<p class="connect-status" id="connectionStatus" role="status"></p>
 		<div class="chart-dialog-actions">
 		  <button class="button ghost" id="connectionDisconnect" type="button" hidden>Use demo data</button>

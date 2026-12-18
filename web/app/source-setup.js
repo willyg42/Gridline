@@ -9,6 +9,7 @@ import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { renderWorksheetName } from "./worksheets.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
+import { connectionChoices, openConnections } from "./connection-scope.js";
 import { newCursorHistory } from "./paging.js";
 import {
 	addRecentSource, columnMatchesQuery, favoritesThenRecents, isFavoriteSource, readFavoriteSources, toggleFavoriteSource, writeFavoriteSources, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
@@ -17,7 +18,46 @@ import {
 
 // Recently opened tables are remembered per connection, so a table from one
 // account is never offered against another.
-const activeConnectionId = () => { try { return localStorage.getItem("gridline:connection-id") || "demo"; } catch { return "demo"; } };
+const activeConnectionId = () => {
+	let id = "demo";
+	try { id = localStorage.getItem("gridline:connection-id") || "demo"; } catch { /* the demo key */ }
+	// A table on an added connection keeps its own favourites and recents.
+	const label = activeConnectedTable()?.connection;
+	return label ? `${id}#${label}` : id;
+};
+
+// The connection the lists below were loaded for; a worksheet on another
+// connection starts from empty lists, never the previous account's tables.
+let loadedFor = "";
+
+// renderSourceConnection shows the connection picker only when there is a
+// choice: some connection has been added beside the main one.
+export function renderSourceConnection() {
+	const table = activeConnectedTable();
+	const label = table?.connection || "";
+	const show = openConnections().length > 0 || Boolean(label);
+	elements.sourceConnectionRow.hidden = !show;
+	if (!show) return;
+	const choices = connectionChoices(label);
+	elements.sourceConnection.replaceChildren(...choices.map((choice) => {
+		const option = document.createElement("option");
+		option.value = choice.value;
+		option.textContent = choice.label;
+		return option;
+	}));
+	elements.sourceConnection.value = label;
+}
+
+// chooseConnection points the worksheet's picker at another connection.
+async function chooseConnection(label) {
+	const table = activeConnectedTable();
+	if (!table || table.connection === label) return;
+	table.connection = label;
+	state.sourceSearchController?.abort();
+	state.setupColumnsController?.abort();
+	elements.sourceSearchInput.value = "";
+	await showSourceSetup();
+}
 
 function renderSearchResults(sources, summary) {
 	elements.sourceSearchStatus.textContent = summary;
@@ -125,6 +165,13 @@ export async function showSourceSetup() {
 	elements.selectionSummary.textContent = "";
 	elements.previous.disabled = true;
 	elements.next.disabled = true;
+	const label = activeConnectedTable()?.connection || "";
+	if (loadedFor !== label) {
+		state.databases = [];
+		state.sources = [];
+		loadedFor = label;
+	}
+	renderSourceConnection();
 	showRecentSources();
 	if (state.sources.length || state.databases.length) {
 		renderSourceSelectors();
@@ -330,6 +377,7 @@ function openSelectedSource() {
 }
 
 export function registerSourceSetupEvents() {
+	elements.sourceConnection.addEventListener("change", () => chooseConnection(elements.sourceConnection.value));
 	elements.sourceDatabase.addEventListener("change", async () => {
 		try {
 			await loadDatabaseSources(elements.sourceDatabase.value);

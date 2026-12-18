@@ -2,6 +2,16 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { isOpen } from "./connection-scope.js";
+
+// connectionBadge says which connection a table is on, when it is not the main
+// one: its name, and whether it is signed in.
+export function connectionBadge(label, open) {
+	if (!label) return { hidden: true, text: "", title: "", error: false };
+	return open
+		? { hidden: false, text: label, title: `Reading from ${label}`, error: false }
+		: { hidden: false, text: `${label} · not signed in`, title: "This connection is closed. Add it again from Connect to Snowflake.", error: true };
+}
 
 // statusStrip says what the strip under the title shows: nothing before a
 // table is chosen (the title says so), one line while the first page is read,
@@ -33,6 +43,11 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableSource.textContent = table.source || "";
 	elements.connectedTableSource.title = table.source || "";
 	elements.connectedTableSource.hidden = !chosen;
+	const badge = connectionBadge(chosen ? table.connection : "", isOpen(table.connection));
+	elements.connectedTableConnection.hidden = badge.hidden;
+	elements.connectedTableConnection.textContent = badge.text;
+	elements.connectedTableConnection.title = badge.title;
+	elements.connectedTableConnection.classList.toggle("error", badge.error);
 	elements.connectedTableRefreshState.className = state.connectedTableError ? "error" : "";
 	if (state.connectedTableError) {
 		elements.connectedTableRefreshState.textContent = "Refresh failed";
