@@ -45,7 +45,9 @@ change log records what shipped). Add anything new you notice while working.
 
 - A dropped workbook file is not bound for autosave, because the browser does
   not give its path.
-- Drag a CSV onto the window to open it; "Show in folder" after an export.
+- Drag a CSV onto the window to open it. This needs a decision first: a CSV is
+  not a Snowflake source, so it would mean loading it into a temporary or
+  scratch table, or a separate local-file mode.
 - Multiple windows or connections side by side.
 
 ## Trust, cost and limits

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportDefinition, exportHeading, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportDefinition, exportHeading, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -29,4 +29,12 @@ test("a cut export says so when the matching count is known", () => {
 	assert.equal(exportStartedText(body, false, String, 900), "Export started: every matching row, up to 1000, downloads as Sheet-1.csv");
 	assert.match(exportStartedText(body, false, String, null), /If more rows match, the file stops there; use Count matches/, "an unknown count is not presented as complete");
 	assert.match(exportStartedText(body, true, String, 5000), /every pivot cell/);
+});
+
+test("a saved export keeps the warning about a file that may stop at the row limit", () => {
+	const body = { rowLimit: 1000, fileName: "Sheet-1.csv" };
+	assert.equal(exportSavedText(body, false, String, 900, "a.csv"), "Saved a.csv");
+	assert.equal(exportSavedText(body, true, String, null, "a.csv"), "Saved a.csv");
+	assert.match(exportSavedText(body, false, String, 5000, "a.csv"), /^Saved a\.csv: only the first 1000 of 5000 matching rows.*Narrow the filter/);
+	assert.match(exportSavedText(body, false, String, null, "a.csv"), /the file stops there; use Count matches/);
 });

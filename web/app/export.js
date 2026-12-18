@@ -10,6 +10,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { measureName } from "./pivot-draft.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
+import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
@@ -80,6 +81,19 @@ export function exportStartedText(body, pivotShowing, formatNumber, knownRows = 
 	return `Export started: every ${pivotShowing ? "pivot cell" : "matching row"}, up to ${formatNumber(body.rowLimit)}, downloads as ${body.fileName}`;
 }
 
+// exportSavedText is the message once the desktop window has saved the file. It
+// keeps the same warning as exportStartedText about a file that may stop at the
+// row limit.
+export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName) {
+	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
+		return `Saved ${savedName}: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one export. Narrow the filter to get the rest.`;
+	}
+	if (!pivotShowing && Number.isFinite(body.rowLimit) && !Number.isFinite(knownRows)) {
+		return `Saved ${savedName}: up to ${formatNumber(body.rowLimit)} matching rows. If more rows match, the file stops there; use Count matches to check.`;
+	}
+	return `Saved ${savedName}`;
+}
+
 // exportAll asks the server for a one-time download link and lets the browser
 // stream the file to disk, so no rows pass through page memory.
 // Each "Export all rows" menu item names its file type; all of them wait while
@@ -113,14 +127,14 @@ async function exportAll(format = "csv") {
 			actions.showToast(body.error || "The export could not be started");
 			return;
 		}
-		const link = document.createElement("a");
-		link.href = `/api/v1/exports/${encodeURIComponent(body.id)}/download`;
-		link.download = body.fileName || "export.csv";
-		document.body.append(link);
-		link.click();
-		link.remove();
 		const knownRows = exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
-		actions.showToast(exportStartedText(body, pivotShowing, (value) => number.format(value), knownRows));
+		const formatRows = (value) => number.format(value);
+		const outcome = await saveDownload(`/api/v1/exports/${encodeURIComponent(body.id)}/download`, body.fileName || "export.csv", {
+			savedMessage: (name) => exportSavedText(body, pivotShowing, formatRows, knownRows, name),
+		});
+		// The desktop window reports its own result once the file is saved, or
+		// says nothing if the person cancelled; only a browser download "starts".
+		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows));
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {
