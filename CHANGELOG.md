@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- The staged-exports design now describes how a very large result would be written as several ordered files. This is documentation only; exports still write one file of at most 5 GB.
+
 ## 0.35.0 - 2026-12-17
 
 ### Added

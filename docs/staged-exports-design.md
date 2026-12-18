@@ -125,6 +125,57 @@ suggesting Parquet (which compresses well), fewer columns or a filter. One file
 is what people expect from an export; splitting it into parts can come later if
 it is needed.
 
+## Splitting a result into parts (planned, not built)
+
+Today a result that does not fit one 5 GB file fails with a message. This is
+the design for writing it as several files instead. Nothing here is built yet.
+
+**Why not let Snowflake split it.** Dropping `SINGLE = TRUE` lets Snowflake
+write many files in parallel, but it does not promise which rows land in which
+file, so the sorted order that makes an export reproducible (and that the
+real-account checks above rely on) would be lost across files. A person
+who sorted the grid expects part 2 to continue where part 1 stopped.
+
+**Write parts one after another, each by row-number range.** The export query
+already carries a row number in the export's order (step 2 above) when the rows
+have an order, and a result without an order is a stable result of one query.
+Part *k* is a `COPY INTO ... SINGLE = TRUE` over `RESULT_SCAN` of the same
+finished query, with `WHERE row_number > a AND row_number <= b` (or `LIMIT` and
+`OFFSET` for the unordered case). Parts run in sequence, so one job never
+holds more than one running copy, and every part is a complete, independently
+readable file: a CSV or TSV with its own header, Parquet with its own footer, JSON
+Lines with whole objects.
+
+**Choosing the part size.** Bytes per row are unknown until rows are written.
+Before the first part, the job writes the first few hundred thousand rows as a
+probe file, reads its size from `LIST`, removes it, and sizes parts to about
+3 GB (so there is room for the variation between rows). A part that still comes
+back over the limit is the failure the message already describes; the job then
+halves the part size once and retries that part before it gives up.
+
+**Job state.** The job keeps the same phases and adds `part` and `parts`
+(planned from the row limit and the probe, corrected when the real row count is
+known). The step that claims a phase claims the next part the same way, so two
+instances never write the same part. Each finished part is recorded in the job's
+file list, which already holds a list of files. A part that fails fails the
+job and the parts already written stay listed until the job is removed.
+
+**What the person sees.** The Exports list shows "Ready · 3 files" and one
+Download button per file, named `<name>-part-001.csv`, `-part-002.csv` and so
+on. There is no zip: a zip would have to be assembled on the server's disk or
+in memory, which is the cost this design avoids. Each download is the existing
+single-file stream, so the four-at-once and temporary-folder limits are
+unchanged.
+
+**Open questions.**
+- The overall row limit (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`) still applies; with
+  parts it can be raised, but the sort that produces the ordered result is the
+  slow step and is not made faster by splitting.
+- Excel stays out: it is never staged.
+- The probe adds one small copy and a `LIST` for every large export. It could
+  be skipped when the table's size and row count in `SOURCE_INFO` already give
+  a usable bytes-per-row estimate.
+
 Pivot exports stay streamed: a pivot's leaf cells come from a grouping-sets
 query whose rows need filtering before they are written, and pivots rarely
 reach the size where staging helps.
