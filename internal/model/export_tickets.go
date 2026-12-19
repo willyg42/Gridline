@@ -13,7 +13,9 @@ type ExportTicket struct {
 	Owner string `json:"-"`
 	// Connection is the added connection the export reads from ("" for the
 	// main one). A download link carries no header, so the ticket remembers it.
-	Connection   string     `json:"connection,omitempty"`
+	Connection string `json:"connection,omitempty"`
+	// AsOf is the time the export reads the table as of (RFC 3339), if pinned.
+	AsOf         string     `json:"asOf,omitempty"`
 	Spec         QuerySpec  `json:"spec"`
 	Pivot        *PivotSpec `json:"pivot,omitempty"`
 	MeasureNames []string   `json:"measureNames,omitempty"`

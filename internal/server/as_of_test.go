@@ -1,0 +1,121 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// pinnableDemo is the demo data standing in for a source with history.
+type pinnableDemo struct {
+	demo.Provider
+	mu   *sync.Mutex
+	seen *[]time.Time
+}
+
+func (provider pinnableDemo) SupportsAsOf() bool { return true }
+
+func (provider pinnableDemo) OpenExport(ctx context.Context, spec model.QuerySpec, limit int64) (model.ExportStream, error) {
+	at, _ := model.AsOfFrom(ctx)
+	provider.mu.Lock()
+	*provider.seen = append(*provider.seen, at)
+	provider.mu.Unlock()
+	return provider.Provider.OpenExport(ctx, spec, limit)
+}
+
+func doAsOf(handler http.Handler, method, path, body, asOf string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Test-Person", "ana")
+	if asOf != "" {
+		request.Header.Set(asOfHeader, asOf)
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	return recorder
+}
+
+func TestAPinnedTimeIsCheckedBeforeAnythingRuns(t *testing.T) {
+	app := identityApp()
+	app.provider = pinnableDemo{Provider: demo.Provider{}, mu: &sync.Mutex{}, seen: new([]time.Time)}
+	handler := app.routes()
+	now := time.Now().UTC()
+	for name, value := range map[string]string{
+		"junk":   "yesterday",
+		"future": now.Add(time.Hour).Format(time.RFC3339),
+		"old":    now.Add(-91 * 24 * time.Hour).Format(time.RFC3339),
+	} {
+		if recorder := doAsOf(handler, http.MethodGet, "/api/v1/count?source="+demoSource, "", value); recorder.Code != http.StatusBadRequest {
+			t.Errorf("%s: want 400, got %d", name, recorder.Code)
+		}
+	}
+}
+
+func TestADataSourceWithoutHistoryRefusesAPinnedTime(t *testing.T) {
+	handler := identityApp().routes()
+	recorder := doAsOf(handler, http.MethodGet, "/api/v1/count?source="+demoSource, "", time.Now().Add(-time.Hour).UTC().Format(time.RFC3339))
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "cannot be shown as of") {
+		t.Errorf("%d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAnExportKeepsThePinnedTimeUntilItIsDownloaded(t *testing.T) {
+	seen := new([]time.Time)
+	app := identityApp()
+	app.provider = pinnableDemo{Provider: demo.Provider{}, mu: &sync.Mutex{}, seen: seen}
+	handler := app.routes()
+	at := time.Now().Add(-2 * time.Hour).UTC().Truncate(time.Second)
+	body := `{"source":"` + demoSource + `","format":"csv","columns":["order_id"]}`
+	created := doAsOf(handler, http.MethodPost, "/api/v1/exports", body, at.Format(time.RFC3339))
+	if created.Code != http.StatusCreated {
+		t.Fatalf("%d %s", created.Code, created.Body.String())
+	}
+	var ticket exportResponse
+	_ = json.Unmarshal(created.Body.Bytes(), &ticket)
+	// The download link carries no header; the ticket remembers the time.
+	download := doAsOf(handler, http.MethodGet, "/api/v1/exports/"+ticket.ID+"/download", "", "")
+	if download.Code != http.StatusOK {
+		t.Fatalf("%d %s", download.Code, download.Body.String())
+	}
+	if len(*seen) != 1 || !(*seen)[0].Equal(at) {
+		t.Errorf("the export must read as of %v, saw %v", at, *seen)
+	}
+}
+
+func TestALargeExportCannotBePinnedYet(t *testing.T) {
+	app := identityApp()
+	app.provider = pinnableDemo{Provider: demo.Provider{}, mu: &sync.Mutex{}, seen: new([]time.Time)}
+	handler := app.routes()
+	body := `{"source":"` + demoSource + `","format":"csv","staged":true}`
+	recorder := doAsOf(handler, http.MethodPost, "/api/v1/exports", body, time.Now().Add(-time.Hour).UTC().Format(time.RFC3339))
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "earlier time") {
+		t.Errorf("%d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestAPinnedTimeGetsItsOwnCacheOwner(t *testing.T) {
+	ctx := withPrincipal(context.Background(), localPrincipal)
+	live := ownerFrom(ctx)
+	pinned := ownerFrom(model.WithAsOf(ctx, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)))
+	if live == pinned || !strings.HasPrefix(pinned, live+"@2026-12-18T09:00:00Z") {
+		t.Errorf("live %q pinned %q", live, pinned)
+	}
+}
+
+func TestSnowflakeHavingNoHistoryIsExplained(t *testing.T) {
+	app := identityApp()
+	recorder := httptest.NewRecorder()
+	app.writeProviderError(recorder, "count rows", errors.New("count Snowflake source rows: 000707 (02000): Time travel data is not available for table T."))
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "no history for this table at that time") || strings.Contains(recorder.Body.String(), "000707") {
+		t.Errorf("%d %s", recorder.Code, recorder.Body.String())
+	}
+}

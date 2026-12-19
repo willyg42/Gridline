@@ -1,12 +1,12 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
-	configureScope, connectionHeader, connectionLabel, notOpenMessage, resolveConnection, scopedFetch, scopesRequest, withConnectionHeader,
+	asOfHeader, configureScope, connectionHeader, connectionLabel, notOpenMessage, readsAsOf, resolveConnection, scopedFetch, scopesRequest, withConnectionHeader,
 } from "./connection-scope.js";
 import * as scope from "./connection-scope.js";
 
 // The scope is shared by every test that runs in this process; leave it as found.
-afterEach(() => configureScope({ label: () => "", extras: () => scope.openConnections() }));
+afterEach(() => configureScope({ label: () => "", asOf: () => "", extras: () => scope.openConnections() }));
 
 const east = { id: "c1", connection: { state: "connected", account: "org-east", user: "ANA", role: "READER" } };
 const west = { id: "c2", connection: { state: "connected", account: "org-west", user: "ANA" } };
@@ -91,4 +91,28 @@ test("the picker offers the main connection, each added one, and a missing one m
 	assert.equal(scope.isOpen("BOB @ org-gone"), false);
 	assert.equal(scope.isOpen(""), true);
 	scope.setConnections();
+});
+
+test("a pinned time goes only with requests that read the table's rows", async () => {
+	configureScope({ label: () => "", asOf: () => "2026-12-18T09:14:00.000Z" });
+	const seen = [];
+	const fetchImpl = async (url, init = {}) => { seen.push([url, init.headers?.get?.(asOfHeader) ?? null]); return {}; };
+	await scopedFetch("/api/v1/query-sessions", { method: "POST" }, fetchImpl);
+	await scopedFetch("/api/v1/count?source=X", {}, fetchImpl);
+	await scopedFetch("/api/v1/source-columns?source=X", {}, fetchImpl);
+	await scopedFetch("/api/v1/workbooks", {}, fetchImpl);
+	assert.deepEqual(seen, [
+		["/api/v1/query-sessions", "2026-12-18T09:14:00.000Z"],
+		["/api/v1/count?source=X", "2026-12-18T09:14:00.000Z"],
+		["/api/v1/source-columns?source=X", null],
+		["/api/v1/workbooks", null],
+	]);
+	assert.equal(readsAsOf("/api/v1/exports"), true);
+	assert.equal(readsAsOf("/api/v1/sources"), false);
+});
+
+test("without a pin no time is sent", async () => {
+	let init;
+	await scopedFetch("/api/v1/count?source=X", { method: "GET" }, async (_url, options) => { init = options; return {}; });
+	assert.equal(init.headers, undefined);
 });

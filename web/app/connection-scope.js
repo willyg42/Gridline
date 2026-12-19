@@ -10,6 +10,8 @@
 // This module holds no DOM and no workbook state; connections.js feeds it.
 
 export const connectionHeader = "X-Gridline-Connection";
+// A table pinned to an earlier time names it, for the requests that read its rows.
+export const asOfHeader = "X-Gridline-As-Of";
 
 // connectionLabel is the non-secret name a connected table remembers for its
 // connection: who, where and in which role. It never holds a credential.
@@ -36,18 +38,28 @@ export function scopesRequest(url) {
 	return scopedPaths.test(String(url));
 }
 
+// Only requests that read the table's rows carry the pinned time: not the
+// catalog, the table's columns or its history.
+const asOfPaths = /^\/api\/v1\/(query-sessions|count|counts|matching-count|distinct-values|column-statistics|pivot|exports)(?:[/?]|$)/;
+
+export function readsAsOf(url) {
+	return asOfPaths.test(String(url));
+}
+
 export function notOpenMessage(label) {
 	return `This table uses ${label}, which is not signed in. Choose Connect to Snowflake and add that connection again.`;
 }
 
 let activeLabel = () => "";
+let activeAsOf = () => "";
 let openExtras = () => connections.extras;
 let connections = { primary: "", extras: [] };
 
 // configureScope tells the module where to read the active table's connection
 // label and, for tests, the list of open added connections.
-export function configureScope({ label, extras }) {
+export function configureScope({ label, extras, asOf }) {
 	if (label) activeLabel = label;
+	if (asOf) activeAsOf = asOf;
 	if (extras) openExtras = extras;
 }
 
@@ -58,6 +70,8 @@ export function setConnections({ primary = "", extras = [] } = {}) {
 }
 
 export const openConnections = () => connections.extras;
+// primaryLabel names the main connection; it is empty on demo data.
+export const primaryLabel = () => connections.primary;
 export const isOpen = (label) => resolveConnection(label, openExtras()).open;
 
 // connectionChoices lists what a table's connection picker offers: the main
@@ -82,10 +96,11 @@ export function scopeFor(label = activeLabel(), extras = openExtras()) {
 
 // withConnectionHeader returns request options carrying the connection header
 // when the table is on an added connection.
-export function withConnectionHeader(init = {}, id = "") {
-	if (!id) return init;
+export function withConnectionHeader(init = {}, id = "", asOf = "") {
+	if (!id && !asOf) return init;
 	const headers = new Headers(init.headers || {});
-	headers.set(connectionHeader, id);
+	if (id) headers.set(connectionHeader, id);
+	if (asOf) headers.set(asOfHeader, asOf);
 	return { ...init, headers };
 }
 
@@ -98,5 +113,5 @@ export function scopedFetch(url, init = {}, fetchImpl = (...args) => fetch(...ar
 	} catch (error) {
 		return Promise.reject(error);
 	}
-	return fetchImpl(url, withConnectionHeader(init, id));
+	return fetchImpl(url, withConnectionHeader(init, id, readsAsOf(url) ? activeAsOf() : ""));
 }

@@ -112,13 +112,13 @@ var errExportCapacity = errors.New("too many exports are waiting; try again shor
 
 const exportsUnavailable = "exports are unavailable right now; try again shortly"
 
-func (store *exportStore) create(ctx context.Context, owner, connection string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, edits []model.ExportEdit, fileName string, format exportFormat) (string, time.Time, error) {
+func (store *exportStore) create(ctx context.Context, owner, connection string, asOf string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, edits []model.ExportEdit, fileName string, format exportFormat) (string, time.Time, error) {
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
 	}
 	ticket := model.ExportTicket{
-		ID: hex.EncodeToString(raw), Owner: owner, Connection: connection, Spec: spec, Pivot: pivot, MeasureNames: names, Edits: edits,
+		ID: hex.EncodeToString(raw), Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, Pivot: pivot, MeasureNames: names, Edits: edits,
 		FileName: fileName, Format: format.Name, RowLimit: store.limitFor(format), ExpiresAt: store.now().UTC().Add(exportTicketTTL),
 	}
 	if err := store.repository.Create(ctx, ticket); err != nil {
@@ -363,10 +363,14 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	fileName := exportFileName(request.FileName, format)
 	if request.Staged {
+		if asOfText(r.Context()) != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a large export cannot be prepared as of an earlier time yet; export fewer rows or return the table to now"})
+			return
+		}
 		app.startStagedExport(w, r, request, spec, format, fileName)
 		return
 	}
-	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, connectionFrom(r.Context()), spec, request.Pivot, request.MeasureNames, request.Edits, fileName, format)
+	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, request.Pivot, request.MeasureNames, request.Edits, fileName, format)
 	if err != nil {
 		message := err.Error()
 		if !errors.Is(err, errExportCapacity) {
@@ -412,6 +416,11 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	requestCtx := r.Context()
 	if ticket.Connection != "" {
 		requestCtx = withConnection(requestCtx, ticket.Connection)
+	}
+	if ticket.AsOf != "" {
+		if at, err := time.Parse(time.RFC3339, ticket.AsOf); err == nil {
+			requestCtx = model.WithAsOf(requestCtx, at)
+		}
 	}
 	provider, err := app.providerFor(requestCtx)
 	if errors.Is(err, errNoSuchConnection) {

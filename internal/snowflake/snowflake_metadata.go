@@ -195,7 +195,20 @@ func (provider *Provider) SourceColumns(parent context.Context, source string) (
 	return scoped.uiColumns(), nil
 }
 
+// providerForSource is the provider for one source. When the request pins a
+// time, it reads that source as of then.
 func (provider *Provider) providerForSource(parent context.Context, source string) (*Provider, error) {
+	scoped, err := provider.liveProviderForSource(parent, source)
+	if err != nil {
+		return nil, err
+	}
+	if at, ok := model.AsOfFrom(parent); ok {
+		return scoped.asOfProvider(at), nil
+	}
+	return scoped, nil
+}
+
+func (provider *Provider) liveProviderForSource(parent context.Context, source string) (*Provider, error) {
 	if source == "" {
 		if provider.source != "" {
 			return provider, nil

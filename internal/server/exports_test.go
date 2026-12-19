@@ -99,7 +99,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	store := newExportStore()
 	now := time.Now()
 	store.now = func() time.Time { return now }
-	id, _, err := store.create(context.Background(), "ana", "", model.QuerySpec{Source: "s"}, nil, nil, nil, "f.csv", exportFormats["csv"])
+	id, _, err := store.create(context.Background(), "ana", "", "", model.QuerySpec{Source: "s"}, nil, nil, nil, "f.csv", exportFormats["csv"])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestExportTicketsAreSingleUseOwnedAndExpire(t *testing.T) {
 	if _, _, ok, _ := store.take(context.Background(), id, "ana"); ok {
 		t.Fatal("a ticket works once")
 	}
-	id, _, _ = store.create(context.Background(), "ana", "", model.QuerySpec{}, nil, nil, nil, "f.csv", exportFormats["csv"])
+	id, _, _ = store.create(context.Background(), "ana", "", "", model.QuerySpec{}, nil, nil, nil, "f.csv", exportFormats["csv"])
 	now = now.Add(exportTicketTTL + time.Second)
 	if _, _, ok, _ := store.take(context.Background(), id, "ana"); ok {
 		t.Fatal("an expired ticket must not work")
