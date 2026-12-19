@@ -27,6 +27,13 @@ var (
 	// from what the earlier ones weighed.
 	stagedFirstPartRows int64 = 1_000_000
 	stagedMinPartRows   int64 = 50_000
+	// A result of at least stagedProbeMinRows rows is first sampled: its first
+	// stagedProbeRows rows are written and weighed, and if the whole result
+	// would be over stagedProbeLimit bytes it is written as parts straight
+	// away instead of failing a 5 GB write first.
+	stagedProbeMinRows int64 = 5_000_000
+	stagedProbeRows    int64 = 100_000
+	stagedProbeLimit   int64 = 4 << 30
 )
 
 // stagedPartTargetBytes is the size a part is aimed at, well under the 5 GB one
@@ -37,6 +44,12 @@ const stagedPartTargetBytes = 3 << 30
 func stagedPartFileName(fileName string, part int) string {
 	extension := path.Ext(fileName)
 	return fmt.Sprintf("%s-part-%03d%s", strings.TrimSuffix(fileName, extension), part, extension)
+}
+
+// stagedProbeFileName names the sample file: "name-probe.csv".
+func stagedProbeFileName(fileName string) string {
+	extension := path.Ext(fileName)
+	return strings.TrimSuffix(fileName, extension) + "-probe" + extension
 }
 
 // nextPartRows sizes the next part from the bytes per row of the parts written
@@ -118,11 +131,17 @@ func (store *stagedExportStore) startPart(ctx context.Context, exporter model.St
 		}
 		return next, nil
 	}
-	copyID, err := exporter.WriteStagedExport(ctx, model.StagedWrite{
+	return store.submitClaimed(ctx, exporter, job, next, model.StagedWrite{
 		JobID: job.ID, Spec: job.Spec, ResultID: job.ResultID, Format: job.Format, RowLimit: job.RowLimit,
 		FileName: stagedPartFileName(job.FileName, next.Part),
 		FromRow:  next.Written, ToRow: min(next.Written+next.PartRows, job.Rows), Numbered: job.Numbered,
 	})
+}
+
+// submitClaimed submits the copy for a step this instance has claimed (the job
+// is in the splitting phase) and moves the job on to writing.
+func (store *stagedExportStore) submitClaimed(ctx context.Context, exporter model.StagedExporter, job, next model.StagedExport, write model.StagedWrite) (model.StagedExport, error) {
+	copyID, err := exporter.WriteStagedExport(ctx, write)
 	if err != nil {
 		if errors.Is(err, model.ErrStagedNotSplittable) {
 			// Put the job back as it was, for the caller to fail it.
@@ -167,4 +186,39 @@ func (store *stagedExportStore) renumber(ctx context.Context, exporter model.Sta
 		return next, true, err
 	}
 	return claimed, true, nil
+}
+
+// probeFinished reads the sample's size, removes the sample, and starts the real
+// write: as parts when the whole result would not fit one file, as one file
+// otherwise (also when the sample could not be written). Only one instance wins
+// the claim, so only it removes the sample and submits the copy.
+func (store *stagedExportStore) probeFinished(ctx context.Context, exporter model.StagedExporter, job model.StagedExport) (model.StagedExport, error) {
+	files, err := exporter.StagedFiles(ctx, job.ID)
+	if err != nil {
+		return job, err
+	}
+	sample := filesSize(files)
+	next := job
+	next.Probing, next.Phase, next.QueryID = false, model.StagedSplitting, ""
+	projected := float64(sample) / float64(stagedProbeRows) * float64(job.Rows)
+	inParts := sample > 0 && int64(projected) > stagedProbeLimit
+	if inParts {
+		next.PartRows, next.Part, next.Written = min(nextPartRows(stagedProbeRows, sample), job.Rows), 1, 0
+	}
+	if won, err := store.claim(ctx, &next, model.StagedWriting); err != nil || !won {
+		if err != nil {
+			return job, err
+		}
+		return next, nil
+	}
+	if err := exporter.RemoveStagedFiles(ctx, job.ID); err != nil {
+		store.logger.Error("remove staged export sample", "error", err)
+	}
+	write := model.StagedWrite{JobID: job.ID, Spec: job.Spec, ResultID: job.ResultID, Format: job.Format, RowLimit: job.RowLimit, FileName: job.FileName}
+	store.logger.Info("staged export sampled", "person", job.Owner, "rows", job.Rows, "sampleBytes", sample, "projectedBytes", int64(projected), "inParts", inParts, "partRows", next.PartRows)
+	if inParts {
+		write.FileName = stagedPartFileName(job.FileName, next.Part)
+		write.FromRow, write.ToRow = 0, min(next.PartRows, job.Rows)
+	}
+	return store.submitClaimed(ctx, exporter, job, next, write)
 }

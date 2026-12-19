@@ -164,6 +164,8 @@ func (store *stagedExportStore) advance(ctx context.Context, exporter model.Stag
 	switch {
 	case state.Failed && job.Phase == model.StagedQuerying:
 		return store.finish(ctx, exporter, job, model.StagedFailed, stagedQueryFailed, state.Problem)
+	case state.Failed && job.Probing:
+		return store.probeFinished(ctx, exporter, job)
 	case state.Failed:
 		// A write that failed may have been too big for one file: try parts, or
 		// a smaller part, before giving up.
@@ -193,6 +195,8 @@ func (store *stagedExportStore) advance(ctx context.Context, exporter model.Stag
 		return job, nil
 	case job.Phase == model.StagedQuerying:
 		return store.write(ctx, exporter, job, state.Rows)
+	case job.Probing:
+		return store.probeFinished(ctx, exporter, job)
 	case job.PartRows > 0:
 		return store.partFinished(ctx, exporter, job)
 	default:
@@ -235,6 +239,22 @@ func (store *stagedExportStore) write(ctx context.Context, exporter model.Staged
 		// The query was run again for the row number: write it in parts straight away.
 		next.PartRows = min(stagedFirstPartRows, next.Rows)
 		return store.startPart(ctx, exporter, next, false)
+	}
+	if next.Rows >= stagedProbeMinRows {
+		// An ordered result this big is sampled first; one that cannot be cut
+		// into parts just skips the sample.
+		probe := model.StagedWrite{
+			JobID: job.ID, Spec: job.Spec, ResultID: next.ResultID, Format: job.Format, RowLimit: job.RowLimit,
+			FileName: stagedProbeFileName(job.FileName), ToRow: stagedProbeRows,
+		}
+		if copyID, err := exporter.WriteStagedExport(ctx, probe); err == nil {
+			claimed := next
+			claimed.QueryID, claimed.Probing = copyID, true
+			if _, err := store.repository.Advance(ctx, claimed, model.StagedWriting); err != nil {
+				return next, err
+			}
+			return claimed, nil
+		}
 	}
 	copyID, err := exporter.WriteStagedExport(ctx, model.StagedWrite{
 		JobID: job.ID, Spec: job.Spec, ResultID: next.ResultID, Format: job.Format, FileName: job.FileName, RowLimit: job.RowLimit,

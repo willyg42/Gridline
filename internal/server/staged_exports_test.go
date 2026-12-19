@@ -596,3 +596,86 @@ func TestPartFileNamesAndSizes(t *testing.T) {
 		t.Fatalf("huge rows are floored, got %d", got)
 	}
 }
+
+func probeSizes(t *testing.T) {
+	t.Helper()
+	minRows, rows, limit := stagedProbeMinRows, stagedProbeRows, stagedProbeLimit
+	stagedProbeMinRows, stagedProbeRows, stagedProbeLimit = 500, 100, 10000
+	t.Cleanup(func() { stagedProbeMinRows, stagedProbeRows, stagedProbeLimit = minRows, rows, limit })
+}
+
+// probedJob runs a job to the point where its sample has been written and
+// weighed at sampleBytes.
+func probedJob(t *testing.T, a, b http.Handler, warehouse *stagedWarehouse, sampleBytes int64) stagedExportView {
+	t.Helper()
+	job := startStaged(t, a, "ana", "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1000})
+	stagedStatus(t, b, "ana", job.ID)
+	if len(warehouse.writes) != 1 || warehouse.writes[0].ToRow != 100 || warehouse.writes[0].FileName != "Orders-2026-probe.csv" {
+		t.Fatalf("a large result is sampled first: %+v", warehouse.writes)
+	}
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026-probe.csv", Size: sampleBytes}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	return job
+}
+
+func TestARowSizeSampleSendsAResultThatWillNotFitStraightToParts(t *testing.T) {
+	probeSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	job := probedJob(t, a, b, warehouse, 5000) // 50 bytes a row: 50,000 bytes in all, over the limit
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "preparing" {
+		t.Fatalf("%+v", view)
+	}
+	if len(warehouse.removed) != 1 {
+		t.Fatalf("the sample is removed once: %v", warehouse.removed)
+	}
+	if len(warehouse.writes) != 2 || warehouse.writes[1].FileName != "Orders-2026-part-001.csv" || warehouse.writes[1].FromRow != 0 {
+		t.Fatalf("part one starts after the sample: %+v", warehouse.writes)
+	}
+	// The other instance sees the job as already moved on.
+	stagedStatus(t, b, "ana", job.ID)
+	if len(warehouse.writes) != 2 || len(warehouse.removed) != 1 {
+		t.Fatalf("one winner: writes %d, removed %v", len(warehouse.writes), warehouse.removed)
+	}
+}
+
+func TestARowSizeSampleLetsAResultThatFitsBeWrittenAsOneFile(t *testing.T) {
+	probeSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	job := probedJob(t, a, b, warehouse, 500) // 5 bytes a row: 5,000 bytes in all
+	stagedStatus(t, a, "ana", job.ID)
+	if len(warehouse.writes) != 2 || warehouse.writes[1].FileName != "Orders-2026.csv" || warehouse.writes[1].ToRow != 0 {
+		t.Fatalf("one file after the sample: %+v", warehouse.writes)
+	}
+	if len(warehouse.removed) != 1 {
+		t.Fatalf("the sample is removed: %v", warehouse.removed)
+	}
+}
+
+func TestAFailedSampleStillWritesOneFile(t *testing.T) {
+	probeSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1000})
+	stagedStatus(t, b, "ana", job.ID)
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "sample failed"})
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "preparing" {
+		t.Fatalf("%+v", view)
+	}
+	if len(warehouse.writes) != 2 || warehouse.writes[1].FileName != "Orders-2026.csv" {
+		t.Fatalf("writes: %+v", warehouse.writes)
+	}
+}
+
+func TestAResultWithNoRowOrderIsNotSampled(t *testing.T) {
+	probeSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	warehouse.splitErr = model.ErrStagedNotSplittable
+	job := startStaged(t, a, "ana", "csv")
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1000})
+	stagedStatus(t, b, "ana", job.ID)
+	// The sample could not be cut, so the one file is written at once.
+	if len(warehouse.writes) != 2 || warehouse.writes[1].FileName != "Orders-2026.csv" || warehouse.writes[1].ToRow != 0 {
+		t.Fatalf("writes: %+v", warehouse.writes)
+	}
+}
