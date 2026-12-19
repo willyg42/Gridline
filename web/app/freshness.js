@@ -10,7 +10,8 @@ import { agoText, number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showToast } from "./toast.js";
 import { renderChangeNotice } from "./change-notice.js";
-import { addSpend, addWorkbookSpend, dayKey, readLedger, readLimit, readWorkbookTallies, shouldAlert, writeLedger, writeWorkbookTallies } from "./spend-ledger.js";
+import { loadFromServer, sendSpend } from "./spend-sync.js";
+import { addSpend, addWorkbookSpend, dayKey, readLedger, readLimit, readWorkbookTallies, shouldAlert, writeLedger, writeLimit, writeWorkbookTallies } from "./spend-ledger.js";
 
 export function creditsFor(elapsedMs, creditsPerHour) {
 	if (!Number.isFinite(elapsedMs) || !(creditsPerHour > 0)) return null;
@@ -61,7 +62,7 @@ export function warehouseStateText(info) {
 }
 
 // computeDisplay shows the warehouse, its size and state, and the estimated cost.
-export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null, workbook = null }) {
+export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null, workbook = null, shared = false }) {
 	const size = info?.warehouseSize || "";
 	const rate = info?.creditsPerHour || 0;
 	const idle = warehouseStateText(info);
@@ -78,8 +79,8 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`workbook ≈${formatCredits(workbook.credits)}`);
 		title += `Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
-			`${workbook?.queries ? `This workbook in this browser: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
-			`${today?.queries ? `Today in this browser: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
+			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
+			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
 			"Actual billing is per second with a one-minute minimum when the warehouse resumes, and the warehouse is shared, so treat this as a guide.";
 	} else if (info) {
 		title += "The warehouse size is not visible to this role, so no cost estimate is shown.";
@@ -109,12 +110,63 @@ export function recordToday(elapsedMs, storage = globalThis.localStorage, now = 
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	ledger = addSpend(ledger, day, creditsFor(elapsedMs, info?.creditsPerHour || 0));
 	const limit = readLimit(storage);
-	if (shouldAlert(ledger, limit)) {
+	// With the ledger on the server, the server says when the alert is due.
+	if (!serverLedger && shouldAlert(ledger, limit)) {
 		ledger = { ...ledger, warned: true };
 		showToast(`Today's estimated warehouse use reached ${formatCredits(limit)}, your alert figure. It is an estimate; Gridline does not stop queries.`);
 	}
 	writeLedger(storage, ledger);
 	recordWorkbook(storage, now, creditsFor(elapsedMs, info?.creditsPerHour || 0));
+	if (serverLedger) shareSpend(storage, day, creditsFor(elapsedMs, info?.creditsPerHour || 0));
+}
+
+// True once the server has answered with this person's ledger.
+let serverLedger = false;
+let sentCount = 0;
+let appliedCount = 0;
+
+// shareSpend adds the query to the person's ledger on the server and takes back
+// the totals, which include what other browsers have counted. An answer that
+// arrives after a later one is ignored.
+function shareSpend(storage, day, credits) {
+	const sent = ++sentCount;
+	sendSpend(day, workbookKey(), credits).then((figures) => {
+		if (!figures || sent < appliedCount) return;
+		appliedCount = sent;
+		applyServerFigures(storage, figures);
+		if (figures.alert) showToast(`Today's estimated warehouse use reached ${formatCredits(figures.limit)}, your alert figure. It is an estimate; Gridline does not stop queries.`);
+		renderFreshness();
+	});
+}
+
+function applyServerFigures(storage, figures) {
+	ledger = figures.ledger;
+	workbookTallies = figures.tallies;
+	writeLedger(storage, figures.ledger);
+	writeWorkbookTallies(storage, figures.tallies);
+	writeLimit(storage, figures.limit);
+}
+
+// useServerLedger asks the server for the person's ledger. When it keeps one,
+// the figures here follow it from then on.
+export async function useServerLedger(storage = globalThis.localStorage, now = new Date()) {
+	if (!storage) return false;
+	const figures = await loadFromServer(storage, dayKey(now));
+	if (!figures) return false;
+	serverLedger = true;
+	ledger = figures.ledger;
+	workbookTallies = figures.tallies;
+	renderFreshness();
+	return true;
+}
+
+export const usingServerLedger = () => serverLedger;
+
+// stopServerLedger goes back to this browser's own tally (used by tests).
+export function stopServerLedger() {
+	serverLedger = false;
+	ledger = null;
+	workbookTallies = null;
 }
 
 // The running tally of the open workbook, kept with this browser.
@@ -198,7 +250,7 @@ export function renderFreshness() {
 	renderChangeNotice();
 	const spend = state.spend?.source === state.source ? state.spend : null;
 	const active = state.pivotResult?.leaf || state.page;
-	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), workbook: workbookSpend(), limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
+	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), workbook: workbookSpend(), shared: serverLedger, limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
 	elements.warehouse.textContent = compute.value;
 	elements.warehouseDetail.textContent = compute.detail;
 	elements.warehouseMetric.title = compute.title;
@@ -230,6 +282,7 @@ export async function loadSourceInfo(force = false) {
 
 export function registerFreshnessEvents() {
 	apiHooks.onResult = observeResult;
+	useServerLedger();
 	// "Read 2 min ago" has to keep moving while the page sits open.
 	setInterval(renderFreshness, 30_000);
 	// A warehouse suspends while the page sits idle, so look again when the

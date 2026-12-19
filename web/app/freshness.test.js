@@ -135,3 +135,42 @@ test("the workbook's running figure is shown once it says more than today's", ()
 	const same = fresh.computeDisplay({ warehouse: "WH", info, lastMs: 0, spend: null, today, workbook: { queries: 2, credits: 0.1, since: "2026-12-19T09:00:00Z" } });
 	assert.doesNotMatch(same.detail, /workbook/);
 });
+
+test("figures from the server say they are the person's, not this browser's", () => {
+	const out = fresh.computeDisplay({ warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2 }, lastMs: 0, spend: null, today: { credits: 1, queries: 2 }, shared: true });
+	assert.match(out.title, /Today for you: about 1\.00 credits/);
+});
+
+test("with the server's ledger, a query is sent and the totals come back, with the alert once", async () => {
+	const store = new Map();
+	const storage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), removeItem: (key) => store.delete(key) };
+	state.source = "A";
+	state.sourceInfo = { source: "A", info: { creditsPerHour: 1 } };
+	state.worksheets = [{ id: "wk1" }];
+	const day = new Date(2032, 0, 5);
+	const sent = [];
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = async (url, init) => {
+		sent.push([url, init?.method || "GET", init?.body && JSON.parse(init.body)]);
+		const body = url.startsWith("/api/v1/spend?")
+			? { day: "2032-01-05", credits: 4, queries: 9, warned: false, limit: 5, workbooks: { wk1: { credits: 4, queries: 9, since: "a", last: "b" } } }
+			: { day: "2032-01-05", credits: 5.1, queries: 10, warned: true, limit: 5, alert: true, workbooks: { wk1: { credits: 5.1, queries: 10, since: "a", last: "b" } } };
+		return { ok: true, json: async () => body };
+	};
+	try {
+		assert.equal(await fresh.useServerLedger(storage, day), true);
+		assert.equal(fresh.usingServerLedger(), true);
+		assert.equal(fresh.todaySpend(storage, day).queries, 9, "the server's figure, not this browser's");
+		fresh.recordToday(3_600_000 * 0.1, storage, day);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		const post = sent.find((call) => call[1] === "POST");
+		assert.equal(post[2].workbook, "wk1");
+		assert.equal(post[2].day, "2032-01-05");
+		assert.ok(Math.abs(post[2].credits - 0.1) < 1e-9);
+		assert.equal(fresh.todaySpend(storage, day).queries, 10, "the server's total replaces the local count");
+		assert.equal(fresh.workbookSpend(storage).queries, 10);
+	} finally {
+		fresh.stopServerLedger();
+		globalThis.fetch = realFetch;
+	}
+});
