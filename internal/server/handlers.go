@@ -312,7 +312,13 @@ func (app application) writeProviderError(w http.ResponseWriter, operation strin
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": model.ErrSearchDisabled.Error()})
 		return
 	}
-	if strings.Contains(strings.ToLower(message), "snowflake") {
+	lower := strings.ToLower(message)
+	if strings.Contains(lower, "time travel data is not available") || strings.Contains(lower, "future data is not yet available") {
+		// Reading as of a time Snowflake cannot serve: the person can pick another.
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Snowflake has no history for this table at that time: it is older than the table's time travel period, or earlier than the table existed. Choose a later time."})
+		return
+	}
+	if strings.Contains(lower, "snowflake") {
 		message = "Snowflake request failed; check the server logs for details"
 		status = http.StatusBadGateway
 	}
@@ -362,6 +368,14 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			ctx = withConnection(ctx, id)
+		}
+		if raw := r.Header.Get(asOfHeader); raw != "" {
+			asOfCtx, status, message := app.withAsOfFrom(ctx, raw)
+			if message != "" {
+				writeJSON(w, status, map[string]string{"error": message})
+				return
+			}
+			ctx = asOfCtx
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 		app.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(started))

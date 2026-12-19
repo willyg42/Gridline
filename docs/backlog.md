@@ -65,8 +65,13 @@ change log records what shipped). Add anything new you notice while working.
   confirmation already precedes column statistics
   on tables of 100 million rows or more; pivots wait for an explicit Update there,
   and exports and exact counts are explicit actions.
-- Snapshots: pin a result as of a time where the source supports it, refresh on
-  open or on a schedule, and show what changed since the last refresh.
+- Snapshots: a worksheet can be pinned to an earlier time (the As of button),
+  but not yet refreshed on open or on a schedule, and nothing shows what changed
+  since the last refresh. A large export (prepared in Snowflake) cannot be
+  pinned yet. Closing an added connection does not stop the query sessions
+  made while pinned; they expire on their own. Not checked: that a pinned view
+  shows different rows from the live one (that needs the test table changed
+  after the pinned time), or a pinned pivot or export against a real account.
 - Local runs write a log file (the current run and the one before it, 5 MB
   each at most, in the Gridline folder of the user's config directory). File ›
   Open log folder opens it.

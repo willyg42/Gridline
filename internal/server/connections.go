@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/willyg42/gridline/internal/demo"
 	"github.com/willyg42/gridline/internal/model"
@@ -667,5 +668,10 @@ func ownerID(person, connection string) string {
 
 // ownerFrom is ownerID for the request in ctx.
 func ownerFrom(ctx context.Context) string {
-	return ownerID(principalFrom(ctx).ID, connectionFrom(ctx))
+	owner := ownerID(principalFrom(ctx).ID, connectionFrom(ctx))
+	// A pinned time reads different rows, so it never shares a cache entry.
+	if at, ok := model.AsOfFrom(ctx); ok {
+		owner += "@" + at.Format(time.RFC3339)
+	}
+	return owner
 }

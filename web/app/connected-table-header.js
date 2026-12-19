@@ -3,6 +3,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isOpen } from "./connection-scope.js";
+import { renderAsOf } from "./as-of.js";
 
 // connectionBadge says which connection a table is on, when it is not the main
 // one: its name, and whether it is signed in.
@@ -33,6 +34,7 @@ function renderStatusStrip(table) {
 export function renderConnectedTableHeader() {
 	const table = activeConnectedTable();
 	renderStatusStrip(table);
+	renderAsOf();
 	if (!table) return;
 	// Before a table is chosen the title is empty and says so, rather than
 	// showing a made-up name; it can be renamed once there is a table.

@@ -676,6 +676,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .connect-extra { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .table-connection { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .table-connection::before { content: "· "; }
+.tool-button.pinned { background: var(--accent-soft, #e8f0fe); color: var(--accent, #1a56db); }
 .table-connection.error { color: var(--danger, #b3261e); cursor: pointer; text-decoration: underline dotted; }
 .table-source { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .saved-state { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }

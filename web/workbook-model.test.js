@@ -336,3 +336,13 @@ test("a connected table remembers which connection it is on, by label only", () 
 	const odd = normalizeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: "a", worksheets: [{ id: "a", name: "A", objects: [{ type: "connectedTable", id: "t", connection: 5 }] }] });
 	assert.equal(connectedTableForWorksheet(odd.worksheets[0]).connection, "", "a workbook from older versions or by hand cannot break it");
 });
+
+test("a connected table remembers a pinned time and drops one that is not a date", () => {
+	const sheet = createDetailWorksheet({ index: 2, name: "Detail", source: "DB.S.T", asOf: "2026-12-18T09:14:00Z" });
+	assert.equal(connectedTableForWorksheet(sheet).asOf, "2026-12-18T09:14:00.000Z");
+	const saved = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	assert.equal(saved.worksheets[0].objects[0].asOf, "2026-12-18T09:14:00.000Z");
+	assert.equal(connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).asOf, "2026-12-18T09:14:00.000Z");
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, asOf: "not a time" })).asOf, "");
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 4 })).asOf, "");
+});

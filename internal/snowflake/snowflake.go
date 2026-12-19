@@ -69,10 +69,14 @@ type Provider struct {
 	searchConfig    string
 	sourcesMu       sync.Mutex
 	scopedProviders map[string]*Provider
-	catalogs        map[string]cachedCatalog
-	columnsMu       sync.Mutex
-	columnCatalogs  map[string]cachedColumnNames
-	infoCache       sourceInfoCache
+	// asOfProviders are this source read at a pinned time, by time.
+	asOfProviders map[string]*Provider
+	// asOf is set on a provider that reads at a pinned time.
+	asOf           time.Time
+	catalogs       map[string]cachedCatalog
+	columnsMu      sync.Mutex
+	columnCatalogs map[string]cachedColumnNames
+	infoCache      sourceInfoCache
 	// queries runs staged-export statements in the background; nil uses the
 	// driver (tests replace it).
 	queries backgroundQueries
@@ -100,6 +104,9 @@ func (provider *Provider) RequestExactRowCount(parent context.Context, source st
 	if err != nil {
 		return model.ExactCountStatus{}, err
 	}
+	if !scoped.asOf.IsZero() {
+		return scoped.pinnedCount(parent)
+	}
 	if provider.personCounts != nil {
 		return provider.countCoordinator.requestWith(parent, provider.personCounts.key(scoped.source), provider.personCounts.prepare(scoped))
 	}
@@ -113,6 +120,9 @@ func (provider *Provider) ExactRowCountStatus(parent context.Context, source str
 	scoped, err := provider.providerForSource(parent, source)
 	if err != nil {
 		return model.ExactCountStatus{}, err
+	}
+	if !scoped.asOf.IsZero() {
+		return scoped.pinnedCount(parent)
 	}
 	if provider.personCounts != nil {
 		return provider.countCoordinator.Status(parent, provider.personCounts.key(scoped.source))

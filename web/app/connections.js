@@ -25,7 +25,7 @@ export async function loadConnections(fetchImpl = (...args) => fetch(...args)) {
 }
 
 export function registerConnectionEvents() {
-	configureScope({ label: () => activeConnectedTable()?.connection || "" });
+	configureScope({ label: () => activeConnectedTable()?.connection || "", asOf: () => activeConnectedTable()?.asOf || "" });
 	// The Connect dialog says when it adds or closes a connection.
 	document.addEventListener("gridline:connections-changed", async () => {
 		const label = activeConnectedTable()?.connection || "";

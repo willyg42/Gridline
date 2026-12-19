@@ -194,6 +194,7 @@
           </div>
           <div class="toolbar-right">
             <span id="connectedTableRefreshState">Not queried yet</span>
+            <button class="tool-button" id="asOfButton" type="button" title="Read this table as it was at an earlier time" hidden><span>◷</span> <span id="asOfButtonText">As of</span></button>
             <button class="tool-button" id="sqlButton" type="button" title="Show the SQL Snowflake ran for this result"><span>⌘</span> SQL</button>
             <button class="icon-button" id="densityButton" type="button" aria-pressed="true" title="Compact rows (click for comfortable)">☰</button>
             <button class="icon-button" id="refreshButton" title="Refresh">↻</button>
@@ -432,6 +433,15 @@
 		<label>Alert at (credits)<input id="dailyAlertInput" type="text" inputmode="decimal" placeholder="Off" autocomplete="off"></label>
 		<p class="field-error" id="dailyAlertError" role="alert" hidden></p>
 		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button primary" id="dailyAlertSave" type="submit">Save</button></div>
+	  </form>
+	</dialog>
+	<dialog class="value-dialog" id="asOfDialog" aria-labelledby="asOfTitle">
+	  <form method="dialog" class="value-dialog-body" id="asOfForm">
+		<h2 id="asOfTitle">Read this table as of a time</h2>
+		<p id="asOfText">Rows, counts, filters, pivots and exports for this worksheet will show the table as Snowflake held it then (time travel). Snowflake keeps history for a limited time, up to 90 days.</p>
+		<label>As of<input id="asOfInput" type="datetime-local" step="60" required></label>
+		<p class="field-error" id="asOfError" role="alert" hidden></p>
+		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button ghost" id="asOfLive" type="button" hidden>Back to now</button><button class="button primary" id="asOfSave" type="submit">Read as of this time</button></div>
 	  </form>
 	</dialog>
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">

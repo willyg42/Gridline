@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **As of**: a worksheet's table can be read as Snowflake held it at an earlier time, up to 90 days back (the table's time travel). Choose the As of button above the grid, pick a date and time, and rows, counts, filters, pivots, statistics and exports all read that moment. The pin is saved with the workbook, and Back to now removes it. Demo data has no history, so the button is hidden there. Large exports prepared in Snowflake cannot be pinned yet.
+
 ## 0.45.0 - 2026-12-17
 
 ### Added

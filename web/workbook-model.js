@@ -123,6 +123,11 @@
 		};
 	}
 
+	// validAsOf keeps a pinned time only when it is a real date and time.
+	function validAsOf(value) {
+		return typeof value === "string" && value && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : "";
+	}
+
 	function connectedTableName(source, index) {
 		const parts = String(source || "").split(".").filter(Boolean);
 		return parts.at(-1) || `Connected table ${index}`;
@@ -136,6 +141,7 @@
 			anchor: { row: 1, column: 1 },
 			source: "",
 			connection: "",
+			asOf: "",
 			columnLayout: emptyColumnLayout(),
 			view: defaultWorksheetView(),
 			formulas: {},
@@ -171,6 +177,7 @@
 		table.source = typeof options.source === "string" ? options.source : "";
 		// A worksheet made from another one reads from the same connection.
 		table.connection = typeof options.connection === "string" ? options.connection : "";
+		table.asOf = validAsOf(options.asOf);
 		table.columnLayout = normalizeColumnLayout(options.columnLayout);
 		table.view = normalizeView({ ...(options.view || {}), pivot: { rows: [], columns: [], measures: [] } });
 		table.formulas = {};
@@ -195,6 +202,7 @@
 			},
 			source: sourceIdentifier,
 			connection: typeof source.connection === "string" ? source.connection : "",
+			asOf: validAsOf(source.asOf),
 			columnLayout: normalizeColumnLayout(source.columnLayout),
 			view: normalizeView(source.view),
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
@@ -353,6 +361,7 @@
 						anchor: { ...object.anchor },
 						source: object.source,
 						connection: typeof object.connection === "string" ? object.connection : "",
+						asOf: validAsOf(object.asOf),
 						columnLayout: normalizeColumnLayout(object.columnLayout),
 						view: normalizeView(object.view),
 						formulas: { ...(object.formulas || {}) },
