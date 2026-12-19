@@ -315,16 +315,17 @@ func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
 	store := newStagedExportStore(newMemoryStagedRepository(10))
 	clock := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	store.now = func() time.Time { return clock }
-	job, err := store.start(context.Background(), warehouse, "local", model.QuerySpec{Source: "orders"}, "orders.csv", "csv")
+	job, err := store.start(context.Background(), warehouse, "local", "", model.QuerySpec{Source: "orders"}, "orders.csv", "csv")
 	if err != nil {
 		t.Fatal(err)
 	}
-	store.sweep(warehouse)
+	only := func(string) model.StagedExporter { return warehouse }
+	store.sweep(only)
 	if len(warehouse.removed) != 0 {
 		t.Fatal("nothing has expired yet")
 	}
 	clock = clock.Add(stagedKeepFor)
-	store.sweep(warehouse)
+	store.sweep(only)
 	if len(warehouse.removed) != 1 || warehouse.removed[0] != job.ID {
 		t.Fatalf("removed = %v", warehouse.removed)
 	}

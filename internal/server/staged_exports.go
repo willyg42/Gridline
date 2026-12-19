@@ -115,14 +115,14 @@ func viewStagedExport(job model.StagedExport) stagedExportView {
 }
 
 // start records a job and submits its query.
-func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner string, spec model.QuerySpec, fileName, format string) (model.StagedExport, error) {
+func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection string, spec model.QuerySpec, fileName, format string) (model.StagedExport, error) {
 	id, err := newOpaqueID()
 	if err != nil {
 		return model.StagedExport{}, err
 	}
 	now := store.now().UTC()
 	job := model.StagedExport{
-		ID: id, Owner: owner, Spec: spec, FileName: fileName, Format: format, RowLimit: store.rowLimit,
+		ID: id, Owner: owner, Connection: connection, Spec: spec, FileName: fileName, Format: format, RowLimit: store.rowLimit,
 		Phase: model.StagedQuerying, CreatedAt: now, ExpiresAt: now.Add(stagedKeepFor),
 	}
 	if err := store.repository.Create(ctx, job, store.limits); err != nil {
@@ -309,7 +309,7 @@ func (store *stagedExportStore) remove(ctx context.Context, exporter model.Stage
 // them. It runs only where that identity is available without a request (one
 // connection for everyone); with caller identity each person's expired jobs
 // are removed on their next visit instead.
-func (store *stagedExportStore) startSweeper(every time.Duration, exporter func() model.StagedExporter) {
+func (store *stagedExportStore) startSweeper(every time.Duration, exporter func(connection string) model.StagedExporter) {
 	store.started.Do(func() {
 		go func() {
 			ticker := time.NewTicker(every)
@@ -319,17 +319,14 @@ func (store *stagedExportStore) startSweeper(every time.Duration, exporter func(
 				case <-store.stop:
 					return
 				case <-ticker.C:
-					store.sweep(exporter())
+					store.sweep(exporter)
 				}
 			}
 		}()
 	})
 }
 
-func (store *stagedExportStore) sweep(exporter model.StagedExporter) {
-	if exporter == nil {
-		return
-	}
+func (store *stagedExportStore) sweep(exporter func(connection string) model.StagedExporter) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	expired, err := store.repository.ListExpired(ctx, store.now().UTC(), stagedSweepBatch)
@@ -338,7 +335,13 @@ func (store *stagedExportStore) sweep(exporter model.StagedExporter) {
 		return
 	}
 	for _, job := range expired {
-		if err := store.remove(ctx, exporter, job); err != nil {
+		// A job on a connection that was closed keeps its files until that
+		// connection is added again; the next sweep tries once more.
+		owner := exporter(job.Connection)
+		if owner == nil {
+			continue
+		}
+		if err := store.remove(ctx, owner, job); err != nil {
 			store.logger.Error("remove expired staged export", "error", err)
 		}
 	}
@@ -354,11 +357,21 @@ func (store *stagedExportStore) Close() {
 // stagedExporterFor returns the requester's provider as a staged exporter, or
 // writes the reason it cannot be used.
 func (app application) stagedExporterFor(w http.ResponseWriter, r *http.Request) (model.StagedExporter, bool) {
+	return app.stagedExporterOn(w, r, connectionFrom(r.Context()))
+}
+
+// stagedExporterOn is stagedExporterFor for a named connection: a job runs on
+// the one it was started on, whatever the later request carries.
+func (app application) stagedExporterOn(w http.ResponseWriter, r *http.Request, connection string) (model.StagedExporter, bool) {
 	if app.staged == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "large exports are not turned on"})
 		return nil, false
 	}
-	provider, err := app.providerFor(r.Context())
+	provider, err := app.providerFor(withConnection(r.Context(), connection))
+	if errors.Is(err, errNoSuchConnection) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that connection was closed; add it again to use this export"})
+		return nil, false
+	}
 	if err != nil {
 		app.writeProviderError(w, "connect", err)
 		return nil, false
@@ -371,17 +384,22 @@ func (app application) stagedExporterFor(w http.ResponseWriter, r *http.Request)
 	return exporter, true
 }
 
+// stagedExporterQuiet is the provider of a named connection as a staged
+// exporter, or nil when there is none to use.
+func (app application) stagedExporterQuiet(ctx context.Context, connection string) model.StagedExporter {
+	provider, err := app.providerFor(withConnection(ctx, connection))
+	if err != nil {
+		return nil
+	}
+	exporter, _ := provider.(model.StagedExporter)
+	return exporter
+}
+
 // startStagedExport handles POST /api/v1/exports with "staged": true, after the
 // definition was validated exactly as for a streamed export.
 func (app application) startStagedExport(w http.ResponseWriter, r *http.Request, request exportRequest, spec model.QuerySpec, format exportFormat, fileName string) {
 	if request.Pivot != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a pivot is exported directly; large exports are for rows"})
-		return
-	}
-	if connectionFrom(r.Context()) != "" {
-		// A job is advanced, listed and cleaned up later by requests that carry no
-		// connection, so it would have to remember its own first.
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "large exports from an added connection are not available yet; use a direct export or a filter"})
 		return
 	}
 	if !stagedFormats[format.Name] {
@@ -392,7 +410,7 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, spec, fileName, format.Name)
+	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), spec, fileName, format.Name)
 	if errors.Is(err, model.ErrStagedExportCapacity) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
 		return
@@ -405,8 +423,7 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 }
 
 func (app application) handleListStagedExports(w http.ResponseWriter, r *http.Request) {
-	exporter, ok := app.stagedExporterFor(w, r)
-	if !ok {
+	if _, ok := app.stagedExporterFor(w, r); !ok {
 		return
 	}
 	owner := principalFrom(r.Context()).ID
@@ -421,6 +438,15 @@ func (app application) handleListStagedExports(w http.ResponseWriter, r *http.Re
 	now := app.staged.now().UTC()
 	views := make([]stagedExportView, 0, len(jobs))
 	for _, job := range jobs {
+		exporter := app.stagedExporterQuiet(ctx, job.Connection)
+		if exporter == nil {
+			// Its connection was closed: the job is listed as last stored, and its
+			// files are cared for once the connection is added again.
+			if job.ExpiresAt.After(now) {
+				views = append(views, viewStagedExport(job))
+			}
+			continue
+		}
 		if !job.ExpiresAt.After(now) {
 			// Removed as the owner, who may be the only identity able to.
 			if err := app.staged.remove(ctx, exporter, job); err != nil {
@@ -461,11 +487,11 @@ func (app application) ownedStagedExport(w http.ResponseWriter, r *http.Request)
 }
 
 func (app application) handleGetStagedExport(w http.ResponseWriter, r *http.Request) {
-	exporter, ok := app.stagedExporterFor(w, r)
+	job, ok := app.ownedStagedExport(w, r)
 	if !ok {
 		return
 	}
-	job, ok := app.ownedStagedExport(w, r)
+	exporter, ok := app.stagedExporterOn(w, r, job.Connection)
 	if !ok {
 		return
 	}
@@ -483,11 +509,11 @@ func (app application) handleGetStagedExport(w http.ResponseWriter, r *http.Requ
 }
 
 func (app application) handleDeleteStagedExport(w http.ResponseWriter, r *http.Request) {
-	exporter, ok := app.stagedExporterFor(w, r)
+	job, ok := app.ownedStagedExport(w, r)
 	if !ok {
 		return
 	}
-	job, ok := app.ownedStagedExport(w, r)
+	exporter, ok := app.stagedExporterOn(w, r, job.Connection)
 	if !ok {
 		return
 	}
@@ -502,11 +528,11 @@ func (app application) handleDeleteStagedExport(w http.ResponseWriter, r *http.R
 // from the stage as the identity that wrote it. The file stays in the stage
 // until the job expires or is removed, so a failed download can be retried.
 func (app application) handleDownloadStagedExport(w http.ResponseWriter, r *http.Request) {
-	exporter, ok := app.stagedExporterFor(w, r)
+	job, ok := app.ownedStagedExport(w, r)
 	if !ok {
 		return
 	}
-	job, ok := app.ownedStagedExport(w, r)
+	exporter, ok := app.stagedExporterOn(w, r, job.Connection)
 	if !ok {
 		return
 	}

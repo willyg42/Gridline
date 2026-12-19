@@ -2,7 +2,7 @@
 
 Status: steps 1 to 3 are built (server and browser). Step 4 is partly built: a
 table on a closed connection says "not signed in", but signing back in does not
-prefill the account yet. Direct exports follow the connection (below). Large staged exports from an added connection and step 5 are planned.
+prefill the account yet. Direct and large staged exports follow the connection (below). Step 5 is planned.
 
 ## What works today
 
@@ -102,10 +102,13 @@ Two things, which are different amounts of work:
   stops its running pages. Shutdown closes every connection.
 - A direct export ticket records the added connection it was made on, and the
   download (a plain link with no header) runs on that connection; if it has been
-  closed the download is a 404, never the primary connection. Large staged exports
-  from an added connection are still refused: a job is advanced, listed and
-  cleaned up by later requests, so it must remember its connection and every
-  one of those paths must use it.
+  closed the download is a 404, never the primary connection.
+- A large staged export job records its connection too. Checking, downloading,
+  cancelling and the expiry sweep all use the job's own connection, whatever the
+  later request carries. If that connection was closed the job is listed as last
+  stored, checking or removing it answers 404 "that connection was closed", and
+  its files stay in that identity's stage until the connection is added again
+  (the sweep tries again each round); they also expire with the stage's own limits.
 
 ## Not decided
 

@@ -93,8 +93,8 @@ func (app application) routes() http.Handler {
 		// With caller identity only the person can remove their files, so
 		// expired jobs are removed on their next visit instead.
 		if app.people == nil {
-			app.staged.startSweeper(sessionSweepEach, func() model.StagedExporter {
-				provider, err := app.providerFor(context.Background())
+			app.staged.startSweeper(sessionSweepEach, func(connection string) model.StagedExporter {
+				provider, err := app.providerFor(withConnection(context.Background(), connection))
 				if err != nil {
 					return nil
 				}
