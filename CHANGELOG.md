@@ -5,6 +5,11 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Changes since you last looked**: when a table is read again (on open, on Refresh, or automatically) and Snowflake reports that it changed after the previous read, a note says so. **Count the difference** then counts the table's rows as they were at your last read and as they are now, and shows the change. It counts rows only; edits to existing rows do not change the count, and nothing is compared row by row.
+- **Automatic refresh**: a table can read itself again every 5, 15 or 30 minutes or hourly while the page is open and showing (the selector beside Refresh). It waits while the window is hidden or a cell is being edited, and never runs for a table pinned to a time. Each refresh is one query on your warehouse. The choice is saved with the workbook.
+
 ## 0.46.0 - 2026-12-17
 
 ### Added

@@ -123,6 +123,11 @@
 		};
 	}
 
+	// validAutoRefresh keeps only the refresh intervals the control offers (minutes).
+	function validAutoRefresh(value) {
+		return [5, 15, 30, 60].includes(Number(value)) ? Number(value) : 0;
+	}
+
 	// validAsOf keeps a pinned time only when it is a real date and time.
 	function validAsOf(value) {
 		return typeof value === "string" && value && !Number.isNaN(Date.parse(value)) ? new Date(value).toISOString() : "";
@@ -142,6 +147,7 @@
 			source: "",
 			connection: "",
 			asOf: "",
+			autoRefreshMinutes: 0,
 			columnLayout: emptyColumnLayout(),
 			view: defaultWorksheetView(),
 			formulas: {},
@@ -178,6 +184,7 @@
 		// A worksheet made from another one reads from the same connection.
 		table.connection = typeof options.connection === "string" ? options.connection : "";
 		table.asOf = validAsOf(options.asOf);
+		table.autoRefreshMinutes = validAutoRefresh(options.autoRefreshMinutes);
 		table.columnLayout = normalizeColumnLayout(options.columnLayout);
 		table.view = normalizeView({ ...(options.view || {}), pivot: { rows: [], columns: [], measures: [] } });
 		table.formulas = {};
@@ -203,6 +210,7 @@
 			source: sourceIdentifier,
 			connection: typeof source.connection === "string" ? source.connection : "",
 			asOf: validAsOf(source.asOf),
+			autoRefreshMinutes: validAutoRefresh(source.autoRefreshMinutes),
 			columnLayout: normalizeColumnLayout(source.columnLayout),
 			view: normalizeView(source.view),
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
@@ -362,6 +370,7 @@
 						source: object.source,
 						connection: typeof object.connection === "string" ? object.connection : "",
 						asOf: validAsOf(object.asOf),
+						autoRefreshMinutes: validAutoRefresh(object.autoRefreshMinutes),
 						columnLayout: normalizeColumnLayout(object.columnLayout),
 						view: normalizeView(object.view),
 						formulas: { ...(object.formulas || {}) },

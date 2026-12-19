@@ -346,3 +346,12 @@ test("a connected table remembers a pinned time and drops one that is not a date
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, asOf: "not a time" })).asOf, "");
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 4 })).asOf, "");
 });
+
+test("a connected table keeps only the automatic refresh intervals the control offers", () => {
+	const sheet = createDetailWorksheet({ index: 2, name: "Detail", source: "DB.S.T", autoRefreshMinutes: 15 });
+	assert.equal(connectedTableForWorksheet(sheet).autoRefreshMinutes, 15);
+	const saved = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	assert.equal(connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).autoRefreshMinutes, 15);
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, autoRefreshMinutes: 1 })).autoRefreshMinutes, 0, "a one-minute refresh is not offered");
+	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 4 })).autoRefreshMinutes, 0);
+});

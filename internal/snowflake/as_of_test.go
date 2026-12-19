@@ -60,3 +60,21 @@ func TestAPinnedCountIsReadOnTheSpotAndNotShared(t *testing.T) {
 		t.Errorf("one pinned count query expected, got %d: %s", fake.CallCount(), fake.LastCall().Query)
 	}
 }
+
+func TestRowCountsAreComparedThenAndNow(t *testing.T) {
+	db, fake := fakesql.New(t,
+		fakesql.Response{Match: "AT(TIMESTAMP", Columns: []string{"COUNT"}, Rows: [][]driver.Value{{int64(40)}}},
+		fakesql.Response{Match: "SELECT COUNT(*)", Columns: []string{"COUNT"}, Rows: [][]driver.Value{{int64(42)}}},
+	)
+	provider := pivotTestProvider(db)
+	change, err := provider.CompareRowCounts(context.Background(), "", pinnedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if change.Then != 40 || change.Now != 42 || !change.Since.Equal(pinnedAt) {
+		t.Fatalf("%+v", change)
+	}
+	if fake.CallCount() != 2 || strings.Contains(fake.Calls[1].Query, "AT(") {
+		t.Errorf("the live count must not be pinned: %v", fake.Calls)
+	}
+}

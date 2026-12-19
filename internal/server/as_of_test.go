@@ -119,3 +119,34 @@ func TestSnowflakeHavingNoHistoryIsExplained(t *testing.T) {
 		t.Errorf("%d %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+type comparingDemo struct{ demo.Provider }
+
+func (comparingDemo) CompareRowCounts(_ context.Context, source string, since time.Time) (model.RowCountChange, error) {
+	return model.RowCountChange{Source: source, Since: since, Then: 10, Now: 12}, nil
+}
+
+func TestWhatChangedSinceTheLastLookCountsThenAndNow(t *testing.T) {
+	app := identityApp()
+	app.provider = comparingDemo{}
+	handler := app.routes()
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	recorder := doAsOf(handler, http.MethodPost, "/api/v1/source-changes", `{"source":"S","since":"`+since+`"}`, "")
+	var change model.RowCountChange
+	_ = json.Unmarshal(recorder.Body.Bytes(), &change)
+	if recorder.Code != http.StatusOK || change.Then != 10 || change.Now != 12 || change.Source != "S" {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	}
+	for name, body := range map[string]string{
+		"no source": `{"since":"` + since + `"}`,
+		"bad time":  `{"source":"S","since":"yesterday"}`,
+		"future":    `{"source":"S","since":"` + time.Now().Add(time.Hour).UTC().Format(time.RFC3339) + `"}`,
+	} {
+		if code := doAsOf(handler, http.MethodPost, "/api/v1/source-changes", body, "").Code; code != http.StatusBadRequest {
+			t.Errorf("%s: want 400, got %d", name, code)
+		}
+	}
+	if code := doAsOf(identityApp().routes(), http.MethodPost, "/api/v1/source-changes", `{"source":"S","since":"`+since+`"}`, "").Code; code != http.StatusNotFound {
+		t.Errorf("a source with no history answers 404, got %d", code)
+	}
+}
