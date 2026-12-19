@@ -79,9 +79,9 @@ change log records what shipped). Add anything new you notice while working.
   edited in a view without stable row ids is named by its row number in that
   view, which changes if the sort or filter does.
 - Large exports are written as one file; one that does not fit 5 GB is
-  retried as ordered parts (see docs/staged-exports-design.md). Not done: a
-  size probe before the first write, and a run against a result that really
-  exceeds 5 GB.
+  retried as ordered parts (see docs/staged-exports-design.md). A sorted result of 5,000,000 rows or more is sampled first and goes
+  straight to parts if it would not fit. Not done: a run against a result that
+  really exceeds 5 GB.
 - A direct export is cut at the row cap without the browser being told (the
   headers are sent first, so the cut is only logged). The browser says so when
   the matching count is known, and says the file may stop at the limit when it

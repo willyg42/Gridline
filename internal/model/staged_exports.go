@@ -70,6 +70,9 @@ type StagedExport struct {
 	// Numbered is set when the query was run again with a row number added,
 	// because the first run had no order to cut parts by.
 	Numbered bool `json:"numbered,omitempty"`
+	// Probing is set while a small sample of an ordered, very large result is
+	// written to measure how big its rows are, before the real write.
+	Probing bool `json:"probing,omitempty"`
 	// Halved is set once a part has been retried at half the size.
 	Halved    bool      `json:"halved,omitempty"`
 	CreatedAt time.Time `json:"-"`

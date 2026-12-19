@@ -165,9 +165,16 @@ across files. A person who sorted the grid expects part 2 to continue where part
   would have to be assembled on the server's disk or in memory.
 
 **Not done, and why.**
-- There is no probe of the row size before the first write. A probe would avoid
-  a failed 5 GB write that is then redone as parts, at the cost of another phase.
-  The failed attempt only happens for results that would have failed anyway.
+- A result of 5,000,000 rows or more that has a row order is sampled before the
+  real write: its first 100,000 rows are written to a small file and weighed, the
+  file is removed, and if the whole result would come to over 4 GB it is written
+  as parts at once (sized from the sample), otherwise as one file. This avoids a
+  failed 5 GB write that is then redone. A result with no row order cannot be
+  sampled (a sample is a range of rows), and a failed sample just leads to the
+  one-file write; the retry as parts after a failed write stays as the net for
+  rows that grow after the first 100,000. On 2026-12-19 a sorted 5,000,000-row
+  export projected 340,251,200 bytes from a 6,805,024-byte sample and came to
+  340,255,712.
 - The first part's size is a fixed guess. A table with rows over about 5 KB
   fails its first part and is retried at half size once.
 - The overall row limit (`GRIDLINE_EXPORT_STAGED_MAX_ROWS`) still applies, and
