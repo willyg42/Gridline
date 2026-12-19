@@ -9,6 +9,7 @@ import { state } from "./state.js";
 import { agoText, number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showToast } from "./toast.js";
+import { renderChangeNotice } from "./change-notice.js";
 import { addSpend, dayKey, readLedger, readLimit, shouldAlert, writeLedger } from "./spend-ledger.js";
 
 export function creditsFor(elapsedMs, creditsPerHour) {
@@ -169,6 +170,7 @@ export function renderFreshness() {
 	elements.freshnessDetail.textContent = fresh.detail;
 	elements.freshnessMetric.title = fresh.title;
 	elements.freshnessMetric.classList.toggle("stale", Boolean(fresh.stale));
+	renderChangeNotice();
 	const spend = state.spend?.source === state.source ? state.spend : null;
 	const active = state.pivotResult?.leaf || state.page;
 	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });

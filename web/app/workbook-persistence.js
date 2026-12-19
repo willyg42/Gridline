@@ -44,6 +44,7 @@ export function drillThroughPath(path, options = {}) {
 		source: state.source,
 		connection: activeConnectedTable()?.connection || "",
 		asOf: activeConnectedTable()?.asOf || "",
+		autoRefreshMinutes: activeConnectedTable()?.autoRefreshMinutes || 0,
 		columnLayout: state.columnLayout,
 		view: {
 			...defaultWorksheetView(),
@@ -76,6 +77,7 @@ export function insertPivotWorksheet() {
 		source: state.source,
 		connection: activeConnectedTable()?.connection || "",
 		asOf: activeConnectedTable()?.asOf || "",
+		autoRefreshMinutes: activeConnectedTable()?.autoRefreshMinutes || 0,
 		columnLayout: state.columnLayout,
 		view: { ...defaultWorksheetView(), sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), pageSize: state.pageSize },
 		calculatedColumns: state.calculatedColumns,

@@ -132,6 +132,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/source-columns", app.handleSourceColumns)
 	mux.HandleFunc("GET /api/v1/source-sample", app.handleSourceSample)
 	mux.HandleFunc("GET /api/v1/source-info", app.handleSourceInfo)
+	mux.HandleFunc("POST /api/v1/source-changes", app.handleSourceChanges)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
 	mux.HandleFunc("GET /api/v1/support-bundle", app.handleSupportBundle)
 	mux.HandleFunc("POST /api/v1/open-log-folder", app.handleOpenLogFolder)
@@ -315,7 +316,7 @@ func (app application) writeProviderError(w http.ResponseWriter, operation strin
 	lower := strings.ToLower(message)
 	if strings.Contains(lower, "time travel data is not available") || strings.Contains(lower, "future data is not yet available") {
 		// Reading as of a time Snowflake cannot serve: the person can pick another.
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Snowflake has no history for this table at that time: it is older than the table's time travel period, or earlier than the table existed. Choose a later time."})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Snowflake has no history for this table at that time: it is older than the table's time travel period, or earlier than the table existed."})
 		return
 	}
 	if strings.Contains(lower, "snowflake") {
