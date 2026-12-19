@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.44.0 - 2026-12-17
+
 ### Changed
 
 - A large export of 5,000,000 rows or more that has a sort order now writes its first 100,000 rows as a small sample, weighs them, and if the whole result would come to over 4 GB writes it as several files straight away instead of first failing a single 5 GB file. Smaller or unsorted exports are unchanged.
