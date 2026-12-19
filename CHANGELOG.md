@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.43.0 - 2026-12-17
+
 ### Added
 
 - A table whose connection was closed now says "not signed in" with a link-style notice: select it and the Connect dialog opens ready to add that connection, with the account, user and role filled in. Signing in closes the dialog and reads the table again. The password or key is never remembered, so it is typed again.
