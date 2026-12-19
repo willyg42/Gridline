@@ -73,8 +73,9 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Exports
 
-- Typed cells export as a separate CSV (File › Export edits as CSV), not inside
-  the data file or as a sheet of an Excel export. Promote translatable formula
+- Typed cells export as a separate CSV (File › Export edits as CSV) and, in an
+  Excel export of rows, as a second sheet named Edits (up to 5,000 cells; CSV,
+  TSV, JSON Lines, Parquet, pivots and large exports cannot carry them). Promote translatable formula
   columns to warehouse calculated columns so they export with the data. A row
   edited in a view without stable row ids is named by its row number in that
   view, which changes if the sort or filter does.

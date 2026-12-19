@@ -58,8 +58,12 @@ export function editsFileName(worksheetName) {
 }
 
 // editsNote is added to an export's message when typed cells exist: they are not
-// in a file the server writes.
-export function editsNote(count) {
+// in a file the server writes, unless an Excel file lists them on its Edits sheet.
+
+// The server accepts at most this many typed cells with an export.
+export const maxSheetEdits = 5000;
+export function editsNote(count, onSheet = false) {
 	if (!(count > 0)) return "";
+	if (onSheet) return ` ${count === 1 ? "1 typed cell is" : `${count} typed cells are`} on the Edits sheet.`;
 	return ` ${count === 1 ? "1 typed cell is" : `${count} typed cells are`} not in this file; File › Export edits lists ${count === 1 ? "it" : "them"}.`;
 }

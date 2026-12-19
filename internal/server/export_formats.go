@@ -285,6 +285,8 @@ type xlsxSink struct {
 	sheet   io.Writer
 	out     *bufio.Writer
 	columns []model.ExportColumn
+	// edits, when present, are listed on a second sheet written at the end.
+	edits []model.ExportEdit
 }
 
 const (
@@ -298,10 +300,28 @@ const (
 )
 
 func newXLSXSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+	return newXLSXSinkWithEdits(w, columns, nil)
+}
+
+// xlsxEditsSheet is the worksheet that lists typed cells.
+const xlsxEditsSheet = `<sheet name="Edits" sheetId="2" r:id="rId3"/>`
+
+var xlsxEditsHeaders = []string{"Worksheet", "Row", "Column", "Kind", "Typed value or formula"}
+
+// newXLSXSinkWithEdits opens a workbook whose second sheet, "Edits", lists the
+// cells typed into the grid. They are not in the warehouse, so the data sheet
+// cannot hold them.
+func newXLSXSinkWithEdits(w io.Writer, columns []model.ExportColumn, edits []model.ExportEdit) (rowSink, error) {
 	archive := zip.NewWriter(w)
+	types, book, bookRels := xlsxTypes, xlsxBook, xlsxBookRe
+	if len(edits) > 0 {
+		types = strings.Replace(types, `<Override PartName="/xl/styles.xml"`, `<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml"`, 1)
+		book = strings.Replace(book, `</sheets>`, xlsxEditsSheet+`</sheets>`, 1)
+		bookRels = strings.Replace(bookRels, `</Relationships>`, `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`, 1)
+	}
 	for _, part := range []struct{ name, body string }{
-		{"[Content_Types].xml", xlsxTypes}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", xlsxBook},
-		{"xl/_rels/workbook.xml.rels", xlsxBookRe}, {"xl/styles.xml", xlsxStyles},
+		{"[Content_Types].xml", types}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book},
+		{"xl/_rels/workbook.xml.rels", bookRels}, {"xl/styles.xml", xlsxStyles},
 	} {
 		entry, err := archive.Create(part.name)
 		if err != nil {
@@ -315,7 +335,7 @@ func newXLSXSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 	if err != nil {
 		return nil, err
 	}
-	sink := &xlsxSink{zip: archive, sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns}
+	sink := &xlsxSink{zip: archive, sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns, edits: edits}
 	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
 	for _, column := range columns {
 		sink.text(column.Header, true)
@@ -371,5 +391,37 @@ func (sink *xlsxSink) Finish() error {
 	if err := sink.out.Flush(); err != nil {
 		return err
 	}
+	if len(sink.edits) > 0 {
+		if err := sink.writeEditsSheet(); err != nil {
+			return err
+		}
+	}
 	return sink.zip.Close()
+}
+
+// writeEditsSheet adds the second sheet. Every cell is inline text, so typed
+// formulas are listed as text and never run.
+func (sink *xlsxSink) writeEditsSheet() error {
+	entry, err := sink.zip.Create("xl/worksheets/sheet2.xml")
+	if err != nil {
+		return err
+	}
+	out := bufio.NewWriter(entry)
+	out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+	cell := func(value string, style string) {
+		out.WriteString(`<c t="inlineStr"` + style + `><is><t xml:space="preserve">` + xmlText(value) + `</t></is></c>`)
+	}
+	for _, header := range xlsxEditsHeaders {
+		cell(header, ` s="1"`)
+	}
+	out.WriteString("</row>")
+	for _, edit := range sink.edits {
+		out.WriteString("<row>")
+		for _, value := range []string{edit.Worksheet, edit.Row, edit.Column, edit.Kind, edit.Typed} {
+			cell(value, "")
+		}
+		out.WriteString("</row>")
+	}
+	out.WriteString("</sheetData></worksheet>")
+	return out.Flush()
 }

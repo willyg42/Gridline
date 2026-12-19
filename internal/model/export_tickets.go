@@ -17,10 +17,22 @@ type ExportTicket struct {
 	Spec         QuerySpec  `json:"spec"`
 	Pivot        *PivotSpec `json:"pivot,omitempty"`
 	MeasureNames []string   `json:"measureNames,omitempty"`
-	FileName     string     `json:"fileName"`
-	Format       string     `json:"format"`
-	RowLimit     int64      `json:"rowLimit"`
-	ExpiresAt    time.Time  `json:"-"`
+	// Edits are the cells typed into the grid, written as an extra sheet of an
+	// Excel file. They live in the browser, so the request carries them.
+	Edits     []ExportEdit `json:"edits,omitempty"`
+	FileName  string       `json:"fileName"`
+	Format    string       `json:"format"`
+	RowLimit  int64        `json:"rowLimit"`
+	ExpiresAt time.Time    `json:"-"`
+}
+
+// ExportEdit is one typed cell: where it is and what was typed.
+type ExportEdit struct {
+	Worksheet string `json:"worksheet"`
+	Row       string `json:"row"`
+	Column    string `json:"column"`
+	Kind      string `json:"kind"`
+	Typed     string `json:"typed"`
 }
 
 // ExportTicketRepository keeps export tickets. Take returns a ticket once, only
