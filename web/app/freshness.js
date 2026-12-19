@@ -10,7 +10,7 @@ import { agoText, number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showToast } from "./toast.js";
 import { renderChangeNotice } from "./change-notice.js";
-import { addSpend, dayKey, readLedger, readLimit, shouldAlert, writeLedger } from "./spend-ledger.js";
+import { addSpend, addWorkbookSpend, dayKey, readLedger, readLimit, readWorkbookTallies, shouldAlert, writeLedger, writeWorkbookTallies } from "./spend-ledger.js";
 
 export function creditsFor(elapsedMs, creditsPerHour) {
 	if (!Number.isFinite(elapsedMs) || !(creditsPerHour > 0)) return null;
@@ -61,7 +61,7 @@ export function warehouseStateText(info) {
 }
 
 // computeDisplay shows the warehouse, its size and state, and the estimated cost.
-export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null }) {
+export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null, workbook = null }) {
 	const size = info?.warehouseSize || "";
 	const rate = info?.creditsPerHour || 0;
 	const idle = warehouseStateText(info);
@@ -74,8 +74,11 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 		const session = creditsFor(spend?.elapsedMs, rate);
 		if (today && today.queries > 0) parts.push(`today ≈${formatCredits(today.credits)}`);
 		else if (session !== null && spend.queries > 0) parts.push(`session ≈${formatCredits(session)}`);
+		// The workbook's own running figure, once it says more than today's does.
+		if (workbook && workbook.queries > 0 && workbook.credits > (today?.credits || 0) + 0.00005) parts.push(`workbook ≈${formatCredits(workbook.credits)}`);
 		title += `Estimated from query time × the ${size} warehouse's ${number.format(rate)} credit(s) per hour${info.sample ? " (demo figures)" : ""}. ` +
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
+			`${workbook?.queries ? `This workbook in this browser: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
 			`${today?.queries ? `Today in this browser: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
 			"Actual billing is per second with a one-minute minimum when the warehouse resumes, and the warehouse is shared, so treat this as a guide.";
 	} else if (info) {
@@ -111,6 +114,28 @@ export function recordToday(elapsedMs, storage = globalThis.localStorage, now = 
 		showToast(`Today's estimated warehouse use reached ${formatCredits(limit)}, your alert figure. It is an estimate; Gridline does not stop queries.`);
 	}
 	writeLedger(storage, ledger);
+	recordWorkbook(storage, now, creditsFor(elapsedMs, info?.creditsPerHour || 0));
+}
+
+// The running tally of the open workbook, kept with this browser.
+let workbookTallies = null;
+
+export function workbookKey() {
+	return state.worksheets?.[0]?.id || "";
+}
+
+function recordWorkbook(storage, now, credits) {
+	const key = workbookKey();
+	if (!key) return;
+	workbookTallies = addWorkbookSpend(workbookTallies || readWorkbookTallies(storage), key, credits, now.toISOString());
+	writeWorkbookTallies(storage, workbookTallies);
+}
+
+// workbookSpend is the open workbook's running tally, or null when it has none.
+export function workbookSpend(storage = globalThis.localStorage) {
+	if (!storage) return null;
+	workbookTallies = workbookTallies || readWorkbookTallies(storage);
+	return workbookTallies[workbookKey()] || null;
 }
 
 // todaySpend is today's tally, or null when nothing has run today.
@@ -173,7 +198,7 @@ export function renderFreshness() {
 	renderChangeNotice();
 	const spend = state.spend?.source === state.source ? state.spend : null;
 	const active = state.pivotResult?.leaf || state.page;
-	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
+	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), workbook: workbookSpend(), limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
 	elements.warehouse.textContent = compute.value;
 	elements.warehouseDetail.textContent = compute.detail;
 	elements.warehouseMetric.title = compute.title;

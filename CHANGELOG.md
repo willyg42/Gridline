@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Cost of this workbook**: beside today's estimate, the Compute tile now shows a running estimate for the open workbook (`workbook ≈…`, once it is more than today's figure), and its tooltip says how many queries it covers and since when. It is the same estimate as before (query time times the warehouse size's hourly rate), kept in this browser for the 50 most recently used workbooks. It does not follow you to another browser or computer.
+
 ## 0.47.0 - 2026-12-17
 
 ### Added

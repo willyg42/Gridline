@@ -56,5 +56,42 @@ export function addSpend(ledger, day, credits) {
 	return { ...base, credits: base.credits + (Number.isFinite(credits) ? credits : 0), queries: base.queries + 1 };
 }
 
+// ---- Per workbook ------------------------------------------------------
+// Beside the day's tally, each workbook keeps its own running estimate, so a
+// person can see what one analysis has cost over several days. It is kept in
+// this browser only (it is not saved in the workbook or shared), for the most
+// recently used workbooks.
+const workbooksKey = "gridline:spend:workbooks";
+export const maxTrackedWorkbooks = 50;
+
+export function readWorkbookTallies(storage) {
+	try {
+		const saved = JSON.parse(storage.getItem(workbooksKey) || "{}");
+		const tallies = {};
+		for (const [key, value] of Object.entries(saved && typeof saved === "object" ? saved : {})) {
+			if (value && Number.isFinite(value.credits) && Number.isFinite(value.queries)) tallies[key] = { credits: value.credits, queries: value.queries, since: String(value.since || ""), last: String(value.last || "") };
+		}
+		return tallies;
+	} catch { return {}; }
+}
+
+export function writeWorkbookTallies(storage, tallies) {
+	try { storage.setItem(workbooksKey, JSON.stringify(tallies)); } catch { /* not remembered */ }
+}
+
+// addWorkbookSpend adds one query to a workbook's running tally and drops the
+// least recently used workbooks beyond the limit. credits is null when the
+// warehouse's rate is not known: the query is counted but adds no estimate.
+export function addWorkbookSpend(tallies, key, credits, nowIso) {
+	if (!key) return tallies;
+	const before = tallies[key] || { credits: 0, queries: 0, since: nowIso, last: nowIso };
+	const next = { ...tallies, [key]: { credits: before.credits + (Number.isFinite(credits) ? credits : 0), queries: before.queries + 1, since: before.since || nowIso, last: nowIso } };
+	const keys = Object.keys(next);
+	if (keys.length <= maxTrackedWorkbooks) return next;
+	keys.sort((a, b) => String(next[a].last).localeCompare(String(next[b].last)));
+	for (const old of keys.slice(0, keys.length - maxTrackedWorkbooks)) delete next[old];
+	return next;
+}
+
 // shouldAlert is true once per day, the first time the tally passes the limit.
 export const shouldAlert = (ledger, limit) => limit !== null && !ledger.warned && ledger.credits >= limit;
