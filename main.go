@@ -58,6 +58,13 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 	if !managed {
 		profiles = openProfileStore(logger)
 	}
+	if !managed {
+		if path, err := server.DefaultSpendPath(); err != nil {
+			logger.Warn("spend tracking is kept in this browser only: no user config directory", "error", err)
+		} else {
+			options = append(options, server.WithSpendLedger(path))
+		}
+	}
 	if !managed && supportLogs != nil {
 		logDir := ""
 		if dir, err := server.DefaultLogDir(); err == nil {

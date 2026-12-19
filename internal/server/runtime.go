@@ -3,6 +3,8 @@ package server
 import (
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -46,6 +48,24 @@ func WithWorkbooks(repository model.WorkbookRepository) RuntimeOption {
 	return func(app *application) {
 		app.workbooks = newWorkbookStore(repository)
 	}
+}
+
+// WithSpendLedger keeps each person's estimated warehouse use in a file, so the
+// day's figure, each workbook's figure and the daily alert follow them across
+// browsers. An empty path keeps it in memory only.
+func WithSpendLedger(path string) RuntimeOption {
+	return func(app *application) {
+		app.spend = newSpendLedger(path, app.logger)
+	}
+}
+
+// DefaultSpendPath is where the ledger file lives, beside the saved connections.
+func DefaultSpendPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "Gridline", "spend.json"), nil
 }
 
 // WithStagedExports lets Snowflake write very large exports in the background.

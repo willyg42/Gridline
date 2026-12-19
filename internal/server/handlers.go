@@ -38,6 +38,8 @@ type application struct {
 	// workbooks, when set, keeps workbooks on the server (hosted deployments
 	// with caller identity only).
 	workbooks *workbookStore
+	// spend, when set, keeps each person's estimated warehouse use.
+	spend *spendLedger
 	// support, when set, serves the support bundle (local runs only).
 	support        *supportInfo
 	supportMode    string
@@ -133,6 +135,10 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/source-sample", app.handleSourceSample)
 	mux.HandleFunc("GET /api/v1/source-info", app.handleSourceInfo)
 	mux.HandleFunc("POST /api/v1/source-changes", app.handleSourceChanges)
+	mux.HandleFunc("GET /api/v1/spend", app.handleGetSpend)
+	mux.HandleFunc("POST /api/v1/spend", app.handleAddSpend)
+	mux.HandleFunc("PUT /api/v1/spend/limit", app.handleSpendLimit)
+	mux.HandleFunc("POST /api/v1/spend/import", app.handleImportSpend)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
 	mux.HandleFunc("GET /api/v1/support-bundle", app.handleSupportBundle)
 	mux.HandleFunc("POST /api/v1/open-log-folder", app.handleOpenLogFolder)
