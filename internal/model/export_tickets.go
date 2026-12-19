@@ -9,8 +9,11 @@ import (
 // download it, what to export, and until when. Any server instance can serve
 // the download from this alone. See docs/shared-state-design.md.
 type ExportTicket struct {
-	ID           string     `json:"-"`
-	Owner        string     `json:"-"`
+	ID    string `json:"-"`
+	Owner string `json:"-"`
+	// Connection is the added connection the export reads from ("" for the
+	// main one). A download link carries no header, so the ticket remembers it.
+	Connection   string     `json:"connection,omitempty"`
 	Spec         QuerySpec  `json:"spec"`
 	Pivot        *PivotSpec `json:"pivot,omitempty"`
 	MeasureNames []string   `json:"measureNames,omitempty"`

@@ -109,13 +109,13 @@ var errExportCapacity = errors.New("too many exports are waiting; try again shor
 
 const exportsUnavailable = "exports are unavailable right now; try again shortly"
 
-func (store *exportStore) create(ctx context.Context, owner string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, fileName string, format exportFormat) (string, time.Time, error) {
+func (store *exportStore) create(ctx context.Context, owner, connection string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, fileName string, format exportFormat) (string, time.Time, error) {
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
 	}
 	ticket := model.ExportTicket{
-		ID: hex.EncodeToString(raw), Owner: owner, Spec: spec, Pivot: pivot, MeasureNames: names,
+		ID: hex.EncodeToString(raw), Owner: owner, Connection: connection, Spec: spec, Pivot: pivot, MeasureNames: names,
 		FileName: fileName, Format: format.Name, RowLimit: store.limitFor(format), ExpiresAt: store.now().UTC().Add(exportTicketTTL),
 	}
 	if err := store.repository.Create(ctx, ticket); err != nil {
@@ -270,12 +270,6 @@ type exportResponse struct {
 }
 
 func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
-	if connectionFrom(r.Context()) != "" {
-		// A download link carries no connection header, so it would read from the
-		// primary connection. Until a ticket remembers its connection, say so.
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "exports from an added connection are not available yet"})
-		return
-	}
 	var request exportRequest
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
 	if err := decoder.Decode(&request); err != nil {
@@ -337,7 +331,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		app.startStagedExport(w, r, request, spec, format, fileName)
 		return
 	}
-	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, spec, request.Pivot, request.MeasureNames, fileName, format)
+	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, connectionFrom(r.Context()), spec, request.Pivot, request.MeasureNames, fileName, format)
 	if err != nil {
 		message := err.Error()
 		if !errors.Is(err, errExportCapacity) {
@@ -379,12 +373,21 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	defer release()
-	provider, err := app.providerFor(r.Context())
+	// A download link carries no connection header; the ticket remembers it.
+	requestCtx := r.Context()
+	if ticket.Connection != "" {
+		requestCtx = withConnection(requestCtx, ticket.Connection)
+	}
+	provider, err := app.providerFor(requestCtx)
+	if errors.Is(err, errNoSuchConnection) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errNoSuchConnection.Error() + "; add it again and start the export again"})
+		return
+	}
 	if err != nil {
 		app.writeProviderError(w, "connect", err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), app.exports.timeout)
+	ctx, cancel := context.WithTimeout(requestCtx, app.exports.timeout)
 	defer cancel()
 	started := time.Now()
 	var stream model.ExportStream
@@ -420,7 +423,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	case truncated:
 		outcome = "truncated"
 	}
-	app.logger.Info("export", "person", who.ID, "source", ticket.Spec.Source, "pivot", ticket.Pivot != nil, "format", format.Name, "rows", rows, "bytes", out.bytes,
+	app.logger.Info("export", "person", who.ID, "source", ticket.Spec.Source, "connection", ticket.Connection, "pivot", ticket.Pivot != nil, "format", format.Name, "rows", rows, "bytes", out.bytes,
 		"outcome", outcome, "queryId", stream.QueryID(), "duration", time.Since(started))
 	if streamErr != nil {
 		app.logger.Error("export stopped", "person", who.ID, "error", streamErr)

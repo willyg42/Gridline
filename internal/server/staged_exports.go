@@ -378,6 +378,12 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a pivot is exported directly; large exports are for rows"})
 		return
 	}
+	if connectionFrom(r.Context()) != "" {
+		// A job is advanced, listed and cleaned up later by requests that carry no
+		// connection, so it would have to remember its own first.
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "large exports from an added connection are not available yet; use a direct export or a filter"})
+		return
+	}
 	if !stagedFormats[format.Name] {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a large export is written as CSV, TSV, JSON lines or Parquet"})
 		return

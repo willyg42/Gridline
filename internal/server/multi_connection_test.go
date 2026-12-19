@@ -176,15 +176,88 @@ func TestOnlyAFewConnectionsMayBeAddedAndAnUnknownIDIsRefused(t *testing.T) {
 	}
 }
 
-func TestExportsFromAnAddedConnectionAreRefusedUntilTheyCanFollowIt(t *testing.T) {
-	handler, _, _ := twoConnectionApp(t)
-	added := addConnection(t, handler, "org-two")
-	request := httptest.NewRequest(http.MethodPost, "/api/v1/exports", strings.NewReader(`{"source":"`+demoSource+`","fileName":"x","format":"csv"}`))
-	request.Header.Set(connectionHeader, added.ID)
+// ownStream is a one-row export that names the connection that produced it.
+type ownStream struct {
+	table string
+	done  bool
+}
+
+func (stream *ownStream) Columns() []model.ExportColumn {
+	return []model.ExportColumn{{Header: "FROM", Type: "TEXT"}}
+}
+func (stream *ownStream) Next() ([]any, bool, error) {
+	if stream.done {
+		return nil, false, nil
+	}
+	stream.done = true
+	return []any{stream.table}, true, nil
+}
+func (stream *ownStream) Truncated() bool { return false }
+func (stream *ownStream) QueryID() string { return "q-" + stream.table }
+func (stream *ownStream) Close() error    { return nil }
+
+func (provider *namedProvider) ValidateExport(context.Context, model.QuerySpec) error { return nil }
+func (provider *namedProvider) OpenExport(context.Context, model.QuerySpec, int64) (model.ExportStream, error) {
+	return &ownStream{table: provider.table}, nil
+}
+
+// startExport asks for a CSV export, on a connection or not, and returns the
+// download id.
+func startExport(t *testing.T, handler http.Handler, connection string, extra string) (string, *httptest.ResponseRecorder) {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/exports", strings.NewReader(`{"source":"`+demoSource+`","fileName":"x","format":"csv"`+extra+`}`))
+	if connection != "" {
+		request.Header.Set(connectionHeader, connection)
+	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
+	var created exportResponse
+	_ = json.Unmarshal(response.Body.Bytes(), &created)
+	return created.ID, response
+}
+
+func download(handler http.Handler, id string) *httptest.ResponseRecorder {
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/exports/"+id+"/download", nil))
+	return response
+}
+
+func TestADownloadReadsFromTheConnectionItWasStartedOn(t *testing.T) {
+	handler, _, _ := twoConnectionApp(t)
+	added := addConnection(t, handler, "org-two")
+	for name, c := range map[string]struct{ header, want string }{"added": {added.ID, "ORG-TWO_TABLE"}, "main": {"", "PRIMARY_TABLE"}} {
+		id, response := startExport(t, handler, c.header, "")
+		if response.Code != http.StatusCreated || id == "" {
+			t.Fatalf("%s start: %d %s", name, response.Code, response.Body.String())
+		}
+		// The download link is a plain request: no header.
+		got := download(handler, id)
+		if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), c.want) {
+			t.Fatalf("%s download: %d %q, want rows from %s", name, got.Code, got.Body.String(), c.want)
+		}
+		if name == "added" && strings.Contains(got.Body.String(), "PRIMARY_TABLE") {
+			t.Fatal("an export from the added connection must never read the primary one")
+		}
+	}
+}
+
+func TestADownloadWhoseConnectionWasClosedIsRefusedNotRunOnThePrimary(t *testing.T) {
+	handler, _, _ := twoConnectionApp(t)
+	added := addConnection(t, handler, "org-two")
+	id, _ := startExport(t, handler, added.ID, "")
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodDelete, "/api/v1/connections/"+added.ID, nil))
+	got := download(handler, id)
+	if got.Code != http.StatusNotFound || !strings.Contains(got.Body.String(), "closed") || strings.Contains(got.Body.String(), "PRIMARY_TABLE") {
+		t.Fatalf("download after close: %d %s", got.Code, got.Body.String())
+	}
+}
+
+func TestALargeExportFromAnAddedConnectionIsStillRefused(t *testing.T) {
+	handler, _, _ := twoConnectionApp(t)
+	added := addConnection(t, handler, "org-two")
+	_, response := startExport(t, handler, added.ID, `,"staged":true`)
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "not available yet") {
-		t.Fatalf("export: %d %s", response.Code, response.Body.String())
+		t.Fatalf("staged: %d %s", response.Code, response.Body.String())
 	}
 }
 

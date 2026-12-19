@@ -2,7 +2,7 @@
 
 Status: steps 1 to 3 are built (server and browser). Step 4 is partly built: a
 table on a closed connection says "not signed in", but signing back in does not
-prefill the account yet. Step 5 and exports from an added connection are planned.
+prefill the account yet. Direct exports follow the connection (below). Large staged exports from an added connection and step 5 are planned.
 
 ## What works today
 
@@ -100,9 +100,12 @@ Two things, which are different amounts of work:
   connection, so the same table name on two connections never shares a page or a
   result (counts live in each connection's own provider). Closing a connection
   stops its running pages. Shutdown closes every connection.
-- Exports from an added connection are refused ("not available yet"): a download
-  link carries no header, so it would read from the primary connection. A ticket
-  or job has to remember its connection first.
+- A direct export ticket records the added connection it was made on, and the
+  download (a plain link with no header) runs on that connection; if it has been
+  closed the download is a 404, never the primary connection. Large staged exports
+  from an added connection are still refused: a job is advanced, listed and
+  cleaned up by later requests, so it must remember its connection and every
+  one of those paths must use it.
 
 ## Not decided
 
