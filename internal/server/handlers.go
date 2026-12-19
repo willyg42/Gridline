@@ -138,6 +138,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/spend", app.handleGetSpend)
 	mux.HandleFunc("POST /api/v1/spend", app.handleAddSpend)
 	mux.HandleFunc("PUT /api/v1/spend/limit", app.handleSpendLimit)
+	mux.HandleFunc("PUT /api/v1/spend/cap", app.handleSpendCap)
 	mux.HandleFunc("POST /api/v1/spend/import", app.handleImportSpend)
 	mux.HandleFunc("GET /api/v1/query-stats", app.handleQueryStats)
 	mux.HandleFunc("GET /api/v1/support-bundle", app.handleSupportBundle)
@@ -383,6 +384,10 @@ func (app application) withMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			ctx = asOfCtx
+		}
+		if message := app.spendCapRefusal(r.WithContext(ctx)); message != "" {
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": message, "code": "spend-cap"})
+			return
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 		app.logger.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(started))

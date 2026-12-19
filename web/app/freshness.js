@@ -62,7 +62,7 @@ export function warehouseStateText(info) {
 }
 
 // computeDisplay shows the warehouse, its size and state, and the estimated cost.
-export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null, workbook = null, shared = false }) {
+export function computeDisplay({ warehouse, info, lastMs, spend, today = null, limit = null, workbook = null, shared = false, cap = null }) {
 	const size = info?.warehouseSize || "";
 	const rate = info?.creditsPerHour || 0;
 	const idle = warehouseStateText(info);
@@ -81,6 +81,7 @@ export function computeDisplay({ warehouse, info, lastMs, spend, today = null, l
 			`${spend?.queries ? `${number.format(spend.queries)} warehouse queries so far in this session. ` : ""}` +
 			`${workbook?.queries ? `This workbook ${shared ? "for you" : "in this browser"}: about ${formatCredits(workbook.credits)} over ${number.format(workbook.queries)} queries since ${new Date(workbook.since).toLocaleDateString()}. ` : ""}` +
 			`${today?.queries ? `Today ${shared ? "for you" : "in this browser"}: about ${formatCredits(today.credits)} over ${number.format(today.queries)} queries${limit ? `, against your alert at ${formatCredits(limit)}` : ""}. ` : ""}` +
+			`${cap ? `Queries stop for the day at ${formatCredits(cap)}${today && today.credits >= cap ? " and have stopped" : ""}. ` : ""}` +
 			"Actual billing is per second with a one-minute minimum when the warehouse resumes, and the warehouse is shared, so treat this as a guide.";
 	} else if (info) {
 		title += "The warehouse size is not visible to this role, so no cost estimate is shown.";
@@ -120,6 +121,14 @@ export function recordToday(elapsedMs, storage = globalThis.localStorage, now = 
 	if (serverLedger) shareSpend(storage, day, creditsFor(elapsedMs, info?.creditsPerHour || 0));
 }
 
+// The figure at which the server stops running queries today, or null.
+let serverCap = null;
+export const currentCap = () => serverCap;
+export function setServerCap(cap) {
+	serverCap = cap;
+	renderFreshness();
+}
+
 // True once the server has answered with this person's ledger.
 let serverLedger = false;
 let sentCount = 0;
@@ -133,7 +142,9 @@ function shareSpend(storage, day, credits) {
 	sendSpend(day, workbookKey(), credits).then((figures) => {
 		if (!figures || sent < appliedCount) return;
 		appliedCount = sent;
+		const wasCapped = serverCap !== null && ledger && ledger.credits >= serverCap;
 		applyServerFigures(storage, figures);
+		if (figures.cap !== null && figures.ledger.credits >= figures.cap && !wasCapped) showToast(`Today's estimated warehouse use reached your cap of ${formatCredits(figures.cap)}. Queries are paused until you raise the cap in File › Daily credit alert… or tomorrow.`);
 		if (figures.alert) showToast(`Today's estimated warehouse use reached ${formatCredits(figures.limit)}, your alert figure. It is an estimate; Gridline does not stop queries.`);
 		renderFreshness();
 	});
@@ -145,6 +156,7 @@ function applyServerFigures(storage, figures) {
 	writeLedger(storage, figures.ledger);
 	writeWorkbookTallies(storage, figures.tallies);
 	writeLimit(storage, figures.limit);
+	serverCap = figures.cap;
 }
 
 // useServerLedger asks the server for the person's ledger. When it keeps one,
@@ -156,6 +168,7 @@ export async function useServerLedger(storage = globalThis.localStorage, now = n
 	serverLedger = true;
 	ledger = figures.ledger;
 	workbookTallies = figures.tallies;
+	serverCap = figures.cap;
 	renderFreshness();
 	return true;
 }
@@ -165,6 +178,7 @@ export const usingServerLedger = () => serverLedger;
 // stopServerLedger goes back to this browser's own tally (used by tests).
 export function stopServerLedger() {
 	serverLedger = false;
+	serverCap = null;
 	ledger = null;
 	workbookTallies = null;
 }
@@ -250,7 +264,7 @@ export function renderFreshness() {
 	renderChangeNotice();
 	const spend = state.spend?.source === state.source ? state.spend : null;
 	const active = state.pivotResult?.leaf || state.page;
-	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), workbook: workbookSpend(), shared: serverLedger, limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
+	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), workbook: workbookSpend(), shared: serverLedger, cap: serverLedger ? serverCap : null, limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
 	elements.warehouse.textContent = compute.value;
 	elements.warehouseDetail.textContent = compute.detail;
 	elements.warehouseMetric.title = compute.title;

@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **A daily spending cap**: File, Daily credit alert now also has "Stop queries at (credits)". Once today's estimate reaches it, Gridline refuses the requests that reach the warehouse (rows, counts, statistics, pivots, exports, change checks) with a message saying so, while the catalog, the connection and this dialog stay available so you can raise or remove it. The cap resets with the day. It counts the estimate (query time times the warehouse size's hourly rate), so a query already running can take it a little over, and it is a guard for yourself rather than a security control. It is offered on a local run, where the server keeps your ledger.
+
 ## 0.49.0 - 2026-12-17
 
 ### Added

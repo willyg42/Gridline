@@ -174,3 +174,12 @@ test("with the server's ledger, a query is sent and the totals come back, with t
 		globalThis.fetch = realFetch;
 	}
 });
+
+test("the tile says where the cap is, and when it has stopped queries", () => {
+	const base = { warehouse: "WH", info: { warehouseSize: "Small", creditsPerHour: 2 }, lastMs: 0, spend: null };
+	const under = fresh.computeDisplay({ ...base, today: { credits: 1, queries: 2 }, cap: 3 });
+	assert.match(under.title, /Queries stop for the day at 3\.00 credits\. /);
+	const over = fresh.computeDisplay({ ...base, today: { credits: 3.2, queries: 9 }, cap: 3 });
+	assert.match(over.title, /at 3\.00 credits and have stopped\. /);
+	assert.doesNotMatch(fresh.computeDisplay({ ...base, today: { credits: 1, queries: 2 } }).title, /Queries stop/);
+});

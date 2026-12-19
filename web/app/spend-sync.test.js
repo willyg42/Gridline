@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fromView, loadFromServer, sendLimit, sendSpend, store } from "./spend-sync.js";
+import { fromView, loadFromServer, sendCap, sendLimit, sendSpend, store } from "./spend-sync.js";
 
 const memory = () => {
 	const data = new Map();
@@ -69,4 +69,14 @@ test("a query and an alert figure are sent as small requests", async () => {
 	await sendLimit("2026-12-19", null, fetchFn);
 	assert.deepEqual(seen, ["/api/v1/spend/limit", "PUT", { day: "2026-12-19", limit: null }]);
 	assert.equal(await sendSpend("d", "w", 1, async () => { throw new Error("offline"); }), null);
+});
+
+test("the cap comes back with the figures and is saved with its own request", async () => {
+	assert.equal(fromView(view({ cap: 3 })).cap, 3);
+	assert.equal(fromView(view()).cap, null);
+	let seen;
+	const fetchFn = async (url, init) => { seen = [url, init.method, JSON.parse(init.body)]; return { ok: true, json: async () => view({ cap: 2 }) }; };
+	const figures = await sendCap("2026-12-19", 2, fetchFn);
+	assert.deepEqual(seen, ["/api/v1/spend/cap", "PUT", { day: "2026-12-19", cap: 2 }]);
+	assert.equal(figures.cap, 2);
 });
