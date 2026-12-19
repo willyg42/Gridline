@@ -1,8 +1,10 @@
 # Several connections side by side
 
-Status: steps 1 to 3 are built (server and browser). Step 4 is partly built: a
-table on a closed connection says "not signed in", but signing back in does not
-prefill the account yet. Direct and large staged exports follow the connection (below). Step 5 is planned.
+Status: steps 1 to 4 are built (server and browser). A table on a closed
+connection says "not signed in"; selecting the notice opens the Connect dialog
+with the account, user and role filled in, and signing in reads the table
+again. Direct and large staged exports follow the connection (below). Step 5
+(a second desktop window) is planned.
 
 ## What works today
 

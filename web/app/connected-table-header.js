@@ -10,7 +10,7 @@ export function connectionBadge(label, open) {
 	if (!label) return { hidden: true, text: "", title: "", error: false };
 	return open
 		? { hidden: false, text: label, title: `Reading from ${label}`, error: false }
-		: { hidden: false, text: `${label} · not signed in`, title: "This connection is closed. Add it again from Connect to Snowflake.", error: true };
+		: { hidden: false, text: `${label} · not signed in`, title: "This connection is closed. Select to sign in to it again.", error: true };
 }
 
 // statusStrip says what the strip under the title shows: nothing before a
@@ -48,6 +48,9 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableConnection.textContent = badge.text;
 	elements.connectedTableConnection.title = badge.title;
 	elements.connectedTableConnection.classList.toggle("error", badge.error);
+	// A closed connection can be signed in to again from here.
+	elements.connectedTableConnection.tabIndex = badge.error ? 0 : -1;
+	elements.connectedTableConnection.role = badge.error ? "button" : null;
 	elements.connectedTableRefreshState.className = state.connectedTableError ? "error" : "";
 	if (state.connectedTableError) {
 		elements.connectedTableRefreshState.textContent = "Refresh failed";
