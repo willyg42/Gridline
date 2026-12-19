@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.47.0 - 2026-12-17
+
 ### Added
 
 - **Changes since you last looked**: when a table is read again (on open, on Refresh, or automatically) and Snowflake reports that it changed after the previous read, a note says so. **Count the difference** then counts the table's rows as they were at your last read and as they are now, and shows the change. It counts rows only; edits to existing rows do not change the count, and nothing is compared row by row.
