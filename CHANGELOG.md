@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.41.0 - 2026-12-17
+
 ### Added
 
 - Direct exports (CSV, TSV, JSON lines, Parquet, Excel) now work from a table on an added connection. The download remembers which connection it was started on, so it can never read from the main one; if that connection was closed in between, the download says so and asks you to add it again and restart the export.
