@@ -59,9 +59,10 @@ change log records what shipped). Add anything new you notice while working.
   to do, except a direct export cut at the row cap when the matching count is
   not known (below).
 - Cost guardrails: the Compute tile shows the warehouse state and today's
-  estimate for this browser, with an optional daily alert. Not done: a
-  per-workbook estimate, an alert that follows the person across browsers or
-  computers, and a spending cap that stops queries (the alert only tells). A
+  estimate for this browser, with an optional daily alert, and a running
+  estimate per workbook (kept in this browser, for the 50 most recent). Not
+  done: an estimate or alert that follows the person across browsers or
+  computers (it needs a server-side ledger per person), and a spending cap that stops queries (the alert only tells). A
   confirmation already precedes column statistics
   on tables of 100 million rows or more; pivots wait for an explicit Update there,
   and exports and exact counts are explicit actions.

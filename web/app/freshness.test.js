@@ -125,3 +125,13 @@ test("a query is added to today's tally, and the alert speaks once when the figu
 	assert.equal(saved.warned, true);
 	assert.equal(fresh.todaySpend(storage, new Date(2031, 0, 6)), null, "a new day starts with nothing");
 });
+
+test("the workbook's running figure is shown once it says more than today's", () => {
+	const info = { warehouseSize: "Small", creditsPerHour: 2 };
+	const today = { queries: 2, credits: 0.1 };
+	const more = fresh.computeDisplay({ warehouse: "WH", info, lastMs: 0, spend: null, today, workbook: { queries: 9, credits: 0.6, since: "2026-12-10T09:00:00Z" } });
+	assert.match(more.detail, /today ≈0\.100 credits · workbook ≈0\.600 credits/);
+	assert.match(more.title, /This workbook in this browser: about 0\.600 credits over 9 queries since /);
+	const same = fresh.computeDisplay({ warehouse: "WH", info, lastMs: 0, spend: null, today, workbook: { queries: 2, credits: 0.1, since: "2026-12-19T09:00:00Z" } });
+	assert.doesNotMatch(same.detail, /workbook/);
+});
