@@ -4,7 +4,7 @@ Status: steps 1 to 4 are built (server and browser). A table on a closed
 connection says "not signed in"; selecting the notice opens the Connect dialog
 with the account, user and role filled in, and signing in reads the table
 again. Direct and large staged exports follow the connection (below). Step 5
-(a second desktop window) is planned.
+(a second desktop window) is blocked by the window toolkit; see below.
 
 ## What works today
 
@@ -69,9 +69,16 @@ Two things, which are different amounts of work:
 4. **Reconnect on open.** A table whose connection is not open says so and
    offers to sign in; filling it in reuses the Connect dialog with the account
    prefilled.
-5. **Second desktop window.** Open another native window on the same local
-   server (it is just another page on the same address); not before 1 to 4 are
-   done, because it is only useful with them.
+5. **Second desktop window.** Not built, and not possible with the current
+   window toolkit (Wails v2.17): one process has one window, and the page is
+   served to that window by an in-process asset handler, not on a network
+   port, so there is no address a second window or the browser could open. A
+   second process would not share the first one's connections, which is the
+   whole point. Options when it is wanted: move to a toolkit release that has
+   multiple windows, or have the desktop build also listen on loopback with the
+   access token so a browser tab can be opened on the same server (a browser tab
+   already works on a server run from the command line). Neither is started.
+   Until then a second window means running the server and opening the browser.
 
 ## What the browser does now (step 3)
 
