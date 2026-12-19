@@ -78,3 +78,9 @@ test("workbook tallies are saved and read back, and junk is ignored", () => {
 	storage.setItem("gridline:spend:workbooks", "not json");
 	assert.deepEqual(readWorkbookTallies(storage), {});
 });
+
+test("the cap's figure is checked with its own wording", () => {
+	assert.deepEqual(parseLimit("", "the cap"), { limit: null });
+	assert.match(parseLimit("-1", "the cap").error, /turn the cap off\./);
+	assert.match(parseLimit("x").error, /turn the alert off\./);
+});

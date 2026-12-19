@@ -40,11 +40,11 @@ export function writeLimit(storage, limit) {
 
 // parseLimit reads what was typed: empty turns the alert off, anything else
 // must be a positive number of credits.
-export function parseLimit(text) {
+export function parseLimit(text, what = "the alert") {
 	const trimmed = String(text ?? "").trim();
 	if (trimmed === "") return { limit: null };
 	const value = Number(trimmed);
-	if (!Number.isFinite(value) || value <= 0) return { error: "Enter a number of credits above 0, or leave it empty to turn the alert off." };
+	if (!Number.isFinite(value) || value <= 0) return { error: `Enter a number of credits above 0, or leave it empty to turn ${what} off.` };
 	return { limit: value };
 }
 

@@ -63,7 +63,7 @@ change log records what shipped). Add anything new you notice while working.
   (the 50 most recent), kept on the local server so they follow the person
   across browsers and the desktop window on one computer. Not done: the same
   across computers or in a hosted deployment (the ledger is one local file; a
-  shared store behind the same methods is needed), and a spending cap that stops queries (the alert only tells). A
+  shared store behind the same methods is needed), and a cap that is enforced from Snowflake's own usage views rather than the browser's estimate (the cap counts the estimate only). A
   confirmation already precedes column statistics
   on tables of 100 million rows or more; pivots wait for an explicit Update there,
   and exports and exact counts are explicit actions.

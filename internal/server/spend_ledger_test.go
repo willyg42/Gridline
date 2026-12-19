@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -153,5 +154,74 @@ func TestSpendKeepsTheMostRecentWorkbooksAndIsOffWithoutALedger(t *testing.T) {
 	defer runtime.Close()
 	if got := do(runtime.Handler, "", http.MethodGet, "/api/v1/spend?day=2026-12-19", ""); got.Code != http.StatusNotFound {
 		t.Fatalf("no ledger: %d", got.Code)
+	}
+}
+
+func TestSpendCapHoldsBackWarehouseRequestsForTheDay(t *testing.T) {
+	runtime := spendRuntime(t, "")
+	today := time.Now().Format("2006-01-02")
+	put := func(body string) *httptest.ResponseRecorder {
+		return do(runtime.Handler, "", http.MethodPut, "/api/v1/spend/cap", body)
+	}
+	if got := put(`{"day":"` + today + `","cap":-1}`); got.Code != http.StatusBadRequest {
+		t.Fatalf("a negative cap: %d", got.Code)
+	}
+	view := spendBody(t, put(`{"day":"`+today+`","cap":1}`).Body.String())
+	if view.Cap == nil || *view.Cap != 1 {
+		t.Fatalf("cap saved: %+v", view)
+	}
+	// Under the cap, the warehouse requests run.
+	do(runtime.Handler, "", http.MethodPost, "/api/v1/spend", `{"day":"`+today+`","credits":0.5}`)
+	if got := do(runtime.Handler, "", http.MethodGet, "/api/v1/count?source=DEMO.PUBLIC.RESTAURANT_PERFORMANCE", ""); got.Code == http.StatusTooManyRequests {
+		t.Fatalf("under the cap: %d %s", got.Code, got.Body.String())
+	}
+	do(runtime.Handler, "", http.MethodPost, "/api/v1/spend", `{"day":"`+today+`","credits":0.6}`)
+	for _, request := range []struct{ method, path string }{
+		{http.MethodGet, "/api/v1/count?source=x"},
+		{http.MethodPost, "/api/v1/query-sessions"},
+		{http.MethodPost, "/api/v1/pivot"},
+		{http.MethodPost, "/api/v1/exports"},
+		{http.MethodGet, "/api/v1/query-sessions/abc/pages"},
+	} {
+		got := do(runtime.Handler, "", request.method, request.path, "{}")
+		if got.Code != http.StatusTooManyRequests || !strings.Contains(got.Body.String(), "cap of 1 credits") || !strings.Contains(got.Body.String(), `"code":"spend-cap"`) {
+			t.Errorf("%s %s over the cap: %d %s", request.method, request.path, got.Code, got.Body.String())
+		}
+	}
+	// Ending a session, the catalog, the connection and the ledger stay open, so the cap can be raised.
+	if got := do(runtime.Handler, "", http.MethodDelete, "/api/v1/query-sessions/abc", ""); got.Code == http.StatusTooManyRequests {
+		t.Errorf("ending a session is not held back: %d", got.Code)
+	}
+	for _, path := range []string{"/api/v1/sources", "/api/v1/connection", "/api/v1/spend?day=" + today} {
+		if got := do(runtime.Handler, "", http.MethodGet, path, ""); got.Code == http.StatusTooManyRequests {
+			t.Errorf("%s is not held back", path)
+		}
+	}
+	// Raising or removing the cap lets requests through again.
+	put(`{"day":"` + today + `","cap":5}`)
+	if got := do(runtime.Handler, "", http.MethodGet, "/api/v1/count?source=x", ""); got.Code == http.StatusTooManyRequests {
+		t.Fatal("a raised cap")
+	}
+	put(`{"day":"` + today + `","cap":1}`)
+	if view = spendBody(t, put(`{"day":"`+today+`","cap":null}`).Body.String()); view.Cap != nil {
+		t.Fatalf("cap removed: %+v", view)
+	}
+	if got := do(runtime.Handler, "", http.MethodGet, "/api/v1/count?source=x", ""); got.Code == http.StatusTooManyRequests {
+		t.Fatal("no cap")
+	}
+}
+
+func TestSpendCapOfAnotherDayDoesNotHoldBackToday(t *testing.T) {
+	ledger := newSpendLedger("", nil)
+	ledger.SetCap("p", "2026-12-19", 1)
+	ledger.Add("p", "2026-12-19", "", 2)
+	if _, capped := ledger.Capped("p", "2026-12-19"); !capped {
+		t.Fatal("capped on its own day")
+	}
+	if _, capped := ledger.Capped("p", "2026-12-20"); capped {
+		t.Fatal("a new day starts uncapped")
+	}
+	if _, capped := ledger.Capped("q", "2026-12-19"); capped {
+		t.Fatal("another person is not capped")
 	}
 }

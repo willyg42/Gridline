@@ -22,6 +22,7 @@ export function fromView(view) {
 		ledger: { day: view.day, credits: Number(view.credits) || 0, queries: Number(view.queries) || 0, warned: Boolean(view.warned) },
 		tallies: view.workbooks && typeof view.workbooks === "object" ? view.workbooks : {},
 		limit: Number.isFinite(view.limit) && view.limit > 0 ? view.limit : null,
+		cap: Number.isFinite(view.cap) && view.cap > 0 ? view.cap : null,
 		alert: Boolean(view.alert),
 	};
 }
@@ -57,6 +58,13 @@ export async function loadFromServer(storage, day, fetchFn = globalThis.fetch) {
 // sendSpend adds one query on the server and returns the new figures, or null.
 export async function sendSpend(day, workbook, credits, fetchFn = globalThis.fetch) {
 	const view = await call(fetchFn, "/api/v1/spend", { method: "POST", headers: json, body: JSON.stringify({ day, workbook, credits: Number.isFinite(credits) ? credits : 0 }) });
+	return view ? fromView(view) : null;
+}
+
+// sendCap saves the figure at which the server stops running queries for the
+// day (null removes it) and returns the figures, or null.
+export async function sendCap(day, cap, fetchFn = globalThis.fetch) {
+	const view = await call(fetchFn, "/api/v1/spend/cap", { method: "PUT", headers: json, body: JSON.stringify({ day, cap }) });
 	return view ? fromView(view) : null;
 }
 

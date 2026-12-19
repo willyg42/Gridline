@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -43,11 +45,14 @@ type workbookTally struct {
 }
 
 type spendRecord struct {
-	Day       string                   `json:"day"`
-	Credits   float64                  `json:"credits"`
-	Queries   int                      `json:"queries"`
-	Warned    bool                     `json:"warned"`
-	Limit     float64                  `json:"limit,omitempty"`
+	Day     string  `json:"day"`
+	Credits float64 `json:"credits"`
+	Queries int     `json:"queries"`
+	Warned  bool    `json:"warned"`
+	Limit   float64 `json:"limit,omitempty"`
+	// Cap, when set, refuses the queries that reach the warehouse once the
+	// day's estimate has reached it.
+	Cap       float64                  `json:"cap,omitempty"`
 	Workbooks map[string]workbookTally `json:"workbooks,omitempty"`
 }
 
@@ -58,6 +63,7 @@ type spendView struct {
 	Queries   int                      `json:"queries"`
 	Warned    bool                     `json:"warned"`
 	Limit     *float64                 `json:"limit"`
+	Cap       *float64                 `json:"cap"`
 	Workbooks map[string]workbookTally `json:"workbooks"`
 	// Alert is true once, on the query that takes the day's estimate past the
 	// person's alert figure.
@@ -116,6 +122,7 @@ func cleanSpendRecord(record spendRecord) *spendRecord {
 	}
 	record.Credits = finiteCredits(record.Credits, 1e9)
 	record.Limit = finiteCredits(record.Limit, 1e9)
+	record.Cap = finiteCredits(record.Cap, 1e9)
 	if record.Queries < 0 {
 		record.Queries = 0
 	}
@@ -192,6 +199,10 @@ func (record *spendRecord) view(day string) spendView {
 		limit := record.Limit
 		view.Limit = &limit
 	}
+	if record.Cap > 0 {
+		cap := record.Cap
+		view.Cap = &cap
+	}
 	for key, tally := range record.Workbooks {
 		view.Workbooks[key] = tally
 	}
@@ -256,6 +267,31 @@ func (ledger *spendLedger) SetLimit(person, day string, limit float64) spendView
 	record.Limit = finiteCredits(limit, 1e9)
 	ledger.save()
 	return record.view(day)
+}
+
+// SetCap saves the figure at which queries stop for the day; zero removes it.
+func (ledger *spendLedger) SetCap(person, day string, cap float64) spendView {
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	record := ledger.record(person, true)
+	if record == nil {
+		return spendView{Day: day, Workbooks: map[string]workbookTally{}}
+	}
+	record.Cap = finiteCredits(cap, 1e9)
+	ledger.save()
+	return record.view(day)
+}
+
+// Capped says whether the person's estimate for today has reached their cap.
+// A tally from another day never caps.
+func (ledger *spendLedger) Capped(person, day string) (float64, bool) {
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	record := ledger.people[person]
+	if record == nil || record.Cap <= 0 || record.Day != day {
+		return 0, false
+	}
+	return record.Cap, record.Credits >= record.Cap
 }
 
 // Import takes a browser's own tallies the first time the server has none for
@@ -349,6 +385,46 @@ func (app application) handleSpendLimit(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	writeJSON(w, http.StatusOK, ledger.SetLimit(principalFrom(r.Context()).ID, request.Day, limit))
+}
+
+func (app application) handleSpendCap(w http.ResponseWriter, r *http.Request) {
+	ledger := app.spendOr404(w)
+	if ledger == nil {
+		return
+	}
+	var request struct {
+		Day string   `json:"day"`
+		Cap *float64 `json:"cap"`
+	}
+	if !decodeSpend(w, r, &request) || !spendDay(w, request.Day) {
+		return
+	}
+	cap := 0.0
+	if request.Cap != nil {
+		cap = *request.Cap
+		if math.IsNaN(cap) || math.IsInf(cap, 0) || cap <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "the cap must be a number of credits above 0"})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, ledger.SetCap(principalFrom(r.Context()).ID, request.Day, cap))
+}
+
+// spendGated are the requests that reach the warehouse for rows, counts,
+// statistics, pivots or exports. The catalog, the connection and the ledger
+// itself are never held back, so a person can always raise the cap.
+var spendGated = regexp.MustCompile(`^/api/v1/(query-sessions|count|counts|matching-count|distinct-values|column-statistics|pivot|exports|source-changes)(/|$)`)
+
+// spendCapRefusal is the message for a request held back by the cap, or "".
+func (app application) spendCapRefusal(r *http.Request) string {
+	if app.spend == nil || r.Method == http.MethodDelete || !spendGated.MatchString(r.URL.Path) {
+		return ""
+	}
+	cap, capped := app.spend.Capped(principalFrom(r.Context()).ID, app.spend.now().Format("2006-01-02"))
+	if !capped {
+		return ""
+	}
+	return fmt.Sprintf("Today's estimated warehouse use has reached your cap of %s credits, so this was not run. Raise or remove the cap in File › Daily credit alert… to continue.", strconv.FormatFloat(cap, 'f', -1, 64))
 }
 
 func (app application) handleImportSpend(w http.ResponseWriter, r *http.Request) {
