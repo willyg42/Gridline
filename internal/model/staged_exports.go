@@ -44,19 +44,22 @@ type StagedFile struct {
 // while querying, the copy while writing. ResultID is the finished query whose
 // result the copy reads.
 type StagedExport struct {
-	ID        string       `json:"-"`
-	Owner     string       `json:"-"`
-	Spec      QuerySpec    `json:"spec"`
-	FileName  string       `json:"fileName"`
-	Format    string       `json:"format"`
-	RowLimit  int64        `json:"rowLimit"`
-	Phase     string       `json:"phase"`
-	QueryID   string       `json:"queryId,omitempty"`
-	ResultID  string       `json:"resultId,omitempty"`
-	Rows      int64        `json:"rows,omitempty"`
-	Truncated bool         `json:"truncated,omitempty"`
-	Files     []StagedFile `json:"files,omitempty"`
-	Problem   string       `json:"problem,omitempty"`
+	ID    string    `json:"-"`
+	Owner string    `json:"-"`
+	Spec  QuerySpec `json:"spec"`
+	// Connection names the added connection the job runs on; empty is the main
+	// one. Every later step (checking, downloading, removing) uses it.
+	Connection string       `json:"connection,omitempty"`
+	FileName   string       `json:"fileName"`
+	Format     string       `json:"format"`
+	RowLimit   int64        `json:"rowLimit"`
+	Phase      string       `json:"phase"`
+	QueryID    string       `json:"queryId,omitempty"`
+	ResultID   string       `json:"resultId,omitempty"`
+	Rows       int64        `json:"rows,omitempty"`
+	Truncated  bool         `json:"truncated,omitempty"`
+	Files      []StagedFile `json:"files,omitempty"`
+	Problem    string       `json:"problem,omitempty"`
 	// A result too large for one file is written as parts, one after another,
 	// each a range of the ordered rows. Part is the one being written (1-based),
 	// PartRows how many rows a part holds, Written the rows in finished parts.

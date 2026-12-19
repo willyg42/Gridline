@@ -23,6 +23,8 @@ type namedProvider struct {
 	demo.Provider
 	table  string
 	closed bool
+	// warehouse stands in for this account's stage; each connection has its own.
+	warehouse *stagedWarehouse
 }
 
 func (provider *namedProvider) Close() error { provider.closed = true; return nil }
@@ -38,14 +40,16 @@ func (provider *namedProvider) SourceColumns(context.Context, string) ([]model.C
 func twoConnectionApp(t *testing.T) (http.Handler, *connectionManager, map[string]*namedProvider) {
 	t.Helper()
 	manager, _, _ := testManager(t, false)
-	manager.provider = &namedProvider{table: "PRIMARY_TABLE"}
+	manager.provider = &namedProvider{table: "PRIMARY_TABLE", warehouse: newStagedWarehouse()}
 	opened := map[string]*namedProvider{}
 	manager.open = func(settings snowflake.Settings) (model.TableProvider, error) {
-		provider := &namedProvider{table: strings.ToUpper(settings.Account) + "_TABLE"}
+		provider := &namedProvider{table: strings.ToUpper(settings.Account) + "_TABLE", warehouse: newStagedWarehouse()}
 		opened[settings.Account] = provider
 		return provider, nil
 	}
 	app := application{connections: manager, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), aggregates: newAggregateResultCache()}
+	app.staged = newStagedExportStore(newMemoryStagedRepository(10))
+	t.Cleanup(app.staged.Close)
 	return app.routes(), manager, opened
 }
 
@@ -252,12 +256,91 @@ func TestADownloadWhoseConnectionWasClosedIsRefusedNotRunOnThePrimary(t *testing
 	}
 }
 
-func TestALargeExportFromAnAddedConnectionIsStillRefused(t *testing.T) {
-	handler, _, _ := twoConnectionApp(t)
+func (provider *namedProvider) StartStagedExport(ctx context.Context, spec model.QuerySpec, limit int64, numbered bool) (string, error) {
+	return provider.warehouse.StartStagedExport(ctx, spec, limit, numbered)
+}
+func (provider *namedProvider) StagedQueryState(ctx context.Context, id string) (model.StagedQueryState, error) {
+	return provider.warehouse.StagedQueryState(ctx, id)
+}
+func (provider *namedProvider) WriteStagedExport(ctx context.Context, write model.StagedWrite) (string, error) {
+	return provider.warehouse.WriteStagedExport(ctx, write)
+}
+func (provider *namedProvider) StagedFiles(ctx context.Context, job string) ([]model.StagedFile, error) {
+	return provider.warehouse.StagedFiles(ctx, job)
+}
+func (provider *namedProvider) OpenStagedFile(ctx context.Context, job, name string) (io.ReadCloser, int64, error) {
+	return provider.warehouse.OpenStagedFile(ctx, job, name)
+}
+func (provider *namedProvider) RemoveStagedFiles(ctx context.Context, job string) error {
+	return provider.warehouse.RemoveStagedFiles(ctx, job)
+}
+func (provider *namedProvider) CancelQuery(ctx context.Context, id string) error {
+	return provider.warehouse.CancelQuery(ctx, id)
+}
+
+// stagedOn is a request to the large-export endpoints, with or without a
+// connection header.
+func stagedOn(handler http.Handler, method, path, connection, body string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	if connection != "" {
+		request.Header.Set(connectionHeader, connection)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func TestALargeExportRunsOnTheConnectionItWasStartedOn(t *testing.T) {
+	handler, _, opened := twoConnectionApp(t)
 	added := addConnection(t, handler, "org-two")
-	_, response := startExport(t, handler, added.ID, `,"staged":true`)
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "not available yet") {
-		t.Fatalf("staged: %d %s", response.Code, response.Body.String())
+	response := stagedOn(handler, http.MethodPost, "/api/v1/exports", added.ID, `{"source":"`+demoSource+`","fileName":"x","format":"csv","staged":true}`)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("start: %d %s", response.Code, response.Body.String())
+	}
+	var job stagedExportView
+	if err := json.Unmarshal(response.Body.Bytes(), &job); err != nil {
+		t.Fatal(err)
+	}
+	second := opened["org-two"].warehouse
+	if second.next != 1 {
+		t.Fatalf("the added connection should hold the statement, has %d", second.next)
+	}
+	// Later requests carry no header: the job still goes to its own connection.
+	stagedOn(handler, http.MethodGet, "/api/v1/export-jobs/"+job.ID, "", "")
+	stagedOn(handler, http.MethodGet, "/api/v1/export-jobs", "", "")
+	second.finish(second.lastQuery(), model.StagedQueryState{Done: true, Rows: 10})
+	stagedOn(handler, http.MethodGet, "/api/v1/export-jobs/"+job.ID, "", "")
+	if len(second.writes) == 0 {
+		t.Fatal("the file should be written on the connection that ran the query")
+	}
+	if remove := stagedOn(handler, http.MethodDelete, "/api/v1/export-jobs/"+job.ID, "", ""); remove.Code != http.StatusNoContent {
+		t.Fatalf("remove: %d %s", remove.Code, remove.Body.String())
+	}
+	if len(second.removed) != 1 {
+		t.Fatalf("files removed on the added connection: %v", second.removed)
+	}
+}
+
+func TestALargeExportWhoseConnectionWasClosedIsNeverRunOnThePrimary(t *testing.T) {
+	handler, manager, _ := twoConnectionApp(t)
+	added := addConnection(t, handler, "org-two")
+	response := stagedOn(handler, http.MethodPost, "/api/v1/exports", added.ID, `{"source":"`+demoSource+`","fileName":"x","format":"csv","staged":true}`)
+	var job stagedExportView
+	_ = json.Unmarshal(response.Body.Bytes(), &job)
+	stagedOn(handler, http.MethodDelete, "/api/v1/connections/"+added.ID, "", "")
+	primary := manager.Provider().(*namedProvider).warehouse
+	for _, call := range [][2]string{{http.MethodGet, "/api/v1/export-jobs/" + job.ID}, {http.MethodDelete, "/api/v1/export-jobs/" + job.ID}} {
+		got := stagedOn(handler, call[0], call[1], "", "")
+		if got.Code != http.StatusNotFound || !strings.Contains(got.Body.String(), "closed") {
+			t.Fatalf("%s: %d %s", call[0], got.Code, got.Body.String())
+		}
+	}
+	if primary.next != 0 || len(primary.removed) != 0 || len(primary.cancelled) != 0 {
+		t.Fatal("nothing may reach the primary connection")
+	}
+	// The list still shows it, as last stored.
+	if list := stagedOn(handler, http.MethodGet, "/api/v1/export-jobs", "", ""); list.Code != http.StatusOK || !strings.Contains(list.Body.String(), job.ID) {
+		t.Fatalf("list: %d %s", list.Code, list.Body.String())
 	}
 }
 

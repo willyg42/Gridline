@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Large exports prepared in Snowflake (the "prepare" choice for very big results) now work from a table on an added connection. The job remembers its connection, so checking, downloading, cancelling and the cleanup of expired files all go to the account that ran it. If that connection is closed, the export stays in the list as last seen, and asks you to add the connection again to use or remove it.
+
 ## 0.41.0 - 2026-12-17
 
 ### Added
