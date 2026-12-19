@@ -70,6 +70,15 @@
 		return info.role ? `${who} · ${info.role}` : who;
 	}
 
+	// parseLabel is extraLabel run backwards: the user, account and role a
+	// remembered label names, so the dialog can open with them filled in.
+	function parseLabel(label) {
+		const [who, role = ""] = String(label || "").split(" · ");
+		const at = who.indexOf(" @ ");
+		if (at < 0) return { user: "", account: who.trim(), role: role.trim() };
+		return { user: who.slice(0, at).trim(), account: who.slice(at + 3).trim(), role: role.trim() };
+	}
+
 	const methodLabels = { external_browser: "Single sign-on", password: "Password", key_pair: "Key pair", pat: "Access token" };
 
 	// welcomeModel decides whether the welcome card shows and what is on it. It
@@ -377,7 +386,8 @@
 			}));
 		}
 
-		button.addEventListener("click", () => {
+		let reconnecting = "";
+		function openDialog() {
 			loadChoices();
 			loadExtras();
 			syncVisibility();
@@ -386,6 +396,23 @@
 				: "Showing built-in demo data. Connect to browse your own tables.", false);
 			submit.disabled = false;
 			dialog.showModal();
+		}
+		button.addEventListener("click", openDialog);
+		dialog.addEventListener("close", () => { reconnecting = ""; });
+		// A table whose connection was closed asks to sign in to it again: the
+		// dialog opens as "add a connection" with who it was filled in. The
+		// secret is never remembered, so it is typed again.
+		document.addEventListener("gridline:reconnect-connection", (event) => {
+			reconnecting = event.detail?.label || "";
+			const wanted = parseLabel(event.detail?.label);
+			if (!wanted.account) return;
+			fields.account.value = wanted.account;
+			if (wanted.user) fields.user.value = wanted.user;
+			if (wanted.role) fields.role.value = wanted.role;
+			if ($("conn_add") && current.state === "connected" && !current.managed) $("conn_add").checked = true;
+			showAccountHint();
+			openDialog();
+			setStatus(`Sign in again to ${event.detail.label}.`, false);
 		});
 		$("connectionCancel").addEventListener("click", () => dialog.close());
 		fields.authMethod.addEventListener("change", syncVisibility);
@@ -446,8 +473,15 @@
 			syncVisibility();
 			await loadExtras();
 			document.dispatchEvent(new document.defaultView.CustomEvent("gridline:connections-changed"));
-			setStatus(`Added ${extraLabel(payload.connection)}. Choose it for a worksheet when you pick its table.`, false);
+			const added = extraLabel(payload.connection);
 			submit.disabled = false;
+			if (reconnecting && added === reconnecting) {
+				// The table that asked for this connection reads again; nothing more to do here.
+				reconnecting = "";
+				dialog.close();
+				return;
+			}
+			setStatus(`Added ${added}. Choose it for a worksheet when you pick its table.`, false);
 		}
 		$("conn_add")?.addEventListener("change", syncVisibility);
 
@@ -484,5 +518,5 @@
 		});
 	}
 
-	return { accountFromInput, accountHint, addRequestBody, extraLabel, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
+	return { accountFromInput, accountHint, addRequestBody, extraLabel, parseLabel, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
 });

@@ -180,3 +180,15 @@ test("the dialog and the request scope name a connection the same way", async ()
 		null,
 	]) assert.equal(Connection.extraLabel(info), connectionLabel(info));
 });
+
+test("a remembered label gives back who, where and which role", () => {
+	for (const info of [
+		{ state: "connected", account: "org-east", user: "ANA", role: "READER" },
+		{ state: "connected", account: "org-west", user: "ANA" },
+		{ state: "connected", account: "org-west" },
+	]) {
+		const parsed = Connection.parseLabel(Connection.extraLabel(info));
+		assert.deepEqual(parsed, { user: info.user || "", account: info.account, role: info.role || "" });
+	}
+	assert.deepEqual(Connection.parseLabel(""), { user: "", account: "", role: "" });
+});

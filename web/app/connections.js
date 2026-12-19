@@ -1,7 +1,8 @@
 // The connections the local server holds open beside the main one, and the
 // bridge from the Connect dialog (a classic script) to the rest of the app.
 // Requests are tagged in connection-scope.js; see docs/multi-connection-design.md.
-import { configureScope, connectionLabel, setConnections } from "./connection-scope.js";
+import { configureScope, connectionLabel, isOpen, setConnections } from "./connection-scope.js";
+import { elements } from "./elements.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderSourceConnection } from "./source-setup.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -26,5 +27,25 @@ export async function loadConnections(fetchImpl = (...args) => fetch(...args)) {
 export function registerConnectionEvents() {
 	configureScope({ label: () => activeConnectedTable()?.connection || "" });
 	// The Connect dialog says when it adds or closes a connection.
-	document.addEventListener("gridline:connections-changed", () => loadConnections());
+	document.addEventListener("gridline:connections-changed", async () => {
+		const label = activeConnectedTable()?.connection || "";
+		const wasOpen = !label || isOpen(label);
+		await loadConnections();
+		// Signing back in to the table's own connection reads the table again.
+		if (!wasOpen && isOpen(label)) elements.refresh?.click();
+	});
+	// Selecting "not signed in" on a table asks the dialog to sign in again.
+	const badge = document.getElementById("connectedTableConnection");
+	const reconnect = () => {
+		const label = activeConnectedTable()?.connection || "";
+		if (!label || isOpen(label)) return;
+		document.dispatchEvent(new CustomEvent("gridline:reconnect-connection", { detail: { label } }));
+	};
+	badge?.addEventListener("click", reconnect);
+	badge?.addEventListener("keydown", (event) => {
+		if (event.key === "Enter" || event.key === " ") {
+			event.preventDefault();
+			reconnect();
+		}
+	});
 }
