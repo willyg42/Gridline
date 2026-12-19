@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -57,6 +58,8 @@ type exportRequest struct {
 	// Staged has Snowflake write the file in the background instead of
 	// streaming it (see staged_exports.go).
 	Staged bool `json:"staged,omitempty"`
+	// Edits are the typed cells to list on an extra sheet of an Excel file.
+	Edits []model.ExportEdit `json:"edits,omitempty"`
 }
 
 // exportStore holds pending download tickets in a repository (shared between
@@ -109,13 +112,13 @@ var errExportCapacity = errors.New("too many exports are waiting; try again shor
 
 const exportsUnavailable = "exports are unavailable right now; try again shortly"
 
-func (store *exportStore) create(ctx context.Context, owner, connection string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, fileName string, format exportFormat) (string, time.Time, error) {
+func (store *exportStore) create(ctx context.Context, owner, connection string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, edits []model.ExportEdit, fileName string, format exportFormat) (string, time.Time, error) {
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
 	}
 	ticket := model.ExportTicket{
-		ID: hex.EncodeToString(raw), Owner: owner, Connection: connection, Spec: spec, Pivot: pivot, MeasureNames: names,
+		ID: hex.EncodeToString(raw), Owner: owner, Connection: connection, Spec: spec, Pivot: pivot, MeasureNames: names, Edits: edits,
 		FileName: fileName, Format: format.Name, RowLimit: store.limitFor(format), ExpiresAt: store.now().UTC().Add(exportTicketTTL),
 	}
 	if err := store.repository.Create(ctx, ticket); err != nil {
@@ -261,6 +264,34 @@ func exportFileName(name string, format exportFormat) string {
 	return safe + format.Extension
 }
 
+// Typed cells that may travel with an Excel export, and how long each field is.
+const (
+	exportRequestMaxBytes = 2 << 20
+	exportEditsMax        = 5000
+	exportEditFieldMax    = 2000
+)
+
+// validateExportEdits accepts typed cells only for a row export in Excel.
+func validateExportEdits(request exportRequest, format exportFormat) error {
+	if len(request.Edits) == 0 {
+		return nil
+	}
+	if format.Name != "xlsx" || request.Pivot != nil || request.Staged {
+		return errors.New("typed cells can only be added to an Excel export of rows")
+	}
+	if len(request.Edits) > exportEditsMax {
+		return fmt.Errorf("at most %d typed cells can be added to an export", exportEditsMax)
+	}
+	for _, edit := range request.Edits {
+		for _, field := range []string{edit.Worksheet, edit.Row, edit.Column, edit.Kind, edit.Typed} {
+			if len(field) > exportEditFieldMax {
+				return errors.New("a typed cell is too long to add to an export")
+			}
+		}
+	}
+	return nil
+}
+
 type exportResponse struct {
 	ID       string    `json:"id"`
 	RowLimit int64     `json:"rowLimit"`
@@ -271,7 +302,7 @@ type exportResponse struct {
 
 func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
 	var request exportRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, exportRequestMaxBytes))
 	if err := decoder.Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "an export requires a valid JSON definition"})
 		return
@@ -326,12 +357,16 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "choose an export format: csv, tsv, jsonl, parquet or xlsx"})
 		return
 	}
+	if err := validateExportEdits(request, format); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	fileName := exportFileName(request.FileName, format)
 	if request.Staged {
 		app.startStagedExport(w, r, request, spec, format, fileName)
 		return
 	}
-	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, connectionFrom(r.Context()), spec, request.Pivot, request.MeasureNames, fileName, format)
+	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, connectionFrom(r.Context()), spec, request.Pivot, request.MeasureNames, request.Edits, fileName, format)
 	if err != nil {
 		message := err.Error()
 		if !errors.Is(err, errExportCapacity) {
@@ -408,6 +443,12 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	}
 	defer stream.Close()
 
+	if len(ticket.Edits) > 0 && format.Name == "xlsx" {
+		edits := ticket.Edits
+		format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+			return newXLSXSinkWithEdits(w, columns, edits)
+		}
+	}
 	w.Header().Set("Content-Type", format.ContentType)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ticket.FileName+`"`)
 	w.Header().Set("Cache-Control", "no-store")

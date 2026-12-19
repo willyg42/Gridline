@@ -11,7 +11,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { measureName } from "./pivot-draft.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
-import { describeEdits, editsCsv, editsFileName, editsNote } from "./edits-export.js";
+import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits } from "./edits-export.js";
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 
@@ -72,8 +72,8 @@ export const exportHeading = (pivotShowing) => (pivotShowing ? "Export full pivo
 // exportStartedText is the message once the download has started.
 // When the matching row count is known and larger than the limit, it says the
 // file is cut, since the download itself shows no sign of that.
-export function exportStartedText(body, pivotShowing, formatNumber, knownRows = null, editCount = 0) {
-	const note = editsNote(editCount);
+export function exportStartedText(body, pivotShowing, formatNumber, knownRows = null, editCount = 0, onSheet = false) {
+	const note = editsNote(editCount, onSheet);
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
 		return `Export started: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one download, as ${body.fileName}. Narrow the filter to get the rest.${note}`;
 	}
@@ -87,8 +87,8 @@ export function exportStartedText(body, pivotShowing, formatNumber, knownRows = 
 // exportSavedText is the message once the desktop window has saved the file. It
 // keeps the same warning as exportStartedText about a file that may stop at the
 // row limit.
-export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName, editCount = 0) {
-	const note = editsNote(editCount);
+export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName, editCount = 0, onSheet = false) {
+	const note = editsNote(editCount, onSheet);
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
 		return `Saved ${savedName}: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one export. Narrow the filter to get the rest.${note}`;
 	}
@@ -134,6 +134,10 @@ async function exportAll(format = "csv") {
 		const definition = pivotShowing
 			? pivotExportDefinition(pivotRequest(), state.worksheetName, format)
 			: exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format);
+		// An Excel file lists the typed cells on a second sheet; other files cannot.
+		const typed = currentEdits();
+		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;
+		if (onSheet) definition.edits = typed;
 		// More rows than a direct download holds may be prepared in Snowflake.
 		const choice = await chooseExport(format, pivotShowing);
 		if (choice === "cancel") return;
@@ -154,11 +158,11 @@ async function exportAll(format = "csv") {
 		const knownRows = exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
 		const formatRows = (value) => number.format(value);
 		const outcome = await saveDownload(`/api/v1/exports/${encodeURIComponent(body.id)}/download`, body.fileName || "export.csv", {
-			savedMessage: (name) => exportSavedText(body, pivotShowing, formatRows, knownRows, name, currentEdits().length),
+			savedMessage: (name) => exportSavedText(body, pivotShowing, formatRows, knownRows, name, typed.length, onSheet),
 		});
 		// The desktop window reports its own result once the file is saved, or
 		// says nothing if the person cancelled; only a browser download "starts".
-		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, currentEdits().length));
+		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, typed.length, onSheet));
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {

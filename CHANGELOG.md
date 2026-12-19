@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- An Excel export of rows now lists the cells you typed into the grid on a second sheet named Edits (worksheet, row, column, kind, typed text), up to 5,000 cells. Typed formulas are written as text and never run. Other file types, pivots and large exports still leave typed cells out, and say so; File › Export edits as CSV still works for those.
+
 ## 0.44.0 - 2026-12-17
 
 ### Changed

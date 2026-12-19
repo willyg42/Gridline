@@ -45,3 +45,10 @@ test("an export says how many typed cells it leaves out", () => {
 	assert.doesNotMatch(exportStartedText(body, false, String, 5, 0), /typed/);
 	assert.match(exportSavedText(body, false, String, 5, "a.csv", 1), /^Saved a\.csv\. 1 typed cell is not in this file/);
 });
+
+test("an export message says where typed cells went", () => {
+	const body = { fileName: "Sheet-1.xlsx", rowLimit: 1000 };
+	assert.match(exportStartedText(body, false, String, 900, 2, true), /2 typed cells are on the Edits sheet\.$/);
+	assert.match(exportStartedText(body, false, String, 900, 2, false), /2 typed cells are not in this file/);
+	assert.match(exportSavedText(body, false, String, 900, "a.xlsx", 1, true), /^Saved a\.xlsx\. 1 typed cell is on the Edits sheet\.$/);
+});

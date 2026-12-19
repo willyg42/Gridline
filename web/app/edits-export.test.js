@@ -41,3 +41,9 @@ test("names and notes read plainly", () => {
 	assert.match(editsNote(1), /^ 1 typed cell is not in this file; File › Export edits lists it\.$/);
 	assert.match(editsNote(3), /3 typed cells are not in this file.*lists them/);
 });
+
+test("an Excel file says its typed cells are on the Edits sheet", () => {
+	assert.equal(editsNote(0, true), "");
+	assert.equal(editsNote(1, true), " 1 typed cell is on the Edits sheet.");
+	assert.equal(editsNote(4, true), " 4 typed cells are on the Edits sheet.");
+});
