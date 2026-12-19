@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Direct exports (CSV, TSV, JSON lines, Parquet, Excel) now work from a table on an added connection. The download remembers which connection it was started on, so it can never read from the main one; if that connection was closed in between, the download says so and asks you to add it again and restart the export.
+
+### Known gaps
+
+- Large exports prepared in Snowflake (the "prepare" choice for very big results) are still refused from an added connection, with a message suggesting a direct export or a filter.
+
 ## 0.40.0 - 2026-12-17
 
 ### Added
