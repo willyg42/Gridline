@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.49.0 - 2026-12-17
+
 ### Added
 
 - **Spending follows you across browsers**: on a local run, today's estimate, each workbook's running estimate and the daily credit alert are now kept by Gridline in a file beside your saved connections (`spend.json`) instead of in one browser. The browser and the desktop window on the same computer add to the same figures, and the alert speaks once a day whichever of them passes it. Figures counted earlier in a browser are handed over the first time. It is still an estimate that never stops a query; a hosted deployment keeps its figures in the browser as before.
