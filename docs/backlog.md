@@ -47,7 +47,7 @@ change log records what shipped). Add anything new you notice while working.
 - Drag a CSV onto the window to open it. This needs a decision first: a CSV is
   not a Snowflake source, so it would mean loading it into a temporary or
   scratch table, or a separate local-file mode.
-- Multiple connections side by side: added from Connect to Snowflake and chosen per worksheet (see docs/multi-connection-design.md). Still to do: a second desktop window.
+- Multiple connections side by side: added from Connect to Snowflake and chosen per worksheet (see docs/multi-connection-design.md). Still to do: a second desktop window, which the current window toolkit cannot do (see the design note, step 5).
 
 ## Trust, cost and limits
 
