@@ -24,6 +24,8 @@ The smoke test is split by feature into `scripts/smoke/<feature>.mjs`, and each 
 
 The smoke server limits exports to 2,000 rows (`GRIDLINE_EXPORT_MAX_ROWS`, set in the harness), so a test can download every file type without scanning the billion-row demo table; `export-formats` checks Excel, JSON Lines and TSV (the CSV and Parquet checks are in `counts-exports`), and `appearance` checks dark mode and the keyboard-only path.
 
+`keyboard-menus` sends real key presses with `page.press` (the browser's own Tab order and default actions apply, unlike the synthetic `pressKey` helper) to check menus, panels and dialogs.
+
 The demo data cannot show how the app behaves when a table refuses something, so `scripts/smoke/load-failure.mjs` injects a refused search into the page and checks the grid explains it and recovers. Add a failure case there when you add a way for loading to fail.
 
 `node scripts/live-check.mjs` is a separate, read-only check against a real Snowflake test table (counts, deep jumps, row order across sessions, pivot totals, a filtered export, a refused search). It needs a private connection file on the owner's machine, so it is not part of `scripts/test.ps1` or CI; it skips itself when the file is missing. Run it before a release; [docs/manual-testing.md](docs/manual-testing.md) says where the connection lives and what it may touch.

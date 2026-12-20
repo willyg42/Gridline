@@ -25,14 +25,14 @@ function setUp() {
 	classes = new Set();
 	panelLog = [];
 	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
-	const panel = (name) => ({ hidden: true, name });
+	const panel = (name) => ({ hidden: true, name, contains: (node) => node === globalThis.document.activeElement && node?.insidePanel === name });
 	Object.assign(elements, {
 		search: field(), reference: field(), pageSize: field("50"), connectedTableName: field(), connectedTableFrame: Object.assign(field(), { classList: { add: (name) => classes.add(`frame:${name}`), remove() {}, toggle() {} } }),
 		goToDialog: { closed: 0, close() { this.closed += 1; } }, goToInput: field(), goToHint: field(),
 		formula: field(), 
 		grid: Object.assign(field(), { focus() { focused += 1; } }),
 		filterPanel: panel("filter"), columnsPanel: panel("columns"),
-		filterButton: { classList: { add() {}, remove() { panelLog.push("filter"); }, toggle() {} } },
+		filterButton: { focus() { panelLog.push("focus:filter"); }, classList: { add() {}, remove() { panelLog.push("filter"); }, toggle() {} } },
 		columnsButton: { classList: { add() {}, remove() { panelLog.push("columns"); }, toggle() {} } },
 		selectionSummary: { textContent: "" },
 		loadingLabel: { set textContent(text) { loadMessages.push(text); } }, loading: { classList: { toggle() {} } },
@@ -275,6 +275,25 @@ test("Escape closes whichever side panels are open", () => {
 	elements.columnsPanel.hidden = false;
 	events.onDocumentKeydown(key("a"));
 	assert.equal(elements.columnsPanel.hidden, false);
+});
+
+test("Escape inside a side panel returns focus to the button that opened it", () => {
+	setUp();
+	const previous = globalThis.document.activeElement;
+	const field = { insidePanel: "filter" };
+	globalThis.document.activeElement = field;
+	try {
+		elements.filterPanel.hidden = false;
+		events.onDocumentKeydown(key("Escape"));
+		assert.deepEqual(panelLog, ["filter", "focus:filter"]);
+		panelLog.length = 0;
+		globalThis.document.activeElement = { insidePanel: "" };
+		elements.filterPanel.hidden = false;
+		events.onDocumentKeydown(key("Escape"));
+		assert.deepEqual(panelLog, ["filter"], "focus elsewhere is left where it was");
+	} finally {
+		globalThis.document.activeElement = previous;
+	}
 });
 
 test("Ctrl+K focuses search and Ctrl+G opens Go To", () => {

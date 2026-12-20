@@ -137,10 +137,10 @@ improvement plan turns it on.
   Windows development machine lacks), and passed on its first run. If it ever
   reports a race, fix the code rather than dropping the step.
 - The smoke tests cover every export file type, dark mode (contrast and
-  persistence) and a keyboard-only path (move, jump, cancel an edit, search,
-  shortcuts). Not yet covered by any automated test: the keyboard path through
-  menus and dialogs beyond Go to, screen readers, and the desktop window's
-  native dialogs. `scripts/live-check.mjs` covers the real-table data checks
+  persistence), a keyboard-only path (move, jump, cancel an edit, search,
+  shortcuts) and real key presses through the File menu, side panels, connection
+  dialog and cell menu. Not yet covered by any automated test: other dialogs and
+  menus by keyboard, screen readers, and the desktop window's native dialogs. `scripts/live-check.mjs` covers the real-table data checks
   but not time travel, caller's-rights sign-in or large staged exports.
 
 ## Development account
