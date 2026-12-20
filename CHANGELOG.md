@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.51.0 - 2026-12-17
+
 ### Added
 
 - **Compare rows**: when the change notice says a table changed since you last looked, "Compare rows…" shows which rows were added, removed or changed, not just how many. You choose the column or columns that identify a row (up to four; the choice is remembered per table), and Snowflake reads the table now and as it was then, matches rows on those columns and returns the counts with up to 25 sample rows of each kind. A changed row highlights the cells that differ and shows what they were on hover. It reads the whole table twice, so it runs only when you ask, and it warns when the chosen columns do not identify a row uniquely. It needs the table's history (up to 90 days) and counts toward your daily estimate and cap.
