@@ -22,6 +22,10 @@ go vet ./... && go test ./... && for f in web/*.js web/app/*.js; do node --check
 
 The smoke test is split by feature into `scripts/smoke/<feature>.mjs`, and each feature starts from the same known state: an empty browser profile with the demo table open (`fresh()` in `scripts/smoke/harness.mjs`). Run one feature with `node scripts/smoke/pivots.mjs`, or several with `node scripts/smoke.mjs pivots charts`. Put a new step in the feature it tests; if it needs data that earlier steps would have made, set it up in that feature rather than relying on the order features run in.
 
+The demo data cannot show how the app behaves when a table refuses something, so `scripts/smoke/load-failure.mjs` injects a refused search into the page and checks the grid explains it and recovers. Add a failure case there when you add a way for loading to fail.
+
+`node scripts/live-check.mjs` is a separate, read-only check against a real Snowflake test table (counts, deep jumps, row order across sessions, pivot totals, a filtered export, a refused search). It needs a private connection file on the owner's machine, so it is not part of `scripts/test.ps1` or CI; it skips itself when the file is missing. Run it before a release; [docs/manual-testing.md](docs/manual-testing.md) says where the connection lives and what it may touch.
+
 On Windows, `scripts/test.ps1` and CI also build the desktop window and run its self-check (`GRIDLINE_DESKTOP_SELF_TEST=1`): the window opens for about two seconds with throwaway storage, opens the demo table, calls the file bridge and closes; it runs again with a `.gridline` file argument and checks the window opened that file and autosaves to it; exiting non-zero with the steps it reached if anything fails. Set `GRIDLINE_SKIP_DESKTOP=1` to skip it.
 
 After a visible change, `node scripts/screenshots.mjs` regenerates the README images in `docs/images` from the demo data, using the same browser driver as the smoke test.

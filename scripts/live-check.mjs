@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+// Real-account check: runs Gridline in managed mode against a real Snowflake
+// test table and verifies counts, paging, order, pivots, filters and exports
+// through the HTTP API. It is READ-ONLY and runs on a person's own machine; it
+// is not part of scripts/test.ps1 or CI because it needs a private connection.
+//
+//   node scripts/live-check.mjs                 use ~/.gridline-dev/gridline-test.env
+//   node scripts/live-check.mjs --env PATH      use another env file
+//   node scripts/live-check.mjs --keep          leave the built binary in place
+//
+// Go must be on PATH (it builds the binary).
+//
+// The env file holds managed-mode settings (APP_DATA_MODE=snowflake, key-pair
+// sign-in and so on). Its contents are never printed or logged by this script.
+// The table checked is GRIDLINE_TEST.DATA.ORDERS_BIG, 5,000,000 rows whose
+// ORDER_ID is "ORD-" plus the zero-padded row number minus one. See
+// docs/manual-testing.md ("Signing in to the owner's test account").
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const isWindows = process.platform === "win32";
+const args = process.argv.slice(2);
+const flagValue = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : "");
+const envFile = flagValue("--env") || path.join(os.homedir(), ".gridline-dev", "gridline-test.env");
+const SOURCE = '"GRIDLINE_TEST"."DATA"."ORDERS_BIG"';
+const ROWS = 5_000_000;
+
+if (!fs.existsSync(envFile)) {
+	console.log(`live check skipped: no test connection at ${envFile}`);
+	console.log("(it is kept on the owner's machine; see docs/manual-testing.md)");
+	process.exit(0);
+}
+
+function parseEnv(file) {
+	const values = {};
+	for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+		const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+		if (!match) continue;
+		values[match[1]] = match[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+	}
+	return values;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+function freePort() {
+	return new Promise((resolve, reject) => {
+		const server = net.createServer();
+		server.listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => resolve(port)); });
+		server.on("error", reject);
+	});
+}
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "gridline-live-"));
+const binary = path.join(scratch, isWindows ? "gridline.exe" : "gridline");
+const results = [];
+let child;
+
+// stop ends the server this script started, waits for it to release the binary,
+// and removes the scratch folder (unless --keep).
+async function stop() {
+	if (child && child.exitCode === null) {
+		const exited = new Promise((resolve) => child.once("exit", resolve));
+		child.kill();
+		await Promise.race([exited, sleep(5000)]);
+	}
+	if (!args.includes("--keep")) fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
+
+function assert(condition, message) {
+	if (!condition) throw new Error(message);
+}
+
+async function check(name, fn) {
+	const started = Date.now();
+	try {
+		await fn();
+		results.push(true);
+		console.log(`  ok   ${name} (${Date.now() - started} ms)`);
+	} catch (error) {
+		results.push(false);
+		console.log(`  FAIL ${name}\n       ${String(error.message).split("\n").join("\n       ")}`);
+	}
+}
+
+const build = spawnSync("go", ["build", "-buildvcs=false", "-o", binary, "."], { cwd: root, encoding: "utf8" });
+if (build.status !== 0) { console.error("go build failed:\n" + (build.stderr || build.stdout || build.error)); await stop(); process.exit(1); }
+
+const accessToken = randomBytes(18).toString("hex");
+const port = await freePort();
+const base = `http://127.0.0.1:${port}`;
+let serverLog = "";
+child = spawn(binary, [], {
+	cwd: root, windowsHide: true,
+	env: {
+		...process.env, ...parseEnv(envFile),
+		GRIDLINE_WEB_DIR: path.join(root, "web"), GRIDLINE_OPEN_BROWSER: "false",
+		"GRIDLINE_ACCESS_TOKEN": accessToken, GRIDLINE_LISTEN_ADDR: `127.0.0.1:${port}`,
+	},
+});
+child.stderr.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
+child.stdout.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
+
+const call = async (method, url, body) => {
+	const response = await fetch(base + "/api/v1" + url, {
+		method, headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined,
+	});
+	const text = await response.text();
+	let payload; try { payload = JSON.parse(text); } catch { payload = { raw: text }; }
+	if (!response.ok) throw new Error(`${method} ${url} -> ${response.status}: ${payload.error || text.slice(0, 200)}`);
+	return payload;
+};
+const sessionSpec = (extra = {}) => ({ source: SOURCE, limit: 100, sort: "", direction: "asc", search: "", filters: [], columns: [], ...extra });
+const pageAt = async (spec, row) => {
+	const session = await call("POST", "/query-sessions", spec);
+	try { return await call("GET", `/query-sessions/${session.id}/pages?row=${row}`); }
+	finally { await fetch(`${base}/api/v1/query-sessions/${session.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } }); }
+};
+const idFor = (row) => `ORD-${String(row - 1).padStart(10, "0")}`;
+
+try {
+	for (let waited = 0; ; waited += 250) {
+		try { if ((await fetch(base + "/", { headers: { Authorization: `Bearer ${accessToken}` } })).ok) break; } catch { /* not up yet */ }
+		if (waited > 20000) throw new Error("the server did not start:\n" + serverLog);
+		await sleep(250);
+	}
+	console.log(`live check: ${path.basename(binary)} on ${base} (read-only)\n`);
+
+	await check("signs in as the managed test user and lists the test database", async () => {
+		const connection = await call("GET", "/connection");
+		assert(connection.connection?.state === "connected" && connection.connection?.managed === true, `expected a connected managed connection: ${JSON.stringify(connection.connection)}`);
+		const databases = await call("GET", "/databases");
+		assert(databases.databases?.includes("GRIDLINE_TEST"), `GRIDLINE_TEST should be listed: ${JSON.stringify(databases)}`);
+	});
+
+	await check("counts the whole table exactly", async () => {
+		const count = await call("GET", `/count?source=${encodeURIComponent(SOURCE)}`);
+		assert(count.exact === true && count.rows === ROWS, `expected exactly ${ROWS} rows: ${JSON.stringify(count)}`);
+	});
+
+	await check("jumps to rows 1, 1,234,567 and 4,000,000 and finds the right Order IDs", async () => {
+		for (const row of [1, 1_234_567, 4_000_000]) {
+			const page = await pageAt(sessionSpec(), row);
+			const first = page.startRow || 1;
+			assert(first <= row && row < first + page.rows.length, `row ${row} should be inside the page starting at ${first}`);
+			page.rows.forEach((record, index) => assert(record.ORDER_ID === idFor(first + index), `row ${first + index} should be ${idFor(first + index)}, got ${record.ORDER_ID}`));
+		}
+	});
+
+	await check("keeps rows in the same order across sessions when sorting on a column with ties", async () => {
+		const sorted = sessionSpec({ sort: "REGION", direction: "asc" });
+		const first = await pageAt(sorted, 2_500_000);
+		const second = await pageAt(sorted, 2_500_000);
+		const ids = (page) => page.rows.map((record) => record.ORDER_ID);
+		assert(JSON.stringify(ids(first)) === JSON.stringify(ids(second)), "the same page came back in a different order in a new session");
+		const next = await pageAt(sorted, (first.startRow || 1) + first.rows.length);
+		const seen = new Set(ids(first));
+		assert(ids(next).every((id) => !seen.has(id)), "the next page repeated rows from the previous one");
+	});
+
+	await check("pivot totals add up to the exact count", async () => {
+		const pivot = await call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows: ["REGION"], columns: ["STATUS"], measures: [{ function: "count" }], limit: 500 });
+		const key = pivot.grandTotal.columns[0].key;
+		assert(Number(pivot.grandTotal.rows[0][key]) === ROWS, `grand total should be ${ROWS}: ${pivot.grandTotal.rows[0][key]}`);
+		const byRegion = pivot.rowTotals.rows.reduce((sum, record) => sum + Number(record[key]), 0);
+		const leaves = pivot.leaf.rows.reduce((sum, record) => sum + Number(record[key]), 0);
+		assert(byRegion === ROWS && leaves === ROWS, `row totals (${byRegion}) and cells (${leaves}) should each add up to ${ROWS}`);
+	});
+
+	await check("counts a filtered subset explicitly and exports exactly those rows", async () => {
+		const filters = [{ column: "RESTAURANT", operator: "equals", value: "R1891", group: "group-1", groupLogic: "and" }];
+		const matching = await call("POST", "/matching-count", { source: SOURCE, search: "", filters });
+		assert(matching.exact === true && matching.rows > 0 && matching.rows < 20_000, `expected a small exact count: ${JSON.stringify(matching)}`);
+		const job = await call("POST", "/exports", sessionSpec({ limit: 100, filters, format: "csv", fileName: "live-check" }));
+		const response = await fetch(`${base}/api/v1/exports/${job.id}/download`, { headers: { Authorization: `Bearer ${accessToken}` } });
+		assert(response.ok && /text\/csv/.test(response.headers.get("content-type") || ""), `the download should be CSV: ${response.status}`);
+		const lines = (await response.text()).trim().split(/\r?\n/);
+		const data = lines.slice(1);
+		assert(data.length === matching.rows, `the file has ${data.length} rows but the count said ${matching.rows}`);
+		assert(data.every((line) => line.includes(",R1891,")), "every exported row should be for R1891");
+		assert(new Set(data.map((line) => line.split(",")[0])).size === data.length, "Order IDs should not repeat");
+	});
+
+	await check("refuses a search the table has not enabled, with a readable reason", async () => {
+		const session = await call("POST", "/query-sessions", sessionSpec({ search: "R1891" }));
+		const response = await fetch(`${base}/api/v1/query-sessions/${session.id}/pages`, { headers: { Authorization: `Bearer ${accessToken}` } });
+		const payload = await response.json();
+		assert(response.status === 400 && /search is not turned on/.test(payload.error || ""), `expected a 400 explaining search is off: ${response.status} ${JSON.stringify(payload)}`);
+	});
+} catch (error) {
+	results.push(false);
+	console.log(`live check could not run: ${error.message}`);
+}
+
+const passed = results.filter(Boolean).length;
+console.log(`\n${passed} of ${results.length} checks passed`);
+await stop();
+process.exit(passed === results.length && results.length > 0 ? 0 : 1);

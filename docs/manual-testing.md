@@ -334,7 +334,10 @@ happen. Anything else is a finding.
 
 Section 7 lists the checks that need a person to sign in. The checks below use
 the standing test connection (see "Signing in to the owner's test account") and
-are safe to run any time:
+are safe to run any time. `node scripts/live-check.mjs` runs the data-correctness
+ones (exact count, deep jump, order across sessions, pivot totals, filtered
+export, the refused search) against the API in about three seconds and prints
+which passed; do that first, then check by hand how each looks:
 
 - **Exact count.** "Rows available" shows 5,000,000 and says it is exact. A
   filtered count is a separate, explicit "Count matches" that reports its own

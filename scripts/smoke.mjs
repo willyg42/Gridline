@@ -25,8 +25,9 @@ import * as editing from "./smoke/editing.mjs";
 import * as worksheets from "./smoke/worksheets.mjs";
 import * as files from "./smoke/files.mjs";
 import * as connection from "./smoke/connection.mjs";
+import * as loadFailure from "./smoke/load-failure.mjs";
 
-const features = [start, layout, sortFilter, formulas, columns, countsExports, pivots, charts, editing, worksheets, files, connection];
+const features = [start, layout, sortFilter, formulas, columns, countsExports, pivots, charts, editing, worksheets, files, connection, loadFailure];
 
 // Arguments that are not options (or an option's value) name features to run.
 const args = process.argv.slice(2);
