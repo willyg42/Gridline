@@ -92,3 +92,28 @@ test("drilling into a date bucket selects the whole bucket", async () => {
 	]);
 	assert.deepEqual(drillDetailFilters([{ dimension: "business_date@year", value: null }]), [{ column: "business_date", operator: "is_blank", value: "" }]);
 });
+
+test("a duplicated worksheet has fresh ids everywhere and its own name", async () => {
+	const { duplicatedWorksheet } = await import("./worksheet-names.js");
+	const sheet = { id: "s1", name: "Sales", objects: [{ id: "t1", type: "connectedTable", values: { a: 1 } }, { id: "p1", type: "pivot", sourceId: "t1" }], activeObjectId: "t1" };
+	let counter = 0;
+	const copy = duplicatedWorksheet(sheet, ["Sales"], () => `n${++counter}`);
+	assert.equal(copy.name, "Sales copy");
+	assert.notEqual(copy.id, "s1");
+	assert.equal(copy.objects[0].id, copy.activeObjectId);
+	assert.equal(copy.objects[1].sourceId, copy.objects[0].id, "references follow the new ids");
+	assert.deepEqual(copy.objects[0].values, { a: 1 });
+	assert.equal(sheet.id, "s1", "the original is untouched");
+	assert.equal(duplicatedWorksheet(sheet, ["Sales", "Sales copy"], () => "x").name, "Sales copy (2)");
+});
+
+test("moving a worksheet stops at the ends", async () => {
+	const { movedWorksheets, worksheetMenuItems } = await import("./worksheet-names.js");
+	assert.deepEqual(movedWorksheets(["a", "b", "c"], 0, 1), ["b", "a", "c"]);
+	assert.deepEqual(movedWorksheets(["a", "b", "c"], 2, -1), ["a", "c", "b"]);
+	assert.deepEqual(movedWorksheets(["a", "b"], 0, -1), ["a", "b"]);
+	const items = worksheetMenuItems(0, 1);
+	assert.equal(items.find((item) => item.id === "move-left").disabled, true);
+	assert.equal(items.find((item) => item.id === "delete").disabled, true, "the only worksheet cannot be deleted");
+	assert.equal(worksheetMenuItems(1, 3).find((item) => item.id === "move-right").disabled, false);
+});

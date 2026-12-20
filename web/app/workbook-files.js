@@ -19,6 +19,14 @@ const maximumFileBytes = 20 * 1024 * 1024;
 
 const nativeFiles = () => window.go?.desktop?.DesktopFiles || null;
 
+// workbookTitle is what a saved file is named after: the first worksheet's name
+// once it has been renamed, otherwise the table it shows, otherwise "Workbook".
+export function workbookTitle() {
+	const sheetName = state.worksheets[0]?.name;
+	if (sheetName && !/^Worksheet \d+( copy( \(\d+\))?)?$/.test(sheetName)) return sheetName;
+	return activeConnectedTable()?.name || sheetName;
+}
+
 // saveWorkbookFile saves to the file this desktop window is bound to without
 // asking again; otherwise (or with chooseFile) it asks where to save, and the
 // window then autosaves to that file. It resolves to true once a file is written.
@@ -26,7 +34,7 @@ export async function saveWorkbookFile({ chooseFile = false } = {}) {
 	actions.persistWorkbook();
 	const text = workbookFileText();
 	const fingerprint = workbookFingerprint();
-	const name = workbookFileName(state.worksheets[0]?.name);
+	const name = workbookFileName(workbookTitle());
 	const native = nativeFiles();
 	if (!native && !chooseFile && serverReadOnly()) {
 		actions.showToast("This workbook is view only. Use Save as a copy to keep your changes.");

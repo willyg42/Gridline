@@ -14,7 +14,8 @@ import { renderFilterControls } from "./filters-panel.js";
 import { loadAsyncExactCount } from "./row-count.js";
 import { newCursorHistory } from "./paging.js";
 import { freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
-import { nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
+import { duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
+import { openSheetTabMenu } from "./sheet-tab-menu.js";
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
@@ -27,9 +28,13 @@ export function renderWorksheetName() {
 		button.className = "sheet-tab";
 		if (sheet.id === state.activeWorksheetId) button.classList.add("active");
 		button.textContent = sheet.id === state.activeWorksheetId ? state.worksheetName : sheet.name;
-		button.title = "Double-click to rename";
+		button.title = "Double-click to rename · right-click for more";
 		button.addEventListener("click", () => switchWorksheet(sheet.id));
 		button.addEventListener("dblclick", beginWorksheetRename);
+		button.addEventListener("contextmenu", (event) => {
+			event.preventDefault();
+			openSheetMenu(sheet.id, event.clientX, event.clientY);
+		});
 		elements.sheetTabs.append(button);
 	});
 }
@@ -186,6 +191,39 @@ function addWorksheet() {
 	const sheet = createWorksheet(nextWorksheetNumber(state.worksheets));
 	state.worksheets.push(sheet);
 	showWorksheet(sheet);
+}
+
+// openSheetMenu makes the sheet active (every action below works on the active
+// sheet) and shows its menu.
+function openSheetMenu(id, x, y) {
+	switchWorksheet(id);
+	const index = state.worksheets.findIndex((sheet) => sheet.id === id);
+	openSheetTabMenu(x, y, index, state.worksheets.length, (action) => {
+		if (action === "rename") beginWorksheetRename();
+		else if (action === "duplicate") duplicateActiveWorksheet();
+		else if (action === "move-left") moveActiveWorksheet(-1);
+		else if (action === "move-right") moveActiveWorksheet(1);
+		else if (action === "delete") requestDeleteActiveWorksheet();
+	});
+}
+
+function duplicateActiveWorksheet() {
+	actions.persistWorkbook();
+	actions.invalidateAsyncRequests();
+	captureActiveRuntime();
+	const index = state.worksheets.findIndex((sheet) => sheet.id === state.activeWorksheetId);
+	if (index < 0) return;
+	const copy = duplicatedWorksheet(state.worksheets[index], state.worksheets.map((sheet) => sheet.name), () => crypto.randomUUID());
+	state.worksheets.splice(index + 1, 0, copy);
+	showWorksheet(copy);
+	actions.persistWorkbook();
+}
+
+function moveActiveWorksheet(delta) {
+	const index = state.worksheets.findIndex((sheet) => sheet.id === state.activeWorksheetId);
+	state.worksheets = movedWorksheets(state.worksheets, index, delta);
+	actions.persistWorkbook();
+	renderWorksheetName();
 }
 
 function requestDeleteActiveWorksheet() {
