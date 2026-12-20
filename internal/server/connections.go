@@ -502,6 +502,8 @@ var (
 type extraConnectionView struct {
 	ID         string         `json:"id"`
 	Connection connectionInfo `json:"connection"`
+	// Warning says the connection is open but could not be saved as asked.
+	Warning string `json:"warning,omitempty"`
 }
 
 // AddConnection opens another connection beside the primary one, which keeps
@@ -516,10 +518,15 @@ func (manager *connectionManager) AddConnection(request connectionRequest) (extr
 	if count >= maxExtraConnections {
 		return extraConnectionView{}, errTooManyConnections
 	}
-	// Saving "Remember" and the last-used profile belong to the primary
-	// connection; an added one is never written to the profile file.
+	// "Remember" saves the connection as a profile, secrets in the system
+	// credential store. The last-used profile stays the primary connection's: an
+	// added connection is offered from the saved list, never reopened by itself.
+	remember := request.Remember && request.Profile == ""
 	request.Remember = false
-	_, provider, info, err := manager.openRequest(request)
+	if remember && strings.TrimSpace(request.Name) == "" {
+		request.Name = addedProfileName(request)
+	}
+	request, provider, info, err := manager.openRequest(request)
 	if err != nil {
 		return extraConnectionView{}, err
 	}
@@ -539,7 +546,26 @@ func (manager *connectionManager) AddConnection(request connectionRequest) (extr
 	}
 	manager.extras[id] = &extraConnection{provider: provider, info: info}
 	manager.mu.Unlock()
-	return extraConnectionView{ID: id, Connection: info}, nil
+	view := extraConnectionView{ID: id, Connection: info}
+	if remember {
+		if manager.profiles == nil {
+			view.Warning = "connected, but saved connections are not available here, so it was not remembered"
+		} else if err := manager.profiles.Save(request); err != nil {
+			view.Warning = "connected, but the connection could not be saved: " + err.Error()
+		}
+	}
+	return view, nil
+}
+
+// addedProfileName is the name an added connection is saved under: who and
+// where, plus the role, because one person may add the same account in two
+// roles and each needs its own saved entry.
+func addedProfileName(request connectionRequest) string {
+	name := profileNameFor(request)
+	if role := strings.TrimSpace(request.Role); role != "" {
+		name += " " + role
+	}
+	return name
 }
 
 // RemoveConnection closes an added connection. It reports whether there was one.

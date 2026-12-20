@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Remember an added connection**: "Remember this connection" now also works when you add another connection beside the current one. It is saved like the main sign-in (settings in your profile file, secrets in the system keychain) under `user@account` plus the role, shows in the saved-connections list, and is never reopened by itself at start-up. When a worksheet's connection was closed, "sign in again" now chooses the matching saved connection for you, so there is nothing to type. If saving fails the connection stays open and the dialog says it was not remembered.
+
 ## 0.53.0 - 2026-12-17
 
 ### Fixed
