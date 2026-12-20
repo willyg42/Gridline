@@ -136,10 +136,12 @@ improvement plan turns it on.
 - The Go race detector runs on the Ubuntu CI job only (it needs cgo, which the
   Windows development machine lacks), and passed on its first run. If it ever
   reports a race, fix the code rather than dropping the step.
-- No smoke test yet opens a saved `.gridline` file from the File menu, exports
-  Excel, Parquet or JSON Lines, checks dark mode, or drives the app by keyboard
-  alone. `scripts/live-check.mjs` covers the real-table data checks but not
-  time travel, caller's-rights sign-in or large staged exports.
+- The smoke tests cover every export file type, dark mode (contrast and
+  persistence) and a keyboard-only path (move, jump, cancel an edit, search,
+  shortcuts). Not yet covered by any automated test: the keyboard path through
+  menus and dialogs beyond Go to, screen readers, and the desktop window's
+  native dialogs. `scripts/live-check.mjs` covers the real-table data checks
+  but not time travel, caller's-rights sign-in or large staged exports.
 
 ## Development account
 

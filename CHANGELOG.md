@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Smoke tests for export formats, dark mode and the keyboard**: Excel, JSON Lines and TSV downloads are checked as valid files that match the filter; dark mode is checked for readable contrast and for surviving a reload; and moving, jumping, cancelling an edit, searching and the shortcut help are checked with key presses alone.
+
 ## 0.63.0 - 2026-12-20
 
 ### Added
