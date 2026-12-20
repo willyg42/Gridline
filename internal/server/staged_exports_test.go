@@ -30,6 +30,7 @@ type stagedWarehouse struct {
 	closed    int
 	splitErr  error
 	numbered  []bool
+	pinned    []string
 }
 
 func newStagedWarehouse() *stagedWarehouse {
@@ -43,9 +44,13 @@ func (warehouse *stagedWarehouse) submit() string {
 	return id
 }
 
-func (warehouse *stagedWarehouse) StartStagedExport(_ context.Context, _ model.QuerySpec, _ int64, numbered bool) (string, error) {
+// SupportsAsOf lets a test pin a large export.
+func (warehouse *stagedWarehouse) SupportsAsOf() bool { return true }
+
+func (warehouse *stagedWarehouse) StartStagedExport(ctx context.Context, _ model.QuerySpec, _ int64, numbered bool) (string, error) {
 	warehouse.mu.Lock()
 	defer warehouse.mu.Unlock()
+	warehouse.pinned = append(warehouse.pinned, asOfText(ctx))
 	warehouse.numbered = append(warehouse.numbered, numbered)
 	return warehouse.submit(), nil
 }
@@ -315,7 +320,7 @@ func TestTheSweeperRemovesExpiredExportsWithOneConnection(t *testing.T) {
 	store := newStagedExportStore(newMemoryStagedRepository(10))
 	clock := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	store.now = func() time.Time { return clock }
-	job, err := store.start(context.Background(), warehouse, "local", "", model.QuerySpec{Source: "orders"}, "orders.csv", "csv")
+	job, err := store.start(context.Background(), warehouse, "local", "", "", model.QuerySpec{Source: "orders"}, "orders.csv", "csv")
 	if err != nil {
 		t.Fatal(err)
 	}

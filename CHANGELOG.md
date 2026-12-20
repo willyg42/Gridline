@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Large exports can be pinned**: with a table pinned to an earlier time (As of), a large export prepared in Snowflake now reads the table as of that time, as direct exports already did. The time is stored with the export, so the query run again with a row number (for a result too big for one file) reads the same moment. Before this the request was refused.
+
 ## 0.51.0 - 2026-12-17
 
 ### Added

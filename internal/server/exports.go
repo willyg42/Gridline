@@ -363,10 +363,6 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	fileName := exportFileName(request.FileName, format)
 	if request.Staged {
-		if asOfText(r.Context()) != "" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a large export cannot be prepared as of an earlier time yet; export fewer rows or return the table to now"})
-			return
-		}
 		app.startStagedExport(w, r, request, spec, format, fileName)
 		return
 	}

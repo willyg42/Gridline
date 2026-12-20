@@ -175,7 +175,7 @@ func (store *stagedExportStore) renumber(ctx context.Context, exporter model.Sta
 	if won, err := store.claim(ctx, &next, model.StagedWriting); err != nil || !won {
 		return next, err == nil, err
 	}
-	queryID, err := exporter.StartStagedExport(ctx, job.Spec, job.RowLimit, true)
+	queryID, err := exporter.StartStagedExport(pinnedContext(ctx, job.AsOf), job.Spec, job.RowLimit, true)
 	if err != nil {
 		failed, finishErr := store.finish(ctx, exporter, next, model.StagedFailed, stagedQueryFailed, err.Error())
 		return failed, true, finishErr
