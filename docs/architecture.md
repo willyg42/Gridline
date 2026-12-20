@@ -131,6 +131,9 @@ to demo data when configuration or authentication fails. Containers set
 - `GRIDLINE_QUERY_TIMEOUT_SECONDS` sets how long a page, count, pivot or
   statistic query may run before it is cancelled (60 by default; 10 to 1,800).
   A large sort on a small warehouse may need more.
+- `GRIDLINE_SORTED_RESULT_REUSE=off` stops a sorted query session from saving
+  one numbered Snowflake result on its first deep read (on by default; see
+  [deep-jump-design.md](deep-jump-design.md)).
 - `GRIDLINE_EXPORT_MAX_ROWS` and `GRIDLINE_EXPORT_MAX_MINUTES` raise the
   export limits (1,000,000 rows and 15 minutes by default).
 - `GRIDLINE_EXPORT_STAGED=on` turns on large exports that Snowflake writes in

@@ -1,8 +1,7 @@
 # Deep jumps in sorted results
 
-Status: design, with the real-account check of option 2 done (below). The honest
-message with Cancel (option 1) is built; option 2 is not. Written 2026-12-20
-after timing real jumps on the 5,000,000-row test table
+Status: options 1 and 2 are built (see "Built" below). Written 2026-12-20 after
+timing real jumps on the 5,000,000-row test table
 (`GRIDLINE_TEST.DATA.ORDERS_BIG`, X-Small warehouse).
 
 ## The problem
@@ -94,6 +93,30 @@ rows never fetched:
 
 So option 2 is sound, as long as the row number is part of the saved query and
 every page is read by that number, never by position.
+
+## Built
+
+Option 1 and option 2 are in the app (0.71.0 and later).
+
+- A sorted query session saves one numbered result on its first deep read
+  (offset 100,000 or more), then reads every later page of that session from it,
+  shallow or deep, so pages never disagree about tie order. The saved query ends
+  in the same total order as the ordinary one (the sort keys, then the
+  configured key or a hash of every column) and carries `GRIDLINE_ROW_NUMBER`.
+- Only the Snowflake query id is kept, in this process, per session and query,
+  for at most 30 minutes or the session's life, 16 at a time. A refresh is a new
+  session, so it never reads stale rows. Closing or cancelling a session drops
+  its ids. This is a single-instance adapter: another instance simply misses and
+  reads the ordinary way.
+- Results of more than 20,000,000 rows are not saved, nor are queries with
+  calculated columns; they keep the ordinary and far-end paths. A saved result
+  that cannot be read is forgotten and the page is read the ordinary way.
+- `GRIDLINE_SORTED_RESULT_REUSE=off` turns it off.
+- Checked on the real account (`scripts/live-check.mjs`, sorted on the unique
+  Order ID so the right row is known): ascending and descending reads at rows
+  1, 2, 1,234,567, 2,500,000, 3,000,000 and 4,999,901 returned the right rows.
+  The first deep read took about 2.8 s (saving the result and reading from it),
+  later reads about 1.1 s, and a repeat of an earlier read about 0.14 s.
 
 ## Recommendation
 
