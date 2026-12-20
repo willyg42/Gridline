@@ -116,7 +116,7 @@ improvement plan turns it on.
 ## Testing
 
 - Coverage baseline (2026-12-20, statements): Go `internal/server` 82%,
-  `desktop` 87%, `snowflake` 74%, `fakesql` 62%, `model` 91% (raised from 48% on 2026-12-20 with tests for filter, as-of, distinct-value and row-diff validation and the pivot row rules), `demo` 29%, the
+  `desktop` 87%, `snowflake` 74%, `fakesql` 62%, `model` 91% (raised from 48% on 2026-12-20 with tests for filter, as-of, distinct-value and row-diff validation and the pivot row rules), `demo` 88% (raised from 29% on 2026-12-20 with tests that check its statistics, distinct values, groups, exports and catalogue against an independent count), the
   root startup package 27%. Frontend (about 1,000 tests): 77% of lines, 88% of
   branches. Raise these where it matters rather than for the number; the
   weakest frontend modules are the ones that mostly draw or open dialogs and
