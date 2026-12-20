@@ -5,6 +5,12 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- **Go to past the end**: asking for a row beyond the end of a result now closes the dialog and lands on the last row, with a note saying so, instead of moving the grid and showing an error at the same time.
+- **Formula errors explain themselves**: hovering a cell that shows `#REF!` (or `#NAME?`, `#DIV/0!`, `#VALUE!`, `#CYCLE!`) says what it means. For `#REF!` it explains that row numbers count across the whole result and names the rows currently loaded.
+- **Filter from the toolbar** starts on the column you have selected instead of the first column.
+
 ## 0.55.0 - 2026-12-17
 
 ### Added
