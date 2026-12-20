@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- **The reason a refresh failed is on the page**: the "Refresh failed" badge in the table header now shows the reason (shortened if long, whole in the tooltip) instead of only on hover.
+
 ## 0.66.0 - 2026-12-20
 
 ### Fixed

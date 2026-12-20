@@ -28,3 +28,12 @@ test("a table on the main connection shows no connection; one on an added connec
 	const closed = header.connectionBadge("ANA @ org-east", false);
 	assert.deepEqual([closed.hidden, closed.text, closed.error], [false, "ANA @ org-east · not signed in", true]);
 });
+
+test("a refresh failure shows its reason, shortened when long", async () => {
+	const { refreshFailureLabel } = await import("./connected-table-header.js");
+	assert.equal(refreshFailureLabel(""), "Refresh failed");
+	assert.equal(refreshFailureLabel("search is not turned on for this table"), "Refresh failed: search is not turned on for this table");
+	assert.equal(refreshFailureLabel("  two\n  lines "), "Refresh failed: two lines");
+	const long = refreshFailureLabel("x".repeat(200));
+	assert.ok(long.length <= "Refresh failed: ".length + 70 && long.endsWith("…"));
+});
