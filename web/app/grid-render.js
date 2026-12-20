@@ -7,7 +7,7 @@ import { actions } from "./actions.js";
 import { formatDateValue, formatNumericValue, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
-import { columnPinnedOffsets } from "./column-layout.js";
+import { columnPinnedOffsets, rowNumberWidth } from "./column-layout.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
@@ -16,8 +16,13 @@ import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cel
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 
+function gutterWidth() {
+	return rowNumberWidth(state.pageRowNumbers?.at(-1));
+}
+
 export function renderVirtualRows(force = false) {
 	if (!state.page || state.pivotResult) return;
+	elements.grid.style.setProperty?.("--row-number-width", `${gutterWidth()}px`);
 	const nextRowWindow = calculateVirtualWindow({
 		rowCount: state.page.rows.length,
 		rowHeight: virtualRowHeight,
@@ -105,7 +110,7 @@ function buildHeader(window) {
 		selectAllCells();
 	});
   row.append(corner);
-  const pinnedOffsets = columnPinnedOffsets(columns);
+  const pinnedOffsets = columnPinnedOffsets(columns, gutterWidth());
   const createCell = (columnIndex) => {
 	const column = columns[columnIndex];
     const cell = document.createElement("th");
@@ -216,7 +221,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	numberCell.textContent = number.format(actions.globalRowNumber(rowIndex));
 	numberCell.title = `Select row ${numberCell.textContent}`;
   row.append(numberCell);
-  const pinnedOffsets = columnPinnedOffsets(columns);
+  const pinnedOffsets = columnPinnedOffsets(columns, gutterWidth());
   const createCell = (columnIndex) => {
 	const column = columns[columnIndex];
     const cell = document.createElement("td");
@@ -240,7 +245,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	}
 	const cellFormat = formatForCell(rowIndex, columnIndex);
 	const value = getCellValue(rowIndex, columnIndex);
-	setCellContent(cell, value, column.type, column.format, cellFormat);
+	setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
 	paint?.(cell, column, value);
 	return cell;
 	};
@@ -254,14 +259,21 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 // Passing decimal text straight to the formatter keeps digits a number would lose.
 const plainDecimal = /^-?\d+(\.\d+)?$/;
 
-export function setCellContent(cell, value, type, format = "", cellFormat = null) {
+// Choosing Number gives two decimals, as in other spreadsheets, until the user
+// picks a count; Automatic keeps the value as it arrived.
+function numberDecimals(numberFormat, cellFormat) {
+	if (Number.isInteger(cellFormat?.decimals)) return cellFormat.decimals;
+	return cellFormat?.numberFormat === "number" && numberFormat === "number" ? 2 : undefined;
+}
+
+export function setCellContent(cell, value, type, format = "", cellFormat = null, calculated = false) {
 	if (cellFormat?.alignment) cell.classList.add(`cell-align-${cellFormat.alignment}`);
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
 	if (value === null || value === undefined || value === "") cell.textContent = "";
 	else if (typeof value === "string" && value.startsWith("#")) cell.textContent = value;
 	else if (numberFormat === "text") cell.textContent = String(value);
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
-	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, cellFormat?.decimals);
+	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);
   else if (!cellFormat?.numberFormat && type === "status") {
     const badge = document.createElement("span");
     badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;

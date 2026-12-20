@@ -61,3 +61,10 @@ test("compact numbers abbreviate thousands, millions, and billions", () => {
 	assert.equal(compactNumber(3400000), "3.4M");
 	assert.equal(compactNumber(1248395172), "1.25B");
 });
+
+test("a calculated result rounds to two decimals unless decimals are chosen", () => {
+	assert.equal(formatNumericValue(22.5609756097561, "number", undefined, true), "22.56");
+	assert.equal(formatNumericValue(5, "number", undefined, true), "5");
+	assert.equal(formatNumericValue(22.5609756097561, "number", 4, true), "22.5610");
+	assert.equal(formatNumericValue(22.5609756097561, "number"), "22.5609756097561", "a stored value keeps its digits");
+});

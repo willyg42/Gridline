@@ -12,6 +12,12 @@ export const shortcutGroups = [
 		shortcuts: [
 			{ keys: ["↑", "↓", "←", "→"], separate: true, label: "Move one cell", handler: "grid", combos: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"] },
 			{ keys: ["Shift", "Arrow"], label: "Extend the selection", handler: "grid", combos: ["Shift+ArrowUp", "Shift+ArrowDown", "Shift+ArrowLeft", "Shift+ArrowRight"] },
+			{ keys: ["Home"], label: "Go to the first column", handler: "grid", combos: ["Home"] },
+			{ keys: ["End"], label: "Go to the last column", handler: "grid", combos: ["End"] },
+			{ keys: ["Page Up", "Page Down"], separate: true, label: "Move a screen up or down", handler: "grid", combos: ["PageUp", "PageDown"] },
+			{ keys: ["Ctrl", "Arrow"], label: "Go to the edge of the loaded rows or columns", handler: "grid", combos: ["Ctrl+ArrowUp", "Ctrl+ArrowDown", "Ctrl+ArrowLeft", "Ctrl+ArrowRight"] },
+			{ keys: ["Ctrl", "Home"], label: "Go to the first row and column", handler: "grid", combos: ["Ctrl+Home"] },
+			{ keys: ["Ctrl", "End"], label: "Go to the last loaded row and last column", handler: "grid", combos: ["Ctrl+End"] },
 			{ keys: ["Tab"], label: "Move right", handler: "grid", combos: ["Tab"] },
 			{ keys: ["Shift", "Tab"], label: "Move left", handler: "grid", combos: ["Shift+Tab"] },
 			{ keys: ["Enter"], label: "Move down", handler: "grid", combos: ["Enter"] },

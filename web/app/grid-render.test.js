@@ -116,7 +116,13 @@ test("status values show as a badge named after the value", () => {
 test("a status with a number format is formatted, not badged", () => {
 	const cell = cellOf("status", "7", "", { numberFormat: "number" });
 	assert.equal(cell.children.length, 0);
-	assert.equal(cell.textContent, "7");
+	assert.equal(cell.textContent, "7.00", "Number shows two decimals until a count is chosen");
+});
+
+test("Number rounds to two decimals, a chosen count wins, and Automatic keeps the value", () => {
+	assert.equal(cellOf("number", 22.5609756097561, "", { numberFormat: "number" }).textContent, "22.56");
+	assert.equal(cellOf("number", 22.5609756097561, "", { numberFormat: "number", decimals: 0 }).textContent, "23");
+	assert.equal(cellOf("number", 22.5609756097561).textContent, "22.5609756097561");
 });
 
 test("plain text type just shows the text", () => {

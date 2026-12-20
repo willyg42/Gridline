@@ -5,13 +5,18 @@ export const number = new Intl.NumberFormat("en-US");
 
 // Automatic numbers are not rounded: a decimal that arrives as text keeps every
 // digit, and a floating-point number shows its 15 reliable ones. Currency,
-// percent and a chosen number of decimals round as asked.
-export function formatNumericValue(value, kind, decimals) {
+// percent and a chosen number of decimals round as asked. A calculated result
+// is not a stored value, so it rounds to calculatedDecimals when no decimals are
+// chosen (whole numbers stay whole).
+export const calculatedDecimals = 2;
+
+export function formatNumericValue(value, kind, decimals, calculated = false) {
 	const options = {};
 	if (kind === "currency") Object.assign(options, { style: "currency", currency: "USD" });
 	if (kind === "percent") options.style = "percent";
 	if (Number.isInteger(decimals)) Object.assign(options, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 	else if (kind === "percent") options.minimumFractionDigits = 1;
+	else if (calculated && kind === "number") options.maximumFractionDigits = calculatedDecimals;
 	else if (kind === "number" && typeof value === "string") options.maximumFractionDigits = 20;
 	else if (kind === "number" && !Number.isInteger(value)) options.maximumSignificantDigits = 15;
 	return new Intl.NumberFormat("en-US", options).format(value);

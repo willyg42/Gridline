@@ -3,7 +3,7 @@
 // dragging the fill handle.
 import { edgeNavigation, calculateFillTarget } from "./globals.js";
 import { elements } from "./elements.js";
-import { state } from "./state.js";
+import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { clearSelectionOverlays, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
@@ -14,6 +14,8 @@ import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste,
 import { loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
+import { navigationTarget, screenRowCount } from "./grid-navigation.js";
+import { goToReference } from "./navigation.js";
 
 const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
@@ -100,6 +102,7 @@ export function onGridKeydown(event) {
 		fillSelection("right");
 		return;
 	}
+	if (jumpSelection(event, modifier)) return;
 	const movement = { ...arrowMoves, Tab: [0, event.shiftKey ? -1 : 1], Enter: [event.shiftKey ? -1 : 1, 0] }[event.key];
 	if (movement) {
 		event.preventDefault();
@@ -109,6 +112,35 @@ export function onGridKeydown(event) {
 		event.preventDefault();
 		selectAllCells();
 	}
+}
+
+// Handles Home, End, Page Up, Page Down and Ctrl with an arrow, Home or End,
+// moving or (with Shift) extending the selection. Returns whether the key was one.
+function jumpSelection(event, modifier) {
+	if (!state.page?.rows.length || event.altKey) return false;
+	const at = { row: state.selection.focusRow, column: state.selection.focusColumn };
+	const size = { rows: state.page.rows.length, columns: state.page.columns.length };
+	const screen = screenRowCount(elements.grid.clientHeight, virtualHeaderHeight, virtualRowHeight);
+	const target = navigationTarget(event.key, modifier, at, size, screen);
+	if (!target) return false;
+	event.preventDefault();
+	// Ctrl+Home means the start of the result, which may not be loaded any more.
+	if (modifier && event.key === "Home" && !event.shiftKey && state.pageRowNumbers?.[0] > 1) {
+		goToReference("A1").catch((error) => showToast(error.message));
+		return true;
+	}
+	// Page Down on the last loaded row asks for the next page, as the arrow does.
+	if (event.key === "PageDown" && target.row === at.row) {
+		moveSelection([1, 0], event.shiftKey);
+		return true;
+	}
+	if (event.key === "PageUp" && target.row === at.row) {
+		moveSelection([-1, 0], event.shiftKey);
+		return true;
+	}
+	if (event.shiftKey) extendCellSelection(target.row, target.column);
+	else selectCell(target.row, target.column);
+	return true;
 }
 
 // Moves or extends the selection. Stepping past the loaded edge pulls in the

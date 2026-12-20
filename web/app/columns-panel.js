@@ -11,7 +11,7 @@ import { clampIndex } from "./selection.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { currentFittedWidths } from "./column-fit.js";
 import {
-	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
+	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, rowNumberWidth, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
 	normalizeLayout, visibleColumnCount, withFrozen, withPinToggled, withVisibility,
 } from "./column-layout.js";
 
@@ -71,7 +71,7 @@ export function startColumnResize(event, column) {
 			cell.style.minWidth = `${width}px`;
 			cell.style.maxWidth = `${width}px`;
 		});
-		const offsets = columnPinnedOffsets(state.page.columns);
+		const offsets = columnPinnedOffsets(state.page.columns, rowNumberWidth(state.pageRowNumbers?.at(-1)));
 		state.page.columns.forEach((item) => {
 			if (!item.pinned) return;
 			document.querySelectorAll("#dataGrid [data-column-key]").forEach((cell) => {

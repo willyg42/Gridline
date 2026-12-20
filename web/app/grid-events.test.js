@@ -671,7 +671,8 @@ function candidateCombos() {
 	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
 	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter"].map((name) => `Shift+${name}`);
 	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
-	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
+	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
+	return [...plain, ...shifted, ...jumps, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
 }
 
 function pressFor(combo) {
@@ -710,4 +711,44 @@ test("Shift+Enter moves up, as Enter moves down", () => {
 	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
 	events.onGridKeydown(key("Enter", { shiftKey: true }));
 	assert.equal(state.selection.focusRow, 1);
+});
+
+test("Home, End and Ctrl+arrows move the selection to the edges of the loaded data", () => {
+	setUp();
+	events.onGridKeydown(key("End"));
+	assert.deepEqual(focus(), { row: 0, column: 2 });
+	events.onGridKeydown(key("ArrowDown", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 3, column: 2 });
+	events.onGridKeydown(key("Home"));
+	assert.deepEqual(focus(), { row: 3, column: 0 });
+	events.onGridKeydown(key("End", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 3, column: 2 });
+	events.onGridKeydown(key("Home", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 0, column: 0 });
+});
+
+test("Shift with a jump extends the selection and keeps its anchor", () => {
+	setUp();
+	events.onGridKeydown(key("End", { shiftKey: true }));
+	assert.deepEqual({ ...focus(), anchorColumn: state.selection.anchorColumn }, { row: 0, column: 2, anchorColumn: 0 });
+});
+
+test("Page Down moves a screen, and on the last loaded row it asks for the next page", async () => {
+	setUp();
+	events.onGridKeydown(key("PageDown"));
+	assert.deepEqual(focus(), { row: 3, column: 0 }, "a short page stops at its last row");
+	querySessionClient.page = async (query, cursor) => { requests.push(cursor); return makePage(5, 4); };
+	events.onGridKeydown(key("PageDown"));
+	await settle();
+	assert.deepEqual(requests, ["c2"]);
+});
+
+test("Ctrl+Home reloads the start of the result when it is no longer loaded", () => {
+	setUp();
+	showPage(makePage(9, 4), 3, "c3");
+	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 1 };
+	const press = key("Home", { ctrlKey: true });
+	events.onGridKeydown(press);
+	assert.equal(press.prevented, 1);
+	assert.deepEqual(focus(), { row: 2, column: 1 }, "the selection waits for the first rows to load");
 });

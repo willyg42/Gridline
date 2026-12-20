@@ -84,6 +84,8 @@ export async function loadPage(cursor = "", options = {}) {
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();
+	const revealIndex = options.focusColumnKey ? state.page.columns.findIndex((column) => column.key === options.focusColumnKey) : -1;
+	if (revealIndex >= 0) selectCell(0, revealIndex);
 	if (Number.isInteger(options.focusColumn)) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
@@ -336,7 +338,7 @@ export function resetPaging(message, options = {}) {
 		state.prefetches = new Map();
 	}
 	actions.persistWorkbook();
-	loadPage("", { pageIndex: 1, history: newCursorHistory(), message });
+	loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey });
 }
 
 export function visibleRowIndex() {

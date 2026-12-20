@@ -5,6 +5,16 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Spreadsheet navigation keys**: Home and End go to the first and last column, Page Up and Page Down move a screen, Ctrl with an arrow goes to the edge of the loaded rows or columns, Ctrl+Home returns to the first row (reloading the start of the result if it is no longer loaded) and Ctrl+End goes to the last loaded row. Shift extends the selection with any of them, and the active cell now moves with the view, so the name box always matches what you see. They are in the shortcut list.
+
+### Changed
+
+- **Number format**: choosing Number now shows two decimals until you pick a count, and a calculated column's results show at most two decimals (whole numbers stay whole). Stored values in Automatic keep every digit, and the formula bar still shows the full value.
+- **New calculated column**: after you save it, the grid scrolls to the new column and selects its first cell.
+- **Row numbers**: the row-number column widens to fit the largest loaded row number, so numbers in the millions are no longer cut off.
+
 ## 0.54.0 - 2026-12-17
 
 ### Added
