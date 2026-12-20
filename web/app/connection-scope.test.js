@@ -116,3 +116,8 @@ test("without a pin no time is sent", async () => {
 	await scopedFetch("/api/v1/count?source=X", { method: "GET" }, async (_url, options) => { init = options; return {}; });
 	assert.equal(init.headers, undefined);
 });
+
+test("the row comparison runs on the table's connection, and is not pinned", () => {
+	assert.equal(scopesRequest("/api/v1/row-diff"), true);
+	assert.equal(readsAsOf("/api/v1/row-diff"), false);
+});

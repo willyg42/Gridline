@@ -413,7 +413,7 @@ func (app application) handleSpendCap(w http.ResponseWriter, r *http.Request) {
 // spendGated are the requests that reach the warehouse for rows, counts,
 // statistics, pivots or exports. The catalog, the connection and the ledger
 // itself are never held back, so a person can always raise the cap.
-var spendGated = regexp.MustCompile(`^/api/v1/(query-sessions|count|counts|matching-count|distinct-values|column-statistics|pivot|exports|source-changes)(/|$)`)
+var spendGated = regexp.MustCompile(`^/api/v1/(query-sessions|count|counts|matching-count|distinct-values|column-statistics|pivot|exports|source-changes|row-diff)(/|$)`)
 
 // spendCapRefusal is the message for a request held back by the cap, or "".
 func (app application) spendCapRefusal(r *http.Request) string {

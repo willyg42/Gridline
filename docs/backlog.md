@@ -69,10 +69,13 @@ change log records what shipped). Add anything new you notice while working.
   and exports and exact counts are explicit actions.
 - Snapshots: a worksheet can be pinned to an earlier time (the As of button),
   can refresh itself on an interval, and says when the table changed since the
-  last read (counting rows then and now on request). Not done: a row-level diff
-  (only the row count is compared, so edits to existing rows are invisible), a
-  schedule that runs while the page is closed, and an alert from another
-  browser. A large export (prepared in Snowflake) cannot be
+  last read (counting rows then and now on request, or comparing rows on the
+  columns the person names as identifying a row). Not done: a row comparison
+  that shows more than a 25-row sample of each kind or reads only part of the
+  table, a schedule that runs while the page is closed, and an alert from
+  another browser. The row comparison is checked against a scripted warehouse
+  only; it has not been run on the real account, because that needs the test
+  table changed. A large export (prepared in Snowflake) cannot be
   pinned yet. Closing an added connection does not stop the query sessions
   made while pinned; they expire on their own. Not checked: that a pinned view
   shows different rows from the live one (that needs the test table changed

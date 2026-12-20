@@ -1387,3 +1387,16 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .chart-dock { position: relative; }
 .chart-dock-handle { position: absolute; top: -3px; left: 0; right: 0; height: 7px; z-index: 2; cursor: ns-resize; }
 .chart-dock-handle:hover, .chart-dock-handle:focus-visible { background: var(--blue-text); opacity: .35; }
+.row-diff-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
+.row-diff-dialog .value-dialog-body { max-height: calc(100vh - 80px); overflow: auto; }
+.row-diff-keys { border: 1px solid var(--c-d7deea); border-radius: 8px; padding: 8px 10px; }
+.row-diff-keys legend { font-size: 12px; padding: 0 4px; }
+.row-diff-keys div { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; font-size: 12px; max-height: 160px; overflow: auto; }
+.row-diff-result section { margin-top: 10px; overflow-x: auto; }
+.row-diff-result h3 { margin: 0 0 4px; font-size: 13px; }
+.row-diff-table { border-collapse: collapse; font-size: 12px; }
+.row-diff-table th, .row-diff-table td { border: 1px solid var(--c-d7deea); padding: 3px 8px; text-align: left; white-space: nowrap; }
+.row-diff-table th { background: var(--accent-soft, #e8f0fe); font-weight: 600; }
+.row-diff-changed { background: rgba(255, 193, 7, 0.3); }
+.row-diff-keys label { display: flex; align-items: center; gap: 6px; }
+.row-diff-keys input[type="checkbox"] { width: auto; height: auto; margin: 0; }
