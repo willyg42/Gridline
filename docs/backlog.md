@@ -123,7 +123,7 @@ improvement plan turns it on.
 ## Testing
 
 - Coverage baseline (2026-12-20, statements): Go `internal/server` 82%,
-  `desktop` 87%, `snowflake` 74%, `fakesql` 62%, `model` 48%, `demo` 29%, the
+  `desktop` 87%, `snowflake` 74%, `fakesql` 62%, `model` 91% (raised from 48% on 2026-12-20 with tests for filter, as-of, distinct-value and row-diff validation and the pivot row rules), `demo` 29%, the
   root startup package 27%. Frontend (about 1,000 tests): 77% of lines, 88% of
   branches. Raise these where it matters rather than for the number; the
   weakest frontend modules are the ones that mostly draw or open dialogs and
@@ -131,11 +131,11 @@ improvement plan turns it on.
   `source-setup.js` (16%), `sheet-tab-menu.js` (22%), `charts.js` (26%),
   `filter-values.js` (30%), `connection.js` (31%), `workbook-files.js` (31%),
   `server-workbooks.js` (33%), `daily-alert.js` (34%), `columns-panel.js` (37%),
-  `calculated-columns.js` (38%) and `file-menu.js` (38%). `model` holds query
-  validation, so its gaps are the first to close.
+  `calculated-columns.js` (38%) and `file-menu.js` (38%). The race detector
+  found nothing on its first CI run.
 - The Go race detector runs on the Ubuntu CI job only (it needs cgo, which the
-  Windows development machine lacks). If it reports a race, fix the code
-  rather than dropping the step.
+  Windows development machine lacks), and passed on its first run. If it ever
+  reports a race, fix the code rather than dropping the step.
 - No smoke test yet opens a saved `.gridline` file from the File menu, exports
   Excel, Parquet or JSON Lines, checks dark mode, or drives the app by keyboard
   alone. `scripts/live-check.mjs` covers the real-table data checks but not
