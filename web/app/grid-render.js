@@ -9,6 +9,7 @@ import { showToast } from "./toast.js";
 import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
 import { columnPinnedOffsets, rowNumberWidth } from "./column-layout.js";
 import { errorHint } from "./error-hints.js";
+import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
@@ -247,6 +248,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	const cellFormat = formatForCell(rowIndex, columnIndex);
 	const value = getCellValue(rowIndex, columnIndex);
 	setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
 	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
 	if (hint) cell.title = formula ? `${hint}\n${formula.expression}` : hint;
 	paint?.(cell, column, value);

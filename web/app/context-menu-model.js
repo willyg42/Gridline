@@ -38,7 +38,8 @@ export function contextMenuItems(context) {
 	const hide = item("hide", "Hide column", context.visibleColumns <= 1);
 	if (kind === "cell") {
 		const filter = calculated || context.edited ? [] : [item("filter-value", context.blank ? "Filter to blank cells" : "Filter by this value", context.filtersFull || context.alreadyFiltered)];
-		return joined([clipboardItems(), filter, sortItems(context), [hide]]);
+		const layout = [hide, item("freeze", "Freeze up to this column", context.index >= context.maximumPinned), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])];
+		return joined([clipboardItems(), filter, sortItems(context), layout]);
 	}
 	const filtering = calculated ? [] : [
 		item("filter", "Filter this column…"),

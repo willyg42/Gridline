@@ -10,8 +10,8 @@ change log records what shipped). Add anything new you notice while working.
 - From a hands-on pass over the demo data, still open: Ctrl+End and Ctrl+arrows
   stop at the last loaded row, not the end of the result; clicking a column
   name sorts it and only the letter badge selects the column (and only its
-  loaded rows); search results are not highlighted; the context menu has no
-  insert/delete or freeze.
+  loaded rows). Insert and delete rows or columns are deliberately absent: a
+  connected table is read-only, so only calculated columns and typed overlays change.
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the
   column layout and calculated columns, but not worksheet operations. Each
   worksheet keeps its own history, so adding, renaming or deleting a worksheet

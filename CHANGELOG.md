@@ -5,6 +5,11 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Search highlighting**: text that matches the search is marked in the cells that show it, in the columns the search covers.
+- **Freeze from the cell menu**: the right-click menu on a cell now offers "Freeze up to this column" (and "Unfreeze columns" when something is frozen), as the column menu already did.
+
 ## 0.57.0 - 2026-12-17
 
 ### Changed
