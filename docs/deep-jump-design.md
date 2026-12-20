@@ -1,8 +1,9 @@
 # Deep jumps in sorted results
 
-Status: design only. Nothing here is built. Written 2026-12-20 after timing real
-jumps on the 5,000,000-row test table (`GRIDLINE_TEST.DATA.ORDERS_BIG`, X-Small
-warehouse).
+Status: design, with the real-account check of option 2 done (below). The honest
+message with Cancel (option 1) is built; option 2 is not. Written 2026-12-20
+after timing real jumps on the 5,000,000-row test table
+(`GRIDLINE_TEST.DATA.ORDERS_BIG`, X-Small warehouse).
 
 ## The problem
 
@@ -51,10 +52,10 @@ offset is a new query and sorts again; only an identical repeat is cached.
    - Matches the principle of reusable Snowflake results and the pattern in
      `docs/staged-exports-design.md`; it never loads the result into this
      process.
-   - Needs to be proven on the real account before relying on it: that
-     `RESULT_SCAN` returns the rows of a 5,000,000-row ordered query in the
-     same order, or else a row number is added in that order (as the staged
-     design does). That check is already listed there for 100,000,000 rows.
+   - Checked on the real account (see "Real-account check" below): a plain
+     `RESULT_SCAN` does **not** keep the order, so the saved query must carry a
+     row number (`ROW_NUMBER() OVER (ORDER BY ...)`) and pages are read by
+     `WHERE row_number > m AND row_number <= m + n`.
    - Falls back to today's query when the id has expired or the scan fails, so
      a failure costs time, not correctness.
    - The first sorted jump still waits for one sort. After that, every jump in
@@ -70,11 +71,34 @@ offset is a new query and sorts again; only an identical repeat is cached.
    have no row identity, so this needs the hash of all columns twice and may
    not beat option 2.
 
+## Real-account check (2026-12-20)
+
+A read-only probe on the 5,000,000-row table, sorted by REGION then ORDER_ID
+(a unique key, so the correct order is known), with the query run once and its
+rows never fetched:
+
+- **Plain `RESULT_SCAN ... LIMIT/OFFSET` returns rows in the wrong order.** The
+  page at offset 2,499,999 started at a different row than the direct ordered
+  query (`ORD-0003800223` against `ORD-0004995689`), and the first page did not
+  start at the lowest key. Pages repeated identically between reads, so the
+  saved result is stable, just not in sort order.
+- **A saved result with a row number is correct.** With
+  `SELECT ROW_NUMBER() OVER (ORDER BY ...) AS GL_RN, * ... ORDER BY GL_RN` run
+  once, reading `WHERE GL_RN > m AND GL_RN <= m + 100 ORDER BY GL_RN` returned
+  exactly the same 100 rows, in the same order, as the direct ordered query at
+  offsets 0, 1,000,000, 2,499,999 and 4,999,900.
+- **Speed.** Creating the numbered result took about 3 s here (the table was
+  warm from the earlier run; a cold sort has taken 7 to 13 s). Every page read
+  from it then took about 1.1 s at any depth. The direct query took anywhere
+  from 0.15 s (result cache hit) to 11 s.
+
+So option 2 is sound, as long as the row number is part of the saved query and
+every page is read by that number, never by position.
+
 ## Recommendation
 
-Do option 1 now, since it is a message change that is honest regardless of
-what follows. Then build option 2 behind the existing offset path, starting
-with a real-account check that `RESULT_SCAN` keeps the order on this table.
+Option 1 is done. Build option 2 behind the existing offset path, with the row
+number in the saved query.
 Leave option 3 until an operator has a verified key and asks for it.
 
 ## Open questions
