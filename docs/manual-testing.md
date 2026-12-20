@@ -1,0 +1,379 @@
+# Manual testing guide
+
+How to test Gridline by hand (or by an agent driving a browser), what to look
+for, and how we decide whether something is a feature, a bug or a usability
+problem. The automated tests in `scripts/test.ps1` prove the code does what it
+was written to do. A manual pass checks that what it does is what a person
+working in a spreadsheet would expect.
+
+Use this guide for:
+
+- a **feature check** after a change to the UI or the API (the smaller sections below);
+- a **usability pass**, a wider walk through the product acting as a business user;
+- a **release check**, the usability pass plus the real-account checks in section 7.
+
+For sessions with real people, use [pivot-usability-test.md](pivot-usability-test.md).
+
+## 1. What we are testing against
+
+### The product, in one paragraph
+
+A spreadsheet-first interface over very large Snowflake tables. The grid feels
+familiar, Snowflake does the work, and the browser only ever holds a bounded
+window of rows. See [current-state.md](current-state.md) for what works now and
+[backlog.md](backlog.md) for known gaps. Anything in the backlog is already
+known; do not report it again, but do say if it hurt more than the entry says.
+
+### How we define a feature
+
+A feature is done when all of these hold. A pass should check each one for
+whatever it touches.
+
+1. **It works on the happy path** with the demo data, from a cold start.
+2. **It is discoverable.** A spreadsheet user can find it without being told: a
+   visible control, a right-click entry, or a shortcut listed in the `?` sheet.
+3. **It gives feedback.** Every action either visibly changes something or says
+   why not. Loading shows a state, long work can be cancelled, errors say what
+   to do next.
+4. **It is reversible or confirmed.** Edits can be undone; destructive actions
+   ask first (and only when work would really be lost).
+5. **It respects the architecture.** The browser stays bounded (no unbounded
+   download), queries are pushed to Snowflake, and the source table is never
+   written. Typed edits are worksheet overlays, not data changes.
+6. **It survives the workbook round trip.** Save, reload and reopen bring it
+   back; runtime-only things (query sessions, page caches) do not leak into the
+   saved file.
+7. **It is honest about scale.** Counts, totals and ranges say whether they
+   cover the whole table or only the loaded rows. Nothing presents a page or a
+   filtered subset as the full table.
+8. **It is documented**: a CHANGELOG entry, `current-state.md` if what works
+   changed, and an item added to or removed from `backlog.md`.
+
+### How we define usable
+
+Judge a workflow by these questions. A "no" is a finding.
+
+- **Familiar:** does it behave the way people expect from a desktop spreadsheet
+  (keys, selection, undo, right-click, formulas)? If it deliberately differs
+  (for example Ctrl+End stops at the last loaded row), is that explained?
+- **Visible:** can you tell what state you are in (selection, filters, sort,
+  search scope, which worksheet, which connection, how many rows are loaded)?
+- **Consistent:** do the name box, the formula bar, the status bar, the footer
+  and the grid agree with each other? Contradictory feedback is always a bug.
+- **Forgiving:** can you recover from a wrong click, a wrong key or a failed
+  query without losing work?
+- **Fast enough to trust:** is there a loading indicator within a moment, and a
+  way out of anything slow?
+- **Readable:** is any text, number or date cut off, unrounded or ambiguous?
+- **Explained:** when something cannot be done (read-only source, unsupported
+  formula, row not loaded) does the message say why and what to do?
+
+### Severity
+
+- **Blocker:** loses or corrupts work, writes to a source, leaks a secret, or
+  makes a core workflow impossible.
+- **Major:** a core workflow works but misleads, contradicts itself or needs a
+  workaround.
+- **Minor:** rough edge, missing convenience, unclear wording.
+- **Idea:** a suggestion beyond the current design.
+
+## 2. Setup
+
+### Run the app
+
+Use the demo data so nothing depends on an account.
+
+```powershell
+$env:GRIDLINE_DATA_MODE = "demo"
+$env:GRIDLINE_WEB_DIR = "web"
+$env:GRIDLINE_OPEN_BROWSER = "false"
+$env:GRIDLINE_ACCESS_TOKEN = "<a-long-random-string>"
+$env:GRIDLINE_LISTEN_ADDR = "127.0.0.1:8790"
+$env:APPDATA = "<a scratch folder>"      # keeps saved settings away from the real profile
+go build -buildvcs=false -o <scratch>\gridline-test.exe .
+<scratch>\gridline-test.exe
+```
+
+Open `http://127.0.0.1:8790/?token=<the value of GRIDLINE_ACCESS_TOKEN>`. `.\scripts\dev.ps1`
+also serves `web/` from disk if you are editing as you test.
+
+Rules for the test process:
+
+- Pick a port nobody else is using, and stop **only the process you started**
+  (by name or process id). Delete the binary, log and scratch folder afterwards.
+- Never commit anything from the scratch folder.
+- Clear the browser pane's local storage, session storage and IndexedDB when
+  you finish, so the next pass starts clean.
+
+### Test data
+
+The demo is the `RESTAURANT_PERFORMANCE` table (about 1.25 billion rows,
+generated): Order ID, Business date, Region, Restaurant, Net sales,
+Transactions, Labor %, Status. It is deterministic, so values can be compared
+between runs. Use it for everything except the real-account checks.
+
+### Real accounts
+
+Only with the owner's say-so, and then:
+
+- Never type a password or key the owner has not given you for that run.
+- Ask before creating or changing anything in the account (tables, roles,
+  warehouses).
+- Keep "Remember" off for test connections.
+- Do not print or commit secrets, `.env`, key files or passphrases.
+
+## 3. Driving the app with a browser tool
+
+These quirks cause false findings. Know them first.
+
+- **Typing is not key presses.** A `type` action sends text input and skips the
+  grid's keydown handlers, so "type to replace a cell" can look broken when it
+  is not. Use the `key` action for keyboard tests (`End`, `ctrl+ArrowDown`,
+  `ctrl+s`, `Return`).
+- **Screenshot before the first click after a page change.** The browser tool
+  may refuse a coordinate click until you have taken a fresh screenshot.
+- **Emulated viewport sizes** are unreliable after navigation. Open a fresh tab,
+  navigate, then resize.
+- **Cross-origin frames** cannot be inspected.
+- **The clipboard cannot be read** in the browser pane, so copy and paste
+  contents cannot be verified there. Check them with the unit tests or on the
+  desktop window.
+- **Downloads:** do not let a test write files to the owner's disk. Capture
+  them in the page instead:
+
+  ```js
+  window.__dl = [];
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.download) { window.__dl.push(this.download); return; }
+    return click.call(this);
+  };
+  window.showSaveFilePicker = undefined;
+  ```
+
+  Then read `window.__dl` for the names. Do not start "Export all rows" on the
+  billion-row demo; it starts a very large job.
+- **Prefer text over pictures.** `read_page`, `find` and `get_page_text` show
+  structure and wording; use screenshots for layout and visual checks, and zoom
+  for small details.
+- **Look at the toast.** Many actions confirm only with a short toast; read it
+  right after the action.
+
+### Verify before you report
+
+Two real examples of findings that turned out to be mistakes:
+
+- Typing into a cell "prepended" text. It was the tool skipping key events.
+- File › New workbook "discarded work without asking". It asks when there is
+  unsaved work; the tester had just saved.
+
+Before reporting, repeat the step once a different way, and read the code or
+the CHANGELOG if the behaviour could be deliberate.
+
+## 4. Feature checks
+
+Run the checks for the area you changed. Each line is an action and what should
+happen. Anything else is a finding.
+
+### 4.1 Opening data
+
+- Welcome screen: **Explore the demo data** opens the table chooser; the chosen
+  table, schema and all columns are selected; **Open worksheet** shows rows.
+- The header shows the table, the row count (labelled as exact or not), query
+  time and freshness. The count says whether it is the whole table.
+- A new worksheet offers recent and starred tables.
+- Changing the page size changes the footer text and the rows loaded.
+
+### 4.2 Selection and keyboard
+
+- Click selects a cell; Shift+click and Shift+arrows extend; the name box and
+  the footer selection summary match the grid.
+- Arrow keys, Tab, Shift+Tab, Enter and Shift+Enter move as in a spreadsheet.
+- Home, End, Page Up, Page Down, Ctrl+arrows, Ctrl+Home and Ctrl+End move the
+  **active cell** (not just the scroll position), and the cell stays in view.
+  Ctrl+End and Ctrl+arrows stop at the last loaded row, by design; Ctrl+Home
+  returns to row 1 even after paging.
+- Clicking a column letter selects the column; clicking a row number selects
+  the row; the corner selects all loaded cells.
+- Status bar shows Count, Sum, Average, Min and Max for numeric selections and
+  says when it covers loaded cells only.
+- The shortcut sheet (`?`) lists every key above, and each listed key works.
+
+### 4.3 Editing, formulas, fill and undo
+
+- Typing replaces the cell; F2 edits in the formula bar; Enter commits and
+  moves down; Escape cancels.
+- Edited cells carry a marker and a tooltip saying the source is unchanged.
+- `=` starts a formula with a function list that explains each function.
+  Cell formulas read loaded rows only and say so.
+- A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
+  explains row numbering and names the loaded rows.
+- Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all
+  four directions.
+- Undo and redo (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) cover values, formulas, formats,
+  sorts, filters, searches, the column layout and calculated columns, and the
+  toast says what was undone.
+- Edits follow their row through sort and filter. Sort, filter and pivot run in
+  Snowflake and do not see typed edits; check the UI does not imply they do.
+
+### 4.4 Calculated columns and formats
+
+- **Add calculated column** validates as you type ("Valid full-dataset
+  formula") and rejects unsupported formulas with a reason.
+- After saving, the grid scrolls to the new column and selects it.
+- Number format: Automatic keeps stored values exactly; Number shows two
+  decimals; a calculated result shows at most two; the formula bar still shows
+  the full value. Currency and percent round as labelled.
+- Increase and decrease decimals, alignment and Clear formatting work on a
+  selection and report how many cells changed.
+- Editing and deleting a calculated column works, and Delete says what will be removed with it.
+
+### 4.5 Sort, filter, search, find, go to
+
+- Header click sorts (arrow shows direction); Shift+click adds a second sort,
+  up to four. Right-click offers the same, plus Clear sort.
+- Filter panel opens on the **selected** column. Right-click "Filter by this
+  value" adds a chip; chips can be edited and removed; "Count matches" returns
+  an exact filtered count, clearly labelled as such.
+- Search (Ctrl+K) shows a loading state, marks matching text in the cells of
+  the searched columns, and the search-column picker explains its scope and
+  cost.
+- Find (Ctrl+F) searches loaded rows only and says so.
+- Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
+  the last row with a note and closes the dialog; it never both errors and
+  moves. Deep jumps say they may take longer.
+
+### 4.6 Pivots and charts
+
+- Pivot creates a worksheet, runs in Snowflake, and refreshes when its data
+  worksheet's filters change (or says it is no longer following).
+- Fields can be added as Row, Column and Value; value display (percent of
+  total, decimals) and Top N work; drilling into a cell opens the rows behind it.
+- Chart on a plain table opens the pivot panel with an explanation; with a
+  pivot it creates the chart. Charts show titles, legends, labels and say when
+  they are truncated.
+
+### 4.7 Worksheets and workbooks
+
+- Add, rename (double-click or the menu), duplicate, move and delete worksheets
+  from the tab strip and its right-click menu. A duplicate is independent of its
+  original. Delete asks first and the last worksheet cannot be deleted.
+- Reload the page: worksheets, order, names, edits, filters, sorts and layout
+  return. The "Saved in this browser" label is accurate.
+- File › Save downloads a `.gridline` file named after the renamed first
+  worksheet, or the table. Open restores it; with unsaved work, Open and New
+  workbook ask "Save changes?" first and keep the replaced workbook recoverable.
+- Dropping a `.gridline` file on the window opens it.
+- The saved file contains no query-session ids, cursors, cached pages or
+  secrets. Read it as text to check.
+
+### 4.8 Export
+
+- **Export view as CSV** exports the loaded page and says how many rows.
+- Exports of all rows ask for a format, show progress, can be cancelled, report
+  the file name, and for very large results explain they will be split into parts.
+- Do **not** start a full export of the demo table.
+
+### 4.9 Connections (needs a real account)
+
+See section 7.
+
+### 4.10 Appearance and access
+
+- Dark, light and system themes: no unreadable text, no invisible borders.
+- Narrow windows (about 700 px and 1000 px wide): the title, toolbar and
+  footer stay usable; nothing overlaps; buttons are not pushed off screen.
+- Everything reachable by keyboard has a visible focus ring; dialogs trap focus
+  and close on Escape; icons have accessible names.
+- Text and controls meet contrast guidelines (check with the page's own colours,
+  not by eye alone).
+
+## 5. The usability pass
+
+Act as a business user who knows spreadsheets and has never seen the app. Do
+not look at the code first. Work through these tasks in order, using the demo
+data, and write down hesitations as you go.
+
+1. Open the demo table.
+2. Find the ten largest `Net sales` rows.
+3. Keep only the Central and West regions with more than 1,000 transactions.
+4. Add a column for sales per transaction, rounded to two decimals.
+5. Type a note over one cell, then undo it.
+6. Total sales by region and status, then chart it.
+7. Search for a restaurant and find a specific order.
+8. Jump to a far row, then get back to the top with the keyboard.
+9. Add a second worksheet on the same table with different filters; rename it.
+10. Save the workbook, reload, and confirm everything is back.
+11. Export what you see.
+12. Try to break it: type into a formula bar with a bad formula, paste nonsense,
+    open two dialogs, resize the window, press keys during a load.
+
+For each task record: did it finish, how long it took, what you tried first,
+where you hesitated, what the app said, and what you expected instead.
+
+Then apply the "usable" questions in section 1 to the whole session, and look
+for these recurring problem types:
+
+- **Silent state:** the view changed but nothing says why (a filter, a search
+  scope, an as-of time, a connection).
+- **Contradiction:** two parts of the screen disagree, or a message says one
+  thing while the grid does another.
+- **Truncation and rounding:** cut-off numbers, unrounded floats, ellipsized
+  headers hiding the difference between two columns.
+- **Dead ends:** a message that says no without saying what to do.
+- **Scale lies:** a total, count or range that quietly covers only loaded rows.
+- **Lost work:** anything unsaved that disappears without a prompt.
+- **Slow without feedback:** work longer than a second with no indicator or no
+  way to cancel.
+- **Keyboard gaps:** a mouse-only path to something a spreadsheet does with keys.
+
+## 6. Reporting
+
+Write the result so someone who was not there can act on it.
+
+- **Scope:** build or version, data, window size, what was and was not tested.
+- **What worked,** briefly, so a regression later has a baseline.
+- **Findings,** most severe first. For each: a title, severity, the steps,
+  what happened, what you expected, and why it matters to a spreadsheet user.
+  Attach the exact wording of any message.
+- **Limits:** what you could not test and why. Never imply coverage you did not
+  have.
+- **Suggestions,** ranked, separate from findings.
+
+Then:
+
+- Fix agreed findings as small pull requests with tests, a CHANGELOG entry and
+  backlog updates, and check each fix in the browser.
+- Add findings that are not being fixed to [backlog.md](backlog.md), with the
+  reason (for example "deliberate: the source is read-only").
+- Add a line to the log below.
+
+## 7. Release and real-account checks
+
+Run these with the owner, before calling a release finished. Each needs a real
+Snowflake sign-in.
+
+- Connect with the owner's account; confirm queries run as that user and the
+  header shows the right account, role and warehouse.
+- **Remember** saves to the operating-system credential store and not to the
+  profile file; "Forget" removes it; a restart reconnects without typing.
+- Add a second connection; each worksheet keeps its own; closing one shows a
+  sign-in-again notice with the matching saved connection selected.
+- Open a table the role can see and one it cannot: the second fails with a
+  clear, short message.
+- Time travel: a worksheet read as of an earlier time shows the pinned time and
+  its exports use the same time.
+- Large export (over about 5 GB) splits into parts, can be cancelled, and
+  leaves nothing behind in the account.
+- Spending: the estimate and the daily cap behave as labelled; a cap stops new
+  warehouse queries with an explanation.
+- Row comparison against a table that changed since the last look.
+- On Windows, the desktop window: native open and save dialogs, autosave to the
+  bound file, a double-clicked `.gridline` file opens in the running window.
+
+## 8. Log of passes
+
+| Date | Scope | Result |
+| --- | --- | --- |
+| 2026-12-20 | Full usability pass on the demo data: selection, editing, formulas, calculated columns, sort, filter, search, pivot, chart, navigation | Keyboard navigation keys, number rounding, new-column reveal, row-number width, Go to past the end, `#REF!` hint, filter default, chart without a pivot, search highlighting and cell-menu freeze were fixed afterwards. Open: Ctrl+End stops at the last loaded row by design. |
+| 2026-12-20 | Workbook pass: worksheets, save, reload, CSV export | Saved-file naming and a worksheet tab menu added afterwards. Not covered: opening a saved file, Excel, Parquet and full exports. |
