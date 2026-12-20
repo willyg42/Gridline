@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.58.0 - 2026-12-17
+
 ### Added
 
 - **Search highlighting**: text that matches the search is marked in the cells that show it, in the columns the search covers.
