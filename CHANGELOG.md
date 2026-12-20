@@ -5,6 +5,11 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- In a narrow window (under 700 px) the table's name now gets the room: the source path and the saved-state wording are hidden (the dot stays, with its tooltip) instead of squeezing the name to a few letters.
+- Closing an added connection now also stops page requests still running for tables pinned to an earlier time. Before, only the unpinned ones were stopped.
+
 ## 0.52.0 - 2026-12-17
 
 ### Added

@@ -62,6 +62,31 @@ func TestStoppingAnOwnerStopsOnlyTheirPages(t *testing.T) {
 		t.Fatalf("ana %v, ben %v", ana.Err(), ben.Err())
 	}
 }
+func TestStoppingAnOwnerAlsoStopsItsPinnedPagesButNotAnotherPerson(t *testing.T) {
+	store := newQuerySessionStore()
+	ctx := context.Background()
+	at := "@2026-12-18T09:00:00Z"
+	plain, finishPlain, _ := store.begin(ctx, "a", "local#c1")
+	defer finishPlain()
+	pinned, finishPinned, _ := store.begin(ctx, "b", "local#c1"+at)
+	defer finishPinned()
+	other, finishOther, _ := store.begin(ctx, "c", "local#c2"+at)
+	defer finishOther()
+	address, finishAddress, _ := store.begin(ctx, "d", "ana@example.com")
+	defer finishAddress()
+	store.stopOwner("local#c1")
+	if plain.Err() == nil || pinned.Err() == nil {
+		t.Errorf("both pages of the connection stop: %v %v", plain.Err(), pinned.Err())
+	}
+	if other.Err() != nil {
+		t.Errorf("another connection keeps running: %v", other.Err())
+	}
+	store.stopOwner("ana")
+	if address.Err() != nil {
+		t.Errorf("a person whose id is an address is not a pinned page of another: %v", address.Err())
+	}
+}
+
 func TestAggregateCacheResetForgetsResults(t *testing.T) {
 	cache := newAggregateResultCache()
 	now := time.Now()

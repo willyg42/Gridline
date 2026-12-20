@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -132,9 +133,27 @@ func (store *querySessionStore) reset() {
 }
 
 // stopOwner stops a person's pages running here, used when their provider is
-// closed. Their sessions stay: the next page opens a new provider.
+// closed. Their sessions stay: the next page opens a new provider. Pages read
+// as of a pinned time are keyed owner@time (see ownerFrom), so they stop too.
 func (store *querySessionStore) stopOwner(owner string) {
-	store.stopRunning(func(_ string, page runningPage) bool { return page.owner == owner })
+	store.stopRunning(func(_ string, page runningPage) bool {
+		return ownedBy(page.owner, owner)
+	})
+}
+
+// ownedBy says key is owner, or owner pinned to a time (owner@RFC 3339). The
+// suffix must be a time, so a person whose id is an address is not mistaken for
+// another person's pinned pages.
+func ownedBy(key, owner string) bool {
+	if key == owner {
+		return true
+	}
+	rest, found := strings.CutPrefix(key, owner+"@")
+	if !found {
+		return false
+	}
+	_, err := time.Parse(time.RFC3339, rest)
+	return err == nil
 }
 
 // begin registers a page request so cancel and close can stop it.
