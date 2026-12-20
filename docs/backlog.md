@@ -116,8 +116,8 @@ improvement plan turns it on.
   open: a first jump deep into a sorted result takes 7 to 16 s because
   Snowflake sorts every row; see `docs/deep-jump-design.md` for the
   measurements and the plan. The honest message with Cancel is done; reusing
-  the sorted result with `RESULT_SCAN` is next and needs a real-account check
-  that the saved result keeps its order.
+  the sorted result is next, with a stored row number (a plain `RESULT_SCAN`
+  was checked on the real account and does not keep the sort order).
 
 ## Testing
 
