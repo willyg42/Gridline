@@ -151,6 +151,9 @@ export function renderCharts() {
 
 function openChartDialog(chart = null) {
 	if (!chart && (!state.pivotResult || !pivotActive())) {
+		// A chart summarises a pivot, which Snowflake aggregates over the whole table, so
+		// take the user there instead of stopping at a message.
+		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
 		actions.showToast(needsPivotMessage);
 		return;
 	}
