@@ -87,7 +87,7 @@ Use the demo data so nothing depends on an account.
 $env:GRIDLINE_DATA_MODE = "demo"
 $env:GRIDLINE_WEB_DIR = "web"
 $env:GRIDLINE_OPEN_BROWSER = "false"
-$env:GRIDLINE_ACCESS_TOKEN = [guid]::NewGuid().ToString("N")   # print it to build the URL below
+$env:GRIDLINE_ACCESS_TOKEN = "<a-long-random-string>"
 $env:GRIDLINE_LISTEN_ADDR = "127.0.0.1:8790"
 $env:APPDATA = "<a scratch folder>"      # keeps saved settings away from the real profile
 go build -buildvcs=false -o <scratch>\gridline-test.exe .
