@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Smoke test for typing in Go to**: real key presses confirm the box opens with the selected cell highlighted, so typing replaces it.
+
 ## 0.67.0 - 2026-12-20
 
 ### Fixed
