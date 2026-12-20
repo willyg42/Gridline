@@ -1,0 +1,369 @@
+package demo
+
+import (
+	"context"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+const demoSource = "DEMO.PUBLIC.RESTAURANT_PERFORMANCE"
+
+// scanLimit mirrors the bounded scan the demo statistics, distinct values and
+// groups run over.
+const scanLimit = 100_000
+
+func regionFilter(value string) []model.Filter {
+	return []model.Filter{{Column: "region", Operator: "equals", Value: value}}
+}
+
+// tally is an independent count and sum over the generated rows, to check the
+// provider's answers against.
+func tally(match func(map[string]any) bool, key string) (rows int64, sum, low, high float64) {
+	low, high = math.Inf(1), math.Inf(-1)
+	for index := int64(0); index < scanLimit; index++ {
+		row := Row(index)
+		if !match(row) {
+			continue
+		}
+		rows++
+		if number, ok := row[key].(float64); ok {
+			sum += number
+			low, high = math.Min(low, number), math.Max(high, number)
+		}
+	}
+	return
+}
+
+func TestCatalogDescribesTheOneDemoTable(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	databases, _ := provider.Databases(ctx)
+	if len(databases) != 1 || databases[0] != "DEMO" {
+		t.Fatalf("databases = %v", databases)
+	}
+	for _, name := range []string{"DEMO", "demo"} {
+		sources, err := provider.SourcesIn(ctx, name)
+		if err != nil || len(sources) != 1 || sources[0].Identifier != demoSource {
+			t.Fatalf("%s: sources = %v err = %v", name, sources, err)
+		}
+	}
+	if _, err := provider.SourcesIn(ctx, "OTHER"); err == nil {
+		t.Fatal("another database is not part of the demo")
+	}
+	if columns, err := provider.SourceColumns(ctx, demoSource); err != nil || len(columns) != len(Columns) {
+		t.Fatalf("columns = %d err = %v", len(columns), err)
+	}
+	if _, err := provider.SourceColumns(ctx, "OTHER.PUBLIC.T"); err == nil {
+		t.Fatal("an unknown source should be refused")
+	}
+	if count, err := provider.ExactRowCount(ctx, demoSource); err != nil || count != RowCount {
+		t.Fatalf("count = %d err = %v", count, err)
+	}
+	info, err := provider.SourceInfo(ctx, demoSource)
+	if err != nil || info.Warehouse != "DEMO_WH" || !info.Sample {
+		t.Fatalf("info = %+v err = %v", info, err)
+	}
+	if _, err := provider.SourceInfo(ctx, "OTHER"); err == nil {
+		t.Fatal("info for an unknown source should be refused")
+	}
+	sample, _ := provider.SourceSample(ctx, demoSource)
+	if sample["order_id"] != "ORD-0000000001" || sample["region"] != "Central" || len(sample) != len(Columns) {
+		t.Fatalf("sample = %v", sample)
+	}
+	if other, _ := provider.SourceSample(ctx, "OTHER"); len(other) != 0 {
+		t.Fatalf("an unknown source has no sample: %v", other)
+	}
+}
+
+func TestQueryAtLandsOnTheRowAndClampsPastTheEnd(t *testing.T) {
+	provider := Provider{}
+	page, err := provider.QueryAt(context.Background(), model.QuerySpec{Limit: 25, Direction: "asc"}, 1_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.StartRow != 1_001 || page.Rows[0]["order_id"] != "ORD-0000001001" || page.CurrentCursor == "" || page.PreviousCursor == "" {
+		t.Fatalf("page = start %d first %v cursors %q/%q", page.StartRow, page.Rows[0]["order_id"], page.CurrentCursor, page.PreviousCursor)
+	}
+	last, err := provider.QueryAt(context.Background(), model.QuerySpec{Limit: 25, Direction: "asc"}, RowCount+500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last.StartRow != RowCount-25+1 || len(last.Rows) != 25 || last.NextCursor != "" {
+		t.Fatalf("a row past the end should land on the last page: start %d rows %d next %q", last.StartRow, len(last.Rows), last.NextCursor)
+	}
+}
+
+func TestPreviousPageOfAFilteredViewHoldsTheMatchesBeforeIt(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	spec := model.QuerySpec{Limit: 25, Direction: "asc", Filters: regionFilter("West")}
+	first, err := provider.Query(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.Cursor = first.NextCursor
+	second, err := provider.Query(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.Cursor = second.PreviousCursor
+	back, err := provider.Query(ctx, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := range first.Rows {
+		if back.Rows[index]["order_id"] != first.Rows[index]["order_id"] {
+			t.Fatalf("going back should show the first page again; row %d is %v, not %v", index, back.Rows[index]["order_id"], first.Rows[index]["order_id"])
+		}
+		if first.Rows[index]["region"] != "West" {
+			t.Fatalf("every row should match the filter: %v", first.Rows[index]["region"])
+		}
+	}
+}
+
+func TestColumnStatisticsMatchAnIndependentCount(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	text, err := provider.ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: demoSource, Column: "region"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.Kind != "text" || text.Rows != scanLimit || text.Distinct != 6 || text.Blank != 0 || len(text.TopValues) != 6 {
+		t.Fatalf("region statistics = %+v", text)
+	}
+	var total int64
+	for index, top := range text.TopValues {
+		total += top.Count
+		if index > 0 && top.Count > text.TopValues[index-1].Count {
+			t.Fatalf("top values should run from most to least common: %+v", text.TopValues)
+		}
+	}
+	if total != scanLimit {
+		t.Fatalf("the counts should add up to every row: %d", total)
+	}
+
+	filtered, err := provider.ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: demoSource, Column: "net_sales", Filters: regionFilter("Central")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, sum, low, high := tally(func(row map[string]any) bool { return row["region"] == "Central" }, "net_sales")
+	gotSum, _ := filtered.Sum.(float64)
+	gotAverage, _ := filtered.Average.(float64)
+	if filtered.Rows != rows || math.Abs(gotSum-sum) > 0.01 || math.Abs(gotAverage-sum/float64(rows)) > 0.001 {
+		t.Fatalf("net sales for Central: rows %d sum %.2f average %.4f; expected %d %.2f", filtered.Rows, gotSum, gotAverage, rows, sum)
+	}
+	if filtered.Minimum != low || filtered.Maximum != high || len(filtered.Histogram) == 0 {
+		t.Fatalf("min/max = %v/%v, expected %v/%v; histogram %d", filtered.Minimum, filtered.Maximum, low, high, len(filtered.Histogram))
+	}
+	var counted int64
+	for _, bucket := range filtered.Histogram {
+		counted += bucket.Count
+	}
+	if counted != rows {
+		t.Fatalf("the histogram should count every value: %d of %d", counted, rows)
+	}
+
+	dates, err := provider.ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: demoSource, Column: "business_date"})
+	if err != nil || dates.Kind != "date" || len(dates.Histogram) == 0 || dates.Distinct != 365 {
+		t.Fatalf("date statistics = %+v err = %v", dates, err)
+	}
+}
+
+func TestColumnStatisticsRefuseWhatTheyCannotAnswer(t *testing.T) {
+	provider := Provider{}
+	for name, spec := range map[string]model.ColumnStatisticsSpec{
+		"no column":      {Source: demoSource},
+		"unknown column": {Source: demoSource, Column: "nope"},
+		"unknown source": {Source: "OTHER.PUBLIC.T", Column: "region"},
+	} {
+		if _, err := provider.ColumnStatistics(context.Background(), spec); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestDistinctValuesCountSortAndTruncate(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	all, err := provider.DistinctValues(ctx, model.DistinctValueSpec{Source: demoSource, Column: "region", Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, value := range all.Values {
+		total += value.Count
+	}
+	if len(all.Values) != 6 || total != scanLimit || all.Truncated {
+		t.Fatalf("regions = %+v truncated %v total %d", all.Values, all.Truncated, total)
+	}
+	searched, err := provider.DistinctValues(ctx, model.DistinctValueSpec{Source: demoSource, Column: "region", Search: "north", Limit: 50})
+	if err != nil || len(searched.Values) != 1 || searched.Values[0].Value != "Northeast" {
+		t.Fatalf("searching 'north' should find only Northeast: %+v err = %v", searched.Values, err)
+	}
+	short, err := provider.DistinctValues(ctx, model.DistinctValueSpec{Source: demoSource, Column: "restaurant", Limit: 25})
+	if err != nil || len(short.Values) != 25 || !short.Truncated {
+		t.Fatalf("a long list should be cut at the limit and say so: %d values, truncated %v, err %v", len(short.Values), short.Truncated, err)
+	}
+	for index := 1; index < len(short.Values); index++ {
+		if short.Values[index].Count > short.Values[index-1].Count {
+			t.Fatalf("values should run from most to least common")
+		}
+	}
+	if _, err := provider.DistinctValues(ctx, model.DistinctValueSpec{Source: demoSource, Column: "nope", Limit: 25}); err == nil {
+		t.Fatal("an unknown column should be refused")
+	}
+	if _, err := provider.DistinctValues(ctx, model.DistinctValueSpec{Source: "OTHER", Column: "region", Limit: 25}); err == nil {
+		t.Fatal("an unknown source should be refused")
+	}
+}
+
+func TestAggregateMatchesAnIndependentGrouping(t *testing.T) {
+	provider := Provider{}
+	result, err := provider.Aggregate(context.Background(), model.AggregateSpec{
+		Source: demoSource, Dimensions: []string{"region"}, Limit: 50,
+		Measures: []model.AggregateMeasure{{Function: "count"}, {Function: "sum", Column: "net_sales"}, {Function: "average", Column: "net_sales"}, {Function: "min", Column: "net_sales"}, {Function: "max", Column: "net_sales"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Rows) != 6 || result.Truncated {
+		t.Fatalf("expected six regions: %d rows, truncated %v", len(result.Rows), result.Truncated)
+	}
+	for _, row := range result.Rows {
+		region := row["region"]
+		rows, sum, low, high := tally(func(r map[string]any) bool { return r["region"] == region }, "net_sales")
+		measures := model.AggregateColumnKey
+		got := func(function, column string) float64 {
+			switch value := row[measures(model.AggregateMeasure{Function: function, Column: column})].(type) {
+			case int64:
+				return float64(value)
+			case float64:
+				return value
+			}
+			t.Fatalf("no %s value in %v", function, row)
+			return 0
+		}
+		if got("count", "") != float64(rows) || math.Abs(got("sum", "net_sales")-sum) > 0.01 || math.Abs(got("average", "net_sales")-sum/float64(rows)) > 0.001 || got("min", "net_sales") != low || got("max", "net_sales") != high {
+			t.Errorf("%v: %v differs from rows %d sum %.2f min %v max %v", region, row, rows, sum, low, high)
+		}
+	}
+	if len(result.Columns) != 1+5 {
+		t.Fatalf("one dimension and five measures should be six columns: %d", len(result.Columns))
+	}
+}
+
+func TestAggregateGroupsByMonthFiltersAndTruncates(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	months, err := provider.Aggregate(ctx, model.AggregateSpec{Source: demoSource, Dimensions: []string{"business_date@month"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, row := range months.Rows {
+		for key, value := range row {
+			if count, ok := value.(int64); ok && strings.Contains(key, "count") {
+				total += count
+			}
+		}
+	}
+	if len(months.Rows) < 12 || total != scanLimit {
+		t.Fatalf("a year of dates should make twelve or thirteen month groups holding every row: %d groups, %d rows", len(months.Rows), total)
+	}
+	cut, err := provider.Aggregate(ctx, model.AggregateSpec{Source: demoSource, Dimensions: []string{"restaurant"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10})
+	if err != nil || len(cut.Rows) != 10 || !cut.Truncated {
+		t.Fatalf("groups past the limit should be cut and flagged: %d rows truncated %v err %v", len(cut.Rows), cut.Truncated, err)
+	}
+	searched, err := provider.Aggregate(ctx, model.AggregateSpec{Source: demoSource, Search: "Strong", Dimensions: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10})
+	if err != nil || len(searched.Rows) != 1 {
+		t.Fatalf("searching 'Strong' leaves one status group: %d err %v", len(searched.Rows), err)
+	}
+}
+
+func TestAggregateRefusesWhatItCannotGroup(t *testing.T) {
+	provider := Provider{}
+	count := []model.AggregateMeasure{{Function: "count"}}
+	for name, spec := range map[string]model.AggregateSpec{
+		"unknown group column":    {Source: demoSource, Dimensions: []string{"nope"}, Measures: count, Limit: 10},
+		"bucket on a text column": {Source: demoSource, Dimensions: []string{"region@month"}, Measures: count, Limit: 10},
+		"unknown filter column":   {Source: demoSource, Dimensions: []string{"region"}, Measures: count, Limit: 10, Filters: []model.Filter{{Column: "nope", Operator: "equals", Value: "x"}}},
+		"sum of a text column":    {Source: demoSource, Dimensions: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "status"}}, Limit: 10},
+		"unknown source":          {Source: "OTHER", Dimensions: []string{"region"}, Measures: count, Limit: 10},
+	} {
+		if _, err := provider.Aggregate(context.Background(), spec); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func drainExport(t *testing.T, export model.ExportStream) (rows [][]any) {
+	t.Helper()
+	for {
+		values, more, err := export.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			return rows
+		}
+		rows = append(rows, values)
+	}
+}
+
+func TestExportStreamsMatchingRowsAndSaysWhenItStopsEarly(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	spec := model.QuerySpec{Source: demoSource, Limit: 25, Direction: "asc", Filters: regionFilter("West"), Columns: []string{"order_id", "region"}}
+	if err := provider.ValidateExport(ctx, spec); err != nil {
+		t.Fatal(err)
+	}
+	export, err := provider.OpenExport(ctx, spec, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer export.Close()
+	headers := export.Columns()
+	if len(headers) != 2 || headers[0].Header != "order_id" || headers[1].Header != "region" {
+		t.Fatalf("headers = %+v", headers)
+	}
+	rows := drainExport(t, export)
+	if len(rows) != 40 || !export.Truncated() || export.QueryID() == "" {
+		t.Fatalf("40 of many West rows: got %d, truncated %v, id %q", len(rows), export.Truncated(), export.QueryID())
+	}
+	for _, row := range rows {
+		if row[1] != "West" {
+			t.Fatalf("every exported row should match the filter: %v", row)
+		}
+	}
+	if _, more, _ := export.Next(); more {
+		t.Fatal("a finished export stays finished")
+	}
+}
+
+func TestExportIsCappedAndRefusesBadDefinitions(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	capped, err := provider.OpenExport(ctx, model.QuerySpec{Source: demoSource, Limit: 25, Direction: "asc"}, 10_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows := drainExport(t, capped); len(rows) != ExportCap || !capped.Truncated() {
+		t.Fatalf("the demo caps an export at %d rows: got %d, truncated %v", ExportCap, len(rows), capped.Truncated())
+	}
+	for name, spec := range map[string]model.QuerySpec{
+		"unknown source":        {Source: "OTHER"},
+		"unknown filter column": {Source: demoSource, Filters: []model.Filter{{Column: "nope", Operator: "equals", Value: "x"}}},
+		"invalid filter":        {Source: demoSource, Filters: []model.Filter{{Column: "net_sales", Operator: "equals", Value: "not a number"}}},
+		"unknown projected":     {Source: demoSource, Columns: []string{"nope"}},
+	} {
+		if _, err := provider.OpenExport(ctx, spec, 10); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+	if err := provider.ValidateExport(ctx, model.QuerySpec{Source: "OTHER"}); err == nil {
+		t.Fatal("validating an export of an unknown source should fail")
+	}
+}

@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Tests for the demo data provider**: its column statistics, distinct values, groups (including by month), exports, paging and catalogue are now checked against an independent count over the generated rows, taking the package from 29% to 88% coverage.
+
 ## 0.73.0 - 2026-12-20
 
 ### Changed
