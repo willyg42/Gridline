@@ -18,6 +18,18 @@ export function csvFileName(worksheetName) {
 	return `${safe}.csv`;
 }
 
+// exportFileLabel is the name an export file starts from. A worksheet the person
+// named keeps its name; one still called "Worksheet 2" (or empty) is named after
+// the table instead, so a download says what it holds. A filtered or searched
+// export says so, since it is not the whole table.
+export function exportFileLabel({ worksheetName = "", source = "", filtered = false } = {}) {
+	const sheet = String(worksheetName).trim();
+	const table = String(source).split(".").pop().replace(/^"+|"+$/g, "").trim();
+	const generic = !sheet || /^(worksheet|sheet|page)\s*\d*$/i.test(sheet);
+	const base = generic ? (table || sheet || "export") : sheet;
+	return filtered ? `${base} filtered` : base;
+}
+
 // exportQualifier says when an export holds only part of the view, because the
 // server caps pivot results.
 export function exportQualifier({ pivotTruncated }) {

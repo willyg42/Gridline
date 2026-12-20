@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- **Exports are named after the table**: a download from a worksheet still called "Worksheet 1" is now named for its table (for example `ORDERS_BIG.csv`), with `-filtered` added when a filter or search applies. A worksheet you renamed keeps its name.
+
 ## 0.68.0 - 2026-12-20
 
 ### Added

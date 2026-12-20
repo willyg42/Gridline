@@ -6,7 +6,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
-import { buildCsv, csvFileName, exportQualifier } from "./csv.js";
+import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { measureName } from "./pivot-draft.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
@@ -43,7 +43,7 @@ function exportCSV() {
 	const { headers, rows } = collectView();
 	const link = document.createElement("a");
 	link.href = URL.createObjectURL(new Blob([buildCsv(headers, rows)], { type: "text/csv" }));
-	link.download = csvFileName(state.worksheetName);
+	link.download = csvFileName(exportLabel());
 	link.click();
 	URL.revokeObjectURL(link.href);
 	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated });
@@ -126,14 +126,20 @@ function setExporting(busy) {
 	for (const item of elements.exportAllItems) item.disabled = busy;
 }
 
+// exportLabel names the file for the table and view on screen.
+function exportLabel() {
+	const filtered = Boolean(state.search) || (state.filters || []).length > 0;
+	return exportFileLabel({ worksheetName: state.worksheetName, source: state.source, filtered });
+}
+
 async function exportAll(format = "csv") {
 	if (!state.page || elements.exportAllItems.some((item) => item.disabled)) return;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {
 		const definition = pivotShowing
-			? pivotExportDefinition(pivotRequest(), state.worksheetName, format)
-			: exportDefinition(actions.createQuerySnapshot(), state.worksheetName, format);
+			? pivotExportDefinition(pivotRequest(), exportLabel(), format)
+			: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
 		// An Excel file lists the typed cells on a second sheet; other files cannot.
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;

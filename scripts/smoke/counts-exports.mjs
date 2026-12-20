@@ -207,7 +207,7 @@ export async function run(page, baseUrl) {
 			return { name: names[0], csv: blobs[0] ? await blobs[0].text() : null, toast: $('toast').textContent };
 		})`;
 		const detail = await page.eval(`${capture}(async () => fileMenu('#exportButton'))`);
-		assert(detail.name === "Worksheet-1.csv", `file name should come from the worksheet name, got ${detail.name}`);
+		assert(detail.name === "RESTAURANT_PERFORMANCE.csv", `file name should come from the table name, got ${detail.name}`);
 		const lines = detail.csv.split("\n");
 		assert(lines[0] === '"order_id","business_date","region","restaurant","net_sales","transactions","labor_pct","status"', `unexpected header: ${lines[0]}`);
 		assert(lines.length > 100, `every loaded row should be exported, got ${lines.length - 1}`);
