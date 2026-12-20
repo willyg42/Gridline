@@ -1227,6 +1227,16 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
   .metrics { grid-template-columns: repeat(2, 1fr); }
 }
 
+/* In a narrow window the table's name gets the room: the source path and the
+   saved-state wording give way (the dot stays, and its tooltip says the rest). */
+@media (max-width: 700px) {
+  .title-row { flex: 1 1 0; }
+  .table-title { width: 100%; min-width: 0; }
+  h1 { min-width: 0; flex: 1 1 0; }
+  .table-source, .table-connection { display: none; }
+  .saved-state > span:last-child { display: none; }
+}
+
 @media (max-height: 760px) {
   .workspace { padding-top: 14px; padding-bottom: 14px; }
   .topbar { margin-bottom: 6px; }

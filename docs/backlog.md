@@ -47,7 +47,7 @@ change log records what shipped). Add anything new you notice while working.
 - Drag a CSV onto the window to open it. This needs a decision first: a CSV is
   not a Snowflake source, so it would mean loading it into a temporary or
   scratch table, or a separate local-file mode.
-- Multiple connections side by side: added from Connect to Snowflake and chosen per worksheet (see docs/multi-connection-design.md). Still to do: a second desktop window, which the current window toolkit cannot do (see the design note, step 5).
+- Multiple connections side by side: added from Connect to Snowflake and chosen per worksheet (see docs/multi-connection-design.md). Still to do: a second desktop window, which the current window toolkit cannot do (see the design note, step 5). Added connections are not kept between runs (a workbook asks to sign in again); remembering one would mean saving its credentials to the operating-system store, per connection, which needs a design decision.
 
 ## Trust, cost and limits
 
@@ -75,8 +75,7 @@ change log records what shipped). Add anything new you notice while working.
   table, a schedule that runs while the page is closed, and an alert from
   another browser. The row comparison is checked against a scripted warehouse
   only; it has not been run on the real account, because that needs the test
-  table changed. Closing an added connection does not stop the query sessions
-  made while pinned; they expire on their own. Not checked: that a pinned view
+  table changed. Not checked: that a pinned view
   shows different rows from the live one (that needs the test table changed
   after the pinned time), or a pinned pivot, direct export or large export against a real account.
 - Local runs write a log file (the current run and the one before it, 5 MB
