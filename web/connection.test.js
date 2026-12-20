@@ -158,16 +158,30 @@ test("a pasted address resolves to the account it names", () => {
 	assert.match(accountHint("my company account"), /Paste your account identifier/);
 });
 
-test("an added connection is never remembered and carries no profile name", () => {
+test("an added connection is remembered when asked, like the main one", () => {
 	const values = {
 		account: " org-east ", user: "ANA", authMethod: "password", password: "pw", passcode: "", token: "", privateKey: "", passphrase: "",
 		warehouse: "WH", role: "", database: "", schema: "", countMode: "exact", countCacheTable: "", remember: true, name: "Prod",
 	};
 	const body = Connection.addRequestBody(values);
 	assert.equal(body.account, "org-east");
-	assert.equal("remember" in body, false);
-	assert.equal("name" in body, false);
-	assert.equal(requestBody(values).remember, true, "the main sign-in still remembers when asked");
+	assert.equal(body.remember, true);
+	assert.equal(body.name, "Prod");
+	assert.equal("remember" in Connection.addRequestBody({ ...values, remember: false }), false, "not remembered unless ticked");
+});
+
+test("a table's label finds the saved connection it was made on", () => {
+	const profiles = [
+		{ name: "ben@org-west ANALYST", account: "org-west", user: "ben", role: "ANALYST" },
+		{ name: "ben@org-west ADMIN", account: "org-west", user: "ben", role: "ADMIN" },
+		{ name: "main", account: "org-main", user: "ada" },
+	];
+	assert.equal(Connection.savedProfileFor(profiles, "ben @ org-west · ADMIN").name, "ben@org-west ADMIN");
+	assert.equal(Connection.savedProfileFor(profiles, "BEN @ ORG-WEST · analyst").name, "ben@org-west ANALYST");
+	assert.equal(Connection.savedProfileFor(profiles, "ada @ org-main").name, "main");
+	assert.equal(Connection.savedProfileFor(profiles, "ben @ org-west"), null, "a role must match");
+	assert.equal(Connection.savedProfileFor(profiles, ""), null);
+	assert.equal(Connection.savedProfileFor([], "ada @ org-main"), null);
 });
 
 test("the dialog and the request scope name a connection the same way", async () => {

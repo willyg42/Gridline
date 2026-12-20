@@ -84,7 +84,8 @@ Two things, which are different amounts of work:
 
 - **Connect to Snowflake** has "Add as another connection" once signed in (never
   in a hosted deployment). It posts to `/api/v1/connections`, keeps the page and
-  the main connection as they are, never remembers the connection, and refuses a
+  the main connection as they are, remembers the connection only when "Remember"
+  is ticked (see below), and refuses a
   connection whose name (user, account, role) is already open. Open added
   connections are listed with a Close button.
 - A connected table remembers its connection by a non-secret label (`user @
@@ -97,11 +98,26 @@ Two things, which are different amounts of work:
   export is among the scoped requests, so the server's refusal applies.
 - Pivot and drill-through worksheets copy the connection of their source table.
 
+## Remembering an added connection
+
+Ticking "Remember this connection" while adding saves it as a profile, the same
+way the main sign-in does: non-secret settings in `connections.json`, secrets in
+the operating-system credential store. The default name is `user@account` plus
+the role, so one account added in two roles is two entries. It is not the
+last-used profile, so it is never reopened by itself at start-up. It shows in the
+saved-connections list; picking it and "Add as another connection" signs in with
+the stored secrets. When a worksheet's connection is closed and a saved
+connection matches its label (user, account and role), the sign-in dialog opens
+with that saved connection already chosen. If the save fails (no credential
+store, a bad name) the connection stays open and the dialog says it was not
+remembered.
+
 ## What the server does now (steps 1 and 2)
 
 - `GET/POST /api/v1/connections` list and add connections beside the primary one
   (at most 3); `DELETE /api/v1/connections/{id}` closes one. An added connection
-  is never saved to the profile file and never changes the primary.
+  is saved to the profile file only when asked (`remember`), and never changes
+  the primary or the last-used profile.
 - A request with `X-Gridline-Connection: <id>` runs on that connection; an
   unknown or closed id is a 404, never the primary. Managed and per-person
   deployments refuse the header and the endpoints.

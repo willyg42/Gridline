@@ -54,12 +54,20 @@
 	}
 
 	// addRequestBody is the body for adding a connection beside the current one.
-	// An added connection is never remembered, so it carries no name or save flag.
+	// It remembers the connection (secrets in the system keychain) when asked, as
+	// the main sign-in does; the server names it after who and which role when
+	// no name was typed.
 	function addRequestBody(values) {
-		const body = requestBody({ ...values, remember: false });
-		delete body.remember;
-		delete body.name;
-		return body;
+		return requestBody(values);
+	}
+
+	// savedProfileFor finds the saved connection a table's remembered label names
+	// (who, where and role), so signing in to it again needs no typing.
+	function savedProfileFor(profiles, label) {
+		const wanted = parseLabel(label);
+		if (!wanted.account) return null;
+		const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
+		return (profiles || []).find((profile) => same(profile.account, wanted.account) && same(profile.user, wanted.user) && same(profile.role, wanted.role)) || null;
 	}
 
 	// extraLabel names an added connection the way connection-scope.js does, so
@@ -181,10 +189,9 @@
 				element.hidden = !element.dataset.auth.split(" ").includes(method);
 			});
 			$("conn_cacheRow").hidden = fields.countMode.value !== "async";
-			$("conn_nameRow").hidden = !$("conn_remember").checked || adding();
+			$("conn_nameRow").hidden = !$("conn_remember").checked;
 			// Adding is offered once signed in, and never by a hosted deployment.
 			if ($("conn_addRow")) $("conn_addRow").hidden = current.state !== "connected" || Boolean(current.managed);
-			$("conn_remember").disabled = adding();
 			submit.textContent = adding() ? "Add connection" : "Connect";
 		}
 		function adding() { return Boolean($("conn_add")?.checked) && current.state === "connected" && !current.managed; }
@@ -409,10 +416,17 @@
 			fields.account.value = wanted.account;
 			if (wanted.user) fields.user.value = wanted.user;
 			if (wanted.role) fields.role.value = wanted.role;
+			// A saved connection signs in with its keychain secrets: pick it, and
+			// only a one-time passcode (if any) is left to type.
+			const saved = savedProfileFor(profiles, event.detail.label);
+			if (saved) {
+				$("conn_profile").value = saved.name;
+				applyProfile(saved.name);
+			}
 			if ($("conn_add") && current.state === "connected" && !current.managed) $("conn_add").checked = true;
 			showAccountHint();
 			openDialog();
-			setStatus(`Sign in again to ${event.detail.label}.`, false);
+			setStatus(saved ? `Sign in again to ${event.detail.label} with its saved connection.` : `Sign in again to ${event.detail.label}.`, false);
 		});
 		$("connectionCancel").addEventListener("click", () => dialog.close());
 		fields.authMethod.addEventListener("change", syncVisibility);
@@ -472,6 +486,7 @@
 			$("conn_add").checked = false;
 			syncVisibility();
 			await loadExtras();
+			if (body.remember || body.profile) await refresh();
 			document.dispatchEvent(new document.defaultView.CustomEvent("gridline:connections-changed"));
 			const added = extraLabel(payload.connection);
 			submit.disabled = false;
@@ -481,7 +496,7 @@
 				dialog.close();
 				return;
 			}
-			setStatus(`Added ${added}. Choose it for a worksheet when you pick its table.`, false);
+			setStatus(payload.warning ? `Added ${added}, but ${payload.warning.replace(/^connected, but /, "")}.` : `Added ${added}. Choose it for a worksheet when you pick its table.`, payload.warning ? true : false);
 		}
 		$("conn_add")?.addEventListener("change", syncVisibility);
 
@@ -518,5 +533,5 @@
 		});
 	}
 
-	return { accountFromInput, accountHint, addRequestBody, extraLabel, parseLabel, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
+	return { accountFromInput, accountHint, addRequestBody, extraLabel, parseLabel, savedProfileFor, connectionId, switchWorkbook, requestBody, mount, workbookKey, activeKey, welcomeModel, methodLabels, reconnectPlan, silentMethods, sentence };
 });
