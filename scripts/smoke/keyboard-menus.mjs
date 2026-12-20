@@ -63,6 +63,16 @@ export async function run(page, baseUrl) {
 		const ring = await page.eval("(() => { const style = getComputedStyle(document.activeElement); return { outline: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1, shadow: style.boxShadow !== 'none' }; })()");
 		assert(ring.outline || ring.shadow, "the focused control should show a focus ring");
 	});
+
+	await step("typing in the Go to box replaces the cell it starts with", async () => {
+		await page.eval("smokePick(4, 2); $('gridWrap').focus(); pressKey('g', { ctrlKey: true }); true");
+		await page.until("$('goToDialog').open && document.activeElement === $('goToInput')", "Go to to open with its box focused");
+		assert(await page.eval("$('goToInput').value") === "C5", "the box should start with the selected cell");
+		for (const key of ["B", "7"]) await page.press(key);
+		assert(await page.eval("$('goToInput').value") === "B7", `typing should replace the starting cell, got ${await page.eval("$('goToInput').value")}`);
+		await page.press("Enter");
+		await page.until("!$('goToDialog').open && $('cellReference').value === 'B7'", "Enter to jump to B7");
+	});
 }
 
 runFeature(import.meta.url, { name, run });
