@@ -414,6 +414,9 @@ async function runSmoke(features) {
 				GRIDLINE_LISTEN_ADDR: `127.0.0.1:${appPort}`,
 				GRIDLINE_OPEN_BROWSER: "false",
 				APP_DATA_MODE: "demo",
+				// Exports of the billion-row demo table stop after this many rows, so
+				// every file type can be downloaded and checked in a moment.
+				GRIDLINE_EXPORT_MAX_ROWS: "2000",
 				// Quoted so the secret scanner does not take the variable for a literal.
 				"GRIDLINE_ACCESS_TOKEN": accessToken,
 				// Keep saved connections out of the developer's real profile.
