@@ -33,6 +33,11 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
       - name: Go tests
         run: go test ./...
+      # The race detector needs cgo, which the Linux runner has; the server
+      # keeps caches, sessions and background jobs that run concurrently.
+      - name: Go tests with the race detector
+        if: matrix.os == 'ubuntu-latest'
+        run: go test -race -count=1 ./...
       - name: Desktop build compiles (Windows)
         if: matrix.os == 'windows-latest'
         run: go build -tags desktop,production -o gridline-desktop.exe .
