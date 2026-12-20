@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.62.0 - 2026-12-20
+
 ### Added
 
 - **Race detector in CI**: the Ubuntu job now also runs the Go tests with `-race`.
