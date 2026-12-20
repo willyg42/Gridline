@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.63.0 - 2026-12-20
+
 ### Added
 
 - **More tests for query validation**: the model package (filters, as-of times, distinct-value and row-comparison requests, pivot row rules and requests) is now 91% covered, up from 48%.
