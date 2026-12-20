@@ -7,6 +7,8 @@ tags.
 
 ## 0.60.0 - 2026-12-20
 
+## 0.60.0 - 2026-12-20
+
 ### Fixed
 
 - **A failed load now says so in the grid**: when the rows cannot be loaded (for example a search on a table where search is off), the grid shows what went wrong, how to recover ("Clear the search box…"), and a Try again button, instead of a blank grid that looked like it was still loading. It goes away on the next successful load or worksheet switch.
