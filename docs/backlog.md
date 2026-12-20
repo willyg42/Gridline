@@ -113,8 +113,10 @@ Status and the remaining order of work are in
 improvement plan turns it on.
 
 - From a real-data pass on the 5,000,000-row test table (2026-12-20), still
-  open: a jump to row 2,500,000 on a column with many ties takes about 16 s
-  (it shows a "Locating row…" message throughout).
+  open: a first jump deep into a sorted result takes 7 to 16 s because
+  Snowflake sorts every row; see `docs/deep-jump-design.md` for the
+  measurements and the plan (honest message first, then reuse the sorted
+  result with `RESULT_SCAN`).
 
 ## Testing
 
