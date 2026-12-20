@@ -8,6 +8,7 @@ import { formatDateValue, formatNumericValue, number } from "./format.js";
 import { showToast } from "./toast.js";
 import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
 import { columnPinnedOffsets, rowNumberWidth } from "./column-layout.js";
+import { errorHint } from "./error-hints.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
@@ -246,6 +247,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	const cellFormat = formatForCell(rowIndex, columnIndex);
 	const value = getCellValue(rowIndex, columnIndex);
 	setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
+	if (hint) cell.title = formula ? `${hint}\n${formula.expression}` : hint;
 	paint?.(cell, column, value);
 	return cell;
 	};

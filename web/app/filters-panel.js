@@ -61,6 +61,11 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 		renderFilterGroupOptions(state.filters.at(-1)?.group || "group-1");
 	}
 	if (columnKey) elements.filterColumn.value = columnKey;
+	else if (!editing) {
+		// From the toolbar, start on the column being worked in rather than the first one.
+		const current = state.page.columns[state.selection?.focusColumn]?.key;
+		if (current && filterableColumns().some((column) => column.key === current)) elements.filterColumn.value = current;
+	}
 	updateFilterOperators();
 	resetPickedValues(editing?.operator === "in_list" ? listValues(editing) : []);
 	// Opened from a column, the values are offered to tick.

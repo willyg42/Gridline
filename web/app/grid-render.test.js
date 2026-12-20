@@ -214,7 +214,7 @@ test("cells with a formula or a typed value say so", () => {
 	const [first, second, third] = rowsOf();
 	const net = (row) => cells(row).find((cell) => cell.dataset.columnKey === "net");
 	assert.ok(net(first).classes.has("formula-cell"));
-	assert.equal(net(first).title, "=B1+1");
+	assert.match(net(first).title, /#REF!.*loaded rows are 1,001–1,003[\s\S]*=B1\+1/, "an error explains itself and still shows the formula");
 	assert.ok(net(second).classes.has("overlay-cell"));
 	assert.equal(net(second).title, "Worksheet value overlay · Snowflake source unchanged");
 	assert.equal(net(third).classes.has("formula-cell") || net(third).classes.has("overlay-cell"), false);

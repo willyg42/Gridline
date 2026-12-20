@@ -96,7 +96,23 @@ export async function goToReference(rawReference, options = {}) {
 		startIndex = state.pageRowNumbers.indexOf(destination.startRow);
 		endIndex = state.pageRowNumbers.indexOf(destination.endRow);
 	}
-	if (startIndex < 0 || endIndex < 0) throw new Error("The requested range is outside the available result");
+	// A row past the end of the result lands on the last row we can show, and says so.
+	let note = "";
+	if (startIndex < 0 || endIndex < 0) {
+		const first = state.pageRowNumbers[0];
+		const last = state.pageRowNumbers.at(-1);
+		// Only the true end of the result can be clamped; a window limit or a failed load stays an error.
+		const atEnd = !state.pageSegments.at(-1)?.page.nextCursor;
+		const outside = atEnd && destination.startRow >= first && destination.endRow > last;
+		if (!outside || !state.pageRowNumbers.length) throw new Error("The requested range is outside the available result");
+		const nearest = (row) => {
+			const index = state.pageRowNumbers.findIndex((candidate) => candidate >= row);
+			return index < 0 ? state.pageRowNumbers.length - 1 : index;
+		};
+		startIndex = nearest(destination.startRow);
+		endIndex = Math.max(startIndex, nearest(destination.endRow));
+		note = `Row ${number.format(destination.endRow)} is past the end of this result; showing row ${number.format(state.pageRowNumbers[endIndex])}`;
+	}
 	state.selection = { mode: "cells", anchorRow: startIndex, anchorColumn: startColumn, focusRow: endIndex, focusColumn: endColumn };
 	elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (startIndex * virtualRowHeight) - (elements.grid.clientHeight / 3));
 	state.lastGridScrollTop = elements.grid.scrollTop;
@@ -110,6 +126,7 @@ export async function goToReference(rawReference, options = {}) {
 		state.locationForward = [];
 	}
 	updateLocationHistoryControls();
+	if (note) showToast(note);
 	return true;
 }
 

@@ -269,10 +269,16 @@ test("a range that runs past the fetched page loads the following pages", async 
 	assert.deepEqual(requests.map((request) => request.cursor ?? `row${request.row}`), ["row10", "c4"]);
 });
 
-test("a range that cannot be completed is an error", async () => {
+test("a range past the end of the result stops at the last row and says so", async () => {
 	setUp();
 	serve({ atRow: makePage(9, 4, { current: "c3" }) });
-	await assert.rejects(nav.goToReference("A10:A14"), /outside the available result/);
+	toasts.length = 0;
+	assert.equal(await nav.goToReference("A10:A14"), true);
+	assert.deepEqual({ a: state.selection.anchorRow, f: state.selection.focusRow }, { a: 1, f: 3 });
+	assert.match(toasts.at(-1), /Row 14 is past the end of this result; showing row 12/);
+});
+
+test("a range that cannot be completed is an error", async () => {
 	setUp();
 	serve({ atRow: makePage(9, 4, { next: "c4", current: "c3" }), pages: { c4: new Error("late") } });
 	await assert.rejects(nav.goToReference("A10:A14"), /outside the available result/);
