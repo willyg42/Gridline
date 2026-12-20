@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- **Deep jumps in a sorted view are much faster after the first**: a sorted query session now saves one numbered Snowflake result on its first deep read and reads every later page from it. On the 5,000,000-row test table the first deep read took about 2.8 s (it was 7 to 16 s) and later reads about 1.1 s at any depth. Only the Snowflake query id is kept, tied to the session and dropped when it ends; results over 20,000,000 rows and calculated columns are not saved, and `GRIDLINE_SORTED_RESULT_REUSE=off` turns it off.
+
 ## 0.72.0 - 2026-12-20
 
 ### Added
