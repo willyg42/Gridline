@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- **Escape returns keyboard focus to where you were**: closing the Filter or Columns panel with Escape while focus was inside it left focus on a control that had just disappeared. Focus now goes back to the button that opened the panel.
+
+### Added
+
+- **Smoke tests drive real key presses**: the File menu, side panels, connection dialog and cell menu are checked with Tab, Enter, arrows, Home/End, Shift+F10 and Escape through the browser itself, along with control names, tab order and a visible focus ring.
+
 ## 0.63.0 - 2026-12-20
 
 ### Added

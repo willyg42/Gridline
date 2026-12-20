@@ -180,6 +180,22 @@ class Page {
 		}
 	}
 
+	// press sends a real key press through the browser, so the browser's own
+	// behaviour (Tab order, Enter on a button, Escape closing a dialog) applies,
+	// unlike the synthetic events of pressKey in the page.
+	async press(key, { shift = false, ctrl = false, alt = false } = {}) {
+		const keys = {
+			Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Escape: [27, "Escape", ""], " ": [32, "Space", " "],
+			ArrowLeft: [37, "ArrowLeft", ""], ArrowUp: [38, "ArrowUp", ""], ArrowRight: [39, "ArrowRight", ""], ArrowDown: [40, "ArrowDown", ""],
+			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""],
+		};
+		const [code, name, text] = keys[key] || [key.toUpperCase().charCodeAt(0), `Key${key.toUpperCase()}`, key];
+		const modifiers = (alt ? 1 : 0) | (ctrl ? 2 : 0) | (shift ? 8 : 0);
+		const base = { modifiers, key, code: name, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
+		await this.send("Input.dispatchKeyEvent", { type: text && !ctrl && !alt ? "keyDown" : "rawKeyDown", ...base, text: ctrl || alt ? "" : text });
+		await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+	}
+
 	// snapshot saves a screenshot and returns a short description of what is on
 	// screen, so a failing step can be diagnosed without re-running it by hand.
 	async snapshot(label) {

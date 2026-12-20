@@ -130,13 +130,27 @@ export function onFormulaBlur() {
 	if (state.formulaEditing) commitFormulaInput();
 }
 
-export function onDocumentKeydown(event) {
-	if (event.key === "Escape") {
-		if (!elements.filterPanel.hidden) closeFilterPanel();
-		if (!elements.columnsPanel.hidden) closeColumnsPanel();
-		if (elements.columnStatsPanel?.hidden === false) closeColumnStats();
-		if (elements.conditionalFormatPanel?.hidden === false) closeConditionalFormatPanel();
+// closePanelsOnEscape closes the open side panels. When keyboard focus was inside
+// one, it goes back to the button that opened it (or the grid), not to a control
+// that is no longer on screen.
+function closePanelsOnEscape() {
+	const panels = [
+		[elements.filterPanel, closeFilterPanel, elements.filterButton],
+		[elements.columnsPanel, closeColumnsPanel, elements.columnsButton],
+		[elements.columnStatsPanel, closeColumnStats, elements.grid],
+		[elements.conditionalFormatPanel, closeConditionalFormatPanel, elements.grid],
+	];
+	let refocus = null;
+	for (const [panel, close, opener] of panels) {
+		if (panel?.hidden !== false) continue;
+		if (panel.contains?.(document.activeElement)) refocus = opener;
+		close();
 	}
+	refocus?.focus({ preventScroll: true });
+}
+
+export function onDocumentKeydown(event) {
+	if (event.key === "Escape") closePanelsOnEscape();
 	const plainChord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
 	if (plainChord && event.key.toLowerCase() === "k") {
 		event.preventDefault();
