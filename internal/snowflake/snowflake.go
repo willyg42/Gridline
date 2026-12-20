@@ -80,6 +80,11 @@ type Provider struct {
 	// queries runs staged-export statements in the background; nil uses the
 	// driver (tests replace it).
 	queries backgroundQueries
+	// saved holds the sorted results kept for query sessions (saved_results.go).
+	saved savedResults
+	// runSaved runs a saved-result query and returns its query id; nil uses
+	// the driver (tests replace it, since the scripted database has no query ids).
+	runSaved func(ctx context.Context, query string, args []any) (string, error)
 }
 
 type snowflakeColumn struct {

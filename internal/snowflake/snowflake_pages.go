@@ -324,13 +324,28 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 	statement, arguments := plan.SQL, plan.Args
 	// The count runs before the query-ID channel is attached: the driver closes
 	// that channel after the first statement, and a second one would panic.
-	reversed, readFromEnd := provider.planReversedPage(ctx, plan, spec)
-	if readFromEnd {
-		statement, arguments = reversed.SQL, reversed.Args
+	// A sorted session reads its deep pages from one saved, numbered result.
+	savedKey, savedID, fromSaved := provider.savedResultFor(ctx, plan, spec)
+	var reversed reversedPage
+	readFromEnd := false
+	switch {
+	case fromSaved:
+		statement, arguments = savedPageQuery(savedID, plan.Cursor.Offset, spec.Limit), nil
+	default:
+		reversed, readFromEnd = provider.planReversedPage(ctx, plan, spec)
+		if readFromEnd {
+			statement, arguments = reversed.SQL, reversed.Args
+		}
 	}
 	queryIDs := make(chan string, 1)
 	ctx = gosnowflake.WithQueryIDChan(ctx, queryIDs)
 	rows, err := provider.db.QueryContext(ctx, statement, arguments...)
+	if err != nil && fromSaved {
+		// The saved result could not be read (it may have expired): forget it
+		// and read the page the ordinary way.
+		provider.dropSavedResult(savedKey)
+		return provider.queryOffsetCurrent(withoutSavedResult(parent), spec)
+	}
 	if err != nil {
 		return model.QueryPage{}, fmt.Errorf("query Snowflake: %w", err)
 	}

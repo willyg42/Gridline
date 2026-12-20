@@ -302,3 +302,45 @@ func TestQuerySessionReportsStatusAndCancels(t *testing.T) {
 		t.Fatalf("expected page conflict after cancellation, got %d: %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+// sessionWorkProvider notes the session each page belongs to and which sessions
+// were released, as a provider that keeps work for a session would.
+type sessionWorkProvider struct {
+	demo.Provider
+	seen     *[]model.QuerySessionContext
+	released *[]string
+}
+
+func (provider sessionWorkProvider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
+	if session, ok := model.QuerySessionFrom(ctx); ok {
+		*provider.seen = append(*provider.seen, session)
+	}
+	return provider.Provider.Query(ctx, spec)
+}
+
+func (provider sessionWorkProvider) ReleaseQuerySession(id string) {
+	*provider.released = append(*provider.released, id)
+}
+
+func TestQuerySessionPagesCarryTheSessionAndEndingItReleasesWork(t *testing.T) {
+	var seen []model.QuerySessionContext
+	var released []string
+	app := application{provider: sessionWorkProvider{seen: &seen, released: &released}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	handler := app.routes()
+	newSession := func() string {
+		created := do(handler, "", http.MethodPost, "/api/v1/query-sessions", `{"limit":25,"direction":"asc"}`)
+		return between(created.Body.String(), `"id":"`, `"`)
+	}
+	first, second := newSession(), newSession()
+	if got := do(handler, "", http.MethodGet, "/api/v1/query-sessions/"+first+"/pages", "").Code; got != http.StatusOK {
+		t.Fatalf("page status %d", got)
+	}
+	if len(seen) != 1 || seen[0].ID != first || seen[0].Expires.IsZero() {
+		t.Fatalf("the provider should see the session and when it ends: %+v", seen)
+	}
+	do(handler, "", http.MethodDelete, "/api/v1/query-sessions/"+first, "")
+	do(handler, "", http.MethodPost, "/api/v1/query-sessions/"+second+"/cancel", "")
+	if len(released) != 2 || released[0] != first || released[1] != second {
+		t.Fatalf("closing and cancelling should release each session: %v", released)
+	}
+}

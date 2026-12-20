@@ -192,6 +192,34 @@ try {
 		const payload = await response.json();
 		assert(response.status === 400 && /search is not turned on/.test(payload.error || ""), `expected a 400 explaining search is off: ${response.status} ${JSON.stringify(payload)}`);
 	});
+	// A sorted session saves one numbered result on its first deep read and reads
+	// later pages from it. Sorting on the unique Order ID makes the right answer
+	// known: ascending, row N is ORD-(N-1); descending, row N is ORD-(5,000,000-N).
+	await check("a sorted session returns the right rows at any depth, reading later pages from its saved result", async () => {
+		const read = async (spec, rows) => {
+			const session = await call("POST", "/query-sessions", spec);
+			const timings = [];
+			try {
+				for (const row of rows) {
+					const started = Date.now();
+					const page = await call("GET", `/query-sessions/${session.id}/pages?row=${row}`);
+					timings.push(Date.now() - started);
+					assert(page.rows.length === spec.limit, `row ${row}: expected ${spec.limit} rows, got ${page.rows.length}`);
+					const expected = spec.direction === "desc" ? ROWS - row : row - 1;
+					const start = page.startRow;
+					assert(page.rows[row - start].ORDER_ID === idFor(expected + 1), `row ${row} should be ${idFor(expected + 1)}, got ${page.rows[row - start].ORDER_ID}`);
+				}
+			} finally {
+				await fetch(`${base}/api/v1/query-sessions/${session.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } });
+			}
+			return timings;
+		};
+		const ascending = await read(sessionSpec({ sort: "ORDER_ID", direction: "asc" }), [2_500_000, 1, 4_999_901, 1_234_567, 2_500_000]);
+		const descending = await read(sessionSpec({ sort: "ORDER_ID", direction: "desc" }), [3_000_000, 2]);
+		console.log(`       ascending reads (ms): ${ascending.join(", ")}; descending: ${descending.join(", ")}`);
+		assert(Math.max(...ascending.slice(1)) < ascending[0] + 2000 || Math.max(...ascending.slice(1)) < 8000, "later reads should not cost another full sort");
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

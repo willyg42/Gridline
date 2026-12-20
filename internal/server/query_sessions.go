@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -128,6 +129,7 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 		if err := app.sessions.delete(r.Context(), parts[0], owner); err != nil {
 			app.logger.Error("close query session", "error", err)
 		}
+		app.releaseSessionWork(r.Context(), parts[0])
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -155,6 +157,9 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusGone, map[string]string{"error": "query session expired; refresh the worksheet"})
 		return
 	}
+	if isCancel {
+		app.releaseSessionWork(r.Context(), record.ID)
+	}
 	if !isPage {
 		writeJSON(w, http.StatusOK, querySessionResponse(record))
 		return
@@ -178,6 +183,19 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 type badRowError struct{}
 
 func (badRowError) Error() string { return "row must be between 1 and 1,000,000,000,000" }
+
+// releaseSessionWork tells the requester's provider that a session is over, so
+// it can drop anything it kept for the session's later pages. Best effort: what
+// it keeps is bounded and expires on its own.
+func (app application) releaseSessionWork(ctx context.Context, id string) {
+	provider, err := app.providerFor(ctx)
+	if err != nil {
+		return
+	}
+	if releaser, ok := provider.(model.QuerySessionReleaser); ok {
+		releaser.ReleaseQuerySession(id)
+	}
+}
 
 // sessionPage runs one page of a session's definition with the requester's own
 // provider. The request is registered with the store so cancelling or closing
@@ -203,6 +221,7 @@ func (app application) sessionPage(r *http.Request, record model.QuerySessionRec
 		return model.QueryPage{}, err
 	}
 	defer finish()
+	ctx = model.WithQuerySession(ctx, model.QuerySessionContext{ID: record.ID, Expires: record.ExpiresAt})
 	spec := cloneQuerySpec(record.Spec)
 	if offset >= 0 {
 		rows, ok := provider.(model.RowPageProvider)
