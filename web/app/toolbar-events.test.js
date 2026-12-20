@@ -296,6 +296,28 @@ test("Escape inside a side panel returns focus to the button that opened it", ()
 	}
 });
 
+test("Refresh goes back to the row that was selected, and stays at the top when that fails", async () => {
+	setUp();
+	state.page = { rows: [["a"]], columns: [{ key: "a" }] };
+	state.pageRowNumbers = [2_500_000];
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	let reference = "A2500000";
+	const where = [];
+	await events.onRefreshClick({ reset: async () => { reference = "A1"; }, current: () => reference, goTo: async (place) => { where.push(place); } });
+	assert.deepEqual(where, ["A2500000"]);
+	where.length = 0;
+	reference = "A5";
+	await events.onRefreshClick({ reset: async () => {}, current: () => reference, goTo: async (place) => { where.push(place); } });
+	assert.deepEqual(where, [], "nothing to restore when the place did not change");
+	reference = "B7";
+	await events.onRefreshClick({ reset: async () => { reference = "A1"; }, current: () => reference, goTo: async () => { throw new Error("outside"); } });
+	state.connectedTableError = "boom";
+	reference = "B7";
+	await events.onRefreshClick({ reset: async () => { reference = "A1"; }, current: () => reference, goTo: async (place) => where.push(place) });
+	assert.deepEqual(where, [], "a failed refresh does not try to navigate");
+	state.connectedTableError = "";
+});
+
 test("Ctrl+K focuses search and Ctrl+G opens Go To", () => {
 	setUp();
 	const search = key("K", { ctrlKey: true });

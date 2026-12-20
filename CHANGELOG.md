@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- **Refresh keeps your place**: refreshing a table (or automatic refresh) now returns to the row and cells you had selected, instead of jumping back to row 1. If that row no longer exists, it lands on the last row.
+
 ## 0.65.0 - 2026-12-20
 
 ### Fixed
