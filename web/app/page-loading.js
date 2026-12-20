@@ -23,6 +23,7 @@ import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
 import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
+import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -46,6 +47,7 @@ export async function loadPage(cursor = "", options = {}) {
 	const cacheKey = pageCacheKey(cursor, requestContext.query);
 	const cachedPage = options.force ? null : getCachedPage(requestContext.cache, cacheKey);
 	state.connectedTableError = "";
+	hideLoadFailure();
 	if (!cachedPage && options.edge) setEdgeLoading(options.edge, options.message || `Loading page ${number.format(targetPage)}…`);
 	else setLoading(!cachedPage, options.message || `Loading page ${number.format(targetPage)}…`);
 
@@ -105,6 +107,7 @@ export async function loadPage(cursor = "", options = {}) {
 	if (error.name !== "AbortError") {
 		state.connectedTableError = error.message;
 		showToast(error.message);
+		showLoadFailure(error.message, requestContext.query, () => loadPage("", { pageIndex: 1, history: newCursorHistory(), force: true }));
 	}
   } finally {
 	if (state.requestController === controller) {

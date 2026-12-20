@@ -383,6 +383,12 @@
 			<span class="loading-spinner"></span>
 			<strong id="loadingLabel">Querying warehouse…</strong>
 		  </div>
+		  <div class="load-error" id="loadError" role="alert" hidden>
+			<strong id="loadErrorTitle"></strong>
+			<p id="loadErrorMessage"></p>
+			<p class="load-error-hint" id="loadErrorHint"></p>
+			<button class="button primary" id="loadErrorRetry" type="button">Try again</button>
+		  </div>
           <table class="data-grid" id="dataGrid">
             <thead id="gridHead"></thead>
             <tbody id="gridBody"></tbody>

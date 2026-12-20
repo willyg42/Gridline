@@ -5,6 +5,11 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- **A failed load now says so in the grid**: when the rows cannot be loaded (for example a search on a table where search is off), the grid shows what went wrong, how to recover ("Clear the search box…"), and a Try again button, instead of a blank grid that looked like it was still loading. It goes away on the next successful load or worksheet switch.
+- **Adding the same filter twice**: applying a condition that is already in the worksheet's filters now says "That filter is already applied." instead of adding another identical chip.
+
 ## 0.59.0 - 2026-12-17
 
 ### Added

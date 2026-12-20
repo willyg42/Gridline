@@ -6,10 +6,11 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
+import { showToast } from "./toast.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
 	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor,
-	nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
+	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 
@@ -284,6 +285,12 @@ export function registerFilterEvents() {
 				elements.filterValueStatus.textContent = "Tick at least one value.";
 				return;
 			}
+		}
+		if (state.editingFilterIndex < 0 && hasSameFilter(state.filters, filter)) {
+			elements.filterForm.reset();
+			closeFilterPanel();
+			showToast("That filter is already applied.");
+			return;
 		}
 		state.filters = state.filters.map((existing) => normalizedFilter(existing).group === group ? { ...existing, group, groupLogic: filter.groupLogic } : existing);
 		const wasEditing = state.editingFilterIndex >= 0;

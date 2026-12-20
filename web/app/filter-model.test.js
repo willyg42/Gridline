@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	describeFilter, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
-	inputTypeFor, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
+	hasSameFilter, inputTypeFor, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 
 const values = (type) => operatorsFor(type).map(([value]) => value);
@@ -158,4 +158,13 @@ test("an is-one-of condition keeps listed values whole and reads older ones", as
 	assert.equal(describeFilter({ column: "pct", operator: "in_list", values: ["0.205"] }, { label: "Labor %", type: "percent" }), "Labor % Is one of 20.5%");
 	assert.equal(picksValues("text"), true);
 	assert.equal(picksValues("date"), false);
+});
+
+test("the same condition in the same group counts as already applied", () => {
+	const applied = [{ column: "REGION", operator: "equals", value: "West", group: "group-1", groupLogic: "and" }];
+	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "equals", value: "West", group: "group-1", groupLogic: "or" }), true);
+	assert.equal(hasSameFilter([{ column: "REGION", operator: "equals", value: "West" }], { column: "REGION", operator: "equals", value: "West", group: "group-1" }), true);
+	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "equals", value: "East", group: "group-1" }), false);
+	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "equals", value: "West", group: "group-2" }), false);
+	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "in_list", values: ["West"], group: "group-1" }), false);
 });
