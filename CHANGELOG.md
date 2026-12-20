@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.61.0 - 2026-12-20
+
 ### Added
 
 - **Tests**: a browser smoke test for failed loads (a refused search is explained in the grid and recovers), and `scripts/live-check.mjs`, a read-only check of counts, deep jumps, row order, pivot totals and a filtered export against a real Snowflake test table. The live check runs on the owner's machine only and skips itself without the private connection file.
