@@ -44,7 +44,7 @@ function setUp({ pageSize = 4 } = {}) {
 		locationBack: { disabled: false }, locationForward: { disabled: false },
 		goToDialog: { open: false, opened: 0, showModal() { this.opened += 1; this.open = true; } },
 		goToInput: { value: "", focused: 0, selected: 0, focus() { this.focused += 1; }, select() { this.selected += 1; } },
-		goToHint: { textContent: "", classList: { remove() {}, add() {} } },
+		goToHint: { textContent: "", classList: { remove() {}, add() {}, contains: () => false } },
 	});
 	globalThis.document.createElement = node;
 	globalThis.document.createDocumentFragment = node;
@@ -258,6 +258,33 @@ test("a cancelled jump changes nothing and reports false", async () => {
 	assert.equal(await nav.goToReference("A9"), false);
 	assert.equal(state.pageIndex, 1);
 	assert.equal(state.page.rows[0].a, 1);
+});
+
+test("a deep sorted jump says Snowflake is sorting, and Cancel stops it without an error", async () => {
+	setUp();
+	state.sort = "a";
+	state.exactCount = 5_000_000;
+	elements.goToDialog.open = true;
+	let label = "";
+	let hint = "";
+	querySessionClient.pageAtRow = (query, row, signal) => new Promise((resolve, reject) => {
+		label = elements.loadingLabel.textContent;
+		hint = elements.goToHint.textContent;
+		signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+	});
+	const jump = nav.goToReference("A2500000");
+	await settle();
+	assert.match(label, /Sorting all 5,000,000 rows in Snowflake to reach row 2,500,000/);
+	assert.match(hint, /Sorting all 5,000,000 rows/, "the open Go to box carries the message");
+	nav.cancelJump();
+	assert.equal(await jump, false);
+	assert.equal(state.pageIndex, 1, "the grid stays where it was");
+	assert.equal(elements.loading.classes.has("hidden"), true);
+	assert.equal(state.requestController, null);
+	nav.cancelJump();
+	state.sort = "";
+	state.exactCount = null;
+	elements.goToDialog.open = false;
 });
 
 test("a range that runs past the fetched page loads the following pages", async () => {

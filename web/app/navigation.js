@@ -5,6 +5,7 @@ import { elements } from "./elements.js";
 import { state, virtualRowHeight, virtualHeaderHeight, rollingPageLimit } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
+import { isSortedJump, jumpMessage } from "./jump-message.js";
 import { showToast } from "./toast.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
@@ -38,6 +39,14 @@ export function showGoToDialog() {
 	elements.goToInput.select();
 }
 
+// The jump that is loading right now, so Cancel in the Go to dialog can stop it.
+let jumpController = null;
+
+// cancelJump stops a jump that is still loading; it does nothing otherwise.
+export function cancelJump() {
+	jumpController?.abort();
+}
+
 export async function goToReference(rawReference, options = {}) {
 	if (!state.page || !state.source) return false;
 	const destination = parseGoToReference(rawReference);
@@ -55,11 +64,20 @@ export async function goToReference(rawReference, options = {}) {
 		invalidateAsyncRequests();
 		const controller = new AbortController();
 		state.requestController = controller;
+		jumpController = controller;
 		const context = createRequestContext();
-		const deep = destination.startRow > 1_000_000;
-		setLoading(true, deep ? `Locating row ${number.format(destination.startRow)} in Snowflake… Deep jumps may take longer.` : `Locating row ${number.format(destination.startRow)}…`);
+		const message = jumpMessage({ row: destination.startRow, sorted: isSortedJump(context.query), exactCount: state.exactCount });
+		setLoading(true, message);
+		// The Go to dialog is open and covers the grid, so it carries the message too.
+		if (elements.goToDialog.open && !elements.goToHint.classList.contains("error")) elements.goToHint.textContent = message;
 		try {
-			const page = await getPageAtRow(destination.startRow, controller.signal, context);
+			let page;
+			try {
+				page = await getPageAtRow(destination.startRow, controller.signal, context);
+			} catch (error) {
+				if (error.name === "AbortError" || controller.signal.aborted) return false;
+				throw error;
+			}
 			if (controller.signal.aborted || context.epoch !== state.requestEpoch) return false;
 			if (!page.rows.length) throw new Error(`Row ${number.format(destination.startRow)} is not available in this result`);
 			state.page = page;
@@ -87,6 +105,7 @@ export async function goToReference(rawReference, options = {}) {
 			}
 			actions.render();
 		} finally {
+			if (jumpController === controller) jumpController = null;
 			if (state.requestController === controller) state.requestController = null;
 			setLoading(false);
 		}

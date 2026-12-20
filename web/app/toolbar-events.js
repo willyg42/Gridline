@@ -20,7 +20,7 @@ import { resetPaging } from "./page-loading.js";
 import { loadMatchingCount } from "./row-count.js";
 import { showFindBar } from "./find-bar.js";
 import {
-	goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
+	cancelJump, goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
 
 let searchTimer;
@@ -204,7 +204,9 @@ export function registerToolbarEvents() {
 	elements.locationForward.addEventListener("click", () => navigateLocationHistory("forward"));
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
-	elements.cancelGoTo.addEventListener("click", () => elements.goToDialog.close());
+	elements.cancelGoTo.addEventListener("click", () => { cancelJump(); elements.goToDialog.close(); });
+	// Escape closes the dialog without the Cancel button; it stops a loading jump too.
+	elements.goToDialog.addEventListener?.("close", cancelJump);
 	elements.pageSize.addEventListener("change", onPageSizeChange);
 	elements.refresh.addEventListener("click", () => onRefreshClick());
 	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
