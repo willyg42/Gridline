@@ -2,6 +2,7 @@
 // worksheets. Switching saves the live state into the worksheet being left and
 // loads the one being entered (see worksheet-state.js for exactly what), then
 // shows its data, or the source picker if it has none yet.
+import { hideLoadFailure } from "./load-error.js";
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
 import { updateSearchScope } from "./search-scope-view.js";
@@ -134,6 +135,7 @@ function showWorksheet(sheet) {
 	state.calculatedColumns = table.calculatedColumns || [];
 	state.calculatedColumnCache.clear();
 	state.connectedTableError = "";
+	hideLoadFailure();
 	Object.assign(state, table.runtime || freshRuntime({ view: table.view, columnLayout: state.columnLayout }));
 	if (!state.countState) state.countState = state.exactCount !== null ? "ready" : "idle";
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };

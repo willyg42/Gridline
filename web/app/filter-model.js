@@ -30,6 +30,15 @@ export function normalizedFilter(filter) {
 	return { ...filter, group: filter.group || "group-1", groupLogic: filter.groupLogic === "or" ? "or" : "and" };
 }
 
+// hasSameFilter says whether the same condition, in the same group, is already
+// applied, so adding it again changes nothing.
+export function hasSameFilter(filters, candidate) {
+	const key = (filter) => JSON.stringify([
+		filter.column, filter.operator, filter.value || "", filter.valueTo || "", filter.values || [], normalizedFilter(filter).group,
+	]);
+	return filters.some((existing) => key(existing) === key(candidate));
+}
+
 export const maximumListValues = 500;
 
 // valueText is how a listed value reads, matching how the grid shows it.

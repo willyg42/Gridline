@@ -122,6 +122,50 @@ Only with the owner's say-so, and then:
 - Keep "Remember" off for test connections.
 - Do not print or commit secrets, `.env`, key files or passphrases.
 
+#### Signing in to the owner's test account
+
+You do not need the owner's password. The owner's machine keeps a standing
+**test connection** outside the repository, in `~/.gridline-dev/`:
+
+- `gridline-test.env` holds the settings for a managed-mode run (`APP_DATA_MODE=snowflake`,
+  key-pair sign-in, the test database and schema). `gridline-test.p8` is the
+  private key. Both are on the owner's computer only. Never copy them into the
+  repository, print them, or paste them into a message.
+- The user it signs in as is a **read-only test user** with its own role and a
+  small warehouse that has a monthly credit cap. Queries run as that user, never
+  as the owner. If a file is missing, the connection has been removed: ask the
+  owner rather than looking for other credentials.
+- The data is one 5,000,000-row table, `GRIDLINE_TEST.DATA.ORDERS_BIG`: Order ID,
+  Business date, Region, Restaurant, Net sales, Transactions, Status. Order IDs
+  count up from `ORD-0000000000`, so row *n* is `ORD-` plus *n* minus 1,
+  zero-padded, which lets you check a jump landed on the right row.
+- Row search is off for this table (an operator setting), so searching returns a
+  clear refusal. Use filters instead.
+
+Start it from Git Bash (the file uses forward-slash paths and shell syntax):
+
+```sh
+go build -buildvcs=false -o "$SCRATCH/gridline-real.exe" .
+set -a; . ~/.gridline-dev/gridline-test.env; set +a
+export GRIDLINE_WEB_DIR=web GRIDLINE_OPEN_BROWSER=false
+export GRIDLINE_ACCESS_TOKEN=<a-long-random-string> GRIDLINE_LISTEN_ADDR=127.0.0.1:8791
+"$SCRATCH/gridline-real.exe" &
+```
+
+Pick any token with letters and digits only; a `<` in the shell is a redirect.
+Open `http://localhost:8791/?token=<the token>`. The header says "Connected ·
+hosted" and the source picker lists the test database. If the first screen
+shows a spinner that never ends, the browser has an old workbook saved for a
+table this account does not have: open the app on `localhost` instead of
+`127.0.0.1` (a different address has separate storage), or clear site data.
+
+Costs and limits: a first page costs a fraction of a thousandth of a credit.
+Sorted deep jumps, pivots over all rows and exports of a few thousand rows are
+fine. Do not start an export of the whole 5,000,000 rows, and do not create,
+alter or drop anything: building a larger table (for example 100,000,000 rows to
+test very deep jumps) needs the owner's approval first and is run in Snowflake's web console after
+the owner has signed in themselves.
+
 ## 3. Driving the app with a browser tool
 
 These quirks cause false findings. Know them first.
@@ -153,6 +197,18 @@ These quirks cause false findings. Know them first.
 
   Then read `window.__dl` for the names. Do not start "Export all rows" on the
   billion-row demo; it starts a very large job.
+- **`type` appends; it does not replace.** A box that already holds text (the
+  Go to box starts with the current cell) ends up with both. Select first with
+  `key` `ctrl+a`, then `type`. To clear a box use real `BackSpace` presses:
+  `Delete` after `ctrl+a` may not fire the input event, so the app never learns
+  the box was emptied.
+- **Scripted events are not user events.** Setting `.value` and dispatching
+  `input` or `submit` from `javascript_tool` often does nothing. Use `click` on
+  the element's `ref`, and `form_input` for selects.
+- **Saved state is per address.** `127.0.0.1` and `localhost` keep separate saved
+  workbooks. A worksheet restored from an earlier run can point at a table or a
+  query that no longer works. Switch address or clear site data before blaming
+  the app.
 - **Prefer text over pictures.** `read_page`, `find` and `get_page_text` show
   structure and wording; use screenshots for layout and visual checks, and zoom
   for small details.
@@ -274,9 +330,29 @@ happen. Anything else is a finding.
   the file name, and for very large results explain they will be split into parts.
 - Do **not** start a full export of the demo table.
 
-### 4.9 Connections (needs a real account)
+### 4.9 Connections and real data (needs a real account)
 
-See section 7.
+Section 7 lists the checks that need a person to sign in. The checks below use
+the standing test connection (see "Signing in to the owner's test account") and
+are safe to run any time:
+
+- **Exact count.** "Rows available" shows 5,000,000 and says it is exact. A
+  filtered count is a separate, explicit "Count matches" that reports its own
+  time and the share of the table.
+- **Deep jump.** Ctrl+G, `B4000000`: a "Locating row…" message shows, the cell
+  lands on `2026-09-10` in row 4,000,000 (`ORD-0003999999`), within a few seconds.
+- **Order is stable.** Sort by Region (many ties), jump to row 2,500,000, note the
+  rows, click Refresh (a new query session), jump again: the same rows, in the
+  same order.
+- **Pivot totals.** Region by Status, count of rows: the four regions add up to
+  the exact count and the pivot says its totals cover the full source.
+- **Filtered export.** Filter Restaurant equals `R1891` (4,965 rows), export all
+  rows as CSV: the file has a header and 4,965 data rows, all `R1891`, no
+  repeated Order IDs.
+- **Refusals are visible.** Type a search: the grid says the rows could not be
+  loaded, why, and how to recover; clearing the search brings the rows back.
+- **Cost line.** The header shows the warehouse, its size and an estimate of
+  credits used today; it only moves when you query.
 
 ### 4.10 Appearance and access
 
@@ -350,8 +426,10 @@ Then:
 
 ## 7. Release and real-account checks
 
-Run these with the owner, before calling a release finished. Each needs a real
-Snowflake sign-in.
+Run these with the owner, before calling a release finished. Each needs the
+owner to sign in as themselves, which the standing test connection cannot do
+(it is one fixed read-only user in managed mode). The checks in 4.9 do not need
+the owner and should be run on every release.
 
 - Connect with the owner's account; confirm queries run as that user and the
   header shows the right account, role and warehouse.
@@ -377,3 +455,4 @@ Snowflake sign-in.
 | --- | --- | --- |
 | 2026-12-20 | Full usability pass on the demo data: selection, editing, formulas, calculated columns, sort, filter, search, pivot, chart, navigation | Keyboard navigation keys, number rounding, new-column reveal, row-number width, Go to past the end, `#REF!` hint, filter default, chart without a pivot, search highlighting and cell-menu freeze were fixed afterwards. Open: Ctrl+End stops at the last loaded row by design. |
 | 2026-12-20 | Workbook pass: worksheets, save, reload, CSV export | Saved-file naming and a worksheet tab menu added afterwards. Not covered: opening a saved file, Excel, Parquet and full exports. |
+| 2026-12-20 | Real-data pass on the 5,000,000-row test table through the standing test connection: exact count, deep jump, sort order across sessions, pivot totals, filter, filtered CSV export | Counts, jumps, order and totals were all correct. A refused search left a blank grid with no visible reason (fixed: the grid now explains and offers "Try again"), and adding an identical filter repeated it (fixed). Open, in the backlog: Refresh returns to row 1, a sorted jump to row 2,500,000 takes about 16 s, the Go to box starts with text in it, and exports are named after the worksheet. Not covered: Excel, Parquet and JSON Lines exports, time travel, and the sign-in checks in section 7. |

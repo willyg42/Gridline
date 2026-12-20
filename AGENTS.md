@@ -77,7 +77,7 @@ Before committing a completed chunk:
 3. Run `go vet ./...`.
 4. Run `node --check web\app.js` when frontend JavaScript changes.
 5. Run `git diff --check` and inspect the final diff.
-6. Exercise the affected browser workflow when UI or API behavior changes. `docs/manual-testing.md` says how to test by hand, what to look for, and how features and usability are judged.
+6. Exercise the affected browser workflow when UI or API behavior changes. `docs/manual-testing.md` says how to test by hand, what to look for, and how features and usability are judged. It also says how to sign in to the standing real-account test connection on the owner's machine (no password needed; read-only; never copy its files into the repository).
 
 Commit each completed, tested chunk and push it to `origin/main`, unless the user asks for a different branch or explicitly says not to push. Use an outcome-focused commit message. Never commit `.env`, private keys, passphrases, credentials, generated caches, or local runtime data.
 

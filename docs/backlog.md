@@ -112,8 +112,20 @@ Status and the remaining order of work are in
 [principal-and-caches-design.md](principal-and-caches-design.md); step 28 of the
 improvement plan turns it on.
 
+- From a real-data pass on the 5,000,000-row test table (2026-12-20), still
+  open: Refresh returns to row 1 instead of keeping the person's place; a jump
+  to row 2,500,000 on a column with many ties takes about 16 s (it shows a
+  "Locating row…" message throughout); the Go to box starts with the current
+  cell in it, so typing adds to it; "Export all rows" names the file after the
+  worksheet, not the table; and the header badge says "Refresh failed" with the
+  reason only in a tooltip (the grid now explains a failed load).
+
 ## Development account
 
+- The standing test connection (`~/.gridline-dev/` on the owner's machine,
+  described in [manual-testing.md](manual-testing.md)) reads one 5,000,000-row
+  table. A 100,000,000-row table for very deep jumps was dropped and needs the
+  owner's approval to rebuild.
 - Run `devtest/` against a trial account: warehouse tests first
   (`scripts\devtest.ps1 init`, run the rendered SQL, `scripts\devtest.ps1
   test`), then decide on the optional hosted-identity probe. The five live tests
