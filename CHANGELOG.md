@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.53.0 - 2026-12-17
+
 ### Fixed
 
 - In a narrow window (under 700 px) the table's name now gets the room: the source path and the saved-state wording are hidden (the dot stays, with its tooltip) instead of squeezing the name to a few letters.
