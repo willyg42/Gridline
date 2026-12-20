@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.55.0 - 2026-12-17
+
 ### Added
 
 - **Spreadsheet navigation keys**: Home and End go to the first and last column, Page Up and Page Down move a screen, Ctrl with an arrow goes to the edge of the loaded rows or columns, Ctrl+Home returns to the first row (reloading the start of the result if it is no longer loaded) and Ctrl+End goes to the last loaded row. Shift extends the selection with any of them, and the active cell now moves with the view, so the name box always matches what you see. They are in the shortcut list.
