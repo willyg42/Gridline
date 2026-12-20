@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.57.0 - 2026-12-17
+
 ### Changed
 
 - **Chart without a pivot**: clicking Chart on a plain table now opens the pivot panel (with a note that a chart summarises a pivot) instead of stopping at a message. Charts stay tied to a pivot because Snowflake does the aggregating over the whole table.
