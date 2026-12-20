@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.65.0 - 2026-12-20
+
 ### Fixed
 
 - **Escape returns keyboard focus to where you were**: closing the Filter or Columns panel with Escape while focus was inside it left focus on a control that had just disappeared. Focus now goes back to the button that opened the panel.
