@@ -91,14 +91,35 @@ func TestAnExportKeepsThePinnedTimeUntilItIsDownloaded(t *testing.T) {
 	}
 }
 
-func TestALargeExportCannotBePinnedYet(t *testing.T) {
-	app := identityApp()
-	app.provider = pinnableDemo{Provider: demo.Provider{}, mu: &sync.Mutex{}, seen: new([]time.Time)}
-	handler := app.routes()
-	body := `{"source":"` + demoSource + `","format":"csv","staged":true}`
-	recorder := doAsOf(handler, http.MethodPost, "/api/v1/exports", body, time.Now().Add(-time.Hour).UTC().Format(time.RFC3339))
-	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "earlier time") {
-		t.Errorf("%d %s", recorder.Code, recorder.Body.String())
+func TestALargeExportReadsAsOfThePinnedTimeEvenWhenRunAgain(t *testing.T) {
+	splitSizes(t)
+	a, b, warehouse, _ := stagedInstances(t)
+	warehouse.splitErr = model.ErrStagedNotSplittable
+	at := time.Now().Add(-time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339)
+	body := `{"source":"` + demoSource + `","fileName":"Orders 2026","format":"csv","staged":true}`
+	created := doAsOf(a, http.MethodPost, "/api/v1/exports", body, at)
+	if created.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", created.Code, created.Body.String())
+	}
+	var job stagedExportView
+	if err := json.Unmarshal(created.Body.Bytes(), &job); err != nil {
+		t.Fatal(err)
+	}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true, Rows: 1000})
+	stagedStatus(t, b, "ana", job.ID)
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Failed: true, Problem: "file too big"})
+	// The rerun happens on a later request that carries no pinned time.
+	stagedStatus(t, a, "ana", job.ID)
+	if len(warehouse.pinned) != 2 || warehouse.pinned[0] != at || warehouse.pinned[1] != at {
+		t.Errorf("both runs must read as of %s: %v", at, warehouse.pinned)
+	}
+}
+
+func TestALargeExportNotPinnedReadsTheTableNow(t *testing.T) {
+	a, _, warehouse, _ := stagedInstances(t)
+	startStaged(t, a, "ana", "csv")
+	if len(warehouse.pinned) != 1 || warehouse.pinned[0] != "" {
+		t.Errorf("an unpinned export has no time: %v", warehouse.pinned)
 	}
 }
 

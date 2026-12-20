@@ -75,11 +75,10 @@ change log records what shipped). Add anything new you notice while working.
   table, a schedule that runs while the page is closed, and an alert from
   another browser. The row comparison is checked against a scripted warehouse
   only; it has not been run on the real account, because that needs the test
-  table changed. A large export (prepared in Snowflake) cannot be
-  pinned yet. Closing an added connection does not stop the query sessions
+  table changed. Closing an added connection does not stop the query sessions
   made while pinned; they expire on their own. Not checked: that a pinned view
   shows different rows from the live one (that needs the test table changed
-  after the pinned time), or a pinned pivot or export against a real account.
+  after the pinned time), or a pinned pivot, direct export or large export against a real account.
 - Local runs write a log file (the current run and the one before it, 5 MB
   each at most, in the Gridline folder of the user's config directory). File ›
   Open log folder opens it.

@@ -34,3 +34,16 @@ func asOfText(ctx context.Context) string {
 	}
 	return ""
 }
+
+// pinnedContext carries a stored pinned time (RFC 3339) back onto a context, for
+// work that continues after the request that pinned it. An empty or unreadable
+// time leaves the context as it is.
+func pinnedContext(ctx context.Context, asOf string) context.Context {
+	if asOf == "" {
+		return ctx
+	}
+	if at, err := time.Parse(time.RFC3339, asOf); err == nil {
+		return model.WithAsOf(ctx, at)
+	}
+	return ctx
+}

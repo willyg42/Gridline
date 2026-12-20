@@ -49,17 +49,20 @@ type StagedExport struct {
 	Spec  QuerySpec `json:"spec"`
 	// Connection names the added connection the job runs on; empty is the main
 	// one. Every later step (checking, downloading, removing) uses it.
-	Connection string       `json:"connection,omitempty"`
-	FileName   string       `json:"fileName"`
-	Format     string       `json:"format"`
-	RowLimit   int64        `json:"rowLimit"`
-	Phase      string       `json:"phase"`
-	QueryID    string       `json:"queryId,omitempty"`
-	ResultID   string       `json:"resultId,omitempty"`
-	Rows       int64        `json:"rows,omitempty"`
-	Truncated  bool         `json:"truncated,omitempty"`
-	Files      []StagedFile `json:"files,omitempty"`
-	Problem    string       `json:"problem,omitempty"`
+	Connection string `json:"connection,omitempty"`
+	// AsOf, when set (RFC 3339), is the time the export reads the table as of.
+	// Every query the job submits, including a rerun, carries it.
+	AsOf      string       `json:"asOf,omitempty"`
+	FileName  string       `json:"fileName"`
+	Format    string       `json:"format"`
+	RowLimit  int64        `json:"rowLimit"`
+	Phase     string       `json:"phase"`
+	QueryID   string       `json:"queryId,omitempty"`
+	ResultID  string       `json:"resultId,omitempty"`
+	Rows      int64        `json:"rows,omitempty"`
+	Truncated bool         `json:"truncated,omitempty"`
+	Files     []StagedFile `json:"files,omitempty"`
+	Problem   string       `json:"problem,omitempty"`
 	// A result too large for one file is written as parts, one after another,
 	// each a range of the ordered rows. Part is the one being written (1-based),
 	// PartRows how many rows a part holds, Written the rows in finished parts.
