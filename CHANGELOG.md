@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.72.0 - 2026-12-20
+
 ### Added
 
 - **Real-account check for reusing a sorted result**: `docs/deep-jump-design.md` now records that a saved Snowflake result read by position loses the sort order, while one with a stored row number returns identical pages at about 1.1 s at any depth. Design only.
