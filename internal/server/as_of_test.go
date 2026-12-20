@@ -150,3 +150,35 @@ func TestWhatChangedSinceTheLastLookCountsThenAndNow(t *testing.T) {
 		t.Errorf("a source with no history answers 404, got %d", code)
 	}
 }
+
+type diffingDemo struct {
+	demo.Provider
+	keys *[]string
+}
+
+func (provider diffingDemo) CompareRows(_ context.Context, source string, since time.Time, keys []string) (model.RowDiff, error) {
+	*provider.keys = keys
+	return model.RowDiff{Source: source, Since: since, Keys: keys, Added: 2, AddedRows: [][]any{}, RemovedRows: [][]any{}, ChangedRows: []model.ChangedRow{}}, nil
+}
+
+func TestRowDiffIsValidatedAndAnswered(t *testing.T) {
+	var keys []string
+	app := identityApp()
+	app.provider = diffingDemo{Provider: demo.Provider{}, keys: &keys}
+	handler := app.routes()
+	since := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	good := doAsOf(handler, http.MethodPost, "/api/v1/row-diff", `{"source":"S","since":"`+since+`","keys":["id"]}`, "")
+	if good.Code != http.StatusOK || !strings.Contains(good.Body.String(), `"added":2`) || len(keys) != 1 || keys[0] != "id" {
+		t.Fatalf("%d %s %v", good.Code, good.Body.String(), keys)
+	}
+	for _, body := range []string{`{}`, `{"source":"S","since":"` + since + `"}`, `{"source":"S","since":"` + since + `","keys":["a","a"]}`, `{"source":"S","since":"yesterday","keys":["id"]}`, `{"source":"S","since":"` + time.Now().Add(-100*24*time.Hour).UTC().Format(time.RFC3339) + `","keys":["id"]}`} {
+		if code := doAsOf(handler, http.MethodPost, "/api/v1/row-diff", body, "").Code; code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	plain := identityApp()
+	plain.provider = demo.Provider{}
+	if code := doAsOf(plain.routes(), http.MethodPost, "/api/v1/row-diff", `{"source":"S","since":"`+since+`","keys":["id"]}`, "").Code; code != http.StatusNotFound {
+		t.Errorf("a source that cannot compare rows: %d", code)
+	}
+}

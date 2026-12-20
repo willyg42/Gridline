@@ -212,7 +212,7 @@ export function todaySpend(storage = globalThis.localStorage, now = new Date()) 
 	return ledger.queries > 0 ? ledger : null;
 }
 
-const spendUrl = /^\/api\/v1\/(pivot|distinct-values|column-statistics|matching-count|count)(\?|$)/;
+const spendUrl = /^\/api\/v1\/(pivot|distinct-values|column-statistics|matching-count|count|row-diff)(\?|$)/;
 
 // observeResult counts the warehouse time in a successful API response, once,
 // and never for an answer served from a cache.

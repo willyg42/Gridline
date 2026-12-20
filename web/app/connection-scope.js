@@ -32,7 +32,7 @@ export function resolveConnection(label, extras = []) {
 // Paths that read from Snowflake and so must run on the table's connection.
 // The connection, workbook and export-job endpoints are not among them. Starting
 // an export is: without the header it would read from the main connection.
-const scopedPaths = /^\/api\/v1\/(query-sessions|count|counts|matching-count|sources|databases|source-search|source-columns|source-sample|source-info|source-changes|query-stats|distinct-values|column-statistics|pivot|exports)(?:[/?]|$)/;
+const scopedPaths = /^\/api\/v1\/(query-sessions|count|counts|matching-count|sources|databases|source-search|source-columns|source-sample|source-info|source-changes|row-diff|query-stats|distinct-values|column-statistics|pivot|exports)(?:[/?]|$)/;
 
 export function scopesRequest(url) {
 	return scopedPaths.test(String(url));

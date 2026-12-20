@@ -106,6 +106,7 @@
       <div class="change-notice" id="changeNotice" role="status" hidden>
         <span id="changeNoticeText"></span>
         <button class="metric-link" id="changeNoticeCount" type="button">Count the difference</button>
+        <button class="metric-link" id="changeNoticeRows" type="button">Compare rows…</button>
         <button class="change-notice-close" id="changeNoticeDismiss" type="button" aria-label="Dismiss" title="Dismiss">×</button>
       </div>
 
@@ -449,6 +450,16 @@
 		<p class="field-error" id="dailyAlertError" role="alert" hidden></p>
 		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button primary" id="dailyAlertSave" type="submit">Save</button></div>
 	  </form>
+	</dialog>
+	<dialog class="value-dialog row-diff-dialog" id="rowDiffDialog" aria-labelledby="rowDiffTitle">
+	  <div class="value-dialog-body">
+		<h2 id="rowDiffTitle">Compare rows since you last looked</h2>
+		<p>Gridline reads this table now and as Snowflake held it then, matches rows on the columns you choose, and lists what was added, removed or changed. It reads the whole table twice, so it can take a while and use warehouse time. Snowflake keeps history for a limited time.</p>
+		<fieldset class="row-diff-keys"><legend>Which columns identify a row? (up to 4)</legend><div id="rowDiffKeys"></div></fieldset>
+		<p class="field-error" id="rowDiffError" role="alert" hidden></p>
+		<div id="rowDiffResult" class="row-diff-result" hidden></div>
+		<div class="value-dialog-actions"><button class="button ghost" id="rowDiffClose" type="button">Close</button><button class="button primary" id="rowDiffRun" type="button">Compare</button></div>
+	  </div>
 	</dialog>
 	<dialog class="value-dialog" id="asOfDialog" aria-labelledby="asOfTitle">
 	  <form method="dialog" class="value-dialog-body" id="asOfForm">

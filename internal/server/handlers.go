@@ -135,6 +135,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/source-sample", app.handleSourceSample)
 	mux.HandleFunc("GET /api/v1/source-info", app.handleSourceInfo)
 	mux.HandleFunc("POST /api/v1/source-changes", app.handleSourceChanges)
+	mux.HandleFunc("POST /api/v1/row-diff", app.handleRowDiff)
 	mux.HandleFunc("GET /api/v1/spend", app.handleGetSpend)
 	mux.HandleFunc("POST /api/v1/spend", app.handleAddSpend)
 	mux.HandleFunc("PUT /api/v1/spend/limit", app.handleSpendLimit)
