@@ -341,7 +341,7 @@ export function resetPaging(message, options = {}) {
 		state.prefetches = new Map();
 	}
 	actions.persistWorkbook();
-	loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey });
+	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey });
 }
 
 export function visibleRowIndex() {

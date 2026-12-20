@@ -113,7 +113,7 @@ Status and the remaining order of work are in
 improvement plan turns it on.
 
 - From a real-data pass on the 5,000,000-row test table (2026-12-20), still
-  open: Refresh returns to row 1 instead of keeping the person's place; a jump
+  open: a jump
   to row 2,500,000 on a column with many ties takes about 16 s (it shows a
   "Locating row…" message throughout); the Go to box starts with the current
   cell in it, so typing adds to it; "Export all rows" names the file after the
