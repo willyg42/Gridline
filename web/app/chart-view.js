@@ -13,7 +13,7 @@ export const defaultChartSize = { width: 560, height: 300 };
 export const maximumChartCategories = 30;
 export const maximumChartSeries = 12;
 
-export const needsPivotMessage = "Build a pivot table before creating a chart.";
+export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then click Chart.";
 
 // chartValueText formats a value the way the pivot value it charts is formatted.
 // The compact form is for axis and data labels.
