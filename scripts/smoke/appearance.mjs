@@ -57,6 +57,15 @@ export async function run(page, baseUrl) {
 		await page.until("$('shortcutsDialog')?.open || [...document.querySelectorAll('dialog')].some((d) => d.open && /shortcut/i.test(d.textContent))", "? to show the keyboard shortcuts");
 		await page.eval("pressKey('Escape'); [...document.querySelectorAll('dialog')].forEach((d) => d.open && d.close()); true");
 	});
+
+	await step("Refresh keeps the selected row instead of returning to row 1", async () => {
+		await page.eval("pressKey('g', { ctrlKey: true }); true");
+		await page.until("$('goToDialog').open", "Go to to open");
+		await page.eval("$('goToInput').value = 'B4321'; $('goToInput').form.requestSubmit(); true");
+		await page.until("!$('goToDialog').open && $('cellReference').value === 'B4321'", "the jump to row 4,321");
+		await page.eval("$('refreshButton').click(); true");
+		await page.until("$('cellReference').value === 'B4321' && dataRows().length > 3", "Refresh to return to row 4,321");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

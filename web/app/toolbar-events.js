@@ -149,6 +149,25 @@ function closePanelsOnEscape() {
 	refocus?.focus({ preventScroll: true });
 }
 
+// onRefreshClick reads the result again from a new query session and puts the
+// selection back where it was, so refreshing deep in a table does not send the
+// person back to row 1. A row that no longer exists lands on the last one.
+export async function onRefreshClick({
+	reset = () => resetPaging("Refreshing query result…", { clearCache: true }),
+	current = currentSelectionReference,
+	goTo = (place) => goToReference(place, { recordHistory: false }),
+} = {}) {
+	const place = state.page?.rows.length ? current() : "";
+	await reset();
+	if (!place || !state.page?.rows.length || state.connectedTableError) return;
+	if (place === current()) return;
+	try {
+		await goTo(place);
+	} catch {
+		// The new result no longer has that place; stay at the top.
+	}
+}
+
 export function onDocumentKeydown(event) {
 	if (event.key === "Escape") closePanelsOnEscape();
 	const plainChord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
@@ -187,7 +206,7 @@ export function registerToolbarEvents() {
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
 	elements.cancelGoTo.addEventListener("click", () => elements.goToDialog.close());
 	elements.pageSize.addEventListener("change", onPageSizeChange);
-	elements.refresh.addEventListener("click", () => resetPaging("Refreshing query result…", { clearCache: true }));
+	elements.refresh.addEventListener("click", () => onRefreshClick());
 	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
 	elements.connectedTableName.addEventListener("keydown", onConnectedTableNameKeydown);
 	elements.connectedTableFrame.addEventListener("mousedown", onConnectedTableFrameMouseDown);
