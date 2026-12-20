@@ -133,8 +133,9 @@ improvement plan turns it on.
   persistence), a keyboard-only path (move, jump, cancel an edit, search,
   shortcuts) and real key presses through the File menu, side panels, connection
   dialog and cell menu. Not yet covered by any automated test: other dialogs and
-  menus by keyboard, screen readers, and the desktop window's native dialogs. `scripts/live-check.mjs` covers the real-table data checks
-  but not time travel, caller's-rights sign-in or large staged exports.
+  menus by keyboard, screen readers, and the desktop window's native dialogs. `scripts/live-check.mjs` covers the real-table data checks,
+  including time travel, but not caller's-rights sign-in or large staged
+  exports.
 
 ## Development account
 

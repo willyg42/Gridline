@@ -9,6 +9,12 @@ tags.
 
 - **Tests for the demo data provider**: its column statistics, distinct values, groups (including by month), exports, paging and catalogue are now checked against an independent count over the generated rows, taking the package from 29% to 88% coverage.
 
+## 0.74.0 - 2026-12-20
+
+### Added
+
+- **Time travel checked on the real account**: `scripts/live-check.mjs` now reads the 5,000,000-row test table as of two hours ago (same exact count, right rows including a deep sorted jump) and checks that a time before the table existed is refused with a clear message.
+
 ## 0.73.0 - 2026-12-20
 
 ### Changed
