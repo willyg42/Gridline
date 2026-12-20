@@ -18,6 +18,14 @@ export function connectionBadge(label, open) {
 // statusStrip says what the strip under the title shows: nothing before a
 // table is chosen (the title says so), one line while the first page is read,
 // and then its tiles.
+// refreshFailureLabel puts the reason next to "Refresh failed" so it can be read
+// without hovering; a long reason is cut short here and kept whole in the tooltip.
+export function refreshFailureLabel(message, limit = 70) {
+	const reason = String(message || "").replace(/\s+/g, " ").trim();
+	if (!reason) return "Refresh failed";
+	return `Refresh failed: ${reason.length > limit ? `${reason.slice(0, limit - 1).trimEnd()}…` : reason}`;
+}
+
 export function statusStrip({ source, page }) {
 	if (!source) return { hidden: true, message: "" };
 	if (!page) return { hidden: false, message: "Reading the table…" };
@@ -57,7 +65,7 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableConnection.role = badge.error ? "button" : null;
 	elements.connectedTableRefreshState.className = state.connectedTableError ? "error" : "";
 	if (state.connectedTableError) {
-		elements.connectedTableRefreshState.textContent = "Refresh failed";
+		elements.connectedTableRefreshState.textContent = refreshFailureLabel(state.connectedTableError);
 		elements.connectedTableRefreshState.title = state.connectedTableError;
 		return;
 	}
