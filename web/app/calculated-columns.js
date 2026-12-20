@@ -91,7 +91,8 @@ function saveCalculatedColumn(event) {
 		actions.persistWorkbook();
 		elements.calculatedColumnDialog.close();
 		state.editingCalculatedColumnId = "";
-		actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`);
+		// A new column lands at the far right: scroll to it and select it so it is seen.
+		actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, index >= 0 ? {} : { focusColumnKey: column.key });
 	} catch (error) {
 		setHint({ error: true, message: error.message });
 	}

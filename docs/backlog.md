@@ -7,6 +7,15 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Spreadsheet editing
 
+- From a hands-on pass over the demo data, still open: Ctrl+End and Ctrl+arrows
+  stop at the last loaded row, not the end of the result; Go to a row past the
+  end of a filtered result jumps to the nearest row yet leaves the dialog open
+  with an error; a chart needs a pivot first (a plain selection cannot be
+  charted); the Filter panel opens on the first column rather than the selected
+  one; `=SUM(F1:F5)` on a deep page gives `#REF!` with no hint that rows are
+  numbered across the whole result; clicking a column name does not select the
+  column (only its letter does, and only the loaded rows); search results are
+  not highlighted; the context menu has no insert/delete or freeze.
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the
   column layout and calculated columns, but not worksheet operations. Each
   worksheet keeps its own history, so adding, renaming or deleting a worksheet

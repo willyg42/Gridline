@@ -156,3 +156,11 @@ test("pinned columns stack from the edge of the row-number gutter", () => {
 	assert.deepEqual([...columnPinnedOffsets([{ key: "a", width: 10 }])], []);
 	assert.equal(columnPinnedOffsets([{ key: "a", width: 10, pinned: true }], 0).get("a"), 0);
 });
+
+test("the row-number gutter grows to fit the largest row number", async () => {
+	const { rowNumberWidth } = await import("./column-layout.js");
+	assert.equal(rowNumberWidth(31), 52);
+	assert.equal(rowNumberWidth(3994001), 92);
+	assert.ok(rowNumberWidth(1_000_000_000) > rowNumberWidth(3994001));
+	assert.equal(rowNumberWidth(undefined), 52);
+});

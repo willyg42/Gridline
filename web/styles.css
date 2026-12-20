@@ -1106,7 +1106,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .data-grid td.calculated-add-cell { width: 150px; min-width: 150px; padding: 0; background: var(--c-fbfcfe); border-right: 0; }
 .data-grid .virtual-column-spacer { padding: 0; border-right: 0; background: var(--c-ffffff); pointer-events: none; }
 .data-grid th.virtual-column-spacer { background: var(--c-f7f8fa); }
-.data-grid .pivot-row-label { position: sticky; left: 52px; z-index: 3; min-width: 220px; background: var(--c-ffffff); font-weight: 600; }
+.data-grid .pivot-row-label { position: sticky; left: var(--row-number-width, 52px); z-index: 3; min-width: 220px; background: var(--c-ffffff); font-weight: 600; }
 .pivot-label { display: flex; align-items: center; gap: 6px; }
 .pivot-label button { width: 20px; height: 20px; border: 0; border-radius: 4px; background: var(--c-edf2fa); color: var(--c-53647e); font-size: 9px; }
 .pivot-label .pivot-drill { margin-left: auto; opacity: 0; background: transparent; color: var(--blue-text); font-size: 12px; }
@@ -1147,7 +1147,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .data-grid td.overlay-cell { position: relative; }
 .data-grid td.overlay-cell::before { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 7px solid var(--c-24a47a); border-left: 7px solid transparent; }
 .data-grid .header-selected { background: var(--c-dfeafe) !important; color: var(--blue-text) !important; }
-.row-number { position: sticky; left: 0; z-index: 2; width: 52px; min-width: 52px; max-width: 52px; text-align: center !important; color: var(--text-muted) !important; font-family: "DM Sans", sans-serif !important; background: var(--c-fafbfc) !important; }
+.row-number { position: sticky; left: 0; z-index: 2; width: var(--row-number-width, 52px); min-width: var(--row-number-width, 52px); max-width: var(--row-number-width, 52px); text-align: center !important; color: var(--text-muted) !important; font-family: "DM Sans", sans-serif !important; background: var(--c-fafbfc) !important; }
 .data-grid th.row-number { z-index: 6; }
 .data-grid th.pinned-column { z-index: 5; background: var(--c-f7f8fa); }
 .data-grid td.pinned-column { position: sticky; z-index: 2; background: var(--c-ffffff); }

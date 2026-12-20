@@ -112,6 +112,14 @@ export function layoutedColumns({ layout, returnedKeys, metadata, fitted = {} })
 		.map((key) => ({ ...metadata.get(key), width: layout.widths[key] || fitted[key] || metadata.get(key).width, pinned: pinned.has(key) }));
 }
 
+// rowNumberWidth is the width of the row-number gutter: wide enough for the
+// largest row number loaded, with thousands separators ("3,994,001"), and never
+// narrower than the usual 52 pixels.
+export function rowNumberWidth(largestRowNumber) {
+	const characters = Math.max(1, Number(largestRowNumber) || 1).toLocaleString("en-US").length;
+	return Math.max(52, (characters * 8) + 20);
+}
+
 // columnPinnedOffsets is how far from the left edge each pinned column sticks:
 // after the row-number gutter, stacked by width.
 export function columnPinnedOffsets(columns, gutter = 52) {
