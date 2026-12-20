@@ -443,7 +443,10 @@ the owner and should be run on every release.
 - Open a table the role can see and one it cannot: the second fails with a
   clear, short message.
 - Time travel: a worksheet read as of an earlier time shows the pinned time and
-  its exports use the same time.
+  its exports use the same time. `scripts/live-check.mjs` already checks the
+  data side on the test table (same count and rows as of two hours ago, a deep
+  sorted jump as of that time, and a clear refusal for a time before the table
+  existed), so by hand only look at how the pinned time and the refusal appear.
 - Large export (over about 5 GB) splits into parts, can be cancelled, and
   leaves nothing behind in the account.
 - Spending: the estimate and the daily cap behave as labelled; a cap stops new

@@ -106,9 +106,9 @@ child = spawn(binary, [], {
 child.stderr.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
 child.stdout.on("data", (chunk) => { serverLog = (serverLog + chunk).slice(-4000); });
 
-const call = async (method, url, body) => {
+const call = async (method, url, body, extraHeaders = {}) => {
 	const response = await fetch(base + "/api/v1" + url, {
-		method, headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined,
+		method, headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json", ...extraHeaders }, body: body ? JSON.stringify(body) : undefined,
 	});
 	const text = await response.text();
 	let payload; try { payload = JSON.parse(text); } catch { payload = { raw: text }; }
@@ -218,6 +218,35 @@ try {
 		const descending = await read(sessionSpec({ sort: "ORDER_ID", direction: "desc" }), [3_000_000, 2]);
 		console.log(`       ascending reads (ms): ${ascending.join(", ")}; descending: ${descending.join(", ")}`);
 		assert(Math.max(...ascending.slice(1)) < ascending[0] + 2000 || Math.max(...ascending.slice(1)) < 8000, "later reads should not cost another full sort");
+	});
+
+	// Time travel: the table has not changed for days, so reading it as of an hour
+	// ago must give exactly the same rows. A time before the table existed must
+	// fail with a message, not hang or return other rows.
+	const asOf = (offsetMs) => ({ "X-Gridline-As-Of": new Date(Date.now() - offsetMs).toISOString().replace(/\.\d{3}Z$/, "Z") });
+	await check("reads the table as of an earlier time: same count and the right rows, including a deep sorted jump", async () => {
+		const pinned = asOf(2 * 3600 * 1000);
+		const count = await call("GET", `/count?source=${encodeURIComponent(SOURCE)}`, undefined, pinned);
+		assert(count.exact === true && count.rows === ROWS, `the count as of two hours ago should be ${ROWS}: ${JSON.stringify(count)}`);
+		const session = await call("POST", "/query-sessions", sessionSpec({ sort: "ORDER_ID", direction: "asc" }), pinned);
+		try {
+			for (const row of [1, 2_500_000, 4_999_901]) {
+				const page = await call("GET", `/query-sessions/${session.id}/pages?row=${row}`, undefined, pinned);
+				assert(page.rows[row - page.startRow].ORDER_ID === idFor(row), `row ${row} as of two hours ago should be ${idFor(row)}, got ${page.rows[row - page.startRow].ORDER_ID}`);
+			}
+		} finally {
+			await fetch(`${base}/api/v1/query-sessions/${session.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}`, ...pinned } });
+		}
+	});
+
+	await check("explains a time before the table existed instead of failing silently", async () => {
+		const early = asOf(60 * 24 * 3600 * 1000);
+		const session = await call("POST", "/query-sessions", sessionSpec(), early);
+		const response = await fetch(`${base}/api/v1/query-sessions/${session.id}/pages`, { headers: { Authorization: `Bearer ${accessToken}`, ...early } });
+		const payload = await response.json().catch(() => ({}));
+		console.log(`       ${response.status}: ${String(payload.error || "").slice(0, 160)}`);
+		assert(!response.ok && String(payload.error || "").length > 10, `expected a clear refusal: ${response.status} ${JSON.stringify(payload)}`);
+		assert(!/\bat [A-Za-z_.]+\.go\b|goroutine/.test(payload.error || ""), "the message must not leak internals");
 	});
 
 } catch (error) {
