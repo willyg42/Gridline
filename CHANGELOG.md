@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.56.0 - 2026-12-17
+
 ### Changed
 
 - **Go to past the end**: asking for a row beyond the end of a result now closes the dialog and lands on the last row, with a note saying so, instead of moving the grid and showing an error at the same time.
