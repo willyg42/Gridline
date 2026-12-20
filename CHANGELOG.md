@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.59.0 - 2026-12-17
+
 ### Added
 
 - **Worksheet tab menu**: right-click a worksheet tab to rename, duplicate, move it left or right, or delete it. A duplicate is a full copy (data source, filters, formulas, typed values and formats) with its own identity, so editing one never changes the other.
