@@ -116,8 +116,7 @@ improvement plan turns it on.
   open: a jump
   to row 2,500,000 on a column with many ties takes about 16 s (it shows a
   "Locating row…" message throughout); "Export all rows" names the file after the
-  worksheet, not the table; and the header badge says "Refresh failed" with the
-  reason only in a tooltip (the grid now explains a failed load).
+  worksheet, not the table.
 
 ## Testing
 

@@ -9,6 +9,12 @@ tags.
 
 - **Smoke test for typing in Go to**: real key presses confirm the box opens with the selected cell highlighted, so typing replaces it.
 
+## 0.67.0 - 2026-12-20
+
+### Fixed
+
+- **The reason a refresh failed is on the page**: the "Refresh failed" badge in the table header now shows the reason (shortened if long, whole in the tooltip) instead of only on hover.
+
 ## 0.66.0 - 2026-12-20
 
 ### Fixed

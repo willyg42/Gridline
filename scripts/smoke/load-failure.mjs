@@ -28,6 +28,8 @@ export async function run(page, baseUrl) {
 		assert(view.message.includes(refusal), `the message should carry the reason: ${view.message}`);
 		assert(/Clear the search/.test(view.hint), `the hint should say to clear the search: ${view.hint}`);
 		assert(view.retry === "Try again", `the button should read Try again: ${view.retry}`);
+		const badge = await page.eval("$('connectedTableRefreshState').textContent");
+		assert(badge.startsWith("Refresh failed:") && badge.includes(refusal.slice(0, 20)), `the header badge should say why: ${badge}`);
 	});
 
 	await step("clearing the search brings the rows back and hides the message", async () => {

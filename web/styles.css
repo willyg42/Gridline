@@ -794,7 +794,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .toolbar-right { margin-left: auto; }
 #connectedTableRefreshState { margin-right: 4px; color: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #connectedTableRefreshState.querying { color: var(--blue-text); }
-#connectedTableRefreshState.error { color: var(--c-c33b4b); }
+#connectedTableRefreshState.error { color: var(--c-c33b4b); display: inline-block; max-width: 36em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .tool-button, .icon-button { height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--c-566278); font-size: 12px; font-weight: 600; }
 .tool-button { padding: 0 8px; }
 .tool-button span { margin-right: 5px; color: var(--text-muted); }
