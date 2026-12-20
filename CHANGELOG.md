@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- **Slow sorted jumps explain themselves and can be cancelled**: a jump to a far row in a sorted view now says that Snowflake is sorting every row and that the first such jump can take 15 seconds or more, in the Go to box. Cancel (or Escape) stops the jump and leaves the grid where it was.
+
 ## 0.70.0 - 2026-12-20
 
 ### Added
