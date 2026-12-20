@@ -1410,3 +1410,5 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .row-diff-changed { background: rgba(255, 193, 7, 0.3); }
 .row-diff-keys label { display: flex; align-items: center; gap: 6px; }
 .row-diff-keys input[type="checkbox"] { width: auto; height: auto; margin: 0; }
+
+.search-match { background: rgba(255, 213, 79, 0.55); color: inherit; border-radius: 2px; padding: 0 1px; }
