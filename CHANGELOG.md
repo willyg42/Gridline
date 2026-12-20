@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.74.0 - 2026-12-20
+
 ### Added
 
 - **Time travel checked on the real account**: `scripts/live-check.mjs` now reads the 5,000,000-row test table as of two hours ago (same exact count, right rows including a deep sorted jump) and checks that a time before the table existed is refused with a clear message.
