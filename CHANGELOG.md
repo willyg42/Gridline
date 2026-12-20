@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.70.0 - 2026-12-20
+
 ### Added
 
 - **Design for deep jumps in sorted results**: `docs/deep-jump-design.md` records timings from the 5,000,000-row test table, why a first sorted jump takes 7 to 16 s, and a plan to reuse the sorted result. Design only; nothing changed in the app.
