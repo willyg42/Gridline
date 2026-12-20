@@ -70,3 +70,39 @@ export function renamedWorksheetName(input) {
 export function worksheetAfterDelete(remaining, deletedIndex) {
 	return remaining[Math.min(deletedIndex, remaining.length - 1)];
 }
+
+// duplicatedWorksheet is a copy of a worksheet with new ids, named "<name> copy"
+// (numbered if that is taken). Every id inside it, including ones other objects
+// point at, is replaced, so the copy shares nothing with the original.
+export function duplicatedWorksheet(sheet, existingNames, makeId) {
+	let text = JSON.stringify(sheet);
+	const ids = new Set([sheet.id, ...(sheet.objects || []).map((object) => object.id)].filter(Boolean));
+	for (const id of ids) text = text.split(JSON.stringify(id)).join(JSON.stringify(makeId()));
+	const copy = JSON.parse(text);
+	// What the original had loaded is runtime state; the copy starts fresh.
+	for (const object of copy.objects || []) delete object.runtime;
+	copy.name = uniqueWorksheetName(`${String(sheet.name).slice(0, maximumNameLength - 5)} copy`, existingNames);
+	return copy;
+}
+
+// movedWorksheets is the list with the sheet at index moved by delta places,
+// stopping at either end.
+export function movedWorksheets(sheets, index, delta) {
+	const target = Math.max(0, Math.min(sheets.length - 1, index + delta));
+	if (index < 0 || index >= sheets.length || target === index) return sheets;
+	const next = [...sheets];
+	const [moved] = next.splice(index, 1);
+	next.splice(target, 0, moved);
+	return next;
+}
+
+// worksheetMenuItems is what the tab's right-click menu offers.
+export function worksheetMenuItems(index, count) {
+	return [
+		{ id: "rename", label: "Rename" },
+		{ id: "duplicate", label: "Duplicate" },
+		{ id: "move-left", label: "Move left", disabled: index <= 0 },
+		{ id: "move-right", label: "Move right", disabled: index >= count - 1 },
+		{ id: "delete", label: "Delete…", disabled: count <= 1 },
+	];
+}

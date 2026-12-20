@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Worksheet tab menu**: right-click a worksheet tab to rename, duplicate, move it left or right, or delete it. A duplicate is a full copy (data source, filters, formulas, typed values and formats) with its own identity, so editing one never changes the other.
+
+### Changed
+
+- **Saved file names**: a saved workbook is named after its first worksheet once that has been renamed, and otherwise after the table it shows (for example `RESTAURANT_PERFORMANCE.gridline`) instead of `Worksheet-1.gridline`.
+
 ## 0.58.0 - 2026-12-17
 
 ### Added
