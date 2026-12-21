@@ -4,6 +4,7 @@ import { state } from "./state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isOpen } from "./connection-scope.js";
 import { renderAsOf } from "./as-of.js";
+import { renderFrozenBar } from "./frozen-pack.js";
 import { renderAutoRefresh } from "./auto-refresh.js";
 
 // connectionBadge says which connection a table is on, when it is not the main
@@ -44,6 +45,7 @@ export function renderConnectedTableHeader() {
 	const table = activeConnectedTable();
 	renderStatusStrip(table);
 	renderAsOf();
+	renderFrozenBar();
 	renderAutoRefresh();
 	if (!table) return;
 	// Before a table is chosen the title is empty and says so, rather than

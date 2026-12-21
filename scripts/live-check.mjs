@@ -225,6 +225,19 @@ try {
 	// ago must give exactly the same rows. A time before the table existed must
 	// fail with a message, not hang or return other rows.
 	const asOf = (offsetMs) => ({ "X-Gridline-As-Of": new Date(Date.now() - offsetMs).toISOString().replace(/\.\d{3}Z$/, "Z") });
+	await check("pinning to now (two seconds ago, as the frozen pack does) reads the table and its count", async () => {
+		const pinned = asOf(2000);
+		const count = await call("GET", `/count?source=${encodeURIComponent(SOURCE)}`, undefined, pinned);
+		assert(count.exact === true && count.rows === ROWS, `the count as of two seconds ago should be ${ROWS}: ${JSON.stringify(count)}`);
+		const session = await call("POST", "/query-sessions", sessionSpec({ limit: 25 }), pinned);
+		try {
+			const page = await call("GET", `/query-sessions/${session.id}/pages?row=1`, undefined, pinned);
+			assert(page.rows.length === 25, "a page reads as of a moment ago");
+		} finally {
+			await fetch(`${base}/api/v1/query-sessions/${session.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } });
+		}
+	});
+
 	await check("reads the table as of an earlier time: same count and the right rows, including a deep sorted jump", async () => {
 		const pinned = asOf(2 * 3600 * 1000);
 		const count = await call("GET", `/count?source=${encodeURIComponent(SOURCE)}`, undefined, pinned);

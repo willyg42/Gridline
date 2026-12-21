@@ -122,7 +122,7 @@ Gaps, checked against the code on 2026-12-20:
    over the whole table, and a field to type the figure the person expects
    from their source system, showing the difference. Nothing is stored beyond the
    worksheet.
-3. **Frozen packs.** A "Pin everything to now" action sets every connected table
+3. **Frozen packs** *(built, v0.91.0: File › Pin every table to now; a workbook is frozen while every table has the same pin; reproducible only within Snowflake's history window)*. A "Pin everything to now" action sets every connected table
    in the workbook to the same as-of time and records it, so a month-end pack can
    be reproduced later exactly. Opening such a workbook states the time it
    reproduces and offers to read the current data instead.

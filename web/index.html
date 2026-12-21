@@ -54,6 +54,8 @@
               <button class="menu-item" id="exportRecordButton" type="button" role="menuitem" hidden>Save export record…</button>
               <button class="menu-item" id="largeExportsButton" type="button" role="menuitem" hidden>Exports…</button>
               <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="freezeWorkbookButton" type="button" role="menuitem" title="Read every table in this workbook as it is right now, and keep reading it that way">Pin every table to now</button>
+              <div class="menu-separator" role="separator"></div>
               <button class="menu-item" id="dailyAlertButton" type="button" role="menuitem">Daily credit alert…</button>
               <button class="menu-item" id="openLogFolderButton" type="button" role="menuitem">Open log folder</button>
               <button class="menu-item" id="supportBundleButton" type="button" role="menuitem">Download support bundle</button>
@@ -377,6 +379,12 @@
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
 		  <button type="button" id="exitPivotButton" title="Turn this worksheet back into a plain data view">Remove pivot</button>
+		</div>
+
+		<div class="frozen-bar" id="frozenBar" hidden>
+		  <span id="frozenBarText"></span>
+		  <span class="frozen-note">Snowflake keeps history for a limited time, so a frozen pack can be read again only until then.</span>
+		  <button type="button" id="frozenReadCurrent" title="Remove the pins and read every table as it is now">Read current data</button>
 		</div>
 
 		<div class="follow-bar" id="followBar" hidden>

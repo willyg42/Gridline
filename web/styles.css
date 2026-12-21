@@ -881,6 +881,10 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .pivot-banner { min-height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--c-d6c9f0); background: var(--c-f5f0ff); color: var(--c-59447e); font-size: 10px; font-weight: 600; }
 .follow-bar { min-height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--c-d6c9f0); background: var(--c-f5f0ff); color: var(--c-59447e); font-size: 11px; }
 .follow-bar[hidden] { display: none; }
+.frozen-bar { min-height: 30px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 4px 14px; border-bottom: 1px solid var(--c-d6c9f0); background: var(--c-f5f0ff); color: var(--c-59447e); font-size: 11px; }
+.frozen-bar[hidden] { display: none; }
+.frozen-bar .frozen-note { color: var(--text-muted); }
+.frozen-bar button { border: 0; background: transparent; color: var(--c-6d4ba4); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .follow-bar button { border: 0; background: transparent; color: var(--c-6d4ba4); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .pivot-banner span { flex: 1; }
 .pivot-banner button { border: 0; background: transparent; color: var(--c-6d4ba4); font-size: 10px; font-weight: 700; }
