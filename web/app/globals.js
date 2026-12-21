@@ -24,7 +24,7 @@ export const {
 } = window.GridlineWorkbook;
 export const { calculateVirtualWindow, calculateColumnWindow, edgeNavigation, updateRollingWindow } = window.GridlineVirtualGrid;
 export const { columnIndexToLetters, parseGoToReference } = window.GridlineNavigation;
-export const { aggregateKey, buildPivotMatrix, showAsFraction, sortRowNodes, varianceKinds, varianceOf } = window.GridlinePivot;
+export const { aggregateKey, buildPivotMatrix, buildTimeSeries, showAsFraction, sortRowNodes, timeKinds, varianceKinds, varianceOf } = window.GridlinePivot;
 export const { buildChartData, normalizeChartObject } = window.GridlineCharts;
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;

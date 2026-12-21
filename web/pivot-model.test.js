@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { aggregateKey, buildPivotMatrix } = require("./pivot-model.js");
+const { aggregateKey, buildPivotMatrix, buildTimeSeries, timeItem } = require("./pivot-model.js");
 
 test("builds a row hierarchy and bounded pivot matrix with totals", () => {
 	const measures = [{ function: "count", column: "" }, { function: "sum", column: "sales" }];
@@ -138,4 +138,90 @@ test("a value limited to some rows has its own key, the same one the server make
 	assert.equal(aggregateKey({ ...plain, when: { column: "status", operator: "equals", value: "Open" } }), "__aggregate__sum__net_sales__if__status__equals__Open");
 	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "net_sales", operator: "between", value: "1", valueTo: "9" } }), "__aggregate__count__rows__if__net_sales__between__1__9");
 	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "status", operator: "is_blank", value: "ignored" } }), "__aggregate__count__rows__if__status__is_blank");
+});
+
+// monthly builds a pivot of two regions by month with a sum, rows grouped as given.
+function monthlyPivot(months, field = "date@month", { fiscalStart = 1 } = {}) {
+	const measure = { function: "sum", column: "sales" };
+	const key = aggregateKey(measure);
+	const leaf = [];
+	for (const region of ["East", "West"]) {
+		for (const [label, value] of months) leaf.push({ region, [field]: label, [key]: value * (region === "East" ? 1 : 10) });
+	}
+	const result = { leaf: { rows: leaf }, rowTotals: { rows: leaf.map(({ region, [field]: label, [key]: value }) => ({ region, [field]: label, [key]: value })) }, columnTotals: { rows: [] }, grandTotal: { rows: [{ [key]: 0 }] } };
+	const matrix = buildPivotMatrix(result, { rows: ["region", field], columns: [], measures: [measure] });
+	return { matrix, key, series: buildTimeSeries(matrix, fiscalStart) };
+}
+const leavesOf = (nodes) => nodes.flatMap((node) => (node.children.length ? leavesOf(node.children) : [node]));
+
+test("places a period on the month line", () => {
+	assert.deepEqual(timeItem("d@month", "2026-04-01", 1), { start: 2026 * 12 + 3, span: 1, yearStart: 2026 * 12, quarterStart: 2026 * 12 + 3 });
+	assert.equal(timeItem("d@month", "2026-04-01", 4).yearStart, 2026 * 12 + 3, "a fiscal year starting in April");
+	assert.equal(timeItem("d@month", "2026-03-01", 4).yearStart, 2025 * 12 + 3);
+	assert.deepEqual(timeItem("d@fq4", "FY2027 Q1", 4), { start: 2026 * 12 + 3, span: 3, yearStart: 2026 * 12 + 3, quarterStart: 2026 * 12 + 3 });
+	assert.equal(timeItem("d@fp4", "FY2027 P12", 4).start, 2027 * 12 + 2);
+	assert.equal(timeItem("d@fy1", "FY2026", 1).span, 12);
+	assert.equal(timeItem("d@fq4", "FY2027", 4), null, "the label must fit the grouping");
+	assert.equal(timeItem("d", "2026-04-01", 1), null);
+});
+
+test("year to date adds the periods of the year up to this one, for each region", () => {
+	const months = [["2025-11-01", 1], ["2025-12-01", 2], ["2026-01-01", 3], ["2026-02-01", 4], ["2026-03-01", 5]];
+	const { matrix, key, series } = monthlyPivot(months);
+	assert.equal(series.axis, "rows");
+	const column = matrix.columns[0];
+	const leaves = leavesOf(matrix.rows);
+	const east = leaves.filter((node) => node.path[0].value === "East");
+	const ytd = east.map((node) => series.compute("yearToDate", node, column, key));
+	// 2025 starts before the pivot does (November), so its year to date is not complete.
+	assert.match(ytd[0].reason, /does not reach back/);
+	assert.match(ytd[1].reason, /does not reach back/);
+	assert.deepEqual(ytd.slice(2).map((entry) => entry.value), [3, 7, 12]);
+	const west = leaves.filter((node) => node.path[0].value === "West");
+	assert.deepEqual(west.slice(2).map((node) => series.compute("yearToDate", node, column, key).value), [30, 70, 120], "each region runs on its own");
+	assert.match(series.compute("yearToDate", matrix.rows[0], column, key).reason, /subtotals/);
+});
+
+test("year to date follows a fiscal year that starts in April", () => {
+	const months = [["2026-03-01", 1], ["2026-04-01", 2], ["2026-05-01", 3], ["2026-06-01", 4]];
+	const { matrix, key, series } = monthlyPivot(months, "date@month", { fiscalStart: 4 });
+	const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+	const values = east.map((node) => series.compute("yearToDate", node, matrix.columns[0], key));
+	assert.match(values[0].reason, /does not reach back/, "March is the end of the year before, which the pivot does not show from its start");
+	assert.deepEqual(values.slice(1).map((entry) => entry.value), [2, 5, 9], "April starts the fiscal year");
+});
+
+test("quarter to date and trailing twelve months", () => {
+	const months = Array.from({ length: 15 }, (_, index) => [`${2025 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`, index + 1]);
+	const { matrix, key, series } = monthlyPivot(months);
+	const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+	const column = matrix.columns[0];
+	const qtd = east.map((node) => series.compute("quarterToDate", node, column, key).value);
+	assert.deepEqual(qtd.slice(0, 6), [1, 3, 6, 4, 9, 15], "January to March of 2025, then April to June");
+	const ttm = east.map((node) => series.compute("trailingTwelveMonths", node, column, key));
+	assert.match(ttm[10].reason, /less than twelve months/);
+	assert.equal(ttm[11].value, 78, "months 1 to 12");
+	assert.equal(ttm[12].value, 90, "months 2 to 13");
+	assert.equal(ttm[14].value, (4 + 15) * 12 / 2, "months 4 to 15");
+});
+
+test("the same period a year earlier, and the change from it", () => {
+	const months = Array.from({ length: 14 }, (_, index) => [`${2025 + Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`, (index + 1) * 100]);
+	const { matrix, key, series } = monthlyPivot(months);
+	const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+	const column = matrix.columns[0];
+	assert.match(series.compute("priorYear", east[3], column, key).reason, /go back a year/);
+	assert.equal(series.compute("priorYear", east[12], column, key).value, 100);
+	assert.deepEqual(series.compute("percentDiffFromPriorYear", east[13], column, key), { value: 1400, base: 200 });
+});
+
+test("running totals need sums or counts, and a time field", () => {
+	const { matrix, series } = monthlyPivot([["2025-01-01", 1], ["2025-02-01", 2]]);
+	const average = aggregateKey({ function: "average", column: "sales" });
+	assert.match(series.compute("yearToDate", leavesOf(matrix.rows)[0], matrix.columns[0], average).reason, /Sum or Count/);
+	const plain = monthlyPivot([["a", 1]], "status").series;
+	assert.equal(plain.axis, null);
+	assert.match(plain.problem, /date field grouped by/);
+	const fiscal = monthlyPivot([["FY2026 Q1", 1], ["FY2026 Q2", 2]], "date@fq1");
+	assert.equal(fiscal.series.axis, "rows");
 });
