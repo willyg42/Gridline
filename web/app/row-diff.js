@@ -6,6 +6,7 @@
 import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
+import { openDocked } from "./docked-panels.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -81,7 +82,7 @@ function sourceColumns() {
 function open(storage) {
 	const table = activeConnectedTable();
 	const dialog = elements.rowDiffDialog;
-	if (!table || !dialog?.showModal) return;
+	if (!table || !dialog?.show) return;
 	const remembered = rememberedKeys(storage, table.source);
 	elements.rowDiffKeys.replaceChildren();
 	for (const column of sourceColumns()) {
@@ -97,7 +98,8 @@ function open(storage) {
 	elements.rowDiffError.hidden = true;
 	setUnavailable(elements.rowDiffRun, "");
 	elements.rowDiffRun.textContent = "Compare";
-	dialog.showModal();
+	openDocked(dialog, "row-diff");
+	elements.rowDiffKeys.querySelector("input")?.focus();
 }
 
 async function run(storage) {

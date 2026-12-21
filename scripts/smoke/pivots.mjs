@@ -530,6 +530,23 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
 	});
+	await step("the pivot panel and value settings sit beside the pivot, which follows them", async () => {
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot beside its panel");
+		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotPanel').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the panel does not cover the pivot");
+		await page.eval("(() => { const button = $('pivotMeasures').querySelector('.pivot-measure-settings'); button.focus(); button.click(); return true; })()");
+		assert(await page.eval("$('pivotValueDialog').open && !$('pivotPanel').hidden && (() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotValueDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "value settings take the panel's place");
+		// A scroll while the pivot is worked out again must not draw the data rows over it.
+		assert(await page.eval("(async () => { const { state } = await import('/app/state.js'); const result = state.pivotResult; state.pivotResult = null; $('gridWrap').dispatchEvent(new Event('scroll')); await wait(80); const kept = Boolean(document.querySelector('#gridBody .pivot-total-row')); state.pivotResult = result; return kept; })()"), "the last pivot stays on screen while the next one is worked out");
+		await page.eval("$('pivotValueShowAs').value = 'percentOfGrand'; fire($('pivotValueShowAs'), 'change'); true");
+		await page.until("$('pivotValueDialog').open && /% of grand total/.test($('gridHead').textContent)", "the pivot to change while the settings are open");
+		await page.press("Escape");
+		await page.until("!$('pivotValueDialog').open && !$('pivotPanel').hidden && document.activeElement?.classList.contains('pivot-measure-settings')", "Escape to return to the value's button");
+		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); $('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && $('pivotPanel').hidden && !document.body.classList.contains('panel-docked') && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("a pivot worksheet follows its data worksheet's search until it gets its own", async () => {
 		const search = async (text, rows) => {
 			await page.eval(`$('searchInput').value = '${text}'; fire($('searchInput'), 'input'); true`);

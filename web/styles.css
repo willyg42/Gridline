@@ -607,7 +607,19 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .filter-panel-secondary { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid var(--grey-95); padding-top: 9px; color: var(--muted); font-size: 9px; }
 .filter-panel-secondary button { border: 0; background: transparent; color: var(--red-47); font-size: 9px; font-weight: 700; }
 .filter-chips { flex: 0 0 auto; min-height: 38px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--grey-99); }
-.pivot-panel { position: absolute; z-index: 32; top: 55px; left: 210px; width: min(760px, calc(100% - 228px)); padding: 14px; border: 1px solid var(--line); border-radius: 0 0 12px 12px; background: var(--surface); box-shadow: 0 16px 34px var(--shadow); }
+.pivot-panel { padding: 14px; background: var(--surface); }
+/* Settings docked beside the grid. docked-panels.js lines them up with the
+   grid's frame, which gives up the room so nothing is covered. */
+:root { --dock-width: 340px; }
+body.panel-docked .connected-table-frame { margin-right: calc(var(--dock-width) + 20px); }
+dialog.docked-panel, .pivot-panel { position: fixed; inset: var(--dock-top, 60px) auto auto var(--dock-left, auto); z-index: 32; width: var(--dock-width); max-width: none; height: var(--dock-height, 70vh); max-height: none; margin: 0; overflow: auto; border: 1px solid var(--line-strong); border-radius: 9px; box-shadow: none; }
+dialog.docked-panel { z-index: 33; }
+.docked-panel form, .docked-panel .value-dialog-body { padding: 14px; }
+.docked-panel .value-dialog-body { max-height: none; }
+.docked-panel .calculated-column-heading p, .docked-panel .chart-dialog-heading p { display: none; }
+.docked-panel .chart-dialog-actions, .docked-panel .calculated-column-actions, .docked-panel .value-dialog-actions { position: sticky; bottom: 0; padding: 10px 0; background: var(--surface); }
+dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40; margin: 0; }
+.chart-card.preview { border-style: dashed; border-color: var(--blue-68); }
 .pivot-panel-heading, .pivot-panel-actions { display: flex; align-items: center; gap: 10px; }
 .pivot-panel-heading { justify-content: space-between; margin-bottom: 10px; }
 .pivot-panel-heading div { display: flex; flex-direction: column; }
@@ -615,9 +627,9 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
 .pivot-search { display: flex; align-items: center; gap: 6px; height: 32px; margin-bottom: 10px; padding: 0 9px; border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }
 .pivot-search input { width: 100%; border: 0; outline: 0; font-size: 10px; }
-.pivot-builder { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(300px, 1.4fr); gap: 12px; }
+.pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .pivot-builder section > strong, .pivot-wells section > strong { font-size: 10px; }
-.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; max-height: min(56vh, 560px); margin-top: 7px; overflow-x: hidden; overflow-y: auto; }
+.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; max-height: 220px; margin-top: 7px; overflow-x: hidden; overflow-y: auto; }
 .pivot-field input[type=checkbox] { margin: 0; }
 .pivot-field, .pivot-axis-field { display: flex; align-items: center; gap: 6px; min-height: 31px; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); font-size: 9px; }
 .pivot-field { cursor: grab; }
@@ -641,11 +653,13 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .pivot-field .pivot-bucket { min-width: 0; flex: 0 1 auto; }
 .pivot-measure input { min-width: 0; height: 31px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; font-size: 9px; }
 .pivot-row-rules { padding-top: 7px; border-top: 1px solid var(--grey-95); }
-.pivot-rule-grid { display: grid; grid-template-columns: 1.2fr 1fr .9fr 1fr .75fr; gap: 5px; margin-top: 6px; }
+.pivot-rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px; }
 .pivot-rule-grid label { display: grid; gap: 3px; color: var(--text-muted); font-size: 8px; font-weight: 700; }
 .pivot-rule-grid select, .pivot-rule-grid input { min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 8px; }
-.pivot-panel-actions { margin-top: 12px; border-top: 1px solid var(--grey-95); padding-top: 12px; }
+.pivot-panel-actions { position: sticky; bottom: -14px; flex-wrap: wrap; background: var(--surface); margin-top: 12px; border-top: 1px solid var(--grey-95); padding-top: 12px; }
 .pivot-panel-actions span { flex: 1; }
+.pivot-panel-actions #pivotHint { flex: 1 0 100%; order: -1; }
+.pivot-panel-actions #applyPivotButton { margin-left: auto; }
 .pivot-banner { min-height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 10px; font-weight: 600; }
 .follow-bar { min-height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--purple-83); background: var(--grey-96); color: var(--purple-33-2); font-size: 11px; }
 .follow-bar[hidden] { display: none; }
@@ -1004,6 +1018,17 @@ td.format-color-yellow { color: var(--format-yellow); }
 .status-value.watch { background: var(--grey-97-5); color: var(--orange-42); }
 .status-value.watch::before { background: var(--amber-73); }
 .grid-area { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* The whole-table scrollbar covers the grid's own vertical one, which spans
+   only the loaded rows. */
+.grid-wrap.has-scroll-rail { overflow-y: scroll; width: auto; margin-right: var(--rail-gap, 0px); }
+.scroll-rail { position: absolute; top: 0; right: 0; z-index: 6; background: var(--grey-98); border-left: 1px solid var(--line); touch-action: none; }
+.scroll-rail[hidden], .grid-area:has(.load-error:not([hidden])) .scroll-rail, .summary-view .scroll-rail { display: none; }
+.scroll-rail-loaded { position: absolute; left: 0; right: 0; background: var(--blue-68); opacity: .35; }
+.scroll-rail-thumb { position: absolute; left: 2px; right: 2px; border-radius: 6px; background: var(--text-muted); opacity: .6; }
+.scroll-rail:hover .scroll-rail-thumb { opacity: .8; }
+.scroll-rail.held .scroll-rail-thumb { background: var(--blue); opacity: 1; }
+.scroll-rail-label { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px var(--shadow-soft); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.scroll-rail-label[hidden] { display: none; }
 /* While the warehouse works, the loaded page stays in view but cannot be
    changed; a status pill at the foot of the grid counts the time and offers
    Cancel. With nothing loaded yet, the status covers the grid instead. */
@@ -1159,7 +1184,7 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .pivot-filter-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .pivot-filter-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 5px 3px 9px; border: 1px solid var(--line-strong); border-radius: 17px; background: var(--surface); font-size: 10px; }
 .pivot-filter-chip button { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--grey-98); color: var(--text-muted); }
-.pivot-filter-form { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 5px; margin-top: 6px; }
+.pivot-filter-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; margin-top: 6px; }
 .pivot-filter-form input, .pivot-filter-form select { min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 10px; }
 .pivot-filter-form input[hidden] { display: none; }
 .pivot-filter-form button { border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 10px; font-weight: 700; padding: 0 10px; }
@@ -1267,8 +1292,6 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .chart-dock { position: relative; }
 .chart-dock-handle { position: absolute; top: -3px; left: 0; right: 0; height: 7px; z-index: 2; cursor: ns-resize; }
 .chart-dock-handle:hover, .chart-dock-handle:focus-visible { background: var(--blue-text); opacity: .35; }
-.row-diff-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); }
-.row-diff-dialog .value-dialog-body { max-height: calc(100vh - 80px); overflow: auto; }
 .row-diff-keys { border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; }
 .row-diff-keys legend { font-size: 12px; padding: 0 4px; }
 .row-diff-keys div { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px 12px; font-size: 12px; max-height: 160px; overflow: auto; }

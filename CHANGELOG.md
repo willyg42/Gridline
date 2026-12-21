@@ -5,6 +5,32 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **A scrollbar for the whole table.** Its thumb shows where you are in all the
+  rows, by the exact count or, until it arrives, the estimate. Drag it to any
+  row: a label gives the row, and the rows are read once when you let go.
+  Clicking the track goes there, and Escape abandons a drag. A filtered view
+  uses it once its matching rows are counted.
+- **Ctrl+End goes to the last row of the table**, not just the last loaded row,
+  once the rows are counted.
+- **Settings beside the grid.** The pivot panel and the settings for charts,
+  calculated columns, pivot values and row comparison now sit to the right of
+  the grid instead of covering it, and "As of" opens under its button. The grid
+  can still be scrolled and selected. Escape closes them and focus goes back.
+- **See changes as you make them.** Chart settings preview the chart before it
+  is saved, and pivot value settings update the pivot while they are open when
+  automatic updates are on.
+- **Calculated-column references in colour**, matched on the columns they use.
+
+### Fixed
+
+- Jumping to a far row no longer stops the table's row count from arriving, and
+  a jump replaced by another no longer hides the newer one's progress.
+- The footer's row range no longer starts two rows above the top row.
+- Settings for one worksheet no longer stay open after switching to another.
+- The data rows no longer flash over a pivot that is being worked out again.
+
 ## 0.99.0 - 2026-12-21
 
 ### Added

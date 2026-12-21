@@ -15,6 +15,7 @@
 import { runSmoke } from "./smoke/harness.mjs";
 import * as start from "./smoke/start.mjs";
 import * as layout from "./smoke/layout.mjs";
+import * as scrollbar from "./smoke/scrollbar.mjs";
 import * as sortFilter from "./smoke/sort-filter.mjs";
 import * as formulas from "./smoke/formulas.mjs";
 import * as columns from "./smoke/columns.mjs";
@@ -31,7 +32,7 @@ import * as appearance from "./smoke/appearance.mjs";
 import * as keyboardMenus from "./smoke/keyboard-menus.mjs";
 import * as financeFormats from "./smoke/finance-formats.mjs";
 
-const features = [start, layout, sortFilter, formulas, columns, countsExports, pivots, charts, editing, worksheets, files, connection, loadFailure, exportFormats, appearance, keyboardMenus, financeFormats];
+const features = [start, layout, scrollbar, sortFilter, formulas, columns, countsExports, pivots, charts, editing, worksheets, files, connection, loadFailure, exportFormats, appearance, keyboardMenus, financeFormats];
 
 // Arguments that are not options (or an option's value) name features to run.
 const args = process.argv.slice(2);

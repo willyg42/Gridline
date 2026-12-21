@@ -14,7 +14,7 @@ import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
 import { clampColumn, currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import {
-	createRequestContext, getPageAtRow, invalidateAsyncRequests, loadRollingPage, rememberCursor, scrollToLoadedPage, setLoading, updateVisiblePageFromViewport,
+	countTableRows, createRequestContext, getPageAtRow, invalidateAsyncRequests, loadRollingPage, rememberCursor, scrollToLoadedPage, setLoading, updateVisiblePageFromViewport,
 } from "./page-loading.js";
 
 export function updateLocationHistoryControls() {
@@ -105,10 +105,15 @@ export async function goToReference(rawReference, options = {}) {
 				actions.persistWorkbook();
 			}
 			actions.render();
+			// Starting the jump stopped a count that was still running.
+			countTableRows();
 		} finally {
 			if (jumpController === controller) jumpController = null;
-			if (state.requestController === controller) state.requestController = null;
-			setLoading(false);
+			// A newer jump may have taken over; the status is then its own.
+			if (state.requestController === controller) {
+				state.requestController = null;
+				setLoading(false);
+			}
 		}
 		while (destination.endRow > state.pageRowNumbers.at(-1) && state.pageSegments.length < rollingPageLimit && state.pageSegments.at(-1).page.nextCursor) {
 			if (!await loadRollingPage("next")) break;
@@ -134,7 +139,9 @@ export async function goToReference(rawReference, options = {}) {
 		note = `Row ${number.format(destination.endRow)} is past the end of this result; showing row ${number.format(state.pageRowNumbers[endIndex])}`;
 	}
 	state.selection = { mode: "cells", anchorRow: startIndex, anchorColumn: startColumn, focusRow: endIndex, focusColumn: endColumn };
-	elements.grid.scrollTop = Math.max(0, virtualHeaderHeight + (startIndex * virtualRowHeight) - (elements.grid.clientHeight / 3));
+	elements.grid.scrollTop = options.align === "top"
+		? Math.max(1, startIndex * virtualRowHeight)
+		: Math.max(0, virtualHeaderHeight + (startIndex * virtualRowHeight) - (elements.grid.clientHeight / 3));
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();

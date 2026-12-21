@@ -2,7 +2,7 @@
 // go to the row's first and last column, Page Up and Page Down move a screen,
 // and Ctrl with an arrow, Home or End goes to the edge of the data. The grid only
 // holds a window of the result, so "the edge" is the edge of the loaded rows,
-// except Ctrl+Home, which can reload the start of the result.
+// except Ctrl+Home and Ctrl+End, which can load the start and end of the result.
 
 // navigationTarget returns the cell a key moves to, or null when the key is not
 // a jump. at is the focus cell, size the loaded rows and columns, and screenRows

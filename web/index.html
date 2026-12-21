@@ -432,6 +432,11 @@
             <tbody id="gridBody"></tbody>
           </table>
         </div>
+		<div class="scroll-rail" id="scrollRail" aria-hidden="true" hidden>
+		  <div class="scroll-rail-loaded" id="scrollRailLoaded"></div>
+		  <div class="scroll-rail-thumb" id="scrollRailThumb"></div>
+		  <div class="scroll-rail-label" id="scrollRailLabel" hidden></div>
+		</div>
         </div>
 		<div class="chart-dock" id="chartDock" aria-label="Worksheet charts" hidden>
 		  <div class="chart-dock-handle" id="chartDockHandle" role="separator" aria-orientation="horizontal" aria-label="Resize the charts" tabindex="0" title="Drag to resize the charts"></div>
@@ -552,7 +557,7 @@
 		  <label><input id="chartShowLegend" type="checkbox" checked> Show legend</label>
 		  <label><input id="chartShowLabels" type="checkbox"> Show data labels</label>
 		</div>
-		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 8 series are rendered.</p>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 8 series are rendered. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
 		  <span></span>

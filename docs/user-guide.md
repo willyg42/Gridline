@@ -67,6 +67,14 @@ The name box takes a row number, a cell such as `B1000001`, or a range such as
 around the destination. Very deep jumps can take longer, and Back and Forward
 remember up to 50 positions per worksheet.
 
+The scrollbar beside the grid stands for the whole table, not only the loaded
+rows. Drag its thumb to any row; the label says which, and the rows are read
+when you let go. A faint band marks the rows already loaded, which scroll
+without waiting. Until the exact count arrives, the scrollbar uses the
+estimate, and says "about". A filtered view uses it once you count its
+matching rows; before that the scrollbar spans the loaded rows. Ctrl+End goes
+to the table's last row once the rows are counted.
+
 ## Editing and formulas
 
 Select a cell and start typing to replace it, type `=` to start a formula, or
@@ -342,6 +350,13 @@ desktop app, after **File › Save**, it autosaves to that file.
 
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.
+
+## Settings beside the grid
+
+The Pivot panel and the settings for charts, calculated columns, pivot values
+and row comparison open to the right of the grid, which stays visible and
+usable. A chart is previewed with a dashed outline until you save it; Cancel or
+Escape leaves it as it was. Switching worksheets closes open settings.
 
 ## Pivot layout and chart tables
 

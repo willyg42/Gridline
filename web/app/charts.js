@@ -5,6 +5,7 @@
 import { buildPivotMatrix, buildChartData, normalizeChartObject } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
+import { openDocked } from "./docked-panels.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -14,6 +15,10 @@ import { suggestedChart } from "./chart-table.js";
 import {
 	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
 } from "./chart-view.js";
+
+// The chart being set up in the settings panel, drawn as it will look. Nothing
+// is saved until Save; closing the panel drops it.
+let preview = null;
 
 const columnLabel = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
 
@@ -94,7 +99,9 @@ function startChartResize(event, chart, card) {
 export function renderCharts() {
 	const allCharts = activeCharts();
 	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
-	const charts = matrix ? allCharts : [];
+	// The preview stands in for the chart being edited, or adds a new one.
+	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
+	const charts = matrix ? previewed : [];
 	const dock = chartDock();
 	elements.chartDock.hidden = charts.length === 0;
 	elements.chartDock.classList.toggle("collapsed", dock.collapsed);
@@ -158,6 +165,11 @@ export function renderCharts() {
 			for (const sibling of elements.chartCards.querySelectorAll(".chart-card")) sibling.classList.toggle("selected", sibling === card);
 		});
 		card.append(header, body, resize);
+		if (chart === preview) {
+			// Its own buttons wait until the settings are saved or closed.
+			card.inert = true;
+			card.classList.add("preview");
+		}
 		fragment.append(card);
 	}
 	elements.chartCards.replaceChildren(fragment);
@@ -173,7 +185,9 @@ function openChartDialog(chart = null) {
 		actions.showToast(needsPivotMessage);
 		return;
 	}
+	preview = null;
 	state.editingChartId = chart?.id || "";
+	if (chart) state.selectedChartId = chart.id;
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
 	elements.chartTitle.value = chart?.title || "";
 	const suggested = suggestedChart(state.pivot, state.availableColumns);
@@ -191,7 +205,10 @@ function openChartDialog(chart = null) {
 	elements.chartSeries.textContent = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
 	elements.deleteChart.hidden = !chart;
 	updateChartDialogOptions();
-	elements.chartDialog.showModal();
+	chartDock().collapsed = false;
+	previewChart();
+	openDocked(elements.chartDialog, "chart", { returnTo: () => elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(state.selectedChartId || "none")}"] button`) || elements.chartButton });
+	elements.chartCards.querySelector(".chart-card.preview")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	elements.chartTitle.focus();
 }
 
@@ -204,13 +221,11 @@ function updateChartDialogOptions() {
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 }
 
-function saveChart(event) {
-	event.preventDefault();
-	const sheet = activeWorksheet();
-	const existing = activeCharts().find((chart) => chart.id === state.editingChartId);
-	const chart = normalizeChartObject({
+// chartFromForm is the chart the settings describe.
+function chartFromForm(existing, id) {
+	return normalizeChartObject({
 		...(existing || {}),
-		id: existing?.id || crypto.randomUUID(),
+		id,
 		name: elements.chartTitle.value.trim() || "Pivot chart",
 		title: elements.chartTitle.value.trim(),
 		sourceObjectId: activeConnectedTable()?.id || "",
@@ -225,6 +240,23 @@ function saveChart(event) {
 			showTable: existing?.config?.showTable === true,
 		},
 	});
+}
+
+const editedChart = () => activeCharts().find((chart) => chart.id === state.editingChartId);
+
+// previewChart draws the chart the form describes, without saving it.
+function previewChart() {
+	const existing = editedChart();
+	preview = chartFromForm(existing, existing?.id || preview?.id || crypto.randomUUID());
+	renderCharts();
+}
+
+function saveChart(event) {
+	event.preventDefault();
+	const sheet = activeWorksheet();
+	const existing = editedChart();
+	const chart = chartFromForm(existing, existing?.id || crypto.randomUUID());
+	preview = null;
 	if (existing) Object.assign(existing, chart);
 	else sheet.objects.push(chart);
 	state.selectedChartId = chart.id;
@@ -259,6 +291,16 @@ export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
+	elements.chartForm.addEventListener("input", previewChart);
+	elements.chartForm.addEventListener("change", previewChart);
+	elements.chartDialog.addEventListener("close", () => {
+		// A late close must not drop the chart a reopened panel is showing.
+		if (elements.chartDialog.open) return;
+		state.editingChartId = "";
+		if (!preview) return;
+		preview = null;
+		renderCharts();
+	});
 	elements.cancelChart.addEventListener("click", () => {
 		state.editingChartId = "";
 		elements.chartDialog.close();

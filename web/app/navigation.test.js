@@ -578,3 +578,36 @@ test("the earlier page is scrolled to once it has been loaded", async () => {
 	await nav.navigateToPreviousPage();
 	assert.equal(elements.grid.scrollTop, 38, "the first row of the earlier page is at the top");
 });
+
+test("a jump picks the row count up again, because starting it stopped the count", async () => {
+	setUp();
+	const counted = [];
+	globalThis.fetch = async (url, options) => { counted.push([String(url).split("?")[0], options.method]); return new Response(JSON.stringify({ status: "ready", rows: 400 }), { headers: { "Content-Type": "application/json" } }); };
+	serve({ atRow: { ...makePage(9, 4, { next: "c4", current: "c3" }), countMode: "async" } });
+	await nav.goToReference("A9");
+	await settle();
+	assert.deepEqual(counted, [["/api/v1/counts", "POST"]]);
+});
+
+test("a jump replaced by another leaves the newer one's loading status alone", async () => {
+	setUp();
+	const waiting = [];
+	querySessionClient.pageAtRow = (query, row, signal) => new Promise((resolve, reject) => {
+		waiting.push(resolve);
+		signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+	});
+	const first = nav.goToReference("A9");
+	const second = nav.goToReference("A13");
+	assert.equal(await first, false);
+	await settle();
+	assert.equal(elements.grid.attributes["aria-busy"], "true", "the second jump is still loading");
+	waiting[1](makePage(13, 4, { current: "c4" }));
+	assert.equal(await second, true);
+	assert.equal(elements.grid.attributes["aria-busy"], "false");
+});
+
+test("a jump can put its row at the top of the view", async () => {
+	setUp();
+	await nav.goToReference("A3", { align: "top" });
+	assert.equal(elements.grid.scrollTop, 2 * 43);
+});

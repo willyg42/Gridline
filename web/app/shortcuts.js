@@ -17,7 +17,7 @@ export const shortcutGroups = [
 			{ keys: ["Page Up", "Page Down"], separate: true, label: "Move a screen up or down", handler: "grid", combos: ["PageUp", "PageDown"] },
 			{ keys: ["Ctrl", "Arrow"], label: "Go to the edge of the loaded rows or columns", handler: "grid", combos: ["Ctrl+ArrowUp", "Ctrl+ArrowDown", "Ctrl+ArrowLeft", "Ctrl+ArrowRight"] },
 			{ keys: ["Ctrl", "Home"], label: "Go to the first row and column", handler: "grid", combos: ["Ctrl+Home"] },
-			{ keys: ["Ctrl", "End"], label: "Go to the last loaded row and last column", handler: "grid", combos: ["Ctrl+End"] },
+			{ keys: ["Ctrl", "End"], label: "Go to the last row and last column", handler: "grid", combos: ["Ctrl+End"] },
 			{ keys: ["Tab"], label: "Move right", handler: "grid", combos: ["Tab"] },
 			{ keys: ["Shift", "Tab"], label: "Move left", handler: "grid", combos: ["Shift+Tab"] },
 			{ keys: ["Enter"], label: "Move down", handler: "grid", combos: ["Enter"] },

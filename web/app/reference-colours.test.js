@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formulaReferences, referenceColourFor, referencedColumns, referenceColourCount } from "./reference-colours.js";
+import { columnReferences, formulaReferences, referenceColourFor, referencedColumns, referenceColourCount } from "./reference-colours.js";
 
 test("each distinct reference gets the next colour, and a repeat keeps its colour", () => {
 	const references = formulaReferences("=SUM(B2:B10)*C3+b2:B10-$C$3");
@@ -24,4 +24,12 @@ test("colours wrap after the last one, and columns and cells find their colour",
 	assert.equal(referenceColourFor(references, 27, 3), 0);
 	assert.equal(referenceColourFor(references, 27, 4), null);
 	assert.equal(referenceColourFor(references, 2, 2), 1);
+});
+
+test("column references take a colour each and find their place in the grid", () => {
+	const columns = [{ key: "NET_SALES", label: "Net sales" }, { key: "TRANSACTIONS", label: "Transactions" }];
+	const references = columnReferences('=[net sales] / [TRANSACTIONS] + [Net sales] + [Hidden] & "[Net sales]"', columns);
+	assert.deepEqual(references.map((reference) => [reference.text, reference.colour, reference.columns.first]), [["[net sales]", 0, 0], ["[TRANSACTIONS]", 1, 1], ["[Net sales]", 0, 0], ["[Hidden]", 2, -1]]);
+	assert.equal(referenceColourFor(references, 1, 5_000_000), 1, "every row of the column");
+	assert.equal(referenceColourFor(references, 2, 1), null);
 });

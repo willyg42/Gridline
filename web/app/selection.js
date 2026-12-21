@@ -50,9 +50,11 @@ export function rangeReference(bounds, columnLetters, rowNumber) {
 }
 
 // visibleRowIndex is the index of the first row visible at a scroll position.
-export function visibleRowIndex({ scrollTop, rowCount, headerHeight, rowHeight }) {
+// The header stays at the top as the rows scroll under it, so it does not
+// count; headerHeight is accepted for the callers that pass it.
+export function visibleRowIndex({ scrollTop, rowCount, rowHeight }) {
 	if (!rowCount) return 0;
-	return Math.max(0, Math.min(rowCount - 1, Math.floor(Math.max(0, scrollTop - headerHeight) / rowHeight)));
+	return Math.max(0, Math.min(rowCount - 1, Math.floor(Math.max(0, scrollTop) / rowHeight)));
 }
 
 export function positiveModulo(value, divisor) {

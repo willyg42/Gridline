@@ -53,8 +53,8 @@ test("range references collapse a single cell", () => {
 test("the first visible row accounts for the sticky header and clamps to the loaded rows", () => {
 	const base = { rowCount: 100, headerHeight: 38, rowHeight: 43 };
 	assert.equal(visibleRowIndex({ ...base, scrollTop: 0 }), 0);
-	assert.equal(visibleRowIndex({ ...base, scrollTop: 38 + 43 * 10 }), 10);
-	assert.equal(visibleRowIndex({ ...base, scrollTop: 38 + 43 * 10 - 1 }), 9);
+	assert.equal(visibleRowIndex({ ...base, scrollTop: 43 * 10 }), 10);
+	assert.equal(visibleRowIndex({ ...base, scrollTop: 43 * 10 - 1 }), 9, "the header stays put, so only rows count");
 	assert.equal(visibleRowIndex({ ...base, scrollTop: 1_000_000 }), 99);
 	assert.equal(visibleRowIndex({ ...base, rowCount: 0, scrollTop: 500 }), 0);
 });

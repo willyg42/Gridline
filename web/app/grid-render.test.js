@@ -451,7 +451,7 @@ test("a calculated column's fx button opens its definition", () => {
 	setUp();
 	state.page.columns[0] = { key: "calc", label: "Calc", type: "number", width: 100, calculated: true, expression: "=1+1" };
 	state.calculatedColumns = [{ id: "id-1", key: "calc", name: "Calc", expression: "=1+1", type: "number" }];
-	elements.calculatedColumnDialog = { open: false, showModal() { this.open = true; } };
+	elements.calculatedColumnDialog = { open: false, show() { this.open = true; } };
 	elements.calculatedColumnName = { focus() {}, value: "" };
 	const button = find(headerOf(headerCells(), "calc"), "column-filter-button");
 	assert.equal(button.attributes["aria-label"], "Edit calculated column Calc");
@@ -464,7 +464,7 @@ test("a calculated column's fx button opens its definition", () => {
 
 test("the add-column button opens the dialog only when it is not already open", () => {
 	setUp();
-	elements.calculatedColumnDialog = { open: false, opened: 0, showModal() { this.open = true; this.opened += 1; } };
+	elements.calculatedColumnDialog = { open: false, opened: 0, show() { this.open = true; this.opened += 1; } };
 	elements.calculatedColumnName = { focus() {}, value: "" };
 	const add = headerCells().children.at(-1).children[0];
 	add.listeners.click();

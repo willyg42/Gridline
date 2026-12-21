@@ -96,8 +96,7 @@ export async function loadPage(cursor = "", options = {}) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
 	}
-	if (state.page.countMode === "exact" && state.exactCount === null) loadExactCount();
-	else if (state.page.countMode === "async" && state.exactCount === null) loadAsyncExactCount(true);
+	countTableRows();
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
 	if (pivotActive()) await loadPivot();
   } catch (error) {
@@ -283,6 +282,23 @@ function loadPageAtRestingEdge() {
 	else if (remaining <= 96 && last.page.nextCursor) loadRollingPage("next");
 }
 
+// fillViewport loads a neighbouring page when a jump landed so close to the end
+// of its page that the view is not full of rows.
+export function fillViewport() {
+	const rows = state.page?.rows.length || 0;
+	const short = rows * virtualRowHeight < elements.grid.clientHeight - virtualHeaderHeight;
+	const remaining = elements.grid.scrollHeight - elements.grid.scrollTop - elements.grid.clientHeight;
+	if ((short || remaining <= 96) && state.pageSegments.at(-1)?.page.nextCursor) loadRollingPage("next");
+	else if (short && state.pageSegments[0]?.pageIndex > 1) loadRollingPage("previous");
+}
+
+// countTableRows starts, or picks up again, the count of the whole table.
+export function countTableRows() {
+	if (state.exactCount !== null) return;
+	if (state.page.countMode === "exact") loadExactCount();
+	else if (state.page.countMode === "async") loadAsyncExactCount(true);
+}
+
 export function invalidateAsyncRequests() {
 	state.requestEpoch += 1;
 	state.requestController?.abort();
@@ -354,7 +370,7 @@ export function registerLoadingEvents() {
 		elements.grid.focus({ preventScroll: true });
 	});
 	document.addEventListener("keydown", (event) => {
-		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal")) return;
 		if (cancelLoading()) {
 			event.preventDefault();
 			event.stopPropagation();

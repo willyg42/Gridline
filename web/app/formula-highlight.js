@@ -1,35 +1,41 @@
-// While a formula is being typed in the formula bar, each reference is tinted
+// While a formula is being typed, in the formula bar or in the
+// calculated-column settings, each reference is tinted
 // in its own colour, and the column headings and loaded cells it points at
 // carry the same colour. The tint is a layer over the text field that
 // mirrors its text, because a text field cannot colour parts of its value.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
-import { formulaReferences, referenceColourCount, referenceColourFor, referencedColumns } from "./reference-colours.js";
+import { columnReferences, formulaReferences, referenceColourCount, referenceColourFor, referencedColumns } from "./reference-colours.js";
 
 let references = [];
-let layer = null;
+const layers = new Map();
 
-// editing: the formula bar has focus and holds a formula.
-const editing = () => document.activeElement === elements.formula && String(elements.formula.value || "").startsWith("=");
+// The formula bar counts while it has focus and holds a formula; the
+// calculated-column formula counts while its settings are open.
+const editingCell = () => document.activeElement === elements.formula && String(elements.formula.value || "").startsWith("=");
+const editingColumn = () => Boolean(elements.calculatedColumnDialog?.open) && !editingCell();
 
-function ensureLayer() {
-	if (layer || !elements.formula?.parentElement) return layer;
-	layer = document.createElement("div");
+function ensureLayer(field) {
+	if (layers.has(field) || !field?.parentElement) return layers.get(field);
+	const layer = document.createElement("div");
 	layer.className = "formula-highlight";
 	layer.setAttribute("aria-hidden", "true");
-	elements.formula.parentElement.insertBefore(layer, elements.formula);
+	field.parentElement.insertBefore(layer, field);
+	layers.set(field, layer);
 	return layer;
 }
 
-function paintLayer() {
-	const target = ensureLayer();
+function paintLayer(field, references) {
+	const target = references.length ? ensureLayer(field) : layers.get(field);
 	if (!target) return;
 	target.replaceChildren();
 	target.hidden = !references.length;
 	if (!references.length) return;
-	const field = elements.formula;
+	// The same type as the field, so each tint sits exactly on its text.
+	const type = getComputedStyle(field);
+	for (const property of ["fontFamily", "fontSize", "fontWeight", "letterSpacing", "paddingLeft", "paddingRight"]) target.style[property] = type[property];
 	Object.assign(target.style, { left: `${field.offsetLeft}px`, top: `${field.offsetTop}px`, width: `${field.offsetWidth}px`, height: `${field.offsetHeight}px` });
-	const text = elements.formula.value;
+	const text = field.value;
 	let at = 0;
 	for (const reference of references) {
 		if (reference.start > at) target.append(text.slice(at, reference.start));
@@ -40,7 +46,7 @@ function paintLayer() {
 		at = reference.end;
 	}
 	target.append(text.slice(at));
-	target.scrollLeft = elements.formula.scrollLeft;
+	target.scrollLeft = field.scrollLeft;
 }
 
 const colourClasses = ["ref-highlight", ...Array.from({ length: referenceColourCount }, (_, index) => `ref-colour-${index}`)];
@@ -69,12 +75,15 @@ function paintGrid() {
 	for (const cell of document.querySelectorAll("#gridBody td[data-column][data-row]")) applyReferenceColour(cell, Number(cell.dataset.column), Number(cell.dataset.row));
 }
 
-// refreshFormulaHighlight works the references out again from the formula bar.
+// refreshFormulaHighlight works the references out again from the formula
+// being edited.
 export function refreshFormulaHighlight() {
-	const next = editing() && !state.pivotResult ? formulaReferences(elements.formula.value) : [];
+	const inColumn = editingColumn();
+	const next = state.pivotResult ? [] : editingCell() ? formulaReferences(elements.formula.value) : inColumn ? columnReferences(elements.calculatedColumnFormula.value, state.page?.columns || []) : [];
 	const changed = JSON.stringify(next) !== JSON.stringify(references);
 	references = next;
-	paintLayer();
+	paintLayer(elements.formula, inColumn ? [] : next);
+	paintLayer(elements.calculatedColumnFormula, inColumn ? next : []);
 	if (changed) paintGrid();
 }
 
@@ -85,7 +94,9 @@ export function currentReferences() {
 export function registerFormulaHighlight() {
 	if (!elements.formula) return;
 	for (const type of ["input", "focus", "blur", "keyup", "click", "select"]) elements.formula.addEventListener(type, () => queueMicrotask(refreshFormulaHighlight));
-	elements.formula.addEventListener("scroll", () => {
-		if (layer) layer.scrollLeft = elements.formula.scrollLeft;
-	});
+	for (const field of [elements.formula, elements.calculatedColumnFormula]) {
+		field?.addEventListener("scroll", () => {
+			if (layers.has(field)) layers.get(field).scrollLeft = field.scrollLeft;
+		});
+	}
 }

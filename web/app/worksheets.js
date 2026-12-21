@@ -6,6 +6,7 @@ import { hideLoadFailure } from "./load-error.js";
 import { setUnavailable } from "./availability.js";
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
+import { closeOtherPanels } from "./panels.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { followedScope, scopeDiffers } from "./pivot-follow.js";
 import { updateFollowBar } from "./follow-bar.js";
@@ -119,6 +120,8 @@ function followDataWorksheet(table) {
 // fresh one the first time) and then shows its data, or the source picker if it
 // has no source yet. Adding and switching differ only in how the sheet arrives.
 function showWorksheet(sheet) {
+	// A panel's settings belong to the worksheet it was opened on.
+	closeOtherPanels("");
 	state.activeWorksheetId = sheet.id;
 	state.selectedChartId = "";
 	elements.chartCards.replaceChildren();

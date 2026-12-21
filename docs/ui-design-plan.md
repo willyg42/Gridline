@@ -103,16 +103,15 @@ Missing or partial:
 - The grid is a plain table without grid roles; its row-count attribute is the
   loaded rows, its row index is relative to the page, and there is no roving
   focus between cells.
-- The scrollbar spans only the rolling window of loaded pages, so its thumb
-  does not show where the user is in the whole table, and dragging it cannot
-  reach a distant row (Go to and paging can). Ctrl+End goes to the last loaded
-  row.
+- (Closed by step 10.) The scrollbar spanned only the rolling window of loaded
+  pages, so its thumb did not show where the user was in the whole table, and
+  Ctrl+End went to the last loaded row.
 - References in a formula are not coloured; error cells have no corner marker.
 - (Closed by step 8.) Pivots offered no compact or tabular layout choice and no top or bottom
   subtotals; moving a field between areas needed a drag or a tick.
 - (Closed by step 8.) Charts had no "view as table" alternative.
-- About twenty dialogs are modal, including chart, calculated column and pivot
-  value settings, which hide the data they describe.
+- (Closed by step 9.) About twenty dialogs were modal, including chart,
+  calculated column and pivot value settings, which hid the data they describe.
 
 ## Principles for this work
 
@@ -216,7 +215,7 @@ a reason.
    least one screen reader on Windows is recorded in
    [manual-testing.md](manual-testing.md).
 
-### Step 7: formula and error aids *(M, convention-backed)* *(built in v0.98.0 for the cell formula bar; the calculated-column dialog does not colour its references yet)*
+### Step 7: formula and error aids *(M, convention-backed)* *(built in v0.98.0 for the cell formula bar; calculated-column references followed in v0.100.0)*
 
 1. Column references in the formula bar take a colour each, and the referenced
    column headers carry the same colour while editing.
@@ -241,7 +240,7 @@ a reason.
 5. Done when: smoke steps cover both layouts, keyboard-only field moves, and the
    chart table view.
 
-### Step 9: panels instead of modal dialogs *(M, evidence-backed)*
+### Step 9: panels instead of modal dialogs *(M, evidence-backed)* *(built in v0.100.0)*
 
 Chart settings, calculated columns, pivot value settings and the as-of and
 row-comparison choices move into docked side panels or anchored popovers, so
@@ -251,7 +250,7 @@ say the outcome), paste preview and the shortcut sheet. Focus returns to the
 cell or button that opened a panel. Done when no settings dialog hides the
 grid it configures.
 
-### Step 10: a scrollbar for the whole table *(M, evidence-backed constraint, inference for the design)*
+### Step 10: a scrollbar for the whole table *(M, evidence-backed constraint, inference for the design)* *(built in v0.100.0)*
 
 A position rail beside the grid that represents the whole table (by the exact
 count when known, else the estimate, and labelled so) shows where the loaded

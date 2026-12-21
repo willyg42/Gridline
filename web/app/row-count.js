@@ -11,6 +11,8 @@ import { number } from "./format.js";
 import { interpretAsyncCount, matchingDisplay, pageStatus, rowRangeText } from "./count.js";
 import { rowNumberFor } from "./paging.js";
 import { visibleRowIndex } from "./selection.js";
+import { resultSize } from "./scroll-rail-model.js";
+import { renderScrollRail } from "./scroll-rail-view.js";
 
 export async function loadExactCount() {
 	state.countController?.abort();
@@ -154,8 +156,22 @@ export async function loadMatchingCount() {
 	}
 }
 
+// currentResultSize is how many rows the result on screen has, or null.
+export function currentResultSize() {
+	const matching = currentMatching();
+	return resultSize({
+		filtered: matchingFiltered(), matching: matching.status === "ready" ? matching.rows : null,
+		exactCount: state.exactCount, approximateRows: state.page?.approximateRows,
+		lastRow: state.pageRowNumbers?.at(-1) || 0, more: Boolean(state.pageSegments.at(-1)?.page.nextCursor),
+	});
+}
+
 export function renderPagination() {
-	if (!state.page) return;
+	if (!state.page) {
+		renderScrollRail(null);
+		return;
+	}
+	renderScrollRail(currentResultSize());
 	const rowCount = state.page.rows.length;
 	const firstVisible = visibleRowIndex({ scrollTop: elements.grid.scrollTop, rowCount, headerHeight: virtualHeaderHeight, rowHeight: virtualRowHeight });
 	const visibleCapacity = Math.max(1, Math.ceil((elements.grid.clientHeight - virtualHeaderHeight) / virtualRowHeight));

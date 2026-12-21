@@ -4,6 +4,8 @@
 // state and the DOM.
 import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn } from "./globals.js";
 import { elements } from "./elements.js";
+import { openDocked } from "./docked-panels.js";
+import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { normalizeColumnLayout } from "./columns-panel.js";
@@ -36,6 +38,7 @@ function validateCalculatedFormulaDraft() {
 	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
 	const hint = calculatedFormulaHint(diagnostic, () => compileCalculatedExpression(elements.calculatedColumnFormula.value, authoringColumns()));
 	setHint(hint);
+	refreshFormulaHighlight();
 	return hint.valid;
 }
 
@@ -49,7 +52,7 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.deleteCalculatedColumn.hidden = !column;
 	elements.calculatedColumnHint.className = "calculated-column-hint";
 	elements.calculatedColumnHint.textContent = texts.hint;
-	elements.calculatedColumnDialog.showModal();
+	openDocked(elements.calculatedColumnDialog, "calculated-column");
 	elements.calculatedColumnName.focus();
 }
 
@@ -145,6 +148,7 @@ export function registerCalculatedColumnEvents() {
 		state.editingCalculatedColumnId = "";
 	});
 	elements.deleteCalculatedColumn.addEventListener("click", deleteCalculatedColumn);
+	elements.calculatedColumnDialog.addEventListener("close", refreshFormulaHighlight);
 	elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);
 	elements.calculatedColumnFormula.addEventListener("keydown", (event) => handleFormulaAssistantKey(event, elements.calculatedColumnFormula));
