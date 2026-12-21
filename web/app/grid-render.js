@@ -9,10 +9,10 @@ import { formatDateValue, formatNumericValue, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
-import { columnPinnedOffsets, rowNumberWidth } from "./column-layout.js";
+import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
 import { errorHint } from "./error-hints.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
-import { applyColumnLayoutToPage, applyPinnedCellStyle, startColumnResize } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, startColumnResize } from "./columns-panel.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -68,7 +68,8 @@ export function renderVirtualRows(force = false) {
 export function renderColumnStatus() {
 	const renderedColumns = state.virtualColumnWindow.renderedIndices.length;
 	const renderStatus = renderedColumns < state.page.columns.length ? `${number.format(renderedColumns)} rendered` : "live data";
-	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns · ${renderStatus}`;
+	const hiddenCount = state.columnLayout.hidden.filter((key) => state.availableColumns.some((column) => column.key === key)).length;
+	elements.activeColumnCount.textContent = `${number.format(state.page.columns.length)} of ${number.format(state.availableColumns.length)} columns${hiddenCount ? ` · ${number.format(hiddenCount)} hidden` : ""} · ${renderStatus}`;
 }
 
 function buildVirtualSpacer(height) {
@@ -115,17 +116,37 @@ function buildHeader(window) {
 	});
   row.append(corner);
   const pinnedOffsets = columnPinnedOffsets(columns, gutterWidth());
+	const runs = hiddenRuns(state.columnLayout, columns.map((column) => column.key));
+	const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
   const createCell = (columnIndex) => {
 	const column = columns[columnIndex];
     const cell = document.createElement("th");
+	// A marker where columns are hidden: before this column, or after the last one.
+	for (const [edge, keys] of [["before", runs.before.get(column.key) || []], ["after", columnIndex === columns.length - 1 ? runs.after : []]]) {
+		if (!keys.length) continue;
+		const marker = document.createElement("button");
+		marker.type = "button";
+		marker.className = `hidden-columns-marker hidden-columns-${edge}`;
+		const names = keys.map(labelOf).join(", ");
+		marker.title = `${keys.length} hidden: ${names}. Click to show ${keys.length === 1 ? "it" : "them"}.`;
+		marker.setAttribute("aria-label", `Show ${keys.length} hidden column${keys.length === 1 ? "" : "s"}: ${names}`);
+		marker.addEventListener("mousedown", (event) => event.stopPropagation());
+		marker.addEventListener("click", (event) => {
+			event.stopPropagation();
+			showColumns(keys);
+		});
+		cell.append(marker);
+	}
     cell.style.width = `${column.width}px`;
 	cell.style.minWidth = `${column.width}px`;
 	cell.style.maxWidth = `${column.width}px`;
 	cell.dataset.columnKey = column.key;
 	cell.dataset.column = columnIndex;
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));
-    cell.className = column.sortable ? "sortable" : "";
+    if (column.sortable) cell.classList.add("sortable");
 	if (column.calculated) cell.classList.add("calculated-column");
+	// Number headings line up with the right-aligned values beneath them.
+	if (["number", "currency", "percent"].includes(column.type)) cell.classList.add("numeric-heading");
 	applyPinnedCellStyle(cell, column, pinnedOffsets);
 	const heading = document.createElement("div");
 	heading.className = "column-heading";

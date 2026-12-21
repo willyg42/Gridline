@@ -84,9 +84,10 @@ export async function run(page, baseUrl) {
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
 		await page.until("$('sheetTabs').children.length === 1 && $('filterChips').textContent.includes('Central')", "worksheet 1 to be active again");
 		await page.eval("$('clearAllFiltersButton').click(); true");
-		await page.until("$('filterChips').textContent.trim() === ''", "the filter to clear");
-		await page.eval("sortLabel('Order ID').click(); true");
-		await page.until("cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002' && cellText(1, 3) === 'Edited'", "the default view, with its edit, to return");
+		await page.until("!$('filterChips').textContent.includes('Central') && document.querySelector('#filterChips .sort-chip')", "the filter to clear, leaving the sort chip");
+		// The sort is removed from its chip, which returns the default order.
+		await page.eval("document.querySelector('#filterChips .sort-chip button[title=\"Remove from the sort\"]').click(); true");
+		await page.until("$('filterChips').hidden && cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002' && cellText(1, 3) === 'Edited'", "the default view, with its edit, to return");
 	});
 
 	await step("numbers, renames, and deletes worksheets by the rules", async () => {

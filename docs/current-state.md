@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The sort shows as chips beside the filter chips (click to reverse a key, × to remove it). Hidden columns leave a notch on the next heading that names them and shows them again, and the column count says how many are hidden. Number, currency and percent headings are right-aligned.
 - A NULL from Snowflake reads "null" in source cells, distinct from an empty text. While a page, jump or pivot is read, the loaded rows stay in view (dimmed and inert); after one second a status shows the elapsed time and a Cancel button (also Escape) that aborts the request, which cancels the Snowflake query. An empty result lists its search and filters with remove buttons and Clear all.
 - The browser receives bounded detail pages of 100, 250, or 500 rows and keeps at most five adjacent pages in its rolling window.
 - Detail-grid row and column virtualization bound the rendered DOM. Frozen columns are capped at 12. Pivot results are separately bounded by a cell limit of 500 leaf cells by default, which the Pivot panel can raise to 1,000, 2,000 or 5,000.

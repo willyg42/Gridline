@@ -17,9 +17,14 @@ export async function run(page, baseUrl) {
 		const ascending = await page.eval(firstThree);
 		await page.eval("sortLabel('Net sales').click(); true");
 		await page.until(`(() => { const v = ${firstThree}; return v[0] >= v[1] && v[1] >= v[2] && v[0] > ${ascending[2]}; })()`, "descending order");
-		// Return to the default order so later steps see predictable rows.
-		await page.eval("sortLabel('Order ID').click(); true");
-		await page.until("cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002'", "the default order to return");
+		// The sort shows as a chip: clicking it reverses the sort, and its × removes it.
+		const sortChip = "document.querySelector('#filterChips .sort-chip')";
+		await page.until(`!$('filterChips').hidden && ${sortChip}?.textContent.includes('Net sales ↓')`, "a chip for the descending sort");
+		await page.eval(`${sortChip}.querySelector('.filter-edit').click(); true`);
+		await page.until(`${sortChip}?.textContent.includes('Net sales ↑') && (() => { const v = ${firstThree}; return v[0] <= v[1] && v[1] <= v[2]; })()`, "the chip to reverse the sort");
+		// Removing it returns the default order, so later steps see predictable rows.
+		await page.eval(`${sortChip}.querySelector('button[title="Remove from the sort"]').click(); true`);
+		await page.until("!document.querySelector('#filterChips .sort-chip') && $('filterChips').hidden && cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002'", "the default order to return");
 	});
 
 	await step("filters by region and clears the filter", async () => {

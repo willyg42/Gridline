@@ -263,7 +263,7 @@ test("the header has a select-all corner, a heading per column and an add-column
 	const net = headerOf(row, "net");
 	assert.equal(net.dataset.column, 0);
 	assert.equal(net.attributes["aria-colindex"], "2");
-	assert.equal(net.className, "sortable");
+	assert.equal(net.className, "sortable numeric-heading", "a number heading lines up with its values");
 	assert.equal(find(net, "column-select-handle").textContent, "A");
 	assert.equal(find(net, "column-label").textContent, "Net");
 	assert.equal(find(net, "column-label").title, "Sort by Net (Shift+click to sort by several columns)");

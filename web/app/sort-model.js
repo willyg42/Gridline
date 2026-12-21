@@ -54,3 +54,15 @@ export function sortArrow(view, column) {
 export function describeSort(view, labelFor) {
 	return sortKeys(view).map((key, index) => `${index ? "then " : ""}${labelFor(key.column)}${key.direction === "desc" ? " ↓" : ""}`).join(", ");
 }
+
+// sortChips lists the sort's keys for the chips above the grid, numbered once
+// there are several, so each can be reversed or removed on its own.
+export function sortChips(view, labelFor) {
+	const keys = sortKeys(view);
+	return keys.map((key, index) => ({
+		column: key.column,
+		direction: key.direction,
+		text: `${keys.length > 1 ? `${index + 1}. ` : ""}${labelFor(key.column)} ${key.direction === "desc" ? "↓" : "↑"}`,
+		title: `Sorted ${key.direction === "desc" ? "descending" : "ascending"}${index ? `, after ${index === 1 ? "the first key" : `${index} keys`}` : ""}. Click to reverse.`,
+	}));
+}

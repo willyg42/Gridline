@@ -1115,6 +1115,14 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .summary-view .data-grid th.pivot-row-label { min-width: 240px; }
 .data-grid th { position: sticky; top: 0; z-index: 3; height: 38px; padding: 0 10px; background: var(--c-f7f8fa); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line-strong); color: var(--c-5f6b80); text-align: left; font-weight: 700; white-space: nowrap; user-select: none; }
 .data-grid th.sortable { cursor: default; }
+/* Number headings sit over their right-aligned values. */
+.data-grid th.numeric-heading .column-label { text-align: right; }
+/* A notch on a heading's edge where columns are hidden; it shows them on click. */
+.hidden-columns-marker { position: absolute; top: 6px; bottom: 6px; z-index: 2; width: 7px; padding: 0; border: 0; border-radius: 3px; background: var(--blue); opacity: .55; cursor: pointer; }
+.hidden-columns-marker:hover, .hidden-columns-marker:focus-visible { opacity: 1; }
+.hidden-columns-before { left: -4px; }
+.hidden-columns-after { right: -4px; }
+.sort-chips strong { color: var(--text-muted); }
 .data-grid th.sortable:hover { background: var(--c-f0f3f7); }
 .data-grid th.calculated-column { background: var(--c-f7f4ff); }
 .data-grid th.calculated-column .column-label { color: var(--c-6346a5); }
