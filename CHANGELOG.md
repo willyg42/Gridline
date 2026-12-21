@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.85.0 - 2026-12-20
+
 ### Added
 
 - **Time calculations in pivots.** A value can be shown as year to date, quarter
