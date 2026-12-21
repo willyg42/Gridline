@@ -23,6 +23,7 @@
         </div>
         <div class="topbar-actions">
           <span class="autosave-state" id="autosaveState" hidden></span>
+          <button class="button ghost help-button" id="commandPaletteButton" type="button" title="Commands (Ctrl+Shift+P)" aria-label="Commands" aria-haspopup="dialog">⌕</button>
           <button class="button ghost help-button" id="themeButton" type="button" title="Theme" aria-label="Theme">◐</button>
           <button class="button ghost help-button" id="helpButton" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
           <details class="file-menu" id="fileMenu">
@@ -726,6 +727,11 @@
 		<button class="button ghost" id="cancelPastePreviewButton" type="button">Cancel</button>
 		<button class="button primary" id="confirmPastePreviewButton" type="button">Paste range</button>
 	  </div>
+	</dialog>
+	<dialog class="command-palette" id="commandPalette" aria-label="Commands">
+	  <input class="command-search" id="commandSearch" type="text" placeholder="Type a command" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="commandList" aria-autocomplete="list" aria-label="Search commands">
+	  <ul class="command-list" id="commandList" role="listbox" aria-label="Commands"></ul>
+	  <p class="command-empty" id="commandEmpty" hidden>No command matches. Try another word.</p>
 	</dialog>
 	<dialog class="shortcut-dialog" id="shortcutDialog" aria-labelledby="shortcutDialogTitle">
 	  <div class="shortcut-dialog-heading">

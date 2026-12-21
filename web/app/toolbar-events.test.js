@@ -506,11 +506,17 @@ test("the shortcut sheet opens with ? and Ctrl+/, but ? typed into a field is a 
 	assert.equal(shortcuts.isShortcutSheetKey({ ...pressFor("/"), metaKey: true }), true, "Command+/ on a Mac");
 });
 
+test("the shortcut sheet lists exactly the key that opens the command palette", async () => {
+	const { isPaletteKey } = await import("./commands.js");
+	const handled = handledCombos((press) => { if (isPaletteKey(press)) press.preventDefault(); });
+	assert.deepEqual([...handled].sort(), [...shortcuts.combosFor("palette")].sort());
+});
+
 test("every listed shortcut has keys and a description, and probed ones name their presses", () => {
 	for (const group of shortcuts.shortcutGroups) {
 		for (const shortcut of group.shortcuts) {
 			assert.ok(shortcut.keys.length && shortcut.label, JSON.stringify(shortcut));
-			if (["grid", "document", "file", "sheet"].includes(shortcut.handler)) assert.ok(shortcut.combos?.length, shortcut.label);
+			if (["grid", "document", "file", "sheet", "palette"].includes(shortcut.handler)) assert.ok(shortcut.combos?.length, shortcut.label);
 		}
 	}
 	assert.equal(shortcuts.keyLabel("Ctrl", "MacIntel"), "⌘");

@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { commandById, commands, isPaletteKey, matchScore, rankCommands, recentLimit, shortcutText, withRecent } from "./commands.js";
+import { loadBrowserModules } from "./test-env.js";
+
+const [{ shortcutGroups }] = await loadBrowserModules(["./shortcuts.js"]);
+
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const runners = ["search", "goTo", "find", "shortcuts"];
+
+test("every command has a unique id, a name, a group, and either a control or a runner", () => {
+	assert.equal(commandById.size, commands.length, "ids are unique");
+	for (const command of commands) {
+		assert.ok(command.name && command.group, command.id);
+		assert.ok(Boolean(command.target) !== Boolean(command.runner), `${command.id} has exactly one of target and runner`);
+		if (command.runner) assert.ok(runners.includes(command.runner), `${command.id} names a known runner`);
+		if (command.target) assert.match(html, new RegExp(`id="${command.target.slice(1)}"`), `${command.id}'s control is on the page`);
+	}
+});
+
+test("every page-wide shortcut in the sheet has a command, and every command shortcut is in the sheet", () => {
+	const commandShortcuts = new Set(commands.flatMap((command) => [command.shortcut, ...(command.alternates || [])]).filter(Boolean));
+	const pageWide = shortcutGroups.flatMap((group) => group.shortcuts).filter((shortcut) => ["document", "file", "sheet"].includes(shortcut.handler));
+	for (const shortcut of pageWide) assert.ok(shortcut.combos.some((combo) => commandShortcuts.has(combo)), `"${shortcut.label}" has a command`);
+	const listed = new Set(shortcutGroups.flatMap((group) => group.shortcuts).flatMap((shortcut) => shortcut.combos || []));
+	for (const combo of commandShortcuts) assert.ok(listed.has(combo), `${combo} is in the shortcut sheet`);
+});
+
+test("a name, a synonym, or letters in order find a command; anything else finds nothing", () => {
+	const first = (query, recent) => rankCommands(query, commands, recent)[0]?.id;
+	assert.equal(first("pivot"), "pivot");
+	assert.equal(first("summarise"), "pivot", "a synonym");
+	assert.equal(first("save as"), "save-workbook-as");
+	assert.equal(first("frz first"), "freeze-first-column", "letters in order");
+	assert.equal(first("dark"), "theme");
+	assert.deepEqual(rankCommands("qqqzzz"), []);
+	assert.ok(!rankCommands("fre").some((command) => command.id === "refresh"), "letters must fall in one word that starts with the first one");
+	assert.ok(matchScore("filter", commandById.get("filter")) > matchScore("filter", commandById.get("clear-filters")), "a name that starts with the word ranks first");
+});
+
+test("with nothing typed, recent commands come first, most recent on top", () => {
+	const ranked = rankCommands("", commands, ["chart", "refresh"]);
+	assert.deepEqual(ranked.slice(0, 2).map((command) => command.id), ["chart", "refresh"]);
+	assert.equal(ranked.length, commands.length);
+	assert.deepEqual(withRecent(["a", "b", "c"], "b"), ["b", "a", "c"]);
+	assert.equal(withRecent(["a", "b", "c", "d", "e"], "f").length, recentLimit);
+});
+
+test("shortcuts show with the platform's key names, and the palette key is Ctrl or Command with Shift and P", () => {
+	assert.equal(shortcutText("Ctrl+Shift+S"), "Ctrl+Shift+S");
+	assert.equal(shortcutText("Ctrl+Shift+S", true), "⌘⇧S");
+	assert.equal(isPaletteKey({ ctrlKey: true, shiftKey: true, key: "P" }), true);
+	assert.equal(isPaletteKey({ metaKey: true, shiftKey: true, key: "p" }), true);
+	assert.equal(isPaletteKey({ ctrlKey: true, key: "p" }), false, "Ctrl+P stays the browser's print");
+	assert.equal(isPaletteKey({ ctrlKey: true, shiftKey: true, altKey: true, key: "P" }), false);
+});

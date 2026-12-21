@@ -345,6 +345,12 @@ the demo data never opens worksheets against the wrong tables.
 
 ## Knowing what you are looking at
 
+- **Commands.** Press Ctrl+Shift+P (⌘⇧P on a Mac), or the ⌕ button at the top,
+  and type what you want to do: "pivot", "freeze", "export", "dark mode". Arrow
+  keys choose, Enter runs, Escape closes and puts you back where you were.
+  Recent commands come first, and each shows its shortcut. A command that is
+  unavailable is greyed out with the reason. Some browsers keep Ctrl+Shift+P
+  for a private window; the ⌕ button always works.
 - **Row density.** The ☰ button beside the format controls steps the grid
   through Standard (the default), Comfortable and Compact rows. The header and
   the text size step with the rows, and your choice is kept in this browser.

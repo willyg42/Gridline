@@ -164,7 +164,7 @@ Missing or partial:
 4. Done when: a smoke step finds each indicator, and clicking it reverses the
    state it shows.
 
-### Step 3: one command registry and a command palette *(L, practitioner consensus)*
+### Step 3: one command registry and a command palette *(L, practitioner consensus)* *(built in v0.97.0 on Ctrl+Shift+P, which a real key press reaches in a Chromium-based browser; the registry drives the palette, the shortcut cross-check and tooltip shortcuts, but menus and toolbars are not yet generated from it)*
 
 1. A registry of every user action (id, name, synonyms, shortcut, when it is
    available and why not), used by the toolbar, menus, context menus and the

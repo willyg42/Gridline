@@ -1,0 +1,137 @@
+// The command registry: every action a person can run by name. Most commands
+// press an existing control (target), so a command does exactly what its
+// button or menu item does, and is offered only while that control is shown
+// and available. A few run an action that has no button (runner). Shortcuts
+// are written as the shortcut sheet's combos, and a test checks that the two
+// lists agree; alternates are further keys for the same command. These are pure data and pure functions; the palette in
+// command-palette.js shows them.
+
+export const commands = [
+	// File
+	{ id: "new-workbook", name: "New workbook", group: "File", target: "#newWorkbookButton", synonyms: ["create", "blank"] },
+	{ id: "open-workbook", name: "Open workbook…", group: "File", target: "#openWorkbookButton", shortcut: "Ctrl+O", synonyms: ["load", "file"] },
+	{ id: "open-server-workbook", name: "Open from server…", group: "File", target: "#openServerWorkbookButton", synonyms: ["shared", "load"] },
+	{ id: "save-workbook", name: "Save", group: "File", target: "#saveWorkbookButton", shortcut: "Ctrl+S", synonyms: ["store", "write"] },
+	{ id: "save-workbook-as", name: "Save as…", group: "File", target: "#saveAsWorkbookButton", shortcut: "Ctrl+Shift+S", synonyms: ["copy", "rename"] },
+	{ id: "save-server-workbook", name: "Save to server…", group: "File", target: "#saveServerWorkbookButton", synonyms: ["upload", "publish"] },
+	{ id: "share-workbook", name: "Share workbook…", group: "File", target: "#shareServerWorkbookButton", synonyms: ["permissions", "access"] },
+	{ id: "version-history", name: "Version history…", group: "File", target: "#serverHistoryButton", synonyms: ["restore", "versions", "undo"] },
+	{ id: "show-in-folder", name: "Show the workbook in its folder", group: "File", target: "#showInFolderButton", synonyms: ["explorer", "finder", "file"] },
+	{ id: "export-view", name: "Export view as CSV", group: "File", target: "#exportButton", synonyms: ["download", "csv", "save rows"] },
+	{ id: "export-edits", name: "Export edits as CSV", group: "File", target: "#exportEditsButton", synonyms: ["download", "changes"] },
+	{ id: "export-record", name: "Save export record…", group: "File", target: "#exportRecordButton", synonyms: ["audit", "provenance"] },
+	{ id: "large-exports", name: "Exports…", group: "File", target: "#largeExportsButton", synonyms: ["download", "all rows", "prepared"] },
+	{ id: "pin-to-now", name: "Pin every table to now", group: "File", target: "#freezeWorkbookButton", synonyms: ["snapshot", "freeze", "as of"] },
+	{ id: "credit-alert", name: "Daily credit alert…", group: "File", target: "#dailyAlertButton", synonyms: ["cost", "budget", "warehouse"] },
+	{ id: "open-log-folder", name: "Open log folder", group: "File", target: "#openLogFolderButton", synonyms: ["logs", "diagnostics"] },
+	{ id: "support-bundle", name: "Download support bundle", group: "File", target: "#supportBundleButton", synonyms: ["diagnostics", "help", "logs"] },
+	{ id: "connect", name: "Connect to Snowflake", group: "File", target: "#connectionButton", synonyms: ["sign in", "account", "connection", "log in"] },
+
+	// Data
+	{ id: "columns", name: "Show, hide or freeze columns", group: "Data", target: "#columnsButton", synonyms: ["columns", "reorder", "pin"] },
+	{ id: "filter", name: "Filter rows", group: "Data", target: "#filterButton", synonyms: ["where", "condition", "narrow"] },
+	{ id: "clear-filters", name: "Clear all filters", group: "Data", target: "#clearAllFiltersButton", synonyms: ["remove filters", "reset"] },
+	{ id: "search-rows", name: "Search rows", group: "Data", runner: "search", shortcut: "Ctrl+K", synonyms: ["find", "lookup"] },
+	{ id: "count-matches", name: "Count matching rows", group: "Data", target: "#matchingCountButton", synonyms: ["how many", "total rows"] },
+	{ id: "pivot", name: "Pivot table", group: "Data", target: "#pivotButton", synonyms: ["summarise", "summarize", "group by", "aggregate"] },
+	{ id: "remove-pivot", name: "Remove pivot", group: "Data", target: "#exitPivotButton", synonyms: ["back to rows", "detail"] },
+	{ id: "chart", name: "Insert chart", group: "Data", target: "#chartButton", synonyms: ["graph", "plot", "visualise", "visualize"] },
+	{ id: "column-statistics", name: "Column statistics", group: "Data", target: "#columnStatsButton", synonyms: ["profile", "distinct", "minimum", "maximum", "totals"] },
+	{ id: "refresh", name: "Refresh data", group: "Data", target: "#refreshButton", synonyms: ["reload", "rerun", "requery"] },
+	{ id: "as-of", name: "Read the table as of a time…", group: "Data", target: "#asOfButton", synonyms: ["time travel", "history", "snapshot"] },
+	{ id: "show-sql", name: "Show the SQL that ran", group: "Data", target: "#sqlButton", synonyms: ["query", "statement"] },
+
+	// Format
+	{ id: "conditional-format", name: "Conditional formatting", group: "Format", target: "#conditionalFormatButton", synonyms: ["highlight", "colour rules", "color rules"] },
+	{ id: "clear-formatting", name: "Clear formatting", group: "Format", target: "#clearFormattingButton", synonyms: ["reset format"] },
+	{ id: "increase-decimals", name: "Increase decimals", group: "Format", target: "#increaseDecimalsButton", synonyms: ["more decimal places", "precision"] },
+	{ id: "decrease-decimals", name: "Decrease decimals", group: "Format", target: "#decreaseDecimalsButton", synonyms: ["fewer decimal places", "round"] },
+
+	// Sheet and view
+	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
+	{ id: "find", name: "Find in the loaded rows", group: "View", runner: "find", shortcut: "Ctrl+F", synonyms: ["search page", "locate"] },
+	{ id: "previous-page", name: "Previous page", group: "View", target: "#previousButton", synonyms: ["back", "page up"] },
+	{ id: "next-page", name: "Next page", group: "View", target: "#nextButton", synonyms: ["forward", "page down"] },
+	{ id: "location-back", name: "Back to the previous location", group: "View", target: "#locationBackButton", synonyms: ["history", "return"] },
+	{ id: "location-forward", name: "Forward to the next location", group: "View", target: "#locationForwardButton", synonyms: ["history"] },
+	{ id: "freeze-first-column", name: "Freeze first column", group: "View", target: "#freezeFirstColumnButton", synonyms: ["pin", "lock"] },
+	{ id: "freeze-to-selection", name: "Freeze through the selected column", group: "View", target: "#freezeToSelectionButton", synonyms: ["pin", "lock"] },
+	{ id: "unfreeze", name: "Unfreeze columns", group: "View", target: "#unfreezeColumnsButton", synonyms: ["unpin", "unlock"] },
+	{ id: "restore-columns", name: "Restore the default columns", group: "View", target: "#resetColumnsButton", synonyms: ["reset layout", "show all columns"] },
+	{ id: "row-density", name: "Change row density", group: "View", target: "#densityButton", synonyms: ["compact", "comfortable", "row height", "spacing"] },
+	{ id: "theme", name: "Switch light or dark theme", group: "View", target: "#themeButton", synonyms: ["dark mode", "light mode", "appearance"] },
+	{ id: "details", name: "Show or hide table details", group: "View", target: "#metricsToggle", synonyms: ["metrics", "credits", "freshness"] },
+	{ id: "add-worksheet", name: "New worksheet", group: "View", target: "#addSheetButton", synonyms: ["add sheet", "tab"] },
+	{ id: "rename-worksheet", name: "Rename worksheet", group: "View", target: "#renameSheetButton", synonyms: ["sheet name", "tab"] },
+	{ id: "delete-worksheet", name: "Delete worksheet", group: "View", target: "#deleteSheetButton", synonyms: ["remove sheet", "tab"] },
+
+	// Help
+	{ id: "shortcuts", name: "Keyboard shortcuts", group: "Help", runner: "shortcuts", shortcut: "Ctrl+/", alternates: ["?"], synonyms: ["keys", "help", "hotkeys"] },
+];
+
+export const commandById = new Map(commands.map((command) => [command.id, command]));
+
+// Ranking: every word typed must match the start of a word in the name or a
+// synonym; failing that, its letters must appear in order in one word of the
+// name that starts with the same letter. Earlier,
+// tighter matches rank higher, and a recent command breaks ties upwards.
+const words = (text) => String(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+function subsequence(needle, haystack) {
+	let at = 0;
+	for (const letter of haystack) if (letter === needle[at]) at += 1;
+	return at === needle.length;
+}
+
+function termScore(term, command) {
+	const nameWords = words(command.name);
+	const index = nameWords.findIndex((word) => word.startsWith(term));
+	if (index === 0) return 100;
+	if (index > 0) return 80 - index;
+	if ((command.synonyms || []).some((synonym) => words(synonym).some((word) => word.startsWith(term)))) return 50;
+	// Letters in order within one word that starts with the same letter: "frz" finds "freeze".
+	if (term.length > 1 && nameWords.some((word) => word[0] === term[0] && subsequence(term, word))) return 20;
+	return 0;
+}
+
+export function matchScore(query, command) {
+	const terms = words(query);
+	if (!terms.length) return 1;
+	let total = 0;
+	for (const term of terms) {
+		const score = termScore(term, command);
+		if (!score) return 0;
+		total += score;
+	}
+	return total;
+}
+
+// rankCommands lists the commands that match, best first. With no query the
+// recent commands come first, then the rest in registry order.
+export function rankCommands(query, list = commands, recent = []) {
+	const recency = new Map(recent.map((id, index) => [id, recent.length - index]));
+	return list
+		.map((command, order) => ({ command, order, score: matchScore(query, command), recent: recency.get(command.id) || 0 }))
+		.filter((entry) => entry.score > 0)
+		.sort((a, b) => (b.score + b.recent * 5) - (a.score + a.recent * 5) || a.order - b.order)
+		.map((entry) => entry.command);
+}
+
+export const recentLimit = 5;
+
+// withRecent puts a command at the front of the recent list.
+export const withRecent = (recent, id) => [id, ...recent.filter((other) => other !== id)].slice(0, recentLimit);
+
+// shortcutText is a combo as shown to a person: Ctrl+Shift+S, or ⌘⇧S on Apple.
+export function shortcutText(combo, apple = false) {
+	if (!combo) return "";
+	if (!apple) return combo;
+	const parts = combo.split("+");
+	const key = parts.pop();
+	return parts.map((part) => ({ Ctrl: "⌘", Shift: "⇧", Alt: "⌥" }[part] || part)).join("") + key;
+}
+
+// isPaletteKey: Ctrl+Shift+P, or Command+Shift+P on a Mac.
+export function isPaletteKey(event) {
+	return Boolean((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key?.toLowerCase() === "p" || event.code === "KeyP"));
+}
