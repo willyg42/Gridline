@@ -67,6 +67,13 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 		}
 		panel.append(help);
 	}
+	const reference = document.createElement("a");
+	reference.className = "formula-reference-link";
+	reference.href = helpItem ? `/functions.html#${encodeURIComponent(helpItem.name)}` : "/functions.html";
+	reference.target = "_blank";
+	reference.rel = "noopener";
+	reference.textContent = helpItem ? `${helpItem.name} in the function reference` : "Function reference";
+	panel.append(reference);
 	const message = document.createElement("div");
 	message.className = `formula-diagnostic ${diagnostic.state}`;
 	message.textContent = diagnostic.message;

@@ -988,6 +988,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .formula-suggestion strong { overflow: hidden; font: 700 10px "JetBrains Mono", monospace; text-overflow: ellipsis; white-space: nowrap; }
 .formula-suggestion span { overflow: hidden; color: var(--text-muted); font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .formula-assistant-help { display: grid; gap: 3px; padding: 8px 12px; border-top: 1px solid var(--c-e4e9f1); background: var(--c-fafbfd); }
+.formula-reference-link { display: block; padding: 4px 12px; font-size: 9px; color: var(--text-muted); border-top: 1px solid var(--c-e4e9f1); }
 .formula-assistant-help strong { color: var(--c-47556c); font: 700 9px "JetBrains Mono", monospace; }
 .formula-assistant-help span { color: var(--text-muted); font-size: 9px; line-height: 1.35; }
 .formula-assistant-help code { color: var(--c-7050b5); font: 9px "JetBrains Mono", monospace; }
@@ -1445,3 +1446,16 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .row-diff-keys input[type="checkbox"] { width: auto; height: auto; margin: 0; }
 
 .search-match { background: rgba(255, 213, 79, 0.55); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* The function reference page (functions.html). */
+.function-reference { min-width: 0; }
+.function-reference main { box-sizing: border-box; height: 100vh; overflow: auto; max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; font: 13px/1.5 "Inter", system-ui, sans-serif; color: var(--ink); }
+.function-reference h1 { font-size: 20px; margin: 0 0 8px; }
+.function-reference p { color: var(--text-muted); max-width: 80ch; }
+.function-reference label { display: block; margin: 16px 0 4px; font-weight: 600; }
+.function-reference input[type="search"] { width: 280px; padding: 6px 8px; margin-bottom: 12px; }
+.function-reference table { width: 100%; border-collapse: collapse; }
+.function-reference th, .function-reference td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--c-e4e9f1); }
+.function-reference th { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.function-reference code { font: 12px "JetBrains Mono", monospace; }
+.function-reference tr:target { background: var(--c-fafbfd); }

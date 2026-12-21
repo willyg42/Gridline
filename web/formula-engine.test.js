@@ -126,3 +126,11 @@ test("FIND, TEXT and row-wise MIN and MAX", () => {
 	assert.equal(run("=MIN(3, 1, 2)"), 1);
 	assert.equal(run("=MAX(3, 1, 2)"), 3);
 });
+
+test("ROUND rounds halves away from zero, like the warehouse", () => {
+	const run = (expression) => evaluateFormulaExpression(expression, { reference: () => "", range: () => [] });
+	assert.equal(run("=ROUND(2.5)"), 3);
+	assert.equal(run("=ROUND(-2.5)"), -3);
+	assert.equal(run("=ROUND(-1.255, 2)"), -1.26);
+	assert.equal(run("=ROUND(1234, -2)"), 1200);
+});

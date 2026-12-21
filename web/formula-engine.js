@@ -269,7 +269,9 @@
 			if (args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
 			const digits = args.length === 2 ? Math.trunc(toNumber(args[1])) : 0;
 			const factor = 10 ** digits;
-			return Math.round((toNumber(args[0]) + Number.EPSILON) * factor) / factor;
+			// Halves round away from zero, as the warehouse does (-2.5 gives -3).
+			const number = toNumber(args[0]);
+			return Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON) * factor) / factor;
 		}
 		if (name === "AND" || name === "OR") {
 			if (!args.length) throw new Error("#FORMULA!");

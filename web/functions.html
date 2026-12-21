@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gridline function reference</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body class="function-reference">
+  <main>
+    <h1>Function reference</h1>
+    <p>Formulas work in two places. <strong>Cells</strong> are the loaded cells of the grid, calculated in your browser over the rows you can see. <strong>Calculated columns</strong> are computed in the warehouse over every row, so a function used there is checked by the server and compiled to the warehouse's own SQL. Where the two differ, the notes say so. Blanks are empty values; in cells a blank counts as zero in arithmetic, and in a calculated column a blank stays blank.</p>
+    <label for="function-filter">Find a function</label>
+    <input id="function-filter" type="search" autocomplete="off" placeholder="Name or what it does">
+    <table>
+      <thead><tr><th>Function</th><th>What it does</th><th>Example</th><th>Where</th><th>Behavior</th></tr></thead>
+      <tbody id="function-rows"></tbody>
+    </table>
+  </main>
+  <script src="/formula-authoring.js"></script>
+  <script src="/formula-reference.js"></script>
+  <script src="/functions.js"></script>
+</body>
+</html>

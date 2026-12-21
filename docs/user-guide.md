@@ -134,6 +134,10 @@ fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 `EOMONTH` and `EDATE` move a date by whole months and stay within a shorter month.
 `CONTAINS` ignores case. `IFS` gives a blank when no condition is true.
 
+The **function reference** (a link under the formula assistant, or `/functions.html`)
+lists every function with its behavior for blanks, text, dates, case and rounding,
+and says whether it works in cells, in calculated columns, or both.
+
 Also available: `SWITCH(value, match, result, ..., [default])`; row-wise `MIN` and
 `MAX` in a calculated column (the smallest or largest of one row's values, ignoring
 blanks and text); `DATE(year, month, day)`, where a month or day out of range rolls

@@ -143,7 +143,7 @@ Gaps, checked against the code on 2026-12-20:
    governed table by an exact match on named key columns, compiled as a bounded
    join. The server checks that the key is unique in the lookup table and says
    plainly when it is not, rather than multiplying rows.
-4. **A function reference and semantics page**, linked from the formula
+4. **A function reference and semantics page** *(built, v0.88.0: `/functions.html`, linked from the assistant)*, linked from the formula
    assistant, giving each function's treatment of blanks, text versus numbers,
    dates, case, wildcards and rounding, and marking anything that applies to
    loaded rows only.
