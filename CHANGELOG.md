@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.77.0 - 2026-12-20
+
 ### Added
 
 - **A plan for finance and spreadsheet power users**: [docs/finance-features-plan.md](docs/finance-features-plan.md) sets out what the research found (trust in each number matters most; the evidence is thin on as-of reads and spend caps), what the app lacks today, and an ordered set of steps from provenance on every export to fiscal calendars and annotations. It is a proposal; nothing in it is built yet.
