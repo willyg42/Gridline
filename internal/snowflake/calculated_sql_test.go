@@ -107,6 +107,21 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=EOMONTH([D], -1)`, `LAST_DAY(DATEADD('month', TRUNC((-?)), TRY_TO_DATE(TO_VARCHAR("D"))))`, []any{float64(1)}},
 		{`=CONTAINS([T], "refund")`, `(POSITION(LOWER(TO_VARCHAR(?)), LOWER(TO_VARCHAR("T"))) > 0)`, []any{"refund"}},
 		{`=SUBSTITUTE([T], "-", "")`, `REPLACE(TO_VARCHAR("T"), TO_VARCHAR(?), TO_VARCHAR(?))`, []any{"-", ""}},
+		{`=SWITCH([T], "a", 1, "b", 2, 9)`, `CASE "T" WHEN ? THEN ? WHEN ? THEN ? ELSE ? END`, []any{"a", float64(1), "b", float64(2), float64(9)}},
+		{`=SWITCH([T], "a", 1)`, `CASE "T" WHEN ? THEN ? END`, []any{"a", float64(1)}},
+		{`=MIN([A], 5)`, `LEAST_IGNORE_NULLS(TRY_TO_DOUBLE(TO_VARCHAR("A")), TRY_TO_DOUBLE(TO_VARCHAR(?)))`, []any{float64(5)}},
+		{`=MAX([A], [A])`, `GREATEST_IGNORE_NULLS(TRY_TO_DOUBLE(TO_VARCHAR("A")), TRY_TO_DOUBLE(TO_VARCHAR("A")))`, nil},
+		{`=DATE([A], 12, 31)`, `DATE_FROM_PARTS(TRUNC("A"), TRUNC(?), TRUNC(?))`, []any{float64(12), float64(31)}},
+		{`=WEEKDAY([D])`, `(MOD(DAYOFWEEKISO(TRY_TO_DATE(TO_VARCHAR("D"))), 7) + 1)`, nil},
+		{`=WEEKDAY([D], 2)`, `DAYOFWEEKISO(TRY_TO_DATE(TO_VARCHAR("D")))`, nil},
+		{`=WEEKDAY([D], 3)`, `(DAYOFWEEKISO(TRY_TO_DATE(TO_VARCHAR("D"))) - 1)`, nil},
+		{`=DAYS([E], [D])`, `DATEDIFF('day', TRY_TO_DATE(TO_VARCHAR("D")), TRY_TO_DATE(TO_VARCHAR("E")))`, nil},
+		{`=DATEDIF([D], [E], "d")`, `IFF(TRY_TO_DATE(TO_VARCHAR("E")) >= TRY_TO_DATE(TO_VARCHAR("D")), DATEDIFF('day', TRY_TO_DATE(TO_VARCHAR("D")), TRY_TO_DATE(TO_VARCHAR("E"))), NULL)`, nil},
+		{`=FIND("-", [T])`, `NULLIF(POSITION(TO_VARCHAR(?), TO_VARCHAR("T"), 1), 0)`, []any{"-"}},
+		{`=FIND("-", [T], 4)`, `NULLIF(POSITION(TO_VARCHAR(?), TO_VARCHAR("T"), ?), 0)`, []any{"-", float64(4)}},
+		{`=TEXT([A], "#,##0.00")`, `TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")), 'FM999,999,999,999,990.00')`, nil},
+		{`=TEXT([A], "0%")`, `(TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")) * 100, 'FM999999999999990') || '%')`, nil},
+		{`=TEXT([D], "mmm yyyy")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MON YYYY')`, nil},
 	}
 	for _, test := range cases {
 		got, err := compileCalculatedFormula(test.formula, resolve)
@@ -117,7 +132,7 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 			t.Fatalf("%s\n got  %q %#v\n want %q %#v", test.formula, got.SQL, got.Args, test.sql, test.args)
 		}
 	}
-	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`} {
+	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "dddd")`, `=FIND("a")`, `=DATE(1, 2)`} {
 		if _, err := compileCalculatedFormula(bad, resolve); err == nil {
 			t.Fatalf("%s should be refused", bad)
 		}

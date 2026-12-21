@@ -130,7 +130,91 @@
 		return formatISODate(targetYear, targetMonth, toMonthEnd ? lastDay : Math.min(day, lastDay));
 	}
 
+	const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+	// textFormat writes a value in one of the short list of formats TEXT accepts: numbers as 0, 0.00,
+	// #,##0 or #,##0.00 (any with a trailing %), and a few dates. Anything else is refused.
+	function textFormat(value, format) {
+		const layout = String(format ?? "").trim();
+		const dateFormats = {
+			"yyyy-mm-dd": (d) => `${d.year}-${pad2(d.month)}-${pad2(d.day)}`, "dd/mm/yyyy": (d) => `${pad2(d.day)}/${pad2(d.month)}/${d.year}`,
+			"mm/dd/yyyy": (d) => `${pad2(d.month)}/${pad2(d.day)}/${d.year}`, "dd-mmm-yyyy": (d) => `${pad2(d.day)}-${monthNames[d.month - 1].slice(0, 3)}-${d.year}`,
+			"mmm yyyy": (d) => `${monthNames[d.month - 1].slice(0, 3)} ${d.year}`, "mmmm yyyy": (d) => `${monthNames[d.month - 1]} ${d.year}`,
+			"yyyy-mm": (d) => `${d.year}-${pad2(d.month)}`, "yyyy": (d) => String(d.year), "mmm": (d) => monthNames[d.month - 1].slice(0, 3), "mmmm": (d) => monthNames[d.month - 1],
+		};
+		const dateFormat = dateFormats[layout.toLowerCase()];
+		if (dateFormat) {
+			if (isBlank(value)) return "";
+			return dateFormat(isoDate(value));
+		}
+		const match = /^(#,##)?0(?:\.(0{1,6}))?(%)?$/.exec(layout);
+		if (!match) throw new Error("#VALUE!");
+		if (isBlank(value)) return "";
+		let number = toNumber(value);
+		if (match[3]) number *= 100;
+		const decimals = match[2] ? match[2].length : 0;
+		const factor = 10 ** decimals;
+		const rounded = Math.sign(number) * Math.round((Math.abs(number) + Number.EPSILON) * factor) / factor;
+		const [whole, fraction] = Math.abs(rounded).toFixed(decimals).split(".");
+		const grouped = match[1] ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : whole;
+		const negative = rounded < 0;
+		return `${negative ? "-" : ""}${grouped}${fraction ? `.${fraction}` : ""}${match[3] ? "%" : ""}`;
+	}
+
+	function pad2(number) {
+		return String(number).padStart(2, "0");
+	}
+
 	function formulaFunction(name, args) {
+		if (name === "SWITCH") {
+			if (args.length < 3) throw new Error("#FORMULA!");
+			for (let index = 1; index + 1 < args.length; index += 2) if (compare(args[0], args[index], "=")) return args[index + 1];
+			return args.length % 2 === 0 ? args.at(-1) : "";
+		}
+		if (name === "DATE") {
+			if (args.length !== 3) throw new Error("#FORMULA!");
+			const [year, month, day] = args.map((value) => Math.trunc(toNumber(value)));
+			const date = new Date(Date.UTC(2000, 0, 1));
+			date.setUTCFullYear(year, month - 1, day);
+			return formatISODate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+		}
+		if (name === "WEEKDAY") {
+			if (args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
+			const type = args.length === 2 ? toNumber(args[1]) : 1;
+			if (![1, 2, 3].includes(type)) throw new Error("#NUM!");
+			const { year, month, day } = isoDate(args[0]);
+			const sunday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+			return type === 1 ? sunday + 1 : type === 2 ? ((sunday + 6) % 7) + 1 : (sunday + 6) % 7;
+		}
+		if (name === "DAYS") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			const stamp = (value) => { const { year, month, day } = isoDate(value); return Date.UTC(year, month - 1, day); };
+			return Math.round((stamp(args[0]) - stamp(args[1])) / 86400000);
+		}
+		if (name === "DATEDIF") {
+			if (args.length !== 3) throw new Error("#FORMULA!");
+			const unit = String(args[2] ?? "").trim().toUpperCase();
+			if (!["D", "M", "Y"].includes(unit)) throw new Error("#NUM!");
+			const start = isoDate(args[0]);
+			const end = isoDate(args[1]);
+			const stamp = (d) => Date.UTC(d.year, d.month - 1, d.day);
+			if (stamp(end) < stamp(start)) throw new Error("#NUM!");
+			if (unit === "D") return Math.round((stamp(end) - stamp(start)) / 86400000);
+			const months = (end.year - start.year) * 12 + (end.month - start.month) - (end.day < start.day ? 1 : 0);
+			return unit === "M" ? months : Math.floor(months / 12);
+		}
+		if (name === "FIND") {
+			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
+			const from = args.length === 3 ? Math.trunc(toNumber(args[2])) : 1;
+			if (from < 1) throw new Error("#VALUE!");
+			const position = String(args[1] ?? "").indexOf(String(args[0] ?? ""), from - 1);
+			if (position < 0) throw new Error("#VALUE!");
+			return position + 1;
+		}
+		if (name === "TEXT") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			return textFormat(args[0], args[1]);
+		}
 		if (name === "IFERROR") {
 			if (args.length !== 2) throw new Error("#FORMULA!");
 			return args[0] === errorValue || isBlank(args[0]) || /^#(DIV\/0!|VALUE!|REF!|N\/A|NUM!)$/.test(args[0]) ? args[1] : args[0];

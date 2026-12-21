@@ -9,6 +9,10 @@ tags.
 
 ### Added
 
+- **More formula functions.** `SWITCH`, row-wise `MIN` and `MAX`, `DATE`, `WEEKDAY`,
+  `DAYS`, `DATEDIF`, `FIND` and `TEXT` (for a short list of number and date formats)
+  in calculated columns and cells. A live check compares 500 warehouse values with
+  the browser engine.
 - **Lookup columns.** A calculated column can bring in a column of a second table
   by an exact match on a key, with `LOOKUP(value, "DATABASE.SCHEMA.TABLE", "key
   column", "return column")`. The key must be unique in that table, which is

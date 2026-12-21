@@ -134,6 +134,19 @@ fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 `EOMONTH` and `EDATE` move a date by whole months and stay within a shorter month.
 `CONTAINS` ignores case. `IFS` gives a blank when no condition is true.
 
+Also available: `SWITCH(value, match, result, ..., [default])`; row-wise `MIN` and
+`MAX` in a calculated column (the smallest or largest of one row's values, ignoring
+blanks and text); `DATE(year, month, day)`, where a month or day out of range rolls
+into the next period; `WEEKDAY(date, [type])` with type 1 (Sunday is 1, the default),
+2 (Monday is 1) or 3 (Monday is 0); `DAYS(end, start)`; `DATEDIF(start, end, "D")`
+(or `"M"`, `"Y"`) for whole days, months or years; `FIND(find, within, [start])`,
+which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
+`0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage) and the date
+formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
+`mmmm yyyy`, `yyyy-mm`, `yyyy`, `mmm` and `mmmm`; any other format is refused
+rather than guessed. When `DATEDIF` has an end before the start, or `FIND` does not
+find the text, a cell formula shows an error and a calculated column is blank.
+
 ## Pivots
 
 **Pivot** opens a new worksheet beside your data, with the same table, filters
