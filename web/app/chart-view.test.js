@@ -17,8 +17,8 @@ const size = { width: 640, height: 360 };
 
 test("the palette repeats after twelve colours", () => {
 	assert.equal(paletteColor(0), chartPalette[0]);
-	assert.equal(paletteColor(12), chartPalette[0]);
-	assert.equal(paletteColor(13), chartPalette[1]);
+	assert.equal(chartPalette.length, 8);
+	assert.equal(paletteColor(8), "var(--series-other)", "a ninth colour is never a repeat");
 });
 
 test("values are shown in full, or compactly for axis labels", () => {
@@ -248,9 +248,9 @@ test("new charts start at a width that fits several in a row", () => {
 });
 
 test("a number tile turns off the legend and labels options", () => {
-	assert.deepEqual(dialogOptions("kpi"), { legendDisabled: true, labelsDisabled: true, secondValue: false });
-	assert.deepEqual(dialogOptions("bar"), { legendDisabled: false, labelsDisabled: false, secondValue: false });
-	assert.deepEqual(dialogOptions("scatter"), { legendDisabled: false, labelsDisabled: true, secondValue: true }, "a scatter chart asks for a second value");
+	assert.deepEqual(dialogOptions("kpi"), { legendDisabled: true, labelsDisabled: true, secondValue: false, sortDisabled: true });
+	assert.deepEqual(dialogOptions("bar"), { legendDisabled: false, labelsDisabled: false, secondValue: false, sortDisabled: false });
+	assert.deepEqual(dialogOptions("scatter"), { legendDisabled: false, labelsDisabled: true, secondValue: true, sortDisabled: true }, "a scatter chart asks for a second value");
 });
 
 test("a saved value choice is kept inside the pivot's current values", () => {

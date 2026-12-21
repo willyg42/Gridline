@@ -6,6 +6,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
+import { pivotRowPlan } from "./pivot-rows.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
@@ -114,12 +115,59 @@ export function drillThroughPivot(path) {
 	actions.drillThroughPath(path || [], { truncated: state.pivotResult?.leaf?.truncated });
 }
 
+// labelCellFor draws one row label: its indent (compact), the button that
+// opens and closes a group, and the button that shows the rows behind it.
+function labelCellFor(label, index, node, tabular, depth) {
+	const cell = document.createElement("td");
+	cell.className = index ? "pivot-field-label" : "pivot-row-label";
+	if (!label.text) return cell;
+	const content = document.createElement("div");
+	content.className = "pivot-label";
+	if (!tabular) content.style.paddingLeft = `${label.level * 18}px`;
+	if (label.toggle) {
+		const group = label.toggle;
+		const shut = state.pivotCollapsed.has(group.key);
+		const toggle = document.createElement("button");
+		toggle.type = "button";
+		toggle.textContent = shut ? "▶" : "▼";
+		toggle.setAttribute("aria-expanded", String(!shut));
+		toggle.setAttribute("aria-label", `${shut ? "Expand" : "Collapse"} ${group.label}`);
+		toggle.addEventListener("click", () => {
+			if (shut) state.pivotCollapsed.delete(group.key);
+			else state.pivotCollapsed.add(group.key);
+			renderPivotGrid();
+		});
+		content.append(toggle);
+	} else {
+		// Keep the text in line with labels that have a button.
+		const space = document.createElement("span");
+		if (depth > 1 && (!tabular || label.level < depth - 1)) space.className = "pivot-toggle-space";
+		content.append(space);
+	}
+	const text = document.createElement("span");
+	text.textContent = label.text;
+	content.append(text);
+	if (label.drill) {
+		const drill = document.createElement("button");
+		drill.type = "button";
+		drill.className = "pivot-drill";
+		drill.textContent = "↗";
+		drill.setAttribute("aria-label", `Show underlying rows for ${node.label}`);
+		drill.addEventListener("click", () => drillThroughPivot(node.path));
+		content.append(drill);
+	}
+	cell.append(content);
+	return cell;
+}
+
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
 	const typeOf = (key) => measureMetadata.get(key)?.type || "number";
-	const rowFieldLabel = pivotRowHeading(matrix.rowFields, state.availableColumns);
 	const layout = pivotLayout(state.pivot);
+	// Tabular gives each row field a column; with one field the layouts are the same.
+	const tabular = layout.layout === "tabular" && matrix.rowFields.length > 1;
+	const labelHeadings = tabular ? matrix.rowFields.map((field) => pivotRowHeading([field], state.availableColumns)) : [pivotRowHeading(matrix.rowFields, state.availableColumns)];
 	// Rows only: the totals are the values, so the per-column block is skipped and the
 	// total column cannot be hidden. Columns only: one row of totals, so the separate
 	// grand total row is skipped.
@@ -141,15 +189,17 @@ export function renderPivotGrid() {
 	const corner = document.createElement("th");
 	corner.className = "row-number";
 	corner.textContent = "#";
-	const rowHeader = document.createElement("th");
-	rowHeader.className = "pivot-row-label";
 	const labelSort = state.pivot.labelSort;
-	rowHeader.textContent = `${rowFieldLabel}${labelSort === "asc" ? " ↑" : labelSort === "desc" ? " ↓" : ""}`;
-	if (!columnsOnly) {
-		rowHeader.title = "Sort rows by label";
-		rowHeader.addEventListener("click", sortPivotLabels);
-	}
-	header.append(corner, rowHeader);
+	header.append(corner, ...labelHeadings.map((heading, index) => {
+		const rowHeader = document.createElement("th");
+		rowHeader.className = index ? "pivot-field-label" : "pivot-row-label";
+		rowHeader.textContent = `${heading}${labelSort === "asc" ? " ↑" : labelSort === "desc" ? " ↓" : ""}`;
+		if (!columnsOnly) {
+			rowHeader.title = "Sort rows by label";
+			rowHeader.addEventListener("click", sortPivotLabels);
+		}
+		return rowHeader;
+	}));
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
@@ -177,77 +227,43 @@ export function renderPivotGrid() {
 	// Running totals and prior-year values are worked out along the pivot's time field.
 	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
 	let visibleIndex = 0;
-	const appendRows = (nodes) => {
-		for (const node of nodes) {
-			const row = document.createElement("tr");
-			const parent = node.children.length > 0;
-			if (parent) row.className = "pivot-parent-row";
-			// An outer row shows its subtotals unless the switch is off.
-			const showValues = !parent || layout.subtotals;
-			const numberCell = document.createElement("td");
-			numberCell.className = "row-number";
-			numberCell.textContent = number.format(++visibleIndex);
-			const labelCell = document.createElement("td");
-			labelCell.className = "pivot-row-label";
-			const label = document.createElement("div");
-			label.className = "pivot-label";
-			label.style.paddingLeft = `${node.level * 18}px`;
-			if (parent) {
-				const toggle = document.createElement("button");
-				toggle.type = "button";
-				toggle.textContent = state.pivotCollapsed.has(node.key) ? "▶" : "▼";
-				toggle.setAttribute("aria-label", `${state.pivotCollapsed.has(node.key) ? "Expand" : "Collapse"} ${node.label}`);
-				toggle.addEventListener("click", () => {
-					if (state.pivotCollapsed.has(node.key)) state.pivotCollapsed.delete(node.key);
-					else state.pivotCollapsed.add(node.key);
-					renderPivotGrid();
-				});
-				label.append(toggle);
-			} else label.append(document.createElement("span"));
-			const text = document.createElement("span");
-			text.textContent = node.label;
-			label.append(text);
-			const drill = document.createElement("button");
-			drill.type = "button";
-			drill.className = "pivot-drill";
-			drill.textContent = "↗";
-			drill.setAttribute("aria-label", `Show underlying rows for ${node.label}`);
-			drill.addEventListener("click", () => drillThroughPivot(node.path));
-			label.append(drill);
-			labelCell.append(label);
-			row.append(numberCell, labelCell);
-			const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
-			const sourceFor = (column) => (column ? (node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`)) : undefined);
-			for (const [columnIndex, column] of valueColumns.entries()) {
-				const source = sourceFor(column);
-				const previous = sourceFor(valueColumns[columnIndex - 1]);
-				for (const measure of matrix.measures) {
-					const key = matrix.aggregateKey(measure);
-					const cell = document.createElement("td");
-					cell.className = "pivot-value";
-					if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, time: timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
-					if (source && node.leaf) {
-						cell.title = "Double-click to show underlying rows";
-						cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
-					}
-					row.append(cell);
+	const plan = pivotRowPlan(sortRowNodes(matrix.rows, labelSort), { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: state.pivotCollapsed, depth: matrix.rowFields.length });
+	for (const { node, kind, values: showValues, labels } of plan) {
+		const row = document.createElement("tr");
+		if (kind !== "leaf") row.className = kind === "subtotal" ? "pivot-parent-row pivot-subtotal-row" : "pivot-parent-row";
+		const numberCell = document.createElement("td");
+		numberCell.className = "row-number";
+		numberCell.textContent = number.format(++visibleIndex);
+		row.append(numberCell, ...labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length)));
+		const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
+		const sourceFor = (column) => (column ? (node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`)) : undefined);
+		for (const [columnIndex, column] of valueColumns.entries()) {
+			const source = sourceFor(column);
+			const previous = sourceFor(valueColumns[columnIndex - 1]);
+			for (const measure of matrix.measures) {
+				const key = matrix.aggregateKey(measure);
+				const cell = document.createElement("td");
+				cell.className = "pivot-value";
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, time: timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
+				if (source && node.leaf) {
+					cell.title = "Double-click to show underlying rows";
+					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 				}
+				row.append(cell);
 			}
-			if (showTotalColumn) {
-				for (const measure of matrix.measures) {
-					const key = matrix.aggregateKey(measure);
-					const cell = document.createElement("td");
-					cell.className = "pivot-value pivot-total-cell";
-					if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
-					if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
-					row.append(cell);
-				}
-			}
-			fragment.append(row);
-			if (parent && !state.pivotCollapsed.has(node.key)) appendRows(node.children);
 		}
-	};
-	appendRows(sortRowNodes(matrix.rows, labelSort));
+		if (showTotalColumn) {
+			for (const measure of matrix.measures) {
+				const key = matrix.aggregateKey(measure);
+				const cell = document.createElement("td");
+				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
+				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
+				row.append(cell);
+			}
+		}
+		fragment.append(row);
+	}
 	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header, visibleIndex, matrix);
 	const totalRow = document.createElement("tr");
 	totalRow.className = "pivot-total-row";
@@ -262,6 +278,11 @@ export function renderPivotGrid() {
 	totalLabel.textContent = rowsHidden ? "All rows" : "Grand total";
 	if (rowsHidden) totalLabel.title = "Includes rows hidden by the Top or value rule";
 	totalRow.append(totalNumber, totalLabel);
+	for (let extra = 1; extra < labelHeadings.length; extra += 1) {
+		const blank = document.createElement("td");
+		blank.className = "pivot-field-label";
+		totalRow.append(blank);
+	}
 	for (const [columnIndex, column] of valueColumns.entries()) {
 		const columnTotal = matrix.columnTotals.get(column.key);
 		const previousTotal = columnIndex ? matrix.columnTotals.get(valueColumns[columnIndex - 1].key) : null;

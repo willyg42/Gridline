@@ -45,11 +45,14 @@ export function varianceChoice(measure) {
 // showAsLabel is the short note added to a value's heading, or "" for normal.
 export const showAsLabel = (measure) => showAsOptions.find(([value]) => value === measure?.showAs && value !== "normal")?.[1] || "";
 
-// pivotLayout reads the total and subtotal switches; each is on unless saved off.
+// pivotLayout reads how the pivot is laid out: the total and subtotal switches
+// (each on unless saved off), compact or tabular, and where subtotals sit.
 export const pivotLayout = (pivot) => ({
 	grandTotalRow: pivot?.grandTotalRow !== false,
 	grandTotalColumn: pivot?.grandTotalColumn !== false,
 	subtotals: pivot?.subtotals !== false,
+	layout: pivot?.layout === "tabular" ? "tabular" : "compact",
+	subtotalsAt: pivot?.subtotalsAt === "bottom" ? "bottom" : "top",
 });
 
 // nextLabelSort cycles the row label sort: ascending, descending, off.

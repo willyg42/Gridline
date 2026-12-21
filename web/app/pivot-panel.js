@@ -18,6 +18,8 @@ import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
+import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
+import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
 
@@ -134,6 +136,86 @@ function addValueFromField(key) {
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures.push(measure);
 	draftChanged();
+}
+
+// fieldMenuButton is the ⋯ button that offers every move dragging can make.
+// index is the field's position in rows, columns or values.
+function fieldMenuButton(place, keyOf, label, index = 0) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "pivot-field-menu";
+	button.textContent = "⋯";
+	button.title = "Move or remove";
+	button.setAttribute("aria-label", `Move ${label}`);
+	button.setAttribute("aria-haspopup", "menu");
+	button.dataset.place = place;
+	button.dataset.index = String(index);
+	button.addEventListener("click", () => openPivotFieldMenu(button, label, pivotFieldMenu(state.pivotDraft, place, keyOf(), index), (id) => runFieldMove(id, place, keyOf(), index)));
+	return button;
+}
+
+// openMenuOnRightClick gives a field the same menu under the right mouse button.
+function openMenuOnRightClick(item, button) {
+	item.addEventListener("contextmenu", (event) => {
+		event.preventDefault();
+		button.click();
+	});
+}
+
+function runFieldMove(id, place, key, index) {
+	const draft = state.pivotDraft;
+	if (!draft) return;
+	// The field's new home, so the keyboard stays on it after the panel redraws.
+	let home = [place, index];
+	if (id === "rows" || id === "columns") {
+		addPivotField(id, key);
+		home = [id, draft[id].indexOf(key)];
+	} else if (id === "values") {
+		addValueFromField(key);
+		home = ["values", draft.measures.length - 1];
+	} else if (id === "filters") {
+		elements.pivotFilterColumn.value = splitDimension(key).column;
+		refreshFilterForm();
+		suggestFilterValues();
+		(elements.pivotFilterValue.hidden ? elements.pivotFilterOperator : elements.pivotFilterValue).focus();
+		return;
+	} else if (id === "settings") {
+		openValueSettings(draft.measures[index]);
+		return;
+	} else if (id === "up" || id === "down") {
+		const offset = id === "up" ? -1 : 1;
+		if (place === "values") {
+			Object.assign(draft, moveMeasure(draft, index, offset));
+			draftChanged();
+		} else addPivotField(place, key, index + offset);
+		home = [place, index + offset];
+	} else if (id === "remove") {
+		if (place === "values") Object.assign(draft, withoutMeasure(draft, index));
+		else removeAxisField(place, index);
+		draftChanged();
+		home = [place, Math.max(0, index - 1)];
+	}
+	(elements.pivotPanel.querySelector(`.pivot-field-menu[data-place="${home[0]}"][data-index="${home[1]}"]`) || elements.pivotFieldSearch).focus();
+}
+
+function removeAxisField(axis, index) {
+	const draft = state.pivotDraft;
+	const [key] = draft[axis].splice(index, 1);
+	if (axis === "rows" && draft.rowRule?.field === key) draft.rowRule = null;
+}
+
+// setLayoutOption changes how the pivot is drawn. The numbers are already here,
+// so a pivot in force changes at once, without another query.
+function setLayoutOption(field, value) {
+	if (!state.pivotDraft) return;
+	for (const pivot of [state.pivotDraft, ...(pivotActive() ? [state.pivot] : [])]) {
+		if (value === undefined) delete pivot[field];
+		else pivot[field] = value;
+	}
+	setUnavailable(elements.pivotSubtotalsAt, elements.pivotSubtotals.checked ? "" : "Turn on Subtotals first");
+	if (!pivotActive()) return;
+	actions.persistWorkbook();
+	if (state.pivotResult) actions.render();
 }
 
 // toggleFieldUse is the field list's checkbox: a number becomes a Sum in Values,
@@ -278,6 +360,7 @@ function topRowsButton(draft, field) {
 }
 
 function renderPivotPanel() {
+	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	elements.pivotFields.replaceChildren();
 	for (const column of pivotFields(state.availableColumns, elements.pivotFieldSearch.value)) {
@@ -306,7 +389,9 @@ function renderPivotPanel() {
 		tick.addEventListener("change", () => toggleFieldUse(column, pickedKey(), tick.checked));
 		field.append(tick, name);
 		if (column.type === "date") field.append(bucketSelect(column.label, fieldBuckets.get(column.key) || "", (bucket) => fieldBuckets.set(column.key, bucket)));
-		field.append(rowButton, columnButton);
+		const menuButton = fieldMenuButton("list", pickedKey, column.label);
+		openMenuOnRightClick(field, menuButton);
+		field.append(rowButton, columnButton, menuButton);
 		elements.pivotFields.append(field);
 	}
 	for (const [axis, container] of [["rows", elements.pivotRows], ["columns", elements.pivotColumns]]) {
@@ -329,10 +414,11 @@ function renderPivotPanel() {
 			remove.textContent = "×";
 			remove.title = `Remove ${label.textContent}`;
 			remove.addEventListener("click", () => {
-				draft[axis].splice(index, 1);
-				if (axis === "rows" && draft.rowRule?.field === key) draft.rowRule = null;
+				removeAxisField(axis, index);
 				draftChanged();
 			});
+			const menuButton = fieldMenuButton(axis, () => key, dimensionLabel(state.availableColumns, key), index);
+			openMenuOnRightClick(item, menuButton);
 			const { column: baseKey, bucket } = splitDimension(key);
 			const baseColumn = state.availableColumns.find((column) => column.key === baseKey);
 			if (baseColumn?.type === "date") {
@@ -342,8 +428,8 @@ function renderPivotPanel() {
 					// A ranking on this field follows it to its new date bucket.
 					if (axis === "rows" && draft.rowRule?.field === key) draft.rowRule = { ...draft.rowRule, field: draft[axis][index] };
 					draftChanged();
-				}), remove);
-			} else item.append(label, remove);
+				}), menuButton, remove);
+			} else item.append(label, menuButton, remove);
 			if (axis === "rows") item.append(topRowsButton(draft, key));
 			container.append(item);
 		});
@@ -356,6 +442,9 @@ function renderPivotPanel() {
 	elements.pivotGrandTotalRow.checked = layout.grandTotalRow;
 	elements.pivotGrandTotalColumn.checked = layout.grandTotalColumn;
 	elements.pivotSubtotals.checked = layout.subtotals;
+	elements.pivotLayoutForm.value = layout.layout;
+	elements.pivotSubtotalsAt.value = layout.subtotalsAt;
+	setUnavailable(elements.pivotSubtotalsAt, layout.subtotals ? "" : "Turn on Subtotals first");
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
@@ -389,7 +478,9 @@ function buildPivotMeasureControl(measure, index) {
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
 		draftChanged();
 	});
-	row.append(name, settings, remove);
+	const menuButton = fieldMenuButton("values", () => measure.column, name.textContent, index);
+	openMenuOnRightClick(row, menuButton);
+	row.append(name, settings, menuButton, remove);
 	return row;
 }
 
@@ -603,7 +694,11 @@ function applyPivot({ keepOpen = false } = {}) {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
+	const before = state.pivot.measures || [];
 	state.pivot = appliedShape(draft);
+	for (const object of activeWorksheet()?.objects || []) {
+		if (object.type === "chart") object.config = chartMeasuresAfter(object.config, before, state.pivot.measures, measureKeyOf);
+	}
 	state.pivotResult = null;
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
@@ -664,12 +759,10 @@ export function registerPivotEvents() {
 		addValueFromField(state.pivotDraggedField);
 	});
 	for (const [control, field] of [[elements.pivotGrandTotalRow, "grandTotalRow"], [elements.pivotGrandTotalColumn, "grandTotalColumn"], [elements.pivotSubtotals, "subtotals"]]) {
-		control.addEventListener("change", () => {
-			if (!state.pivotDraft) return;
-			if (control.checked) delete state.pivotDraft[field];
-			else state.pivotDraft[field] = false;
-		});
+		control.addEventListener("change", () => setLayoutOption(field, control.checked ? undefined : false));
 	}
+	elements.pivotLayoutForm.addEventListener("change", () => setLayoutOption("layout", elements.pivotLayoutForm.value === "tabular" ? "tabular" : undefined));
+	elements.pivotSubtotalsAt.addEventListener("change", () => setLayoutOption("subtotalsAt", elements.pivotSubtotalsAt.value === "bottom" ? "bottom" : undefined));
 	elements.pivotFiscalStart.replaceChildren(...months.map((name, index) => new Option(name, String(index + 1))));
 	elements.pivotFiscalStart.addEventListener("change", () => {
 		const draft = state.pivotDraft;

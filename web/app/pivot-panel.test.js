@@ -118,7 +118,7 @@ test("a field dropped on Values becomes a sum or a count, and moves out of its a
 
 test("the remove button takes a field off its axis", () => {
 	setUp({ rows: ["Region", "Status"], columns: ["Year"], measures: [] });
-	const remove = rowItems()[0].children[1];
+	const remove = rowItems()[0].children.find((child) => child.textContent === "×");
 	remove.fire("click");
 	assert.deepEqual(state.pivotDraft.rows, ["Status"]);
 	assert.equal(rowItems().length, 1, "the panel is redrawn");

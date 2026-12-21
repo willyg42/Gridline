@@ -5,6 +5,32 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Compact or tabular pivots.** Row fields share one indented column, or take
+  a column each with the labels repeated on every row, for copying. Subtotals
+  sit at the top or the bottom of each group. Layout changes apply at once,
+  without another query.
+- **A menu on every pivot field.** Add or move a field to Rows, Columns, Values
+  or Filters, move it up or down, or remove it, with the keyboard or the mouse.
+- **Charts as tables.** A button on each chart shows its numbers as a table.
+- **Charts start as the kind that suits the pivot.** A date gives a line, a
+  category gives bars with the largest first, and two values give a scatter. A
+  new Order setting chooses between largest first and the pivot's order.
+
+### Changed
+
+- Pivot totals are marked by weight and a rule, and ordinary pivot rows are no
+  longer bold.
+- Chart colours are chosen separately for the light and dark themes, in an
+  order that stays distinct for colour-blind readers. A chart now draws at most
+  8 series instead of 12, so no colour is used twice.
+
+### Fixed
+
+- A chart keeps showing the same value when the pivot's values are reordered or
+  one before it is removed.
+
 ## 0.98.0 - 2026-12-21
 
 ### Added

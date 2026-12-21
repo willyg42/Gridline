@@ -219,6 +219,30 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+	await step("starts a chart as its pivot suggests, largest first, and shows it as a table", async () => {
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		assert(await page.eval("$('chartType').value + ':' + $('chartSort').value") === "bar:value", "a category starts as bars, largest first");
+		await page.eval("$('chartTitle').value = 'Table view'; $('chartForm').requestSubmit(); true");
+		const card = "[...document.querySelectorAll('#chartDock .chart-card')].find((item) => item.querySelector('header strong').textContent === 'Table view')";
+		await page.until(`Boolean(${card}?.querySelector('rect.chart-mark'))`, "the bars");
+		const heights = await page.eval(`[...${card}.querySelectorAll('rect.chart-mark')].map((bar) => Number(bar.getAttribute('height')))`);
+		assert(heights.length > 2 && heights.every((height, index) => !index || height <= heights[index - 1] + 0.01), `the bars fall from the largest: ${heights}`);
+		const paint = await page.eval(`getComputedStyle(${card}.querySelector('rect.chart-mark')).fill`);
+		assert(/^rgb/.test(paint) && paint !== "rgb(0, 0, 0)", `the series colour token is resolved: ${paint}`);
+		await page.eval(`${card}.querySelector('.chart-table-button').focus(); true`);
+		await page.press("Enter");
+		await page.until(`${card}.querySelectorAll('.chart-table tbody tr').length === ${heights.length} && !${card}.querySelector('svg')`, "a table row per bar");
+		assert(await page.eval(`${card}.querySelector('.chart-table thead').textContent.includes('Region') && document.activeElement === ${card}.querySelector('.chart-table-button[aria-pressed=true]')`), "the table names its columns and focus stays on the switch");
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"showTable\":true'))", "the choice to be saved");
+		await page.press("Enter");
+		await page.until(`Boolean(${card}.querySelector('rect.chart-mark'))`, "the chart to come back");
+		await page.eval(`${card}.querySelector('.chart-card-header button:last-child').click(); $('exitPivotButton').click(); true`);
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("resizes and collapses the chart dock, and keeps both in the workbook", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

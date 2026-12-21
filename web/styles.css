@@ -103,6 +103,16 @@
   --red-47: #b34e58;
   --red-47-2: #b45252;
   --teal-43: #187459;
+  /* Chart series, in order. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --series-other: #767676;
   /* Formula reference colours. */
   --ref-0: #1a6fd6;
   --ref-1: #c5221f;
@@ -231,6 +241,16 @@
   --red-47: #e08a92;
   --red-47-2: #e08a8a;
   --teal-43: #82dcc1;
+  /* Chart series, in order. */
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+  --series-other: #8f8f8f;
   /* Formula reference colours. */
   --ref-0: #8ab4f8;
   --ref-1: #f28b82;
@@ -360,6 +380,16 @@
     --red-47: #e08a92;
     --red-47-2: #e08a8a;
     --teal-43: #82dcc1;
+    /* Chart series, in order. */
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+    --series-4: #d28e05;
+    --series-5: #e24d8b;
+    --series-6: #0aac23;
+    --series-7: #9887ef;
+    --series-8: #eb6263;
+    --series-other: #8f8f8f;
     /* Formula reference colours. */
     --ref-0: #8ab4f8;
     --ref-1: #f28b82;
@@ -587,7 +617,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .pivot-search input { width: 100%; border: 0; outline: 0; font-size: 10px; }
 .pivot-builder { display: grid; grid-template-columns: minmax(180px, .8fr) minmax(300px, 1.4fr); gap: 12px; }
 .pivot-builder section > strong, .pivot-wells section > strong { font-size: 10px; }
-.pivot-fields { display: grid; gap: 5px; max-height: min(56vh, 560px); margin-top: 7px; overflow-x: hidden; overflow-y: auto; }
+.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; max-height: min(56vh, 560px); margin-top: 7px; overflow-x: hidden; overflow-y: auto; }
 .pivot-field input[type=checkbox] { margin: 0; }
 .pivot-field, .pivot-axis-field { display: flex; align-items: center; gap: 6px; min-height: 31px; padding: 5px 7px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); font-size: 9px; }
 .pivot-field { cursor: grab; }
@@ -600,12 +630,15 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .pivot-drop-zone.drag-over { border-color: var(--blue-68); background: var(--grey-97-2); }
 .pivot-axis-field { min-width: 110px; cursor: grab; background: var(--surface); }
 .pivot-measures { display: grid; gap: 5px; margin-top: 5px; }
-.pivot-measure { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; gap: 5px; align-items: center; }
+.pivot-measure { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px 28px; gap: 5px; align-items: center; }
 .pivot-measure > span { overflow: hidden; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--surface); font-size: 10px; line-height: 29px; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-measure > button { height: 31px; }
 .pivot-measure > .pivot-measure-settings { border-color: var(--line-strong); background: var(--canvas); color: var(--blue-41); }
 .pivot-measure select { min-width: 0; height: 31px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); font-size: 9px; }
 .pivot-measure button { border: 1px solid var(--grey-87); border-radius: 7px; background: var(--grey-98-2); color: var(--red-47-2); }
+.pivot-measure > .pivot-field-menu { border-color: var(--line-strong); background: var(--canvas); color: var(--blue-41); }
+.pivot-field .pivot-field-menu, .pivot-axis-field .pivot-field-menu { flex: 0 0 auto; min-width: 22px; height: 20px; padding: 0; font-size: 12px; line-height: 1; }
+.pivot-field .pivot-bucket { min-width: 0; flex: 0 1 auto; }
 .pivot-measure input { min-width: 0; height: 31px; padding: 0 7px; border: 1px solid var(--line); border-radius: 7px; font-size: 9px; }
 .pivot-row-rules { padding-top: 7px; border-top: 1px solid var(--grey-95); }
 .pivot-rule-grid { display: grid; grid-template-columns: 1.2fr 1fr .9fr 1fr .75fr; gap: 5px; margin-top: 6px; }
@@ -836,6 +869,13 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .chart-slice { stroke: var(--surface); stroke-width: 1.5; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
 .chart-mark:hover { opacity: .72; }
+.chart-card-header button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
+.chart-table { height: 100%; overflow: auto; }
+.chart-table table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.chart-table caption { padding: 0 0 6px; color: var(--text-muted); text-align: left; }
+.chart-table th, .chart-table td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.chart-table th:first-child { text-align: left; }
+.chart-table thead th { position: sticky; top: 0; background: var(--surface); color: var(--text-muted); }
 .chart-legend { position: absolute; right: 11px; top: 8px; display: flex; max-width: 68%; flex-wrap: wrap; justify-content: flex-end; gap: 5px 10px; color: var(--blue-47); font-size: 8px; pointer-events: none; }
 .chart-legend span { display: inline-flex; min-width: 0; align-items: center; gap: 4px; }
 .chart-legend i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 2px; }
@@ -898,6 +938,14 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .pivot-label:hover .pivot-drill, .pivot-drill:focus-visible { opacity: 1; }
 .pivot-parent-row td { background: var(--grey-99); font-weight: 700; }
 .pivot-total-cell, .pivot-total-row td { background: var(--grey-97-3); font-weight: 700; }
+/* Totals are marked by weight and a rule as well as by shade; other rows are regular. */
+.data-grid tr:not(.pivot-parent-row):not(.pivot-total-row) td:is(.pivot-row-label, .pivot-field-label, .pivot-only-value) { background: var(--surface); font-weight: 400; }
+.pivot-toggle-space { flex: 0 0 20px; }
+.data-grid .pivot-total-row td { border-top: 2px solid var(--text-muted); }
+.data-grid .pivot-subtotal-row td { border-top: 1px solid var(--text-muted); }
+.data-grid :not(.pivot-total-cell) + .pivot-total-cell:not(.pivot-only-value) { border-left: 1px solid var(--text-muted); }
+.data-grid .pivot-field-label { min-width: 150px; font-weight: 600; text-align: left; }
+.data-grid th.pivot-field-label { cursor: pointer; }
 .pivot-value { text-align: right; font-variant-numeric: tabular-nums; }
 .column-heading { display: grid; grid-template-columns: 24px minmax(0, 1fr) 22px; align-items: center; gap: 5px; }
 .column-label { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -1170,7 +1218,7 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .server-workbook-list .owner { color: var(--blue-47); font-weight: 400; }
 .server-workbook-list .large-export-info { flex: 1 1 auto; min-width: 0; padding: 10px 12px; color: var(--blue-21); font-size: 13px; overflow-wrap: anywhere; }
 .server-workbook-list .large-export-info + .row-action { margin-left: 0; }
-.context-menu { position: fixed; right: auto; max-height: calc(100vh - 8px); overflow-y: auto; }
+.context-menu { position: fixed; z-index: 41; right: auto; max-height: calc(100vh - 8px); overflow-y: auto; }
 
 /* Find in the loaded rows (Ctrl+F). */
 .find-bar { position: fixed; z-index: 40; top: 64px; right: 40px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 10px 30px var(--shadow); }
