@@ -1,14 +1,14 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, showAsFraction, sortRowNodes } from "./globals.js";
+import { buildPivotMatrix, showAsFraction, sortRowNodes, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { measureFormat, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel } from "./pivot-draft.js";
+import { measureFormat, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -38,12 +38,17 @@ export function sortPivotLabels() {
 
 // fillValue writes one value into a cell: its own number, or a share of the
 // grand, row or column total when the value is shown as a percentage.
-function fillValue(cell, measure, key, value, totals, type) {
+function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (value === undefined || value === null) {
 		cell.textContent = "—";
 		return;
 	}
 	const format = measureFormat(measure);
+	const choice = varianceChoice(measure);
+	if (choice.variance) {
+		fillVariance(cell, measure, key, value, context, type, format, choice);
+		return;
+	}
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
 		if (fraction === null) cell.textContent = "—";
@@ -53,6 +58,32 @@ function fillValue(cell, measure, key, value, totals, type) {
 	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
 	const shown = automatic ? Math.round(Number(value) * 1e6) / 1e6 : value;
 	actions.setCellContent(cell, shown, type, "", format);
+}
+
+// fillVariance shows how a value differs from another value in the same cell, or from the
+// same value in the column before: the difference (or the percentage), marked F or U for
+// favourable or unfavourable by the value's direction, and flagged when the change is large.
+function fillVariance(cell, measure, key, value, context, type, format, choice) {
+	if (choice.needsValue && !measure.compareTo) {
+		cell.textContent = "—";
+		cell.title = "Choose a value to compare with in this value's settings";
+		return;
+	}
+	const base = choice.needsValue ? context.source?.[measure.compareTo] : context.previous?.[key];
+	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove });
+	if (!result) {
+		cell.textContent = "—";
+		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
+		return;
+	}
+	if (measure.showAs.startsWith("percent")) actions.setCellContent(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: format?.decimals ?? 1 });
+	else actions.setCellContent(cell, result.amount, type, "", format);
+	const sign = result.amount > 0 ? "+" : "";
+	const mark = result.favourable === null ? "" : result.favourable ? " F" : " U";
+	cell.textContent = `${sign}${cell.textContent}${mark}`;
+	if (result.favourable !== null) cell.classList.add(result.favourable ? "variance-favourable" : "variance-unfavourable");
+	if (result.flagged) cell.classList.add("variance-flag");
+	cell.title = `${result.favourable === null ? "No change" : result.favourable ? "Favourable" : "Unfavourable"}${result.flagged ? ", at or over the flag threshold" : ""}: ${value} compared with ${base}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -74,7 +105,14 @@ export function renderPivotGrid() {
 	const valueColumns = rowsOnly ? [] : matrix.columns;
 	const showTotalColumn = rowsOnly || layout.grandTotalColumn;
 	// A custom value name is kept in the browser, so renaming never re-queries.
-	const heading = (measure, key) => `${measureName(measure.name) || measureMetadata.get(key)?.label || key}${showAsLabel(measure) ? ` (${showAsLabel(measure)})` : ""}`;
+	const valueLabel = (measure, key) => measureName(measure.name) || measureMetadata.get(key)?.label || key;
+	// A comparison names the value it compares with: "Difference from Budget".
+	const showLabel = (measure) => {
+		const base = showAsLabel(measure);
+		const other = matrix.measures.find((item) => matrix.aggregateKey(item) === measure.compareTo);
+		return other && base.includes("another value") ? base.replace("another value", valueLabel(other, measure.compareTo)) : base;
+	};
+	const heading = (measure, key) => `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`;
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
 	corner.className = "row-number";
@@ -153,13 +191,15 @@ export function renderPivotGrid() {
 			labelCell.append(label);
 			row.append(numberCell, labelCell);
 			const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
-			for (const column of valueColumns) {
-				const source = node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`);
+			const sourceFor = (column) => (column ? (node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`)) : undefined);
+			for (const [columnIndex, column] of valueColumns.entries()) {
+				const source = sourceFor(column);
+				const previous = sourceFor(valueColumns[columnIndex - 1]);
 				for (const measure of matrix.measures) {
 					const key = matrix.aggregateKey(measure);
 					const cell = document.createElement("td");
 					cell.className = "pivot-value";
-					if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key));
+					if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous });
 					if (source && node.leaf) {
 						cell.title = "Double-click to show underlying rows";
 						cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -172,7 +212,7 @@ export function renderPivotGrid() {
 					const key = matrix.aggregateKey(measure);
 					const cell = document.createElement("td");
 					cell.className = "pivot-value pivot-total-cell";
-					if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key));
+					if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null });
 					if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 					row.append(cell);
 				}
@@ -196,13 +236,14 @@ export function renderPivotGrid() {
 	totalLabel.textContent = rowsHidden ? "All rows" : "Grand total";
 	if (rowsHidden) totalLabel.title = "Includes rows hidden by the Top or value rule";
 	totalRow.append(totalNumber, totalLabel);
-	for (const column of valueColumns) {
+	for (const [columnIndex, column] of valueColumns.entries()) {
 		const columnTotal = matrix.columnTotals.get(column.key);
+		const previousTotal = columnIndex ? matrix.columnTotals.get(valueColumns[columnIndex - 1].key) : null;
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value";
-			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key));
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { source: columnTotal, previous: previousTotal });
 			cell.addEventListener("dblclick", () => drillThroughPivot(column.path));
 			totalRow.append(cell);
 		}
@@ -212,7 +253,7 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value pivot-total-cell";
-			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key));
+			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key), { source: grand, previous: null });
 			cell.addEventListener("dblclick", () => drillThroughPivot([]));
 			totalRow.append(cell);
 		}

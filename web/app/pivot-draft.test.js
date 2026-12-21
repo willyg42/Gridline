@@ -355,3 +355,14 @@ test("a named number format gives the measure its code, with the chosen decimals
 	assert.deepEqual(measureFormat({ format: "millions", decimals: 0 }), { numberFormat: "custom", code: '#,##0,,_);(#,##0,,);"–"_)' });
 	assert.deepEqual(measureFormat({ format: "currency", decimals: 2 }), { numberFormat: "currency", decimals: 2 });
 });
+
+test("a value's variance settings are read with safe defaults", async () => {
+	const { varianceChoice, showAsOptions } = await import("./pivot-draft.js");
+	assert.deepEqual(varianceChoice({ showAs: "normal" }), { variance: false, needsValue: false, direction: "higher", flagAbove: null });
+	assert.deepEqual(varianceChoice({ showAs: "percentOfRow" }), { variance: false, needsValue: false, direction: "higher", flagAbove: null });
+	assert.deepEqual(varianceChoice({ showAs: "diffFromValue", direction: "lower", flagAbove: "12.5" }), { variance: true, needsValue: true, direction: "lower", flagAbove: 12.5 });
+	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", flagAbove: null });
+	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
+	assert.equal(varianceChoice(undefined).variance, false);
+	assert.equal(showAsOptions.length, 8);
+});

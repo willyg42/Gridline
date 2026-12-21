@@ -102,3 +102,32 @@ test("rows sort by label at every level, with Blank last, or keep the server ord
 	assert.equal(sortRowNodes(tree, ""), tree);
 	assert.equal(tree[0].label, "b", "the input is left alone");
 });
+
+test("variance compares a value with a base and says whether the change is good", () => {
+	const { varianceOf } = require("./pivot-model.js");
+	assert.deepEqual(varianceOf("diffFromValue", 120, 100), { amount: 20, favourable: true, flagged: false });
+	assert.deepEqual(varianceOf("diffFromValue", 80, 100), { amount: -20, favourable: false, flagged: false });
+	assert.deepEqual(varianceOf("diffFromValue", 80, 100, { direction: "lower" }), { amount: -20, favourable: true, flagged: false }, "a cost that falls is favourable");
+	assert.deepEqual(varianceOf("diffFromValue", 120, 100, { direction: "lower" }), { amount: 20, favourable: false, flagged: false });
+	assert.deepEqual(varianceOf("percentDiffFromValue", 110, 100), { amount: 0.1, favourable: true, flagged: false });
+	assert.equal(varianceOf("percentDiffFromValue", -90, -100).amount, 0.1, "the size of the base, not its sign, scales a percentage");
+	assert.equal(varianceOf("diffFromValue", 100, 100).favourable, null, "no change is neither good nor bad");
+	assert.equal(varianceOf("percentDiffFromValue", 5, 0), null, "a percentage of zero is undefined");
+	assert.deepEqual(varianceOf("diffFromValue", 5, 0), { amount: 5, favourable: true, flagged: false });
+	for (const blank of [null, undefined, ""]) {
+		assert.equal(varianceOf("diffFromValue", blank, 1), null);
+		assert.equal(varianceOf("diffFromValue", 1, blank), null);
+	}
+	assert.equal(varianceOf("diffFromValue", "abc", 1), null);
+});
+
+test("a change at or over the threshold is flagged", () => {
+	const { varianceOf } = require("./pivot-model.js");
+	assert.equal(varianceOf("diffFromValue", 111, 100, { flagAbove: 10 }).flagged, true);
+	assert.equal(varianceOf("diffFromValue", 110, 100, { flagAbove: 10 }).flagged, true, "exactly at the threshold counts");
+	assert.equal(varianceOf("diffFromValue", 105, 100, { flagAbove: 10 }).flagged, false);
+	assert.equal(varianceOf("diffFromValue", 89, 100, { flagAbove: 10 }).flagged, true, "a fall counts the same as a rise");
+	assert.equal(varianceOf("diffFromValue", 5, 0, { flagAbove: 10 }).flagged, true, "a change from zero is flagged");
+	assert.equal(varianceOf("diffFromValue", 0, 0, { flagAbove: 10 }).flagged, false);
+	assert.equal(varianceOf("diffFromValue", 500, 100).flagged, false, "no threshold, no flag");
+});

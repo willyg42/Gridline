@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Variance values in pivots.** A value can be shown as its difference, or
+  percentage difference, from another value of the same pivot or from the previous
+  column. Mark whether higher or lower is favourable and each change shows F or U
+  with a colour; a flag threshold marks the changes large enough to comment on.
+  Worked out in the browser from the pivot's totals, so nothing is queried again.
+
 ## 0.81.0 - 2026-12-20
 
 ### Added

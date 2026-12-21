@@ -20,7 +20,24 @@ export const maximumPivotFilters = 10;
 export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"], ["accounting", "Accounting (1,234)"], ["thousands", "Thousands"], ["millions", "Millions"]];
 
 // "Show values as": a value can be its own number or a share of a total.
-export const showAsOptions = [["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"]];
+export const showAsOptions = [
+	["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"],
+	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"],
+	["diffFromPreviousColumn", "Difference from the previous column"], ["percentDiffFromPreviousColumn", "% difference from the previous column"],
+];
+
+// varianceChoice reads a value's variance settings: which kind it is, whether it compares
+// with another value, and the rules that say what counts as favourable and worth a flag.
+export function varianceChoice(measure) {
+	const kind = measure?.showAs || "normal";
+	const variance = kind.includes("iffFrom");
+	return {
+		variance,
+		needsValue: variance && kind.endsWith("Value"),
+		direction: measure?.direction === "lower" ? "lower" : "higher",
+		flagAbove: Number.isFinite(Number(measure?.flagAbove)) && measure?.flagAbove !== null && measure?.flagAbove !== "" && Number(measure.flagAbove) >= 0 ? Number(measure.flagAbove) : null,
+	};
+}
 
 // showAsLabel is the short note added to a value's heading, or "" for normal.
 export const showAsLabel = (measure) => showAsOptions.find(([value]) => value === measure?.showAs && value !== "normal")?.[1] || "";

@@ -1302,6 +1302,10 @@ td.format-color-yellow { color: var(--format-yellow); }
 .value-dialog-body { display: grid; gap: 10px; padding: 18px; }
 .value-dialog-body p { margin: 0; color: var(--c-667289); font-size: 12px; line-height: 1.45; }
 .value-dialog-body h2 { margin: 0 0 2px; font-size: 16px; }
+.value-dialog-body label[hidden] { display: none; }
+td.pivot-value.variance-favourable { color: var(--c-1b7f3b, #1b7f3b); }
+td.pivot-value.variance-unfavourable { color: var(--c-b3261e, #b3261e); }
+td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 currentColor; }
 .value-dialog-body label { display: grid; gap: 4px; color: var(--c-667289); font-size: 10px; font-weight: 700; }
 .value-dialog-body select, .value-dialog-body input { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--c-ffffff); font-size: 11px; }
 .value-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }

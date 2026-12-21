@@ -155,7 +155,7 @@ Gaps, checked against the code on 2026-12-20:
    text; parentheses for negatives; thousands and millions by display only;
    colour names; a dash for zero. It extends the current formats and is saved in
    the workbook. Values are never altered.
-2. **Variance measures in pivots.** A derived measure compares two measures or
+2. **Variance measures in pivots** *(built, v0.82.0 as "Show values as" choices; sign rules are per value, not per account class, and are worked out in the browser from the pivot results)*. A derived measure compares two measures or
    one measure across two periods: difference, percent difference, and a
    favourable or unfavourable label. Each field or account class carries a sign
    rule (revenue-like or expense-like) so the label is right; a threshold

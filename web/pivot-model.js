@@ -76,6 +76,33 @@
 		return number / denominator;
 	}
 
+	// varianceKinds are the "show values as" choices that compare a value with another one:
+	// with a second value in the same cell, or with the same value in the column before.
+	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn"];
+
+	// varianceOf compares a value with a base. amount is the difference, or the difference as
+	// a share of the base's size for a percent kind. favourable says whether the change is
+	// good: a rise is good when higher is better (the default, like revenue), a fall is good
+	// when lower is better (like cost); no change is neither. flagged is true when the change
+	// is at least flagAbove percent of the base. It returns null when there is nothing to
+	// compare, or when a percentage has a base of zero.
+	function varianceOf(kind, value, base, { direction = "higher", flagAbove = null } = {}) {
+		const blank = (item) => item === null || item === undefined || item === "";
+		if (blank(value) || blank(base)) return null;
+		const current = Number(value);
+		const reference = Number(base);
+		if (!Number.isFinite(current) || !Number.isFinite(reference)) return null;
+		const difference = current - reference;
+		const percent = kind.startsWith("percent");
+		if (percent && reference === 0) return null;
+		const change = reference === 0 ? (difference === 0 ? 0 : Infinity) : Math.abs(difference / reference);
+		return {
+			amount: percent ? difference / Math.abs(reference) : difference,
+			favourable: difference === 0 ? null : direction === "lower" ? difference < 0 : difference > 0,
+			flagged: Number.isFinite(Number(flagAbove)) && flagAbove !== null && change * 100 >= Number(flagAbove) && difference !== 0,
+		};
+	}
+
 	// sortRowNodes orders the row hierarchy by label at every level ("asc" or
 	// "desc"); any other direction keeps the server's order. Blank sorts last.
 	function sortRowNodes(nodes, direction) {
@@ -149,5 +176,5 @@
 		};
 	}
 
-	return { aggregateKey, buildPivotMatrix, labelFor, showAsFraction, sortRowNodes, tupleKey };
+	return { aggregateKey, buildPivotMatrix, labelFor, showAsFraction, sortRowNodes, tupleKey, varianceKinds, varianceOf };
 });
