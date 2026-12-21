@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.99.0 - 2026-12-21
+
 ### Added
 
 - **Compact or tabular pivots.** Row fields share one indented column, or take
