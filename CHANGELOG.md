@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.93.0 - 2026-12-21
+
 ### Added
 
 - **NULL reads null.** A cell with no value in Snowflake now reads *null* in
