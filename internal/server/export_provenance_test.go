@@ -1,0 +1,141 @@
+package server
+
+import (
+	"bytes"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/apache/arrow-go/v18/parquet/file"
+)
+
+const provenanceBody = `{"source":"` + demoSource + `","fileName":"Sales","format":"FORMAT","columns":["order_id","region"],"search":"","sort":"region","direction":"desc","filters":[{"column":"region","operator":"equals","value":"West"},{"column":"net_sales","operator":"greater_than","value":"1"}],"calculatedColumns":[{"key":"__calculated__x","name":"Double","expression":"=[net_sales]*2","type":"number"}]%s}`
+
+func downloadExport(t *testing.T, format, extra string) (exportResponse, []byte) {
+	t.Helper()
+	handler := identityApp().routes()
+	body := strings.Replace(strings.Replace(provenanceBody, "FORMAT", format, 1), "%s", extra, 1)
+	code, created, text := createExport(handler, "ana", body)
+	if code != http.StatusCreated {
+		t.Fatalf("%d %s", code, text)
+	}
+	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("download %d", recorder.Code)
+	}
+	return created, recorder.Body.Bytes()
+}
+
+func recordMap(sheet string) map[string]string {
+	// Reads the Provenance sheet's two inline-text columns back into a map.
+	out := map[string]string{}
+	rows := strings.Split(sheet, "<row>")
+	for _, row := range rows[1:] {
+		cells := strings.Split(row, "<t xml:space=\"preserve\">")
+		if len(cells) < 3 {
+			continue
+		}
+		key := cells[1][:strings.Index(cells[1], "</t>")]
+		value := cells[2][:strings.Index(cells[2], "</t>")]
+		out[key] = value
+	}
+	return out
+}
+
+func TestAnExcelExportCarriesItsProvenance(t *testing.T) {
+	created, data := downloadExport(t, "xlsx", "")
+	parts := sheetsOf(t, data)
+	if !strings.Contains(parts["xl/workbook.xml"], `name="Provenance"`) {
+		t.Fatal("the workbook must have a Provenance sheet")
+	}
+	record := recordMap(parts["xl/worksheets/sheet2.xml"])
+	for item, want := range map[string]string{
+		"Exported by": "ana", "File type": "xlsx", "Source": demoSource, "Kind": "Rows",
+		"Filter 1": "region equals West", "Filter 2": "net_sales greater than 1",
+		"Sort": "region desc", "Columns": "order_id, region", "Calculated column Double": "=[net_sales]*2",
+		"All matching rows included": "stopped at the row limit", "Search": "none",
+	} {
+		if got := record[item]; !strings.Contains(got, want) {
+			t.Errorf("%s = %q; want it to contain %q", item, got, want)
+		}
+	}
+	if record["Rows written"] == "" || record["Rows written"] == "0" {
+		t.Errorf("rows written = %q", record["Rows written"])
+	}
+	if !strings.Contains(record["Table read as of"], "not pinned") || record["Exported at (UTC)"] == "" {
+		t.Errorf("time lines: %v", record)
+	}
+	if len(created.Record) == 0 {
+		t.Error("the create response carries the record for the browser's note")
+	}
+	for item, value := range record {
+		if strings.Contains(strings.ToLower(item+value), "password") || strings.Contains(strings.ToLower(item+value), "private key") {
+			t.Errorf("the record must hold no secrets: %s = %s", item, value)
+		}
+	}
+}
+
+func TestProvenanceIsTheLastSheetAfterEdits(t *testing.T) {
+	_, data := downloadExport(t, "xlsx", `,"edits":[{"worksheet":"S","row":"2","column":"region","kind":"value","typed":"North"}]`)
+	parts := sheetsOf(t, data)
+	if !strings.Contains(parts["xl/worksheets/sheet2.xml"], "North") {
+		t.Error("the Edits sheet stays second")
+	}
+	if record := recordMap(parts["xl/worksheets/sheet3.xml"]); record["Exported by"] != "ana" || !strings.Contains(record["Typed cells not in the data"], "1") {
+		t.Errorf("the Provenance sheet is third: %v", record)
+	}
+	book := parts["xl/workbook.xml"]
+	if strings.Index(book, `name="Edits"`) > strings.Index(book, `name="Provenance"`) || strings.Index(book, `name="Export"`) > strings.Index(book, `name="Edits"`) {
+		t.Errorf("sheet order: %s", book)
+	}
+}
+
+func TestAParquetExportCarriesItsProvenanceAsFileMetadata(t *testing.T) {
+	_, data := downloadExport(t, "parquet", "")
+	reader, err := file.NewParquetReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	metadata := reader.MetaData().KeyValueMetadata()
+	found := map[string]string{}
+	for _, entry := range metadata {
+		found[entry.GetKey()] = entry.GetValue()
+	}
+	for key, want := range map[string]string{"gridline.exported_by": "ana", "gridline.source": demoSource, "gridline.filter_1": "region equals West"} {
+		if !strings.Contains(found[key], want) {
+			t.Errorf("%s = %q; want %q", key, found[key], want)
+		}
+	}
+	if found["gridline.rows_written"] == "" {
+		t.Error("rows written must be recorded")
+	}
+}
+
+func TestDelimitedExportsStayPlainButTheResponseHasTheRecord(t *testing.T) {
+	for _, format := range []string{"csv", "tsv", "jsonl"} {
+		created, data := downloadExport(t, format, "")
+		if strings.Contains(strings.ToLower(string(data)), "provenance") || strings.Contains(string(data), "Exported by") {
+			t.Errorf("%s must stay plain data", format)
+		}
+		if len(created.Record) < 5 {
+			t.Errorf("%s: the response should carry the record, got %d lines", format, len(created.Record))
+		}
+	}
+}
+
+func TestAPivotExportRecordNamesItsMeasuresAndFilters(t *testing.T) {
+	handler := identityApp().routes()
+	body := `{"fileName":"P","format":"xlsx","pivot":{"source":"` + demoSource + `","search":"","filters":[{"column":"status","operator":"equals","value":"On plan"}],"rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Revenue"]}`
+	code, _, text := createExport(handler, "ana", body)
+	if code != http.StatusCreated {
+		t.Fatalf("%d %s", code, text)
+	}
+	var id exportResponse
+	_, id, _ = createExport(handler, "ana", body)
+	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+id.ID+"/download", "")
+	record := recordMap(sheetsOf(t, recorder.Body.Bytes())["xl/worksheets/sheet2.xml"])
+	if record["Kind"] != "Pivot table" || record["Pivot rows"] != "region" || !strings.Contains(record["Pivot values"], "sum of net_sales (shown as Revenue)") || record["Filter 1"] != "status equals On plan" {
+		t.Errorf("pivot record: %v", record)
+	}
+}

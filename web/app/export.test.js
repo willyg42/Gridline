@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportDefinition, exportHeading, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportDefinition, exportHeading, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -51,4 +51,12 @@ test("an export message says where typed cells went", () => {
 	assert.match(exportStartedText(body, false, String, 900, 2, true), /2 typed cells are on the Edits sheet\.$/);
 	assert.match(exportStartedText(body, false, String, 900, 2, false), /2 typed cells are not in this file/);
 	assert.match(exportSavedText(body, false, String, 900, "a.xlsx", 1, true), /^Saved a\.xlsx\. 1 typed cell is on the Edits sheet\.$/);
+});
+
+test("the export record note lines up its items and is named for the export", () => {
+	const text = exportRecordText("Sales.csv", [{ item: "Source", value: "DB.S.T" }, { item: "Exported by", value: "ana" }]);
+	assert.equal(text, "Record of Sales.csv\r\n\r\nSource       DB.S.T\r\nExported by  ana\r\n");
+	assert.equal(exportRecordFileName("Sales.csv"), "Sales-record.txt");
+	assert.equal(exportRecordFileName("Sales.parquet"), "Sales-record.txt");
+	assert.equal(exportRecordFileName(""), "export-record.txt");
 });

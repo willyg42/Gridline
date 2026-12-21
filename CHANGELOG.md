@@ -5,6 +5,16 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Exports say where they came from.** An Excel file ends with a Provenance
+  sheet and a Parquet file carries the same items as file metadata: who exported
+  it, when, the table, search, filters, sort, columns, calculated columns, the
+  as-of time, rows written, whether the file holds every matching row, the
+  warehouse query ID and the version. CSV, TSV and JSON Lines stay plain, and
+  File › Save export record… saves a text note for them. Very large exports
+  prepared in Snowflake do not carry a record yet.
+
 ## 0.79.0 - 2026-12-20
 
 ### Added

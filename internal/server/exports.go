@@ -298,6 +298,16 @@ type exportResponse struct {
 	Expires  time.Time `json:"expiresAt"`
 	FileName string    `json:"fileName"`
 	Format   string    `json:"format"`
+	// Record is what the file will say about where it came from, as far as that is known
+	// before the download (the rows written and the warehouse query ID are added to the
+	// file itself). The browser offers it as a note for file types that cannot carry one.
+	Record []exportRecordLine `json:"record,omitempty"`
+}
+
+// exportRecordLine is one item of an export's record.
+type exportRecordLine struct {
+	Item  string `json:"item"`
+	Value string `json:"value"`
 }
 
 func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
@@ -376,7 +386,16 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": message})
 		return
 	}
-	writeJSON(w, http.StatusCreated, exportResponse{ID: id, RowLimit: app.exports.limitFor(format), Expires: expires, FileName: fileName, Format: format.Name})
+	version := ""
+	if app.support != nil {
+		version = app.support.version
+	}
+	ticket := model.ExportTicket{Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, Edits: request.Edits, RowLimit: app.exports.limitFor(format)}
+	var record []exportRecordLine
+	for _, line := range exportRecordLines(ticket, principalFrom(r.Context()).ID, version, format, time.Now()) {
+		record = append(record, exportRecordLine{Item: line[0], Value: line[1]})
+	}
+	writeJSON(w, http.StatusCreated, exportResponse{ID: id, RowLimit: app.exports.limitFor(format), Expires: expires, FileName: fileName, Format: format.Name, Record: record})
 }
 
 type countingWriter struct {
@@ -448,11 +467,26 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	}
 	defer stream.Close()
 
-	if len(ticket.Edits) > 0 && format.Name == "xlsx" {
+	// The file carries a record of where it came from, where its type has room for one.
+	version := ""
+	if app.support != nil {
+		version = app.support.version
+	}
+	recordLines := exportRecordLines(ticket, who.ID, version, format, started)
+	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows) }
+	open := format.Open
+	if format.Name == "xlsx" {
 		edits := ticket.Edits
-		format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
-			return newXLSXSinkWithEdits(w, columns, edits)
+		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+			return newXLSXSinkWithRecord(w, columns, edits, true)
 		}
+	}
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		sink, err := open(w, columns)
+		if recorded, ok := sink.(recordedSink); ok && err == nil {
+			recorded.setRecord(record)
+		}
+		return sink, err
 	}
 	w.Header().Set("Content-Type", format.ContentType)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+ticket.FileName+`"`)
