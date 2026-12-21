@@ -571,7 +571,7 @@ export async function loadPivot() {
 	const controller = new AbortController();
 	state.pivotController = controller;
 	const epoch = state.requestEpoch;
-	actions.setLoading(true, "Building pivot table in Snowflake…");
+	actions.setLoading(true, "Building pivot table in Snowflake…", () => controller.abort());
 	try {
 		const result = await api("/api/v1/pivot", {
 			method: "POST",

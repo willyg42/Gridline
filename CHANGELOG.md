@@ -7,6 +7,17 @@ tags.
 
 ### Added
 
+- **NULL reads null.** A cell with no value in Snowflake now reads *null* in
+  muted italics, so it is never mistaken for an empty text, which stays blank.
+- **Cancel a slow query.** While Snowflake works, the rows you had stay on
+  screen instead of being covered. After a second a status at the foot of the
+  grid counts the elapsed time, with **Cancel** (or Escape) to stop the query
+  and keep those rows. After ten seconds it says the query is still running.
+- **When no rows match**, the grid lists the search and each filter with a
+  button to remove it, and **Clear all**.
+
+### Added
+
 - **A plan for the interface**: [docs/ui-design-plan.md](docs/ui-design-plan.md)
   sets out what research on productivity and spreadsheet interfaces found
   (speed and visible state matter most; the evidence is thin on density and

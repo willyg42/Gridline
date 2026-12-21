@@ -135,7 +135,7 @@ Missing or partial:
 
 ## Order of work
 
-### Step 1: honest states *(M, evidence for the rules, inference for the wording)*
+### Step 1: honest states *(M, evidence for the rules, inference for the wording)* *(built, v0.93.0: a NULL reads "null", the status keeps the rows in view with elapsed time and Cancel or Escape, and an empty result lists its search and filters. Cells not yet loaded are never drawn: the grid loads by whole pages with a loading row at the edge, so no placeholder band was needed. The step name of the long wait is not shown yet.)*
 
 1. Render NULL as a muted "null" marker (or an empty-set symbol, decided in
    the step), an empty text as blank, and a cell not yet loaded as a muted

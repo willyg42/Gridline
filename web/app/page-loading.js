@@ -24,6 +24,7 @@ import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
 import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 import { hideLoadFailure, showLoadFailure } from "./load-error.js";
+import { loadingView } from "./loading-model.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -49,7 +50,10 @@ export async function loadPage(cursor = "", options = {}) {
 	state.connectedTableError = "";
 	hideLoadFailure();
 	if (!cachedPage && options.edge) setEdgeLoading(options.edge, options.message || `Loading page ${number.format(targetPage)}…`);
-	else setLoading(!cachedPage, options.message || `Loading page ${number.format(targetPage)}…`);
+	else setLoading(!cachedPage, options.message || `Loading page ${number.format(targetPage)}…`, () => {
+		controller.cancelledByUser = true;
+		controller.abort();
+	});
 
   try {
 	const page = cachedPage || await getPageData(cursor, cacheKey, controller.signal, requestContext);
@@ -115,6 +119,8 @@ export async function loadPage(cursor = "", options = {}) {
 		setLoading(false);
 		state.edgeNavigationPending = false;
 	}
+	// Cancelled before anything was loaded: say so, and offer to start again.
+	if (controller.cancelledByUser && !state.page) showLoadFailure("Loading was cancelled. Nothing was read.", requestContext.query, () => loadPage("", { pageIndex: 1, history: newCursorHistory(), force: true }));
   }
 }
 
@@ -293,15 +299,67 @@ export function invalidateAsyncRequests() {
 	state.prefetchControllers.clear();
 }
 
-export function setLoading(active, message = "Querying warehouse…") {
-	elements.loadingLabel.textContent = message;
-	elements.loading.classList.toggle("hidden", !active);
+// The work the status is showing: when it began, how to stop it, and the
+// timer that counts its elapsed time.
+const loading = { active: false, startedAt: 0, cancel: null, timer: null, message: "" };
+
+function renderLoadingStatus() {
+	const view = loadingView(Date.now() - loading.startedAt, Boolean(state.page));
+	elements.loading.classList.toggle("hidden", !loading.active);
+	elements.loading.classList.toggle("quiet", loading.active && !view.visible);
+	elements.loading.classList.toggle("covering", view.covering);
+	elements.loadingLabel.textContent = view.long ? `${loading.message.replace(/…$/, "")} · still running in Snowflake` : loading.message;
+	elements.loadingElapsed.textContent = view.elapsed;
+	elements.loadingCancel.hidden = !loading.cancel;
+}
+
+// setLoading shows the warehouse status. cancel, when given, is what Cancel and
+// Escape call to stop the work; the loaded page stays as it was.
+export function setLoading(active, message = "Querying warehouse…", cancel = null) {
+	clearInterval(loading.timer);
+	loading.active = active;
+	loading.message = message;
+	loading.cancel = active ? cancel : null;
+	loading.startedAt = Date.now();
+	loading.timer = active ? setInterval(renderLoadingStatus, 500) : null;
+	// Under the test runner a timer must not keep the process alive.
+	loading.timer?.unref?.();
+	elements.grid.parentElement?.classList.toggle("is-loading", active);
+	renderLoadingStatus();
 	elements.grid.setAttribute("aria-busy", String(active));
 	if (active) {
 		renderConnectedTableHeader();
 		elements.connectedTableRefreshState.textContent = message;
 		elements.connectedTableRefreshState.className = "querying";
 	} else renderConnectedTableHeader();
+}
+
+// cancelLoading stops the work the status shows, if it can be stopped. It
+// returns whether there was something to stop.
+export function cancelLoading() {
+	if (!loading.active || !loading.cancel) return false;
+	const cancel = loading.cancel;
+	loading.cancel = null;
+	cancel();
+	showToast("Query cancelled. The rows you had stay on screen.");
+	return true;
+}
+
+// Cancel and Escape stop the work the status shows. Escape is caught before
+// the grid's own handling so it never also clears a selection; an open dialog
+// keeps Escape for itself.
+export function registerLoadingEvents() {
+	elements.loadingCancel.addEventListener("click", () => {
+		cancelLoading();
+		elements.grid.focus({ preventScroll: true });
+	});
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+		if (cancelLoading()) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+	}, true);
 }
 
 function setEdgeLoading(edge, message) {

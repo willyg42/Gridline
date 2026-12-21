@@ -402,12 +402,21 @@
 		  <div class="formula-assistant cell-formula-assistant" id="cellFormulaAssistant" hidden></div>
         </div>
 
+        <div class="grid-area">
+        <div class="loading hidden" id="loadingState" role="status">
+		  <div class="query-progress"></div>
+		  <span class="loading-spinner"></span>
+		  <strong id="loadingLabel">Querying warehouse…</strong>
+		  <span class="loading-elapsed" id="loadingElapsed"></span>
+		  <button class="loading-cancel" id="loadingCancel" type="button" title="Stop this query (Esc)" hidden>Cancel</button>
+		</div>
+        <div class="no-rows" id="noRows" role="status" hidden>
+		  <strong id="noRowsTitle"></strong>
+		  <p id="noRowsDetail"></p>
+		  <div class="no-rows-items" id="noRowsItems"></div>
+		  <button class="button" id="noRowsClear" type="button">Clear all</button>
+		</div>
         <div class="grid-wrap" id="gridWrap" tabindex="0" aria-label="Restaurant performance data grid">
-		  <div class="loading" id="loadingState">
-			<div class="query-progress"></div>
-			<span class="loading-spinner"></span>
-			<strong id="loadingLabel">Querying warehouse…</strong>
-		  </div>
 		  <div class="load-error" id="loadError" role="alert" hidden>
 			<strong id="loadErrorTitle"></strong>
 			<p id="loadErrorMessage"></p>
@@ -418,6 +427,7 @@
             <thead id="gridHead"></thead>
             <tbody id="gridBody"></tbody>
           </table>
+        </div>
         </div>
 		<div class="chart-dock" id="chartDock" aria-label="Worksheet charts" hidden>
 		  <div class="chart-dock-handle" id="chartDockHandle" role="separator" aria-orientation="horizontal" aria-label="Resize the charts" tabindex="0" title="Drag to resize the charts"></div>

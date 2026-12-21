@@ -67,7 +67,7 @@ export async function goToReference(rawReference, options = {}) {
 		jumpController = controller;
 		const context = createRequestContext();
 		const message = jumpMessage({ row: destination.startRow, sorted: isSortedJump(context.query), exactCount: state.exactCount });
-		setLoading(true, message);
+		setLoading(true, message, cancelJump);
 		// The Go to dialog is open and covers the grid, so it carries the message too.
 		if (elements.goToDialog.open && !elements.goToHint.classList.contains("error")) elements.goToHint.textContent = message;
 		try {
