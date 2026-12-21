@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.98.0 - 2026-12-21
+
 ### Added
 
 - **Formula references in colour.** While a formula is typed in the formula
