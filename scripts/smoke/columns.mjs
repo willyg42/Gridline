@@ -150,6 +150,19 @@ export async function run(page, baseUrl) {
 		await page.eval("$('refreshColumnStatsButton').click(); true");
 		await page.until("$('columnStatsTitle').textContent === 'Transactions' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 10", "a ten-bar histogram");
 
+		// A number column can be checked against a figure typed from another system.
+		const typeFigure = (text) => page.eval(`(() => { const box = $('controlExpected'); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+		await page.until("!$('controlTotal').hidden", "the control total section for a number column");
+		const total = (await page.eval(summary)).Sum;
+		await typeFigure(total);
+		await page.until("$('controlResult').className === 'match' && /Matches the sum/.test($('controlResult').textContent)", "the typed total to match the sum");
+		await typeFigure("1");
+		await page.until("$('controlResult').className === 'differs' && /from your figure/.test($('controlResult').textContent)", "a different figure to show a difference");
+		await typeFigure("lots");
+		await page.until("$('controlResult').className === 'invalid'", "a word to be refused as a figure");
+		await typeFigure("");
+		await page.until("/Type a figure/.test($('controlResult').textContent)", "the hint when nothing is typed");
+
 		// A filter changes the scope; the old numbers are withdrawn until recomputed.
 		try {
 			await page.eval("$('searchInput').value = 'Midwest'; fire($('searchInput'), 'input'); true");
@@ -159,6 +172,19 @@ export async function run(page, baseUrl) {
 			await page.eval("$('columnStatsButton').click(); true");
 			await page.until("/matching the search/.test($('columnStatsStatus').textContent) && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 1", "only Midwest counted");
 			assert((await page.eval(summary))["Distinct values"] === "1", "one region matches the search");
+			// With a search on, the whole table can be totalled as well, for comparing.
+			await pickColumn("transactions");
+			await page.eval("$('refreshColumnStatsButton').click(); true");
+			await page.until("!$('controlTotal').hidden && !$('controlTableButton').hidden", "the whole-table button while a search is on");
+			const matchingSum = (await page.eval(summary)).Sum;
+			await page.eval("$('controlTableButton').click(); true");
+			if (await page.eval("$('scanDialog').open")) await page.eval("$('scanDialogConfirm').click(); true");
+			await page.until("/Whole table sum: /.test($('controlTableTotal').textContent) && $('controlTableButton').hidden", "the whole-table total");
+			const tableSum = (await page.eval("$('controlTableTotal').textContent")).match(/Whole table sum: ([^ ·]+)/)[1];
+			assert(tableSum !== matchingSum, `the whole table (${tableSum}) holds more than the Midwest rows (${matchingSum})`);
+			await typeFigure(tableSum);
+			await page.until("/Matches the whole-table sum/.test($('controlTableTotal').textContent) && /sum of the matching rows is/.test($('controlResult').textContent)", "the figure to match the whole table and differ from the matching rows");
+			await typeFigure("");
 		} finally {
 			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 		}

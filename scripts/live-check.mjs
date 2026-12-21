@@ -22,6 +22,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { controlComparison, decimalText, parseDecimal } from "../web/app/control-total.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const isWindows = process.platform === "win32";
@@ -286,6 +287,28 @@ try {
 			const same = typeof want === "number" ? Math.abs(Number(got) - want) < 1e-6 : typeof want === "boolean" ? String(got).toLowerCase() === String(want) : String(got).slice(0, 10) === String(want).slice(0, 10) || String(got) === String(want);
 			assert(same, `${id}: warehouse gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)} (row ${JSON.stringify({ date: row.BUSINESS_DATE, sales: row.NET_SALES, tx: row.TRANSACTIONS, region: row.REGION })})`);
 		}
+	});
+
+	await check("a column total is exact, and agrees with the pivot's totals to the cent", async () => {
+		const stats = await call("POST", "/column-statistics", { source: SOURCE, column: "NET_SALES", search: "", filters: [] });
+		const total = parseDecimal(String(stats.sum));
+		assert(total, `the sum should be a number: ${JSON.stringify(stats.sum)}`);
+		const pivot = await call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows: ["REGION"], columns: [], measures: [{ function: "sum", column: "NET_SALES" }], limit: 500 });
+		const key = pivot.rowTotals.columns.at(-1).key;
+		let units = 0n;
+		let scale = 0;
+		for (const record of pivot.rowTotals.rows) {
+			const part = parseDecimal(String(record[key]));
+			assert(part, `each region total should be a number: ${JSON.stringify(record[key])}`);
+			const common = Math.max(scale, part.scale);
+			units = units * 10n ** BigInt(common - scale) + part.units * 10n ** BigInt(common - part.scale);
+			scale = common;
+		}
+		const sumOfRegions = decimalText({ units, scale });
+		const comparison = controlComparison(String(stats.sum), sumOfRegions);
+		console.log(`       table total ${decimalText(total)} over ${pivot.rowTotals.rows.length} regions`);
+		assert(comparison.status === "match", `column total ${stats.sum} should equal the regions added up ${sumOfRegions} (difference ${comparison.difference})`);
+		assert(controlComparison(String(stats.sum), "0").status === "differs", "a wrong figure is reported as different");
 	});
 
 } catch (error) {
