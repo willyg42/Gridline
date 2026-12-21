@@ -130,6 +130,7 @@ export const elements = {
 	goToHint: document.querySelector("#goToHint"),
 	cancelGoTo: document.querySelector("#cancelGoToButton"),
   grid: document.querySelector("#gridWrap"),
+  gridAnnouncer: document.querySelector("#gridAnnouncer"),
   scrollRail: document.querySelector("#scrollRail"),
   scrollRailLoaded: document.querySelector("#scrollRailLoaded"),
   scrollRailThumb: document.querySelector("#scrollRailThumb"),

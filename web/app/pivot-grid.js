@@ -10,6 +10,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { describeGrid, labelGridRoles, pointAtActiveCell } from "./grid-a11y.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -121,6 +122,8 @@ function labelCellFor(label, index, node, tabular, depth) {
 	const cell = document.createElement("td");
 	cell.className = index ? "pivot-field-label" : "pivot-row-label";
 	if (!label.text) return cell;
+	// Read as the label alone, not with its open, close and drill buttons.
+	cell.setAttribute("aria-label", String(label.text));
 	const content = document.createElement("div");
 	content.className = "pivot-label";
 	if (!tabular) content.style.paddingLeft = `${label.level * 18}px`;
@@ -318,8 +321,9 @@ function followedWorksheetName() {
 
 function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
-	elements.dataGrid.setAttribute("aria-rowcount", String(bodyRows + 1));
-	elements.dataGrid.setAttribute("aria-colcount", String(header.children.length));
+	labelGridRoles();
+	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
+	pointAtActiveCell(null);
 	elements.pivotBanner.hidden = false;
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();

@@ -97,8 +97,8 @@ test("detail rows fill the query stats and grid dimensions", () => {
 	assert.equal(elements.queryTime.textContent, "12 ms");
 	assert.equal(elements.queryId.textContent, "Query q-1");
 	assert.equal(elements.warehouse.textContent, "WH");
-	assert.equal(elements.dataGrid.attributes["aria-rowcount"], "3");
-	assert.equal(elements.dataGrid.attributes["aria-colcount"], "3");
+	assert.equal(elements.grid.attributes["aria-rowcount"], "3", "every row is loaded, so the size is known: two rows and the header");
+	assert.equal(elements.grid.attributes["aria-colcount"], "3");
 	assert.equal(elements.pivotBanner.hidden, true);
 	assert.equal(elements.rowCount.textContent, "Unavailable");
 	assert.equal(state.formulaValueCache.size, 0, "stale formula results are dropped");

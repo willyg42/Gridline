@@ -6,6 +6,7 @@ import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
+import { announce } from "./announce.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
@@ -687,6 +688,7 @@ export async function loadPivot() {
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
 		actions.render();
+		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		if (error.name !== "AbortError") actions.showToast(error.message);
 	} finally {

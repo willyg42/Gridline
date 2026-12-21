@@ -10,7 +10,8 @@ import { formatSummaryNumber, number } from "./format.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
 import { formulaForCell, getCellValue } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
-import { renderColumnStatsButton } from "./column-stats.js";
+import { renderColumnStatsButton } from "./column-stats.js";import { pointAtActiveCell } from "./grid-a11y.js";
+
 
 export function selectCell(row, column, options = {}) {
 	if (!state.page?.rows.length) return;
@@ -136,6 +137,10 @@ export function renderSelection(scroll = false, options = {}) {
 	const activeColumn = clampColumn(state.selection.focusColumn);
 	const activeCell = elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
 	activeCell?.classList.add("active-cell");
+	// Screen readers follow the active cell; the selected cells say so.
+	elements.body.querySelectorAll?.('[aria-selected="true"]').forEach((cell) => cell.setAttribute("aria-selected", "false"));
+	elements.body.querySelectorAll?.("td.range-selected").forEach((cell) => cell.setAttribute("aria-selected", "true"));
+	pointAtActiveCell(activeCell);
 	if (state.selection.mode === "cells") {
 		const cornerCell = elements.body.querySelector(`td[data-row="${bounds.endRow}"][data-column="${bounds.endColumn}"]`);
 		if (cornerCell) {
@@ -143,8 +148,9 @@ export function renderSelection(scroll = false, options = {}) {
 			const handle = document.createElement("span");
 			handle.className = "fill-handle";
 			handle.title = "Drag to fill selection";
-			handle.setAttribute("role", "button");
-			handle.setAttribute("aria-label", "Drag to fill selection");
+			// A mouse handle; Ctrl+D and Ctrl+R fill from the keyboard. Left out of
+			// the cell's accessible name, which is its value.
+			handle.setAttribute("aria-hidden", "true");
 			cornerCell.append(handle);
 		}
 	}

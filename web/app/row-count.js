@@ -172,7 +172,10 @@ export function renderPagination() {
 		renderScrollRail(null);
 		return;
 	}
-	renderScrollRail(currentResultSize());
+	const size = currentResultSize();
+	renderScrollRail(size);
+	// The row count arrives later than the rows; the grid's size follows it.
+	elements.grid.setAttribute?.("aria-rowcount", size?.exact ? String(size.rows + 1) : "-1");
 	const rowCount = state.page.rows.length;
 	const firstVisible = visibleRowIndex({ scrollTop: elements.grid.scrollTop, rowCount, headerHeight: virtualHeaderHeight, rowHeight: virtualRowHeight });
 	const visibleCapacity = Math.max(1, Math.ceil((elements.grid.clientHeight - virtualHeaderHeight) / virtualRowHeight));

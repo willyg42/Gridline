@@ -871,6 +871,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .paste-preview-note { margin-top: var(--space-2); }
 .paste-preview-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); }
 
+/* Read by screen readers, not shown. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* Scrolling a cell into view keeps it clear of the sticky header, the row
+   numbers and any frozen columns. */
+.grid-wrap { scroll-padding-top: var(--header-height); scroll-padding-left: calc(var(--row-number-width, 52px) + var(--frozen-width, 0px)); }
 .grid-wrap { position: relative; flex: 1 1 auto; width: 100%; height: auto; min-height: 0; overflow: auto; outline: 0; }
 .chart-dock { flex: 0 0 auto; box-sizing: border-box; display: flex; flex-direction: column; height: clamp(200px, 38%, 340px); border-top: 1px solid var(--line-strong); background: var(--canvas); }
 .chart-dock.collapsed { height: auto; }

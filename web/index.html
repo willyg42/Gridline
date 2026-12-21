@@ -420,16 +420,16 @@
 		  <div class="no-rows-items" id="noRowsItems"></div>
 		  <button class="button" id="noRowsClear" type="button">Clear all</button>
 		</div>
-        <div class="grid-wrap" id="gridWrap" tabindex="0" aria-label="Restaurant performance data grid">
-		  <div class="load-error" id="loadError" role="alert" hidden>
-			<strong id="loadErrorTitle"></strong>
-			<p id="loadErrorMessage"></p>
-			<p class="load-error-hint" id="loadErrorHint"></p>
-			<button class="button primary" id="loadErrorRetry" type="button">Try again</button>
-		  </div>
-          <table class="data-grid" id="dataGrid">
-            <thead id="gridHead"></thead>
-            <tbody id="gridBody"></tbody>
+        <div class="load-error" id="loadError" role="alert" hidden>
+		  <strong id="loadErrorTitle"></strong>
+		  <p id="loadErrorMessage"></p>
+		  <p class="load-error-hint" id="loadErrorHint"></p>
+		  <button class="button primary" id="loadErrorRetry" type="button">Try again</button>
+		</div>
+        <div class="grid-wrap" id="gridWrap" tabindex="0" role="grid" aria-multiselectable="true" aria-label="Data grid">
+          <table class="data-grid" id="dataGrid" role="presentation">
+            <thead id="gridHead" role="rowgroup"></thead>
+            <tbody id="gridBody" role="rowgroup"></tbody>
           </table>
         </div>
 		<div class="scroll-rail" id="scrollRail" aria-hidden="true" hidden>
@@ -772,6 +772,7 @@
     <button type="button" id="findClose" title="Close (Esc)" aria-label="Close find">×</button>
   </div>
   <div class="toast" id="toast" role="status"></div>
+  <div class="visually-hidden" id="gridAnnouncer" aria-live="polite" aria-atomic="true"></div>
   <script src="/workbook-model.js" defer></script>
   <script src="/formula-engine.js" defer></script>
   <script src="/calculated-column-engine.js" defer></script>

@@ -148,7 +148,7 @@ test("drawing the grid fills the header and the body with the visible rows", () 
 	assert.equal(rows.length >= 3, true);
 	const bodyRows = rows.filter((row) => row.tag === "tr" && !row.classes.has("virtual-spacer"));
 	assert.equal(bodyRows.length, 3);
-	assert.equal(bodyRows[0].attributes["aria-rowindex"], "2");
+	assert.equal(bodyRows[0].attributes["aria-rowindex"], "1002", "rows are numbered from the start of the result, after the header");
 });
 
 test("nothing is drawn for pivot views or with no page", () => {
