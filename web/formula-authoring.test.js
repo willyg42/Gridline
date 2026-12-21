@@ -36,3 +36,15 @@ test("LOOKUP is offered for calculated columns only", () => {
 	assert.equal(formulaSuggestions("=LOOK", 5, "calculated")[0].name, "LOOKUP");
 	assert.equal(formulaSuggestions("=LOOK", 5, "cell").some((item) => item.name === "LOOKUP"), false);
 });
+
+test("a mistyped function or column name suggests the nearest valid one", () => {
+	const columns = [{ key: "net_sales", label: "Net sales" }, { key: "region", label: "Region" }];
+	const cell = formulaDiagnostic("=SUMM(A1:A3)", "cell");
+	assert.equal(cell.suggestion, "SUM");
+	assert.match(cell.message, /Unsupported function SUMM at character 2\. Did you mean SUM\?/);
+	const column = formulaDiagnostic("=[Net sale] * 2", "calculated", columns);
+	assert.equal(column.suggestion, "Net sales");
+	assert.match(column.message, /Did you mean \[Net sales\]\?/);
+	assert.equal(formulaDiagnostic("=QWERTYUIOP(1)", "cell").suggestion, "", "nothing close, no suggestion");
+	assert.doesNotMatch(formulaDiagnostic("=QWERTYUIOP(1)", "cell").message, /Did you mean/);
+});

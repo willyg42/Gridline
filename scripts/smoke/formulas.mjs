@@ -131,6 +131,70 @@ export async function run(page, baseUrl) {
 		assert(!/Double transactions/.test(await page.eval("$('columnList').textContent")), "the layout forgets the deleted column");
 		await page.eval("$('closeColumnsButton').click(); true");
 	});
+
+	// typeFormula selects a loaded cell and types text into the formula bar.
+	const typeFormula = (row, column, text) => page.eval(`(async () => { smokePick(${row}, ${column}); await wait(50); const input = $('formulaValue'); input.focus(); input.value = ${JSON.stringify(text)}; input.setSelectionRange(input.value.length, input.value.length); fire(input, 'input'); await wait(50); return true; })()`);
+
+	await step("references in a formula being typed take a colour each, matched on their columns and cells", async () => {
+		await typeFormula(1, 7, "=SUM(E2:E5)/F3");
+		await page.until("document.querySelectorAll('.formula-highlight .formula-ref').length === 2", "two tinted references in the formula bar");
+		const colours = await page.eval(`(() => {
+			const ref = (element) => element ? getComputedStyle(element).getPropertyValue('--ref').trim() : null;
+			const marks = [...document.querySelectorAll('.formula-highlight .formula-ref')];
+			return {
+				marks: marks.map((mark) => [mark.textContent, ref(mark)]),
+				e: ref(document.querySelector('#gridHead th[data-column="4"].ref-highlight')),
+				f: ref(document.querySelector('#gridHead th[data-column="5"].ref-highlight')),
+				cell: ref(document.querySelector('#gridBody td[data-row="2"][data-column="5"].ref-highlight')),
+			};
+		})()`);
+		assert(colours.marks[0][0] === "E2:E5" && colours.marks[1][0] === "F3", `the marks cover the references: ${JSON.stringify(colours)}`);
+		assert(colours.marks[0][1] && colours.marks[0][1] !== colours.marks[1][1], `each reference has its own colour: ${JSON.stringify(colours)}`);
+		assert(colours.e === colours.marks[0][1] && colours.f === colours.marks[1][1], `the headings match the references: ${JSON.stringify(colours)}`);
+		assert(colours.cell === colours.marks[1][1], `the cell F3 matches its reference: ${JSON.stringify(colours)}`);
+		// The first Escape closes the function list, the second gives the edit up.
+		await page.eval("pressKey('Escape'); pressKey('Escape'); true");
+		await page.until("!document.querySelector('.ref-highlight') && document.querySelector('.formula-highlight')?.hidden !== false", "the colours to clear when editing stops");
+	});
+
+	await step("a mistyped function is refused with a suggestion, and the typed formula stays to be fixed", async () => {
+		await typeFormula(1, 7, "=SUMM(E2:E4)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("$('toast').textContent.includes('Did you mean SUM?')", "the suggestion");
+		assert(await page.eval("$('formulaValue').value === '=SUMM(E2:E4)' && document.activeElement === $('formulaValue')"), "the typed formula stays in the focused formula bar");
+		assert(await page.eval("$('formulaValue').selectionStart") === 1, "the caret sits where the problem starts");
+		await page.eval("pressKey('Escape'); pressKey('Escape'); true");
+		await page.until("$('formulaValue').value !== '=SUMM(E2:E4)'", "Escape to give the edit up");
+	});
+
+	await step("error cells carry a corner mark, and selecting one explains it in the formula bar", async () => {
+		// Each case is a row index, the formula, the error and its explanation. Row index 7 is H8,
+		// so =H8 there refers to itself.
+		const cases = [
+			[1, "=1/0", "#DIV/0!", /divides by zero/],
+			[2, '=VALUE("x")', "#VALUE!", /wrong kind/],
+			[3, '=DATEDIF("2026-02-01", "2026-01-01", "D")', "#NUM!", /cannot use/],
+			[4, "=A99999999", "#REF!", /not loaded/],
+			[7, "=H8", "#CYCLE!", /refers back to itself/],
+		];
+		for (const [row, formula, code] of cases) {
+			await typeFormula(row, 7, formula);
+			await page.eval("pressKey('Enter'); true");
+			await page.until(`cellText(${row}, 7)?.startsWith(${JSON.stringify(code)})`, `${code} in its cell`);
+		}
+		for (const [row, , code, explanation] of cases) {
+			await page.eval(`smokePick(${row}, 7); true`);
+			await page.until(`!$('formulaError').hidden && $('formulaError').textContent.startsWith(${JSON.stringify(code)})`, `the formula bar to explain ${code}`);
+			const seen = await page.eval(`({ marked: document.querySelector('#gridBody td[data-row="${row}"][data-column="7"]').classList.contains('error-value'), text: $('formulaError').textContent })`);
+			assert(seen.marked && explanation.test(seen.text), `${code} is marked and explained: ${JSON.stringify(seen)}`);
+		}
+		await page.eval("smokePick(0, 7); true");
+		await page.until("$('formulaError').hidden", "no explanation on an ordinary cell");
+		// Put the cells back.
+		for (let row = 1; row <= 8; row += 1) await page.eval(`(async () => { smokePick(${row}, 7); await wait(30); $('gridWrap').focus(); pressKey('Delete'); await wait(30); return true; })()`);
+		await page.until("![1, 2, 3, 4, 5, 6, 7, 8].some((row) => cellText(row, 7)?.startsWith('#'))", "the error cells to be cleared");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

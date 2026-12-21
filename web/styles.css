@@ -103,6 +103,13 @@
   --red-47: #b34e58;
   --red-47-2: #b45252;
   --teal-43: #187459;
+  /* Formula reference colours. */
+  --ref-0: #1a6fd6;
+  --ref-1: #c5221f;
+  --ref-2: #8430ce;
+  --ref-3: #137333;
+  --ref-4: #b05a00;
+  --ref-5: #00788a;
   /* Roles. */
   --text: var(--ink);
   --positive: #1b7f3b;
@@ -224,6 +231,13 @@
   --red-47: #e08a92;
   --red-47-2: #e08a8a;
   --teal-43: #82dcc1;
+  /* Formula reference colours. */
+  --ref-0: #8ab4f8;
+  --ref-1: #f28b82;
+  --ref-2: #d7aefb;
+  --ref-3: #81c995;
+  --ref-4: #fdd663;
+  --ref-5: #78d9ec;
   /* Roles. */
   --text: var(--ink);
   --positive: #7fd99a;
@@ -346,6 +360,13 @@
     --red-47: #e08a92;
     --red-47-2: #e08a8a;
     --teal-43: #82dcc1;
+    /* Formula reference colours. */
+    --ref-0: #8ab4f8;
+    --ref-1: #f28b82;
+    --ref-2: #d7aefb;
+    --ref-3: #81c995;
+    --ref-4: #fdd663;
+    --ref-5: #78d9ec;
     /* Roles. */
     --text: var(--ink);
     --positive: #7fd99a;
@@ -687,7 +708,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .connected-table-frame { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 6px 10px 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 9px 9px 0 0; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
 .connected-table-frame.selected { border-color: var(--blue-68); box-shadow: 0 0 0 2px var(--focus-ring); }
 
-.formula-bar { position: relative; flex: 0 0 32px; height: 32px; display: grid; grid-template-columns: 27px 27px 90px 38px 1fr; align-items: center; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.formula-bar { position: relative; flex: 0 0 32px; height: 32px; display: grid; grid-template-columns: 27px 27px 90px 38px 1fr auto; align-items: center; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 .cell-reference, .fx { height: 100%; display: grid; place-items: center; border-right: 1px solid var(--line); }
 .formula-bar .cell-reference { min-width: 0; padding: 0 8px; border-width: 0 1px 0 0; border-color: var(--line); border-style: solid; border-radius: 0; outline: 0; background: var(--surface); color: var(--blue-32); text-align: center; font: 10px "JetBrains Mono", monospace; }
 .formula-bar .cell-reference:focus { position: relative; z-index: 2; background: var(--grey-99-2); box-shadow: inset 0 0 0 2px var(--focus-soft); }
@@ -698,6 +719,16 @@ kbd { padding: 2px 5px; border: 1px solid var(--grey-88); border-radius: 4px; ba
 .formula-bar input { height: 100%; padding: 0 12px; border: 0; outline: 0; color: var(--blue-32); font: 11px "JetBrains Mono", monospace; }
 .formula-bar input:focus { background: var(--grey-99-2); box-shadow: inset 0 0 0 2px var(--focus-soft); }
 .formula-bar input.has-formula { color: var(--blue-text); font-weight: 600; }
+/* Formula references: a tinted layer over the formula bar's text, and the same colour on the columns and loaded cells they point at. */
+.ref-colour-0 { --ref: var(--ref-0); } .ref-colour-1 { --ref: var(--ref-1); } .ref-colour-2 { --ref: var(--ref-2); }
+.ref-colour-3 { --ref: var(--ref-3); } .ref-colour-4 { --ref: var(--ref-4); } .ref-colour-5 { --ref: var(--ref-5); }
+.formula-highlight { position: absolute; z-index: 1; display: flex; align-items: center; padding: 0 12px; overflow: hidden; white-space: pre; color: transparent; font: 600 11px "JetBrains Mono", monospace; pointer-events: none; }
+.formula-ref { border-radius: 2px; background: color-mix(in srgb, var(--ref) 20%, transparent); box-shadow: inset 0 -2px var(--ref); }
+.data-grid th.ref-highlight { box-shadow: inset 0 3px var(--ref); color: var(--ref); }
+.data-grid td.ref-highlight { box-shadow: inset 0 0 0 2px var(--ref); }
+/* An error cell has a small corner mark; the formula bar explains it when the cell is selected. */
+.data-grid td.error-value { background-image: linear-gradient(135deg, var(--negative) 0 5px, transparent 5px); background-repeat: no-repeat; }
+.formula-error { max-width: min(420px, 40vw); margin: 0 8px; padding: 2px 9px; overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--negative) 12%, transparent); color: var(--negative); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .formula-assistant { z-index: 30; overflow: hidden; border: 1px solid var(--grey-85); border-radius: 9px; background: var(--surface); color: var(--blue-27); box-shadow: 0 14px 38px var(--shadow); font-family: "DM Sans", sans-serif; }
 .cell-formula-assistant { position: absolute; top: 36px; left: 171px; width: min(540px, calc(100% - 180px)); }
 .formula-assistant-list { max-height: 230px; overflow: auto; padding: 5px; }

@@ -16,3 +16,21 @@ test("other errors have short hints and ordinary values have none", () => {
 	assert.equal(errorHint(42), "");
 	assert.equal(errorHint("#SOMETHING"), "");
 });
+
+test("every error a formula can produce has an explanation for the cell and the formula bar", async () => {
+	const { readFileSync } = await import("node:fs");
+	const { errorCodes, errorExplanation } = await import("./error-hints.js");
+	const sources = ["../formula-engine.js", "./cell-values.js", "./formula-values.js"].map((path) => {
+		try { return readFileSync(new URL(path, import.meta.url), "utf8"); } catch { return ""; }
+	}).join("\n");
+	const produced = new Set([...sources.matchAll(/"(#[A-Z0-9/]+[!?])"/g)].map((match) => match[1]));
+	assert.ok(produced.size >= 6, `the engine's errors were found: ${[...produced]}`);
+	for (const code of produced) assert.ok(errorCodes.includes(code), `${code} has an explanation`);
+	for (const code of errorCodes) {
+		const explanation = errorExplanation(code);
+		assert.equal(explanation.code, code);
+		assert.match(explanation.summary, /^This formula /);
+		assert.ok(explanation.full.startsWith(`${code}: this formula`), explanation.full);
+	}
+	assert.equal(errorExplanation("plain"), null);
+});

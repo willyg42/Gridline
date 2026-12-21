@@ -11,6 +11,7 @@ import { showToast } from "./toast.js";
 import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
 import { errorHint } from "./error-hints.js";
+import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, startColumnResize } from "./columns-panel.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -143,6 +144,7 @@ function buildHeader(window) {
 	cell.dataset.columnKey = column.key;
 	cell.dataset.column = columnIndex;
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));
+	applyReferenceColour(cell, columnIndex);
     if (column.sortable) cell.classList.add("sortable");
 	if (column.calculated) cell.classList.add("calculated-column");
 	// Number headings line up with the right-aligned values beneath them.
@@ -252,6 +254,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
     const cell = document.createElement("td");
     cell.dataset.row = rowIndex;
     cell.dataset.column = columnIndex;
+	applyReferenceColour(cell, columnIndex, rowIndex);
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));
     cell.classList.add(column.type);
     cell.style.width = `${column.width}px`;
@@ -284,7 +287,10 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	}
 	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
 	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
-	if (hint) cell.title = formula ? `${hint}\n${formula.expression}` : hint;
+	if (hint) {
+		cell.title = formula ? `${hint}\n${formula.expression}` : hint;
+		cell.classList.add("error-value");
+	}
 	paint?.(cell, column, value);
 	return cell;
 	};
