@@ -249,6 +249,45 @@ try {
 		assert(!/\bat [A-Za-z_.]+\.go\b|goroutine/.test(payload.error || ""), "the message must not leak internals");
 	});
 
+	await check("calculated columns run the finance functions in the warehouse and agree with the browser engine", async () => {
+		const formulas = [
+			["iferror", "=IFERROR([NET_SALES] / 0, -1)"],
+			["ifs", '=IFS([NET_SALES] < 0, "neg", TRUE, "pos")'],
+			["blank", "=ISBLANK([NET_SALES])"],
+			["mod", "=MOD([TRANSACTIONS], 7)"],
+			["modneg", "=MOD(0 - [TRANSACTIONS], 7)"],
+			["floor", "=FLOOR([NET_SALES]) + CEILING([NET_SALES]) + SIGN([NET_SALES])"],
+			["power", "=POWER(2, 3)"],
+			["value", '=VALUE(" 12.5 ")'],
+			["quarter", "=QUARTER([BUSINESS_DATE])"],
+			["eom", "=EOMONTH([BUSINESS_DATE], 0)"],
+			["edate", "=EDATE([BUSINESS_DATE], -12)"],
+			["contains", '=CONTAINS([REGION], "ENT")'],
+			["substitute", '=SUBSTITUTE([ORDER_ID], "-", "")'],
+		];
+		const calculatedColumns = formulas.map(([id, expression]) => ({ key: `__calculated__${id}`, name: id, expression, type: ["ifs", "substitute"].includes(id) ? "text" : "number" }));
+		const page = await pageAt(sessionSpec({ limit: 25, calculatedColumns }), 1);
+		const row = page.rows[0];
+		const get = (id) => row[`__calculated__${id}`];
+		const day = new Date(`${String(row.BUSINESS_DATE).slice(0, 10)}T00:00:00Z`);
+		const iso = (date) => date.toISOString().slice(0, 10);
+		const month = day.getUTCMonth();
+		const sales = Number(row.NET_SALES);
+		const expected = {
+			iferror: -1, ifs: sales < 0 ? "neg" : "pos", blank: false, mod: Number(row.TRANSACTIONS) % 7,
+			modneg: ((-Number(row.TRANSACTIONS) % 7) + 7) % 7, floor: Math.floor(sales) + Math.ceil(sales) + Math.sign(sales),
+			power: 8, value: 12.5, quarter: Math.floor(month / 3) + 1,
+			eom: iso(new Date(Date.UTC(day.getUTCFullYear(), month + 1, 0))),
+			edate: iso(new Date(Date.UTC(day.getUTCFullYear() - 1, month, Math.min(day.getUTCDate(), new Date(Date.UTC(day.getUTCFullYear() - 1, month + 1, 0)).getUTCDate())))),
+			contains: /ent/i.test(row.REGION), substitute: String(row.ORDER_ID).replace(/-/g, ""),
+		};
+		for (const [id, want] of Object.entries(expected)) {
+			const got = get(id);
+			const same = typeof want === "number" ? Math.abs(Number(got) - want) < 1e-6 : typeof want === "boolean" ? String(got).toLowerCase() === String(want) : String(got).slice(0, 10) === String(want).slice(0, 10) || String(got) === String(want);
+			assert(same, `${id}: warehouse gave ${JSON.stringify(got)}, expected ${JSON.stringify(want)} (row ${JSON.stringify({ date: row.BUSINESS_DATE, sales: row.NET_SALES, tx: row.TRANSACTIONS, region: row.REGION })})`);
+		}
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

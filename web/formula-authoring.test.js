@@ -6,7 +6,7 @@ const columns = [{ key: "NET_SALES", label: "Net Sales", type: "currency" }, { k
 
 test("suggests mode-aware functions and structured columns", () => {
 	assert.equal(formulaSuggestions("=SU", 3, "cell")[0].name, "SUM");
-	assert.equal(formulaSuggestions("=SU", 3, "calculated").length, 0);
+	assert.equal(formulaSuggestions("=SUM", 4, "calculated").length, 0);
 	assert.equal(formulaSuggestions("=[net", 5, "calculated", columns)[0].label, "[Net Sales]");
 	assert.equal(helpForMode(formulaSuggestions("=IF", 3, "calculated")[0], "cell").example, '=IF(A1 > 100, "High", "Standard")');
 });
@@ -24,4 +24,10 @@ test("reports precise incomplete and unsupported formula diagnostics", () => {
 	assert.match(formulaDiagnostic("=UNSAFE(A1)", "cell").message, /UNSAFE.*character 2/);
 	assert.match(formulaDiagnostic("=[Missing] + 1", "calculated", columns).message, /Unknown column.*character 2/);
 	assert.equal(formulaDiagnostic("=ROUND([Net Sales], 2)", "calculated", columns).state, "ready");
+});
+
+test("function names that start with the typed text come before descriptions that mention it", () => {
+	const names = formulaSuggestions("=SU", 3, "cell").map((item) => item.name);
+	assert.deepEqual(names.slice(0, 2), ["SUM", "SUBSTITUTE"]);
+	assert.ok(names.indexOf("IFERROR") > names.indexOf("SUBSTITUTE"));
 });
