@@ -5,9 +5,6 @@ tags.
 
 ## Unreleased
 
-<<<<<<< HEAD
-## 0.101.0 - 2026-12-21
-=======
 ### Added
 
 - Screen readers read the grid as a spreadsheet grid. Rows are numbered from
@@ -19,7 +16,13 @@ tags.
 - A polite announcement when rows finish loading, a sort or filter takes
   effect, a jump lands ("Now at C1000000"), a formula is worked out
   ("F3 is 5") or a pivot is ready.
->>>>>>> de19a8a (Let screen readers read and follow the grid)
+
+### Fixed
+
+- A cell scrolled into view by the keyboard is never hidden under the column
+  headings or frozen columns.
+
+## 0.101.0 - 2026-12-21
 
 ### Changed
 
@@ -34,8 +37,6 @@ tags.
   after the grid is resized.
 - Keyboard focus on a chart's buttons survives the chart being redrawn, as
   when settings beside the grid close.
-- A cell scrolled into view by the keyboard is never hidden under the column
-  headings or frozen columns.
 
 ## 0.100.0 - 2026-12-21
 
