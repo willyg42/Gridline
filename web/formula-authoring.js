@@ -41,6 +41,7 @@
 		["EOMONTH", "EOMONTH(date, months)", "Returns the last day of the month, a number of months before or after a date.", "=EOMONTH([Business Date], 0)", ["cell", "calculated"]],
 		["EDATE", "EDATE(date, months)", "Moves a date by whole months, keeping to the end of a shorter month.", "=EDATE([Business Date], -12)", ["cell", "calculated"]],
 		["CONTAINS", "CONTAINS(text, find)", "Returns true when text includes the other text, ignoring case.", "=CONTAINS([Description], \"refund\")", ["cell", "calculated"]],
+		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\")", "Returns a column of another table for the row whose key equals the value (an exact match). The key must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
 		["SUBSTITUTE", "SUBSTITUTE(text, old, new)", "Replaces every occurrence of one piece of text with another.", "=SUBSTITUTE([Account], \"-\", \"\")", ["cell", "calculated"]],
 	].map(([name, signature, description, example, modes]) => ({ kind: "function", name, label: name, signature, description, example, modes }));
 

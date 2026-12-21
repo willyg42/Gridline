@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Lookup columns.** A calculated column can bring in a column of a second table
+  by an exact match on a key, with `LOOKUP(value, "DATABASE.SCHEMA.TABLE", "key
+  column", "return column")`. The key must be unique in that table, which is
+  checked in the warehouse, and a repeated key is refused with an example instead
+  of multiplying or mis-matching rows.
+
 ## 0.85.0 - 2026-12-20
 
 ### Added

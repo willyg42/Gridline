@@ -31,3 +31,8 @@ test("function names that start with the typed text come before descriptions tha
 	assert.deepEqual(names.slice(0, 2), ["SUM", "SUBSTITUTE"]);
 	assert.ok(names.indexOf("IFERROR") > names.indexOf("SUBSTITUTE"));
 });
+
+test("LOOKUP is offered for calculated columns only", () => {
+	assert.equal(formulaSuggestions("=LOOK", 5, "calculated")[0].name, "LOOKUP");
+	assert.equal(formulaSuggestions("=LOOK", 5, "cell").some((item) => item.name === "LOOKUP"), false);
+});

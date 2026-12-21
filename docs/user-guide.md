@@ -143,6 +143,16 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters, and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
+- **Lookup columns.** A calculated column can bring in a column of another table
+  by an exact match on a key:
+  `=LOOKUP([Region], "FINANCE.REF.REGIONS", "REGION_CODE", "MANAGER")`. The table is
+  written as DATABASE.SCHEMA.TABLE and must be one you can read. The key column
+  must be unique in that table, which is checked in the warehouse; a repeated key
+  is refused with an example rather than risk returning the wrong row. Matching is
+  exact (case and spaces count), a key with no match gives a blank, and the lookup
+  table is read as it is now even when the worksheet is pinned to an earlier time.
+  A lookup table is meant to be a reference table of up to ten million rows. Lookups
+  run in the warehouse only, so the demo data shows #LOOKUP! for them.
 - **Time calculations.** With a date field grouped by month, quarter, year or a
   fiscal period last in Rows (or in Columns), a value's **Show values as** can be
   **Year to date**, **Quarter to date**, **Trailing 12 months**, **Same period last

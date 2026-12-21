@@ -381,6 +381,36 @@ try {
 		console.log(`       ${checked} complete years agree with the warehouse's year totals`);
 	});
 
+	await check("a lookup column brings a column from another table by a unique key, and refuses a repeated key", async () => {
+		// The table is looked up in itself: every order id is unique, so the lookup must return the row's own value.
+		const table = "GRIDLINE_TEST.DATA.ORDERS_BIG";
+		const ok = [
+			{ key: "__calculated__same_region", name: "same_region", type: "text", expression: `=LOOKUP([ORDER_ID], "${table}", "ORDER_ID", "REGION")` },
+			{ key: "__calculated__same_sales", name: "same_sales", type: "number", expression: `=LOOKUP([ORDER_ID], "${table}", "order_id", "net_sales")` },
+		];
+		const page = await pageAt(sessionSpec({ limit: 25, calculatedColumns: ok }), 1);
+		assert(page.rows.length > 0, "a page of rows");
+		for (const row of page.rows) {
+			assert(row.__calculated__same_region === row.REGION, `region ${row.__calculated__same_region} should be ${row.REGION} for ${row.ORDER_ID}`);
+			assert(Math.abs(Number(row.__calculated__same_sales) - Number(row.NET_SALES)) < 0.005, `sales ${row.__calculated__same_sales} should be ${row.NET_SALES}`);
+		}
+		let refusal = "";
+		try {
+			await pageAt(sessionSpec({ limit: 25, calculatedColumns: [{ key: "__calculated__bad", name: "bad", type: "text", expression: `=LOOKUP([REGION], "${table}", "REGION", "STATUS")` }] }), 1);
+		} catch (error) {
+			refusal = error.message;
+		}
+		assert(/not unique/.test(refusal) && /repeat/.test(refusal), `a repeated key is refused with a reason: ${refusal}`);
+		let missing = "";
+		try {
+			await pageAt(sessionSpec({ limit: 25, calculatedColumns: [{ key: "__calculated__gone", name: "gone", type: "text", expression: '=LOOKUP([REGION], "GRIDLINE_TEST.DATA.NO_SUCH_TABLE", "A", "B")' }] }), 1);
+		} catch (error) {
+			missing = error.message;
+		}
+		assert(/not in the tables you can read/.test(missing), `a table the user cannot read is refused: ${missing}`);
+		console.log(`       ${page.rows.length} rows agree with their own lookup; repeated key: ${refusal.slice(0, 90)}…`);
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

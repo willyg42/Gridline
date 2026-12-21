@@ -167,6 +167,11 @@
 			if (args.length !== 2) throw new Error("#FORMULA!");
 			return String(args[0] ?? "").toLocaleLowerCase().includes(String(args[1] ?? "").toLocaleLowerCase());
 		}
+		if (name === "LOOKUP") {
+			// A lookup reads a second table, which only the warehouse can do.
+			if (args.length !== 4) throw new Error("#FORMULA!");
+			throw new Error("#LOOKUP!");
+		}
 		if (name === "SUBSTITUTE") {
 			if (args.length !== 3) throw new Error("#FORMULA!");
 			const find = String(args[1] ?? "");
