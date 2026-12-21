@@ -311,6 +311,27 @@ try {
 		assert(controlComparison(String(stats.sum), "0").status === "differs", "a wrong figure is reported as different");
 	});
 
+	await check("a value limited to some rows adds up with the rest, per region and in total", async () => {
+		const byStatus = await call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows: ["STATUS"], columns: [], measures: [{ function: "count", column: "" }], limit: 500 });
+		const status = byStatus.rowTotals.rows.map((record) => record.STATUS ?? record.status).find((value) => typeof value === "string" && value);
+		assert(status, `the table should have a status: ${JSON.stringify(byStatus.rowTotals.rows.slice(0, 2))}`);
+		const when = (operator) => ({ column: "STATUS", operator, value: status });
+		const pivot = await call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows: ["REGION"], columns: [], limit: 500, measures: [
+			{ function: "sum", column: "NET_SALES" },
+			{ function: "sum", column: "NET_SALES", when: when("equals") },
+			{ function: "sum", column: "NET_SALES", when: when("not_equals") },
+		] });
+		const keys = pivot.rowTotals.columns.slice(-3).map((column) => column.key);
+		assert(keys[1].includes("__if__status__equals__") || keys[1].toLowerCase().includes("__if__"), `the conditional value has its own key: ${keys}`);
+		assert(new Set(keys).size === 3, `three distinct values: ${keys}`);
+		for (const record of [...pivot.rowTotals.rows, ...pivot.grandTotal.rows]) {
+			const [whole, matching, rest] = keys.map((key) => Number(record[key]));
+			assert(Math.abs(whole - (matching + rest)) < 0.01 * Math.max(1, Math.abs(whole)) * 1e-6 + 0.05, `${JSON.stringify(record)}: ${whole} should equal ${matching} + ${rest}`);
+			assert(matching <= whole + 0.05 || whole < 0, "the matching rows are part of the whole");
+		}
+		console.log(`       ${pivot.rowTotals.rows.length} regions; status "${status}" is ${Number(pivot.grandTotal.rows[0][keys[1]]).toLocaleString("en-US")} of ${Number(pivot.grandTotal.rows[0][keys[0]]).toLocaleString("en-US")}`);
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

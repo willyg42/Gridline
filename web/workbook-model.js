@@ -68,6 +68,13 @@
 					const flag = Number(measure.flagAbove);
 					if (measure.flagAbove !== null && measure.flagAbove !== "" && measure.flagAbove !== undefined && Number.isFinite(flag) && flag >= 0 && flag <= 100000) normalized.flagAbove = flag;
 				}
+				// A condition limiting the value to some rows. It names a column and an operator; a list of values is not allowed.
+				const when = measure.when;
+				if (when && typeof when === "object" && typeof when.column === "string" && when.column && typeof when.operator === "string" && when.operator && when.operator !== "in_list") {
+					const text = (value) => (typeof value === "string" ? value.slice(0, 200) : "");
+					normalized.when = { column: when.column.slice(0, 200), operator: when.operator, value: text(when.value) };
+					if (text(when.valueTo)) normalized.when.valueTo = text(when.valueTo);
+				}
 				if (measure.decimals !== null && measure.decimals !== "" && Number.isInteger(Number(measure.decimals)) && Number(measure.decimals) >= 0 && Number(measure.decimals) <= 6) normalized.decimals = Number(measure.decimals);
 				return normalized;
 			}) : [];

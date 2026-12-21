@@ -59,11 +59,13 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		groupSQL[index] = expression
 		resultColumns = append(resultColumns, column)
 	}
+	var measureArgs []any
 	for index, measure := range spec.Measures {
-		expression, measureColumn, err := provider.aggregateMeasureExpression(measure)
+		expression, expressionArgs, measureColumn, err := provider.aggregateMeasureExpression(measure, calculationLookup)
 		if err != nil {
 			return aggregateQueryPlan{}, err
 		}
+		measureArgs = append(measureArgs, expressionArgs...)
 		projection = append(projection, expression+" AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index)))
 		resultColumns = append(resultColumns, measureColumn)
 	}
@@ -73,7 +75,8 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		groupClause = "\nGROUP BY " + strings.Join(groupSQL, ", ") + "\nORDER BY " + strings.Join(groupSQL, ", ")
 	}
 	query := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s AND %s%s\nLIMIT ?", strings.Join(projection, ", "), provider.source, searchSQL, filterSQL, groupClause)
-	args := searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))
+	args := append([]any(nil), measureArgs...)
+	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
 	return aggregateQueryPlan{SQL: query, Args: args, ResultColumns: resultColumns}, nil

@@ -38,6 +38,46 @@ type AggregateMeasure struct {
 	Function string `json:"function"`
 	Format   string `json:"format,omitempty"`
 	Decimals *int   `json:"decimals,omitempty"`
+	// When limits the measure to the rows that meet one condition ("sum of net
+	// sales where status is Open"). It is evaluated inside the same grouping
+	// query, so totals and subtotals count only those rows too.
+	When *Filter `json:"when,omitempty"`
+}
+
+// validateMeasureCondition cleans a measure's condition. Its column and
+// operator are checked against the source's columns when the query is built.
+// A list of values is not accepted, so the condition can be named in the
+// measure's key.
+func validateMeasureCondition(when *Filter) (*Filter, error) {
+	if when == nil {
+		return nil, nil
+	}
+	condition := Filter{Column: strings.TrimSpace(when.Column), Operator: strings.ToLower(strings.TrimSpace(when.Operator)), Value: when.Value, ValueTo: when.ValueTo}
+	if condition.Column == "" || condition.Operator == "" {
+		return nil, errors.New("a value's condition needs a column and an operator")
+	}
+	if condition.Operator == "in_list" || len(when.Values) > 0 {
+		return nil, errors.New("a value's condition cannot use a list of values")
+	}
+	if len(condition.Value) > 200 || len(condition.ValueTo) > 200 {
+		return nil, errors.New("a value's condition cannot exceed 200 characters")
+	}
+	return &condition, nil
+}
+
+// MeasureConditionText describes a measure's condition for a label.
+func MeasureConditionText(when *Filter) string {
+	if when == nil {
+		return ""
+	}
+	text := when.Column + " " + strings.ReplaceAll(when.Operator, "_", " ")
+	if filterRequiresValue(when.Operator) {
+		text += " " + when.Value
+		if FilterUsesRange(when.Operator) {
+			text += " and " + when.ValueTo
+		}
+	}
+	return text
 }
 
 // PivotRowRule ranks and filters the pivot's rows by one value. With no Field
@@ -174,7 +214,14 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 		if function != "count" && column == "" {
 			return fmt.Errorf("%s measures require a column", function)
 		}
+		when, err := validateMeasureCondition(measure.When)
+		if err != nil {
+			return err
+		}
 		identity := function + "\x00" + strings.ToLower(column)
+		if when != nil {
+			identity += "\x00" + AggregateColumnKey(AggregateMeasure{Function: function, Column: column, When: when})
+		}
 		if seenMeasures[identity] {
 			return errors.New("aggregate measures must be unique")
 		}
@@ -186,7 +233,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 		if measure.Decimals != nil && (*measure.Decimals < 0 || *measure.Decimals > 6) {
 			return errors.New("aggregate decimals must be between zero and six")
 		}
-		spec.Measures[index] = AggregateMeasure{Function: function, Column: column, Format: format, Decimals: measure.Decimals}
+		spec.Measures[index] = AggregateMeasure{Function: function, Column: column, Format: format, Decimals: measure.Decimals, When: when}
 	}
 	queryValidation := QuerySpec{Limit: 25, Direction: "asc", Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns}
 	if err := ValidateQuerySpec(&queryValidation); err != nil {
@@ -458,7 +505,17 @@ func AggregateColumnKey(measure AggregateMeasure) string {
 	if column == "" {
 		column = "rows"
 	}
-	return "__aggregate__" + strings.ToLower(strings.TrimSpace(measure.Function)) + "__" + column
+	key := "__aggregate__" + strings.ToLower(strings.TrimSpace(measure.Function)) + "__" + column
+	if when := measure.When; when != nil {
+		key += "__if__" + when.Column + "__" + when.Operator
+		if filterRequiresValue(when.Operator) {
+			key += "__" + when.Value
+			if FilterUsesRange(when.Operator) {
+				key += "__" + when.ValueTo
+			}
+		}
+	}
+	return key
 }
 
 func AggregateColumnLabel(measure AggregateMeasure, column Column) string {
@@ -472,5 +529,9 @@ func AggregateColumnLabel(measure AggregateMeasure, column Column) string {
 	} else {
 		function = strings.ToUpper(function[:1]) + function[1:]
 	}
-	return function + " of " + name
+	label := function + " of " + name
+	if text := MeasureConditionText(measure.When); text != "" {
+		label += " where " + text
+	}
+	return label
 }

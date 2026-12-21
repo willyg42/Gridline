@@ -1303,6 +1303,9 @@ td.format-color-yellow { color: var(--format-yellow); }
 .value-dialog-body p { margin: 0; color: var(--c-667289); font-size: 12px; line-height: 1.45; }
 .value-dialog-body h2 { margin: 0 0 2px; font-size: 16px; }
 .value-dialog-body label[hidden] { display: none; }
+.value-when { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.value-when[hidden], .value-when [hidden] { display: none; }
+.value-when select { grid-column: 1 / -1; }
 td.pivot-value.variance-favourable { color: var(--c-1b7f3b, #1b7f3b); }
 td.pivot-value.variance-unfavourable { color: var(--c-b3261e, #b3261e); }
 td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 currentColor; }

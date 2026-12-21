@@ -449,6 +449,12 @@
 		<label>Custom name<input id="pivotValueName" type="text" maxlength="80" autocomplete="off"></label>
 		<label>Summarize with<select id="pivotValueFunction"></select></label>
 		<label>Of<select id="pivotValueColumn"></select></label>
+		<label>Only rows where<select id="pivotValueWhenColumn" title="Limit this value to the rows that meet a condition, for example Status equals Actual."></select></label>
+		<div id="pivotValueWhenFields" class="value-when" hidden>
+			<select id="pivotValueWhenOperator" aria-label="Condition"></select>
+			<input id="pivotValueWhenValue" type="text" aria-label="Condition value" placeholder="Value">
+			<input id="pivotValueWhenValueTo" type="text" aria-label="Condition upper value" placeholder="And" hidden>
+		</div>
 		<label>Number format<select id="pivotValueFormat"></select></label>
 		<label>Show values as<select id="pivotValueShowAs"></select></label>
 		<label id="pivotValueCompareLabel" hidden>Compared with<select id="pivotValueCompare"></select></label>

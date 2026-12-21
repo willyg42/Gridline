@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -343,5 +344,50 @@ func TestOffsetQueryExecutionMapsRowsAndBoundedCursors(t *testing.T) {
 	}
 	if page.NextCursor == "" || page.PreviousCursor != "" || len(page.RowIDs) != 2 {
 		t.Fatalf("unexpected page cursors: %#v", page)
+	}
+}
+
+func TestPivotMeasureConditionIsAnAggregateOfACaseExpression(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	spec := model.PivotSpec{
+		Rows: []string{"region"}, Search: "", Limit: 100,
+		Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}},
+		Measures: []model.AggregateMeasure{
+			{Function: "sum", Column: "net_sales", When: &model.Filter{Column: "status", Operator: "equals", Value: "Open"}},
+			{Function: "count", When: &model.Filter{Column: "net_sales", Operator: "greater_than", Value: "100"}},
+			{Function: "sum", Column: "net_sales"},
+		},
+	}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		`SUM(CASE WHEN TO_VARCHAR("STATUS") ILIKE (?) ESCAPE '!' THEN TO_DOUBLE("NET_SALES") END) AS "__measure_0"`,
+		`COUNT(CASE WHEN "NET_SALES" > TO_DOUBLE(?) THEN 1 END) AS "__measure_1"`,
+		`SUM(TO_DOUBLE("NET_SALES")) AS "__measure_2"`,
+	} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("pivot query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+	// The measures come first in the text, then the search, the filters and the bound.
+	want := []any{"Open", "100", "", "West", model.MaximumAggregateRows + 1}
+	if len(plan.Args) != len(want) {
+		t.Fatalf("args = %#v", plan.Args)
+	}
+	for index := range want {
+		if fmt.Sprint(plan.Args[index]) != fmt.Sprint(want[index]) {
+			t.Fatalf("arg %d = %#v, want %#v (all %#v)", index, plan.Args[index], want[index], plan.Args)
+		}
+	}
+	for name, when := range map[string]*model.Filter{
+		"an unknown column": {Column: "nope", Operator: "equals", Value: "x"},
+		"a bad operator":    {Column: "status", Operator: "greater_than", Value: "1"},
+	} {
+		bad := model.PivotSpec{Rows: []string{"region"}, Limit: 100, Measures: []model.AggregateMeasure{{Function: "count", When: when}}}
+		if _, err := provider.buildPivotQueryPlan(bad); err == nil {
+			t.Fatalf("%s: expected an error", name)
+		}
 	}
 }

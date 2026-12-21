@@ -409,6 +409,25 @@ function openValueSettings(measure) {
 		elements.pivotValueCompare.value = measure.compareTo && others().some((other) => measureKeyOf(other) === measure.compareTo) ? measure.compareTo : "";
 	};
 	fillCompare();
+	// "Only rows where": a condition limiting this value to some rows. Lists of values are not offered.
+	const conditionColumns = state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas);
+	elements.pivotValueWhenColumn.replaceChildren(new Option("All rows", ""), ...conditionColumns.map((column) => new Option(column.label, column.key)));
+	const fillWhenOperators = () => {
+		const field = conditionColumns.find((column) => column.key === elements.pivotValueWhenColumn.value);
+		const previous = elements.pivotValueWhenOperator.value;
+		elements.pivotValueWhenOperator.replaceChildren(...(field ? operatorsFor(field.type).filter(([value]) => value !== "in_list") : []).map(([value, label]) => new Option(label, value)));
+		if ([...elements.pivotValueWhenOperator.options].some((option) => option.value === previous)) elements.pivotValueWhenOperator.value = previous;
+	};
+	elements.pivotValueWhenColumn.value = measure.when && conditionColumns.some((column) => column.key === measure.when.column) ? measure.when.column : "";
+	fillWhenOperators();
+	if (measure.when && elements.pivotValueWhenColumn.value) {
+		elements.pivotValueWhenOperator.value = measure.when.operator;
+		elements.pivotValueWhenValue.value = measure.when.value || "";
+		elements.pivotValueWhenValueTo.value = measure.when.valueTo || "";
+	} else {
+		elements.pivotValueWhenValue.value = "";
+		elements.pivotValueWhenValueTo.value = "";
+	}
 	elements.pivotValueDirection.value = varianceChoice(measure).direction;
 	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
@@ -441,6 +460,19 @@ function openValueSettings(measure) {
 		}
 		if (variance.needsValue && elements.pivotValueCompare.value) measure.compareTo = elements.pivotValueCompare.value;
 		else delete measure.compareTo;
+		// The condition: shown only once a column is chosen; a value is needed unless the operator takes none.
+		const whenColumn = conditionColumns.find((column) => column.key === elements.pivotValueWhenColumn.value);
+		if (whenColumn && !elements.pivotValueWhenOperator.options.length) fillWhenOperators();
+		const operator = elements.pivotValueWhenOperator.value;
+		elements.pivotValueWhenFields.hidden = !whenColumn;
+		elements.pivotValueWhenValue.hidden = !whenColumn || !filterNeedsValue(operator);
+		elements.pivotValueWhenValueTo.hidden = !whenColumn || !filterUsesRangeInput(operator);
+		if (whenColumn && operator) {
+			elements.pivotValueWhenValue.type = inputTypeFor(whenColumn.type, operator);
+			elements.pivotValueWhenValueTo.type = inputTypeFor(whenColumn.type, operator);
+			measure.when = { column: whenColumn.key, operator, value: filterNeedsValue(operator) ? elements.pivotValueWhenValue.value : "" };
+			if (filterUsesRangeInput(operator)) measure.when.valueTo = elements.pivotValueWhenValueTo.value;
+		} else delete measure.when;
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
 		const named = withMeasureName(measure, elements.pivotValueName.value, state.availableColumns);
 		if (named.name) measure.name = named.name;
@@ -448,7 +480,11 @@ function openValueSettings(measure) {
 		// The box shows the default name until one is typed.
 		elements.pivotValueName.placeholder = defaultMeasureLabel(measure, state.availableColumns);
 	};
-	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = sync;
+	elements.pivotValueWhenColumn.onchange = () => {
+		fillWhenOperators();
+		sync();
+	};
+	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = sync;
 	elements.pivotValueName.oninput = sync;
 	sync();
 	dialog.onclose = () => draftChanged();
