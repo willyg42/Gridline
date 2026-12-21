@@ -5,6 +5,16 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **A plan for the interface**: [docs/ui-design-plan.md](docs/ui-design-plan.md)
+  sets out what research on productivity and spreadsheet interfaces found
+  (speed and visible state matter most; the evidence is thin on density and
+  label wording), what the app lacks today, and ordered steps from telling
+  NULL, empty and loading cells apart to a command palette, role-named design
+  tokens, an accessible grid and panels instead of modal dialogs. It is a
+  proposal; nothing in it is built yet.
+
 ## 0.92.0 - 2026-12-21
 
 ### Added
