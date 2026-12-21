@@ -534,6 +534,9 @@ export async function run(page, baseUrl) {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
 		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot beside its panel");
+		// Resizing the grid redraws its scrollbar, but leaves the pivot's own footer.
+		await page.eval("(async () => { const frame = $('connectedTableFrame'); frame.style.marginRight = (parseFloat(getComputedStyle(frame).marginRight) + 80) + 'px'; await wait(150); return true; })()");
+		await page.until("(() => { const ok = /leaf cells/.test($('visibleRows').textContent); $('connectedTableFrame').style.marginRight = ''; return ok; })()", `the pivot's footer after a resize, not ${await page.eval("$('visibleRows').textContent")}`);
 		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotPanel').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the panel does not cover the pivot");
 		await page.eval("(() => { const button = $('pivotMeasures').querySelector('.pivot-measure-settings'); button.focus(); button.click(); return true; })()");
 		assert(await page.eval("$('pivotValueDialog').open && !$('pivotPanel').hidden && (() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotValueDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "value settings take the panel's place");

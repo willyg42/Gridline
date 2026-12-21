@@ -97,9 +97,10 @@ Missing or partial:
   show shortcuts. Two toolbar buttons are icons only, one without an
   accessible name.
 - About 65 places disable a control without saying why.
-- Colour tokens are named after their hex values rather than their role, a few
-  literal colours remain in rules, the chart palette is hard-coded, and there
-  is no spacing scale. Grid text is 11 px.
+- (Closed by steps 5 and 8 and the v0.101.0 spacing scale.) Colour tokens
+  were named after their hex values rather than their role, a few literal
+  colours remained in rules, the chart palette was hard-coded, there was no
+  spacing scale, and grid text was 11 px.
 - The grid is a plain table without grid roles; its row-count attribute is the
   loaded rows, its row index is relative to the page, and there is no roving
   focus between cells.
@@ -185,7 +186,7 @@ worksheet". The registry from Step 3 supplies the reasons; this step can start
 earlier for the most-used controls. Done when no control is disabled without
 a reason.
 
-### Step 5: design tokens and density *(M, evidence for the system, inference for the values)* *(built in v0.96.0, except the 4 px spacing scale and toolbar heights stepping with density; colour tokens are named by role where one fits and otherwise by hue and lightness; Standard, 28 px rows with 12 px text, was chosen as the default after comparing it with the old 30 px and 11 px)*
+### Step 5: design tokens and density *(M, evidence for the system, inference for the values)* *(built in v0.96.0, with the 4 px spacing scale following in v0.101.0, except toolbar heights stepping with density; colour tokens are named by role where one fits and otherwise by hue and lightness; Standard, 28 px rows with 12 px text, was chosen as the default after comparing it with the old 30 px and 11 px)*
 
 1. Rename colour tokens by role (surface, text, muted text, line, accent,
    selection, focus, positive, negative, warning) for both themes, remove the

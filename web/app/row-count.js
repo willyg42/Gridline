@@ -167,7 +167,8 @@ export function currentResultSize() {
 }
 
 export function renderPagination() {
-	if (!state.page) {
+	// A pivot has its own footer, drawn with it.
+	if (!state.page || state.pivotResult) {
 		renderScrollRail(null);
 		return;
 	}

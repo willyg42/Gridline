@@ -5,6 +5,20 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- Padding, margins and gaps follow one spacing scale on a 4 px base, so the
+  interface keeps one rhythm. Most spacing moved by a pixel or two, and none
+  grew: in-between values went to the smaller step. A test keeps new spacing
+  on the scale.
+
+### Fixed
+
+- A pivot's footer again shows its leaf cells, not the detail rows' page,
+  after the grid is resized.
+- Keyboard focus on a chart's buttons survives the chart being redrawn, as
+  when settings beside the grid close.
+
 ## 0.100.0 - 2026-12-21
 
 ### Added

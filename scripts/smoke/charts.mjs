@@ -233,6 +233,9 @@ export async function run(page, baseUrl) {
 		const paint = await page.eval(`getComputedStyle(${card}.querySelector('rect.chart-mark')).fill`);
 		assert(/^rgb/.test(paint) && paint !== "rgb(0, 0, 0)", `the series colour token is resolved: ${paint}`);
 		await page.eval(`${card}.querySelector('.chart-table-button').focus(); true`);
+		// A redraw, as when the settings beside the grid close, keeps that focus.
+		await page.eval("window.dispatchEvent(new Event('resize')); new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))");
+		assert(await page.eval(`document.activeElement === ${card}.querySelector('.chart-table-button')`), "focus stays on the chart's table button through a redraw");
 		await page.press("Enter");
 		await page.until(`${card}.querySelectorAll('.chart-table tbody tr').length === ${heights.length} && !${card}.querySelector('svg')`, "a table row per bar");
 		assert(await page.eval(`${card}.querySelector('.chart-table thead').textContent.includes('Region') && document.activeElement === ${card}.querySelector('.chart-table-button[aria-pressed=true]')`), "the table names its columns and focus stays on the switch");

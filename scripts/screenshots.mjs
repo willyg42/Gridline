@@ -2,6 +2,7 @@
 // the smoke test's browser driver. Run it after a visible change:
 //
 //   node scripts/screenshots.mjs            (add --headed to watch)
+//   node scripts/screenshots.mjs --out <dir>  (to compare, without touching docs/images)
 //
 // It needs Go and Chrome or Edge, like the smoke test.
 import { spawn } from "node:child_process";
@@ -12,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { Page, accessToken, buildBinary, entryUrl, findBrowser, freePort, helpers, sleep, waitForHttp } from "./smoke/harness.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = path.join(root, "docs", "images");
+const outFlag = process.argv.indexOf("--out");
+const outDir = outFlag > 0 ? path.resolve(process.argv[outFlag + 1]) : path.join(root, "docs", "images");
 const width = 1440;
 const height = 900;
 
