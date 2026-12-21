@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.94.0 - 2026-12-21
+
 ### Added
 
 - **Sort chips.** The sort now shows as chips beside the filter chips: click a
