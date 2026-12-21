@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.91.0 - 2026-12-20
+
 ### Added
 
 - **Frozen packs.** File › Pin every table to now pins every table in the
