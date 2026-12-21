@@ -210,6 +210,9 @@ test("pivot display options are kept only when they differ from the default", ()
 	assert.equal(custom.subtotals, false);
 	assert.equal(custom.labelSort, "desc");
 	assert.equal(load({ ...base, labelSort: "sideways" }).labelSort, undefined);
+	const laidOut = load({ ...base, layout: "tabular", subtotalsAt: "bottom" });
+	assert.deepEqual([laidOut.layout, laidOut.subtotalsAt], ["tabular", "bottom"]);
+	assert.deepEqual(load({ ...base, layout: "compact", subtotalsAt: "top" }), base);
 });
 
 test("a workbook survives a round trip through a file", () => {

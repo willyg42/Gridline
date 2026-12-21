@@ -1,0 +1,49 @@
+// What the menu on a pivot field offers. Everything dragging can do in the
+// pivot panel has an entry here, so it can be done from the keyboard. Pure.
+import { splitDimension } from "./field-keys.js";
+import { fieldUsage, maximumPivotFilters, maximumPivotMeasures, placeField } from "./pivot-draft.js";
+
+const entry = (id, label, reason = "") => (reason ? { id, label, disabled: true, reason } : { id, label });
+
+const moveEntries = (index, count) => [
+	entry("up", "Move up", index > 0 ? "" : "Already first"),
+	entry("down", "Move down", index < count - 1 ? "" : "Already last"),
+];
+
+// pivotFieldMenu lists the moves for a field at place ("list", "rows",
+// "columns" or "values"). key is the field; index is its position there.
+export function pivotFieldMenu(draft, place, key, index = 0) {
+	if (place === "values") return [...moveEntries(index, draft.measures.length), entry("settings", "Value settings…"), entry("remove", "Remove")];
+	const verb = place === "list" ? "Add" : "Move";
+	const axis = (id, name) => (place === id ? null : entry(id, `${verb} to ${name}`, place === "list" && fieldUsage(draft, splitDimension(key).column) === id ? `Already in ${name}` : placeField(draft, id, key)?.refused || ""));
+	return [
+		axis("rows", "Rows"),
+		axis("columns", "Columns"),
+		entry("values", `${verb} to Values`, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : ""),
+		entry("filters", "Add to Filters…", (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : ""),
+		...(place === "list" ? [] : [...moveEntries(index, draft[place].length), entry("remove", "Remove")]),
+	].filter(Boolean);
+}
+
+// moveMeasure swaps the value at index with the one offset places away, and
+// keeps the ranking on the value it ranked.
+export function moveMeasure(draft, index, offset) {
+	const to = index + offset;
+	if (!draft.measures[index] || !draft.measures[to]) return { measures: draft.measures, rowRule: draft.rowRule };
+	const measures = [...draft.measures];
+	[measures[index], measures[to]] = [measures[to], measures[index]];
+	const ranked = draft.rowRule?.measureIndex;
+	const next = ranked === index ? to : ranked === to ? index : ranked;
+	return { measures, rowRule: draft.rowRule ? { ...draft.rowRule, measureIndex: next } : draft.rowRule };
+}
+
+// chartMeasuresAfter points a chart's settings at the same values once the
+// pivot's values have been reordered or one was removed.
+export function chartMeasuresAfter(config, before, after, keyOf) {
+	const follow = (index) => {
+		const measure = before[index];
+		const found = measure ? after.findIndex((candidate) => keyOf(candidate) === keyOf(measure)) : -1;
+		return found < 0 ? index : found;
+	};
+	return { ...config, measureIndex: follow(config.measureIndex), yMeasureIndex: follow(config.yMeasureIndex) };
+}

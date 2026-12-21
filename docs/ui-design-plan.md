@@ -108,9 +108,9 @@ Missing or partial:
   reach a distant row (Go to and paging can). Ctrl+End goes to the last loaded
   row.
 - References in a formula are not coloured; error cells have no corner marker.
-- Pivots offer no compact or tabular layout choice and no top or bottom
-  subtotals; moving a field between areas needs a drag or a tick.
-- Charts have no "view as table" alternative.
+- (Closed by step 8.) Pivots offered no compact or tabular layout choice and no top or bottom
+  subtotals; moving a field between areas needed a drag or a tick.
+- (Closed by step 8.) Charts had no "view as table" alternative.
 - About twenty dialogs are modal, including chart, calculated column and pivot
   value settings, which hide the data they describe.
 
@@ -227,7 +227,7 @@ a reason.
 4. Done when: a smoke step sees matching colours, and every error kind shows a
    marker and an explanation.
 
-### Step 8: pivots and charts *(M, partly inference)*
+### Step 8: pivots and charts *(M, partly inference)* *(built in v0.99.0)*
 
 1. Pivot layout: compact (one indented label column, the default) or tabular
    (one column per row field, for copying and export); subtotals at the top or

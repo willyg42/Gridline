@@ -10,6 +10,7 @@ import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
+import { suggestedChart } from "./chart-table.js";
 import {
 	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
 } from "./chart-view.js";
@@ -130,7 +131,21 @@ export function renderCharts() {
 		close.title = "Delete chart";
 		close.setAttribute("aria-label", `Delete ${title.textContent}`);
 		close.addEventListener("click", () => removeChart(chart.id));
-		header.append(title, edit, close);
+		const asTable = document.createElement("button");
+		const showing = chart.config.showTable === true;
+		asTable.type = "button";
+		asTable.className = "chart-table-button";
+		asTable.textContent = "▦";
+		asTable.title = showing ? "View as chart" : "View as table";
+		asTable.setAttribute("aria-label", `View ${title.textContent} as a table`);
+		asTable.setAttribute("aria-pressed", String(showing));
+		asTable.addEventListener("click", () => {
+			chart.config = { ...chart.config, showTable: !showing };
+			actions.persistWorkbook();
+			renderCharts();
+			elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(chart.id)}"] .chart-table-button`)?.focus();
+		});
+		header.append(title, edit, asTable, close);
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
@@ -161,7 +176,9 @@ function openChartDialog(chart = null) {
 	state.editingChartId = chart?.id || "";
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
 	elements.chartTitle.value = chart?.title || "";
-	elements.chartType.value = chart?.config?.type || "bar";
+	const suggested = suggestedChart(state.pivot, state.availableColumns);
+	elements.chartType.value = chart?.config?.type || suggested.type;
+	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
 	elements.chartMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	elements.chartMeasure.value = String(clampedMeasureIndex(chart?.config?.measureIndex, state.pivot.measures.length));
@@ -182,6 +199,7 @@ function updateChartDialogOptions() {
 	const options = dialogOptions(elements.chartType.value);
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
+	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 }
@@ -203,6 +221,8 @@ function saveChart(event) {
 			yMeasureIndex: Number(elements.chartYMeasure.value),
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
+			sort: elements.chartSort.value,
+			showTable: existing?.config?.showTable === true,
 		},
 	});
 	if (existing) Object.assign(existing, chart);

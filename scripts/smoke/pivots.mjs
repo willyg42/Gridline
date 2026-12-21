@@ -47,6 +47,82 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && $('pivotPanel').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");
 	});
 
+	await step("moves pivot fields with the keyboard alone, through each field's menu", async () => {
+		await page.eval("(async () => { $('pivotButton').click(); await pivotReady(); return true; })()");
+		const open = async (selector, what) => {
+			assert(await page.eval(`(() => { const button = ${selector}; button?.focus(); return document.activeElement === button; })()`), `the menu button of ${what} takes focus`);
+			await page.press("Enter");
+			await page.until("document.activeElement?.closest('[role=menu]')", `the menu of ${what}`);
+			assert(await page.eval("(() => { const item = document.activeElement; const box = item.getBoundingClientRect(); return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === item; })()"), `the menu of ${what} is drawn above the panel`);
+		};
+		const listed = (name) => `[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === '${name}').querySelector('.pivot-field-menu')`;
+		const placed = (place, index) => `$('pivotPanel').querySelector('.pivot-field-menu[data-place="${place}"][data-index="${index}"]')`;
+		// choose walks down the open menu to an entry and presses Enter on it.
+		const choose = async (label) => {
+			for (let presses = 0; presses < 12 && (await page.eval("document.activeElement.textContent")) !== label; presses += 1) await page.press("ArrowDown");
+			assert((await page.eval("document.activeElement.textContent")) === label, `the menu offers ${label}`);
+			await page.press("Enter");
+			await page.until("!document.querySelector('[role=menu].context-menu')", "the menu to close");
+		};
+		const names = (id) => page.eval(`[...$('${id}').querySelectorAll('.pivot-axis-field > span')].map((s) => s.textContent).join()`);
+		assert(await page.eval("(() => { const list = $('pivotFields').getBoundingClientRect(); return [...$('pivotFields').querySelectorAll('.pivot-field-menu')].every((button) => button.getBoundingClientRect().right <= list.right); })()"), "every menu button fits inside the field list");
+		await open(listed("Region"), "Region");
+		await choose("Add to Rows");
+		await open(listed("Status"), "Status");
+		await choose("Add to Rows");
+		assert((await names("pivotRows")) === "Region,Status", `both rows were added: ${await names("pivotRows")}`);
+		assert(await page.eval(`document.activeElement === ${placed("rows", 1)}`), "focus follows the field to its new place");
+		await open(placed("rows", 1), "Status in Rows");
+		await choose("Move up");
+		assert((await names("pivotRows")) === "Status,Region", "Move up reorders the rows");
+		await open(placed("rows", 1), "Region in Rows");
+		await choose("Move to Columns");
+		assert((await names("pivotRows")) === "Status" && (await names("pivotColumns")) === "Region", "a field moves to Columns");
+		await open(placed("columns", 0), "Region in Columns");
+		await choose("Remove");
+		assert((await names("pivotColumns")) === "", "Remove takes it off");
+		await open(listed("Net sales"), "Net sales");
+		await choose("Add to Values");
+		assert((await page.eval("$('pivotMeasures').textContent")).includes("Net sales"), "a field is added to Values");
+		await open(listed("Region"), "Region");
+		await choose("Add to Filters…");
+		assert(await page.eval("$('pivotFilterColumn').selectedOptions[0].textContent === 'Region' && document.activeElement === $('pivotFilterValue')"), "the filter form is ready for a value");
+		// Escape closes the menu alone and goes back to its button.
+		await open(listed("Region"), "Region");
+		await page.press("Escape");
+		assert(await page.eval(`!$('pivotPanel').hidden && !document.querySelector('[role=menu].context-menu') && document.activeElement === ${listed("Region")}`), "Escape closes only the menu");
+		await page.eval("$('closePivotButton').click(); true");
+	});
+
+	await step("lays a pivot out compact or tabular, with subtotals above or below, without another query", async () => {
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("document.querySelectorAll('#gridBody tr.pivot-parent-row').length === 3", "the compact pivot");
+		await page.eval("(async () => { $('pivotButton').click(); await pivotReady(); window.pivotCalls = 0; const real = window.fetch; window.restoreFetch = () => { window.fetch = real; }; window.fetch = (url, ...rest) => { if (String(url).includes('/api/v1/pivot')) window.pivotCalls += 1; return real(url, ...rest); }; return true; })()");
+		const set = (id, value) => page.eval(`$('${id}').value = '${value}'; fire($('${id}'), 'change'); true`);
+		const rows = () => page.eval("[...document.querySelectorAll('#gridBody tr')].map((tr) => ({ kind: tr.className, labels: [...tr.querySelectorAll('.pivot-row-label, .pivot-field-label')].map((td) => [...td.querySelectorAll('.pivot-label > span')].pop()?.textContent ?? td.textContent), total: tr.querySelector('.pivot-total-cell')?.textContent }))");
+		const top = await rows();
+		assert(top[0].kind === "pivot-parent-row" && top[0].total, `the subtotal starts on the group's row: ${JSON.stringify(top[0])}`);
+		await set("pivotSubtotalsAt", "bottom");
+		const bottom = await rows();
+		const foot = bottom.find((row) => row.kind.includes("pivot-subtotal-row"));
+		assert(bottom[0].total === "" && foot.labels[0] === `${top[0].labels[0]} total` && foot.total === top[0].total, `the same subtotal follows the group: ${JSON.stringify([bottom[0], foot])}`);
+		await set("pivotLayoutForm", "tabular");
+		const tabular = await rows();
+		const heads = await page.eval("[...document.querySelectorAll('#gridHead .pivot-row-label, #gridHead .pivot-field-label')].map((th) => th.textContent).join()");
+		assert(heads === "Status,Region", `a column per row field: ${heads}`);
+		assert(tabular.filter((row) => row.kind === "").every((row) => row.labels.length === 2 && row.labels.every(Boolean)), `every row repeats its labels: ${JSON.stringify(tabular.slice(0, 4))}`);
+		const widths = await page.eval("[...document.querySelectorAll('#gridHead tr, #gridBody tr')].map((tr) => tr.children.length)");
+		assert(new Set(widths).size === 1, `every row has the same number of cells: ${widths}`);
+		// Collapsing still works from the first row of a group.
+		await page.eval("document.querySelector('#gridBody .pivot-label button[aria-expanded=true]').click(); true");
+		assert((await rows()).length < tabular.length, "a tabular group collapses");
+		assert(await page.eval("window.restoreFetch(); window.pivotCalls") === 0, "changing the layout asks Snowflake nothing");
+		const rule = await page.eval("(() => { const style = getComputedStyle(document.querySelector('#gridBody tr.pivot-total-row td')); const plain = getComputedStyle(document.querySelector('#gridBody tr:not([class]) td.pivot-total-cell')); return { width: parseFloat(style.borderTopWidth), weight: Number(style.fontWeight), plain: Number(plain.fontWeight) }; })()");
+		assert(rule.width >= 1 && rule.weight >= 700 && rule.plain < 600, `the grand total has a rule and weight, not only a shade: ${JSON.stringify(rule)}`);
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("pivots a date column by month and drills into one month", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
@@ -174,7 +250,7 @@ export async function run(page, baseUrl) {
 		// Turning it off stops the updates; Update applies by hand.
 		await page.eval("$('pivotLive').checked = false; fire($('pivotLive'), 'change'); true");
 		assert(await page.eval("$('applyPivotButton').textContent") === "Update", "the button says Update when updates are manual");
-		await page.eval("document.querySelector('#pivotColumns .pivot-axis-field button').click(); true");
+		await page.eval("document.querySelector('#pivotColumns .pivot-axis-field button[title^=Remove]').click(); true");
 		await page.eval("new Promise((resolve) => setTimeout(resolve, 1600)).then(() => true)");
 		assert((await page.eval("$('pivotBannerText').textContent")).startsWith("Pivot: Region by Status"), "nothing ran while updates were off");
 		await page.eval("$('applyPivotButton').click(); true");

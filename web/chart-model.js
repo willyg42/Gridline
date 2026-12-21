@@ -24,6 +24,9 @@
 			yMeasureIndex,
 			showLegend: source.showLegend !== false,
 			showLabels: source.showLabels === true,
+			// "value" orders bars and slices largest first; otherwise the pivot's order.
+			...(source.sort === "value" ? { sort: "value" } : {}),
+			...(source.showTable === true ? { showTable: true } : {}),
 		};
 	}
 
@@ -67,7 +70,14 @@
 		const measureKey = matrix.aggregateKey(measure);
 		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 100, 30));
 		const maxSeries = Math.floor(clamp(limits.maxSeries, 1, 30, 12));
-		const allCategories = leafNodes(matrix.rows);
+		const leaves = leafNodes(matrix.rows);
+		// Sorted before the limit is applied, so a long list keeps its largest.
+		const orderOf = (node) => {
+			const value = matrix.rowTotals?.get?.(node.key)?.[measureKey];
+			return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? -Infinity : Number(value);
+		};
+		const sorted = config.sort === "value" && ["bar", "stacked_bar", "pie", "donut"].includes(config.type);
+		const allCategories = sorted ? leaves.map((node) => [node, orderOf(node)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([node]) => node) : leaves;
 		const allSeries = matrix.columns || [];
 		const categories = allCategories.slice(0, maxCategories).map((node) => ({
 			key: node.key,

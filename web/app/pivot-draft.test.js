@@ -267,8 +267,8 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.equal(showAsLabel({ showAs: "percentOfRow" }), "% of row total");
 	assert.equal(showAsLabel({ showAs: "normal" }), "");
 	assert.equal(showAsLabel({}), "");
-	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true });
-	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false });
+	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top" });
+	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false, layout: "tabular", subtotalsAt: "bottom" }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false, layout: "tabular", subtotalsAt: "bottom" });
 	assert.deepEqual(["", "asc", "desc"].map(nextLabelSort), ["asc", "desc", ""]);
 });
 

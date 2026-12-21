@@ -4,6 +4,9 @@
 import { buildChartData } from "./globals.js";
 import { drillThroughPivot } from "./pivot-grid.js";
 import { pivotMeasureLabel } from "./pivot-panel.js";
+import { chartTable } from "./chart-table.js";
+import { pivotRowHeading } from "./pivot-draft.js";
+import { state } from "./state.js";
 import {
 	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, maximumChartCategories,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, truncationText,
@@ -142,6 +145,45 @@ function renderScatterChart(body, chart, data, title) {
 	appendChartTruncation(body, data);
 }
 
+// renderChartTable shows the chart's numbers as a table, in a region the
+// keyboard can scroll.
+function renderChartTable(body, data, title) {
+	const content = chartTable(data, {
+		rowLabel: pivotRowHeading(state.pivot.rows, state.availableColumns) || "Pivot",
+		valueLabel: pivotMeasureLabel(data.measure),
+		yLabel: data.yMeasure ? pivotMeasureLabel(data.yMeasure) : "",
+	});
+	const scroller = document.createElement("div");
+	scroller.className = "chart-table";
+	scroller.tabIndex = 0;
+	scroller.setAttribute("role", "region");
+	scroller.setAttribute("aria-label", `${title} as a table`);
+	const table = document.createElement("table");
+	const line = (cells, heading) => {
+		const row = document.createElement("tr");
+		cells.forEach((text, index) => {
+			const cell = document.createElement(heading || index === 0 ? "th" : "td");
+			cell.scope = heading ? "col" : index === 0 ? "row" : "";
+			cell.textContent = text;
+			row.append(cell);
+		});
+		return row;
+	};
+	const head = document.createElement("thead");
+	head.append(line(content.headings, true));
+	const rows = document.createElement("tbody");
+	rows.append(...content.rows.map((cells) => line(cells, false)));
+	table.append(head, rows);
+	const note = truncationText(data);
+	if (note) {
+		const caption = document.createElement("caption");
+		caption.textContent = note;
+		table.prepend(caption);
+	}
+	scroller.append(table);
+	body.append(scroller);
+}
+
 // renderChartBody fills a card's body for a chart and the current pivot matrix
 // (null when there is no pivot). `title` is the chart's accessible name.
 export function renderChartBody(body, chart, matrix, title) {
@@ -153,6 +195,10 @@ export function renderChartBody(body, chart, matrix, title) {
 		empty.className = "chart-card-empty";
 		empty.textContent = view.message;
 		body.append(empty);
+		return;
+	}
+	if (data.config.showTable) {
+		renderChartTable(body, data, title);
 		return;
 	}
 	if (view.kind === "kpi") {

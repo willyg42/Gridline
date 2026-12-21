@@ -6,14 +6,17 @@
 
 import { formatWithCode, presetCodes, withDecimals } from "./number-format-code.js";
 
-export const chartPalette = ["#2563eb", "#7c3aed", "#0f9f7f", "#e67e22", "#db3f66", "#16a3c7", "#667085", "#9a6b32", "#4c7d3b", "#a44da8", "#3f6ba8", "#c4573d"];
-export const paletteColor = (index) => chartPalette[index % chartPalette.length];
+// The series colours are tokens in styles.css, in an order chosen so that
+// neighbours stay apart for colour-blind readers in both themes. They are not
+// repeated: slices past the eighth share a neutral and are told apart by name.
+export const chartPalette = Array.from({ length: 8 }, (_, index) => `var(--series-${index + 1})`);
+export const paletteColor = (index) => chartPalette[index] || "var(--series-other)";
 
 export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
 export const defaultChartSize = { width: 560, height: 300 };
 export const maximumChartCategories = 30;
-export const maximumChartSeries = 12;
+export const maximumChartSeries = 8;
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then click Chart.";
 
@@ -372,7 +375,7 @@ export function resizedWidth(startWidth, deltaX) {
 
 // dialogOptions: a number tile has neither legend nor data labels, a scatter
 // chart has no data labels, and only a scatter chart asks for a second value.
-export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" || type === "scatter", secondValue: type === "scatter" });
+export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" || type === "scatter", secondValue: type === "scatter", sortDisabled: !["bar", "stacked_bar", "pie", "donut"].includes(type) });
 
 // clampedMeasureIndex keeps a saved value choice inside the pivot's current values.
 export const clampedMeasureIndex = (index, measureCount) => Math.min(index || 0, Math.max(0, measureCount - 1));

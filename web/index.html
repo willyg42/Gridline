@@ -349,9 +349,11 @@
 			  </section>
 			  <section class="pivot-layout"><strong>Layout</strong>
 				<div class="pivot-layout-options">
+				  <label>Row labels <select id="pivotLayoutForm" title="Compact indents every row field in one column. Tabular gives each a column of its own and repeats the labels, for copying."><option value="compact">Compact</option><option value="tabular">Tabular</option></select></label>
 				  <label><input type="checkbox" id="pivotGrandTotalRow" checked> Grand total row</label>
 				  <label><input type="checkbox" id="pivotGrandTotalColumn" checked> Grand total column</label>
 				  <label><input type="checkbox" id="pivotSubtotals" checked> Subtotals</label>
+				  <label>Subtotals at <select id="pivotSubtotalsAt"><option value="top">Top of group</option><option value="bottom">Bottom of group</option></select></label>
 				  <label>Fiscal year starts in <select id="pivotFiscalStart" title="Used by the fiscal year, quarter and period groupings of a date field."></select></label>
 				</div>
 			  </section>
@@ -542,6 +544,7 @@
 		<div class="chart-dialog-grid">
 		  <label>Chart type<select id="chartType"><option value="bar">Bar</option><option value="stacked_bar">Stacked bar</option><option value="line">Line</option><option value="pie">Pie</option><option value="donut">Donut</option><option value="scatter">Scatter</option><option value="kpi">KPI</option></select></label>
 		  <label><span id="chartMeasureLabel">Value</span><select id="chartMeasure"></select></label>
+		  <label>Order<select id="chartSort"><option value="pivot">As in the pivot</option><option value="value">Largest first</option></select></label>
 		  <label id="chartYMeasureLabel" hidden>Vertical value<select id="chartYMeasure"></select></label>
 		</div>
 		<div class="chart-field-summary"><span>Categories</span><strong id="chartCategories">Pivot rows</strong><span>Series</span><strong id="chartSeries">Pivot columns</strong></div>
@@ -549,7 +552,7 @@
 		  <label><input id="chartShowLegend" type="checkbox" checked> Show legend</label>
 		  <label><input id="chartShowLabels" type="checkbox"> Show data labels</label>
 		</div>
-		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 12 series are rendered.</p>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 8 series are rendered.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
 		  <span></span>

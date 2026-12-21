@@ -263,7 +263,7 @@ and calculated columns; the data worksheet is left as it was.
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart draws at
-most 30 categories and 12 series, and says so when it leaves some out. Click a
+most 30 categories and 8 series, and says so when it leaves some out. Click a
 bar, slice, point or KPI to see its rows.
 
 - **Stacked bar** puts each row's series on top of one another.
@@ -342,6 +342,19 @@ desktop app, after **File › Save**, it autosaves to that file.
 
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.
+
+## Pivot layout and chart tables
+
+- **Layout.** In the Pivot panel, *Row labels* is Compact (every row field in
+  one indented column) or Tabular (a column per field, labels repeated on every
+  row, for copying). *Subtotals at* puts each subtotal on the group's own row
+  or on a row after it. Neither asks Snowflake anything again.
+- **Moving fields without dragging.** The ⋯ button on a field, or a right-click,
+  lists every move: to Rows, Columns, Values or Filters, up or down, or off the
+  pivot. Arrow keys and Enter choose; Escape closes the menu.
+- **View as table.** The ▦ button on a chart switches between the chart and its
+  numbers. A new chart starts as a line for dates, a scatter for two values, or
+  bars with the largest first; *Order* in the chart's settings changes that.
 
 ## Knowing what you are looking at
 
