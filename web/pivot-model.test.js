@@ -131,3 +131,11 @@ test("a change at or over the threshold is flagged", () => {
 	assert.equal(varianceOf("diffFromValue", 0, 0, { flagAbove: 10 }).flagged, false);
 	assert.equal(varianceOf("diffFromValue", 500, 100).flagged, false, "no threshold, no flag");
 });
+
+test("a value limited to some rows has its own key, the same one the server makes", () => {
+	const plain = { function: "sum", column: "net_sales" };
+	assert.equal(aggregateKey(plain), "__aggregate__sum__net_sales");
+	assert.equal(aggregateKey({ ...plain, when: { column: "status", operator: "equals", value: "Open" } }), "__aggregate__sum__net_sales__if__status__equals__Open");
+	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "net_sales", operator: "between", value: "1", valueTo: "9" } }), "__aggregate__count__rows__if__net_sales__between__1__9");
+	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "status", operator: "is_blank", value: "ignored" } }), "__aggregate__count__rows__if__status__is_blank");
+});

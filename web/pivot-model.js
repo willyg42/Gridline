@@ -6,7 +6,17 @@
 	"use strict";
 
 	function aggregateKey(measure) {
-		return `__aggregate__${String(measure.function || "").toLowerCase()}__${measure.column || "rows"}`;
+		let key = `__aggregate__${String(measure.function || "").toLowerCase()}__${measure.column || "rows"}`;
+		// A value limited to rows that meet a condition has its own key, the same one the server uses.
+		const when = measure.when;
+		if (when && when.column && when.operator) {
+			key += `__if__${when.column}__${when.operator}`;
+			if (!["is_blank", "is_not_blank", "today", "this_week"].includes(when.operator)) {
+				key += `__${when.value ?? ""}`;
+				if (when.operator === "between" || when.operator === "not_between") key += `__${when.valueTo ?? ""}`;
+			}
+		}
+		return key;
 	}
 
 	function tupleKey(values) {

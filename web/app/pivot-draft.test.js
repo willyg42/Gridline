@@ -366,3 +366,16 @@ test("a value's variance settings are read with safe defaults", async () => {
 	assert.equal(varianceChoice(undefined).variance, false);
 	assert.equal(showAsOptions.length, 8);
 });
+
+test("a value with a condition is named by it and needs a value to compare with", async () => {
+	const { defaultMeasureLabel, draftProblem, newPivotDraft } = await import("./pivot-draft.js");
+	const columns = [{ key: "net_sales", label: "Net sales", type: "currency" }, { key: "status", label: "Status", type: "text" }];
+	const measure = { function: "sum", column: "net_sales", when: { column: "status", operator: "equals", value: "Actual" } };
+	assert.equal(defaultMeasureLabel(measure, columns), "Sum of Net sales where Status Equals Actual");
+	assert.equal(defaultMeasureLabel({ function: "sum", column: "net_sales" }, columns), "Sum of Net sales");
+	const draft = { ...newPivotDraft(), rows: ["status"], measures: [measure] };
+	assert.equal(draftProblem(draft), "");
+	assert.match(draftProblem({ ...draft, measures: [{ ...measure, when: { ...measure.when, value: " " } }] }), /condition needs a value/);
+	assert.equal(draftProblem({ ...draft, measures: [{ ...measure, when: { column: "status", operator: "is_blank", value: "" } }] }), "");
+	assert.match(draftProblem({ ...draft, measures: [{ ...measure, when: { column: "net_sales", operator: "between", value: "1", valueTo: "" } }] }), /condition needs a value/);
+});

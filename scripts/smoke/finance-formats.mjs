@@ -149,6 +149,40 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("a pivot value can be limited to the rows that meet a condition", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			${pivotUi.field("Status", "Column")};
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
+			field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+			$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+			await wait(60);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[1].click(); await wait(30);
+			$('pivotValueWhenColumn').value = 'status'; fire($('pivotValueWhenColumn'), 'change'); await wait(30);
+			$('pivotValueWhenOperator').value = 'equals'; fire($('pivotValueWhenOperator'), 'change');
+			$('pivotValueWhenValue').value = 'On plan'; fire($('pivotValueWhenValue'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('where Status Equals On plan')", "the heading to name the condition");
+		const heads = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
+		const rows = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
+		// Each status column has a count and the conditional sum; only the On plan column has any sales.
+		const onPlan = heads.findIndex((text) => text.startsWith("On plan") && text.includes("where")) - 2;
+		assert(onPlan >= 0, `the conditional value heads the On plan column: ${heads}`);
+		const conditional = heads.map((text, index) => [text, index - 2]).filter(([text]) => text.includes("where")).map(([text, index]) => ({ text, index }));
+		assert(conditional.length >= 3, `one conditional value in each status column: ${conditional.length}`);
+		for (const { text, index } of conditional) {
+			const values = rows.map((row) => row[index]);
+			if (text.startsWith("Total")) assert(values.some((value) => /\d/.test(value)), `the total column counts the same rows: ${values}`);
+			else if (text.startsWith("On plan")) assert(values.some((value) => /\d/.test(value)), `On plan has sales: ${values}`);
+			else assert(values.every((value) => value === "—"), `other statuses are empty: ${text} ${values}`);
+		}
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

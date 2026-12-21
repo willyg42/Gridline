@@ -85,11 +85,13 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	measureSQL := make([]string, len(spec.Measures))
 	measureAliases := make([]string, len(spec.Measures))
 	measureColumns := make([]model.Column, len(spec.Measures))
+	var measureArgs []any
 	for index, measure := range spec.Measures {
-		expression, column, err := provider.aggregateMeasureExpression(measure)
+		expression, expressionArgs, column, err := provider.aggregateMeasureExpression(measure, calculationLookup)
 		if err != nil {
 			return pivotQueryPlan{}, err
 		}
+		measureArgs = append(measureArgs, expressionArgs...)
 		alias := quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index))
 		measureSQL[index] = expression + " AS " + alias
 		measureAliases[index] = alias
@@ -163,7 +165,9 @@ SELECT %s
 FROM pivot_groups
 %sQUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
 ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionRef, ", "), strings.Join(orderSQL, ", "))
-	args := searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))
+	// The measures come first in the query text, so their arguments do too.
+	args := append([]any(nil), measureArgs...)
+	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
 	if spec.RowRule != nil {
 		rule := spec.RowRule
@@ -247,7 +251,29 @@ ORDER BY p.%s, %s`,
 	}, nil
 }
 
-func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeasure) (string, model.Column, error) {
+// aggregateMeasureExpression compiles one measure. A measure with a condition
+// aggregates only the rows that meet it (CASE WHEN ... THEN value END, which
+// the aggregate functions skip when it is NULL); the returned arguments belong
+// to that condition, and appear in the query where the expression does.
+func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeasure, calculations map[string]compiledCalculation) (string, []any, model.Column, error) {
+	expression, column, err := provider.plainMeasureExpression(measure)
+	if err != nil || measure.When == nil {
+		return expression, nil, column, err
+	}
+	predicate, args, err := provider.compileFilterPredicate(*measure.When, calculations)
+	if err != nil {
+		return "", nil, model.Column{}, fmt.Errorf("value condition: %w", err)
+	}
+	// Wrap the aggregated value: COUNT(*) counts a constant, others the column.
+	open := strings.Index(expression, "(")
+	inner := expression[open+1 : len(expression)-1]
+	if inner == "*" {
+		inner = "1"
+	}
+	return expression[:open] + "(CASE WHEN " + predicate + " THEN " + inner + " END)", args, column, nil
+}
+
+func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure) (string, model.Column, error) {
 	function := strings.ToLower(measure.Function)
 	expression := "COUNT(*)"
 	metadata := model.Column{Label: "Rows", Type: "number", Width: 150}

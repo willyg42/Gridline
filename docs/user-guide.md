@@ -143,6 +143,14 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters, and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
+- **Values limited to some rows.** In a value's settings, **Only rows where**
+  limits the value to the rows that meet one condition, for example Sum of Net
+  sales where Status equals Actual. Add the same field again with a different
+  condition (Budget) to put them side by side, then compare them with a variance
+  value. The condition is evaluated in the warehouse inside the same query, so
+  totals and subtotals count only those rows, and a cell with no matching rows
+  is blank. A condition uses one column and one operator; a list of values is
+  not offered.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, or a percentage difference, from another value of the same pivot
   (for example Actual against Budget, added as two values) or from the previous

@@ -372,3 +372,17 @@ test("a pivot value keeps its variance settings only while it is a variance", ()
 	assert.equal(previous.compareTo, undefined);
 	assert.deepEqual([junk.compareTo, junk.direction, junk.flagAbove], [undefined, undefined, undefined]);
 });
+
+test("a pivot value keeps a condition only when it names a column and an operator", () => {
+	const load = (measures) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.measures;
+	const [kept, noColumn, list, range] = load([
+		{ function: "sum", column: "x", when: { column: "status", operator: "equals", value: "Actual", extra: 1 } },
+		{ function: "sum", column: "y", when: { operator: "equals", value: "a" } },
+		{ function: "sum", column: "z", when: { column: "status", operator: "in_list", value: "a,b" } },
+		{ function: "count", column: "", when: { column: "n", operator: "between", value: "1", valueTo: "9" } },
+	]);
+	assert.deepEqual(kept.when, { column: "status", operator: "equals", value: "Actual" });
+	assert.equal(noColumn.when, undefined);
+	assert.equal(list.when, undefined);
+	assert.deepEqual(range.when, { column: "n", operator: "between", value: "1", valueTo: "9" });
+});

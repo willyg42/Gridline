@@ -33,7 +33,13 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		}
 		dimensions[index] = column
 	}
-	for _, filter := range spec.Filters {
+	conditions := append([]model.Filter(nil), spec.Filters...)
+	for _, measure := range spec.Measures {
+		if measure.When != nil {
+			conditions = append(conditions, *measure.When)
+		}
+	}
+	for _, filter := range conditions {
 		column, ok := demoColumn(filter.Column)
 		if !ok {
 			return model.AggregateResult{}, fmt.Errorf("unknown filter column %q", filter.Column)
@@ -77,6 +83,9 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			groups[key] = group
 		}
 		for _, measure := range spec.Measures {
+			if measure.When != nil && !RowMatchesFilters(row, []model.Filter{*measure.When}) {
+				continue
+			}
 			measureKey := model.AggregateColumnKey(measure)
 			group.count[measureKey]++
 			if strings.ToLower(measure.Function) == "count" {
@@ -109,6 +118,11 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		group := groups[key]
 		for _, measure := range spec.Measures {
 			measureKey := model.AggregateColumnKey(measure)
+			// No row met the condition: a count is zero, anything else is empty, as in the warehouse.
+			if measure.When != nil && group.count[measureKey] == 0 && strings.ToLower(measure.Function) != "count" {
+				group.values[measureKey] = nil
+				continue
+			}
 			switch strings.ToLower(measure.Function) {
 			case "count":
 				group.values[measureKey] = group.count[measureKey]

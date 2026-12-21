@@ -8,7 +8,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { measureFormat, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -105,7 +105,8 @@ export function renderPivotGrid() {
 	const valueColumns = rowsOnly ? [] : matrix.columns;
 	const showTotalColumn = rowsOnly || layout.grandTotalColumn;
 	// A custom value name is kept in the browser, so renaming never re-queries.
-	const valueLabel = (measure, key) => measureName(measure.name) || measureMetadata.get(key)?.label || key;
+	// A value limited to some rows is named by its condition, as the field list shows it.
+	const valueLabel = (measure, key) => measureName(measure.name) || (measure.when ? measureLabel(measure, state.availableColumns) : measureMetadata.get(key)?.label) || key;
 	// A comparison names the value it compares with: "Difference from Budget".
 	const showLabel = (measure) => {
 		const base = showAsLabel(measure);

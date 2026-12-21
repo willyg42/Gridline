@@ -5,6 +5,13 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Values limited to some rows in pivots.** A pivot value can carry a condition
+  ("sum of net sales where status equals Actual"), worked out by the warehouse in
+  the same query as the rest of the pivot, so actuals and budget can sit side by
+  side from one table. Totals count only the matching rows.
+
 ## 0.82.0 - 2026-12-20
 
 ### Added

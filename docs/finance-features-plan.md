@@ -136,7 +136,7 @@ Gaps, checked against the code on 2026-12-20:
    `MIN`, `MAX`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`, `VALUE`, `ISBLANK`,
    `DATE`, `EOMONTH`, `EDATE`, `QUARTER`, `WEEKDAY`, date differences, `FIND`,
    `SUBSTITUTE`, `CONTAINS`, and `TEXT` for a short list of formats.
-2. **Conditional measures in pivots**, the counterpart of conditional sums and
+2. **Conditional measures in pivots** *(built, v0.83.0: one condition per value, one column and operator, no list of values)*, the counterpart of conditional sums and
    counts: a measure may carry a condition ("sum of net sales where status is
    Open"), compiled to one aggregate expression in the same grouping query.
 3. **Lookup columns.** A calculated column may bring in a column from a second
