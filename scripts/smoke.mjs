@@ -29,8 +29,9 @@ import * as loadFailure from "./smoke/load-failure.mjs";
 import * as exportFormats from "./smoke/export-formats.mjs";
 import * as appearance from "./smoke/appearance.mjs";
 import * as keyboardMenus from "./smoke/keyboard-menus.mjs";
+import * as financeFormats from "./smoke/finance-formats.mjs";
 
-const features = [start, layout, sortFilter, formulas, columns, countsExports, pivots, charts, editing, worksheets, files, connection, loadFailure, exportFormats, appearance, keyboardMenus];
+const features = [start, layout, sortFilter, formulas, columns, countsExports, pivots, charts, editing, worksheets, files, connection, loadFailure, exportFormats, appearance, keyboardMenus, financeFormats];
 
 // Arguments that are not options (or an option's value) name features to run.
 const args = process.argv.slice(2);

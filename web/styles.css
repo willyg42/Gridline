@@ -1,4 +1,5 @@
 :root {
+  --format-red: #b3261e; --format-green: #1b6e3c; --format-blue: #1a5fb4; --format-cyan: #0b6e7a; --format-magenta: #9c2a8a; --format-yellow: #8a6500;
   color-scheme: light;
   --conditional-red-text: #c00000;
   /* Every color below is themed: light here, dark in the two blocks that follow. */
@@ -222,6 +223,7 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --format-red: #ff8a80; --format-green: #7fd99a; --format-blue: #8ab4f8; --format-cyan: #6fd6e3; --format-magenta: #f0a0e4; --format-yellow: #f2c94c;
   --conditional-red-text: #ff8c8c;
   --c-0000002e: #e8e8e82e;
   --c-15213866: #b3c2de66;
@@ -439,6 +441,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
+    --format-red: #ff8a80; --format-green: #7fd99a; --format-blue: #8ab4f8; --format-cyan: #6fd6e3; --format-magenta: #f0a0e4; --format-yellow: #f2c94c;
     --conditional-red-text: #ff8c8c;
     --c-0000002e: #e8e8e82e;
     --c-15213866: #b3c2de66;
@@ -984,6 +987,8 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .formula-diagnostic.ready { color: var(--c-187459); background: var(--c-f2fbf7); }
 .formula-diagnostic.incomplete { color: var(--c-94651b); background: var(--c-fff9ee); }
 .format-bar { display: flex; align-items: center; gap: 4px; color: var(--c-667287); font-size: 10px; }
+.format-bar .format-code-input { width: 150px; height: 24px; padding: 0 7px; border: 1px solid var(--c-d9e0ea); border-radius: 5px; background: var(--c-ffffff); color: var(--c-4f5b70); font: 10px "DM Mono", ui-monospace, monospace; }
+.format-bar .format-code-input[aria-invalid="true"] { border-color: var(--danger, #b3261e); }
 .format-bar select { width: 105px; height: 24px; padding: 0 7px; border: 1px solid var(--c-d9e0ea); border-radius: 5px; background: var(--c-ffffff); color: var(--c-4f5b70); font-size: 9px; }
 .format-bar button { display: inline-flex; min-width: 25px; height: 24px; padding: 0 6px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--c-637089); font-size: 9px; font-weight: 700; }
 .format-bar button:hover { border-color: var(--c-d4deef); background: var(--c-edf3ff); color: var(--blue-text); }
@@ -1156,6 +1161,13 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .data-grid td.cell-align-left { text-align: left !important; }
 .data-grid td.cell-align-center { text-align: center !important; }
 .data-grid td.cell-align-right { text-align: right !important; }
+/* Colours a number format asks for, such as [Red]. The tones come from theme variables (light, dark, and system dark). */
+td.format-color-red { color: var(--format-red); }
+td.format-color-green { color: var(--format-green); }
+td.format-color-blue { color: var(--format-blue); }
+td.format-color-cyan { color: var(--format-cyan); }
+td.format-color-magenta { color: var(--format-magenta); }
+td.format-color-yellow { color: var(--format-yellow); }
 .status-value { display: inline-flex; align-items: center; gap: 5px; padding: 4px 7px; border-radius: 12px; background: var(--c-f1f5f9); font-family: "DM Sans", sans-serif; font-weight: 600; font-size: 10px; }
 .status-value::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--c-8190a7); }
 .status-value.strong { background: var(--c-eafaf4); color: var(--c-197458); }

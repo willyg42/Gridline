@@ -59,7 +59,7 @@
 				// A custom value name, kept only in the workbook.
 				const name = typeof measure.name === "string" ? measure.name.trim().slice(0, 80) : "";
 				if (name) normalized.name = name;
-				if (["automatic", "number", "currency", "percent"].includes(measure.format)) normalized.format = measure.format;
+				if (["automatic", "number", "currency", "percent", "accounting", "thousands", "millions"].includes(measure.format)) normalized.format = measure.format;
 				if (showAsKinds.includes(measure.showAs) && measure.showAs !== "normal") normalized.showAs = measure.showAs;
 				if (measure.decimals !== null && measure.decimals !== "" && Number.isInteger(Number(measure.decimals)) && Number(measure.decimals) >= 0 && Number(measure.decimals) <= 6) normalized.decimals = Number(measure.decimals);
 				return normalized;

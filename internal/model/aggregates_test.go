@@ -57,3 +57,16 @@ func TestValidatePivotSpec(t *testing.T) {
 		t.Fatal("expected an invalid row-rule measure to fail")
 	}
 }
+
+func TestPivotMeasuresAcceptFinanceDisplayFormats(t *testing.T) {
+	for _, format := range []string{"accounting", "thousands", "millions", " Millions "} {
+		spec := PivotSpec{Rows: []string{"region"}, Measures: []AggregateMeasure{{Function: "sum", Column: "net_sales", Format: format}}}
+		if err := ValidatePivotSpec(&spec); err != nil {
+			t.Fatalf("format %q: %v", format, err)
+		}
+	}
+	spec := PivotSpec{Rows: []string{"region"}, Measures: []AggregateMeasure{{Function: "sum", Column: "net_sales", Format: "bitcoin"}}}
+	if err := ValidatePivotSpec(&spec); err == nil {
+		t.Fatal("expected an unknown display format to fail")
+	}
+}

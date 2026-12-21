@@ -4,6 +4,7 @@
 // them live in pivot-panel.js and pivot-grid.js.
 
 import { dimensionLabel, splitDimension } from "./field-keys.js";
+import { presetCodes, withDecimals } from "./number-format-code.js";
 
 export const maximumPivotRows = 4;
 export const maximumPivotColumns = 3;
@@ -16,7 +17,7 @@ export const leafLimitChoices = [500, 1000, 2000, 5000];
 export const leafCap = (pivot) => (leafLimitChoices.includes(pivot?.leafLimit) ? pivot.leafLimit : maximumLeafCells);
 export const maximumDecimals = 6;
 export const maximumPivotFilters = 10;
-export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"]];
+export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"], ["accounting", "Accounting (1,234)"], ["thousands", "Thousands"], ["millions", "Millions"]];
 
 // "Show values as": a value can be its own number or a share of a total.
 export const showAsOptions = [["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"]];
@@ -111,6 +112,11 @@ export function measureFormat(measure) {
 	const format = measure?.format;
 	const decimals = Number(measure?.decimals);
 	const result = {};
+	if (presetCodes[format]) {
+		// A named code carries its own decimals, so the box edits the code.
+		const chosen = Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals ? decimals : null;
+		return { numberFormat: "custom", code: chosen === null ? presetCodes[format] : withDecimals(presetCodes[format], chosen) };
+	}
 	if (format && format !== "automatic") result.numberFormat = format;
 	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) result.decimals = decimals;
 	return Object.keys(result).length ? result : null;

@@ -14,6 +14,7 @@ import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste,
 import { loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
+import { applySelectionFormat } from "./format-toolbar.js";
 import { navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { goToReference } from "./navigation.js";
 
@@ -90,6 +91,15 @@ export function onGridKeydown(event) {
 	if (plainChord && shortcutKey === "y") {
 		event.preventDefault();
 		redoEdit();
+		return;
+	}
+	// Ctrl+Shift with 1, 3, 4 or 5 formats the selection, as in other spreadsheets. The digit comes
+	// from the key's position, because Shift changes the character it types.
+	const digit = event.code?.startsWith("Digit") ? event.code.slice(5) : /^\d$/.test(event.key) ? event.key : "";
+	const quickFormat = { 1: { numberFormat: "number", decimals: 2 }, 3: { numberFormat: "date" }, 4: { numberFormat: "currency", decimals: 2 }, 5: { numberFormat: "percent", decimals: 0 } }[digit];
+	if (modifier && event.shiftKey && !event.altKey && quickFormat) {
+		event.preventDefault();
+		applySelectionFormat(quickFormat, "Number format");
 		return;
 	}
 	if (plainChord && shortcutKey === "d") {

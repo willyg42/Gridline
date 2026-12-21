@@ -540,3 +540,17 @@ test("shift-clicking headings sorts by several columns, numbered in the heading"
 	click("net", false);
 	assert.deepEqual([state.sort, state.direction, state.thenBy], ["net", "desc", []], "a plain click goes back to one key");
 });
+
+test("a custom format shows brackets, scaling and colour, and leaves other values alone", () => {
+	const accounting = { numberFormat: "custom", code: '#,##0;[Red](#,##0);"–"' };
+	assert.equal(cellOf("number", 1234567, "", accounting).textContent, "1,234,567");
+	const negative = cellOf("number", -1234567, "", accounting);
+	assert.equal(negative.textContent, "(1,234,567)");
+	assert.ok(negative.classes.has("format-color-red"));
+	assert.equal(cellOf("number", 0, "", accounting).textContent, "–");
+	assert.equal(cellOf("number", "1234567.891", "", { numberFormat: "custom", code: "#,##0.0,," }).textContent, "1.2");
+	// Text, and a code that no longer parses, show the value as it is.
+	assert.equal(cellOf("text", "n/a", "", accounting).textContent, "n/a");
+	assert.equal(cellOf("number", 5, "", { numberFormat: "custom", code: "abc" }).textContent, "5");
+	assert.equal(cellOf("number", "", "", accounting).textContent, "");
+});

@@ -15,7 +15,7 @@ import { commitFormulaInput } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
-import { adjustSelectionDecimals, applySelectionFormat, clearSelectionFormatting } from "./format-toolbar.js";
+import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
 import { loadMatchingCount } from "./row-count.js";
 import { showFindBar } from "./find-bar.js";
@@ -212,8 +212,16 @@ export function registerToolbarEvents() {
 	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
 	elements.connectedTableName.addEventListener("keydown", onConnectedTableNameKeydown);
 	elements.connectedTableFrame.addEventListener("mousedown", onConnectedTableFrameMouseDown);
-	elements.numberFormat.addEventListener("change", () => {
-		applySelectionFormat({ numberFormat: elements.numberFormat.value }, "Number format");
+	elements.numberFormat.addEventListener("change", () => chooseNumberFormat(elements.numberFormat.value));
+	elements.formatCode.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			if (applyFormatCode(elements.formatCode.value)) elements.formatCode.blur();
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			elements.formatCode.blur();
+			actions.renderFormattingToolbar();
+		}
 	});
 	elements.decreaseDecimals.addEventListener("click", () => adjustSelectionDecimals(-1));
 	elements.increaseDecimals.addEventListener("click", () => adjustSelectionDecimals(1));

@@ -683,7 +683,7 @@ function pressFor(combo) {
 	const letter = /^[A-Za-z]$/.test(name);
 	return {
 		key: letter ? (shiftKey ? name.toUpperCase() : name.toLowerCase()) : name,
-		code: letter ? `Key${name.toUpperCase()}` : name === "/" ? "Slash" : "",
+		code: letter ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : name === "/" ? "Slash" : "",
 		ctrlKey, shiftKey, metaKey: false, altKey: false, target: null,
 		prevented: 0, preventDefault() { this.prevented += 1; }, stopPropagation() {},
 	};
@@ -751,4 +751,21 @@ test("Ctrl+Home reloads the start of the result when it is no longer loaded", ()
 	events.onGridKeydown(press);
 	assert.equal(press.prevented, 1);
 	assert.deepEqual(focus(), { row: 2, column: 1 }, "the selection waits for the first rows to load");
+});
+
+test("Ctrl+Shift with 1, 3, 4 or 5 formats the selection by the key's position", () => {
+	for (const [digit, shifted, expected] of [["1", "!", { numberFormat: "number", decimals: 2 }], ["3", "#", { numberFormat: "date" }], ["4", "$", { numberFormat: "currency", decimals: 2 }], ["5", "%", { numberFormat: "percent", decimals: 0 }]]) {
+		const calls = setUp();
+		state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+		const press = { ...key(shifted, { ctrlKey: true, shiftKey: true }), code: `Digit${digit}` };
+		events.onGridKeydown(press);
+		assert.equal(press.prevented, 1, `Ctrl+Shift+${digit} was handled`);
+		const applied = Object.values(state.formats);
+		assert.equal(applied.length, 1, `Ctrl+Shift+${digit} formatted the selected cell`);
+		assert.deepEqual(applied[0], expected);
+		void calls;
+	}
+	const other = { ...key("@", { ctrlKey: true, shiftKey: true }), code: "Digit2" };
+	events.onGridKeydown(other);
+	assert.equal(other.prevented, 0, "Ctrl+Shift+2 is not a format shortcut");
 });

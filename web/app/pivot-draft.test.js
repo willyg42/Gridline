@@ -348,3 +348,10 @@ test("Top 10 works on any row field, ranking it within the field above", async (
 	assert.equal(rankedField({ measureIndex: 0 }, ["region", "restaurant"]), "");
 	assert.equal(appliedShape({ ...inner, rows: ["region"] }).rowRule, null, "the ranking goes when its field leaves the rows");
 });
+
+test("a named number format gives the measure its code, with the chosen decimals", () => {
+	assert.deepEqual(measureFormat({ format: "accounting" }), { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)' });
+	assert.deepEqual(measureFormat({ format: "thousands", decimals: 1 }), { numberFormat: "custom", code: '#,##0.0,_);(#,##0.0,);"–"_)' });
+	assert.deepEqual(measureFormat({ format: "millions", decimals: 0 }), { numberFormat: "custom", code: '#,##0,,_);(#,##0,,);"–"_)' });
+	assert.deepEqual(measureFormat({ format: "currency", decimals: 2 }), { numberFormat: "currency", decimals: 2 });
+});
