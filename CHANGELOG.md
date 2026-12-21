@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.96.0 - 2026-12-21
+
 ### Changed
 
 - **Three row densities.** The row density button now steps through Standard
