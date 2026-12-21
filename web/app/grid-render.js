@@ -20,6 +20,7 @@ import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calcul
 import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
+import { labelGridRoles } from "./grid-a11y.js";
 
 function gutterWidth() {
 	return rowNumberWidth(state.pageRowNumbers?.at(-1));
@@ -28,6 +29,8 @@ function gutterWidth() {
 export function renderVirtualRows(force = false) {
 	if (!state.page || state.pivotResult) return;
 	elements.grid.style.setProperty?.("--row-number-width", `${gutterWidth()}px`);
+	// Frozen columns stay at the left, so a cell scrolled into view clears them.
+	elements.grid.style.setProperty?.("--frozen-width", `${state.page.columns.filter((column) => column.pinned).reduce((total, column) => total + Number(column.width || 0), 0)}px`);
 	const nextRowWindow = calculateVirtualWindow({
 		rowCount: state.page.rows.length,
 		rowHeight: virtualRowHeight,
@@ -58,6 +61,7 @@ export function renderVirtualRows(force = false) {
 	}
 	if (nextRowWindow.bottomSpacer > 0) fragment.append(buildVirtualSpacer(nextRowWindow.bottomSpacer));
 	elements.body.replaceChildren(fragment);
+	labelGridRoles();
 	renderSelection(false, { updateInspector: false });
 	// Columns drawn for the first time are widened if their name or values are cut off.
 	if (force || columnsChanged) fitNewColumns(elements.grid, () => {
@@ -144,6 +148,10 @@ function buildHeader(window) {
 	cell.dataset.columnKey = column.key;
 	cell.dataset.column = columnIndex;
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));
+	// The heading is read by its name and sort, not by its buttons.
+	cell.setAttribute("aria-label", column.label);
+	const sorted = state.sort === column.key ? state.direction : "";
+	if (sorted) cell.setAttribute("aria-sort", sorted === "desc" ? "descending" : "ascending");
 	applyReferenceColour(cell, columnIndex);
     if (column.sortable) cell.classList.add("sortable");
 	if (column.calculated) cell.classList.add("calculated-column");
@@ -240,7 +248,8 @@ function buildHeader(window) {
 function buildRow(rowData, rowIndex, window, paint = null) {
 	const columns = state.page.columns;
   const row = document.createElement("tr");
-	row.setAttribute("aria-rowindex", String(rowIndex + 2));
+	// Counted from the start of the result, the header being row 1.
+	row.setAttribute("aria-rowindex", String(actions.globalRowNumber(rowIndex) + 1));
   const numberCell = document.createElement("td");
   numberCell.className = "row-number";
 	numberCell.setAttribute("aria-colindex", "1");
