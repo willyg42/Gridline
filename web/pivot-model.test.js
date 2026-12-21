@@ -225,3 +225,11 @@ test("running totals need sums or counts, and a time field", () => {
 	const fiscal = monthlyPivot([["FY2026 Q1", 1], ["FY2026 Q2", 2]], "date@fq1");
 	assert.equal(fiscal.series.axis, "rows");
 });
+
+test("a ratio and a balance across dates have the server's keys and are not rolled up", () => {
+	const ratio = { function: "ratio", column: "sales", denominator: "orders", when: { column: "status", operator: "equals", value: "Open" } };
+	const closing = { function: "sum", column: "balance", timeRule: "last", timeColumn: "day" };
+	assert.equal(aggregateKey(ratio), "__aggregate__ratio__sales__per__orders__if__status__equals__Open");
+	assert.equal(aggregateKey(closing), "__aggregate__sum__balance__over__last__day");
+	assert.notEqual(aggregateKey(closing), aggregateKey({ function: "sum", column: "balance" }));
+});

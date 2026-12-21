@@ -124,6 +124,41 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("sums a balance at its last date and divides one sum by another", async () => {
+		const dialog = await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(20);
+			const seen = { countHidesRule: $('pivotValueTimeRuleLabel').hidden };
+			$('pivotValueFunction').value = 'sum'; fire($('pivotValueFunction'), 'change');
+			$('pivotValueColumn').value = 'net_sales'; fire($('pivotValueColumn'), 'change');
+			seen.sumShowsRule = !$('pivotValueTimeRuleLabel').hidden;
+			seen.dateHiddenUntilRule = $('pivotValueTimeColumnLabel').hidden;
+			$('pivotValueTimeRule').value = 'last'; fire($('pivotValueTimeRule'), 'change');
+			seen.dateShown = !$('pivotValueTimeColumnLabel').hidden && $('pivotValueTimeColumn').value === 'business_date';
+			seen.name = $('pivotValueName').placeholder;
+			$('pivotValueDialog').close(); await wait(20);
+			$('addPivotMeasureButton').click(); await wait(20);
+			const settings = $('pivotMeasures').querySelectorAll('.pivot-measure-settings');
+			settings[settings.length - 1].click(); await wait(20);
+			$('pivotValueFunction').value = 'ratio'; fire($('pivotValueFunction'), 'change');
+			$('pivotValueColumn').value = 'net_sales'; fire($('pivotValueColumn'), 'change');
+			$('pivotValueDenominator').value = 'transactions'; fire($('pivotValueDenominator'), 'change');
+			seen.ratioShowsDivisor = !$('pivotValueDenominatorLabel').hidden && $('pivotValueTimeRuleLabel').hidden;
+			seen.ratioName = $('pivotValueName').placeholder;
+			$('pivotValueDialog').close(); await wait(20);
+			$('applyPivotButton').click(); return seen;
+		})()`);
+		assert(dialog.countHidesRule && dialog.sumShowsRule && dialog.dateHiddenUntilRule && dialog.dateShown && dialog.ratioShowsDivisor, `the dialog shows each field when it applies: ${JSON.stringify(dialog)}`);
+		assert(dialog.name === "Sum of Net sales (last date)" && dialog.ratioName === "Net sales per Transactions", `default names: ${dialog.name} / ${dialog.ratioName}`);
+		await page.until("!$('pivotBanner').hidden && [...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('per Transactions'))", "the pivot with a closing balance and a ratio");
+		const totals = await page.eval("[...document.querySelector('#gridBody tr:last-child').querySelectorAll('td.pivot-value')].map((td) => td.textContent)");
+		assert(totals.length >= 2 && totals.every((text) => /\d/.test(text)), `the grand total row has both values: ${totals}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("updates the pivot by itself while fields change, until that is turned off", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
 		await page.eval(`(async () => {

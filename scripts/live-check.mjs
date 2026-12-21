@@ -394,6 +394,58 @@ try {
 		console.log(`       ${checked} complete years agree with the warehouse's year totals`);
 	});
 
+	await check("a balance at its last or first date, an average per date and a ratio of sums agree with plain sums on those dates", async () => {
+		const { createRequire } = await import("node:module");
+		const { aggregateKey } = createRequire(import.meta.url)("../web/pivot-model.js");
+		const pivotOf = (body) => call("POST", "/pivot", { source: SOURCE, search: "", filters: [], columns: [], limit: 500, ...body });
+		const count = { function: "count", column: "" };
+		const sum = { function: "sum", column: "NET_SALES" };
+		// Find the table's first and last dates by narrowing year, then month, then day.
+		const edgeDate = async (pick) => {
+			const years = await pivotOf({ rows: ["BUSINESS_DATE@year"], measures: [count] });
+			const year = String(pick(years.rowTotals.rows.map((record) => String(record["BUSINESS_DATE@year"]).slice(0, 10)).sort())).slice(0, 4);
+			const months = await pivotOf({ rows: ["BUSINESS_DATE@month"], filters: [{ column: "BUSINESS_DATE", operator: "between", value: `${year}-01-01`, valueTo: `${year}-12-31` }], measures: [count] });
+			const month = String(pick(months.rowTotals.rows.map((record) => String(record["BUSINESS_DATE@month"]).slice(0, 10)).sort())).slice(0, 7);
+			const days = await pivotOf({ rows: ["BUSINESS_DATE"], filters: [{ column: "BUSINESS_DATE", operator: "between", value: `${month}-01`, valueTo: `${month}-31` }], measures: [count] });
+			return { date: String(pick(days.rowTotals.rows.map((record) => String(record.BUSINESS_DATE).slice(0, 10)).sort())), month, days: days.rowTotals.rows.length };
+		};
+		const latest = await edgeDate((values) => values.at(-1));
+		const earliest = await edgeDate((values) => values[0]);
+		const onDate = (date) => pivotOf({ rows: ["REGION"], filters: [{ column: "BUSINESS_DATE", operator: "equals", value: date }], measures: [sum] });
+		const last = { function: "sum", column: "NET_SALES", timeRule: "last", timeColumn: "BUSINESS_DATE" };
+		const first = { function: "sum", column: "NET_SALES", timeRule: "first", timeColumn: "BUSINESS_DATE" };
+		const average = { function: "sum", column: "NET_SALES", timeRule: "average", timeColumn: "BUSINESS_DATE" };
+		const ratio = { function: "ratio", column: "NET_SALES", denominator: "TRANSACTIONS" };
+		const transactions = { function: "sum", column: "TRANSACTIONS" };
+		const [balances, lastDay, firstDay, lastMonth] = await Promise.all([
+			pivotOf({ rows: ["REGION"], columns: ["BUSINESS_DATE@year"], measures: [last, first, ratio, sum, transactions] }),
+			onDate(latest.date), onDate(earliest.date),
+			pivotOf({ rows: ["REGION"], filters: [{ column: "BUSINESS_DATE", operator: "between", value: `${latest.month}-01`, valueTo: `${latest.month}-31` }], measures: [average, sum] }),
+		]);
+		const close = (a, b, what) => assert(Math.abs(Number(a) - Number(b)) <= Math.max(0.01, Math.abs(Number(b)) * 1e-9), `${what}: ${a} should be ${b}`);
+		const value = (records, region, measure) => records.find((record) => record.REGION === region)?.[aggregateKey(measure)];
+		// The grand total takes the table's last and first dates, across all regions.
+		close(balances.grandTotal.rows[0][aggregateKey(last)], lastDay.grandTotal.rows[0][aggregateKey(sum)], `closing balance on ${latest.date}`);
+		close(balances.grandTotal.rows[0][aggregateKey(first)], firstDay.grandTotal.rows[0][aggregateKey(sum)], `opening balance on ${earliest.date}`);
+		// Each region that has rows on those dates takes them too.
+		let regions = 0;
+		for (const record of lastDay.rowTotals.rows) {
+			close(value(balances.rowTotals.rows, record.REGION, last), record[aggregateKey(sum)], `${record.REGION} closing balance`);
+			regions += 1;
+		}
+		for (const record of firstDay.rowTotals.rows) close(value(balances.rowTotals.rows, record.REGION, first), record[aggregateKey(sum)], `${record.REGION} opening balance`);
+		// A ratio is the sum over the sum, in every cell and total.
+		for (const record of [...balances.leaf.rows, ...balances.rowTotals.rows, ...balances.columnTotals.rows, ...balances.grandTotal.rows]) {
+			close(record[aggregateKey(ratio)], Number(record[aggregateKey(sum)]) / Number(record[aggregateKey(transactions)]), "ratio of sums");
+		}
+		// The latest year's column total is the closing balance too.
+		const latestYear = balances.columnTotals.rows.map((record) => String(record["BUSINESS_DATE@year"]).slice(0, 10)).sort().at(-1);
+		close(balances.columnTotals.rows.find((record) => String(record["BUSINESS_DATE@year"]).slice(0, 10) === latestYear)[aggregateKey(last)], lastDay.grandTotal.rows[0][aggregateKey(sum)], `${latestYear} column closing balance`);
+		// An average per date over the last month is its sum over its days with rows.
+		close(lastMonth.grandTotal.rows[0][aggregateKey(average)], Number(lastMonth.grandTotal.rows[0][aggregateKey(sum)]) / latest.days, `average per date in ${latest.month}`);
+		console.log(`       last date ${latest.date}, first ${earliest.date}; ${regions} regions on the last date; ${latest.days} days in ${latest.month}`);
+	});
+
 	await check("a lookup column brings a column from another table by a unique key, and refuses a repeated key", async () => {
 		// The table is looked up in itself: every order id is unique, so the lookup must return the row's own value.
 		const table = "GRIDLINE_TEST.DATA.ORDERS_BIG";

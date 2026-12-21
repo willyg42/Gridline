@@ -60,8 +60,9 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		resultColumns = append(resultColumns, column)
 	}
 	var measureArgs []any
+	windows := newMeasureWindows(groupSQL, [][]string{groupSQL}, nil)
 	for index, measure := range spec.Measures {
-		expression, expressionArgs, measureColumn, err := provider.aggregateMeasureExpression(measure, calculationLookup)
+		expression, expressionArgs, measureColumn, err := provider.aggregateMeasureExpression(measure, calculationLookup, windows)
 		if err != nil {
 			return aggregateQueryPlan{}, err
 		}
@@ -74,7 +75,8 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 	if len(groupSQL) > 0 {
 		groupClause = "\nGROUP BY " + strings.Join(groupSQL, ", ") + "\nORDER BY " + strings.Join(groupSQL, ", ")
 	}
-	query := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s AND %s%s\nLIMIT ?", strings.Join(projection, ", "), provider.source, searchSQL, filterSQL, groupClause)
+	fromSQL, whereSearch, whereFilter := windows.from(provider.source, searchSQL, filterSQL)
+	query := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s AND %s%s\nLIMIT ?", strings.Join(projection, ", "), fromSQL, whereSearch, whereFilter, groupClause)
 	args := append([]any(nil), measureArgs...)
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)

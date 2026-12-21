@@ -56,6 +56,12 @@
 			.slice(0, 8)
 			.map((measure) => {
 				const normalized = { function: measure.function, column: typeof measure.column === "string" ? measure.column : "" };
+				// A ratio's denominator, and how a sum is combined across time (its rule and date field).
+				if (measure.function === "ratio" && typeof measure.denominator === "string" && measure.denominator) normalized.denominator = measure.denominator.slice(0, 200);
+				if (measure.function === "sum" && ["last", "first", "average"].includes(measure.timeRule) && typeof measure.timeColumn === "string" && measure.timeColumn) {
+					normalized.timeRule = measure.timeRule;
+					normalized.timeColumn = measure.timeColumn.slice(0, 200);
+				}
 				// A custom value name, kept only in the workbook.
 				const name = typeof measure.name === "string" ? measure.name.trim().slice(0, 80) : "";
 				if (name) normalized.name = name;

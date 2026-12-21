@@ -35,6 +35,16 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	}
 	conditions := append([]model.Filter(nil), spec.Filters...)
 	for _, measure := range spec.Measures {
+		if measure.Denominator != "" {
+			if _, ok := demoColumn(measure.Denominator); !ok {
+				return model.AggregateResult{}, fmt.Errorf("unknown measure column %q", measure.Denominator)
+			}
+		}
+		if measure.TimeColumn != "" {
+			if column, ok := demoColumn(measure.TimeColumn); !ok || column.Type != "date" {
+				return model.AggregateResult{}, fmt.Errorf("column %q is not a date", measure.TimeColumn)
+			}
+		}
 		if measure.When != nil {
 			conditions = append(conditions, *measure.When)
 		}
@@ -54,6 +64,14 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		sum    map[string]float64
 		min    map[string]float64
 		max    map[string]float64
+		// For a ratio, the sum of the denominator; for a sum over time, the
+		// latest and earliest dates, the sums on them, and the dates seen.
+		denominator map[string]float64
+		lastDate    map[string]string
+		lastSum     map[string]float64
+		firstDate   map[string]string
+		firstSum    map[string]float64
+		dates       map[string]map[string]bool
 	}
 	groups := make(map[string]*accumulator)
 	// The demo generator is intentionally bounded; production providers execute
@@ -79,7 +97,8 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		key := strings.Join(parts, "\x1f")
 		group := groups[key]
 		if group == nil {
-			group = &accumulator{values: values, count: map[string]int64{}, sum: map[string]float64{}, min: map[string]float64{}, max: map[string]float64{}}
+			group = &accumulator{values: values, count: map[string]int64{}, sum: map[string]float64{}, min: map[string]float64{}, max: map[string]float64{},
+				denominator: map[string]float64{}, lastDate: map[string]string{}, lastSum: map[string]float64{}, firstDate: map[string]string{}, firstSum: map[string]float64{}, dates: map[string]map[string]bool{}}
 			groups[key] = group
 		}
 		for _, measure := range spec.Measures {
@@ -96,6 +115,35 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				return model.AggregateResult{}, fmt.Errorf("measure column %q must be numeric", measure.Column)
 			}
 			group.sum[measureKey] += numeric
+			if measure.Denominator != "" {
+				divisor, err := strconv.ParseFloat(fmt.Sprint(row[measure.Denominator]), 64)
+				if err != nil {
+					return model.AggregateResult{}, fmt.Errorf("measure column %q must be numeric", measure.Denominator)
+				}
+				group.denominator[measureKey] += divisor
+			}
+			if measure.TimeColumn != "" {
+				date := fmt.Sprint(row[measure.TimeColumn])
+				if len(date) > 10 {
+					date = date[:10]
+				}
+				if group.dates[measureKey] == nil {
+					group.dates[measureKey] = map[string]bool{}
+				}
+				group.dates[measureKey][date] = true
+				switch latest := group.lastDate[measureKey]; {
+				case group.count[measureKey] == 1 || date > latest:
+					group.lastDate[measureKey], group.lastSum[measureKey] = date, numeric
+				case date == latest:
+					group.lastSum[measureKey] += numeric
+				}
+				switch earliest := group.firstDate[measureKey]; {
+				case group.count[measureKey] == 1 || date < earliest:
+					group.firstDate[measureKey], group.firstSum[measureKey] = date, numeric
+				case date == earliest:
+					group.firstSum[measureKey] += numeric
+				}
+			}
 			if group.count[measureKey] == 1 || numeric < group.min[measureKey] {
 				group.min[measureKey] = numeric
 			}
@@ -127,7 +175,22 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			case "count":
 				group.values[measureKey] = group.count[measureKey]
 			case "sum":
-				group.values[measureKey] = group.sum[measureKey]
+				switch measure.TimeRule {
+				case "last":
+					group.values[measureKey] = group.lastSum[measureKey]
+				case "first":
+					group.values[measureKey] = group.firstSum[measureKey]
+				case "average":
+					group.values[measureKey] = group.sum[measureKey] / float64(len(group.dates[measureKey]))
+				default:
+					group.values[measureKey] = group.sum[measureKey]
+				}
+			case "ratio":
+				if group.denominator[measureKey] == 0 {
+					group.values[measureKey] = nil
+				} else {
+					group.values[measureKey] = group.sum[measureKey] / group.denominator[measureKey]
+				}
 			case "average":
 				group.values[measureKey] = group.sum[measureKey] / float64(group.count[measureKey])
 			case "min":
@@ -145,10 +208,11 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			column, _ = demoColumn(measure.Column)
 		}
 		resultType := column.Type
-		if strings.EqualFold(measure.Function, "count") {
+		if strings.EqualFold(measure.Function, "count") || strings.EqualFold(measure.Function, "ratio") {
 			resultType = "number"
 		}
-		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column), Type: resultType, Width: 150})
+		denominator, _ := demoColumn(measure.Denominator)
+		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
 	}
 	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
 }

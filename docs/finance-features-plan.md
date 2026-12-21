@@ -173,7 +173,7 @@ Gaps, checked against the code on 2026-12-20:
 2. **Time calculations on a measure** *(built, v0.85.0, in the browser: year, quarter and prior-year by calendar or fiscal start; no calendar table yet, so a 53rd week is not disclosed)*: year to date, quarter to date, trailing
    twelve months, and the prior comparable period (through the calendar table, so
    a 53rd week is shown and disclosed rather than counted as growth).
-3. **Per-measure time aggregation** for balances: sum, last, first or average
+3. **Per-measure time aggregation** *(built, v0.92.0: a sum at the last or first date, or averaged per date, and a ratio of two sums, all in the warehouse)* for balances: sum, last, first or average
    across time, so a balance is not added across months and a ratio is computed
    from summed numerator and denominator.
 4. **Design only for now:** currency views (reported, and constant at a chosen

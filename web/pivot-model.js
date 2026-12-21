@@ -7,6 +7,9 @@
 
 	function aggregateKey(measure) {
 		let key = `__aggregate__${String(measure.function || "").toLowerCase()}__${measure.column || "rows"}`;
+		// A ratio names its denominator, and a sum combined across time its rule and date field.
+		if (measure.denominator) key += `__per__${measure.denominator}`;
+		if (measure.timeRule) key += `__over__${String(measure.timeRule).toLowerCase()}__${measure.timeColumn || ""}`;
 		// A value limited to rows that meet a condition has its own key, the same one the server uses.
 		const when = measure.when;
 		if (when && when.column && when.operator) {
@@ -66,8 +69,10 @@
 			const values = rows.map((row) => Number(row?.[key])).filter(Number.isFinite);
 			if (!values.length) continue;
 			switch (String(measure.function).toLowerCase()) {
-			case "count":
-			case "sum": totals[key] = values.reduce((total, value) => total + value, 0); break;
+			case "count": totals[key] = values.reduce((total, value) => total + value, 0); break;
+			// A balance at its last or first date, or averaged per date, cannot be
+			// added up from its children; nor can a ratio. They are left blank.
+			case "sum": if (!measure.timeRule) totals[key] = values.reduce((total, value) => total + value, 0); break;
 			case "min": totals[key] = Math.min(...values); break;
 			case "max": totals[key] = Math.max(...values); break;
 			}

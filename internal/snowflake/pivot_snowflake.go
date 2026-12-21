@@ -82,22 +82,6 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		}
 	}
 
-	measureSQL := make([]string, len(spec.Measures))
-	measureAliases := make([]string, len(spec.Measures))
-	measureColumns := make([]model.Column, len(spec.Measures))
-	var measureArgs []any
-	for index, measure := range spec.Measures {
-		expression, expressionArgs, column, err := provider.aggregateMeasureExpression(measure, calculationLookup)
-		if err != nil {
-			return pivotQueryPlan{}, err
-		}
-		measureArgs = append(measureArgs, expressionArgs...)
-		alias := quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index))
-		measureSQL[index] = expression + " AS " + alias
-		measureAliases[index] = alias
-		measureColumns[index] = column
-	}
-
 	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 
 	rowSQL := dimensionSQL[:len(spec.Rows)]
@@ -123,21 +107,47 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		}
 		extraRankSet = rankMask != columnMask
 	}
-	candidateSets := []string{
-		"(" + strings.Join(dimensionSQL, ", ") + ")",
-		"(" + strings.Join(rowSQL, ", ") + ")",
-		"(" + strings.Join(columnSQL, ", ") + ")",
-		"()",
-	}
+	candidateSets := [][]string{dimensionSQL, rowSQL, columnSQL, nil}
 	if extraRankSet {
-		candidateSets = append(candidateSets, "("+strings.Join(memberSQL, ", ")+")")
+		candidateSets = append(candidateSets, memberSQL)
 	}
 	var groupingSets []string
+	var windowSets [][]string
+	var windowMasks []int64
 	for _, set := range candidateSets {
-		if !slices.Contains(groupingSets, set) {
-			groupingSets = append(groupingSets, set)
+		text := "(" + strings.Join(set, ", ") + ")"
+		if slices.Contains(groupingSets, text) {
+			continue
 		}
+		groupingSets = append(groupingSets, text)
+		windowSets = append(windowSets, set)
+		// GROUPING_ID sets the bit of each dimension the set leaves out.
+		var mask int64
+		for index, expression := range dimensionSQL {
+			if !slices.Contains(set, expression) {
+				mask |= 1 << (len(dimensionSQL) - 1 - index)
+			}
+		}
+		windowMasks = append(windowMasks, mask)
 	}
+	windows := newMeasureWindows(dimensionSQL, windowSets, windowMasks)
+	measureSQL := make([]string, len(spec.Measures))
+	measureAliases := make([]string, len(spec.Measures))
+	measureColumns := make([]model.Column, len(spec.Measures))
+	var measureArgs []any
+	for index, measure := range spec.Measures {
+		expression, expressionArgs, column, err := provider.aggregateMeasureExpression(measure, calculationLookup, windows)
+		if err != nil {
+			return pivotQueryPlan{}, err
+		}
+		measureArgs = append(measureArgs, expressionArgs...)
+		alias := quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index))
+		measureSQL[index] = expression + " AS " + alias
+		measureAliases[index] = alias
+		measureColumns[index] = column
+	}
+
+	fromSQL, whereSearch, whereFilter := windows.from(provider.source, searchSQL, filterSQL)
 	groupingAlias := quoteSnowflakeIdentifier("__grouping_id")
 	innerProjection := make([]string, 0, len(dimensionSQL)+len(measureSQL)+1)
 	for index, expression := range dimensionSQL {
@@ -164,7 +174,7 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 SELECT %s
 FROM pivot_groups
 %sQUALIFY ROW_NUMBER() OVER (PARTITION BY %s ORDER BY %s) <= ?
-ORDER BY %s`, strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionRef, ", "), strings.Join(orderSQL, ", "))
+ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFilter, strings.Join(groupingSets, ", "), strings.Join(outerProjection, ", "), leafFilter, groupingAlias, strings.Join(dimensionRef, ", "), strings.Join(orderSQL, ", "))
 	// The measures come first in the query text, so their arguments do too.
 	args := append([]any(nil), measureArgs...)
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
@@ -238,7 +248,7 @@ LEFT JOIN eligible_rows e ON %s
 WHERE %s
 QUALIFY ROW_NUMBER() OVER (PARTITION BY p.%s ORDER BY %s) <= ?
 ORDER BY p.%s, %s`,
-			strings.Join(innerProjection, ", "), provider.source, searchSQL, filterSQL, strings.Join(groupingSets, ", "),
+			strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFilter, strings.Join(groupingSets, ", "),
 			strings.Join(eligibleProjection, ", "), groupingAlias, rankMask, valuePredicate, rankAlias,
 			strings.Join(prefixedProjection, ", "), strings.Join(joins, " AND "), kept,
 			groupingAlias, strings.Join(rowOrder, ", "), groupingAlias, strings.Join(rowOrder, ", "))
@@ -255,14 +265,31 @@ ORDER BY p.%s, %s`,
 // aggregates only the rows that meet it (CASE WHEN ... THEN value END, which
 // the aggregate functions skip when it is NULL); the returned arguments belong
 // to that condition, and appear in the query where the expression does.
-func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeasure, calculations map[string]compiledCalculation) (string, []any, model.Column, error) {
+func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeasure, calculations map[string]compiledCalculation, windows *measureWindows) (string, []any, model.Column, error) {
 	expression, column, err := provider.plainMeasureExpression(measure)
-	if err != nil || measure.When == nil {
-		return expression, nil, column, err
-	}
-	predicate, args, err := provider.compileFilterPredicate(*measure.When, calculations)
 	if err != nil {
-		return "", nil, model.Column{}, fmt.Errorf("value condition: %w", err)
+		return "", nil, model.Column{}, err
+	}
+	predicate, args := "", []any(nil)
+	if measure.When != nil {
+		predicate, args, err = provider.compileFilterPredicate(*measure.When, calculations)
+		if err != nil {
+			return "", nil, model.Column{}, fmt.Errorf("value condition: %w", err)
+		}
+	}
+	if measure.TimeRule != "" {
+		expression, args, err := provider.timeMeasureExpression(measure, predicate, args, windows)
+		return expression, args, column, err
+	}
+	if strings.EqualFold(measure.Function, "ratio") {
+		numerator, denominator := ratioOperands(expression)
+		if predicate == "" {
+			return expression, nil, column, nil
+		}
+		return fmt.Sprintf("SUM(CASE WHEN %[1]s THEN %[2]s END) / NULLIF(SUM(CASE WHEN %[1]s THEN %[3]s END), 0)", predicate, numerator, denominator), append(append([]any(nil), args...), args...), column, nil
+	}
+	if measure.When == nil {
+		return expression, nil, column, nil
 	}
 	// Wrap the aggregated value: COUNT(*) counts a constant, others the column.
 	open := strings.Index(expression, "(")
@@ -277,6 +304,7 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure)
 	function := strings.ToLower(measure.Function)
 	expression := "COUNT(*)"
 	metadata := model.Column{Label: "Rows", Type: "number", Width: 150}
+	denominatorLabel := ""
 	if function != "count" || strings.TrimSpace(measure.Column) != "" {
 		column, found := provider.resolveColumn(measure.Column)
 		if !found {
@@ -298,13 +326,23 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure)
 			expression = "MIN(TO_DOUBLE(" + identifier + "))"
 		case "max":
 			expression = "MAX(TO_DOUBLE(" + identifier + "))"
+		case "ratio":
+			denominator, found := provider.resolveColumn(measure.Denominator)
+			if !found {
+				return "", model.Column{}, fmt.Errorf("unknown measure column %q", measure.Denominator)
+			}
+			if denominator.ui.Type != "number" && denominator.ui.Type != "currency" && denominator.ui.Type != "percent" {
+				return "", model.Column{}, fmt.Errorf("measure column %q must be numeric", measure.Denominator)
+			}
+			denominatorLabel = denominator.ui.Label
+			expression = "SUM(TO_DOUBLE(" + identifier + ")) / NULLIF(SUM(TO_DOUBLE(" + quoteSnowflakeIdentifier(denominator.name) + ")), 0)"
 		}
 	}
 	resultType := metadata.Type
-	if function == "count" {
+	if function == "count" || function == "ratio" {
 		resultType = "number"
 	}
-	return expression, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, metadata), Type: resultType, Width: 150}, nil
+	return expression, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, metadata, denominatorLabel), Type: resultType, Width: 150}, nil
 }
 
 func (provider *Provider) executePivotQueryPlan(parent context.Context, spec model.PivotSpec, plan pivotQueryPlan) (model.PivotResult, error) {
@@ -381,4 +419,13 @@ func pivotGroupingID(value any) (int64, error) {
 		return 0, fmt.Errorf("read Snowflake pivot grouping metadata: %w", err)
 	}
 	return groupingID, nil
+}
+
+// ratioOperands returns the two summed values of a ratio expression,
+// "SUM(a) / NULLIF(SUM(b), 0)", so a condition can wrap each.
+func ratioOperands(expression string) (string, string) {
+	parts := strings.SplitN(expression, " / NULLIF(SUM(", 2)
+	numerator := strings.TrimSuffix(strings.TrimPrefix(parts[0], "SUM("), ")")
+	denominator := strings.TrimSuffix(parts[1], "), 0)")
+	return numerator, denominator
 }

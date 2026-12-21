@@ -403,3 +403,21 @@ test("a pivot value keeps the time calculations it shows values as", () => {
 	assert.equal(load("diffFromPriorYear").direction, "lower", "a change from last year can be favourable or not");
 	assert.equal(load("lastDecade").showAs, undefined);
 });
+
+test("keeps a ratio's denominator and a balance's rule across dates", () => {
+	const workbook = normalizeWorkbook({ version: 2, worksheets: [{ objects: [{
+		id: "t", type: "connectedTable", source: "DB.SCHEMA.TABLE",
+		view: { pivot: { rows: ["region"], columns: [], measures: [
+			{ function: "ratio", column: "sales", denominator: "orders" },
+			{ function: "sum", column: "balance", timeRule: "last", timeColumn: "day" },
+			{ function: "average", column: "balance", timeRule: "last", timeColumn: "day", denominator: "x" },
+			{ function: "sum", column: "balance", timeRule: "median", timeColumn: "day" },
+		] } },
+	}] }] }, sequentialIDs());
+	assert.deepEqual(connectedTableForWorksheet(workbook.worksheets[0]).view.pivot.measures, [
+		{ function: "ratio", column: "sales", denominator: "orders" },
+		{ function: "sum", column: "balance", timeRule: "last", timeColumn: "day" },
+		{ function: "average", column: "balance" },
+		{ function: "sum", column: "balance" },
+	]);
+});

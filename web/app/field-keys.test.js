@@ -10,8 +10,8 @@ const columns = [
 	{ key: "avg", label: "Average", type: "number", calculated: true },
 ];
 
-test("the summaries offered are the usual five", () => {
-	assert.deepEqual(aggregateFunctions.map(([value]) => value), ["count", "sum", "average", "min", "max"]);
+test("the summaries offered are the usual five plus a ratio", () => {
+	assert.deepEqual(aggregateFunctions.map(([value]) => value), ["count", "sum", "average", "min", "max", "ratio"]);
 });
 
 test("calculated columns cannot be summed", () => {

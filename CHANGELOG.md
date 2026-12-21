@@ -5,6 +5,16 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Balances and ratios in pivots.** In a value's settings, a Sum can be
+  combined across dates by its **Last date (closing balance)**, **First date
+  (opening balance)** or **Average per date**, so a balance is not added up
+  across months while regions and accounts still add up. **Ratio (sum ÷ sum)**
+  divides one field's sum by another's in every cell and total. Both run in
+  Snowflake in the pivot's one query, and were checked on the five-million-row
+  test table against plain sums on the first and last dates.
+
 ## 0.91.0 - 2026-12-20
 
 ### Added

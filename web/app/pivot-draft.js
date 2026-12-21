@@ -3,7 +3,7 @@
 // the applied pivot is described. Pure functions; the panel and grid that use
 // them live in pivot-panel.js and pivot-grid.js.
 
-import { dimensionLabel, splitDimension } from "./field-keys.js";
+import { dimensionLabel, splitDimension, timeRuleNames } from "./field-keys.js";
 import { presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
 
@@ -111,6 +111,8 @@ export function pivotHint(draft) {
 export function draftProblem(draft) {
 	if (!draft || (!draft.rows.length && !draft.columns.length) || !draft.measures.length) return "Choose at least one row or column field, and a value.";
 	if (draft.measures.some((measure) => measure.function !== "count" && !measure.column)) return "Numeric values require a column.";
+	if (draft.measures.some((measure) => measure.function === "ratio" && !measure.denominator)) return "A ratio needs a field to divide by.";
+	if (draft.measures.some((measure) => measure.timeRule && !measure.timeColumn)) return "A value combined across dates needs a date field.";
 	if (draft.measures.some((measure) => measure.when && ((filterNeedsValue(measure.when.operator) && !String(measure.when.value ?? "").trim()) || (filterUsesRangeInput(measure.when.operator) && !String(measure.when.valueTo ?? "").trim())))) return "A value's condition needs a value to compare with.";
 	return "";
 }
@@ -147,7 +149,9 @@ export function measureFormat(measure) {
 // "Sum of Net sales" or "Count of Rows".
 export function defaultMeasureLabel(measure, columns) {
 	const column = columns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
-	const base = `${measure.function === "average" ? "Average" : measure.function[0].toUpperCase() + measure.function.slice(1)} of ${column}`;
+	let base = `${measure.function === "average" ? "Average" : measure.function[0].toUpperCase() + measure.function.slice(1)} of ${column}`;
+	if (measure.function === "ratio") base = `${column} per ${columns.find((candidate) => candidate.key === measure.denominator)?.label || measure.denominator || "?"}`;
+	else if (timeRuleNames[measure.timeRule]) base += ` (${timeRuleNames[measure.timeRule]})`;
 	if (!measure.when) return base;
 	const field = columns.find((candidate) => candidate.key === measure.when.column);
 	return `${base} where ${describeFilter(measure.when, field)}`;
