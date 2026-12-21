@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.101.0 - 2026-12-21
+
 ### Changed
 
 - Padding, margins and gaps follow one spacing scale on a 4 px base, so the
