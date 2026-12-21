@@ -167,7 +167,7 @@ Gaps, checked against the code on 2026-12-20:
 
 ### Step 4: time and calendars *(L, partly inference)*
 
-1. **Fiscal calendar setting** per workbook: year start month, or a calendar
+1. **Fiscal calendar setting** *(year start month built, v0.84.0, per pivot: fiscal year, quarter and period groupings; a calendar table for 4-4-5 and 52/53-week years not built)* per workbook: year start month, or a calendar
    table in Snowflake (for 4-4-5 and 52/53-week years). Date grouping gains
    fiscal year, quarter and period.
 2. **Time calculations on a measure**: year to date, quarter to date, trailing

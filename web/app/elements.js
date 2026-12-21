@@ -236,6 +236,7 @@ export const elements = {
 	pivotGrandTotalRow: document.querySelector("#pivotGrandTotalRow"),
 	pivotGrandTotalColumn: document.querySelector("#pivotGrandTotalColumn"),
 	pivotSubtotals: document.querySelector("#pivotSubtotals"),
+	pivotFiscalStart: document.querySelector("#pivotFiscalStart"),
 	pivotValueDecimals: document.querySelector("#pivotValueDecimals"),
 	pivotValueForm: document.querySelector("#pivotValueForm"),
 	clearPivot: document.querySelector("#clearPivotButton"),

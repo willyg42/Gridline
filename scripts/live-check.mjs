@@ -332,6 +332,26 @@ try {
 		console.log(`       ${pivot.rowTotals.rows.length} regions; status "${status}" is ${Number(pivot.grandTotal.rows[0][keys[1]]).toLocaleString("en-US")} of ${Number(pivot.grandTotal.rows[0][keys[0]]).toLocaleString("en-US")}`);
 	});
 
+	await check("fiscal year, quarter and period groupings name each month the way the browser does", async () => {
+		const label = (month, year, kind, start) => {
+			const fiscalYear = year + (start > 1 && month >= start ? 1 : 0);
+			const position = ((month - start + 12) % 12) + 1;
+			return `FY${fiscalYear}` + (kind === "q" ? ` Q${Math.floor((position - 1) / 3) + 1}` : kind === "p" ? ` P${String(position).padStart(2, "0")}` : "");
+		};
+		for (const start of [1, 4, 10]) {
+			const rows = [`BUSINESS_DATE@month`, `BUSINESS_DATE@fy${start}`, `BUSINESS_DATE@fq${start}`, `BUSINESS_DATE@fp${start}`];
+			const pivot = await call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows, columns: [], measures: [{ function: "count", column: "" }], limit: 500 });
+			assert(pivot.leaf.rows.length >= 6, `several months: ${pivot.leaf.rows.length}`);
+			for (const record of pivot.leaf.rows) {
+				const [year, month] = String(record[rows[0]]).split("-").map(Number);
+				const expected = [label(month, year, "y", start), label(month, year, "q", start), label(month, year, "p", start)];
+				const got = rows.slice(1).map((key) => record[key]);
+				assert(JSON.stringify(got) === JSON.stringify(expected), `${record[rows[0]]} with a year starting in month ${start}: ${got} should be ${expected}`);
+			}
+		}
+		console.log("       checked months for years starting in January, April and October");
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

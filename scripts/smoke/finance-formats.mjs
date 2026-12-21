@@ -183,6 +183,38 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("dates can be grouped by fiscal quarter for a year starting in April, and drilling in selects those dates", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			$('pivotFiscalStart').value = '4'; fire($('pivotFiscalStart'), 'change'); await wait(60);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = field.querySelector('select');
+			if (![...bucket.options].some((option) => option.value === 'fq4')) throw new Error('fiscal quarter is offered: ' + [...bucket.options].map((o) => o.value));
+			bucket.value = 'fq4'; fire(bucket, 'change');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('fiscal quarter') && document.querySelectorAll('#gridBody tr').length > 2", "rows by fiscal quarter");
+		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
+		assert(labels.length >= 2 && labels.every((label) => /^FY\d{4} Q[1-4]$/.test(label)), `fiscal quarter labels: ${labels}`);
+		assert(JSON.stringify(labels) === JSON.stringify([...labels].sort()), `the labels sort in time order: ${labels}`);
+		// Changing the start month moves the grouping already on the pivot.
+		await page.eval("$('pivotFiscalStart').value = '10'; fire($('pivotFiscalStart'), 'change'); $('applyPivotButton').click(); true");
+		await page.until("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].some((l) => /FY\\d{4} Q/.test(l.textContent)) && !$('pivotBanner').hidden", "the pivot to rebuild");
+		const moved = await page.eval("$('pivotRows') ? [...$('pivotRows').querySelectorAll('.pivot-bucket')].map((s) => s.value) : []");
+		assert(!moved.length || moved.every((value) => value === "fq10"), `the grouping follows the start month: ${moved}`);
+		await page.eval("document.querySelector('#gridBody tr:not(.pivot-total-row) .pivot-drill').click(); true");
+		await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that quarter");
+		const chip = await page.eval("$('filterChips').textContent");
+		assert(/\d{4}-\d{2}-\d{2}/.test(chip), `the quarter became a date range: ${chip}`);
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 2 && !$('pivotBanner').hidden", "the pivot to still be on the first worksheet");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -1,5 +1,5 @@
 // Naming and ordering rules for worksheets. Pure functions.
-import { splitDimension } from "./field-keys.js";
+import { isFiscalBucket, splitDimension } from "./field-keys.js";
 
 // nextWorksheetNumber is one more than the highest "Worksheet N" in use, so a
 // new sheet never collides with an existing default name. Renamed sheets do not
@@ -47,6 +47,7 @@ export function drillDetailFilters(path) {
 // bucketRange is the first and last day (ISO dates) of the bucket that starts on
 // the given date, or null when the value is not a date.
 export function bucketRange(value, bucket) {
+	if (isFiscalBucket(bucket)) return fiscalRange(value, bucket);
 	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
 	if (!match) return null;
 	const start = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
@@ -54,6 +55,25 @@ export function bucketRange(value, bucket) {
 	const end = new Date(start);
 	if (bucket === "week") end.setUTCDate(end.getUTCDate() + 6);
 	else if (months) { end.setUTCMonth(end.getUTCMonth() + months); end.setUTCDate(end.getUTCDate() - 1); }
+	const iso = (day) => day.toISOString().slice(0, 10);
+	return [iso(start), iso(end)];
+}
+
+// fiscalRange is the first and last day of the fiscal year, quarter or period a label
+// such as "FY2027 Q1" names, for the start month in its bucket ("fq4"); null if the label does not fit.
+function fiscalRange(value, bucket) {
+	const match = /^FY(\d{4})(?: Q([1-4])| P(0[1-9]|1[0-2]))?$/.exec(value);
+	const kind = /^f([yqp])(\d+)$/.exec(bucket);
+	if (!match || !kind) return null;
+	const startMonth = Number(kind[2]);
+	const year = Number(match[1]) - (startMonth > 1 ? 1 : 0);
+	let first = year * 12 + (startMonth - 1);
+	let months = 12;
+	if (kind[1] === "q" && match[2] && !match[3]) { first += (Number(match[2]) - 1) * 3; months = 3; }
+	else if (kind[1] === "p" && match[3]) { first += Number(match[3]) - 1; months = 1; }
+	else if (kind[1] !== "y" || match[2] || match[3]) return null;
+	const start = new Date(Date.UTC(Math.floor(first / 12), first % 12, 1));
+	const end = new Date(Date.UTC(Math.floor((first + months) / 12), (first + months) % 12, 0));
 	const iso = (day) => day.toISOString().slice(0, 10);
 	return [iso(start), iso(end)];
 }

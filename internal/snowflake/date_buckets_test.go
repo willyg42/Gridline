@@ -2,6 +2,7 @@ package snowflake
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -47,5 +48,47 @@ func TestSnowflakeBucketedDimensionUsesDateTrunc(t *testing.T) {
 	}
 	if _, err := provider.buildAggregateQueryPlan(model.AggregateSpec{Dimensions: []string{"Region@month"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10}); err == nil {
 		t.Fatal("a text column cannot be bucketed")
+	}
+}
+
+func TestSnowflakeFiscalBucketsAreTextLabelsWithAValidatedStartMonth(t *testing.T) {
+	provider := seekTestProvider()
+	provider.columns = append(provider.columns, snowflakeColumn{name: "OrderDate", databaseType: "DATE", ui: model.Column{Key: "OrderDate", Label: "Order date", Type: "date"}})
+	for dimension, expected := range map[string]string{
+		"orderdate@fy4": `('FY' || TO_VARCHAR((YEAR(TO_DATE("OrderDate")) + IFF(MONTH(TO_DATE("OrderDate")) >= 4, 1, 0))))`,
+		"orderdate@fy1": `('FY' || TO_VARCHAR(YEAR(TO_DATE("OrderDate"))))`,
+		"orderdate@fq4": `' Q' || TO_VARCHAR(FLOOR(((MOD(MONTH(TO_DATE("OrderDate")) - 4 + 12, 12) + 1) - 1) / 3) + 1)`,
+		"orderdate@fp4": `' P' || LPAD(TO_VARCHAR((MOD(MONTH(TO_DATE("OrderDate")) - 4 + 12, 12) + 1)), 2, '0')`,
+	} {
+		plan, err := provider.buildAggregateQueryPlan(model.AggregateSpec{Dimensions: []string{dimension}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("%s: query missing %q:\n%s", dimension, expected, plan.SQL)
+		}
+		if plan.ResultColumns[0].Type != "text" {
+			t.Fatalf("%s: a fiscal label is text, got %q", dimension, plan.ResultColumns[0].Type)
+		}
+	}
+	if _, err := provider.buildAggregateQueryPlan(model.AggregateSpec{Dimensions: []string{"orderdate@fy13"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10}); err == nil {
+		t.Fatal("a start month of 13 is not a bucket, so the column is unknown")
+	}
+}
+
+func TestDemoGroupsByFiscalQuarter(t *testing.T) {
+	result, err := demo.Provider{}.Aggregate(context.Background(), model.AggregateSpec{
+		Dimensions: []string{"business_date@fq4"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 500,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Rows) < 2 {
+		t.Fatalf("rows = %d", len(result.Rows))
+	}
+	for _, row := range result.Rows {
+		if value, _ := row["business_date@fq4"].(string); !regexp.MustCompile(`^FY\d{4} Q[1-4]$`).MatchString(value) {
+			t.Fatalf("fiscal quarter label = %v", row)
+		}
 	}
 }

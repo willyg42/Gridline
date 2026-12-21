@@ -12,7 +12,7 @@ import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
-import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
+import { aggregateFunctions, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
@@ -29,7 +29,8 @@ function bucketSelect(label, value, onChange) {
 	const select = document.createElement("select");
 	select.className = "pivot-bucket";
 	select.setAttribute("aria-label", `Group ${label} by`);
-	select.append(new Option("Exact date", ""), ...dateBuckets.map(([bucket, text]) => new Option(text, bucket)));
+	const fiscalStart = state.pivotDraft?.fiscalStart || 1;
+	select.append(new Option("Exact date", ""), ...dateBuckets.map(([bucket, text]) => new Option(text, bucket)), ...fiscalBuckets(fiscalStart).map(([bucket, text]) => new Option(text, bucket)));
 	select.value = value;
 	select.addEventListener("change", () => onChange(select.value));
 	select.addEventListener("mousedown", (event) => event.stopPropagation());
@@ -354,6 +355,7 @@ function renderPivotPanel() {
 	elements.pivotGrandTotalRow.checked = layout.grandTotalRow;
 	elements.pivotGrandTotalColumn.checked = layout.grandTotalColumn;
 	elements.pivotSubtotals.checked = layout.subtotals;
+	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	elements.addPivotMeasure.disabled = draft.measures.length >= maximumPivotMeasures;
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
@@ -644,6 +646,20 @@ export function registerPivotEvents() {
 			else state.pivotDraft[field] = false;
 		});
 	}
+	elements.pivotFiscalStart.replaceChildren(...months.map((name, index) => new Option(name, String(index + 1))));
+	elements.pivotFiscalStart.addEventListener("change", () => {
+		const draft = state.pivotDraft;
+		if (!draft) return;
+		const start = Number(elements.pivotFiscalStart.value);
+		if (start > 1) draft.fiscalStart = start;
+		else delete draft.fiscalStart;
+		// Fields already grouped by fiscal period follow the new start month.
+		draft.rows = draft.rows.map((key) => withFiscalStart(key, start));
+		draft.columns = draft.columns.map((key) => withFiscalStart(key, start));
+		if (draft.rowRule?.field) draft.rowRule = { ...draft.rowRule, field: withFiscalStart(draft.rowRule.field, start) };
+		for (const [column, bucket] of fieldBuckets) if (isFiscalBucket(bucket)) fieldBuckets.set(column, withFiscalStart(`${column}@${bucket}`, start).slice(column.length + 1));
+		draftChanged();
+	});
 	elements.pivotLive.addEventListener("change", () => {
 		try { localStorage.setItem(livePreferenceKey, elements.pivotLive.checked ? "on" : "off"); } catch { /* not remembered */ }
 		draftChanged();
