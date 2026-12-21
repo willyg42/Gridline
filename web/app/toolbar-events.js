@@ -125,7 +125,8 @@ export function onFormulaKeydown(event) {
 	const movement = { Enter: [event.shiftKey ? -1 : 1, 0], Tab: [0, event.shiftKey ? -1 : 1] }[event.key];
 	if (movement) {
 		event.preventDefault();
-		const committed = commitFormulaInput();
+		const committed = commitFormulaInput({ keepOnError: true });
+		if (committed === false && state.formulaEditing) return;
 		elements.grid.focus({ preventScroll: true });
 		if (committed) moveSelection(movement, false);
 	}

@@ -1,6 +1,8 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { elements } from "./elements.js";
+import { errorExplanation } from "./error-hints.js";
+import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
 import { columnIndexToLetters } from "./globals.js";
@@ -154,8 +156,21 @@ export function renderSelection(scroll = false, options = {}) {
 	elements.reference.value = currentSelectionReference();
 	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
 	elements.formula.classList.toggle("has-formula", Boolean(formula));
+	renderFormulaError(value);
 	state.formulaEditing = false;
+	refreshFormulaHighlight();
 	renderSelectionSummary(bounds);
+}
+
+// renderFormulaError explains an error in the active cell at the end of the
+// formula bar, so the reason is on screen without hovering.
+function renderFormulaError(value) {
+	const target = elements.formulaError;
+	if (!target) return;
+	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
+	target.hidden = !explanation;
+	target.textContent = explanation ? `${explanation.code} ${explanation.summary}` : "";
+	target.title = explanation?.full || "";
 }
 
 export function renderSelectionSummary(bounds = selectionBounds()) {

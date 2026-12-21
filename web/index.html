@@ -399,7 +399,8 @@
 		  <button class="location-history" id="locationForwardButton" type="button" title="Next location" aria-label="Next grid location" aria-disabled="true">›</button>
           <input class="cell-reference" id="cellReference" aria-label="Name box. Enter a row, cell, or range" autocomplete="off" spellcheck="false" value="A1">
           <div class="fx">fx</div>
-          <input id="formulaValue" aria-label="Formula bar" autocomplete="off" spellcheck="false" placeholder="Enter a value or formula, for example =SUM(D2:D10)" value="Select a cell to inspect its value">
+          <input id="formulaValue" aria-label="Formula bar" aria-describedby="formulaError" autocomplete="off" spellcheck="false" placeholder="Enter a value or formula, for example =SUM(D2:D10)" value="Select a cell to inspect its value">
+          <span class="formula-error" id="formulaError" role="status" hidden></span>
 		  <div class="formula-assistant cell-formula-assistant" id="cellFormulaAssistant" hidden></div>
         </div>
 

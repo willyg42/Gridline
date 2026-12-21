@@ -15,7 +15,10 @@ export function activeFormulaTarget() {
 	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
 }
 
-export function commitFormulaInput() {
+// commitFormulaInput applies the formula bar to the active cell. A formula
+// that cannot be used is reported; with keepOnError the typed text stays in the
+// bar, focused, with the caret where the problem is, so it can be corrected.
+export function commitFormulaInput({ keepOnError = false } = {}) {
 	if (!state.page?.rows.length) return;
 	const { row, column } = activeFormulaTarget();
 	const key = formulaCellKey(row, column);
@@ -27,6 +30,14 @@ export function commitFormulaInput() {
 		nextOverlay = overlayFromInput(next, state.page.columns[column], true);
 	} catch (error) {
 		actions.showToast(error.message);
+		if (keepOnError) {
+			state.formulaEditing = true;
+			elements.formula.value = next;
+			elements.formula.focus();
+			const at = Math.min(next.length, Number.isInteger(error.position) ? error.position : next.length);
+			elements.formula.setSelectionRange?.(at, at);
+			return false;
+		}
 		renderSelection(false);
 		return false;
 	}
@@ -41,7 +52,7 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 	const text = String(input ?? "");
 	if (text.startsWith("=")) {
 		const diagnostic = formulaDiagnostic(text, "cell");
-		if (diagnostic.state !== "ready") throw new Error(diagnostic.message);
+		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
 		tokenizeFormula(text.slice(1));
 		const validation = evaluateFormulaExpression(text, { reference: () => 0, range: () => [0] });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);

@@ -99,6 +99,36 @@
 		return { value, caret: suggestion.start + inserted.length };
 	}
 
+	// editDistance counts the single-letter changes between two names.
+	function editDistance(left, right) {
+		const previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+		for (let row = 1; row <= left.length; row += 1) {
+			let diagonal = previous[0];
+			previous[0] = row;
+			for (let column = 1; column <= right.length; column += 1) {
+				const above = previous[column];
+				previous[column] = Math.min(above + 1, previous[column - 1] + 1, diagonal + (left[row - 1] === right[column - 1] ? 0 : 1));
+				diagonal = above;
+			}
+		}
+		return previous[right.length];
+	}
+
+	// nearestName is the closest of names to a mistyped one, when it is close
+	// enough to be the likely meaning: a name it starts, or one or two letters off.
+	function nearestName(typed, names) {
+		const wanted = String(typed).toLocaleLowerCase();
+		let best = null;
+		for (const name of names) {
+			const candidate = String(name).toLocaleLowerCase();
+			const distance = candidate.startsWith(wanted) && wanted.length >= 2 ? 0.5 : editDistance(wanted, candidate);
+			if (distance <= (wanted.length <= 4 ? 1 : 2) && (!best || distance < best.distance)) best = { name, distance };
+		}
+		return best?.name || "";
+	}
+
+	const didYouMean = (suggestion, wrap = (name) => name) => (suggestion ? ` Did you mean ${wrap(suggestion)}?` : "");
+
 	function formulaDiagnostic(text, mode, columns = []) {
 		const source = String(text || "");
 		if (!source) return { state: "idle", message: mode === "calculated" ? "Enter = to build a full-dataset calculated column." : "Enter = to create a formula for loaded worksheet cells." };
@@ -129,16 +159,22 @@
 		if (mode === "calculated") {
 			const lookup = new Set(columns.flatMap((column) => [column.key, column.label]).filter(Boolean).map((value) => String(value).trim().toLocaleLowerCase()));
 			for (const match of source.matchAll(/\[([^\]]+)\]/g)) {
-				if (!lookup.has(match[1].trim().toLocaleLowerCase())) return { state: "error", position: match.index, message: `Unknown column [${match[1].trim()}] at character ${match.index + 1}` };
+				if (!lookup.has(match[1].trim().toLocaleLowerCase())) {
+					const suggestion = nearestName(match[1].trim(), columns.map((column) => column.label || column.key).filter(Boolean));
+					return { state: "error", position: match.index, suggestion, message: `Unknown column [${match[1].trim()}] at character ${match.index + 1}.${didYouMean(suggestion, (name) => `[${name}]`)}` };
+				}
 			}
 		}
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
 		for (const match of source.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
 			const name = match[1].toUpperCase();
-			if (!allowed.has(name)) return { state: "error", position: match.index, message: `Unsupported function ${name} at character ${match.index + 1}` };
+			if (!allowed.has(name)) {
+				const suggestion = nearestName(name, [...allowed]);
+				return { state: "error", position: match.index, suggestion, message: `Unsupported function ${name} at character ${match.index + 1}.${didYouMean(suggestion)}` };
+			}
 		}
 		return { state: "ready", message: mode === "calculated" ? "Ready to validate in Snowflake across the full dataset." : "Ready to apply to the selected loaded cell." };
 	}
 
-	return { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion };
+	return { formulaDiagnostic, nearestName, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion };
 });

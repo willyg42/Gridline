@@ -68,6 +68,7 @@ const textPairs = [
 const cuePairs = [
 	["--blue", "--surface"], ["--selection-edge", "--surface"], ["--focus-soft", "--surface"], ["--warning", "--surface"],
 	["--positive", "--surface"], ["--negative", "--surface"],
+	...[0, 1, 2, 3, 4, 5].map((index) => [`--ref-${index}`, "--surface"]),
 ];
 
 for (const [name, theme] of Object.entries(themes)) {

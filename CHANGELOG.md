@@ -5,6 +5,18 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Formula references in colour.** While a formula is typed in the formula
+  bar, each reference takes its own colour, and the column headings and loaded
+  cells it points at carry the same colour.
+- **Error cells are marked and explained.** Error cells have a red corner;
+  selecting one explains the error in the formula bar. #NUM!, #LOOKUP! and
+  #FORMULA! now have explanations too.
+- **Did you mean.** A mistyped function or column name suggests the nearest
+  valid one, and a refused formula stays in the formula bar, with the caret
+  where the problem starts, instead of being thrown away.
+
 ## 0.97.0 - 2026-12-21
 
 ### Added

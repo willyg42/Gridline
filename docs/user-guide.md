@@ -345,6 +345,14 @@ the demo data never opens worksheets against the wrong tables.
 
 ## Knowing what you are looking at
 
+- **Formula references in colour.** While you type a formula in the formula
+  bar, each reference (B2, E2:E5) is tinted in its own colour, and the column
+  headings and loaded cells it points at carry the same colour.
+- **Errors explained.** A cell showing an error (#DIV/0!, #REF! and so on) has
+  a small red corner. Select it and the formula bar says what went wrong; hover
+  it for the full explanation. A formula that cannot be used is refused with
+  the place it goes wrong and, for a mistyped name, the nearest one ("Did you
+  mean SUM?"); what you typed stays in the formula bar so you can fix it.
 - **Commands.** Press Ctrl+Shift+P (⌘⇧P on a Mac), or the ⌕ button at the top,
   and type what you want to do: "pivot", "freeze", "export", "dark mode". Arrow
   keys choose, Enter runs, Escape closes and puts you back where you were.

@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { formulaReferences, referenceColourFor, referencedColumns, referenceColourCount } from "./reference-colours.js";
+
+test("each distinct reference gets the next colour, and a repeat keeps its colour", () => {
+	const references = formulaReferences("=SUM(B2:B10)*C3+b2:B10-$C$3");
+	assert.deepEqual(references.map((reference) => [reference.text, reference.colour]), [["B2:B10", 0], ["C3", 1], ["b2:B10", 0], ["$C$3", 1]]);
+	assert.deepEqual(references[0].columns, { first: 1, last: 1 });
+	assert.deepEqual(references[0].rows, { first: 2, last: 10 });
+	assert.equal("=SUM(B2:B10)*C3".slice(references[1].start, references[1].end), "C3");
+});
+
+test("quoted text, function names and plain values are not references", () => {
+	assert.deepEqual(formulaReferences('=CONCAT("A1", LOG10(5), B2)').map((reference) => reference.text), ["B2"]);
+	assert.deepEqual(formulaReferences("B2"), [], "a value is not a formula");
+	assert.deepEqual(formulaReferences("=1.5E3+2"), []);
+});
+
+test("colours wrap after the last one, and columns and cells find their colour", () => {
+	const many = formulaReferences("=A1+B1+C1+D1+E1+F1+G1");
+	assert.equal(many.at(-1).colour, 6 % referenceColourCount);
+	const references = formulaReferences("=SUM(AA1:AB3)+C2");
+	assert.deepEqual([...referencedColumns(references)], [[26, 0], [27, 0], [2, 1]]);
+	assert.equal(referenceColourFor(references, 27, 3), 0);
+	assert.equal(referenceColourFor(references, 27, 4), null);
+	assert.equal(referenceColourFor(references, 2, 2), 1);
+});

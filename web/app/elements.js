@@ -112,6 +112,7 @@ export const elements = {
   searchShortcut: document.querySelector("#searchShortcut"),
   refresh: document.querySelector("#refreshButton"),
   formula: document.querySelector("#formulaValue"),
+  formulaError: document.querySelector("#formulaError"),
 	cellFormulaAssistant: document.querySelector("#cellFormulaAssistant"),
   reference: document.querySelector("#cellReference"),
 	numberFormat: document.querySelector("#cellNumberFormat"),

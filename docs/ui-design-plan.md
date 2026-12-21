@@ -216,7 +216,7 @@ a reason.
    least one screen reader on Windows is recorded in
    [manual-testing.md](manual-testing.md).
 
-### Step 7: formula and error aids *(M, convention-backed)*
+### Step 7: formula and error aids *(M, convention-backed)* *(built in v0.98.0 for the cell formula bar; the calculated-column dialog does not colour its references yet)*
 
 1. Column references in the formula bar take a colour each, and the referenced
    column headers carry the same colour while editing.
