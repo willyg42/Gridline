@@ -298,8 +298,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   table was read as of, the rows written, whether every matching row is in the
   file, the warehouse query ID and the Gridline version. CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
-  **File › Save export record…** saves the same items as a text note. Very large
-  exports prepared in Snowflake do not carry a record yet.
+  **File › Save export record…** saves the same items as a text note. A very large
+  export prepared in Snowflake has a **Record** button beside it in **File ›
+  Exports** that saves the note, with the rows written, whether the result is
+  complete, the warehouse query ID and the file names.
 - With a pivot showing, the same items read **Export full pivot**: they save
   every cell of the pivot, not only the cells on screen, as a flat table with
   one line per row and column combination and a column for each value. The
