@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.80.0 - 2026-12-20
+
 ### Added
 
 - **Exports say where they came from.** An Excel file ends with a Provenance
