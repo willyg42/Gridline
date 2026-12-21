@@ -67,6 +67,7 @@ export const shortcutGroups = [
 	{
 		name: "Help and panels",
 		shortcuts: [
+			{ keys: ["Ctrl", "Shift", "P"], label: "Find and run any command by name", handler: "palette", combos: ["Ctrl+Shift+P"] },
 			{ keys: ["?"], label: "Show these shortcuts (outside the grid)", handler: "sheet", combos: ["?"] },
 			{ keys: ["Ctrl", "/"], label: "Show these shortcuts", handler: "sheet", combos: ["Ctrl+/"] },
 			{ keys: ["Esc"], label: "Close a panel, menu or dialog", handler: "panels" },

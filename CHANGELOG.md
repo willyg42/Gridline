@@ -5,6 +5,16 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Command palette.** Ctrl+Shift+P (⌘⇧P on a Mac) or the new ⌕ button opens
+  a search over 53 commands, from the File menu, the toolbar, the column and
+  worksheet controls, and actions such as Go to and Find. It matches names,
+  synonyms ("summarise" finds the pivot) and letters in order ("frz"), lists
+  recent commands first, shows each shortcut, greys out unavailable commands
+  with their reason, and returns focus when it closes. Toolbar and File menu
+  tooltips now show their shortcuts.
+
 ## 0.96.0 - 2026-12-21
 
 ### Changed

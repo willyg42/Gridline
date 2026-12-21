@@ -1,0 +1,211 @@
+// The command palette: Ctrl+Shift+P (Command+Shift+P on a Mac) or the ⌕
+// button opens a search over the command registry. Arrow keys move, Enter
+// runs, Escape closes, and focus goes back to where it was. A command that is
+// unavailable is listed greyed out with its reason; running it says the reason.
+import { elements } from "./elements.js";
+import { showToast } from "./toast.js";
+import { isUnavailable, unavailableReason } from "./availability.js";
+import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
+import { showGoToDialog } from "./navigation.js";
+import { showFindBar } from "./find-bar.js";
+import { showShortcutSheet } from "./shortcuts.js";
+
+const recentKey = "gridline:recent-commands";
+
+// Controls inside these stay commands while their panel or menu is closed.
+const closedContainers = ["#fileMenuList", "#columnsPanel", "#filterPanel"];
+
+const runners = {
+	search: () => {
+		elements.search.focus();
+		elements.search.select?.();
+	},
+	goTo: () => showGoToDialog(),
+	find: () => {
+		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");
+	},
+	shortcuts: () => showShortcutSheet(),
+};
+
+let storage = null;
+let shown = [];
+let active = 0;
+let returnFocus = null;
+
+function readRecent() {
+	try {
+		const list = JSON.parse(storage?.getItem(recentKey) || "[]");
+		return Array.isArray(list) ? list.filter((id) => typeof id === "string") : [];
+	} catch {
+		return [];
+	}
+}
+
+function rememberRecent(id) {
+	try { storage?.setItem(recentKey, JSON.stringify(withRecent(readRecent(), id))); } catch { /* not remembered */ }
+}
+
+function targetOf(command) {
+	return command.target ? document.querySelector(command.target) : null;
+}
+
+// offered: a target command is listed only while its control is part of the
+// page (not hidden), except inside menus and panels that are merely closed.
+function offered(command) {
+	if (command.runner) return true;
+	const target = targetOf(command);
+	if (!target) return false;
+	for (let node = target; node && node !== document.body; node = node.parentElement) {
+		if (!node.hidden) continue;
+		if (node !== target && closedContainers.some((selector) => node.matches?.(selector))) continue;
+		return false;
+	}
+	return true;
+}
+
+function reasonFor(command) {
+	const target = targetOf(command);
+	if (!target || !isUnavailable(target)) return "";
+	return unavailableReason(target) || "Not available right now";
+}
+
+const apple = () => /mac|iphone|ipad/i.test(String(navigator.userAgentData?.platform || navigator.platform || ""));
+
+function render() {
+	const list = elements.commandList;
+	list.replaceChildren();
+	shown = rankCommands(elements.commandSearch.value, commands.filter(offered), readRecent());
+	active = Math.min(active, Math.max(0, shown.length - 1));
+	shown.forEach((command, index) => {
+		const item = document.createElement("li");
+		item.className = "command-item";
+		item.id = `command-${command.id}`;
+		item.setAttribute("role", "option");
+		item.setAttribute("aria-selected", String(index === active));
+		item.dataset.commandId = command.id;
+		const name = document.createElement("span");
+		name.className = "command-name";
+		name.textContent = command.name;
+		const group = document.createElement("span");
+		group.className = "command-group";
+		group.textContent = command.group;
+		item.append(name);
+		if (command.shortcut) {
+			const keys = document.createElement("kbd");
+			keys.textContent = shortcutText(command.shortcut, apple());
+			item.append(keys);
+		}
+		const reason = reasonFor(command);
+		if (reason) {
+			item.setAttribute("aria-disabled", "true");
+			const why = document.createElement("span");
+			why.className = "command-reason";
+			why.textContent = reason;
+			item.append(why);
+		} else item.append(group);
+		item.addEventListener("mousemove", () => {
+			if (active !== index) select(index);
+		});
+		item.addEventListener("click", () => run(index));
+		list.append(item);
+	});
+	elements.commandEmpty.hidden = shown.length > 0;
+	const current = list.children[active];
+	if (current) elements.commandSearch.setAttribute("aria-activedescendant", current.id);
+	else elements.commandSearch.removeAttribute("aria-activedescendant");
+}
+
+function select(index) {
+	const items = elements.commandList.children;
+	if (!items.length) return;
+	active = (index + items.length) % items.length;
+	for (const [at, item] of [...items].entries()) item.setAttribute("aria-selected", String(at === active));
+	items[active].scrollIntoView?.({ block: "nearest" });
+	elements.commandSearch.setAttribute("aria-activedescendant", items[active].id);
+}
+
+export function openCommandPalette() {
+	const dialog = elements.commandPalette;
+	if (!dialog || dialog.open) return;
+	returnFocus = document.activeElement;
+	elements.commandSearch.value = "";
+	active = 0;
+	render();
+	dialog.showModal();
+	elements.commandSearch.focus();
+}
+
+function close() {
+	if (elements.commandPalette.open) elements.commandPalette.close();
+}
+
+// run closes the palette, puts focus back, and then runs the command, so a
+// dialog it opens takes focus from there.
+function run(index = active) {
+	const command = shown[index];
+	if (!command) return;
+	const reason = reasonFor(command);
+	close();
+	if (reason) {
+		showToast(reason);
+		return;
+	}
+	rememberRecent(command.id);
+	if (command.runner) runners[command.runner]();
+	else targetOf(command)?.click();
+}
+
+function onSearchKeydown(event) {
+	if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+		event.preventDefault();
+		select(active + (event.key === "ArrowDown" ? 1 : -1));
+	} else if (event.key === "Home" && event.ctrlKey) {
+		event.preventDefault();
+		select(0);
+	} else if (event.key === "End" && event.ctrlKey) {
+		event.preventDefault();
+		select(shown.length - 1);
+	} else if (event.key === "Enter") {
+		event.preventDefault();
+		run();
+	}
+}
+
+// addShortcutsToTooltips puts each command's shortcut into its control's
+// tooltip, so the toolbar and menus teach the keys.
+export function addShortcutsToTooltips(list = commands, platformIsApple = apple()) {
+	for (const command of list) {
+		const target = command.shortcut && command.target ? document.querySelector(command.target) : null;
+		if (!target) continue;
+		const keys = shortcutText(command.shortcut, platformIsApple);
+		const title = target.getAttribute("title") || command.name.replace(/…$/, "");
+		if (!title.includes(keys)) target.setAttribute("title", `${title} (${keys})`);
+	}
+}
+
+export function registerCommandPalette(store = globalThis.localStorage) {
+	storage = store;
+	if (!elements.commandPalette) return;
+	elements.commandPaletteButton?.addEventListener("click", openCommandPalette);
+	elements.commandSearch.addEventListener("input", () => {
+		active = 0;
+		render();
+	});
+	elements.commandSearch.addEventListener("keydown", onSearchKeydown);
+	// Focus goes back to where the person was, unless a command moved it on.
+	elements.commandPalette.addEventListener("close", () => {
+		const target = returnFocus;
+		returnFocus = null;
+		if (target?.isConnected && document.activeElement === document.body) target.focus?.({ preventScroll: true });
+	});
+	elements.commandPalette.addEventListener("click", (event) => {
+		if (event.target === elements.commandPalette) close();
+	});
+	document.addEventListener("keydown", (event) => {
+		if (event.defaultPrevented || !isPaletteKey(event)) return;
+		event.preventDefault();
+		if (elements.commandPalette.open) close();
+		else openCommandPalette();
+	});
+	addShortcutsToTooltips();
+}

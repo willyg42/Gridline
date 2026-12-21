@@ -73,6 +73,40 @@ export async function run(page, baseUrl) {
 		await page.press("Enter");
 		await page.until("!$('goToDialog').open && $('cellReference').value === 'B7'", "Enter to jump to B7");
 	});
+
+	await step("the command palette opens with Ctrl+Shift+P, finds a command by name and runs it with Enter", async () => {
+		await page.eval("dataRows()[0].querySelector('td[data-column=\"0\"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); $('gridWrap').focus(); true");
+		const before = await active();
+		await page.press("P", { ctrl: true, shift: true });
+		await page.until("$('commandPalette').open && document.activeElement === $('commandSearch')", "the palette with focus in its search box");
+		await page.eval("$('commandSearch').value = 'summarise'; fire($('commandSearch'), 'input'); true");
+		await page.until("document.querySelector('#commandList [aria-selected=true] .command-name')?.textContent === 'Pivot table'", "a synonym to find the pivot");
+		await page.eval("$('commandSearch').value = 'filt'; fire($('commandSearch'), 'input'); true");
+		await page.until("document.querySelector('#commandList [aria-selected=true] .command-name')?.textContent === 'Filter rows'", "Filter rows first");
+		await page.press("Enter");
+		await page.until("!$('commandPalette').open && !$('filterPanel').hidden", "Enter to run the command");
+		await page.press("Escape");
+		await page.until("$('filterPanel').hidden", "the filter panel to close");
+		// Escape closes the palette and puts focus back.
+		await page.eval(`document.getElementById(${JSON.stringify(before)})?.focus?.(); true`);
+		await page.press("P", { ctrl: true, shift: true });
+		await page.until("$('commandPalette').open", "the palette again");
+		assert(await page.eval("document.querySelector('#commandList [aria-selected=true] .command-name')?.textContent") === "Filter rows", "a recent command is listed first");
+		await page.press("Escape");
+		await page.until("!$('commandPalette').open", "Escape to close the palette");
+		assert(await active() === before, `focus should return to ${before}, got ${await active()}`);
+	});
+
+	await step("the palette lists an unavailable command with its reason, and the toolbar shows shortcuts", async () => {
+		await page.eval("$('commandPaletteButton').click(); true");
+		await page.until("$('commandPalette').open", "the palette from its button");
+		await page.eval("$('commandSearch').value = 'previous page'; fire($('commandSearch'), 'input'); true");
+		await page.until("document.querySelector('#commandList [aria-selected=true]')?.getAttribute('aria-disabled') === 'true' && /first page/.test(document.querySelector('#commandList [aria-selected=true] .command-reason')?.textContent || '')", "Previous page greyed out with its reason");
+		await page.press("Enter");
+		await page.until("!$('commandPalette').open && $('toast').textContent.includes('This is the first page')", "the reason instead of the command");
+		assert(/Ctrl\+O|⌘O/.test(await page.eval("$('openWorkbookButton').title")), `Open shows its shortcut: ${await page.eval("$('openWorkbookButton').title")}`);
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });
