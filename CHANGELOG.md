@@ -5,6 +5,23 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Screen readers read the grid as a spreadsheet grid. Rows are numbered from
+  the start of the table rather than the loaded page, the grid's size is the
+  exact row count once it is counted (and "unknown" until then), column
+  headings say their name and sort, row numbers and pivot labels head their
+  rows, and the active cell is announced as it moves, even while rows are
+  replaced during scrolling.
+- A polite announcement when rows finish loading, a sort or filter takes
+  effect, a jump lands ("Now at C1000000"), a formula is worked out
+  ("F3 is 5") or a pivot is ready.
+
+### Fixed
+
+- A cell scrolled into view by the keyboard is never hidden under the column
+  headings or frozen columns.
+
 ## 0.101.0 - 2026-12-21
 
 ### Changed

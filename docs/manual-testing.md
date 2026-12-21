@@ -366,6 +366,13 @@ which passed; do that first, then check by hand how each looks:
   and close on Escape; icons have accessible names.
 - Text and controls meet contrast guidelines (check with the page's own colours,
   not by eye alone).
+- With Narrator (Windows) or NVDA: the grid is announced as a grid with its
+  table's name; arrow keys read each cell's value with its column heading and
+  row number; the row count is the table's, not the page's; a jump with the
+  name box announces where it landed; sorting, filtering, a formula result and
+  a pivot are announced once, politely, without interrupting. The automated
+  part of this (roles, names, sizes, the active cell, the announcements) runs
+  in `node scripts/smoke.mjs accessibility`; the listening part does not.
 
 ## 5. The usability pass
 

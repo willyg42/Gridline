@@ -22,6 +22,11 @@ change log records what shipped). Add anything new you notice while working.
   source-refresh and page-cache-eviction edge cases.
 - Move interaction state to TypeScript module by module as each subsystem is
   isolated and tested.
+- Once on CI (Ubuntu, 2026-12-21), saving an edit to a calculated column made
+  the column disappear from the grid; the formulas smoke step caught it. It did
+  not happen in twelve local runs, slowed or not. If it comes back, keep the
+  workbook state from the failing page to see whether the column left
+  `calculatedColumns` or only the layout.
 
 ## Pivots and charts
 

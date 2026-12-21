@@ -8,6 +8,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { isSortedJump, jumpMessage } from "./jump-message.js";
 import { showToast } from "./toast.js";
+import { announce } from "./announce.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
@@ -154,6 +155,7 @@ export async function goToReference(rawReference, options = {}) {
 	}
 	updateLocationHistoryControls();
 	if (note) showToast(note);
+	announce(`${note ? `${note}. ` : ""}Now at ${currentSelectionReference()}`);
 	return true;
 }
 

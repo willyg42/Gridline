@@ -101,9 +101,9 @@ Missing or partial:
   were named after their hex values rather than their role, a few literal
   colours remained in rules, the chart palette was hard-coded, there was no
   spacing scale, and grid text was 11 px.
-- The grid is a plain table without grid roles; its row-count attribute is the
-  loaded rows, its row index is relative to the page, and there is no roving
-  focus between cells.
+- (Closed by step 6, apart from the screen-reader pass.) The grid was a plain
+  table without grid roles; its row-count attribute was the loaded rows, its
+  row index was relative to the page, and the active cell was not exposed.
 - (Closed by step 10.) The scrollbar spanned only the rolling window of loaded
   pages, so its thumb did not show where the user was in the whole table, and
   Ctrl+End went to the last loaded row.
@@ -203,7 +203,7 @@ a reason.
    test passes, and the default density is chosen from the comparison
    screenshots.
 
-### Step 6: an accessible grid *(L, standards-backed, needs assistive-technology testing)*
+### Step 6: an accessible grid *(L, standards-backed, needs assistive-technology testing)* *(built in v0.102.0 and checked through the browser's accessibility tree; the pass with a real screen reader is still to do)*
 
 1. Grid roles on the table, roving focus on the active cell (the virtualizer
    never reuses the focused row's element), a row count set from the exact

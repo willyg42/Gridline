@@ -4,7 +4,8 @@ import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { compactNumber, number } from "./format.js";
-import { renderMatchingCount, renderPagination } from "./row-count.js";
+import { currentResultSize, renderMatchingCount, renderPagination } from "./row-count.js";
+import { describeGrid } from "./grid-a11y.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid } from "./pivot-grid.js";
@@ -65,6 +66,7 @@ export function render() {
 	const { rows } = state.page;
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();
+	elements.grid.setAttribute?.("aria-label", elements.connectedTableName?.value || "Data grid");
 	renderMatchingCount();
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult));
 	elements.pivotBanner.hidden = !state.pivotResult;
@@ -73,8 +75,7 @@ export function render() {
 		renderPivotSummary();
 		return;
 	}
-	elements.dataGrid.setAttribute("aria-rowcount", String(rows.length + 1));
-	elements.dataGrid.setAttribute("aria-colcount", String(state.page.columns.length + 1));
+	describeGrid({ rows: currentResultSize()?.exact ? currentResultSize().rows : null, columns: state.page.columns.length + 1 });
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };
 	renderVirtualRows(true);

@@ -25,6 +25,7 @@ import { loadSourceInfo, recordSpend } from "./freshness.js";
 import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 import { loadingView } from "./loading-model.js";
+import { announce } from "./announce.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -97,6 +98,9 @@ export async function loadPage(cursor = "", options = {}) {
 		selectCell(targetRow, options.focusColumn, { scroll: false });
 	}
 	countTableRows();
+	// Say what finished: the sort or filter that was asked for, and the rows now shown.
+	const asked = String(options.message || "").replace(/…$/, "");
+	if (state.page.rows.length) announce(asked && !asked.startsWith("Loading page") ? `${asked}: ${elements.visibleRows.textContent}` : elements.visibleRows.textContent);
 	schedulePagePrefetch(state.page.nextCursor, state.prefetchGeneration, requestContext);
 	if (pivotActive()) await loadPivot();
   } catch (error) {
@@ -382,6 +386,9 @@ function setEdgeLoading(edge, message) {
 	clearEdgeLoading();
 	const row = document.createElement("tr");
 	row.className = `virtual-loading-row virtual-loading-${edge}`;
+	// The status line says this; the row is only for the eye.
+	row.setAttribute("aria-hidden", "true");
+	row.setAttribute("role", "presentation");
 	const cell = document.createElement("td");
 	cell.colSpan = Math.max(2, (state.page?.columns.length || 0) + 2);
 	const spinner = document.createElement("span");

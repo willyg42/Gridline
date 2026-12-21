@@ -9,7 +9,8 @@ import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
 import { createFormulaRecord, formulaCellKey, overlayForCell } from "./cell-values.js";
 import { applyQueryDefinition } from "./query-history.js";
-import { clampColumn, clampRow, renderSelection, selectionBounds } from "./grid-selection.js";
+import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectionBounds } from "./grid-selection.js";
+import { announce } from "./announce.js";
 
 export function activeFormulaTarget() {
 	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
@@ -45,6 +46,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
 	actions.persistWorkbook();
 	actions.render();
+	// The worked-out value, which is not otherwise said.
+	const shown = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`)?.textContent;
+	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
 	return true;
 }
 
