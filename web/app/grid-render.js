@@ -2,6 +2,7 @@
 // and columns that are not rendered, and how one cell's value is shown.
 import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
+import { showsNullMarker } from "./loading-model.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
 import { formatDateValue, formatNumericValue, number } from "./format.js";
@@ -253,6 +254,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.textContent = formula.expression;
 	} else {
 		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+	}
+	// A NULL in Snowflake reads "null", so it is never mistaken for an empty text.
+	if (showsNullMarker(value, { formula: Boolean(formula), overlay: overlay.found, calculated: Boolean(column.calculated), showingFormula: state.showFormulas && Boolean(formula) })) {
+		cell.classList.add("null-value");
+		cell.textContent = "null";
+		if (!cell.title) cell.title = "No value (NULL) in Snowflake";
 	}
 	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
 	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });

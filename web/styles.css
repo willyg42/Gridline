@@ -1189,8 +1189,25 @@ td.format-color-yellow { color: var(--format-yellow); }
 .status-value.strong::before { background: var(--c-22aa78); }
 .status-value.watch { background: var(--c-fff6e7); color: var(--c-9b691b); }
 .status-value.watch::before { background: var(--c-e9a735); }
-.loading { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 10px; background: var(--c-ffffffd9); color: var(--muted); font-size: 12px; backdrop-filter: blur(1px); }
-.loading.hidden { display: none; }
+.grid-area { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* While the warehouse works, the loaded page stays in view but cannot be
+   changed; a status pill at the foot of the grid counts the time and offers
+   Cancel. With nothing loaded yet, the status covers the grid instead. */
+.loading { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px; max-width: calc(100% - 28px); padding: 7px 8px 7px 14px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 16px #0f172a24; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.loading.covering { inset: 0; bottom: 0; left: 0; transform: none; max-width: none; justify-content: center; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--c-ffffffd9); backdrop-filter: blur(1px); }
+.loading.quiet, .loading.hidden { display: none; }
+.loading-elapsed { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.loading-cancel { padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.loading-cancel:hover { border-color: var(--blue); color: var(--blue-text); }
+.grid-area.is-loading .data-grid { opacity: .62; pointer-events: none; transition: opacity .2s; }
+.no-rows { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(560px, calc(100% - 32px)); padding: 18px 20px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); box-shadow: 0 4px 16px #0f172a1a; color: var(--muted); font-size: 13px; text-align: center; }
+.no-rows[hidden] { display: none; }
+.no-rows strong { font-size: 15px; color: var(--ink); }
+.no-rows p { margin: 0; }
+.no-rows-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.no-rows-items .filter-chip { display: inline-flex; align-items: center; gap: 4px; }
+.no-rows-text { padding: 0 2px 0 6px; color: var(--ink); }
+.data-grid td.null-value { color: var(--text-muted); font-style: italic; }
 .load-error { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; background: var(--c-ffffffd9); color: var(--muted); font-size: 13px; }
 .load-error[hidden] { display: none; }
 .load-error strong { font-size: 15px; color: var(--c-4d5b72); }

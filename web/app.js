@@ -35,7 +35,8 @@ import { registerChartEvents } from "./app/charts.js";
 import { registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
-import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, resetPaging, setLoading } from "./app/page-loading.js";
+import { registerNoRowsEvents } from "./app/no-rows.js";
+import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage, registerLoadingEvents, resetPaging, setLoading } from "./app/page-loading.js";
 import { updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
 import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/workbook-persistence.js";
@@ -72,6 +73,8 @@ registerActions({
 });
 
 registerToolbarEvents();
+registerLoadingEvents();
+registerNoRowsEvents();
 registerGridEvents();
 registerContextMenuEvents();
 registerColumnsPanelEvents();

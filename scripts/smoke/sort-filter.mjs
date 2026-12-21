@@ -36,6 +36,22 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeFilterButton').click(); true");
 	});
 
+	await step("a filter that matches nothing says so, lists itself, and clears in one click", async () => {
+		await page.eval(`(async () => {
+			$('filterButton').click(); await wait(200);
+			$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
+			$('filterValue').value = 'Atlantis'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); return true;
+		})()`);
+		await page.until("!$('noRows').hidden", "the no-rows explanation");
+		const view = await page.eval("({ title: $('noRowsTitle').textContent, items: [...$('noRowsItems').children].map((chip) => chip.textContent), clear: !$('noRowsClear').hidden })");
+		assert(view.title === "No rows match" && view.items.length === 1 && view.items[0].includes("Atlantis") && view.clear, `it names the filter: ${JSON.stringify(view)}`);
+		await page.eval("$('noRowsClear').click(); true");
+		await page.until("$('noRows').hidden && $('filterChips').textContent.trim() === '' && dataRows().length > 3", "the rows to return");
+		await page.eval("$('closeFilterButton').click(); true");
+	});
+
 	await step("offers operators and inputs that fit each column type", async () => {
 		const describe = (column, operator = "equals") => page.eval(`(async () => {
 			if ($('filterPanel').hidden) { $('filterButton').click(); await wait(100); }

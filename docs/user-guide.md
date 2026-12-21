@@ -339,6 +339,19 @@ the demo data never opens worksheets against the wrong tables.
 
 ## Knowing what you are looking at
 
+- **NULL and empty cells.** A cell that has no value in Snowflake (NULL) reads
+  *null* in muted italics; a text that is empty stays blank. Typed values,
+  formulas and calculated columns show their own results. Copying a NULL copies
+  an empty cell.
+- **While Snowflake works** the rows you were looking at stay on screen, dimmed,
+  and cannot be changed. After a second a status at the foot of the grid counts
+  the elapsed time, and after ten seconds says the query is still running.
+  **Cancel**, or Escape, stops it and keeps the rows you had. No percentage or
+  time remaining is shown, because a query's progress cannot be predicted
+  reliably. With nothing loaded yet, the status covers the grid instead.
+- **No rows match.** When a search or filters leave no rows, the grid says so
+  and lists each of them with a button to remove it, and **Clear all** removes
+  them all at once.
 - **Data freshness** shows when the rows on screen were read and when the table
   last changed.
 - **As of** (above the grid) reads a table as Snowflake held it at an earlier

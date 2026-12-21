@@ -13,6 +13,7 @@ import { setFormattingControlsDisabled } from "./format-toolbar.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows } from "./grid-render.js";
 import { renderFreshness } from "./freshness.js";
+import { renderNoRows } from "./no-rows.js";
 
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled(true);
@@ -66,6 +67,7 @@ export function render() {
 	renderMatchingCount();
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult));
 	elements.pivotBanner.hidden = !state.pivotResult;
+	renderNoRows();
 	if (state.pivotResult) {
 		renderPivotSummary();
 		return;
