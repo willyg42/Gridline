@@ -1,6 +1,7 @@
 // The formatting toolbar: showing the selection's number format, alignment and
 // decimals, applying or clearing a format on the selected range.
 import { commonFormatValue, mergeCellFormat } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -11,25 +12,22 @@ import { formatForCell, formulaCellKey, getCellValue } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { selectedCellCount, selectionBounds } from "./grid-selection.js";
 
-export function setFormattingControlsDisabled(disabled) {
-	elements.numberFormat.disabled = disabled;
-	elements.formatCode.disabled = disabled;
-	elements.decreaseDecimals.disabled = disabled;
-	elements.increaseDecimals.disabled = disabled;
-	elements.clearFormatting.disabled = disabled;
-	for (const button of elements.alignmentButtons) button.disabled = disabled;
+// setFormattingControlsDisabled turns the formatting controls off with a
+// reason, or on again with an empty one.
+export function setFormattingControlsDisabled(reason) {
+	for (const control of [elements.numberFormat, elements.formatCode, elements.decreaseDecimals, elements.increaseDecimals, elements.clearFormatting, ...elements.alignmentButtons]) setUnavailable(control, reason || "");
 }
 
 export function renderFormattingToolbar(bounds = selectionBounds()) {
 	const cells = selectedCellCount(bounds);
 	if (cells > 10000) {
-		setFormattingControlsDisabled(true);
+		setFormattingControlsDisabled("Select at most 10,000 cells to format them");
 		elements.numberFormat.value = "mixed";
 		elements.formattingStatus.textContent = "Selection exceeds the 10,000-cell format limit";
 		for (const button of elements.alignmentButtons) button.classList.remove("active");
 		return;
 	}
-	setFormattingControlsDisabled(false);
+	setFormattingControlsDisabled("");
 	const formats = [];
 	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
 		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) formats.push(formatForCell(row, column));

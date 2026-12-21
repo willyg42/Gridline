@@ -2,6 +2,7 @@
 // the active result, so people can verify a number or reproduce it elsewhere.
 // The browser never sends SQL; this only displays what the server reports.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { formatBytes } from "./large-export-client.js";
@@ -57,7 +58,7 @@ function renderQueryDialog() {
 	elements.sqlText.textContent = info.sql || info.note;
 	elements.sqlText.classList.toggle("empty", !info.sql);
 	elements.sqlMeta.textContent = describeQuery(info);
-	elements.sqlCopy.disabled = !info.sql;
+	setUnavailable(elements.sqlCopy, info.sql ? "" : "No SQL ran for this view");
 	elements.sqlCopyStatus.textContent = "";
 	showHistoryLink(info);
 	showScannedBytes(info);

@@ -54,11 +54,30 @@ export async function run(page, baseUrl) {
 		await page.eval("$('shortcutDialog').close(); true");
 	});
 
+	await step("every unavailable control says why, and a click on one says it again", async () => {
+		// Visible controls that are off, in the grid and in the columns panel.
+		const unexplained = `[...document.querySelectorAll('button, input, select')].filter((e) => e.offsetParent !== null && isOff(e) && !(e.title || '').trim()).map((e) => e.id || e.className || e.textContent.trim())`;
+		await page.until("dataRows().length > 5 && isOff($('previousButton'))", "the first page");
+		assert(await page.eval("$('previousButton').title") === "This is the first page", `Previous gives its reason: ${await page.eval("$('previousButton').title")}`);
+		assert(await page.eval("document.activeElement !== $('previousButton') && ($('previousButton').focus(), document.activeElement === $('previousButton'))"), "an unavailable button can still take focus");
+		const pageBefore = await page.eval("$('visibleRows').textContent");
+		await page.eval("$('previousButton').click(); true");
+		await page.until("$('toast').textContent.includes('This is the first page')", "the reason when clicked");
+		assert(await page.eval("$('visibleRows').textContent") === pageBefore, "a click on an unavailable button does nothing else");
+		let missing = await page.eval(unexplained);
+		assert(missing.length === 0, `controls off without a reason: ${JSON.stringify(missing)}`);
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden", "the columns panel");
+		missing = await page.eval(unexplained);
+		assert(missing.length === 0, `controls off without a reason in the columns panel: ${JSON.stringify(missing)}`);
+		await page.eval("$('closeColumnsButton').click(); true");
+	});
+
 	await step("shows what SQL ran, or says there is none for demo data", async () => {
 		await page.eval("$('sqlButton').click(); true");
 		await page.until("$('sqlDialog').open", "the query dialog");
 		assert((await page.eval("$('sqlText').textContent")).includes("not produced by a SQL query"), "demo data has no SQL to show");
-		assert(await page.eval("$('sqlCopy').disabled"), "copy should be disabled with no SQL");
+		assert(await page.eval("isOff($('sqlCopy'))"), "copy should be disabled with no SQL");
 		await page.eval("$('sqlClose').click(); true");
 		await page.until("!$('sqlDialog').open", "the query dialog to close");
 	});

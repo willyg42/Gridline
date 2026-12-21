@@ -2,6 +2,7 @@
 // applied to the grid. The rules are in column-layout.js; this file reads and
 // writes the live state and the DOM.
 import { columnIndexToLetters } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { maximumPinnedColumns, state } from "./state.js";
 import { actions } from "./actions.js";
@@ -166,7 +167,7 @@ export function renderColumnPanel() {
 		pin.textContent = pinned.has(key) ? "Pinned" : "Pin";
 		pin.title = pinned.has(key) ? `Unpin ${column.label}` : `Pin ${column.label}`;
 		pin.setAttribute("aria-label", pin.title);
-		pin.disabled = hidden.has(key);
+		setUnavailable(pin, hidden.has(key) ? `Show ${column.label} to pin it` : "");
 		pin.addEventListener("click", (event) => {
 			event.stopPropagation();
 			toggleColumnPin(key);
@@ -176,7 +177,7 @@ export function renderColumnPanel() {
 	});
 	elements.columnsPanelSummary.textContent = `${number.format(visibleColumnCount(state.columnLayout))} of ${number.format(state.availableColumns.length)} visible`;
 	renderFreezeLabel();
-	elements.unfreezeColumns.disabled = state.columnLayout.pinned.length === 0;
+	setUnavailable(elements.unfreezeColumns, state.columnLayout.pinned.length === 0 ? "No columns are frozen" : "");
 	if (!elements.columnList.children.length) {
 		const empty = document.createElement("div");
 		empty.className = "column-list-empty";

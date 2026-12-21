@@ -153,7 +153,7 @@
 			<div class="source-columns-heading"><div><strong>Columns</strong><span id="sourceColumnsSummary">Choose a table to discover columns</span></div><button type="button" id="toggleSourceColumns">Clear all</button></div>
 			<label class="source-column-search"><span>⌕</span><input id="sourceColumnSearch" type="search" placeholder="Search available columns"></label>
 			<div class="source-column-list" id="sourceColumnList"></div>
-			<div class="source-setup-actions"><span id="sourceSetupStatus">Loading accessible sources…</span><button class="button primary" id="openWorksheetButton" type="button" disabled>Open worksheet</button></div>
+			<div class="source-setup-actions"><span id="sourceSetupStatus">Loading accessible sources…</span><button class="button primary" id="openWorksheetButton" type="button" aria-disabled="true">Open worksheet</button></div>
 		  </div>
 		</div>
         <div class="toolbar">
@@ -394,8 +394,8 @@
 
         <section class="connected-table-frame selected" id="connectedTableFrame" aria-label="Connected Snowflake table" aria-selected="true">
         <div class="formula-bar">
-		  <button class="location-history" id="locationBackButton" type="button" title="Previous location" aria-label="Previous grid location" disabled>‹</button>
-		  <button class="location-history" id="locationForwardButton" type="button" title="Next location" aria-label="Next grid location" disabled>›</button>
+		  <button class="location-history" id="locationBackButton" type="button" title="Previous location" aria-label="Previous grid location" aria-disabled="true">‹</button>
+		  <button class="location-history" id="locationForwardButton" type="button" title="Next location" aria-label="Next grid location" aria-disabled="true">›</button>
           <input class="cell-reference" id="cellReference" aria-label="Name box. Enter a row, cell, or range" autocomplete="off" spellcheck="false" value="A1">
           <div class="fx">fx</div>
           <input id="formulaValue" aria-label="Formula bar" autocomplete="off" spellcheck="false" placeholder="Enter a value or formula, for example =SUM(D2:D10)" value="Select a cell to inspect its value">
@@ -455,8 +455,8 @@
 				<option value="500">500</option>
 			  </select>
 			</label>
-            <button id="previousButton" type="button" title="Previous page" aria-label="Previous page" disabled>‹</button>
-            <button id="nextButton" type="button" title="Next page" aria-label="Next page" disabled>›</button>
+            <button id="previousButton" type="button" title="Previous page" aria-label="Previous page" aria-disabled="true">‹</button>
+            <button id="nextButton" type="button" title="Next page" aria-label="Next page" aria-disabled="true">›</button>
           </div>
         </footer>
       </section>
@@ -656,8 +656,8 @@
 	<ul class="server-workbook-list" id="serverVersionList" aria-label="Versions"></ul>
 	<div class="delete-sheet-actions">
 	  <button class="button ghost" id="serverHistoryCancel" type="button">Close</button>
-	  <button class="button ghost" id="serverVersionCopy" type="button" disabled>Save as a copy</button>
-	  <button class="button primary" id="serverVersionRestore" type="button" disabled>Restore this version</button>
+	  <button class="button ghost" id="serverVersionCopy" type="button" aria-disabled="true" title="Choose a version first">Save as a copy</button>
+	  <button class="button primary" id="serverVersionRestore" type="button" aria-disabled="true" title="Choose a version first">Restore this version</button>
 	</div>
   </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverSaveDialog" aria-labelledby="serverSaveTitle">

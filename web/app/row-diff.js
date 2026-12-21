@@ -4,6 +4,7 @@
 // on those columns and sends back counts and a few sample rows. It reads the
 // whole table twice, so it runs only when asked, from the change notice.
 import { api } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -94,7 +95,7 @@ function open(storage) {
 	}
 	elements.rowDiffResult.hidden = true;
 	elements.rowDiffError.hidden = true;
-	elements.rowDiffRun.disabled = false;
+	setUnavailable(elements.rowDiffRun, "");
 	elements.rowDiffRun.textContent = "Compare";
 	dialog.showModal();
 }
@@ -108,7 +109,7 @@ async function run(storage) {
 	elements.rowDiffError.textContent = problem || "";
 	if (problem || !table || !since) return;
 	rememberKeys(storage, table.source, keys);
-	elements.rowDiffRun.disabled = true;
+	setUnavailable(elements.rowDiffRun, "Comparing the rows in Snowflake…");
 	elements.rowDiffRun.textContent = "Comparing…";
 	elements.rowDiffResult.hidden = true;
 	try {
@@ -123,7 +124,7 @@ async function run(storage) {
 		elements.rowDiffError.textContent = error.message;
 		elements.rowDiffError.hidden = false;
 	}
-	elements.rowDiffRun.disabled = false;
+	setUnavailable(elements.rowDiffRun, "");
 	elements.rowDiffRun.textContent = "Compare again";
 }
 

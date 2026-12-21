@@ -5,6 +5,7 @@
 // calls and decisions are in server-workbook-client.js; autosave itself is in
 // workbook-autosave.js.
 import { workbookFromFileText } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, workbookStorageKey } from "./state.js";
 import { actions } from "./actions.js";
@@ -225,11 +226,11 @@ function rowAction(label, title, run) {
 	action.textContent = label;
 	action.title = title;
 	action.addEventListener("click", async () => {
-		action.disabled = true;
+		setUnavailable(action, "Working…");
 		try {
 			await run();
 		} finally {
-			action.disabled = false;
+			setUnavailable(action, "");
 		}
 	});
 	return action;
@@ -274,7 +275,7 @@ async function renderTrash() {
 		item.className = "with-action";
 		const label = document.createElement("button");
 		label.type = "button";
-		label.disabled = true;
+		setUnavailable(label, "Restore this workbook to open it");
 		const text = document.createElement("span");
 		text.className = "stacked";
 		const name = document.createElement("span");
@@ -351,8 +352,8 @@ async function showHistoryDialog() {
 function selectVersion(version, button = null) {
 	selectedVersion = version;
 	for (const other of elements.serverVersionList.querySelectorAll("button[aria-pressed]")) other.setAttribute("aria-pressed", other === button ? "true" : "false");
-	elements.serverVersionRestore.disabled = !version;
-	elements.serverVersionCopy.disabled = !version;
+	setUnavailable(elements.serverVersionRestore, version ? "" : "Choose a version first");
+	setUnavailable(elements.serverVersionCopy, version ? "" : "Choose a version first");
 }
 
 // restoreSelected makes the picked version the current workbook. Pending
@@ -360,7 +361,7 @@ function selectVersion(version, button = null) {
 async function restoreSelected() {
 	const version = selectedVersion;
 	if (!binding || viewing() || !version) return;
-	elements.serverVersionRestore.disabled = true;
+	setUnavailable(elements.serverVersionRestore, "Restoring…");
 	setStatus(elements.serverHistoryStatus, "Restoring…");
 	try {
 		await flushAutosave();
@@ -384,7 +385,7 @@ async function restoreSelected() {
 			return;
 		}
 		setStatus(elements.serverHistoryStatus, error.message, true);
-		elements.serverVersionRestore.disabled = false;
+		setUnavailable(elements.serverVersionRestore, "");
 	}
 }
 
@@ -393,7 +394,7 @@ async function restoreSelected() {
 async function copySelected() {
 	const version = selectedVersion;
 	if (!binding || !version) return;
-	elements.serverVersionCopy.disabled = true;
+	setUnavailable(elements.serverVersionCopy, "Saving a copy…");
 	setStatus(elements.serverHistoryStatus, "Saving a copy…");
 	try {
 		const opened = await client.version(binding.id, version.id);
@@ -406,7 +407,7 @@ async function copySelected() {
 		await replaceWorkbook(workbook, null, { fromFile: true, server: bindingFrom(summary) });
 	} catch (error) {
 		setStatus(elements.serverHistoryStatus, error instanceof WorkbookGone ? "That version is no longer kept" : error.message, true);
-		elements.serverVersionCopy.disabled = false;
+		setUnavailable(elements.serverVersionCopy, "");
 	}
 }
 
@@ -416,7 +417,7 @@ function showSaveDialog(suggested) {
 	elements.fileMenu.open = false;
 	elements.serverSaveName.value = suggested || String(state.worksheets[0]?.name || "").trim() || "Workbook";
 	setStatus(elements.serverSaveStatus, "");
-	elements.serverSaveConfirm.disabled = false;
+	setUnavailable(elements.serverSaveConfirm, "");
 	elements.serverSaveDialog.showModal();
 	elements.serverSaveName.select();
 }
@@ -428,7 +429,7 @@ async function saveNew(event) {
 		setStatus(elements.serverSaveStatus, "Give the workbook a name", true);
 		return;
 	}
-	elements.serverSaveConfirm.disabled = true;
+	setUnavailable(elements.serverSaveConfirm, "Saving…");
 	setStatus(elements.serverSaveStatus, "Saving…");
 	try {
 		actions.persistWorkbook();
@@ -440,7 +441,7 @@ async function saveNew(event) {
 		actions.showToast(`Saved ${summary.name} to the server`);
 	} catch (error) {
 		setStatus(elements.serverSaveStatus, error.message, true);
-		elements.serverSaveConfirm.disabled = false;
+		setUnavailable(elements.serverSaveConfirm, "");
 	}
 }
 
@@ -450,14 +451,14 @@ async function showShareDialog() {
 	elements.fileMenu.open = false;
 	if (!binding || viewing()) return;
 	elements.serverShareNames.value = "";
-	elements.serverShareConfirm.disabled = true;
+	setUnavailable(elements.serverShareConfirm, "Saving the sharing…");
 	setStatus(elements.serverShareStatus, "Loading…");
 	elements.serverShareDialog.showModal();
 	try {
 		const people = await client.shares(binding.id);
 		elements.serverShareNames.value = people.join("\n");
 		setStatus(elements.serverShareStatus, describeShares(people));
-		elements.serverShareConfirm.disabled = false;
+		setUnavailable(elements.serverShareConfirm, "");
 		elements.serverShareNames.focus();
 	} catch (error) {
 		setStatus(elements.serverShareStatus, error.message, true);
@@ -467,7 +468,7 @@ async function showShareDialog() {
 async function saveShares(event) {
 	event.preventDefault();
 	if (!binding) return;
-	elements.serverShareConfirm.disabled = true;
+	setUnavailable(elements.serverShareConfirm, "Saving the sharing…");
 	setStatus(elements.serverShareStatus, "Saving…");
 	try {
 		const people = await client.setShares(binding.id, parsePeople(elements.serverShareNames.value));
@@ -475,7 +476,7 @@ async function saveShares(event) {
 		actions.showToast(describeShares(people));
 	} catch (error) {
 		setStatus(elements.serverShareStatus, error.message, true);
-		elements.serverShareConfirm.disabled = false;
+		setUnavailable(elements.serverShareConfirm, "");
 	}
 }
 

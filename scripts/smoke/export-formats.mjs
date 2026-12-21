@@ -23,7 +23,7 @@ export async function run(page, baseUrl) {
 			// Capture each download link instead of letting the browser save a file.
 			await page.eval("window.__exportLink = null; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.href.includes('/api/v1/exports/')) { window.__exportLink = this.href; return; } return click.call(this); }; true");
 			const download = async (format) => {
-				await page.until("!document.querySelector('[data-export-format]').disabled", "the export items to be ready", 8000);
+				await page.until("!isOff(document.querySelector('[data-export-format]'))", "the export items to be ready", 8000);
 				await page.eval(`window.__exportLink = null; fileMenu('[data-export-format="${format}"]')`);
 				const link = await page.until("window.__exportLink", `the ${format} download link`);
 				return link;

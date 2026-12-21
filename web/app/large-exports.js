@@ -3,6 +3,7 @@
 // server, so the list survives a reload; it is polled only while one is
 // preparing. Wording and API calls are in large-export-client.js.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
@@ -150,11 +151,11 @@ function rowAction(label, title, run) {
 	button.textContent = label;
 	button.title = title;
 	button.addEventListener("click", async () => {
-		button.disabled = true;
+		setUnavailable(button, "Working…");
 		try {
 			await run();
 		} finally {
-			button.disabled = false;
+			setUnavailable(button, "");
 		}
 	});
 	return button;

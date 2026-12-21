@@ -3,6 +3,7 @@
 // to load, then open it. The decisions are in source-picker.js; this file does
 // the fetching and the DOM.
 import { api } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -163,8 +164,8 @@ export async function showSourceSetup() {
 	// The footer belongs to the table; with none chosen it has nothing to report.
 	elements.visibleRows.textContent = "";
 	elements.selectionSummary.textContent = "";
-	elements.previous.disabled = true;
-	elements.next.disabled = true;
+	setUnavailable(elements.previous, "Open a worksheet first");
+	setUnavailable(elements.next, "Open a worksheet first");
 	const label = activeConnectedTable()?.connection || "";
 	if (loadedFor !== label) {
 		state.databases = [];
@@ -208,7 +209,7 @@ export async function refreshSourceList() {
 	const database = elements.sourceDatabase.value;
 	const schema = elements.sourceSchema.value;
 	const table = elements.sourceTableSelect.value;
-	elements.sourceRefresh.disabled = true;
+	setUnavailable(elements.sourceRefresh, "Refreshing the list of tables…");
 	try {
 		await loadDatabaseSources(database, { refresh: true });
 		renderSourceSelectors();
@@ -224,7 +225,7 @@ export async function refreshSourceList() {
 		elements.sourceSetupStatus.textContent = error.message;
 		actions.showToast(error.message);
 	} finally {
-		elements.sourceRefresh.disabled = false;
+		setUnavailable(elements.sourceRefresh, "");
 	}
 }
 
@@ -269,7 +270,7 @@ async function loadSetupColumns() {
 	state.setupColumnsController = controller;
 	state.setupColumns = [];
 	state.setupSelectedColumns = new Set();
-	elements.openWorksheet.disabled = true;
+	setUnavailable(elements.openWorksheet, "Finding the table's columns…");
 	elements.sourceColumnList.innerHTML = '<div class="source-column-empty">Discovering columns…</div>';
 	if (!source) {
 		elements.sourceSetupStatus.textContent = "No accessible tables or views found";
@@ -347,7 +348,7 @@ function renderSetupColumns() {
 function renderSetupColumnSummary() {
 	const summary = columnsSummary(state.setupSelectedColumns.size, state.setupColumns.length);
 	elements.sourceColumnsSummary.textContent = summary.text;
-	elements.openWorksheet.disabled = summary.openDisabled;
+	setUnavailable(elements.openWorksheet, summary.openDisabled ? "Choose at least one column" : "");
 	elements.toggleSourceColumns.textContent = summary.toggleLabel;
 }
 

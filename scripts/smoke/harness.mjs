@@ -252,6 +252,7 @@ const helpers = `
 	window.cell = (row, column) => document.querySelector('#gridBody td[data-row="' + row + '"][data-column="' + column + '"]');
 	window.cellText = (row, column) => window.cell(row, column)?.textContent ?? null;
 	// The grid keeps empty filler rows for virtual scrolling; these are the real ones.
+	window.isOff = (element) => Boolean(element && (element.disabled || element.getAttribute('aria-disabled') === 'true'));
 	window.dataRows = () => [...document.querySelectorAll('#gridBody tr')].filter((tr) => tr.querySelector('td[data-column="0"]')?.textContent.trim());
 	window.sortLabel = (name) => [...document.querySelectorAll('#gridHead th.sortable .column-label')].find((label) => label.textContent.includes(name));
 	window.fire = (element, type, init) => element.dispatchEvent(new Event(type, { bubbles: true, ...(init || {}) }));
@@ -369,7 +370,7 @@ async function openDemoTable(page, baseUrl) {
 	await page.eval("$('sourceSearchInput').value = 'restaur'; $('sourceSearchInput').dispatchEvent(new Event('input', { bubbles: true })); true");
 	await page.until("document.querySelectorAll('#sourceSearchResults .source-result').length === 1", "the demo table in the search results");
 	await page.eval("document.querySelector('#sourceSearchResults .source-result').click(); true");
-	await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE') && !$('openWorksheetButton').disabled", "the demo table chosen");
+	await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE') && !isOff($('openWorksheetButton'))", "the demo table chosen");
 	await page.eval("$('openWorksheetButton').click(); true");
 	await page.until("dataRows().length > 5 && /\\d/.test($('rowCount').textContent)", "rows and a row count in the grid");
 }

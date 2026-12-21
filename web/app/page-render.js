@@ -1,6 +1,7 @@
 // Whole-page render: the connected table header, the grid in its detail
 // or pivot form, the row count, query stats and side panels.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { compactNumber, number } from "./format.js";
 import { renderMatchingCount, renderPagination } from "./row-count.js";
@@ -16,7 +17,7 @@ import { renderFreshness } from "./freshness.js";
 import { renderNoRows } from "./no-rows.js";
 
 function disableFormattingForSummary() {
-	setFormattingControlsDisabled(true);
+	setFormattingControlsDisabled("Formatting is available in detail rows, not in a pivot");
 	elements.formattingStatus.textContent = "Formatting is available in detail rows";
 }
 
@@ -29,8 +30,8 @@ function renderPivotSummary() {
 	elements.queryId.textContent = `Query ${state.pivotResult.leaf.queryId}`;
 	renderFreshness();
 	elements.activeColumnCount.textContent = `${number.format(state.pivotResult.leaf.rows.length)} pivot cells`;
-	elements.previous.disabled = true;
-	elements.next.disabled = true;
+	setUnavailable(elements.previous, "A pivot table is one page");
+	setUnavailable(elements.next, "A pivot table is one page");
 	elements.visibleRows.textContent = `${number.format(state.pivotResult.leaf.rows.length)} leaf cells${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
 	elements.selectionSummary.textContent = "Pivot table · double-click a value for detail rows";
 	disableFormattingForSummary();

@@ -29,7 +29,7 @@ export async function run(page, baseUrl) {
 		assert((await page.eval("$('sourceSearchResults').textContent")).includes("RESTAURANT_PERFORMANCE"), "the result should name the table");
 		await page.eval("document.querySelector('#sourceSearchResults .source-result').click(); true");
 		await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE')", "the chosen table selected in the picker");
-		await page.until("!$('openWorksheetButton').disabled", "columns discovered for the chosen table");
+		await page.until("!isOff($('openWorksheetButton'))", "columns discovered for the chosen table");
 	});
 
 	await step("opens a worksheet with rows and an exact count", async () => {

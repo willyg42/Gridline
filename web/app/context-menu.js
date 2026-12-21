@@ -1,6 +1,7 @@
 // The right-click menu on cells, row numbers and column headers. It only gathers
 // what was clicked and calls the same actions the toolbar and panels use.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { maximumPinnedColumns, state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
@@ -178,7 +179,7 @@ function buildMenu(items, context) {
 		button.setAttribute("role", "menuitem");
 		button.dataset.action = entry.id;
 		button.textContent = entry.label;
-		button.disabled = entry.disabled;
+		setUnavailable(button, entry.disabled ? entry.reason || "Not available for this cell" : "");
 		const page = state.page;
 		button.addEventListener("click", () => {
 			closeContextMenu(true);

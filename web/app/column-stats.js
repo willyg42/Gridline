@@ -5,6 +5,7 @@
 // query definition; when either changes the panel offers to compute again
 // rather than showing numbers for something else.
 import { api } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
@@ -146,7 +147,7 @@ function renderControlTotal(result, column) {
 	}
 	const table = tableTotal && tableTotal.key === keyFor(column) && tableTotal.column === column.key ? tableTotal : null;
 	elements.controlTableButton.hidden = !filtered() || Boolean(table && table.status === "ready");
-	elements.controlTableButton.disabled = Boolean(table && table.status === "loading");
+	setUnavailable(elements.controlTableButton, table?.status === "loading" ? "Totalling the whole table in Snowflake…" : "");
 	if (table?.status === "loading") lines.push("Totalling the whole table…");
 	if (table?.status === "failed") lines.push(table.error);
 	if (table?.status === "ready") {
@@ -198,7 +199,7 @@ export function renderColumnStatsPanel() {
 	elements.columnStatsSummary.replaceChildren();
 	elements.columnStatsBars.replaceChildren();
 	if (elements.controlTotal) elements.controlTotal.hidden = true;
-	elements.refreshColumnStats.disabled = shown.status === "loading" && !stale;
+	setUnavailable(elements.refreshColumnStats, shown.status === "loading" && !stale ? "Statistics are being computed in Snowflake…" : "");
 	if (stale) {
 		elements.columnStatsStatus.textContent = target.key !== shown.column.key ? "Not computed for this column yet" : "The search, filters or columns changed";
 		elements.refreshColumnStats.textContent = "Compute";

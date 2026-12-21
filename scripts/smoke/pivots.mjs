@@ -375,7 +375,7 @@ export async function run(page, baseUrl) {
 		const sum = (await page.eval(pivotUi.measures))[0];
 		assert(sum.fn === "sum" && sum.column === "net_sales" && sum.format === "currency" && sum.decimals === "0", `a value takes a function, column, format and decimals: ${JSON.stringify(sum)}`);
 		for (let i = 0; i < 7; i += 1) await page.eval("$('addPivotMeasureButton').click(); true");
-		assert((await page.eval(pivotUi.measures)).length === 8 && await page.eval("$('addPivotMeasureButton').disabled"), "eight values is the limit");
+		assert((await page.eval(pivotUi.measures)).length === 8 && await page.eval("isOff($('addPivotMeasureButton'))"), "eight values is the limit");
 		// A ranking rule follows the value it ranks, even when earlier values are removed.
 		assert(await page.eval("$('pivotSortDirection').disabled && $('pivotRankLimit').disabled && $('pivotValueOperator').disabled && $('pivotValueThreshold').disabled"), "ranking controls are off until a value is chosen");
 		await page.eval("$('pivotSortMeasure').value = '2'; fire($('pivotSortMeasure'), 'change'); true");

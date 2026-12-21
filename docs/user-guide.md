@@ -345,6 +345,9 @@ the demo data never opens worksheets against the wrong tables.
 
 ## Knowing what you are looking at
 
+- **Greyed-out controls** say why they are unavailable: hover it, or click it and the
+  reason appears at the foot of the window (for example "This is the first
+  page"). It stays in the Tab order, so the keyboard reaches it too.
 - **NULL and empty cells.** A cell that has no value in Snowflake (NULL) reads
   *null* in muted italics; a text that is empty stays blank. Typed values,
   formulas and calculated columns show their own results. Copying a NULL copies

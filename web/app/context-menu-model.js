@@ -8,7 +8,10 @@ function sortLabels(type) {
 	return ["Sort A to Z", "Sort Z to A"];
 }
 
-const item = (id, label, disabled = false) => ({ id, label, disabled });
+// item is one menu entry. An unavailable entry carries the reason it gives
+// instead of a plain flag: pass a sentence, or "" when it is available.
+const item = (id, label, unavailable = "") => (unavailable ? { id, label, disabled: true, reason: unavailable } : { id, label, disabled: false });
+const when = (condition, reason) => (condition ? reason : "");
 
 const clipboardItems = () => [item("cut", "Cut"), item("copy", "Copy"), item("paste", "Paste"), item("clear", "Clear contents")];
 
@@ -20,9 +23,9 @@ function sortItems({ column, sort, direction, thenBy = [] }) {
 	const canAdd = Boolean(sort) && !sorted;
 	const full = !further && thenBy.length >= 3;
 	return [
-		item("sort-asc", ascending, sorted && direction === "asc"),
-		item("sort-desc", descending, sorted && direction === "desc"),
-		...(canAdd ? [item("sort-then-asc", ascending.replace(/^Sort/, "Then sort"), full || further?.direction === "asc"), item("sort-then-desc", descending.replace(/^Sort/, "Then sort"), full || further?.direction === "desc")] : []),
+		item("sort-asc", ascending, when(sorted && direction === "asc", "Already sorted this way")),
+		item("sort-desc", descending, when(sorted && direction === "desc", "Already sorted this way")),
+		...(canAdd ? [item("sort-then-asc", ascending.replace(/^Sort/, "Then sort"), full ? "Sort by at most four columns" : when(further?.direction === "asc", "Already sorted this way")), item("sort-then-desc", descending.replace(/^Sort/, "Then sort"), full ? "Sort by at most four columns" : when(further?.direction === "desc", "Already sorted this way"))] : []),
 		...(further ? [item("sort-remove", "Remove from sort")] : []),
 		...(sorted ? [item("sort-clear", "Clear sort")] : []),
 	];
@@ -35,10 +38,10 @@ export function contextMenuItems(context) {
 	const { kind, column } = context;
 	if (kind === "row") return clipboardItems();
 	const calculated = Boolean(column.calculated);
-	const hide = item("hide", "Hide column", context.visibleColumns <= 1);
+	const hide = item("hide", "Hide column", when(context.visibleColumns <= 1, "At least one column must stay visible"));
 	if (kind === "cell") {
-		const filter = calculated || context.edited ? [] : [item("filter-value", context.blank ? "Filter to blank cells" : "Filter by this value", context.filtersFull || context.alreadyFiltered)];
-		const layout = [hide, item("freeze", "Freeze up to this column", context.index >= context.maximumPinned), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])];
+		const filter = calculated || context.edited ? [] : [item("filter-value", context.blank ? "Filter to blank cells" : "Filter by this value", context.filtersFull ? "The table has as many filters as it can take" : when(context.alreadyFiltered, "Already filtered to this value"))];
+		const layout = [hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])];
 		return joined([clipboardItems(), filter, sortItems(context), layout]);
 	}
 	const filtering = calculated ? [] : [
@@ -49,7 +52,7 @@ export function contextMenuItems(context) {
 		[item("copy", "Copy")],
 		sortItems(context),
 		filtering,
-		[hide, item("freeze", "Freeze up to this column", context.index >= context.maximumPinned), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
+		[hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
 		[item("statistics", context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
 		[...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []), item("calculated-add", "Add calculated column…")],
 	]);

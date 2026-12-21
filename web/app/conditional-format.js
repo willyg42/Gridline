@@ -3,6 +3,7 @@
 // Rules are saved with the worksheet; the colors are worked out from the rows
 // loaded in the browser and never cause a warehouse query.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
@@ -184,7 +185,7 @@ export function renderRuleList() {
 	if (!elements.conditionalRuleList) return;
 	const rules = activeRules();
 	elements.conditionalRuleList.replaceChildren();
-	elements.clearConditionalRules.disabled = rules.length === 0;
+	setUnavailable(elements.clearConditionalRules, rules.length === 0 ? "There are no rules to clear" : "");
 	if (!rules.length) {
 		const empty = document.createElement("p");
 		empty.className = "conditional-rule-empty";
@@ -205,7 +206,7 @@ export function renderRuleList() {
 			[next[index - 1], next[index]] = [next[index], next[index - 1]];
 			saveRules(next);
 		});
-		up.disabled = index === 0;
+		setUnavailable(up, index === 0 ? "This rule is already first" : "");
 		const remove = ruleButton("×", `Delete rule: ${description}`, () => {
 			if (editingRuleId === rule.id) resetForm();
 			saveRules(activeRules().filter((candidate) => candidate.id !== rule.id));

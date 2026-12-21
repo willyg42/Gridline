@@ -3,6 +3,7 @@
 // showing where the viewport is within the result. The decisions live in
 // count.js; this file does the fetching and the DOM updates.
 import { api } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { actions } from "./actions.js";
@@ -119,7 +120,7 @@ export function renderMatchingCount() {
 	elements.matchingCount.title = display.title;
 	elements.matchingDetail.textContent = display.detail;
 	elements.matchingCountButton.textContent = display.button;
-	elements.matchingCountButton.disabled = display.buttonDisabled;
+	setUnavailable(elements.matchingCountButton, display.buttonDisabled ? "Counting in Snowflake…" : "");
 }
 
 // loadMatchingCount asks Snowflake how many rows the current search and
@@ -171,6 +172,6 @@ export function renderPagination() {
 	});
 	elements.visibleRows.textContent = rowRangeText(rowStart, rowEnd, status);
 	const lastSegment = state.pageSegments.at(-1);
-	elements.previous.disabled = state.pageIndex <= 1;
-	elements.next.disabled = !lastSegment || (state.pageIndex >= lastSegment.pageIndex && !lastSegment.page.nextCursor);
+	setUnavailable(elements.previous, state.pageIndex <= 1 ? "This is the first page" : "");
+	setUnavailable(elements.next, !lastSegment ? "No rows are loaded yet" : state.pageIndex >= lastSegment.pageIndex && !lastSegment.page.nextCursor ? "This is the last page" : "");
 }

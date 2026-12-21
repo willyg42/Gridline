@@ -34,7 +34,7 @@ async function openDemoTable(page) {
 	await page.eval("$('sourceSearchInput').value = 'restaur'; fire($('sourceSearchInput'), 'input'); true");
 	await page.until("document.querySelector('#sourceSearchResults .source-result')", "the demo table in the results");
 	await page.eval("document.querySelector('#sourceSearchResults .source-result').click(); true");
-	await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE') && !$('openWorksheetButton').disabled", "the table's columns");
+	await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE') && $('openWorksheetButton').getAttribute('aria-disabled') !== 'true'", "the table's columns");
 	await page.eval("$('openWorksheetButton').click(); true");
 	await page.until("dataRows().length > 5", "rows");
 	await page.until("/[0-9]/.test($('rowCount').textContent)", "a row count");
