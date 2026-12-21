@@ -3,6 +3,7 @@
 // loads the one being entered (see worksheet-state.js for exactly what), then
 // shows its data, or the source picker if it has none yet.
 import { hideLoadFailure } from "./load-error.js";
+import { setUnavailable } from "./availability.js";
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
 import { updateSearchScope } from "./search-scope-view.js";
@@ -20,8 +21,8 @@ import { openSheetTabMenu } from "./sheet-tab-menu.js";
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
-	elements.deleteSheet.disabled = state.worksheets.length === 1;
-	elements.deleteSheet.title = state.worksheets.length === 1 ? "A workbook must contain at least one worksheet" : `Delete ${state.worksheetName}`;
+	elements.deleteSheet.title = `Delete ${state.worksheetName}`;
+	setUnavailable(elements.deleteSheet, state.worksheets.length === 1 ? "A workbook must contain at least one worksheet" : "");
 	elements.sheetTabs.replaceChildren();
 	state.worksheets.forEach((sheet) => {
 		const button = document.createElement("button");

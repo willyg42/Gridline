@@ -3,6 +3,7 @@
 // Sizes and decisions are in chart-view.js and the drawing inside a card is in
 // chart-render.js; this file reads and writes the live state and the DOM.
 import { buildPivotMatrix, buildChartData, normalizeChartObject } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -179,8 +180,8 @@ function openChartDialog(chart = null) {
 
 function updateChartDialogOptions() {
 	const options = dialogOptions(elements.chartType.value);
-	elements.chartShowLegend.disabled = options.legendDisabled;
-	elements.chartShowLabels.disabled = options.labelsDisabled;
+	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
+	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 }

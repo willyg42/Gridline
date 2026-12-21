@@ -53,7 +53,7 @@ export async function run(page, baseUrl) {
 
 		await page.eval("$('columnsButton').click(); true");
 		await page.until("!$('columnsPanel').hidden && document.querySelectorAll('#columnList .column-list-item').length === 8 && $('columnsPanelSummary').textContent === '8 of 8 visible'", "the columns panel");
-		assert(await page.eval("$('unfreezeColumnsButton').disabled"), "nothing is pinned yet, so Unfreeze should be off");
+		assert(await page.eval("isOff($('unfreezeColumnsButton'))"), "nothing is pinned yet, so Unfreeze should be off");
 
 		// Pinning moves a column to the front, and pinned columns keep their order.
 		await page.eval(`${item("region")}.querySelector('.column-pin-button').click(); true`);
@@ -63,11 +63,11 @@ export async function run(page, baseUrl) {
 		await page.eval(`${item("net_sales")}.querySelector('.column-pin-button').click(); true`);
 		await expectOrder(["region", "net_sales", "order_id"], "Net sales pinned after Region");
 		assert(JSON.stringify(await page.eval(pinned)) === '["region","net_sales"]', `pinned headers: ${await page.eval(pinned)}`);
-		assert(await page.eval("!$('unfreezeColumnsButton').disabled"), "Unfreeze should be on while columns are pinned");
+		assert(await page.eval("!isOff($('unfreezeColumnsButton'))"), "Unfreeze should be on while columns are pinned");
 
 		// Unfreeze clears the pins but keeps the order.
 		await page.eval("$('unfreezeColumnsButton').click(); true");
-		await page.until(`${pinned}.length === 0 && $('unfreezeColumnsButton').disabled`, "everything unpinned");
+		await page.until(`${pinned}.length === 0 && isOff($('unfreezeColumnsButton'))`, "everything unpinned");
 		await expectOrder(["region", "net_sales", "order_id"], "the order to be kept after unfreezing");
 
 		// Drag one column onto another to reorder.
@@ -115,7 +115,7 @@ export async function run(page, baseUrl) {
 		// Hiding a pinned column also unpins it.
 		await page.eval(`${item("net_sales")}.querySelector('input[type=checkbox]').click(); true`);
 		await page.until(`!${order}.includes('net_sales') && JSON.stringify(${pinned}) === '["status","region"]'`, "Net sales hidden and no longer pinned");
-		assert(await page.eval(`${item("net_sales")}.querySelector('.column-pin-button').disabled`), "a hidden column cannot be pinned");
+		assert(await page.eval(`${item("net_sales")}.querySelector('.column-pin-button').getAttribute('aria-disabled') === 'true'`), "a hidden column cannot be pinned");
 		await page.eval(`${item("net_sales")}.querySelector('input[type=checkbox]').click(); true`);
 		await page.until(`${order}.includes('net_sales') && JSON.stringify(${pinned}) === '["status","region"]'`, "Net sales shown again, still not pinned");
 

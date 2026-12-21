@@ -5,6 +5,13 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Unavailable controls say why.** A greyed-out button keeps its place in the
+  Tab order, shows its reason as a tooltip, and says it again when clicked, for
+  example "This is the first page" or "Choose at least one column". Greyed-out
+  fields show the reason as a tooltip, and so do greyed-out menu entries.
+
 ## 0.94.0 - 2026-12-21
 
 ### Added

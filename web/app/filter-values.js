@@ -1,6 +1,7 @@
 // The checkbox list of an "Is one of" filter: the column's values with how many
 // rows each covers. Ticks are remembered while the search narrows the list.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { number } from "./format.js";
 import { maximumListValues, valueText } from "./filter-model.js";
 
@@ -20,7 +21,7 @@ function syncSelectAll() {
 	const ticked = shown.filter((value) => picked.has(value)).length;
 	elements.filterPickAll.checked = shown.length > 0 && ticked === shown.length;
 	elements.filterPickAll.indeterminate = ticked > 0 && ticked < shown.length;
-	elements.filterPickAll.disabled = shown.length === 0;
+	setUnavailable(elements.filterPickAll, shown.length === 0 ? "No values are listed" : "");
 }
 
 function tick(value, on) {

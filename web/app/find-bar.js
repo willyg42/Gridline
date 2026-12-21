@@ -2,6 +2,7 @@
 // rows loaded on screen. The search box above the grid is the way to search the
 // whole table, so this says plainly which rows it covers.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { getCellValue } from "./cell-values.js";
 import { selectCell } from "./grid-selection.js";
@@ -25,7 +26,7 @@ function currentMatches() {
 function showStatus(count, index, capped) {
 	elements.findStatus.textContent = findStatus({ query: elements.findInput.value, count, index, capped });
 	elements.findBar.classList.toggle("no-match", Boolean(elements.findInput.value.trim()) && !count);
-	elements.findPrevious.disabled = elements.findNext.disabled = !count;
+	for (const button of [elements.findPrevious, elements.findNext]) setUnavailable(button, count ? "" : "Nothing on this page matches");
 }
 
 // step moves the selection to the next or previous match. With `includeCurrent`

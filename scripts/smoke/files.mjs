@@ -12,7 +12,7 @@ export async function run(page, baseUrl) {
 		const option = (name) => `[...document.querySelectorAll('#sourceColumnList .source-column-option')].find((label) => label.querySelector('strong').textContent === ${JSON.stringify(name)})`;
 
 		await page.eval("$('addSheetButton').click(); true");
-		await page.until("!$('sourceSetup').hidden && !$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length === 8", "the picker with all 8 columns");
+		await page.until("!$('sourceSetup').hidden && !isOff($('openWorksheetButton')) && document.querySelectorAll('#sourceColumnList input').length === 8", "the picker with all 8 columns");
 
 		// What the picker offers.
 		assert(await page.eval("$('sourceDatabase').value === 'DEMO' && $('sourceSchema').value === 'PUBLIC'"), "the demo database and schema should be selected");
@@ -22,9 +22,9 @@ export async function run(page, baseUrl) {
 
 		// Clear all / Select all, and the Open button's dependence on a selection.
 		await page.eval("$('toggleSourceColumns').click(); true");
-		await page.until("$('sourceColumnsSummary').textContent === '0 of 8 selected' && $('openWorksheetButton').disabled && $('toggleSourceColumns').textContent === 'Select all'", "no columns selected, and Open disabled");
+		await page.until("$('sourceColumnsSummary').textContent === '0 of 8 selected' && isOff($('openWorksheetButton')) && $('toggleSourceColumns').textContent === 'Select all'", "no columns selected, and Open disabled");
 		await page.eval("$('toggleSourceColumns').click(); true");
-		await page.until("$('sourceColumnsSummary').textContent === '8 of 8 selected' && !$('openWorksheetButton').disabled", "all columns selected again");
+		await page.until("$('sourceColumnsSummary').textContent === '8 of 8 selected' && !isOff($('openWorksheetButton'))", "all columns selected again");
 
 		// Searching narrows the list without changing the selection.
 		await page.eval("$('sourceColumnSearch').value = 'zzz'; fire($('sourceColumnSearch'), 'input'); true");

@@ -1,6 +1,7 @@
 // What shows the chosen search columns: the placeholder, the note and the reset
 // button. Kept apart from the panel's events so query history can refresh it.
 import { elements } from "./elements.js";
+import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { pruneSearchColumns, searchPlaceholder, searchCostNote, searchScopeNote } from "./search-scope.js";
 
@@ -15,5 +16,5 @@ export function updateSearchScope() {
 		elements.searchScopeCost.textContent = cost;
 		elements.searchScopeCost.hidden = !cost;
 	}
-	if (elements.searchScopeReset) elements.searchScopeReset.disabled = state.searchColumns.length === 0;
+	if (elements.searchScopeReset) setUnavailable(elements.searchScopeReset, state.searchColumns.length === 0 ? "Search already covers every column" : "");
 }

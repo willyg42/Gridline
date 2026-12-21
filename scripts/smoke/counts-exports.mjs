@@ -12,7 +12,7 @@ export async function run(page, baseUrl) {
 		const pages = Number(total.match(/of ([\d,]+)$/)[1].replace(/,/g, ""));
 		const rows = Number((await page.eval("$('rowCount').textContent")).replace(/,/g, ""));
 		assert(pages === Math.ceil(rows / 250), `${pages} pages does not match ${rows} rows at 250 per page`);
-		assert(await page.eval("$('previousButton').disabled && !$('nextButton').disabled"), "on the first page, Previous is off and Next is on");
+		assert(await page.eval("isOff($('previousButton')) && !isOff($('nextButton'))"), "on the first page, Previous is off and Next is on");
 
 		// With a filter the full-table count no longer describes the result, so the total must go.
 		await page.eval(`(async () => {
@@ -83,7 +83,7 @@ export async function run(page, baseUrl) {
 			assert(region >= 0, "the export should include the region column");
 			assert(lines.slice(1).every((line) => line.split(",")[region] === "Central"), "every exported row should match the filter");
 			// Each file type in the menu changes what the server writes.
-			await page.until("!document.querySelector('[data-export-format]').disabled", "the export items to be ready again", 5000);
+			await page.until("!isOff(document.querySelector('[data-export-format]'))", "the export items to be ready again", 5000);
 			await page.eval("window.__exportLink = null; fileMenu('[data-export-format=\"parquet\"]')");
 			const parquetLink = await page.until("window.__exportLink", "the Parquet download link");
 			assert(parquetLink && await page.eval("fetch(" + JSON.stringify(parquetLink) + ").then((r) => r.arrayBuffer()).then((b) => String.fromCharCode(...new Uint8Array(b).slice(0, 4)))") === "PAR1", "a Parquet export should start with the Parquet signature");
@@ -106,7 +106,7 @@ export async function run(page, baseUrl) {
 			await page.eval("$('fileMenuButton').click(); true");
 			assert(await page.eval("$('exportAllHeading').textContent") === "Export full pivot", "the export items say they export the whole pivot");
 			await page.eval("$('fileMenuButton').click(); true");
-			await page.until("!document.querySelector('[data-export-format]').disabled", "the export items to be ready", 5000);
+			await page.until("!isOff(document.querySelector('[data-export-format]'))", "the export items to be ready", 5000);
 			// The step above already captures export links instead of saving files.
 			await page.eval("window.__exportLink = null; fileMenu('[data-export-format=\"csv\"]')");
 			const link = await page.until("window.__exportLink", "the pivot export link");

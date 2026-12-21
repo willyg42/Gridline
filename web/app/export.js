@@ -2,6 +2,7 @@
 // bounded view is exported (the loaded detail rows or the
 // pivot grid) — never the full source table.
 import { scopedFetch } from "./connection-scope.js";
+import { isUnavailable, setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -147,7 +148,7 @@ function exportEdits() {
 // Each "Export all rows" menu item names its file type; all of them wait while
 // one export is starting.
 function setExporting(busy) {
-	for (const item of elements.exportAllItems) item.disabled = busy;
+	for (const item of elements.exportAllItems) setUnavailable(item, busy ? "An export is starting. Wait for it to begin." : "");
 }
 
 // exportLabel names the file for the table and view on screen.
@@ -157,7 +158,7 @@ function exportLabel() {
 }
 
 async function exportAll(format = "csv") {
-	if (!state.page || elements.exportAllItems.some((item) => item.disabled)) return;
+	if (!state.page || elements.exportAllItems.some((item) => isUnavailable(item))) return;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {

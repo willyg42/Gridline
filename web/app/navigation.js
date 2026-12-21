@@ -1,6 +1,7 @@
 // Moving around the result: the Go to dialog and cell references, back and
 // forward through earlier locations, and jumping a page up or down.
 import { parseGoToReference } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, virtualRowHeight, virtualHeaderHeight, rollingPageLimit } from "./state.js";
 import { actions } from "./actions.js";
@@ -17,8 +18,8 @@ import {
 } from "./page-loading.js";
 
 export function updateLocationHistoryControls() {
-	elements.locationBack.disabled = state.locationBack.length === 0;
-	elements.locationForward.disabled = state.locationForward.length === 0;
+	setUnavailable(elements.locationBack, state.locationBack.length === 0 ? "No earlier location to go back to" : "");
+	setUnavailable(elements.locationForward, state.locationForward.length === 0 ? "No later location to go forward to" : "");
 }
 
 export function showGoToDialog() {

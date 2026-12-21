@@ -178,7 +178,7 @@ Missing or partial:
    test fails if a shortcut listed in the sheet has no command, and the palette
    runs any command by keyboard alone.
 
-### Step 4: say why a control is unavailable *(S, evidence-backed)*
+### Step 4: say why a control is unavailable *(S, evidence-backed)* *(built, v0.95.0, before the registry of Step 3: every disabled site sets a reason through one helper)*
 
 Unavailable controls stay focusable (`aria-disabled`) and show their reason
 in a tooltip and on activation, for example "Connect to Snowflake to open a

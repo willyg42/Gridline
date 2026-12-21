@@ -3,6 +3,7 @@
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
 import { api } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -187,7 +188,7 @@ function renderPivotFilters(draft) {
 		if (columns.some((column) => column.key === selected)) elements.pivotFilterColumn.value = selected;
 		refreshFilterForm();
 	}
-	elements.addPivotFilter.disabled = (draft.filters || []).length >= maximumPivotFilters;
+	setUnavailable(elements.addPivotFilter, (draft.filters || []).length >= maximumPivotFilters ? `A pivot takes at most ${maximumPivotFilters} filters` : "");
 }
 
 // refreshFilterForm matches the condition list and inputs to the chosen field.
@@ -356,7 +357,7 @@ function renderPivotPanel() {
 	elements.pivotGrandTotalColumn.checked = layout.grandTotalColumn;
 	elements.pivotSubtotals.checked = layout.subtotals;
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
-	elements.addPivotMeasure.disabled = draft.measures.length >= maximumPivotMeasures;
+	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
 	elements.pivotLeafLimit.value = String(leafCap(draft));
@@ -525,14 +526,14 @@ function renderPivotRowRule(draft) {
 	elements.pivotRankField.replaceChildren(new Option(draft.rows.length > 1 ? "Whole rows" : "Rows", ""));
 	if (draft.rows.length > 1) draft.rows.forEach((key, index) => elements.pivotRankField.append(new Option(index ? `${dimensionLabel(state.availableColumns, key)} in each ${dimensionLabel(state.availableColumns, draft.rows[index - 1])}` : dimensionLabel(state.availableColumns, key), key)));
 	elements.pivotRankField.value = draft.rows.length > 1 ? rankedField(rule, draft.rows) : "";
-	elements.pivotRankField.disabled = !rule || draft.rows.length < 2;
+	setUnavailable(elements.pivotRankField, !rule ? "Choose a value to rank by first" : draft.rows.length < 2 ? "Ranking within a field needs two row fields" : "");
 	elements.pivotSortDirection.value = rule?.direction || "desc";
 	elements.pivotRankLimit.value = String(rule?.limit || 0);
 	elements.pivotValueOperator.value = rule?.operator || "";
 	elements.pivotValueThreshold.value = String(rule?.value || 0);
-	elements.pivotSortMeasure.disabled = !draft.rows.length;
+	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to rank its rows");
 	if (rule) elements.pivotRankingDetails.open = true;
-	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) control.disabled = !rule;
+	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to rank by first");
 }
 
 function updatePivotRowRule() {

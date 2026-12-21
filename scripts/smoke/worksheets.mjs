@@ -15,7 +15,7 @@ export async function run(page, baseUrl) {
 		const empty = JSON.parse(await page.eval("JSON.stringify({ title: $('connectedTableName').value, placeholder: $('connectedTableName').placeholder, strip: $('datasetMetrics').hidden, rows: $('visibleRows').textContent, summary: $('selectionSummary').textContent })"));
 		assert(empty.title === "" && empty.placeholder === "No table chosen" && empty.strip && empty.rows === "" && empty.summary === "", `an empty worksheet shows no placeholders: ${JSON.stringify(empty)}`);
 		// The button stays disabled until the table's columns have loaded.
-		await page.until("!$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0", "the picker to finish loading columns");
+		await page.until("!isOff($('openWorksheetButton')) && document.querySelectorAll('#sourceColumnList input').length > 0", "the picker to finish loading columns");
 		await page.eval("$('openWorksheetButton').click(); true");
 		await page.until("$('sourceSetup').hidden && dataRows().length > 5 && $('sheetTabs').children.length === 2", "the second worksheet");
 		await page.eval("$('renameSheetButton').click(); true");
@@ -51,7 +51,7 @@ export async function run(page, baseUrl) {
 
 		// A new worksheet starts clean, with its own page size.
 		await page.eval("$('addSheetButton').click(); true");
-		await page.until("!$('sourceSetup').hidden && !$('openWorksheetButton').disabled && document.querySelectorAll('#sourceColumnList input').length > 0 && $('filterChips').hidden && $('filterChips').textContent.trim() === ''", "the new worksheet's picker, without the previous worksheet's filter chips");
+		await page.until("!$('sourceSetup').hidden && !isOff($('openWorksheetButton')) && document.querySelectorAll('#sourceColumnList input').length > 0 && $('filterChips').hidden && $('filterChips').textContent.trim() === ''", "the new worksheet's picker, without the previous worksheet's filter chips");
 		await page.eval("$('openWorksheetButton').click(); true");
 		// The previous worksheet's rows stay on screen until the new worksheet's first
 		// page arrives, so wait for the settled state.
@@ -101,7 +101,7 @@ export async function run(page, baseUrl) {
 			await page.eval(`$('renameSheetButton').click(); $('sheetNameInput').value = ${JSON.stringify(value)}; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true })); true`);
 		};
 
-		assert(await page.eval("$('deleteSheetButton').disabled"), "the only worksheet must not be deletable");
+		assert(await page.eval("isOff($('deleteSheetButton'))"), "the only worksheet must not be deletable");
 		assert(/at least one worksheet/.test(await page.eval("$('deleteSheetButton').title")), "the delete button should say why it is disabled");
 
 		// New worksheets are numbered after the highest existing number.

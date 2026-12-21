@@ -4,6 +4,7 @@
 // The comparison is two row counts (then and now, the "then" through time
 // travel); it never compares row by row, and it runs only when asked.
 import { api } from "./globals.js";
+import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -60,7 +61,7 @@ export function renderChangeNotice() {
 	const result = counted.get(table.id);
 	elements.changeNoticeText.textContent = result?.text || notice.text;
 	elements.changeNoticeCount.hidden = Boolean(result?.text);
-	elements.changeNoticeCount.disabled = Boolean(result?.busy);
+	setUnavailable(elements.changeNoticeCount, result?.busy ? "Counting the changed rows in Snowflake…" : "");
 	elements.changeNoticeCount.textContent = result?.busy ? "Counting…" : "Count the difference";
 	elements.changeNotice.dataset.since = notice.since;
 }
@@ -86,7 +87,7 @@ async function countDifference() {
 	}
 	if (counted.has(table.id)) renderChangeNotice();
 	else {
-		elements.changeNoticeCount.disabled = false;
+		setUnavailable(elements.changeNoticeCount, "");
 		elements.changeNoticeCount.textContent = "Count the difference";
 	}
 }

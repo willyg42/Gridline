@@ -1,6 +1,7 @@
 // The right-click menu on a worksheet tab. It reuses the look of the grid's
 // context menu; what it offers is decided in worksheet-names.js.
 import { worksheetMenuItems } from "./worksheet-names.js";
+import { setUnavailable } from "./availability.js";
 
 let menu = null;
 
@@ -23,7 +24,7 @@ export function openSheetTabMenu(x, y, index, count, run) {
 		button.className = "menu-item";
 		button.setAttribute("role", "menuitem");
 		button.textContent = entry.label;
-		button.disabled = Boolean(entry.disabled);
+		setUnavailable(button, entry.disabled ? entry.reason || "Not available for this worksheet" : "");
 		button.addEventListener("click", () => {
 			closeSheetTabMenu();
 			run(entry.id);

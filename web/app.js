@@ -3,6 +3,7 @@ import { elements } from "./app/elements.js";
 import { state } from "./app/state.js";
 import { registerActions } from "./app/actions.js";
 import { showToast } from "./app/toast.js";
+import { registerAvailabilityEvents } from "./app/availability.js";
 import { registerExportEvents } from "./app/export.js";
 import { registerSearchScopeEvents } from "./app/search-scope-panel.js";
 import { updateSearchScope } from "./app/search-scope-view.js";
@@ -74,6 +75,7 @@ registerActions({
 
 registerToolbarEvents();
 registerLoadingEvents();
+registerAvailabilityEvents(showToast);
 registerNoRowsEvents();
 registerGridEvents();
 registerContextMenuEvents();

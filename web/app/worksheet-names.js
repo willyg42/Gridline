@@ -121,8 +121,8 @@ export function worksheetMenuItems(index, count) {
 	return [
 		{ id: "rename", label: "Rename" },
 		{ id: "duplicate", label: "Duplicate" },
-		{ id: "move-left", label: "Move left", disabled: index <= 0 },
-		{ id: "move-right", label: "Move right", disabled: index >= count - 1 },
-		{ id: "delete", label: "Delete…", disabled: count <= 1 },
+		{ id: "move-left", label: "Move left", disabled: index <= 0, reason: "This is the first worksheet" },
+		{ id: "move-right", label: "Move right", disabled: index >= count - 1, reason: "This is the last worksheet" },
+		{ id: "delete", label: "Delete…", disabled: count <= 1, reason: "A workbook must contain at least one worksheet" },
 	];
 }

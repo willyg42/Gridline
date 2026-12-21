@@ -79,7 +79,7 @@ const desktopSelfTestScript = `(async () => {
 		await until("the demo table in the search results", () => document.querySelector("#sourceSearchResults .source-result"));
 		document.querySelector("#sourceSearchResults .source-result").click();
 		await until("the demo table chosen", () => $("sourceTableSelect").value.includes("RESTAURANT_PERFORMANCE"));
-		await until("the table's columns", () => !$("openWorksheetButton").disabled);
+		await until("the table's columns", () => $("openWorksheetButton").getAttribute("aria-disabled") !== "true");
 		$("openWorksheetButton").click();
 		checks.rows = await until("rows in the grid", () => document.querySelectorAll('#gridBody td[data-row="5"]').length > 0);
 		checks.bridge = await bridgeAnswers();
