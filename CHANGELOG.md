@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.100.0 - 2026-12-21
+
 ### Added
 
 - **A scrollbar for the whole table.** Its thumb shows where you are in all the
