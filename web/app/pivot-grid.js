@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, showAsFraction, sortRowNodes, varianceOf } from "./globals.js";
+import { buildPivotMatrix, buildTimeSeries, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -39,6 +39,10 @@ export function sortPivotLabels() {
 // fillValue writes one value into a cell: its own number, or a share of the
 // grand, row or column total when the value is shown as a percentage.
 function fillValue(cell, measure, key, value, totals, type, context = {}) {
+	if (timeKinds.includes(measure.showAs)) {
+		fillTime(cell, measure, key, type, context);
+		return;
+	}
 	if (value === undefined || value === null) {
 		cell.textContent = "—";
 		return;
@@ -60,6 +64,25 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	actions.setCellContent(cell, shown, type, "", format);
 }
 
+// fillTime shows a value worked out along the pivot's time field: a running total (year to date,
+// quarter to date, trailing twelve months), the same period last year, or the change from it.
+// A cell with nothing to show says why in its title.
+function fillTime(cell, measure, key, type, context) {
+	const result = context.time?.();
+	if (!result || result.reason || result.value === undefined || result.value === null) {
+		cell.textContent = "—";
+		cell.title = result?.reason || "Shown for the periods of a month, quarter, year or fiscal period field, not for totals";
+		return;
+	}
+	const format = measureFormat(measure);
+	const choice = varianceChoice(measure);
+	if (choice.variance) {
+		fillVariance(cell, measure, key, result.value, { base: result.base }, type, format, choice);
+		return;
+	}
+	actions.setCellContent(cell, result.value, type, "", format);
+}
+
 // fillVariance shows how a value differs from another value in the same cell, or from the
 // same value in the column before: the difference (or the percentage), marked F or U for
 // favourable or unfavourable by the value's direction, and flagged when the change is large.
@@ -69,7 +92,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		cell.title = "Choose a value to compare with in this value's settings";
 		return;
 	}
-	const base = choice.needsValue ? context.source?.[measure.compareTo] : context.previous?.[key];
+	const base = context.base !== undefined ? context.base : choice.needsValue ? context.source?.[measure.compareTo] : context.previous?.[key];
 	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove });
 	if (!result) {
 		cell.textContent = "—";
@@ -151,6 +174,8 @@ export function renderPivotGrid() {
 	elements.head.replaceChildren(header);
 	const fragment = document.createDocumentFragment();
 	const grand = matrix.grandTotal;
+	// Running totals and prior-year values are worked out along the pivot's time field.
+	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
 	let visibleIndex = 0;
 	const appendRows = (nodes) => {
 		for (const node of nodes) {
@@ -200,7 +225,7 @@ export function renderPivotGrid() {
 					const key = matrix.aggregateKey(measure);
 					const cell = document.createElement("td");
 					cell.className = "pivot-value";
-					if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous });
+					if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, time: timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 					if (source && node.leaf) {
 						cell.title = "Double-click to show underlying rows";
 						cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -213,7 +238,7 @@ export function renderPivotGrid() {
 					const key = matrix.aggregateKey(measure);
 					const cell = document.createElement("td");
 					cell.className = "pivot-value pivot-total-cell";
-					if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null });
+					if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
 					if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 					row.append(cell);
 				}

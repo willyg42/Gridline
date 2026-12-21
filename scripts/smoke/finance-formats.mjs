@@ -215,6 +215,50 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("a value can show year to date and the same period last year along a month field", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = field.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('pivotGrandTotalColumn').checked = false; fire($('pivotGrandTotalColumn'), 'change'); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr').length > 6", "rows by month");
+		const read = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('.pivot-label').textContent.replace(/[▶▼↗]/g, '').trim(), row.querySelector('td.pivot-value').textContent, row.querySelector('td.pivot-value').title])");
+		const plain = (await read()).map(([label, text]) => [label, Number(text.replace(/,/g, ""))]);
+		assert(plain.length >= 12 && plain.every(([, value]) => Number.isFinite(value)), `monthly counts: ${JSON.stringify(plain.slice(0, 3))}`);
+		const setShowAs = (kind) => page.eval(`(async () => {
+			$('pivotButton').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueShowAs').value = ${JSON.stringify(kind)}; fire($('pivotValueShowAs'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true;
+		})()`);
+		await setShowAs("yearToDate");
+		await page.until("document.querySelector('#gridHead').textContent.includes('Year to date')", "the heading to say year to date");
+		const running = await read();
+		const numeric = running.map(([label, text], index) => ({ label, index, value: Number(text.replace(/,/g, "")) })).filter((entry) => Number.isFinite(entry.value) && running[entry.index][1] !== "—");
+		assert(numeric.length >= 6, `year to date shows for the complete years: ${JSON.stringify(running.slice(0, 4))}`);
+		for (const entry of numeric) {
+			const year = entry.label.slice(0, 4);
+			const expected = plain.filter(([label], index) => label.slice(0, 4) === year && index <= entry.index).reduce((sum, [, value]) => sum + value, 0);
+			assert(entry.value === expected, `${entry.label}: year to date ${entry.value} should be ${expected}`);
+		}
+		const blanks = running.filter(([, text]) => text === "—");
+		assert(blanks.every(([, , title]) => /reach back/.test(title)), `an incomplete year says why: ${JSON.stringify(blanks.slice(0, 2))}`);
+		await setShowAs("priorYear");
+		await page.until("document.querySelector('#gridHead').textContent.includes('Same period last year')", "the heading to say same period last year");
+		const prior = await read();
+		const withPrior = prior.map(([label, text], index) => ({ label, value: Number(text.replace(/,/g, "")), text, index })).filter((entry) => entry.text !== "—");
+		assert(withPrior.length >= 1, `a year back is shown once the pivot reaches it: ${JSON.stringify(prior.slice(-2))}`);
+		for (const entry of withPrior) {
+			const [year, month] = entry.label.split("-");
+			const before = plain.find(([label]) => label === `${Number(year) - 1}-${month}-01`);
+			assert(entry.value === (before ? before[1] : 0), `${entry.label}: last year's value ${entry.value}`);
+		}
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

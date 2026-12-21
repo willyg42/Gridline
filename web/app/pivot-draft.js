@@ -25,6 +25,8 @@ export const showAsOptions = [
 	["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"],
 	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"],
 	["diffFromPreviousColumn", "Difference from the previous column"], ["percentDiffFromPreviousColumn", "% difference from the previous column"],
+	["yearToDate", "Year to date"], ["quarterToDate", "Quarter to date"], ["trailingTwelveMonths", "Trailing 12 months"],
+	["priorYear", "Same period last year"], ["diffFromPriorYear", "Difference from the same period last year"], ["percentDiffFromPriorYear", "% difference from the same period last year"],
 ];
 
 // varianceChoice reads a value's variance settings: which kind it is, whether it compares

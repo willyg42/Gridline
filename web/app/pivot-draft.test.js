@@ -364,7 +364,7 @@ test("a value's variance settings are read with safe defaults", async () => {
 	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", flagAbove: null });
 	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
 	assert.equal(varianceChoice(undefined).variance, false);
-	assert.equal(showAsOptions.length, 8);
+	assert.equal(showAsOptions.length, 14);
 });
 
 test("a value with a condition is named by it and needs a value to compare with", async () => {

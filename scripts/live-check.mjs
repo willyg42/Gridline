@@ -352,6 +352,35 @@ try {
 		console.log("       checked months for years starting in January, April and October");
 	});
 
+	await check("year to date and trailing twelve months over warehouse months equal the warehouse's year totals", async () => {
+		const { createRequire } = await import("node:module");
+		const { aggregateKey, buildPivotMatrix, buildTimeSeries } = createRequire(import.meta.url)("../web/pivot-model.js");
+		const measure = { function: "sum", column: "NET_SALES" };
+		const key = aggregateKey(measure);
+		const month = "BUSINESS_DATE@month";
+		const [months, years] = await Promise.all([
+			call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows: [month], columns: [], measures: [measure], limit: 500 }),
+			call("POST", "/pivot", { source: SOURCE, search: "", filters: [], rows: ["BUSINESS_DATE@year"], columns: [], measures: [measure], limit: 500 }),
+		]);
+		const matrix = buildPivotMatrix(months, { rows: [month], columns: [], measures: [measure] });
+		const series = buildTimeSeries(matrix, 1);
+		assert(series.axis === "rows", `the month field is the time axis: ${series.problem}`);
+		const yearTotals = new Map(years.rowTotals.rows.map((record) => [String(record["BUSINESS_DATE@year"]).slice(0, 4), Number(record[key])]));
+		const leaves = matrix.rows.filter((node) => node.leaf);
+		let checked = 0;
+		for (const node of leaves.filter((candidate) => String(candidate.path[0].value).slice(5, 7) === "12")) {
+			const year = String(node.path[0].value).slice(0, 4);
+			const ytd = series.compute("yearToDate", node, matrix.columns[0], key);
+			if (ytd.reason) continue;
+			const ttm = series.compute("trailingTwelveMonths", node, matrix.columns[0], key);
+			assert(Math.abs(ytd.value - yearTotals.get(year)) < 0.01, `December ${year}: year to date ${ytd.value} should be ${yearTotals.get(year)}`);
+			assert(!ttm.reason && Math.abs(ttm.value - yearTotals.get(year)) < 0.01, `December ${year}: trailing twelve months ${ttm.value} should be ${yearTotals.get(year)}`);
+			checked += 1;
+		}
+		assert(checked >= 1, `at least one complete year to check (${leaves.length} months)`);
+		console.log(`       ${checked} complete years agree with the warehouse's year totals`);
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

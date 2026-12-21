@@ -392,3 +392,14 @@ test("a pivot keeps its fiscal year start only when it is not January", () => {
 	assert.equal(load(4).fiscalStart, 4);
 	for (const value of [1, 0, 13, 4.5, "4", null, undefined]) assert.equal(load(value).fiscalStart, undefined, String(value));
 });
+
+test("a pivot value keeps the time calculations it shows values as", () => {
+	const load = (showAs) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures: [{ function: "sum", column: "x", showAs, direction: "lower" }] } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.measures[0];
+	for (const kind of ["yearToDate", "quarterToDate", "trailingTwelveMonths", "priorYear"]) {
+		const measure = load(kind);
+		assert.equal(measure.showAs, kind);
+		assert.equal(measure.direction, undefined, "a running total has no favourable direction");
+	}
+	assert.equal(load("diffFromPriorYear").direction, "lower", "a change from last year can be favourable or not");
+	assert.equal(load("lastDecade").showAs, undefined);
+});

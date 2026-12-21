@@ -143,6 +143,17 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters, and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
+- **Time calculations.** With a date field grouped by month, quarter, year or a
+  fiscal period last in Rows (or in Columns), a value's **Show values as** can be
+  **Year to date**, **Quarter to date**, **Trailing 12 months**, **Same period last
+  year**, or the difference or % difference from it (marked F or U like other
+  variances). Year and quarter follow the fiscal year start. They are added up
+  in the browser from the pivot's exact totals, separately for each combination
+  of the other fields, and need a Sum or Count value. A period whose year (or
+  quarter, or twelve months) is not fully inside the pivot, for example because a
+  filter starts mid-year or the row cap cut it, is left as "—" with the reason in
+  its title, rather than showing a total that is too small. Subtotals and totals
+  are not shown for these.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
   in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
   **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year

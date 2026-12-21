@@ -88,7 +88,101 @@
 
 	// varianceKinds are the "show values as" choices that compare a value with another one:
 	// with a second value in the same cell, or with the same value in the column before.
-	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn"];
+	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPriorYear", "percentDiffFromPriorYear"];
+
+	// timeKinds are the "show values as" choices worked out along a time field: year to date,
+	// quarter to date and the trailing twelve months (running totals), the same period a
+	// year earlier, and the change from it (a variance kind, see above).
+	const timeKinds = ["yearToDate", "quarterToDate", "trailingTwelveMonths", "priorYear", "diffFromPriorYear", "percentDiffFromPriorYear"];
+
+	// timeItem places the value of a date field, grouped by month, quarter, year or a fiscal
+	// year, quarter or period, on a month line: where it starts (months since year 0), how many
+	// months it spans, and the fiscal year and quarter it falls in for a year starting in
+	// fiscalStart. It returns null for a value that is not such a period.
+	function timeItem(dimension, value, fiscalStart) {
+		const position = String(dimension).lastIndexOf("@");
+		const bucket = position > 0 ? String(dimension).slice(position + 1) : "";
+		const text = String(value ?? "");
+		let start;
+		let span;
+		let startMonth = fiscalStart || 1;
+		const date = /^(\d{4})-(\d{2})-\d{2}/.exec(text);
+		if (["month", "quarter", "year"].includes(bucket) && date) {
+			start = Number(date[1]) * 12 + Number(date[2]) - 1;
+			span = { month: 1, quarter: 3, year: 12 }[bucket];
+		} else {
+			const fiscal = /^f([yqp])(1[0-2]|[1-9])$/.exec(bucket);
+			const label = /^FY(\d{4})(?: Q([1-4])| P(0[1-9]|1[0-2]))?$/.exec(text);
+			if (!fiscal || !label) return null;
+			startMonth = Number(fiscal[2]);
+			const yearStart = (Number(label[1]) - (startMonth > 1 ? 1 : 0)) * 12 + startMonth - 1;
+			if (fiscal[1] === "y" && !label[2] && !label[3]) [start, span] = [yearStart, 12];
+			else if (fiscal[1] === "q" && label[2]) [start, span] = [yearStart + (Number(label[2]) - 1) * 3, 3];
+			else if (fiscal[1] === "p" && label[3]) [start, span] = [yearStart + Number(label[3]) - 1, 1];
+			else return null;
+		}
+		const yearStart = Math.floor((start - (startMonth - 1)) / 12) * 12 + (startMonth - 1);
+		return { start, span, yearStart, quarterStart: yearStart + Math.floor((start - yearStart) / 3) * 3 };
+	}
+
+	// buildTimeSeries finds the time field of a pivot (the last row field, else the last column
+	// field, when it is grouped by month, quarter, year or a fiscal period) and returns
+	// compute(kind, rowNode, column, key) for the cells along it. A running total is the sum
+	// of the periods of the same year (or quarter, or the twelve months) up to this one, per
+	// combination of the other fields; it is left empty, with the reason, when the pivot does not
+	// reach back to the start of that span, since it would then add up the wrong figure. Only
+	// sums and counts add up across periods. The result is { axis, problem, compute }.
+	function buildTimeSeries(matrix, fiscalStart) {
+		const rowField = matrix.rowFields.at(-1);
+		const columnField = matrix.columnFields.at(-1);
+		const isTime = (field) => /@(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/.test(String(field || ""));
+		const axis = isTime(rowField) ? "rows" : isTime(columnField) ? "columns" : null;
+		if (!axis) return { axis: null, problem: "Put a date field grouped by month, quarter, year or a fiscal period last in Rows or Columns.", compute: () => ({ reason: "Put a date field grouped by month, quarter, year or a fiscal period last in Rows or Columns." }) };
+		const field = axis === "rows" ? rowField : columnField;
+		const leaves = (nodes) => nodes.flatMap((node) => (node.children.length ? leaves(node.children) : [node]));
+		const lines = axis === "rows" ? leaves(matrix.rows).filter((node) => node.leaf) : matrix.columns;
+		const itemOf = (line) => timeItem(field, line.path.at(-1)?.value, fiscalStart);
+		const known = lines.map((line) => [line, itemOf(line)]).filter(([, item]) => item);
+		const earliest = Math.min(...known.map(([, item]) => item.start));
+		const groups = new Map();
+		const groupKey = (line, other) => `${line.path.slice(0, -1).map(({ value }) => value).join("\u001e")}\u001f${other}`;
+		const additive = (aggKey) => /^__aggregate__(sum|count)__/.test(aggKey);
+		const valueAt = (line, other, aggKey) => {
+			const key = axis === "rows" ? `${line.key}\u001f${other}` : `${other}\u001f${line.key}`;
+			const value = Number(matrix.cells.get(key)?.[aggKey]);
+			return Number.isFinite(value) ? value : null;
+		};
+		const seriesFor = (line, other) => {
+			const id = groupKey(line, other);
+			if (!groups.has(id)) groups.set(id, known.filter(([candidate]) => groupKey(candidate, other) === id).map(([candidate, item]) => ({ line: candidate, item })));
+			return groups.get(id);
+		};
+		const compute = (kind, rowNode, column, aggKey) => {
+			const line = axis === "rows" ? rowNode : column;
+			const other = axis === "rows" ? column.key : rowNode.key;
+			if (axis === "rows" && !rowNode.leaf) return { reason: "Not shown for subtotals" };
+			if (axis === "columns" && !rowNode.leaf) return { reason: "Not shown for subtotals" };
+			const item = itemOf(line);
+			if (!item) return { reason: "Not a period" };
+			const series = seriesFor(line, other);
+			const total = (from, to) => series.filter((entry) => entry.item.start >= from && entry.item.start <= to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0);
+			if (kind === "priorYear" || kind === "diffFromPriorYear" || kind === "percentDiffFromPriorYear") {
+				const covered = earliest <= item.start - 12;
+				const before = series.find((entry) => entry.item.start === item.start - 12 && entry.item.span === item.span);
+				const prior = before ? valueAt(before.line, other, aggKey) : covered ? 0 : null;
+				if (prior === null) return { reason: "The pivot does not go back a year" };
+				return kind === "priorYear" ? { value: prior } : { value: valueAt(line, other, aggKey), base: prior };
+			}
+			if (!additive(aggKey)) return { reason: "Running totals need a Sum or Count value" };
+			let from;
+			if (kind === "yearToDate") from = item.yearStart;
+			else if (kind === "quarterToDate") from = item.quarterStart;
+			else from = item.start + item.span - 12;
+			if (earliest > from) return { reason: kind === "trailingTwelveMonths" ? "The pivot has less than twelve months before this period" : "The pivot does not reach back to the start of the period" };
+			return { value: total(from, item.start) };
+		};
+		return { axis, problem: "", compute };
+	}
 
 	// varianceOf compares a value with a base. amount is the difference, or the difference as
 	// a share of the base's size for a percent kind. favourable says whether the change is
@@ -186,5 +280,5 @@
 		};
 	}
 
-	return { aggregateKey, buildPivotMatrix, labelFor, showAsFraction, sortRowNodes, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, buildPivotMatrix, buildTimeSeries, labelFor, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

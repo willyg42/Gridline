@@ -5,6 +5,13 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Time calculations in pivots.** A value can be shown as year to date, quarter
+  to date, trailing twelve months, the same period last year, or the change from
+  it, along a month, quarter, year or fiscal period field. Periods that are not
+  fully covered by the pivot are left blank with the reason, not understated.
+
 ## 0.84.0 - 2026-12-20
 
 ### Added

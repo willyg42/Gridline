@@ -170,7 +170,7 @@ Gaps, checked against the code on 2026-12-20:
 1. **Fiscal calendar setting** *(year start month built, v0.84.0, per pivot: fiscal year, quarter and period groupings; a calendar table for 4-4-5 and 52/53-week years not built)* per workbook: year start month, or a calendar
    table in Snowflake (for 4-4-5 and 52/53-week years). Date grouping gains
    fiscal year, quarter and period.
-2. **Time calculations on a measure**: year to date, quarter to date, trailing
+2. **Time calculations on a measure** *(built, v0.85.0, in the browser: year, quarter and prior-year by calendar or fiscal start; no calendar table yet, so a 53rd week is not disclosed)*: year to date, quarter to date, trailing
    twelve months, and the prior comparable period (through the calendar table, so
    a 53rd week is shown and disclosed rather than counted as growth).
 3. **Per-measure time aggregation** for balances: sum, last, first or average

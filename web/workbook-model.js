@@ -45,7 +45,7 @@
 		};
 	}
 
-	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn"];
+	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPriorYear", "percentDiffFromPriorYear", "yearToDate", "quarterToDate", "trailingTwelveMonths", "priorYear"];
 
 	function normalizePivot(pivot) {
 		const source = pivot && typeof pivot === "object" ? pivot : {};
