@@ -186,7 +186,7 @@ worksheet". The registry from Step 3 supplies the reasons; this step can start
 earlier for the most-used controls. Done when no control is disabled without
 a reason.
 
-### Step 5: design tokens and density *(M, evidence for the system, inference for the values)*
+### Step 5: design tokens and density *(M, evidence for the system, inference for the values)* *(built in v0.96.0, except the 4 px spacing scale and toolbar heights stepping with density; colour tokens are named by role where one fits and otherwise by hue and lightness; Standard, 28 px rows with 12 px text, was chosen as the default after comparing it with the old 30 px and 11 px)*
 
 1. Rename colour tokens by role (surface, text, muted text, line, accent,
    selection, focus, positive, negative, warning) for both themes, remove the

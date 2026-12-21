@@ -1,32 +1,50 @@
-// Row height: "comfortable" is the roomy default look; "compact" fits roughly
-// half again as many rows on screen, which is what a spreadsheet user expects.
-// The JavaScript row height (used for virtual scrolling) and the CSS row height
-// must always change together, so both are set here and nowhere else.
+// Row density: three steps, as other spreadsheets offer. Each step sets the row
+// height, the header height and the grid's text size together. The JavaScript
+// heights (used for virtual scrolling) and the CSS heights must always change
+// together, so all of them are set here and nowhere else.
 import { elements } from "./elements.js";
-import { setVirtualRowHeight } from "./state.js";
+import { setVirtualHeaderHeight, setVirtualRowHeight } from "./state.js";
 import { actions } from "./actions.js";
 
 export const rowDensityKey = "gridline:row-density";
-export const rowHeights = { comfortable: 43, compact: 30 };
+export const densities = ["compact", "standard", "comfortable"];
+export const densityLabels = { compact: "Compact", standard: "Standard", comfortable: "Comfortable" };
+export const rowHeights = { compact: 24, standard: 28, comfortable: 34 };
+export const headerHeights = { compact: 32, standard: 36, comfortable: 40 };
+export const gridTextSizes = { compact: 12, standard: 12, comfortable: 13 };
+export const defaultDensity = "standard";
 
-// readDensity: compact unless the person chose comfortable.
+// readDensity: the stored step, or the default.
 export function readDensity(storage) {
-	try { return storage.getItem(rowDensityKey) === "comfortable" ? "comfortable" : "compact"; } catch { return "compact"; }
+	try {
+		const stored = storage.getItem(rowDensityKey);
+		return densities.includes(stored) ? stored : defaultDensity;
+	} catch {
+		return defaultDensity;
+	}
 }
 
+// nextDensity cycles compact → standard → comfortable → compact.
+export const nextDensity = (density) => densities[(densities.indexOf(density) + 1) % densities.length];
+
 export function applyRowDensity(density, root = document.documentElement) {
-	const height = rowHeights[density] ?? rowHeights.compact;
-	setVirtualRowHeight(height);
-	root.style.setProperty("--row-height", `${height}px`);
-	elements.densityButton.setAttribute("aria-pressed", String(density === "compact"));
-	elements.densityButton.title = density === "compact" ? "Compact rows (click for comfortable)" : "Comfortable rows (click for compact)";
+	if (!densities.includes(density)) density = defaultDensity;
+	setVirtualRowHeight(rowHeights[density]);
+	setVirtualHeaderHeight(headerHeights[density]);
+	root.style.setProperty("--row-height", `${rowHeights[density]}px`);
+	root.style.setProperty("--header-height", `${headerHeights[density]}px`);
+	root.style.setProperty("--grid-text", `${gridTextSizes[density]}px`);
+	root.dataset.density = density;
+	elements.densityButton.dataset.density = density;
+	elements.densityButton.title = `Row density: ${densityLabels[density]} (click for ${densityLabels[nextDensity(density)]})`;
+	elements.densityButton.setAttribute("aria-label", `Row density: ${densityLabels[density]}`);
 }
 
 export function registerRowDensityEvents(storage = localStorage) {
 	let density = readDensity(storage);
 	applyRowDensity(density);
 	elements.densityButton.addEventListener("click", () => {
-		density = density === "compact" ? "comfortable" : "compact";
+		density = nextDensity(density);
 		applyRowDensity(density);
 		try { storage.setItem(rowDensityKey, density); } catch { /* the choice just will not persist */ }
 		if (elements.dataGrid) actions.render();
