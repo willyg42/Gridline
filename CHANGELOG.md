@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.78.0 - 2026-12-20
+
 ### Added
 
 - **Finance number formats**: Accounting, Thousands, Millions and a **Custom…**
