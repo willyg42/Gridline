@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.95.0 - 2026-12-21
+
 ### Added
 
 - **Unavailable controls say why.** A greyed-out button keeps its place in the
