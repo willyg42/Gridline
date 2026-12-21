@@ -117,7 +117,7 @@ improvement plan turns it on.
 
 - Coverage baseline (2026-12-20, statements): Go `internal/server` 82%,
   `desktop` 87%, `snowflake` 74%, `fakesql` 62%, `model` 91% (raised from 48% on 2026-12-20 with tests for filter, as-of, distinct-value and row-diff validation and the pivot row rules), `demo` 88% (raised from 29% on 2026-12-20 with tests that check its statistics, distinct values, groups, exports and catalogue against an independent count), the
-  root startup package 27%. Frontend (about 1,000 tests): 77% of lines, 88% of
+  root startup package 49% (raised from 27% on 2026-12-20 with tests for the settings read from the environment, the access token and the local runtime; what is left is `main()`, which listens on a port and opens a browser, and the desktop build, both covered by the browser smoke test). Frontend (about 1,000 tests): 77% of lines, 88% of
   branches. Raise these where it matters rather than for the number; the
   weakest frontend modules are the ones that mostly draw or open dialogs and
   are covered by the browser smoke test instead: `chart-render.js` (13%),
