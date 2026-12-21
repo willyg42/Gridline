@@ -104,7 +104,74 @@
 		return Number(match[3]);
 	}
 
+	const errorValue = Symbol("error");
+
+	function isBlank(value) {
+		return value === null || value === undefined || value === "";
+	}
+
+	function isoDate(value) {
+		const match = String(value ?? "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+		if (!match) throw new Error("#VALUE!");
+		return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+	}
+
+	function formatISODate(year, month, day) {
+		return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+	}
+
+	// shiftMonths moves a date by whole months, clamping to the end of a shorter month.
+	function shiftMonths(value, months, toMonthEnd) {
+		const { year, month, day } = isoDate(value);
+		const index = year * 12 + (month - 1) + Math.trunc(toNumber(months));
+		const targetYear = Math.floor(index / 12);
+		const targetMonth = (index % 12 + 12) % 12 + 1;
+		const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
+		return formatISODate(targetYear, targetMonth, toMonthEnd ? lastDay : Math.min(day, lastDay));
+	}
+
 	function formulaFunction(name, args) {
+		if (name === "IFERROR") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			return args[0] === errorValue || isBlank(args[0]) || /^#(DIV\/0!|VALUE!|REF!|N\/A|NUM!)$/.test(args[0]) ? args[1] : args[0];
+		}
+		if (name === "IFS") {
+			if (args.length < 2 || args.length % 2 !== 0) throw new Error("#FORMULA!");
+			for (let index = 0; index < args.length; index += 2) if (args[index]) return args[index + 1];
+			return "";
+		}
+		if (name === "ISBLANK") return isBlank(args[0]);
+		if (name === "MOD") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			const divisor = toNumber(args[1]);
+			if (divisor === 0) throw new Error("#DIV/0!");
+			const dividend = toNumber(args[0]);
+			return dividend - divisor * Math.floor(dividend / divisor);
+		}
+		if (name === "SIGN") return Math.sign(toNumber(args[0]));
+		if (name === "FLOOR") return Math.floor(toNumber(args[0]));
+		if (name === "CEILING") return Math.ceil(toNumber(args[0]));
+		if (name === "POWER") return toNumber(args[0]) ** toNumber(args[1]);
+		if (name === "VALUE") {
+			const text = String(args[0] ?? "").trim();
+			const numeric = Number(text);
+			if (!text || !Number.isFinite(numeric)) throw new Error("#VALUE!");
+			return numeric;
+		}
+		if (name === "QUARTER") return Math.ceil(isoDate(args[0]).month / 3);
+		if (name === "EOMONTH" || name === "EDATE") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			return shiftMonths(args[0], args[1], name === "EOMONTH");
+		}
+		if (name === "CONTAINS") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			return String(args[0] ?? "").toLocaleLowerCase().includes(String(args[1] ?? "").toLocaleLowerCase());
+		}
+		if (name === "SUBSTITUTE") {
+			if (args.length !== 3) throw new Error("#FORMULA!");
+			const find = String(args[1] ?? "");
+			return find ? String(args[0] ?? "").split(find).join(String(args[2] ?? "")) : String(args[0] ?? "");
+		}
 		if (name === "IF") {
 			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
 			return args[0] ? args[1] : (args[2] ?? false);
@@ -156,6 +223,7 @@
 			const tokens = tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression);
 			let position = 0;
 			const current = () => tokens[position];
+			const at = (value) => current() !== undefined && current().type !== "string" && current().value === value;
 			const consume = (type, value) => {
 				const token = current();
 				if (!token || token.type !== type || (value !== undefined && token.value !== value)) throw new Error("#FORMULA!");
@@ -164,7 +232,7 @@
 			};
 			const parseExpression = () => {
 				let value = parseConcat();
-				while (["=", "<>", "<", "<=", ">", ">="].includes(current()?.value)) {
+				while (["=", "<>", "<", "<=", ">", ">="].some(at)) {
 					const operator = consume("operator").value;
 					value = compare(value, parseConcat(), operator);
 				}
@@ -172,7 +240,7 @@
 			};
 			const parseConcat = () => {
 				let value = parseAdd();
-				while (current()?.value === "&") {
+				while (at("&")) {
 					consume("operator", "&");
 					value = String(value ?? "") + String(parseAdd() ?? "");
 				}
@@ -180,7 +248,7 @@
 			};
 			const parseAdd = () => {
 				let value = parseTerm();
-				while (current()?.value === "+" || current()?.value === "-") {
+				while (at("+") || at("-")) {
 					const operator = consume("operator").value;
 					value = binary(value, parseTerm(), operator);
 				}
@@ -188,7 +256,7 @@
 			};
 			const parseTerm = () => {
 				let value = parsePower();
-				while (current()?.value === "*" || current()?.value === "/") {
+				while (at("*") || at("/")) {
 					const operator = consume("operator").value;
 					value = binary(value, parsePower(), operator);
 				}
@@ -196,12 +264,12 @@
 			};
 			const parsePower = () => {
 				let value = parseUnary();
-				if (current()?.value === "^") { consume("operator", "^"); value = binary(value, parsePower(), "^"); }
+				if (at("^")) { consume("operator", "^"); value = binary(value, parsePower(), "^"); }
 				return value;
 			};
 			const parseUnary = () => {
-				if (current()?.value === "+") { consume("operator", "+"); return toNumber(parseUnary()); }
-				if (current()?.value === "-") { consume("operator", "-"); return -toNumber(parseUnary()); }
+				if (at("+")) { consume("operator", "+"); return toNumber(parseUnary()); }
+				if (at("-")) { consume("operator", "-"); return -toNumber(parseUnary()); }
 				return parsePrimary();
 			};
 			const parsePrimary = () => {
@@ -214,20 +282,37 @@
 					return token.value.toUpperCase() === "TRUE";
 				}
 				if (token.type === "identifier") return parseFunction();
-				if (token.value === "(") { consume("punctuation", "("); const value = parseExpression(); consume("punctuation", ")"); return value; }
+				if (token.type === "punctuation" && token.value === "(") { consume("punctuation", "("); const value = parseExpression(); consume("punctuation", ")"); return value; }
 				throw new Error("#FORMULA!");
+			};
+			// parseGuarded evaluates an argument whose errors are the caller's to handle. After an
+			// error it skips the rest of that argument so the next one still parses.
+			const parseGuarded = () => {
+				try {
+					return parseExpression();
+				} catch (error) {
+					if (["#FORMULA!", "#NAME?"].includes(error.message)) throw error;
+					let depth = 0;
+					while (current() && !(depth === 0 && (at(",") || at(")")))) {
+						if (at("(")) depth += 1;
+						if (at(")")) depth -= 1;
+						position += 1;
+					}
+					return errorValue;
+				}
 			};
 			const parseFunction = () => {
 				const name = consume("identifier").value.toUpperCase();
 				consume("punctuation", "(");
 				const args = [];
-				if (current()?.value !== ")") {
+				if (!at(")")) {
 					while (true) {
-						if (current()?.type === "cell" && tokens[position + 1]?.value === ":" && tokens[position + 2]?.type === "cell") {
+						if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
 							const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
 							args.push(resolvers.range(start, end));
-						} else args.push(parseExpression());
-						if (current()?.value !== ",") break;
+						} else if (name === "IFERROR") args.push(parseGuarded());
+						else args.push(parseExpression());
+						if (!at(",")) break;
 						consume("punctuation", ",");
 					}
 				}

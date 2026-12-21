@@ -359,6 +359,9 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		"YEAR": {1, 1}, "MONTH": {1, 1}, "DAY": {1, 1}, "UPPER": {1, 1},
 		"LOWER": {1, 1}, "LEN": {1, 1}, "CONCAT": {1, 20}, "TRIM": {1, 1},
 		"LEFT": {1, 2}, "RIGHT": {1, 2}, "AND": {1, 20}, "OR": {1, 20}, "NOT": {1, 1},
+		"IFERROR": {2, 2}, "IFS": {2, 40}, "ISBLANK": {1, 1}, "MOD": {2, 2}, "SIGN": {1, 1},
+		"FLOOR": {1, 1}, "CEILING": {1, 1}, "POWER": {2, 2}, "VALUE": {1, 1}, "QUARTER": {1, 1},
+		"EOMONTH": {2, 2}, "EDATE": {2, 2}, "CONTAINS": {2, 2}, "SUBSTITUTE": {3, 3},
 	}
 	rangeLimit, ok := allowedArguments[name]
 	if !ok {
@@ -400,6 +403,47 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 			sqlArguments = append(sqlArguments, "1")
 		}
 		return sqlExpression{SQL: name + "(TO_VARCHAR(" + sqlArguments[0] + "), " + sqlArguments[1] + ")", Args: allArgs}, nil
+	case "IFERROR":
+		// Division by zero already gives a blank in the warehouse, so a blank result is what
+		// stands in for an error.
+		return sqlExpression{SQL: "COALESCE(" + sqlArguments[0] + ", " + sqlArguments[1] + ")", Args: allArgs}, nil
+	case "IFS":
+		if len(sqlArguments)%2 != 0 {
+			return sqlExpression{}, errors.New("function IFS expects pairs of a condition and a value")
+		}
+		var builder strings.Builder
+		builder.WriteString("CASE")
+		for index := 0; index < len(sqlArguments); index += 2 {
+			builder.WriteString(" WHEN " + sqlArguments[index] + " THEN " + sqlArguments[index+1])
+		}
+		builder.WriteString(" END")
+		return sqlExpression{SQL: builder.String(), Args: allArgs}, nil
+	case "ISBLANK":
+		return sqlExpression{SQL: "(COALESCE(TO_VARCHAR(" + sqlArguments[0] + "), '') = '')", Args: allArgs}, nil
+	case "MOD":
+		// The result takes the sign of the divisor, and a zero divisor gives a blank.
+		args := append(append(append(append([]any{}, arguments[0].Args...), arguments[1].Args...), arguments[0].Args...), arguments[1].Args...)
+		return sqlExpression{SQL: "(" + sqlArguments[0] + " - NULLIF(" + sqlArguments[1] + ", 0) * FLOOR(" + sqlArguments[0] + " / NULLIF(" + sqlArguments[1] + ", 0)))", Args: args}, nil
+	case "SIGN":
+		return sqlExpression{SQL: "SIGN(" + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "FLOOR":
+		return sqlExpression{SQL: "FLOOR(" + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "CEILING":
+		return sqlExpression{SQL: "CEIL(" + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "POWER":
+		return sqlExpression{SQL: "POW(" + sqlArguments[0] + ", " + sqlArguments[1] + ")", Args: allArgs}, nil
+	case "VALUE":
+		return sqlExpression{SQL: "TRY_TO_DOUBLE(TRIM(TO_VARCHAR(" + sqlArguments[0] + ")))", Args: allArgs}, nil
+	case "QUARTER":
+		return sqlExpression{SQL: "DATE_PART('QUARTER', TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + ")))", Args: allArgs}, nil
+	case "EOMONTH":
+		return sqlExpression{SQL: "LAST_DAY(DATEADD('month', TRUNC(" + sqlArguments[1] + "), TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + "))))", Args: reorderedArgs(arguments, 1, 0)}, nil
+	case "EDATE":
+		return sqlExpression{SQL: "DATEADD('month', TRUNC(" + sqlArguments[1] + "), TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + ")))", Args: reorderedArgs(arguments, 1, 0)}, nil
+	case "CONTAINS":
+		return sqlExpression{SQL: "(POSITION(LOWER(TO_VARCHAR(" + sqlArguments[1] + ")), LOWER(TO_VARCHAR(" + sqlArguments[0] + "))) > 0)", Args: reorderedArgs(arguments, 1, 0)}, nil
+	case "SUBSTITUTE":
+		return sqlExpression{SQL: "REPLACE(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + "), TO_VARCHAR(" + sqlArguments[2] + "))", Args: allArgs}, nil
 	case "CONCAT":
 		for index := range sqlArguments {
 			sqlArguments[index] = "COALESCE(TO_VARCHAR(" + sqlArguments[index] + "), '')"
@@ -408,6 +452,15 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 	default:
 		return sqlExpression{SQL: name + "(" + strings.Join(sqlArguments, ", ") + ")", Args: allArgs}, nil
 	}
+}
+
+// reorderedArgs joins the bound values of arguments in the order their SQL appears.
+func reorderedArgs(arguments []sqlExpression, order ...int) []any {
+	args := make([]any, 0)
+	for _, index := range order {
+		args = append(args, arguments[index].Args...)
+	}
+	return args
 }
 
 func containsString(values []string, candidate string) bool {

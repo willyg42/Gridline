@@ -28,6 +28,20 @@
 		["RIGHT", "RIGHT(text, [characters])", "Returns characters from the end of text.", "=RIGHT([Check Number], 3)", ["cell", "calculated"]],
 		["LEN", "LEN(text)", "Returns the number of characters in text.", "=LEN([Description])", ["cell", "calculated"]],
 		["CONCAT", "CONCAT(value, …)", "Joins values as text.", "=CONCAT([Region], \" - \", [Restaurant])", ["cell", "calculated"]],
+		["IFERROR", "IFERROR(value, value_if_error)", "Returns the fallback when the value is blank or an error, such as a division by zero.", "=IFERROR([Net Sales] / [Guests], 0)", ["cell", "calculated"]],
+		["IFS", "IFS(condition, value, …)", "Returns the value after the first true condition, or blank when none is true.", "=IFS([Margin] < 0, \"Loss\", [Margin] < 0.1, \"Thin\", TRUE, \"Healthy\")", ["cell", "calculated"]],
+		["ISBLANK", "ISBLANK(value)", "Returns true when a value is empty.", "=ISBLANK([Plan])", ["cell", "calculated"]],
+		["MOD", "MOD(number, divisor)", "Returns the remainder after division, with the divisor's sign.", "=MOD([Day], 7)", ["cell", "calculated"]],
+		["SIGN", "SIGN(number)", "Returns -1, 0 or 1 for the sign of a number.", "=SIGN([Variance])", ["cell", "calculated"]],
+		["FLOOR", "FLOOR(number)", "Rounds down to the nearest whole number.", "=FLOOR([Net Sales])", ["cell", "calculated"]],
+		["CEILING", "CEILING(number)", "Rounds up to the nearest whole number.", "=CEILING([Net Sales])", ["cell", "calculated"]],
+		["POWER", "POWER(number, exponent)", "Raises a number to a power.", "=POWER(1 + [Rate], [Years])", ["cell", "calculated"]],
+		["VALUE", "VALUE(text)", "Turns text that looks like a number into a number.", "=VALUE([Amount Text])", ["cell", "calculated"]],
+		["QUARTER", "QUARTER(date)", "Returns the calendar quarter, 1 to 4.", "=QUARTER([Business Date])", ["cell", "calculated"]],
+		["EOMONTH", "EOMONTH(date, months)", "Returns the last day of the month, a number of months before or after a date.", "=EOMONTH([Business Date], 0)", ["cell", "calculated"]],
+		["EDATE", "EDATE(date, months)", "Moves a date by whole months, keeping to the end of a shorter month.", "=EDATE([Business Date], -12)", ["cell", "calculated"]],
+		["CONTAINS", "CONTAINS(text, find)", "Returns true when text includes the other text, ignoring case.", "=CONTAINS([Description], \"refund\")", ["cell", "calculated"]],
+		["SUBSTITUTE", "SUBSTITUTE(text, old, new)", "Replaces every occurrence of one piece of text with another.", "=SUBSTITUTE([Account], \"-\", \"\")", ["cell", "calculated"]],
 	].map(([name, signature, description, example, modes]) => ({ kind: "function", name, label: name, signature, description, example, modes }));
 
 	function formulaFunctions(mode) {
@@ -64,6 +78,8 @@
 		if (!query && !/[=(,+\-*/^&<>]\s*$/.test(source.slice(0, caret))) return [];
 		return formulaFunctions(mode)
 			.filter((item) => !query || item.name.toLocaleLowerCase().startsWith(query) || item.description.toLocaleLowerCase().includes(query))
+			// Names that start with what was typed come before ones that only mention it.
+			.sort((left, right) => Number(Boolean(query) && !left.name.toLocaleLowerCase().startsWith(query)) - Number(Boolean(query) && !right.name.toLocaleLowerCase().startsWith(query)))
 			.slice(0, 8)
 			.map((item) => ({ ...helpForMode(item, mode), start: token.start, end: token.end }));
 	}

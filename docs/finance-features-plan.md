@@ -62,7 +62,7 @@ list of typed edits, and per-person execution so roles and policies apply.
 
 Gaps, checked against the code on 2026-12-20:
 
-- Calculated columns run in Snowflake but allow only 19 functions: `ABS`, `AND`,
+- Calculated columns run in Snowflake but allowed only 19 functions when this was written (32 since v0.79.0): `ABS`, `AND`,
   `COALESCE`, `CONCAT`, `DAY`, `IF`, `LEFT`, `LEN`, `LOWER`, `MONTH`, `NOT`,
   `OR`, `RIGHT`, `ROUND`, `TRIM`, `UPPER`, `YEAR` and the constants. There are
   no conditional aggregates, lookups, date arithmetic, error handling or text
@@ -131,7 +131,7 @@ Gaps, checked against the code on 2026-12-20:
 
 ### Step 2: formulas the way finance writes them *(L, evidence-backed list, inferred mapping)*
 
-1. **More row-level functions in calculated columns**, each validated by the
+1. **More row-level functions in calculated columns** *(first batch built, v0.79.0: `IFERROR`, `IFS`, `ISBLANK`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`, `VALUE`, `QUARTER`, `EOMONTH`, `EDATE`, `CONTAINS`, `SUBSTITUTE`; still to do: `SWITCH`, row-wise `MIN`/`MAX`, `DATE`, `WEEKDAY`, date differences, `FIND`, `TEXT`)*, each validated by the
    server allowlist and compiled to Snowflake: `IFERROR`, `IFS` and `SWITCH`,
    `MIN`, `MAX`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`, `VALUE`, `ISBLANK`,
    `DATE`, `EOMONTH`, `EDATE`, `QUARTER`, `WEEKDAY`, date differences, `FIND`,

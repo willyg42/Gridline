@@ -5,6 +5,19 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Thirteen more formula functions** in calculated columns and cell formulas:
+  `IFERROR`, `IFS`, `ISBLANK`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`,
+  `VALUE`, `QUARTER`, `EOMONTH`, `EDATE`, `CONTAINS` and `SUBSTITUTE`. They run
+  in the warehouse for calculated columns and give the same answers as the
+  browser, which the real-account check now compares row by row.
+
+### Fixed
+
+- A text value that looked like an operator, such as `"-"` or `","`, was read as
+  the operator inside a formula. Text is now always text.
+
 ## 0.78.0 - 2026-12-20
 
 ### Added

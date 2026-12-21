@@ -89,3 +89,37 @@ func TestCalculatedFilterReusesCompiledExpressionAndArguments(t *testing.T) {
 		t.Fatalf("args = %#v", args)
 	}
 }
+
+func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
+	resolve := func(reference string) (sqlExpression, error) { return sqlExpression{SQL: `"` + reference + `"`}, nil }
+	cases := []struct {
+		formula string
+		sql     string
+		args    []any
+	}{
+		{`=IFERROR([A] / [B], 0)`, `COALESCE(("A" / NULLIF("B", 0)), ?)`, []any{float64(0)}},
+		{`=IFS([A] < 0, "Loss", TRUE, "Gain")`, `CASE WHEN ("A" < ?) THEN ? WHEN TRUE THEN ? END`, []any{float64(0), "Loss", "Gain"}},
+		{`=ISBLANK([A])`, `(COALESCE(TO_VARCHAR("A"), '') = '')`, nil},
+		{`=MOD([A], 7)`, `("A" - NULLIF(?, 0) * FLOOR("A" / NULLIF(?, 0)))`, []any{float64(7), float64(7)}},
+		{`=FLOOR([A]) + CEILING([A]) + SIGN([A])`, `((FLOOR("A") + CEIL("A")) + SIGN("A"))`, nil},
+		{`=POWER(1 + [A], 2)`, `POW((? + "A"), ?)`, []any{float64(1), float64(2)}},
+		{`=QUARTER([D])`, `DATE_PART('QUARTER', TRY_TO_DATE(TO_VARCHAR("D")))`, nil},
+		{`=EOMONTH([D], -1)`, `LAST_DAY(DATEADD('month', TRUNC((-?)), TRY_TO_DATE(TO_VARCHAR("D"))))`, []any{float64(1)}},
+		{`=CONTAINS([T], "refund")`, `(POSITION(LOWER(TO_VARCHAR(?)), LOWER(TO_VARCHAR("T"))) > 0)`, []any{"refund"}},
+		{`=SUBSTITUTE([T], "-", "")`, `REPLACE(TO_VARCHAR("T"), TO_VARCHAR(?), TO_VARCHAR(?))`, []any{"-", ""}},
+	}
+	for _, test := range cases {
+		got, err := compileCalculatedFormula(test.formula, resolve)
+		if err != nil {
+			t.Fatalf("%s: %v", test.formula, err)
+		}
+		if got.SQL != test.sql || (len(got.Args)+len(test.args) > 0 && !reflect.DeepEqual(got.Args, test.args)) {
+			t.Fatalf("%s\n got  %q %#v\n want %q %#v", test.formula, got.SQL, got.Args, test.sql, test.args)
+		}
+	}
+	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`} {
+		if _, err := compileCalculatedFormula(bad, resolve); err == nil {
+			t.Fatalf("%s should be refused", bad)
+		}
+	}
+}

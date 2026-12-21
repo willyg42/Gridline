@@ -121,7 +121,12 @@ formatted, hidden, reordered, resized, frozen, sorted, filtered and exported.
 
 Supported functions: comparisons, `&`, arithmetic, `IF`, `AND`, `OR`, `NOT`,
 `ROUND`, `ABS`, `COALESCE`, `YEAR`, `MONTH`, `DAY`, `UPPER`, `LOWER`, `TRIM`,
-`LEFT`, `RIGHT`, `LEN` and `CONCAT`. Division by zero gives a blank.
+`LEFT`, `RIGHT`, `LEN` and `CONCAT`, plus `IFERROR`, `IFS`, `ISBLANK`, `MOD`, `SIGN`,
+`FLOOR`, `CEILING`, `POWER`, `VALUE`, `QUARTER`, `EOMONTH`, `EDATE`, `CONTAINS`
+and `SUBSTITUTE`. Division by zero gives a blank. `IFERROR(x, fallback)` uses the
+fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
+`EOMONTH` and `EDATE` move a date by whole months and stay within a shorter month.
+`CONTAINS` ignores case. `IFS` gives a blank when no condition is true.
 
 ## Pivots
 
