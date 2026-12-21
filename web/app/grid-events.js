@@ -1,7 +1,7 @@
 // Pointer, keyboard and clipboard input on the data grid: scrolling through
 // rolling pages, moving and extending the selection, copy/cut/paste, and
 // dragging the fill handle.
-import { edgeNavigation, calculateFillTarget } from "./globals.js";
+import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { number } from "./format.js";
@@ -11,7 +11,8 @@ import {
 	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
-import { loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
+import { fillViewport, loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
+import { currentResultSize } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { applySelectionFormat } from "./format-toolbar.js";
@@ -158,6 +159,17 @@ function jumpSelection(event, modifier) {
 	if (modifier && event.key === "Home" && !event.shiftKey && state.pageRowNumbers?.[0] > 1) {
 		goToReference("A1").catch((error) => showToast(error.message));
 		return true;
+	}
+	// Ctrl+End means the end of the result, which is read if its size is known.
+	if (modifier && event.key === "End" && !event.shiftKey && state.pageSegments.at(-1)?.page.nextCursor) {
+		const size = currentResultSize();
+		if (size?.exact) {
+			goToReference(`${columnIndexToLetters(target.column)}${size.rows}`)
+				.then((arrived) => { if (arrived) fillViewport(); })
+				.catch((error) => showToast(error.message));
+			return true;
+		}
+		showToast("This is the last loaded row. Ctrl+End reaches the last row of all once the rows are counted.");
 	}
 	// Page Down on the last loaded row asks for the next page, as the arrow does.
 	if (event.key === "PageDown" && target.row === at.row) {

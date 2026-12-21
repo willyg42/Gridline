@@ -1102,11 +1102,13 @@ test("resetting the paging starts from a fresh cursor history", async () => {
 	assert.equal(state.cursorHistory.size, 1);
 });
 
-test("the first visible row accounts for the header", () => {
+test("the first visible row ignores the header, which stays put while rows scroll under it", () => {
 	setUp();
 	state.page = makePage(1, 50);
-	elements.grid.scrollTop = 38 + 43 * 10 - 1;
+	elements.grid.scrollTop = 43 * 10 - 1;
 	assert.equal(load.visibleRowIndex(), 9);
+	elements.grid.scrollTop = 43 * 10;
+	assert.equal(load.visibleRowIndex(), 10);
 });
 
 test("jumping to a loaded page redraws the rows and works out the visible page", () => {

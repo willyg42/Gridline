@@ -816,3 +816,19 @@ test("Ctrl+; enters today's date in the active cell and Ctrl+` toggles showing f
 	events.onGridKeydown(show);
 	assert.equal(state.showFormulas, false);
 });
+
+test("Ctrl+End reads the last row of all once the size is known, and says so when it is not", async () => {
+	setUp();
+	const jumps = [];
+	querySessionClient.pageAtRow = async (query, row) => { jumps.push(row); return makePage(17, 4); };
+	events.onGridKeydown(key("End", { ctrlKey: true }));
+	await settle();
+	assert.deepEqual(jumps, []);
+	assert.deepEqual(focus(), { row: 3, column: 2 }, "the last loaded row");
+	assert.match(toasts.at(-1), /last loaded row/);
+	state.exactCount = 20;
+	events.onGridKeydown(key("End", { ctrlKey: true }));
+	await settle();
+	assert.deepEqual(jumps, [20]);
+	assert.deepEqual([state.pageRowNumbers[focus().row], focus().column], [20, 2]);
+});

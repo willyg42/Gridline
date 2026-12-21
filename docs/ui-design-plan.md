@@ -103,10 +103,9 @@ Missing or partial:
 - The grid is a plain table without grid roles; its row-count attribute is the
   loaded rows, its row index is relative to the page, and there is no roving
   focus between cells.
-- The scrollbar spans only the rolling window of loaded pages, so its thumb
-  does not show where the user is in the whole table, and dragging it cannot
-  reach a distant row (Go to and paging can). Ctrl+End goes to the last loaded
-  row.
+- (Closed by step 10.) The scrollbar spanned only the rolling window of loaded
+  pages, so its thumb did not show where the user was in the whole table, and
+  Ctrl+End went to the last loaded row.
 - References in a formula are not coloured; error cells have no corner marker.
 - (Closed by step 8.) Pivots offered no compact or tabular layout choice and no top or bottom
   subtotals; moving a field between areas needed a drag or a tick.
@@ -251,7 +250,7 @@ say the outcome), paste preview and the shortcut sheet. Focus returns to the
 cell or button that opened a panel. Done when no settings dialog hides the
 grid it configures.
 
-### Step 10: a scrollbar for the whole table *(M, evidence-backed constraint, inference for the design)*
+### Step 10: a scrollbar for the whole table *(M, evidence-backed constraint, inference for the design)* *(built in v0.100.0)*
 
 A position rail beside the grid that represents the whole table (by the exact
 count when known, else the estimate, and labelled so) shows where the loaded

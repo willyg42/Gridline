@@ -1018,6 +1018,17 @@ td.format-color-yellow { color: var(--format-yellow); }
 .status-value.watch { background: var(--grey-97-5); color: var(--orange-42); }
 .status-value.watch::before { background: var(--amber-73); }
 .grid-area { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* The whole-table scrollbar covers the grid's own vertical one, which spans
+   only the loaded rows. */
+.grid-wrap.has-scroll-rail { overflow-y: scroll; width: auto; margin-right: var(--rail-gap, 0px); }
+.scroll-rail { position: absolute; top: 0; right: 0; z-index: 6; background: var(--grey-98); border-left: 1px solid var(--line); touch-action: none; }
+.scroll-rail[hidden], .grid-area:has(.load-error:not([hidden])) .scroll-rail, .summary-view .scroll-rail { display: none; }
+.scroll-rail-loaded { position: absolute; left: 0; right: 0; background: var(--blue-68); opacity: .35; }
+.scroll-rail-thumb { position: absolute; left: 2px; right: 2px; border-radius: 6px; background: var(--text-muted); opacity: .6; }
+.scroll-rail:hover .scroll-rail-thumb { opacity: .8; }
+.scroll-rail.held .scroll-rail-thumb { background: var(--blue); opacity: 1; }
+.scroll-rail-label { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); padding: 5px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px var(--shadow-soft); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.scroll-rail-label[hidden] { display: none; }
 /* While the warehouse works, the loaded page stays in view but cannot be
    changed; a status pill at the foot of the grid counts the time and offers
    Cancel. With nothing loaded yet, the status covers the grid instead. */
