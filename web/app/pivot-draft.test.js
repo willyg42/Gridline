@@ -379,3 +379,14 @@ test("a value with a condition is named by it and needs a value to compare with"
 	assert.equal(draftProblem({ ...draft, measures: [{ ...measure, when: { column: "status", operator: "is_blank", value: "" } }] }), "");
 	assert.match(draftProblem({ ...draft, measures: [{ ...measure, when: { column: "net_sales", operator: "between", value: "1", valueTo: "" } }] }), /condition needs a value/);
 });
+
+test("names a ratio by both fields and a balance by its rule across dates", async () => {
+	const { defaultMeasureLabel } = await import("./pivot-draft.js");
+	const columns = [{ key: "sales", label: "Sales" }, { key: "orders", label: "Orders" }, { key: "day", label: "Day", type: "date" }];
+	assert.equal(defaultMeasureLabel({ function: "ratio", column: "sales", denominator: "orders" }, columns), "Sales per Orders");
+	assert.equal(defaultMeasureLabel({ function: "sum", column: "sales", timeRule: "last", timeColumn: "day" }, columns), "Sum of Sales (last date)");
+	assert.equal(defaultMeasureLabel({ function: "sum", column: "sales", timeRule: "average", timeColumn: "day" }, columns), "Sum of Sales (average per date)");
+	const ok = { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }] };
+	assert.equal(draftProblem({ ...ok, measures: [{ function: "ratio", column: "sales" }] }), "A ratio needs a field to divide by.");
+	assert.equal(draftProblem({ ...ok, measures: [{ function: "sum", column: "sales", timeRule: "last" }] }), "A value combined across dates needs a date field.");
+});

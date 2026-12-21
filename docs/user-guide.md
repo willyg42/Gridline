@@ -205,6 +205,21 @@ and calculated columns; the data worksheet is left as it was.
   totals and subtotals count only those rows, and a cell with no matching rows
   is blank. A condition uses one column and one operator; a list of values is
   not offered.
+- **Balances and ratios.** A balance (inventory on hand, an account balance,
+  headcount) must not be added up across dates. For a Sum, **Across dates** can
+  be **Last date (closing balance)**, **First date (opening balance)** or
+  **Average per date**, with the **Date field** that orders the rows. In each cell
+  and total the warehouse adds up only the rows on that group's latest (or
+  earliest) date, or divides the sum by the number of dates that have rows; other
+  fields, such as region or account, are still added up. So a month column shows
+  the balance on the month's last date, and the grand total shows the balance on
+  the table's last date. A group's last date is the last date it has rows for,
+  not the calendar's month end. **Ratio (sum ÷ sum)** with **Divided by** divides
+  the sum of one field by the sum of another in every cell and total, so an
+  average ticket is total sales over total transactions rather than an average
+  of row-level ratios. Collapsed rows leave these values blank rather than add
+  them up in the browser. A last or first date reads each row's date once per
+  total, so these pivots cost more warehouse time than a plain sum.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, or a percentage difference, from another value of the same pivot
   (for example Actual against Budget, added as two values) or from the previous

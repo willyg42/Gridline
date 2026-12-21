@@ -2,7 +2,9 @@ package demo
 
 import (
 	"context"
+	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -365,5 +367,59 @@ func TestExportIsCappedAndRefusesBadDefinitions(t *testing.T) {
 	}
 	if err := provider.ValidateExport(ctx, model.QuerySpec{Source: "OTHER"}); err == nil {
 		t.Fatal("validating an export of an unknown source should fail")
+	}
+}
+
+func TestAggregateCombinesBalancesAcrossTimeAndRatiosFromTotals(t *testing.T) {
+	provider := Provider{}
+	last := model.AggregateMeasure{Function: "sum", Column: "net_sales", TimeRule: "last", TimeColumn: "business_date"}
+	first := model.AggregateMeasure{Function: "sum", Column: "net_sales", TimeRule: "first", TimeColumn: "business_date"}
+	average := model.AggregateMeasure{Function: "sum", Column: "net_sales", TimeRule: "average", TimeColumn: "business_date"}
+	ratio := model.AggregateMeasure{Function: "ratio", Column: "net_sales", Denominator: "transactions"}
+	result, err := provider.Aggregate(context.Background(), model.AggregateSpec{
+		Source: demoSource, Dimensions: []string{"region"}, Limit: 50, Measures: []model.AggregateMeasure{last, first, average, ratio},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range result.Rows {
+		region := row["region"]
+		var latest, earliest string
+		var latestSum, earliestSum, sales, transactions float64
+		dates := map[string]bool{}
+		for index := int64(0); index < scanLimit; index++ {
+			r := Row(index)
+			if r["region"] != region {
+				continue
+			}
+			date := fmt.Sprint(r["business_date"])[:10]
+			value, _ := strconv.ParseFloat(fmt.Sprint(r["net_sales"]), 64)
+			count, _ := strconv.ParseFloat(fmt.Sprint(r["transactions"]), 64)
+			sales += value
+			transactions += count
+			dates[date] = true
+			if latest == "" || date > latest {
+				latest, latestSum = date, 0
+			}
+			if date == latest {
+				latestSum += value
+			}
+			if earliest == "" || date < earliest {
+				earliest, earliestSum = date, 0
+			}
+			if date == earliest {
+				earliestSum += value
+			}
+		}
+		check := func(measure model.AggregateMeasure, want float64) {
+			got, _ := row[model.AggregateColumnKey(measure)].(float64)
+			if math.Abs(got-want) > 0.01 {
+				t.Errorf("%v %s %s: got %v, want %v", region, measure.Function, measure.TimeRule, got, want)
+			}
+		}
+		check(last, latestSum)
+		check(first, earliestSum)
+		check(average, sales/float64(len(dates)))
+		check(ratio, sales/transactions)
 	}
 }

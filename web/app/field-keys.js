@@ -1,7 +1,12 @@
 // What the pivot panel and grid share about fields: the summaries on offer,
 // which columns can be summed, and how a date column is bucketed.
 
-export const aggregateFunctions = [["count", "Count"], ["sum", "Sum"], ["average", "Average"], ["min", "Minimum"], ["max", "Maximum"]];
+export const aggregateFunctions = [["count", "Count"], ["sum", "Sum"], ["average", "Average"], ["min", "Minimum"], ["max", "Maximum"], ["ratio", "Ratio (sum ÷ sum)"]];
+
+// timeRules are the ways a sum can be combined across time, for a balance that
+// must not be added up across dates.
+export const timeRules = [["", "Add up across dates"], ["last", "Last date (closing balance)"], ["first", "First date (opening balance)"], ["average", "Average per date"]];
+export const timeRuleNames = { last: "last date", first: "first date", average: "average per date" };
 
 const numericTypes = ["number", "currency", "percent"];
 

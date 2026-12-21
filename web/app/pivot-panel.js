@@ -12,7 +12,7 @@ import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
-import { aggregateFunctions, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
+import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
@@ -402,6 +402,14 @@ function openValueSettings(measure) {
 	const fillColumns = (fn) => elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...(fn === "count" ? countable : numeric).map((column) => new Option(column.label, column.key)));
 	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
 	fillColumns(measure.function);
+	// A ratio's denominator, and a sum's rule across dates with its date field.
+	const dateColumns = state.availableColumns.filter((column) => column.type === "date" && !column.calculated);
+	elements.pivotValueDenominator.replaceChildren(...numeric.map((column) => new Option(column.label, column.key)));
+	elements.pivotValueDenominator.value = measure.denominator && numeric.some((column) => column.key === measure.denominator) ? measure.denominator : numeric.find((column) => column.key !== measure.column)?.key || numeric[0]?.key || "";
+	elements.pivotValueTimeRule.replaceChildren(...timeRules.map(([value, label]) => new Option(label, value)));
+	elements.pivotValueTimeRule.value = measure.timeRule || "";
+	elements.pivotValueTimeColumn.replaceChildren(...dateColumns.map((column) => new Option(column.label, column.key)));
+	elements.pivotValueTimeColumn.value = measure.timeColumn && dateColumns.some((column) => column.key === measure.timeColumn) ? measure.timeColumn : dateColumns[0]?.key || "";
 	elements.pivotValueShowAs.replaceChildren(...showAsOptions.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueShowAs.value = measure.showAs;
 	// A value compared with another lists the other values of this pivot, by name.
@@ -445,6 +453,21 @@ function openValueSettings(measure) {
 		fillColumns(reconciled.function);
 		elements.pivotValueColumn.options[0].disabled = reconciled.rowsDisabled;
 		elements.pivotValueColumn.value = reconciled.column;
+		const ratio = reconciled.function === "ratio";
+		elements.pivotValueDenominatorLabel.hidden = !ratio;
+		if (ratio) measure.denominator = elements.pivotValueDenominator.value;
+		else delete measure.denominator;
+		// Only a sum can be combined across dates, and only when the table has a date field.
+		const timed = reconciled.function === "sum" && dateColumns.length > 0;
+		elements.pivotValueTimeRuleLabel.hidden = !timed;
+		elements.pivotValueTimeColumnLabel.hidden = !timed || !elements.pivotValueTimeRule.value;
+		if (timed && elements.pivotValueTimeRule.value) {
+			measure.timeRule = elements.pivotValueTimeRule.value;
+			measure.timeColumn = elements.pivotValueTimeColumn.value;
+		} else {
+			delete measure.timeRule;
+			delete measure.timeColumn;
+		}
 		measure.format = elements.pivotValueFormat.value;
 		measure.showAs = elements.pivotValueShowAs.value;
 		const variance = varianceChoice(measure);
@@ -486,7 +509,7 @@ function openValueSettings(measure) {
 		fillWhenOperators();
 		sync();
 	};
-	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = sync;
+	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = sync;
 	elements.pivotValueName.oninput = sync;
 	sync();
 	dialog.onclose = () => draftChanged();

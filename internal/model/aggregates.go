@@ -42,7 +42,21 @@ type AggregateMeasure struct {
 	// sales where status is Open"). It is evaluated inside the same grouping
 	// query, so totals and subtotals count only those rows too.
 	When *Filter `json:"when,omitempty"`
+	// Denominator is the second column of a ratio measure: the sum of Column
+	// divided by the sum of Denominator, so a ratio is computed from totals
+	// instead of adding up row-level ratios.
+	Denominator string `json:"denominator,omitempty"`
+	// TimeRule says how a sum is combined across time, for a balance that
+	// cannot be added across dates: "last" or "first" sums only the rows on the
+	// latest or earliest TimeColumn date within each group, and "average"
+	// divides the sum by the number of dates that have rows. Other dimensions
+	// are still added up.
+	TimeRule   string `json:"timeRule,omitempty"`
+	TimeColumn string `json:"timeColumn,omitempty"`
 }
+
+// MeasureTimeRules are the ways a sum can be combined across time.
+var MeasureTimeRules = map[string]string{"last": "last date", "first": "first date", "average": "average per date"}
 
 // validateMeasureCondition cleans a measure's condition. Its column and
 // operator are checked against the source's columns when the query is built.
@@ -207,21 +221,41 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	seenMeasures := make(map[string]bool, len(spec.Measures))
 	for index, measure := range spec.Measures {
 		function := strings.ToLower(strings.TrimSpace(measure.Function))
-		if function != "count" && function != "sum" && function != "average" && function != "min" && function != "max" {
+		if function != "count" && function != "sum" && function != "average" && function != "min" && function != "max" && function != "ratio" {
 			return fmt.Errorf("unsupported aggregate function %q", measure.Function)
 		}
 		column := strings.TrimSpace(measure.Column)
 		if function != "count" && column == "" {
 			return fmt.Errorf("%s measures require a column", function)
 		}
+		denominator := strings.TrimSpace(measure.Denominator)
+		if function == "ratio" && denominator == "" {
+			return errors.New("a ratio needs a column to divide by")
+		}
+		if function != "ratio" && denominator != "" {
+			return errors.New("only a ratio divides by a second column")
+		}
+		timeRule := strings.ToLower(strings.TrimSpace(measure.TimeRule))
+		timeColumn := strings.TrimSpace(measure.TimeColumn)
+		if timeRule != "" {
+			if _, known := MeasureTimeRules[timeRule]; !known {
+				return fmt.Errorf("unsupported time rule %q", measure.TimeRule)
+			}
+			if function != "sum" {
+				return errors.New("only a sum can be combined across time by its last, first or average date")
+			}
+			if timeColumn == "" {
+				return errors.New("a value combined across time needs a date column")
+			}
+		} else if timeColumn != "" {
+			return errors.New("a date column needs a time rule")
+		}
 		when, err := validateMeasureCondition(measure.When)
 		if err != nil {
 			return err
 		}
-		identity := function + "\x00" + strings.ToLower(column)
-		if when != nil {
-			identity += "\x00" + AggregateColumnKey(AggregateMeasure{Function: function, Column: column, When: when})
-		}
+		cleaned := AggregateMeasure{Function: function, Column: column, When: when, Denominator: denominator, TimeRule: timeRule, TimeColumn: timeColumn}
+		identity := strings.ToLower(AggregateColumnKey(cleaned))
 		if seenMeasures[identity] {
 			return errors.New("aggregate measures must be unique")
 		}
@@ -233,7 +267,8 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 		if measure.Decimals != nil && (*measure.Decimals < 0 || *measure.Decimals > 6) {
 			return errors.New("aggregate decimals must be between zero and six")
 		}
-		spec.Measures[index] = AggregateMeasure{Function: function, Column: column, Format: format, Decimals: measure.Decimals, When: when}
+		cleaned.Format, cleaned.Decimals = format, measure.Decimals
+		spec.Measures[index] = cleaned
 	}
 	queryValidation := QuerySpec{Limit: 25, Direction: "asc", Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns}
 	if err := ValidateQuerySpec(&queryValidation); err != nil {
@@ -506,6 +541,12 @@ func AggregateColumnKey(measure AggregateMeasure) string {
 		column = "rows"
 	}
 	key := "__aggregate__" + strings.ToLower(strings.TrimSpace(measure.Function)) + "__" + column
+	if denominator := strings.TrimSpace(measure.Denominator); denominator != "" {
+		key += "__per__" + denominator
+	}
+	if rule := strings.ToLower(strings.TrimSpace(measure.TimeRule)); rule != "" {
+		key += "__over__" + rule + "__" + strings.TrimSpace(measure.TimeColumn)
+	}
 	if when := measure.When; when != nil {
 		key += "__if__" + when.Column + "__" + when.Operator
 		if filterRequiresValue(when.Operator) {
@@ -518,18 +559,34 @@ func AggregateColumnKey(measure AggregateMeasure) string {
 	return key
 }
 
-func AggregateColumnLabel(measure AggregateMeasure, column Column) string {
+// AggregateColumnLabel names a measure. A ratio's label names its
+// denominator by denominatorLabel when given, else by its column key.
+func AggregateColumnLabel(measure AggregateMeasure, column Column, denominatorLabel ...string) string {
 	name := column.Label
 	if strings.TrimSpace(measure.Column) == "" {
 		name = "Rows"
 	}
 	function := strings.ToLower(measure.Function)
+	if function == "ratio" {
+		denominator := measure.Denominator
+		if len(denominatorLabel) > 0 && denominatorLabel[0] != "" {
+			denominator = denominatorLabel[0]
+		}
+		label := name + " per " + denominator
+		if text := MeasureConditionText(measure.When); text != "" {
+			label += " where " + text
+		}
+		return label
+	}
 	if function == "average" {
 		function = "Average"
 	} else {
 		function = strings.ToUpper(function[:1]) + function[1:]
 	}
 	label := function + " of " + name
+	if rule, known := MeasureTimeRules[strings.ToLower(measure.TimeRule)]; known {
+		label += " (" + rule + ")"
+	}
 	if text := MeasureConditionText(measure.When); text != "" {
 		label += " where " + text
 	}
