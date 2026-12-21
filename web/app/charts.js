@@ -172,7 +172,14 @@ export function renderCharts() {
 		}
 		fragment.append(card);
 	}
+	// A redraw replaces every control, so focus goes back to the same one.
+	const focused = elements.chartCards.contains?.(document.activeElement) ? document.activeElement : null;
+	const focusedChart = focused?.closest?.("[data-chart-id]")?.dataset.chartId;
+	const focusedControl = focused?.classList?.[0];
 	elements.chartCards.replaceChildren(fragment);
+	if (focusedChart && focusedControl) {
+		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .${CSS.escape(focusedControl)}`)?.focus({ preventScroll: true });
+	}
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
