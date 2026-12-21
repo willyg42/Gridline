@@ -52,3 +52,27 @@ test("extends numeric and ISO date series while rejecting ordinary text", () => 
 	assert.equal(seriesValue(["East", "West"], 2), null);
 	assert.equal(seriesValue([1], 2), null);
 });
+
+test("cycleReference steps a reference through A1, $A$1, A$1 and $A1 and back", () => {
+	const { cycleReference } = require("./range-editing.js");
+	const text = "=SUM(B2:B5)/C1";
+	let step = cycleReference(text, 7);
+	assert.deepEqual(step, { text: "=SUM($B$2:B5)/C1", start: 5, end: 9 });
+	step = cycleReference(step.text, 9);
+	assert.equal(step.text, "=SUM(B$2:B5)/C1");
+	step = cycleReference(step.text, 8);
+	assert.equal(step.text, "=SUM($B2:B5)/C1");
+	step = cycleReference(step.text, 6);
+	assert.equal(step.text, "=SUM(B2:B5)/C1");
+	assert.equal(cycleReference("=SUM(B2:B5)/C1", 12).text, "=SUM(B2:B5)/$C$1", "the caret at the end of a reference counts");
+	assert.equal(cycleReference("=SUM(B2:B5)/C1", 10).text, "=SUM(B2:$B$5)/C1", "the second end of a range cycles on its own");
+});
+
+test("cycleReference leaves text, function names and other places alone", () => {
+	const { cycleReference } = require("./range-editing.js");
+	assert.equal(cycleReference('="A1"&B2', 3), null, "inside quotes");
+	assert.equal(cycleReference("=LOG10(4)", 6), null, "a function name with digits");
+	assert.equal(cycleReference("=1+2", 2), null);
+	assert.equal(cycleReference("=B2+1", 0), null, "the caret is not in a reference");
+	assert.equal(cycleReference('="A1"&B2', 8).text, '="A1"&$B$2');
+});

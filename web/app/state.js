@@ -80,6 +80,8 @@ export const state = {
 	editRedo: [],
 	queryBaseline: null,
 	formulaEditing: false,
+	// Ctrl+` shows each formula cell's formula instead of its value; a view setting, never saved.
+	showFormulas: false,
 	requestEpoch: 0,
 	countController: null,
 	countPollTimer: 0,

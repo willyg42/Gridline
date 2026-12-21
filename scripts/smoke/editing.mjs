@@ -215,6 +215,38 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeConditionalFormatButton').click(); true");
 		await page.until("$('conditionalFormatPanel').hidden", "the panel to close");
 	});
+	await step("Alt+= adds up, Ctrl+; enters today's date, Ctrl+` shows formulas, and F4 cycles a reference", async () => {
+		// A fresh column of numbers is already loaded in column F (Transactions); sum rows 1-3 under them.
+		const values = await page.eval("[0, 1, 2].map((row) => Number(cellText(row, 5).replace(/,/g, '')))");
+		const total = values.reduce((sum, value) => sum + value, 0).toLocaleString("en-US");
+		await page.eval("smokePick(3, 5); pressKey('=', { altKey: true, code: 'Equal' }); true");
+		await page.until(`cellText(3, 5) === ${JSON.stringify(total)}`, "Alt+= to add the three numbers above");
+		const formula = await page.eval("(async () => { smokePick(3, 5); await wait(100); return $('formulaValue').value; })()");
+		assert(formula === "=SUM(F1:F3)", `autosum wrote ${formula}`);
+
+		// Today's date goes into a date column (Business date is column 1) as a typed value.
+		await page.eval("smokePick(2, 1); pressKey(';', { ctrlKey: true, code: 'Semicolon' }); true");
+		const today = await page.eval("(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })()");
+		await page.until(`cell(2, 1).classList.contains('overlay-cell')`, "the date to be entered as a typed value");
+		const entered = await page.eval("(async () => { smokePick(2, 1); await wait(100); return $('formulaValue').value; })()");
+		assert(entered === today, `Ctrl+; entered ${entered}, expected ${today}`);
+
+		// Ctrl+` shows the formula in place of its value, and again shows the value.
+		await page.eval("pressKey('`', { ctrlKey: true, code: 'Backquote' }); true");
+		await page.until("cell(3, 5).textContent === '=SUM(F1:F3)' && cell(3, 5).classList.contains('showing-formula')", "formulas to show");
+		await page.eval("pressKey('`', { ctrlKey: true, code: 'Backquote' }); true");
+		await page.until(`cellText(3, 5) === ${JSON.stringify(total)}`, "values to return");
+
+		// F4 in the formula bar steps the reference under the caret.
+		const cycled = await page.eval(`(async () => {
+			smokePick(3, 5); await wait(100);
+			const bar = $('formulaValue'); bar.focus(); bar.setSelectionRange(6, 6);
+			const seen = [];
+			for (let step = 0; step < 4; step += 1) { bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'F4', bubbles: true, cancelable: true })); seen.push(bar.value); }
+			return seen;
+		})()`);
+		assert(JSON.stringify(cycled) === JSON.stringify(["=SUM($F$1:F3)", "=SUM(F$1:F3)", "=SUM($F1:F3)", "=SUM(F1:F3)"]), `F4 cycled ${JSON.stringify(cycled)}`);
+	});
 }
 
 runFeature(import.meta.url, { name, run });

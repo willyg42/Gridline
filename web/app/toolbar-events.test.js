@@ -516,3 +516,24 @@ test("every listed shortcut has keys and a description, and probed ones name the
 	assert.equal(shortcuts.keyLabel("Ctrl", "MacIntel"), "⌘");
 	assert.equal(shortcuts.keyLabel("Ctrl", "Win32"), "Ctrl");
 });
+
+test("F4 in the formula bar cycles the reference at the caret and keeps it selected", () => {
+	setUp();
+	elements.formula.value = "=SUM(B2:B5)";
+	elements.formula.selectionStart = 6;
+	elements.formula.setSelectionRange = function setSelectionRange(start, end) { this.range = [start, end]; };
+	const press = key("F4");
+	events.onFormulaKeydown(press);
+	assert.equal(press.prevented, 1);
+	assert.equal(elements.formula.value, "=SUM($B$2:B5)");
+	assert.deepEqual(elements.formula.range, [5, 9]);
+	elements.formula.selectionStart = 6;
+	events.onFormulaKeydown(key("F4"));
+	assert.equal(elements.formula.value, "=SUM(B$2:B5)");
+	elements.formula.value = "=1+2";
+	elements.formula.selectionStart = 2;
+	const none = key("F4");
+	events.onFormulaKeydown(none);
+	assert.equal(none.prevented, 1, "F4 never reaches the browser");
+	assert.equal(elements.formula.value, "=1+2");
+});

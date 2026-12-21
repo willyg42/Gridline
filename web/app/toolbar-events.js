@@ -2,6 +2,7 @@
 // reference box and Go To dialog, page size, connected table name, number
 // formatting buttons, the formula bar, and global shortcuts.
 import { elements } from "./elements.js";
+import { cycleReference } from "./globals.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
@@ -109,6 +110,17 @@ export function onFormulaFocus() {
 
 export function onFormulaKeydown(event) {
 	if (handleFormulaAssistantKey(event, elements.formula)) return;
+	// F4 steps the reference at the caret through A1, $A$1, A$1 and $A1.
+	if (event.key === "F4" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		event.preventDefault();
+		const cycled = cycleReference(elements.formula.value, elements.formula.selectionStart ?? 0);
+		if (cycled) {
+			elements.formula.value = cycled.text;
+			elements.formula.setSelectionRange(cycled.start, cycled.end);
+			onFormulaInput();
+		}
+		return;
+	}
 	// Enter and Tab finish the edit and move on, as they do on the grid.
 	const movement = { Enter: [event.shiftKey ? -1 : 1, 0], Tab: [0, event.shiftKey ? -1 : 1] }[event.key];
 	if (movement) {

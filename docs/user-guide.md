@@ -109,6 +109,15 @@ and conditional codes are refused with a reason. The decimal buttons edit the
 code. Pivot values offer Accounting, Thousands and Millions too. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
+Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
+the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the
+numbers directly above the selected cell in it (or, with none above, those to its
+left); with a block selected it puts a sum under each column (a single selected row
+gets its sum to the right), in a loaded cell next to the block. **Ctrl+;** enters
+today's date, from your computer's clock, in the selected cell. **Ctrl+\`** shows
+each formula in place of its value, and again to go back; it changes only what you
+see and is not saved. The sums cover loaded rows only, like any cell formula.
+
 **Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than, less
 than, between, equal to, text contains, blank or not blank, top or bottom N
 values, or a color scale from the lowest value to the highest. Rules apply to a

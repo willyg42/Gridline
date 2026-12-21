@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Finance keyboard shortcuts.** F4 in the formula bar cycles the reference at the
+  caret (A1, $A$1, A$1, $A1). Alt+= adds up the numbers above or to the left of the
+  cell (or puts a sum under each column of a selected block). Ctrl+; enters today's
+  date. Ctrl+` shows formulas in place of values and back; it is a view setting and
+  is not saved. All four are in the shortcut sheet.
+
 ## 0.88.0 - 2026-12-20
 
 ### Added

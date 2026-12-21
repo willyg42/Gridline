@@ -1159,6 +1159,7 @@ kbd { padding: 2px 5px; border: 1px solid var(--c-d7dce5); border-radius: 4px; b
 .grid-wrap.filling-range, .grid-wrap.filling-range * { cursor: crosshair !important; }
 .data-grid td.formula-cell::before { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 7px solid var(--c-7c5ce7); border-left: 7px solid transparent; }
 .data-grid td.formula-cell { position: relative; }
+.data-grid td.showing-formula { font-family: "JetBrains Mono", monospace; text-align: left; }
 .data-grid td.overlay-cell { position: relative; }
 .data-grid td.overlay-cell::before { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 7px solid var(--c-24a47a); border-left: 7px solid transparent; }
 .data-grid .header-selected { background: var(--c-dfeafe) !important; color: var(--blue-text) !important; }
