@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Frozen packs.** File › Pin every table to now pins every table in the
+  workbook to the same moment, so the workbook reproduces the same numbers when
+  opened later, within Snowflake's history window. A bar states the time and
+  offers Read current data. Opening any workbook whose tables are all pinned to
+  one time shows the bar. The history limit and what ends a freeze are in the user
+  guide.
+
 ## 0.90.0 - 2026-12-20
 
 ### Added

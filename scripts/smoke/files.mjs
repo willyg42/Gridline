@@ -207,6 +207,32 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(1, 3) === 'Edited' && cellText(4, 2) === 'A'", "edits and pasted values to persist");
 		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 1 || document.querySelectorAll('#chartDock .chart-card').length === 0", "the chart layer");
 	});
+	await step("a workbook whose tables are all pinned to one time opens as a frozen pack, and reading current data unpins it", async () => {
+		const saved = await page.eval(`(async () => {
+			const blobs = [];
+			const originalCreate = URL.createObjectURL; const originalClick = HTMLAnchorElement.prototype.click;
+			URL.createObjectURL = (blob) => { blobs.push(blob); return 'blob:smoke'; };
+			HTMLAnchorElement.prototype.click = function () {};
+			try { fileMenu('#saveWorkbookButton'); await wait(250); } finally { URL.createObjectURL = originalCreate; HTMLAnchorElement.prototype.click = originalClick; }
+			return blobs[0] ? await blobs[0].text() : null;
+		})()`);
+		const file = JSON.parse(saved);
+		assert(await page.eval("$('frozenBar').hidden"), "a workbook with live tables is not shown as frozen");
+		const pinnedAt = new Date(Date.now() - 3_600_000).toISOString();
+		for (const sheet of file.workbook.worksheets) for (const object of sheet.objects) if (object.type === "connectedTable" && object.source) object.asOf = pinnedAt;
+		await page.eval(`(() => { window.__beforeOpen = true; const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(JSON.stringify(file))}], 'pack.gridline')); $('openWorkbookInput').files = dt.files; fire($('openWorkbookInput'), 'change'); return true; })()`);
+		await page.until("window.__beforeOpen === undefined && document.readyState === 'complete' && !!window.GridlineApi", "the page to reload with the pack");
+		await page.eval(helpers);
+		await page.until("!$('frozenBar').hidden", "the frozen pack bar");
+		const text = await page.eval("$('frozenBarText').textContent");
+		assert(/^Frozen pack: .* reads? as it was at /.test(text), `the bar says what time the pack reads: ${text}`);
+		assert(await page.eval("/limited time/.test($('frozenBar').textContent)"), "the bar warns that history is kept for a limited time");
+		await page.eval("$('frozenReadCurrent').click(); true");
+		await page.until("$('frozenBar').hidden", "the bar to go once current data is read");
+		await page.until("dataRows().length > 5", "rows again once the pins are gone");
+		// The demo data cannot be read as of an earlier time, so its refusal while the pack was open is expected.
+		page.problems = page.problems.filter((problem) => !/query-sessions/.test(problem));
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -326,6 +326,21 @@ the demo data never opens worksheets against the wrong tables.
 
 - **Data freshness** shows when the rows on screen were read and when the table
   last changed.
+- **As of** (above the grid) reads a table as Snowflake held it at an earlier
+  time, up to 90 days back and only as far as the table's history reaches. The
+  time is saved with the workbook, and exports from the table say it in their
+  record.
+- **Frozen packs.** **File › Pin every table to now** pins every table in the
+  workbook to the same moment (a couple of seconds ago, since Snowflake reads
+  only a time that has passed), so a month-end pack gives the same numbers when
+  it is opened later. A bar then says the workbook is a frozen pack and the time
+  it reads; **Read current data** removes the pins. A workbook counts as frozen
+  only while every table is pinned to that same time, so changing one table's
+  As of, or adding a table that reads live data, ends it. Snowflake keeps history
+  only for a limited time set by your account (up to 90 days), so a pack can be
+  reproduced only until then; after that the table cannot be read as of that
+  time and Gridline says so. Pinning replaces any pins you had set table by
+  table, and the demo data cannot be pinned.
 - **Compute** shows the warehouse and an estimated credit cost for the last
   query and this session. It is an estimate, not a bill.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
