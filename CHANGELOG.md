@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.97.0 - 2026-12-21
+
 ### Added
 
 - **Command palette.** Ctrl+Shift+P (⌘⇧P on a Mac) or the new ⌕ button opens
