@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.92.0 - 2026-12-21
+
 ### Added
 
 - **Balances and ratios in pivots.** In a value's settings, a Sum can be
