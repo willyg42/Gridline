@@ -5,6 +5,19 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Function reference.** A page listing every formula function with what it does,
+  an example, where it works (cells, calculated columns, or both) and how it treats
+  blanks, text, dates, case and rounding. The formula assistant links to the
+  selected function's entry.
+
+### Fixed
+
+- `ROUND` in a cell formula now rounds a negative half away from zero (-2.5 gives
+  -3), as it already did in a calculated column; before, the two differed by one on
+  exact negative halves.
+
 ## 0.87.0 - 2026-12-20
 
 ## 0.86.0 - 2026-12-20

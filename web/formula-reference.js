@@ -1,0 +1,82 @@
+(function initializeFormulaReference(root, factory) {
+	const api = factory();
+	if (typeof module === "object" && module.exports) module.exports = api;
+	else root.GridlineFormulaReference = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function formulaReferenceFactory() {
+	"use strict";
+
+	// What each function does with blanks, text, dates, case and rounding, and where it runs.
+	// "cells" are loaded cells in the grid, calculated in the browser. "columns" are calculated
+	// columns, computed in the warehouse over every row. A function marked cells only never
+	// leaves the browser; one marked columns only needs the warehouse.
+	const notes = {
+		SUM: "Blanks and text are ignored. Over loaded cells only.",
+		AVERAGE: "Blanks and text are ignored. With no numbers it is #DIV/0!. Over loaded cells only.",
+		COUNT: "Counts numbers only; blanks and text are not counted. Over loaded cells only.",
+		MIN: "In cells: the smallest number in a range or list; blanks and text are ignored, and with no numbers it is #VALUE!. In a calculated column it compares the values of one row and ignores blanks and text; with none left it is blank.",
+		MAX: "In cells: the largest number in a range or list; blanks and text are ignored, and with no numbers it is #VALUE!. In a calculated column it compares the values of one row and ignores blanks and text; with none left it is blank.",
+		IF: "Without a third argument the false result is false. Only the matching result is used.",
+		AND: "True when every condition is true.",
+		OR: "True when any condition is true.",
+		NOT: "Reverses true and false.",
+		ROUND: "Halves round away from zero (2.5 gives 3, -2.5 gives -3). A negative digit count rounds to tens, hundreds and so on. The stored value is rounded; display formats never change a value.",
+		ABS: "A blank counts as zero in cells and stays blank in a calculated column.",
+		COALESCE: "Returns the first value that is not blank. In a cell an empty text counts as blank.",
+		YEAR: "The date is read as year-month-day text; anything else is #VALUE! in a cell and blank in a column.",
+		MONTH: "The date is read as year-month-day text; anything else is #VALUE! in a cell and blank in a column.",
+		DAY: "The date is read as year-month-day text; anything else is #VALUE! in a cell and blank in a column.",
+		UPPER: "Converts text; a blank gives an empty text in a cell and stays blank in a column.",
+		LOWER: "Converts text; a blank gives an empty text in a cell and stays blank in a column.",
+		TRIM: "Removes spaces at the start and end only; spaces between words are kept.",
+		LEFT: "Counts characters; without a count it returns one character. A number is treated as its text.",
+		RIGHT: "Counts characters; without a count it returns one character. A number is treated as its text.",
+		LEN: "Counts characters of the value as text.",
+		CONCAT: "Joins values as text. A blank joins as nothing.",
+		IFERROR: "Uses the fallback when the first value is blank or an error. In a calculated column a division by zero is already blank, so it also takes the fallback.",
+		IFS: "Pairs of a condition and a value, tried in order. When no condition is true the result is blank.",
+		ISBLANK: "True for a blank and for an empty text.",
+		MOD: "The result takes the sign of the divisor (MOD(-3, 7) is 4). A zero divisor is #DIV/0! in a cell and blank in a column.",
+		SIGN: "-1, 0 or 1.",
+		FLOOR: "Rounds down toward negative infinity (-1.2 gives -2).",
+		CEILING: "Rounds up toward positive infinity (-1.2 gives -1).",
+		POWER: "A number raised to a power.",
+		VALUE: "Converts text to a number after trimming spaces. Text that is not a number is #VALUE! in a cell and blank in a column.",
+		QUARTER: "Calendar quarter, 1 to 4, of a date. For fiscal quarters group a date by fiscal period in a pivot instead.",
+		EOMONTH: "The last day of the month a whole number of months from the date. The month count is truncated, not rounded.",
+		EDATE: "The same day a whole number of months away, or the last day of a shorter month. The month count is truncated, not rounded.",
+		CONTAINS: "Ignores case. Not a pattern match: a * or ? is an ordinary character.",
+		SWITCH: "The value is compared with each match in order (text ignores case in cells and follows the warehouse's comparison in a column). Without a default and without a match the result is blank.",
+		DATE: "A month or day out of range rolls into the next period: month 13 is January of the next year and day 0 is the last day of the month before.",
+		WEEKDAY: "Type 1 (default) gives Sunday as 1, type 2 gives Monday as 1, type 3 gives Monday as 0. Any other type is #NUM! in a cell and refused in a column.",
+		DAYS: "End date minus start date in whole days; the result is negative when the end is first.",
+		DATEDIF: "Whole days, months or years from the start to the end. A month is complete only when the day of the month has been reached. When the end is before the start it is #NUM! in a cell and blank in a column. The unit must be written as text.",
+		FIND: "Respects case and counts from 1. When the text is not found it is #VALUE! in a cell and blank in a column. It is not a wildcard search.",
+		TEXT: "Only the listed number and date formats are accepted; any other format is #VALUE! in a cell and refused in a column. Numbers round halves away from zero; a blank gives an empty text.",
+		SUBSTITUTE: "Replaces every occurrence and respects case. An empty text to find changes nothing.",
+		LOOKUP: "Needs the warehouse: a cell shows #LOOKUP!. An exact match on a unique key; no match is blank. The lookup table is read as it is now, not as of a pinned time.",
+	};
+
+	// where says in plain words where a function can be used, from the modes it is offered in.
+	function where(modes) {
+		if (modes.includes("cell") && modes.includes("calculated")) return "Cells and calculated columns";
+		return modes.includes("calculated") ? "Calculated columns only" : "Cells only";
+	}
+
+	// rows joins each function's help with its notes, in alphabetical order. functions is
+	// the table of formula-authoring.js, passed in so this module needs no other file.
+	function rows(allFunctions) {
+		const merged = new Map();
+		for (const mode of ["cell", "calculated"]) {
+			for (const item of allFunctions(mode)) {
+				const known = merged.get(item.name) || { ...item, modes: [] };
+				known.modes = [...new Set([...known.modes, ...item.modes])];
+				merged.set(item.name, known);
+			}
+		}
+		return [...merged.values()]
+			.sort((a, b) => a.name.localeCompare(b.name))
+			.map((item) => ({ name: item.name, signature: item.signature, description: item.description, example: item.example, where: where(item.modes), notes: notes[item.name] || "" }));
+	}
+
+	return { notes, rows, where };
+});
