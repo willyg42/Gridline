@@ -77,3 +77,10 @@ test("evaluates the finance number, date and text functions", () => {
 	assert.equal(run('=CONCAT("-", ",", ")", "(")'), "-,)(", "text that looks like an operator is still text");
 	assert.equal(run('=IF("-" = "-", "same", "diff")'), "same");
 });
+
+test("a lookup reads another table, so the browser reports it as a warehouse-only calculation", () => {
+	const resolvers = { reference: () => "EU", range: () => [] };
+	const result = evaluateFormulaExpression('=LOOKUP(A1, "DB.REF.REGIONS", "CODE", "MANAGER")', resolvers);
+	assert.match(String(result), /#LOOKUP!/);
+	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "DB.REF.REGIONS")', resolvers)), /#FORMULA!/);
+});

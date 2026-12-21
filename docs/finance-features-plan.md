@@ -139,7 +139,7 @@ Gaps, checked against the code on 2026-12-20:
 2. **Conditional measures in pivots** *(built, v0.83.0: one condition per value, one column and operator, no list of values)*, the counterpart of conditional sums and
    counts: a measure may carry a condition ("sum of net sales where status is
    Open"), compiled to one aggregate expression in the same grouping query.
-3. **Lookup columns.** A calculated column may bring in a column from a second
+3. **Lookup columns** *(built, v0.86.0 as a LOOKUP function: one key, a correlated subquery, key uniqueness checked and cached for ten minutes)*. A calculated column may bring in a column from a second
    governed table by an exact match on named key columns, compiled as a bounded
    join. The server checks that the key is unique in the lookup table and says
    plainly when it is not, rather than multiplying rows.

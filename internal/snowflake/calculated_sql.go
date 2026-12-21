@@ -22,6 +22,8 @@ type formulaNode struct {
 	kind     string
 	value    string
 	children []*formulaNode
+	// raw is set on a node that was already compiled (a lookup), kind "raw".
+	raw *sqlExpression
 }
 
 type formulaParser struct {
@@ -30,23 +32,31 @@ type formulaParser struct {
 }
 
 func compileCalculatedFormula(expression string, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
+	node, err := parseCalculatedFormula(expression)
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	return compileFormulaNode(node, resolveReference)
+}
+
+func parseCalculatedFormula(expression string) (*formulaNode, error) {
 	source := strings.TrimSpace(expression)
 	if !strings.HasPrefix(source, "=") {
-		return sqlExpression{}, errors.New("calculated-column formulas must start with =")
+		return nil, errors.New("calculated-column formulas must start with =")
 	}
 	tokens, err := tokenizeCalculatedFormula(strings.TrimSpace(strings.TrimPrefix(source, "=")))
 	if err != nil {
-		return sqlExpression{}, err
+		return nil, err
 	}
 	parser := formulaParser{tokens: tokens}
 	node, err := parser.parseExpression()
 	if err != nil {
-		return sqlExpression{}, err
+		return nil, err
 	}
 	if parser.position != len(parser.tokens) {
-		return sqlExpression{}, errors.New("calculated-column formula contains unexpected input")
+		return nil, errors.New("calculated-column formula contains unexpected input")
 	}
-	return compileFormulaNode(node, resolveReference)
+	return node, nil
 }
 
 func tokenizeCalculatedFormula(source string) ([]formulaToken, error) {
@@ -320,6 +330,8 @@ func compileFormulaNode(node *formulaNode, resolveReference func(string) (sqlExp
 		return sqlExpression{SQL: node.value}, nil
 	case "reference":
 		return resolveReference(node.value)
+	case "raw":
+		return *node.raw, nil
 	case "unary":
 		child, err := compileFormulaNode(node.children[0], resolveReference)
 		if err != nil {
@@ -362,6 +374,9 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		"IFERROR": {2, 2}, "IFS": {2, 40}, "ISBLANK": {1, 1}, "MOD": {2, 2}, "SIGN": {1, 1},
 		"FLOOR": {1, 1}, "CEILING": {1, 1}, "POWER": {2, 2}, "VALUE": {1, 1}, "QUARTER": {1, 1},
 		"EOMONTH": {2, 2}, "EDATE": {2, 2}, "CONTAINS": {2, 2}, "SUBSTITUTE": {3, 3},
+	}
+	if name == "LOOKUP" {
+		return sqlExpression{}, errors.New(lookupUsage)
 	}
 	rangeLimit, ok := allowedArguments[name]
 	if !ok {
