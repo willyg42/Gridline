@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.89.0 - 2026-12-20
+
 ### Added
 
 - **Finance keyboard shortcuts.** F4 in the formula bar cycles the reference at the
