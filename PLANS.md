@@ -9,6 +9,7 @@ place:
 | The ordered next steps, checked off as they land | [docs/improvement-plan.md](docs/improvement-plan.md) |
 | Small known gaps, rough edges and ideas | [docs/backlog.md](docs/backlog.md) |
 | Proposed features for finance users and spreadsheet power users, with the evidence behind them | [docs/finance-features-plan.md](docs/finance-features-plan.md) |
+| Proposed interface design changes, with the evidence behind them | [docs/ui-design-plan.md](docs/ui-design-plan.md) |
 | What changed in each release | [CHANGELOG.md](CHANGELOG.md) |
 | How it is built | [docs/architecture.md](docs/architecture.md) |
 | Finished designs, audits and the old build log | [docs/archive/](docs/archive/) |
