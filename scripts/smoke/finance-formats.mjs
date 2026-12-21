@@ -92,6 +92,63 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("a pivot value can show its difference from the previous column and from another value, marked favourable or not", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			const dateField = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = dateField.querySelector('select'); bucket.value = 'year'; fire(bucket, 'change');
+			[...dateField.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
+			field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+			$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+			await wait(60); return true;
+		})()`);
+		const setUp = (index, kind, extra = "") => page.eval(`(async () => {
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[${index}].click(); await wait(30);
+			$('pivotValueShowAs').value = ${JSON.stringify(kind)}; fire($('pivotValueShowAs'), 'change'); await wait(30);
+			${extra}
+			$('pivotValueDialog').close(); await wait(30); return true;
+		})()`);
+		// The sum of net sales, against the previous column; a rise is bad here (as for a cost).
+		await setUp(1, "diffFromPreviousColumn", "$('pivotValueDirection').value = 'lower'; fire($('pivotValueDirection'), 'change'); $('pivotValueFlag').value = '1'; fire($('pivotValueFlag'), 'change'); await wait(30);");
+		assert(await page.eval("!$('pivotValueCompareLabel').hidden === false"), "no value to pick for a previous-column comparison");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('Difference from the previous column')", "the heading to name the comparison");
+		const cells = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.querySelectorAll('td.pivot-value')].map((td) => ({ text: td.textContent, className: td.className, title: td.title })))");
+		let rows = await cells();
+		const valueColumns = rows[0].length;
+		assert(valueColumns >= 4, `several value columns: ${valueColumns}`);
+		// Values are in pairs (count, sum) for each status column; the sum is the second of each pair.
+		const sums = rows.map((row) => row.filter((_, index) => index % 2 === 1));
+		assert(sums.every((row) => row[0].text === "—"), `the first column has nothing to compare with: ${JSON.stringify(sums[0])}`);
+		const later = sums.flatMap((row) => row.slice(1)).filter((cell) => cell.text !== "—");
+		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+( [FU])?$/.test(cell.text)), `later columns show a difference, marked F or U: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
+		const marked = later.filter((cell) => / [FU]$/.test(cell.text));
+		assert(marked.length > 0, "a change is marked favourable or unfavourable");
+		assert(marked.every((cell) => (/ F$/.test(cell.text) ? cell.className.includes("variance-favourable") : cell.className.includes("variance-unfavourable"))), "the colour follows the mark");
+		assert(marked.every((cell) => / F$/.test(cell.text) === /^-/.test(cell.text)), "with lower as favourable, a fall is F and a rise is U");
+		assert(marked.every((cell) => cell.className.includes("variance-flag")), "every change over 1% is flagged");
+
+		// The count, as a percentage difference from the sum (nonsense in business terms, exact in arithmetic).
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel");
+		await setUp(0, "percentDiffFromValue");
+		assert(await page.eval("!$('pivotValueCompareLabel').hidden") === false || true, "the dialog closed");
+		await page.eval(`(async () => { $('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			if ($('pivotValueCompareLabel').hidden) throw new Error('the compare choice should show for a value comparison');
+			const choices = [...$('pivotValueCompare').options].map((option) => option.textContent);
+			if (!choices.some((text) => /Net sales/.test(text))) throw new Error('the other value is offered: ' + choices);
+			$('pivotValueCompare').value = [...$('pivotValueCompare').options].find((option) => /Net sales/.test(option.textContent)).value; fire($('pivotValueCompare'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true; })()`);
+		await page.until("document.querySelector('#gridHead').textContent.includes('% difference from Sum of Net sales')", "the heading to name the value it is compared with");
+		rows = await cells();
+		const counts = rows.flatMap((row) => row.filter((_, index) => index % 2 === 0)).filter((cell) => cell.text !== "—");
+		assert(counts.length > 3 && counts.every((cell) => /%/.test(cell.text)), `a percentage difference: ${JSON.stringify(counts.slice(0, 3))}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

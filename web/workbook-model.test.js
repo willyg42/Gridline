@@ -355,3 +355,20 @@ test("a connected table keeps only the automatic refresh intervals the control o
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 3, autoRefreshMinutes: 1 })).autoRefreshMinutes, 0, "a one-minute refresh is not offered");
 	assert.equal(connectedTableForWorksheet(createDetailWorksheet({ index: 4 })).autoRefreshMinutes, 0);
 });
+
+test("a pivot value keeps its variance settings only while it is a variance", () => {
+	const load = (measures) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.measures;
+	const [variance, plain, previous, junk] = load([
+		{ function: "sum", column: "x", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10 },
+		{ function: "sum", column: "y", showAs: "percentOfRow", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10 },
+		{ function: "sum", column: "z", showAs: "percentDiffFromPreviousColumn", flagAbove: 0 },
+		{ function: "sum", column: "w", showAs: "diffFromValue", compareTo: 7, direction: "sideways", flagAbove: -5 },
+	]);
+	assert.deepEqual(variance, { function: "sum", column: "x", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10 });
+	assert.equal(plain.compareTo, undefined);
+	assert.equal(plain.direction, undefined);
+	assert.equal(plain.flagAbove, undefined);
+	assert.equal(previous.flagAbove, 0, "a threshold of zero flags every change");
+	assert.equal(previous.compareTo, undefined);
+	assert.deepEqual([junk.compareTo, junk.direction, junk.flagAbove], [undefined, undefined, undefined]);
+});

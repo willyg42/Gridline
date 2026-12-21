@@ -11,10 +11,11 @@ import { renderPivotCost } from "./freshness.js";
 import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
+import { aggregateKey as measureKeyOf } from "./globals.js";
 import { aggregateFunctions, dateBuckets, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
@@ -401,6 +402,15 @@ function openValueSettings(measure) {
 	fillColumns(measure.function);
 	elements.pivotValueShowAs.replaceChildren(...showAsOptions.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueShowAs.value = measure.showAs;
+	// A value compared with another lists the other values of this pivot, by name.
+	const others = () => (state.pivotDraft?.measures || []).filter((other) => other !== measure && measureKeyOf(other) !== measureKeyOf(measure));
+	const fillCompare = () => {
+		elements.pivotValueCompare.replaceChildren(new Option("Choose a value…", ""), ...others().map((other) => new Option(pivotMeasureLabel(other), measureKeyOf(other))));
+		elements.pivotValueCompare.value = measure.compareTo && others().some((other) => measureKeyOf(other) === measure.compareTo) ? measure.compareTo : "";
+	};
+	fillCompare();
+	elements.pivotValueDirection.value = varianceChoice(measure).direction;
+	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueFunction.value = measure.function;
 	elements.pivotValueColumn.value = measure.column || "";
@@ -416,6 +426,21 @@ function openValueSettings(measure) {
 		elements.pivotValueColumn.value = reconciled.column;
 		measure.format = elements.pivotValueFormat.value;
 		measure.showAs = elements.pivotValueShowAs.value;
+		const variance = varianceChoice(measure);
+		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
+		elements.pivotValueDirectionLabel.hidden = !variance.variance;
+		elements.pivotValueFlagLabel.hidden = !variance.variance;
+		if (variance.variance) {
+			measure.direction = elements.pivotValueDirection.value;
+			const flag = elements.pivotValueFlag.value.trim();
+			if (flag !== "" && Number.isFinite(Number(flag)) && Number(flag) >= 0) measure.flagAbove = Number(flag);
+			else delete measure.flagAbove;
+		} else {
+			delete measure.direction;
+			delete measure.flagAbove;
+		}
+		if (variance.needsValue && elements.pivotValueCompare.value) measure.compareTo = elements.pivotValueCompare.value;
+		else delete measure.compareTo;
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
 		const named = withMeasureName(measure, elements.pivotValueName.value, state.availableColumns);
 		if (named.name) measure.name = named.name;
@@ -423,7 +448,7 @@ function openValueSettings(measure) {
 		// The box shows the default name until one is typed.
 		elements.pivotValueName.placeholder = defaultMeasureLabel(measure, state.availableColumns);
 	};
-	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals]) control.onchange = sync;
+	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = sync;
 	elements.pivotValueName.oninput = sync;
 	sync();
 	dialog.onclose = () => draftChanged();

@@ -143,6 +143,16 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters, and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
+- **Variance values.** In a value's settings, **Show values as** can be a
+  difference, or a percentage difference, from another value of the same pivot
+  (for example Actual against Budget, added as two values) or from the previous
+  column (for example this year against last). Say whether a higher or a lower
+  value is favourable (revenue or cost) and each change is marked **F** or **U**
+  and coloured; set a flag threshold in percent and changes at least that large
+  are marked with a bar so they can be commented on. A percentage is not shown
+  when the compared value is zero. These are worked out in the browser from the
+  pivot's exact totals, so they never query again, and a value that is blank or
+  an average in a subtotal row stays blank.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
   other field a Count of its non-blank values. A field dragged from Rows or
   Columns moves.

@@ -45,7 +45,7 @@
 		};
 	}
 
-	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn"];
+	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn"];
 
 	function normalizePivot(pivot) {
 		const source = pivot && typeof pivot === "object" ? pivot : {};
@@ -61,6 +61,13 @@
 				if (name) normalized.name = name;
 				if (["automatic", "number", "currency", "percent", "accounting", "thousands", "millions"].includes(measure.format)) normalized.format = measure.format;
 				if (showAsKinds.includes(measure.showAs) && measure.showAs !== "normal") normalized.showAs = measure.showAs;
+				// Variance settings: the value compared with, which direction is favourable, and a flag threshold (percent).
+				if (normalized.showAs && normalized.showAs.includes("iffFrom")) {
+					if (typeof measure.compareTo === "string" && measure.compareTo && measure.compareTo.length <= 200) normalized.compareTo = measure.compareTo;
+					if (measure.direction === "lower") normalized.direction = "lower";
+					const flag = Number(measure.flagAbove);
+					if (measure.flagAbove !== null && measure.flagAbove !== "" && measure.flagAbove !== undefined && Number.isFinite(flag) && flag >= 0 && flag <= 100000) normalized.flagAbove = flag;
+				}
 				if (measure.decimals !== null && measure.decimals !== "" && Number.isInteger(Number(measure.decimals)) && Number(measure.decimals) >= 0 && Number(measure.decimals) <= 6) normalized.decimals = Number(measure.decimals);
 				return normalized;
 			}) : [];
