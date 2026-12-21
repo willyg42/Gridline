@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.84.0 - 2026-12-20
+
 ### Added
 
 - **Fiscal calendar grouping in pivots.** Set the month the fiscal year starts in,
