@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.81.0 - 2026-12-20
+
 ### Added
 
 - **Control totals.** With a number column selected, the column statistics panel
