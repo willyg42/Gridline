@@ -82,13 +82,15 @@ export async function run(page, baseUrl) {
 		await page.until("!$('sqlDialog').open", "the query dialog to close");
 	});
 
-	await step("compact rows are the default and the toggle restores comfortable rows", async () => {
-		const height = () => page.eval("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height)");
-		assert(await height() === 30, "rows should be 30 px tall by default");
+	await step("standard rows are the default and the density button steps through comfortable and compact", async () => {
+		const sizes = "(() => { const td = document.querySelector('#gridBody tr td'); return [Math.round(td.getBoundingClientRect().height), Math.round(document.querySelector('#gridHead th').getBoundingClientRect().height), getComputedStyle(td).fontSize].join(' '); })()";
+		assert(await page.eval(sizes) === "28 36 12px", `standard rows, header and text by default: ${await page.eval(sizes)}`);
 		await page.eval("$('densityButton').click(); true");
-		await page.until("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height) === 43", "comfortable rows");
+		await page.until(`${sizes} === "34 40 13px" && /Comfortable/.test($('densityButton').title)`, "comfortable rows");
 		await page.eval("$('densityButton').click(); true");
-		await page.until("Math.round(document.querySelector('#gridBody tr td').getBoundingClientRect().height) === 30", "compact rows again");
+		await page.until(`${sizes} === "24 32 12px"`, "compact rows");
+		await page.eval("$('densityButton').click(); true");
+		await page.until(`${sizes} === "28 36 12px"`, "standard rows again");
 	});
 }
 

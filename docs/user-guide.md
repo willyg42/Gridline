@@ -345,6 +345,9 @@ the demo data never opens worksheets against the wrong tables.
 
 ## Knowing what you are looking at
 
+- **Row density.** The ☰ button beside the format controls steps the grid
+  through Standard (the default), Comfortable and Compact rows. The header and
+  the text size step with the rows, and your choice is kept in this browser.
 - **Greyed-out controls** say why they are unavailable: hover it, or click it and the
   reason appears at the foot of the window (for example "This is the first
   page"). It stays in the Tab order, so the keyboard reaches it too.

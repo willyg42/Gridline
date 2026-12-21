@@ -5,6 +5,19 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- **Three row densities.** The row density button now steps through Standard
+  (28 px rows, 12 px text, the new default), Comfortable (34 px, 13 px) and
+  Compact (24 px, 12 px); the header steps with them. The grid text is a
+  point larger than before at the default.
+- **One colour palette.** Colours come from a single themed set of tokens: 32
+  unused ones are gone and near-identical shades are merged. A few spots that
+  stayed light in dark mode (the change notice, the pinned-table button, the
+  control-total and variance colours, the row comparison) now follow the theme.
+  The field focus ring and the favourite star are darker in the light theme so
+  they stand out at 3:1. A test checks text and cue contrast in every theme.
+
 ## 0.95.0 - 2026-12-21
 
 ### Added
