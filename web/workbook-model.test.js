@@ -386,3 +386,9 @@ test("a pivot value keeps a condition only when it names a column and an operato
 	assert.equal(list.when, undefined);
 	assert.deepEqual(range.when, { column: "n", operator: "between", value: "1", valueTo: "9" });
 });
+
+test("a pivot keeps its fiscal year start only when it is not January", () => {
+	const load = (fiscalStart) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures: [{ function: "count", column: "" }], fiscalStart } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot;
+	assert.equal(load(4).fiscalStart, 4);
+	for (const value of [1, 0, 13, 4.5, "4", null, undefined]) assert.equal(load(value).fiscalStart, undefined, String(value));
+});

@@ -117,3 +117,18 @@ test("moving a worksheet stops at the ends", async () => {
 	assert.equal(items.find((item) => item.id === "delete").disabled, true, "the only worksheet cannot be deleted");
 	assert.equal(worksheetMenuItems(1, 3).find((item) => item.id === "move-right").disabled, false);
 });
+
+test("drilling into a fiscal year, quarter or period selects the dates it covers", async () => {
+	const { bucketRange } = await import("./worksheet-names.js");
+	assert.deepEqual(bucketRange("FY2027", "fy4"), ["2026-04-01", "2027-03-31"]);
+	assert.deepEqual(bucketRange("FY2027 Q1", "fq4"), ["2026-04-01", "2026-06-30"]);
+	assert.deepEqual(bucketRange("FY2027 Q4", "fq4"), ["2027-01-01", "2027-03-31"]);
+	assert.deepEqual(bucketRange("FY2027 P12", "fp4"), ["2027-03-01", "2027-03-31"]);
+	assert.deepEqual(bucketRange("FY2024 P02", "fp1"), ["2024-02-01", "2024-02-29"], "a leap February");
+	assert.deepEqual(bucketRange("FY2026", "fy1"), ["2026-01-01", "2026-12-31"]);
+	assert.deepEqual(bucketRange("FY2027 Q1", "fq10"), ["2026-10-01", "2026-12-31"]);
+	assert.equal(bucketRange("FY2027 Q1", "fy4"), null, "the label must fit the grouping");
+	assert.equal(bucketRange("2026-04-01", "fq4"), null);
+	const filters = drillDetailFilters([{ dimension: "business_date@fq4", value: "FY2027 Q2" }]);
+	assert.deepEqual(filters, [{ column: "business_date", operator: "between", value: "2026-07-01", valueTo: "2026-09-30" }]);
+});

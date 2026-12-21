@@ -14,10 +14,27 @@ export const numericColumns = (columns) => columns.filter((column) => numericTyp
 export const dateBuckets = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]];
 const bucketNames = dateBuckets.map(([name]) => name);
 
+// Fiscal buckets group a date by the fiscal year, quarter or period it is in, for a
+// fiscal year that starts in a given month: "fy4", "fq4" and "fp4" are the year,
+// quarter and period of a year starting in April. Their values are text such as
+// "FY2027 Q1"; the server works them out.
+const fiscalPattern = /^f([yqp])(1[0-2]|[1-9])$/;
+export const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const isFiscalBucket = (bucket) => fiscalPattern.test(String(bucket));
+export const fiscalBuckets = (startMonth) => [[`fy${startMonth}`, "Fiscal year"], [`fq${startMonth}`, "Fiscal quarter"], [`fp${startMonth}`, "Fiscal period"]];
+const fiscalNames = { y: "fiscal year", q: "fiscal quarter", p: "fiscal period" };
+
+// withFiscalStart moves a field key's fiscal bucket to another start month; other keys are unchanged.
+export function withFiscalStart(key, startMonth) {
+	const { column, bucket } = splitDimension(key);
+	const match = fiscalPattern.exec(bucket);
+	return match ? `${column}@f${match[1]}${startMonth}` : key;
+}
+
 // splitDimension separates a field key into its column and bucket ("" if none).
 export function splitDimension(key) {
 	const position = String(key).lastIndexOf("@");
-	if (position > 0 && bucketNames.includes(key.slice(position + 1))) return { column: key.slice(0, position), bucket: key.slice(position + 1) };
+	if (position > 0 && (bucketNames.includes(key.slice(position + 1)) || isFiscalBucket(key.slice(position + 1)))) return { column: key.slice(0, position), bucket: key.slice(position + 1) };
 	return { column: key, bucket: "" };
 }
 
@@ -38,5 +55,6 @@ export function dimensionLabel(columns, key) {
 	const { column, bucket } = splitDimension(key);
 	const base = columns.find((item) => item.key === column);
 	if (!base) return key;
-	return bucket ? `${base.label} (${bucket})` : base.label;
+	const fiscal = fiscalPattern.exec(bucket);
+	return bucket ? `${base.label} (${fiscal ? fiscalNames[fiscal[1]] : bucket})` : base.label;
 }

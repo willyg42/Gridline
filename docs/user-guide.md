@@ -143,6 +143,13 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters, and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
+- **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
+  in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
+  **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year
+  it ends in, so with an April start, April 2026 to March 2027 is FY2027, and
+  values read "FY2027", "FY2027 Q1" or "FY2027 P01". Changing the start month moves
+  the fields already grouped. Drilling into a fiscal group opens the dates it
+  covers. A 4-4-5 or 52/53-week calendar is not supported yet.
 - **Values limited to some rows.** In a value's settings, **Only rows where**
   limits the value to the rows that meet one condition, for example Sum of Net
   sales where Status equals Actual. Add the same field again with a different

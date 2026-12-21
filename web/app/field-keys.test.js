@@ -39,3 +39,18 @@ test("a bucketed date field splits into its column and bucket", () => {
 	assert.deepEqual(splitDimension("owner@home"), { column: "owner@home", bucket: "" });
 	assert.deepEqual(splitDimension("region"), { column: "region", bucket: "" });
 });
+
+test("fiscal buckets are recognised only for a start month from 1 to 12", async () => {
+	const { fiscalBuckets, isFiscalBucket, withFiscalStart } = await import("./field-keys.js");
+	assert.deepEqual(splitDimension("business_date@fq4"), { column: "business_date", bucket: "fq4" });
+	assert.deepEqual(splitDimension("business_date@fy12"), { column: "business_date", bucket: "fy12" });
+	for (const key of ["d@fq0", "d@fq13", "d@fq04", "d@fx4", "d@fy"]) assert.equal(splitDimension(key).bucket, "", key);
+	assert.equal(isFiscalBucket("fp7"), true);
+	assert.equal(isFiscalBucket("month"), false);
+	assert.deepEqual(fiscalBuckets(4).map(([value]) => value), ["fy4", "fq4", "fp4"]);
+	assert.equal(withFiscalStart("business_date@fq4", 10), "business_date@fq10");
+	assert.equal(withFiscalStart("business_date@month", 10), "business_date@month");
+	assert.equal(withFiscalStart("region", 10), "region");
+	const dates = [{ key: "business_date", label: "Business date", type: "date" }];
+	assert.equal(dimensionLabel(dates, "business_date@fq4"), "Business date (fiscal quarter)");
+});

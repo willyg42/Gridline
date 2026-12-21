@@ -102,6 +102,7 @@
 			...(source.grandTotalRow === false ? { grandTotalRow: false } : {}),
 			...(source.grandTotalColumn === false ? { grandTotalColumn: false } : {}),
 			...(source.subtotals === false ? { subtotals: false } : {}),
+			...(Number.isInteger(source.fiscalStart) && source.fiscalStart > 1 && source.fiscalStart <= 12 ? { fiscalStart: source.fiscalStart } : {}),
 			...([1000, 2000, 5000].includes(source.leafLimit) ? { leafLimit: source.leafLimit } : {}),
 			...(source.labelSort === "asc" || source.labelSort === "desc" ? { labelSort: source.labelSort } : {}),
 		};

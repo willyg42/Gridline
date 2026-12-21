@@ -5,6 +5,13 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Fiscal calendar grouping in pivots.** Set the month the fiscal year starts in,
+  then group a date field by fiscal year, quarter or period (FY2027, FY2027 Q1,
+  FY2027 P01). Worked out in the warehouse; drilling in selects the dates the
+  group covers.
+
 ## 0.83.0 - 2026-12-20
 
 ### Added
