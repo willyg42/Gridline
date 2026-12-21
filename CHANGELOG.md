@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.86.0 - 2026-12-20
+
 ### Added
 
 - **Lookup columns.** A calculated column can bring in a column of a second table
