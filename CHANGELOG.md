@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.82.0 - 2026-12-20
+
 ### Added
 
 - **Variance values in pivots.** A value can be shown as its difference, or
