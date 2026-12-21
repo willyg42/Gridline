@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Sort chips.** The sort now shows as chips beside the filter chips: click a
+  chip to reverse that column, or its × to remove it from the sort.
+- **Hidden columns are marked.** A notch on the next heading shows where columns
+  are hidden; hover it to see which, and click it to show them again. The
+  column count says how many are hidden.
+- **Number headings are right-aligned** over their values.
+
 ## 0.93.0 - 2026-12-21
 
 ### Added

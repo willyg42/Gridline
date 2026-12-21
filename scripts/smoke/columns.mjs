@@ -28,6 +28,19 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeColumnsButton').click(); true");
 	});
 
+	await step("marks where a column is hidden, counts it, and shows it again from the marker", async () => {
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden", "the columns panel");
+		await page.eval("document.querySelector('#columnList [data-column-key=restaurant] input[type=checkbox]').click(); $('closeColumnsButton').click(); true");
+		await page.until("document.querySelector('#gridHead th[data-column-key=net_sales] .hidden-columns-before')", "a hidden marker on the next heading");
+		const marker = await page.eval("({ title: document.querySelector('#gridHead .hidden-columns-marker').title, count: $('activeColumnCount').textContent })");
+		assert(marker.title.startsWith("1 hidden: Restaurant") && /1 hidden/.test(marker.count), `the marker and the count name it: ${JSON.stringify(marker)}`);
+		await page.eval("document.querySelector('#gridHead .hidden-columns-marker').click(); true");
+		await page.until("[...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('Restaurant')) && !document.querySelector('#gridHead .hidden-columns-marker') && !/hidden/.test($('activeColumnCount').textContent)", "the column to return from the marker");
+		const numeric = await page.eval("getComputedStyle(document.querySelector('#gridHead th[data-column-key=net_sales] .column-label')).textAlign");
+		assert(numeric === "right", `a number heading is right-aligned: ${numeric}`);
+	});
+
 	await step("arranges columns: pin, unfreeze, drag to reorder, freeze, resize, hide, search, reload, reset", async () => {
 		const order = "[...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey)";
 		const pinned = "[...document.querySelectorAll('#gridHead th.pinned-column')].map((th) => th.dataset.columnKey)";

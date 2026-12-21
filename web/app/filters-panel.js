@@ -7,6 +7,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
+import { sortChips, sortWith, sortWithout } from "./sort-model.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
 	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor,
@@ -146,9 +147,47 @@ function updateSecondFilterValue() {
 	scheduleDistinctFilterValues();
 }
 
+// renderSortChips shows each sort key as a chip: clicking it reverses that key,
+// and its × removes it from the sort.
+function renderSortChips() {
+	const chips = sortChips(state, (key) => state.availableColumns.find((column) => column.key === key)?.label || key);
+	if (!chips.length) return;
+	const wrapper = document.createElement("span");
+	wrapper.className = "filter-group-chip sort-chips";
+	const label = document.createElement("strong");
+	label.textContent = "Sort";
+	wrapper.append(label);
+	for (const chip of chips) {
+		const element = document.createElement("span");
+		element.className = "filter-chip sort-chip";
+		const flip = document.createElement("button");
+		flip.type = "button";
+		flip.className = "filter-edit";
+		flip.textContent = chip.text;
+		flip.title = chip.title;
+		flip.addEventListener("click", () => {
+			Object.assign(state, sortWith(state, chip.column, chip.direction === "asc" ? "desc" : "asc"));
+			actions.resetPaging("Reversing the sort…");
+		});
+		const remove = document.createElement("button");
+		remove.type = "button";
+		remove.textContent = "×";
+		remove.title = "Remove from the sort";
+		remove.setAttribute("aria-label", `Remove ${chip.text.replace(/^\d+\. /, "")} from the sort`);
+		remove.addEventListener("click", () => {
+			Object.assign(state, sortWithout(state, chip.column));
+			actions.resetPaging("Updating the sort…");
+		});
+		element.append(flip, remove);
+		wrapper.append(element);
+	}
+	elements.filterChips.append(wrapper);
+}
+
 function renderFilterChips() {
 	elements.filterChips.replaceChildren();
-	elements.filterChips.hidden = state.filters.length === 0;
+	elements.filterChips.hidden = state.filters.length === 0 && !state.sort;
+	renderSortChips();
 	groupedFilters(state.filters).forEach((group, groupIndex) => {
 		const wrapper = document.createElement("span");
 		wrapper.className = "filter-group-chip";

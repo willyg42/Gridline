@@ -153,7 +153,7 @@ Missing or partial:
    query can be cancelled by button and by Escape with the previous page left
    intact; the zero-row state clears filters in one click.
 
-### Step 2: visible state *(S, evidence-backed)*
+### Step 2: visible state *(S, evidence-backed)* *(built, v0.94.0: sort chips that reverse or remove a key, a hidden-column notch that names and restores them, a hidden count, and right-aligned number headings)*
 
 1. Sorts appear as chips next to the filter chips (field, direction, order),
    removable one at a time.

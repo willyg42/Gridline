@@ -247,6 +247,19 @@ export function freezeThroughColumn(index) {
 	freezeColumns(state.page.columns.slice(0, index + 1).map((column) => column.key));
 }
 
+// showColumns shows hidden columns again, as the header's hidden marker does,
+// with one read from Snowflake for all of them.
+export function showColumns(keys) {
+	const before = layoutSnapshot(state.columnLayout);
+	let layout = { ...state.columnLayout };
+	for (const key of keys) layout = { ...layout, ...withVisibility(layout, key, true) };
+	Object.assign(state.columnLayout, { hidden: layout.hidden, pinned: layout.pinned });
+	recordLayoutChange(before);
+	actions.persistWorkbook();
+	renderColumnPanel();
+	actions.resetPaging(keys.length === 1 ? "Adding column from Snowflake…" : `Adding ${keys.length} columns from Snowflake…`);
+}
+
 export function hideColumn(key) {
 	toggleColumnVisibility(key, false);
 }

@@ -132,3 +132,21 @@ export function columnPinnedOffsets(columns, gutter = 52) {
 	}
 	return offsets;
 }
+
+// hiddenRuns finds, for each shown column, the hidden columns just before it in
+// the layout's order, and the hidden columns after the last shown one, so the
+// header can mark where columns were hidden.
+export function hiddenRuns(layout, shownKeys) {
+	const shown = new Set(shownKeys);
+	const hidden = new Set(layout.hidden);
+	const before = new Map();
+	let pending = [];
+	for (const key of layout.order) {
+		if (hidden.has(key)) pending.push(key);
+		else if (shown.has(key)) {
+			if (pending.length) before.set(key, pending);
+			pending = [];
+		}
+	}
+	return { before, after: pending };
+}

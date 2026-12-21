@@ -31,6 +31,12 @@ the source table.
   headings are numbered 1, 2, 3 and 4. Shift+click a column again to reverse it,
   or use Then sort in the right-click menu; a plain click goes back to one
   column. Sorting, filtering and search all run in Snowflake over the whole table.
+- The sort shows as chips beside the filter chips, above the grid: click a chip
+  to reverse that column, or its × to remove it from the sort.
+- Where columns are hidden, a blue notch sits on the edge of the next heading
+  (or the last one); hover it to see which, and click it to show them again.
+  The column count says how many are hidden. Number headings are right-aligned
+  over their values.
 - **Rows available** is the size of the whole table. While a search or filter
   applies, **Matching rows** counts the rows it selects when you ask.
 - Click a column's letter to select the whole column, then **Column
