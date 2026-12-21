@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.102.0 - 2026-12-21
+
 ### Added
 
 - Screen readers read the grid as a spreadsheet grid. Rows are numbered from
