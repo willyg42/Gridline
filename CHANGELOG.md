@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.83.0 - 2026-12-20
+
 ### Added
 
 - **Values limited to some rows in pivots.** A pivot value can carry a condition
