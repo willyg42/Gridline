@@ -3,6 +3,7 @@ package snowflake
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -374,6 +375,8 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		"IFERROR": {2, 2}, "IFS": {2, 40}, "ISBLANK": {1, 1}, "MOD": {2, 2}, "SIGN": {1, 1},
 		"FLOOR": {1, 1}, "CEILING": {1, 1}, "POWER": {2, 2}, "VALUE": {1, 1}, "QUARTER": {1, 1},
 		"EOMONTH": {2, 2}, "EDATE": {2, 2}, "CONTAINS": {2, 2}, "SUBSTITUTE": {3, 3},
+		"SWITCH": {3, 41}, "MIN": {1, 20}, "MAX": {1, 20}, "DATE": {3, 3}, "WEEKDAY": {1, 2},
+		"DAYS": {2, 2}, "DATEDIF": {3, 3}, "FIND": {2, 3}, "TEXT": {2, 2},
 	}
 	if name == "LOOKUP" {
 		return sqlExpression{}, errors.New(lookupUsage)
@@ -459,6 +462,79 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		return sqlExpression{SQL: "(POSITION(LOWER(TO_VARCHAR(" + sqlArguments[1] + ")), LOWER(TO_VARCHAR(" + sqlArguments[0] + "))) > 0)", Args: reorderedArgs(arguments, 1, 0)}, nil
 	case "SUBSTITUTE":
 		return sqlExpression{SQL: "REPLACE(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + "), TO_VARCHAR(" + sqlArguments[2] + "))", Args: allArgs}, nil
+	case "SWITCH":
+		// SWITCH(value, match, result, ..., [default]): an odd number of arguments after the
+		// value ends with the default.
+		var builder strings.Builder
+		builder.WriteString("CASE " + sqlArguments[0])
+		rest := sqlArguments[1:]
+		for len(rest) >= 2 {
+			builder.WriteString(" WHEN " + rest[0] + " THEN " + rest[1])
+			rest = rest[2:]
+		}
+		if len(rest) == 1 {
+			builder.WriteString(" ELSE " + rest[0])
+		}
+		builder.WriteString(" END")
+		return sqlExpression{SQL: builder.String(), Args: allArgs}, nil
+	case "MIN", "MAX":
+		// Row-wise: the smallest or largest of the values, ignoring blanks and text.
+		function := map[string]string{"MIN": "LEAST_IGNORE_NULLS", "MAX": "GREATEST_IGNORE_NULLS"}[name]
+		for index := range sqlArguments {
+			sqlArguments[index] = "TRY_TO_DOUBLE(TO_VARCHAR(" + sqlArguments[index] + "))"
+		}
+		return sqlExpression{SQL: function + "(" + strings.Join(sqlArguments, ", ") + ")", Args: allArgs}, nil
+	case "DATE":
+		// Months and days outside their range roll over into the next period, as in a spreadsheet.
+		return sqlExpression{SQL: "DATE_FROM_PARTS(TRUNC(" + sqlArguments[0] + "), TRUNC(" + sqlArguments[1] + "), TRUNC(" + sqlArguments[2] + "))", Args: allArgs}, nil
+	case "WEEKDAY":
+		kind := "1"
+		if len(nodes) == 2 {
+			if nodes[1].kind != "number" || !containsString([]string{"1", "2", "3"}, nodes[1].value) {
+				return sqlExpression{}, errors.New("function WEEKDAY expects a type of 1 (Sunday is 1), 2 (Monday is 1) or 3 (Monday is 0)")
+			}
+			kind = nodes[1].value
+		}
+		day := "DAYOFWEEKISO(TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + ")))"
+		expression := map[string]string{"1": "(MOD(" + day + ", 7) + 1)", "2": day, "3": "(" + day + " - 1)"}[kind]
+		return sqlExpression{SQL: expression, Args: reorderedArgs(arguments, 0)}, nil
+	case "DAYS":
+		return sqlExpression{SQL: "DATEDIFF('day', TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[1] + ")), TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + ")))", Args: reorderedArgs(arguments, 1, 0)}, nil
+	case "DATEDIF":
+		// Whole days, months or years from the first date to the second; blank when the second is earlier.
+		unit := ""
+		if nodes[2].kind == "string" {
+			unit = strings.ToUpper(strings.TrimSpace(nodes[2].value))
+		}
+		start := "TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + "))"
+		end := "TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[1] + "))"
+		switch unit {
+		case "D":
+			return sqlExpression{SQL: "IFF(" + end + " >= " + start + ", DATEDIFF('day', " + start + ", " + end + "), NULL)", Args: reorderedArgs(arguments, 1, 0, 0, 1)}, nil
+		case "M", "Y":
+			months := "IFF(" + end + " >= " + start + ", DATEDIFF('month', " + start + ", " + end + ") - IFF(DAY(" + end + ") < DAY(" + start + "), 1, 0), NULL)"
+			if unit == "Y" {
+				months = "FLOOR(" + months + " / 12)"
+			}
+			return sqlExpression{SQL: months, Args: reorderedArgs(arguments, 1, 0, 0, 1, 1, 0)}, nil
+		}
+		return sqlExpression{}, errors.New(`function DATEDIF expects "D", "M" or "Y" as its unit, written as text`)
+	case "FIND":
+		// Case-sensitive, counting from 1; blank when the text is not found.
+		position := "1"
+		if len(sqlArguments) == 3 {
+			position = sqlArguments[2]
+		}
+		return sqlExpression{SQL: "NULLIF(POSITION(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + "), " + position + "), 0)", Args: allArgs}, nil
+	case "TEXT":
+		if nodes[1].kind != "string" {
+			return sqlExpression{}, errors.New("function TEXT expects its format as text, such as \"#,##0.00\" or \"yyyy-mm-dd\"")
+		}
+		sql, err := textFormatSQL(arguments[0].SQL, nodes[1].value)
+		if err != nil {
+			return sqlExpression{}, err
+		}
+		return sqlExpression{SQL: sql, Args: reorderedArgs(arguments, 0)}, nil
 	case "CONCAT":
 		for index := range sqlArguments {
 			sqlArguments[index] = "COALESCE(TO_VARCHAR(" + sqlArguments[index] + "), '')"
@@ -485,4 +561,38 @@ func containsString(values []string, candidate string) bool {
 		}
 	}
 	return false
+}
+
+// textDateFormats are the date formats TEXT accepts, with the warehouse's format for each.
+var textDateFormats = map[string]string{
+	"yyyy-mm-dd": "YYYY-MM-DD", "dd/mm/yyyy": "DD/MM/YYYY", "mm/dd/yyyy": "MM/DD/YYYY", "dd-mmm-yyyy": "DD-MON-YYYY",
+	"mmm yyyy": "MON YYYY", "mmmm yyyy": "MMMM YYYY", "yyyy-mm": "YYYY-MM", "yyyy": "YYYY", "mmm": "MON", "mmmm": "MMMM",
+}
+
+var textNumberFormat = regexp.MustCompile(`^(#,##)?0(?:\.(0{1,6}))?(%)?$`)
+
+// textFormatSQL turns a value into text in one of a short list of formats: numbers as
+// 0, 0.00, #,##0, #,##0.00 or either with a trailing %, and dates as listed in
+// textDateFormats. Anything else is refused with the list, so a format is never
+// guessed at.
+func textFormatSQL(value, format string) (string, error) {
+	lowered := strings.ToLower(strings.TrimSpace(format))
+	if layout, ok := textDateFormats[lowered]; ok {
+		return "TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR(" + value + ")), '" + layout + "')", nil
+	}
+	if match := textNumberFormat.FindStringSubmatch(strings.TrimSpace(format)); match != nil {
+		digits := "999999999999990"
+		if match[1] != "" {
+			digits = "999,999,999,999,990"
+		}
+		if match[2] != "" {
+			digits += "." + match[2]
+		}
+		number := "TRY_TO_DOUBLE(TO_VARCHAR(" + value + "))"
+		if match[3] != "" {
+			return "(TO_VARCHAR(" + number + " * 100, 'FM" + digits + "') || '%')", nil
+		}
+		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", nil
+	}
+	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
 }

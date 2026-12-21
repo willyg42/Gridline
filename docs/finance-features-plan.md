@@ -131,7 +131,7 @@ Gaps, checked against the code on 2026-12-20:
 
 ### Step 2: formulas the way finance writes them *(L, evidence-backed list, inferred mapping)*
 
-1. **More row-level functions in calculated columns** *(first batch built, v0.79.0: `IFERROR`, `IFS`, `ISBLANK`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`, `VALUE`, `QUARTER`, `EOMONTH`, `EDATE`, `CONTAINS`, `SUBSTITUTE`; still to do: `SWITCH`, row-wise `MIN`/`MAX`, `DATE`, `WEEKDAY`, date differences, `FIND`, `TEXT`)*, each validated by the
+1. **More row-level functions in calculated columns** *(built: v0.79.0 `IFERROR`, `IFS`, `ISBLANK`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`, `VALUE`, `QUARTER`, `EOMONTH`, `EDATE`, `CONTAINS`, `SUBSTITUTE`; v0.87.0 `SWITCH`, row-wise `MIN`/`MAX`, `DATE`, `WEEKDAY`, `DAYS`, `DATEDIF`, `FIND`, `TEXT`)*, each validated by the
    server allowlist and compiled to Snowflake: `IFERROR`, `IFS` and `SWITCH`,
    `MIN`, `MAX`, `MOD`, `SIGN`, `FLOOR`, `CEILING`, `POWER`, `VALUE`, `ISBLANK`,
    `DATE`, `EOMONTH`, `EDATE`, `QUARTER`, `WEEKDAY`, date differences, `FIND`,

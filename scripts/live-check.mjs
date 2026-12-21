@@ -411,6 +411,54 @@ try {
 		console.log(`       ${page.rows.length} rows agree with their own lookup; repeated key: ${refusal.slice(0, 90)}…`);
 	});
 
+	await check("the date, text and lookup-style functions agree between the warehouse and the browser engine", async () => {
+		const { createRequire } = await import("node:module");
+		const { evaluateFormulaExpression } = createRequire(import.meta.url)("../web/formula-engine.js");
+		const formulas = [
+			["switch", '=SWITCH([REGION], "Central", "C", "West", "W", "other")', "text"],
+			["min", "=MIN([NET_SALES], [TRANSACTIONS], 1000000)", "number"],
+			["max", "=MAX([NET_SALES], [TRANSACTIONS], 1)", "number"],
+			["date", "=DATE(YEAR([BUSINESS_DATE]), 13, 31)", "text"],
+			["weekday1", "=WEEKDAY([BUSINESS_DATE])", "number"],
+			["weekday2", "=WEEKDAY([BUSINESS_DATE], 2)", "number"],
+			["weekday3", "=WEEKDAY([BUSINESS_DATE], 3)", "number"],
+			["days", '=DAYS([BUSINESS_DATE], "2020-01-01")', "number"],
+			["datedifd", '=DATEDIF("2020-01-31", [BUSINESS_DATE], "D")', "number"],
+			["datedifm", '=DATEDIF("2020-01-31", [BUSINESS_DATE], "M")', "number"],
+			["datedify", '=DATEDIF("2020-01-31", [BUSINESS_DATE], "Y")', "number"],
+			["find", '=FIND("-", [ORDER_ID])', "number"],
+			["find2", '=FIND("0", [ORDER_ID], 6)', "number"],
+			["text1", '=TEXT([NET_SALES], "#,##0.00")', "text"],
+			["text2", '=TEXT([NET_SALES], "0")', "text"],
+			["text3", '=TEXT([NET_SALES] / 100000, "0.0%")', "text"],
+			["text4", '=TEXT([TRANSACTIONS] * 1000, "#,##0")', "text"],
+			["text5", '=TEXT([BUSINESS_DATE], "mmm yyyy")', "text"],
+			["text6", '=TEXT([BUSINESS_DATE], "dd/mm/yyyy")', "text"],
+			["text7", '=TEXT([BUSINESS_DATE], "mmmm")', "text"],
+		];
+		const calculatedColumns = formulas.map(([id, expression, type]) => ({ key: `__calculated__${id}`, name: id, expression, type }));
+		const page = await pageAt(sessionSpec({ limit: 25, calculatedColumns }), 1);
+		assert(page.rows.length >= 10, `rows: ${page.rows.length}`);
+		let compared = 0;
+		for (const row of page.rows) {
+			const resolvers = { reference: (name) => row[name] ?? row[String(name).toUpperCase()], range: () => [] };
+			for (const [id, expression] of formulas) {
+				const want = evaluateFormulaExpression(expression.replace(/\[([A-Z_]+)\]/g, (_, name) => JSON.stringify(row[name])), resolvers);
+				const got = row[`__calculated__${id}`];
+				const wantText = typeof want === "number" ? String(want) : String(want);
+				const same = typeof want === "number" ? Math.abs(Number(got) - want) < 1e-6 : String(got).slice(0, 10) === wantText.slice(0, 10) || String(got) === wantText;
+				assert(same, `${id} for ${JSON.stringify({ date: row.BUSINESS_DATE, sales: row.NET_SALES, tx: row.TRANSACTIONS, region: row.REGION, order: row.ORDER_ID })}: warehouse ${JSON.stringify(got)}, browser ${JSON.stringify(want)}`);
+				compared += 1;
+			}
+		}
+		console.log(`       ${compared} values agree across ${page.rows.length} rows`);
+		const blank = await pageAt(sessionSpec({ limit: 25, calculatedColumns: [
+			{ key: "__calculated__nf", name: "nf", expression: '=FIND("zzz", [ORDER_ID])', type: "number" },
+			{ key: "__calculated__ne", name: "ne", expression: '=DATEDIF([BUSINESS_DATE], "2000-01-01", "D")', type: "number" },
+		] }), 1);
+		assert(blank.rows.every((row) => row.__calculated__nf === null && row.__calculated__ne === null), "a missing find and a reversed date range are blank in the warehouse");
+	});
+
 } catch (error) {
 	results.push(false);
 	console.log(`live check could not run: ${error.message}`);

@@ -84,3 +84,45 @@ test("a lookup reads another table, so the browser reports it as a warehouse-onl
 	assert.match(String(result), /#LOOKUP!/);
 	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "DB.REF.REGIONS")', resolvers)), /#FORMULA!/);
 });
+
+test("SWITCH, DATE, WEEKDAY, DAYS and DATEDIF follow spreadsheet rules", () => {
+	const run = (expression) => evaluateFormulaExpression(expression, { reference: () => "", range: () => [] });
+	assert.equal(run('=SWITCH("b", "a", 1, "b", 2, 9)'), 2);
+	assert.equal(run('=SWITCH("z", "a", 1, "b", 2, 9)'), 9, "the default");
+	assert.equal(run('=SWITCH("z", "a", 1, "b", 2)'), "", "no match and no default is blank");
+	assert.equal(run('=SWITCH(2, 1, "one", 2, "two")'), "two");
+	assert.equal(run("=DATE(2026, 12, 31)"), "2026-12-31");
+	assert.equal(run("=DATE(2026, 13, 1)"), "2027-01-01", "month 13 rolls into next year");
+	assert.equal(run("=DATE(2026, 3, 0)"), "2026-02-28", "day 0 is the last day of the month before");
+	assert.equal(run("=DATE(2024, 2, 30)"), "2024-03-01");
+	// 2026-12-20 is a Sunday.
+	assert.deepEqual([1, 2, 3].map((type) => run(`=WEEKDAY("2026-12-20", ${type})`)), [1, 7, 6]);
+	assert.equal(run('=WEEKDAY("2026-12-21")'), 2, "Monday counts 2 by default");
+	assert.equal(run('=WEEKDAY("2026-12-21", 5)'), "#NUM!");
+	assert.equal(run('=DAYS("2026-03-01", "2026-02-01")'), 28);
+	assert.equal(run('=DAYS("2026-02-01", "2026-03-01")'), -28);
+	assert.equal(run('=DATEDIF("2020-01-31", "2026-12-20", "Y")'), 6);
+	assert.equal(run('=DATEDIF("2020-01-31", "2026-12-20", "M")'), 82, "the 20th is before the 31st, so the last month is not whole");
+	assert.equal(run('=DATEDIF("2026-12-01", "2026-12-20", "D")'), 19);
+	assert.equal(run('=DATEDIF("2026-12-20", "2026-12-01", "D")'), "#NUM!");
+	assert.equal(run('=DATEDIF("2026-01-01", "2026-12-01", "Q")'), "#NUM!");
+});
+
+test("FIND, TEXT and row-wise MIN and MAX", () => {
+	const run = (expression) => evaluateFormulaExpression(expression, { reference: () => "", range: () => [] });
+	assert.equal(run('=FIND("-", "AB-12-3")'), 3);
+	assert.equal(run('=FIND("-", "AB-12-3", 4)'), 6);
+	assert.equal(run('=FIND("b", "AB")'), "#VALUE!", "case matters");
+	assert.equal(run('=FIND("z", "AB")'), "#VALUE!");
+	assert.equal(run('=TEXT(1234.565, "#,##0.00")'), "1,234.57");
+	assert.equal(run('=TEXT(1234.5, "0")'), "1,235".replace(",", ""));
+	assert.equal(run('=TEXT(-1234.5, "#,##0.0")'), "-1,234.5");
+	assert.equal(run('=TEXT(0.256, "0.0%")'), "25.6%");
+	assert.equal(run('=TEXT(0.5, "0%")'), "50%");
+	assert.equal(run('=TEXT("2026-12-20", "mmm yyyy")'), "Dec 2026");
+	assert.equal(run('=TEXT("2026-03-05", "dd/mm/yyyy")'), "05/03/2026");
+	assert.equal(run('=TEXT("2026-03-05", "mmmm")'), "March");
+	assert.equal(run('=TEXT(5, "0.000000000")'), "#VALUE!", "an unsupported format is refused");
+	assert.equal(run("=MIN(3, 1, 2)"), 1);
+	assert.equal(run("=MAX(3, 1, 2)"), 3);
+});
