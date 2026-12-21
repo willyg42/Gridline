@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.88.0 - 2026-12-20
+
 ### Added
 
 - **Function reference.** A page listing every formula function with what it does,
