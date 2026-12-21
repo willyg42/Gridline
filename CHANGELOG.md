@@ -5,6 +5,10 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Tests for startup**: how the data mode, identity, staged export and Snowflake settings are read from the environment (and refused when wrong), the access token (kept private, reused after a restart, never printed to a log), the listen address, and a local run in demo mode. The root package goes from 27% to 49% coverage.
+
 ## 0.75.0 - 2026-12-20
 
 ### Added
