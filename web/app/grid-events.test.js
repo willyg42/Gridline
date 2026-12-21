@@ -64,7 +64,7 @@ function setUp() {
 		formulas: {}, values: {}, formats: {}, formulaValueCache: new Map(), calculatedColumnCache: new Map(),
 		worksheets: [{ id: "w1", objects: [{ type: "connectedTable", id: "t1", name: "Orders" }], activeObjectId: "t1" }], activeWorksheetId: "w1",
 		locationBack: [], locationForward: [], lastGridScrollTop: 0, virtualRenderFrame: 0, availableColumns: [], connectedTableError: "",
-		editUndo: [], editRedo: [], draggingSelection: false, fillDrag: null, pendingPaste: null, formulaEditing: false,
+		editUndo: [], editRedo: [], draggingSelection: false, fillDrag: null, pendingPaste: null, formulaEditing: false, showFormulas: false,
 	});
 	showPage(makePage(1, 4, { next: "c2" }), 1, "");
 }
@@ -670,21 +670,23 @@ test("Ctrl+R fills right across the selection", () => {
 function candidateCombos() {
 	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
 	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter"].map((name) => `Shift+${name}`);
-	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
+	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-", ";", "`"];
 	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
-	return [...plain, ...shifted, ...jumps, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
+	const alt = ["=", "-", ";", "`", "D", "A"].map((name) => `Alt+${name}`);
+	return [...plain, ...shifted, ...jumps, ...alt, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
 }
 
 function pressFor(combo) {
 	const parts = combo.split("+");
 	const name = parts.at(-1) || "+";
 	const ctrlKey = parts.includes("Ctrl");
+	const altKey = parts.includes("Alt");
 	const shiftKey = parts.includes("Shift") && parts.length > 1;
 	const letter = /^[A-Za-z]$/.test(name);
 	return {
 		key: letter ? (shiftKey ? name.toUpperCase() : name.toLowerCase()) : name,
-		code: letter ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : name === "/" ? "Slash" : "",
-		ctrlKey, shiftKey, metaKey: false, altKey: false, target: null,
+		code: letter ? `Key${name.toUpperCase()}` : /^\d$/.test(name) ? `Digit${name}` : { "/": "Slash", ";": "Semicolon", "`": "Backquote", "=": "Equal", "-": "Minus" }[name] || "",
+		ctrlKey, shiftKey, metaKey: false, altKey, target: null,
 		prevented: 0, preventDefault() { this.prevented += 1; }, stopPropagation() {},
 	};
 }
@@ -768,4 +770,49 @@ test("Ctrl+Shift with 1, 3, 4 or 5 formats the selection by the key's position",
 	const other = { ...key("@", { ctrlKey: true, shiftKey: true }), code: "Digit2" };
 	events.onGridKeydown(other);
 	assert.equal(other.prevented, 0, "Ctrl+Shift+2 is not a format shortcut");
+});
+
+test("Alt+= puts a sum of the numbers above in the active cell, as one undoable edit", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 3, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	const press = { ...key("=", { altKey: true }), code: "Equal" };
+	events.onGridKeydown(press);
+	assert.equal(press.prevented, 1);
+	const formulas = Object.values(state.formulas);
+	assert.equal(formulas.length, 1);
+	assert.equal(formulas[0].expression, "=SUM(A1:A3)");
+	assert.equal(state.editUndo.at(-1).label, "Autosum");
+});
+
+test("Alt+= with a range selected puts a sum under each column of it", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
+	events.onGridKeydown({ ...key("=", { altKey: true }), code: "Equal" });
+	assert.deepEqual(Object.values(state.formulas).map((formula) => formula.expression), ["=SUM(A1:A3)"]);
+});
+
+test("Alt+= with nothing to add up says so and changes nothing", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	events.onGridKeydown({ ...key("=", { altKey: true }), code: "Equal" });
+	assert.deepEqual(state.formulas, {});
+	assert.equal(state.editUndo.length, 0);
+	assert.ok(named("showToast").length + toasts.length >= 1);
+});
+
+test("Ctrl+; enters today's date in the active cell and Ctrl+` toggles showing formulas", () => {
+	setUp();
+	state.page.columns[1] = { ...state.page.columns[1], type: "date" };
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 };
+	const today = key(";", { ctrlKey: true });
+	events.onGridKeydown(today);
+	assert.equal(today.prevented, 1);
+	assert.equal(Object.values(state.values).length, 1);
+	assert.match(String(Object.values(state.values)[0]), /^\d{4}-\d{2}-\d{2}/);
+	assert.equal(state.editUndo.at(-1).label, "Insert today's date");
+	const show = key("`", { ctrlKey: true });
+	events.onGridKeydown(show);
+	assert.equal(state.showFormulas, true);
+	events.onGridKeydown(show);
+	assert.equal(state.showFormulas, false);
 });

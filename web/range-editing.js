@@ -155,6 +155,30 @@
 		return { kind: "date", start: dates[0], step: dates[1] - dates[0] };
 	}
 
+	// cycleReference moves the cell reference at the caret to its next form: A1, then $A$1
+	// (both fixed), A$1 (row fixed), $A1 (column fixed), then back to A1. It skips text in
+	// quotes and a name followed by a bracket (LOG10(...)). It returns the new text and the span
+	// of the changed reference, or null when the caret is not in a reference.
+	function cycleReference(text, caret) {
+		const source = String(text);
+		let quoted = false;
+		for (let index = 0; index < source.length; index += 1) {
+			if (source[index] === '"') { quoted = !quoted; continue; }
+			if (quoted) continue;
+			const match = source.slice(index).match(/^(\$?)([A-Za-z]+)(\$?)(\d+)/);
+			if (!match || /[A-Za-z0-9_$]/.test(source[index - 1] || "")) continue;
+			const end = index + match[0].length;
+			if (/[A-Za-z0-9_(]/.test(source[end] || "")) { index = end - 1; continue; }
+			if (caret >= index && caret <= end) {
+				const next = { "00": [1, 1], "11": [0, 1], "01": [1, 0], "10": [0, 0] }[`${match[1] ? 1 : 0}${match[3] ? 1 : 0}`];
+				const reference = `${next[0] ? "$" : ""}${match[2]}${next[1] ? "$" : ""}${match[4]}`;
+				return { text: source.slice(0, index) + reference + source.slice(end), start: index, end: index + reference.length };
+			}
+			index = end - 1;
+		}
+		return null;
+	}
+
 	function projectSeries(series, targetIndex) {
 		if (!series) return null;
 		const projected = series.start + (series.step * targetIndex);
@@ -165,5 +189,5 @@
 		return projectSeries(inferSeries(values), targetIndex);
 	}
 
-	return { applyOverlayChanges, calculateFillTarget, inferSeries, parseTabularText, projectSeries, seriesValue, translateFormula, translateReference, validateMatrix };
+	return { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, parseTabularText, projectSeries, seriesValue, translateFormula, translateReference, validateMatrix };
 });

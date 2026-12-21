@@ -17,6 +17,8 @@ import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { goToReference } from "./navigation.js";
+import { autosumSelection } from "./autosum.js";
+import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
 
 const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
@@ -68,6 +70,23 @@ export function onGridKeydown(event) {
 	if (event.key === "F2") {
 		event.preventDefault();
 		focusFormulaBar();
+		return;
+	}
+	// Alt+= adds up the numbers next to the cell, Ctrl+; enters today's date, and Ctrl+` shows
+	// formulas instead of values. The key is read by position where a layout changes the character.
+	if (event.altKey && !modifier && !event.shiftKey && (event.key === "=" || event.code === "Equal")) {
+		event.preventDefault();
+		autosumSelection();
+		return;
+	}
+	if (modifier && !event.altKey && !event.shiftKey && (event.key === ";" || event.code === "Semicolon")) {
+		event.preventDefault();
+		insertToday();
+		return;
+	}
+	if (modifier && !event.altKey && !event.shiftKey && (event.key === "`" || event.code === "Backquote")) {
+		event.preventDefault();
+		toggleShowFormulas();
 		return;
 	}
 	if (startsTyping(event)) {

@@ -248,7 +248,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	}
 	const cellFormat = formatForCell(rowIndex, columnIndex);
 	const value = getCellValue(rowIndex, columnIndex);
-	setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+	if (state.showFormulas && formula) {
+		cell.classList.add("showing-formula");
+		cell.textContent = formula.expression;
+	} else {
+		setCellContent(cell, value, column.type, column.format, cellFormat, Boolean(column.calculated));
+	}
 	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
 	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
 	if (hint) cell.title = formula ? `${hint}\n${formula.expression}` : hint;
