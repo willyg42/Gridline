@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.90.0 - 2026-12-20
+
 ### Added
 
 - **A record for very large exports.** A large export that Snowflake prepares in
