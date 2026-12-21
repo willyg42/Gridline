@@ -98,6 +98,30 @@ export function exportSavedText(body, pivotShowing, formatNumber, knownRows, sav
 	return note ? `Saved ${savedName}.${note}` : `Saved ${savedName}`;
 }
 
+// exportRecordText is a plain note of where an export came from, for file types that
+// cannot carry the record inside them.
+export function exportRecordText(fileName, lines) {
+	const width = Math.max(0, ...lines.map((line) => line.item.length));
+	return [`Record of ${fileName}`, "", ...lines.map((line) => `${line.item.padEnd(width)}  ${line.value}`), ""].join("\r\n");
+}
+
+export function exportRecordFileName(fileName) {
+	return `${String(fileName || "export").replace(/\.[^.]+$/, "")}-record.txt`;
+}
+
+// The most recent export's record; the file itself holds it for Excel and Parquet.
+let lastRecord = null;
+
+function saveExportRecord() {
+	if (!lastRecord) return;
+	const link = document.createElement("a");
+	link.href = URL.createObjectURL(new Blob([exportRecordText(lastRecord.fileName, lastRecord.lines)], { type: "text/plain" }));
+	link.download = exportRecordFileName(lastRecord.fileName);
+	link.click();
+	URL.revokeObjectURL(link.href);
+	actions.showToast("Saved the export record");
+}
+
 // The typed cells of the active worksheet, as lines for the edits file.
 export function currentEdits() {
 	const labels = Object.fromEntries((state.availableColumns || []).map((column) => [column.key, column.label || column.key]));
@@ -161,6 +185,9 @@ async function exportAll(format = "csv") {
 			actions.showToast(body.error || "The export could not be started");
 			return;
 		}
+		if (Array.isArray(body.record) && body.record.length) {
+			lastRecord = { fileName: body.fileName, lines: body.record };
+		}
 		const knownRows = exportRows({ filtered: matchingFiltered(), matching: currentMatching(), tableRows: state.exactCount });
 		const formatRows = (value) => number.format(value);
 		const outcome = await saveDownload(`/api/v1/exports/${encodeURIComponent(body.id)}/download`, body.fileName || "export.csv", {
@@ -179,6 +206,7 @@ async function exportAll(format = "csv") {
 export function registerExportEvents() {
 	elements.export.addEventListener("click", exportCSV);
 	elements.exportEdits?.addEventListener("click", exportEdits);
+	elements.exportRecord?.addEventListener("click", saveExportRecord);
 	for (const item of elements.exportAllItems) item.addEventListener("click", () => exportAll(item.dataset.exportFormat));
 	// The heading says what the items export each time the menu opens.
 	elements.fileMenu?.addEventListener("toggle", () => {
@@ -187,6 +215,7 @@ export function registerExportEvents() {
 			elements.exportEdits.hidden = count === 0;
 			elements.exportEdits.textContent = `Export edits as CSV (${number.format(count)})`;
 		}
+		if (elements.exportRecord) elements.exportRecord.hidden = !lastRecord;
 		if (elements.exportAllHeading) elements.exportAllHeading.textContent = exportHeading(Boolean(state.pivotResult && pivotActive()));
 	});
 }

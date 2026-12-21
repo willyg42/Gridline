@@ -181,7 +181,11 @@ type parquetSink struct {
 	texts     [][]parquet.ByteArray
 	defLevels [][]int16
 	buffered  int
+	rows      int64
+	record    exportRecord
 }
+
+func (sink *parquetSink) setRecord(record exportRecord) { sink.record = record }
 
 func newParquetSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 	fields := make(schema.FieldList, len(columns))
@@ -234,6 +238,7 @@ func (sink *parquetSink) WriteRow(row []any) error {
 		sink.defLevels[index] = append(sink.defLevels[index], level)
 	}
 	sink.buffered++
+	sink.rows++
 	if sink.buffered >= parquetRowGroupRows {
 		return sink.writeGroup()
 	}
@@ -273,6 +278,13 @@ func (sink *parquetSink) Finish() error {
 	if err := sink.writeGroup(); err != nil {
 		return err
 	}
+	if sink.record != nil {
+		for _, line := range sink.record(sink.rows) {
+			if err := sink.writer.AppendKeyValueMetadata("gridline."+strings.ToLower(strings.ReplaceAll(line[0], " ", "_")), line[1]); err != nil {
+				return err
+			}
+		}
+	}
 	return sink.writer.Close()
 }
 
@@ -287,7 +299,12 @@ type xlsxSink struct {
 	columns []model.ExportColumn
 	// edits, when present, are listed on a second sheet written at the end.
 	edits []model.ExportEdit
+	// record, when present, is written as the last sheet, named Provenance.
+	record exportRecord
+	rows   int64
 }
+
+func (sink *xlsxSink) setRecord(record exportRecord) { sink.record = record }
 
 const (
 	xlsxHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
@@ -303,21 +320,31 @@ func newXLSXSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 	return newXLSXSinkWithEdits(w, columns, nil)
 }
 
-// xlsxEditsSheet is the worksheet that lists typed cells.
-const xlsxEditsSheet = `<sheet name="Edits" sheetId="2" r:id="rId3"/>`
-
 var xlsxEditsHeaders = []string{"Worksheet", "Row", "Column", "Kind", "Typed value or formula"}
 
 // newXLSXSinkWithEdits opens a workbook whose second sheet, "Edits", lists the
 // cells typed into the grid. They are not in the warehouse, so the data sheet
 // cannot hold them.
 func newXLSXSinkWithEdits(w io.Writer, columns []model.ExportColumn, edits []model.ExportEdit) (rowSink, error) {
+	return newXLSXSinkWithRecord(w, columns, edits, false)
+}
+
+// newXLSXSinkWithRecord also reserves a last sheet, "Provenance", filled in by setRecord.
+func newXLSXSinkWithRecord(w io.Writer, columns []model.ExportColumn, edits []model.ExportEdit, withRecord bool) (rowSink, error) {
 	archive := zip.NewWriter(w)
 	types, book, bookRels := xlsxTypes, xlsxBook, xlsxBookRe
+	addSheet := func(name string, number int) {
+		types = strings.Replace(types, `<Override PartName="/xl/styles.xml"`, fmt.Sprintf(`<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml"`, number), 1)
+		book = strings.Replace(book, `</sheets>`, fmt.Sprintf(`<sheet name="%s" sheetId="%d" r:id="rId%d"/></sheets>`, name, number, number+1), 1)
+		bookRels = strings.Replace(bookRels, `</Relationships>`, fmt.Sprintf(`<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%d.xml"/></Relationships>`, number+1, number), 1)
+	}
+	next := 2
 	if len(edits) > 0 {
-		types = strings.Replace(types, `<Override PartName="/xl/styles.xml"`, `<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml"`, 1)
-		book = strings.Replace(book, `</sheets>`, xlsxEditsSheet+`</sheets>`, 1)
-		bookRels = strings.Replace(bookRels, `</Relationships>`, `<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`, 1)
+		addSheet("Edits", next)
+		next++
+	}
+	if withRecord {
+		addSheet("Provenance", next)
 	}
 	for _, part := range []struct{ name, body string }{
 		{"[Content_Types].xml", types}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book},
@@ -365,6 +392,7 @@ func (sink *xlsxSink) text(value string, header bool) {
 }
 
 func (sink *xlsxSink) WriteRow(row []any) error {
+	sink.rows++
 	sink.out.WriteString("<row>")
 	for index, value := range row {
 		switch {
@@ -396,6 +424,11 @@ func (sink *xlsxSink) Finish() error {
 			return err
 		}
 	}
+	if sink.record != nil {
+		if err := sink.writeRecordSheet(); err != nil {
+			return err
+		}
+	}
 	return sink.zip.Close()
 }
 
@@ -420,6 +453,35 @@ func (sink *xlsxSink) writeEditsSheet() error {
 		for _, value := range []string{edit.Worksheet, edit.Row, edit.Column, edit.Kind, edit.Typed} {
 			cell(value, "")
 		}
+		out.WriteString("</row>")
+	}
+	out.WriteString("</sheetData></worksheet>")
+	return out.Flush()
+}
+
+// writeRecordSheet adds the Provenance sheet: two columns, every cell inline text.
+func (sink *xlsxSink) writeRecordSheet() error {
+	number := 2
+	if len(sink.edits) > 0 {
+		number = 3
+	}
+	entry, err := sink.zip.Create(fmt.Sprintf("xl/worksheets/sheet%d.xml", number))
+	if err != nil {
+		return err
+	}
+	out := bufio.NewWriter(entry)
+	out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="34" customWidth="1"/><col min="2" max="2" width="90" customWidth="1"/></cols><sheetData>`)
+	cell := func(value, style string) {
+		out.WriteString(`<c t="inlineStr"` + style + `><is><t xml:space="preserve">` + xmlText(value) + `</t></is></c>`)
+	}
+	out.WriteString("<row>")
+	cell("Item", ` s="1"`)
+	cell("Value", ` s="1"`)
+	out.WriteString("</row>")
+	for _, line := range sink.record(sink.rows) {
+		out.WriteString("<row>")
+		cell(line[0], "")
+		cell(line[1], "")
 		out.WriteString("</row>")
 	}
 	out.WriteString("</sheetData></worksheet>")

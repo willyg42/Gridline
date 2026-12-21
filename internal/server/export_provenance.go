@@ -1,0 +1,151 @@
+package server
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// An export carries a record of where it came from: the table, the filters, the
+// time it reads as of, who ran it and how many rows it holds. Excel files get a
+// sheet named Provenance and Parquet files get file metadata. Delimited and JSON
+// Lines files stay plain so other tools can read them; the browser offers a text
+// note for those (File > Save export record).
+
+// exportRecord returns the lines of the record, given the number of rows written.
+// It is called once, as the file is finished.
+type exportRecord func(rows int64) [][2]string
+
+// recordedSink is a sink that can carry an export record.
+type recordedSink interface {
+	rowSink
+	setRecord(record exportRecord)
+}
+
+// exportRecordLines describes what an export was asked for, in plain words. It holds no
+// credentials and no SQL.
+func exportRecordLines(ticket model.ExportTicket, person, version string, format exportFormat, exportedAt time.Time) [][2]string {
+	lines := [][2]string{
+		{"Exported by", person},
+		{"Exported at (UTC)", exportedAt.UTC().Format(time.RFC3339)},
+		{"Gridline version", firstNonEmpty(version, "unknown")},
+		{"File type", format.Name},
+	}
+	if ticket.Connection != "" {
+		lines = append(lines, [2]string{"Connection", ticket.Connection})
+	}
+	if ticket.AsOf != "" {
+		lines = append(lines, [2]string{"Table read as of", ticket.AsOf})
+	} else {
+		lines = append(lines, [2]string{"Table read as of", "the time of export (not pinned)"})
+	}
+	if ticket.Pivot != nil {
+		pivot := ticket.Pivot
+		lines = append(lines, [2]string{"Source", pivot.Source}, [2]string{"Kind", "Pivot table"})
+		lines = append(lines, [2]string{"Pivot rows", listOrNone(pivot.Rows)}, [2]string{"Pivot columns", listOrNone(pivot.Columns)})
+		measures := make([]string, 0, len(pivot.Measures))
+		for index, measure := range pivot.Measures {
+			text := measure.Function
+			if measure.Column != "" {
+				text += " of " + measure.Column
+			}
+			if index < len(ticket.MeasureNames) && ticket.MeasureNames[index] != "" {
+				text += " (shown as " + ticket.MeasureNames[index] + ")"
+			}
+			measures = append(measures, text)
+		}
+		lines = append(lines, [2]string{"Pivot values", listOrNone(measures)})
+		lines = append(lines, searchAndFilterLines(pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
+		lines = append(lines, calculatedColumnLines(pivot.CalculatedColumns)...)
+	} else {
+		spec := ticket.Spec
+		lines = append(lines, [2]string{"Source", spec.Source}, [2]string{"Kind", "Rows"})
+		lines = append(lines, searchAndFilterLines(spec.Search, spec.Filters)...)
+		lines = append(lines, [2]string{"Sort", sortText(spec)})
+		lines = append(lines, [2]string{"Columns", listOrNone(spec.Columns)})
+		lines = append(lines, calculatedColumnLines(spec.CalculatedColumns)...)
+	}
+	lines = append(lines, [2]string{"Row limit", fmt.Sprintf("%d", ticket.RowLimit)})
+	if len(ticket.Edits) > 0 {
+		lines = append(lines, [2]string{"Typed cells not in the data", fmt.Sprintf("%d (listed on the Edits sheet when the file type has one)", len(ticket.Edits))})
+	}
+	return lines
+}
+
+// finishRecord adds what is only known when the file is done.
+func finishRecord(lines [][2]string, stream model.ExportStream, rows int64) [][2]string {
+	out := append([][2]string{}, lines...)
+	out = append(out, [2]string{"Rows written", fmt.Sprintf("%d", rows)})
+	if stream != nil {
+		complete := "yes"
+		if stream.Truncated() {
+			complete = "no: stopped at the row limit"
+		}
+		out = append(out, [2]string{"All matching rows included", complete})
+		if id := stream.QueryID(); id != "" {
+			out = append(out, [2]string{"Warehouse query ID", id})
+		}
+	}
+	return out
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func listOrNone(values []string) string {
+	if len(values) == 0 {
+		return "none"
+	}
+	return strings.Join(values, ", ")
+}
+
+func sortText(spec model.QuerySpec) string {
+	if spec.Sort == "" {
+		return "source order (sorted by the first column for a repeatable file)"
+	}
+	parts := []string{spec.Sort + " " + firstNonEmpty(spec.Direction, "asc")}
+	for _, key := range spec.ThenBy {
+		parts = append(parts, key.Column+" "+firstNonEmpty(key.Direction, "asc"))
+	}
+	return strings.Join(parts, ", then ")
+}
+
+func searchAndFilterLines(search string, filters []model.Filter) [][2]string {
+	lines := [][2]string{{"Search", firstNonEmpty(search, "none")}}
+	if len(filters) == 0 {
+		return append(lines, [2]string{"Filters", "none"})
+	}
+	for index, filter := range filters {
+		text := filter.Column + " " + strings.ReplaceAll(filter.Operator, "_", " ")
+		switch {
+		case len(filter.Values) > 0:
+			text += " " + strings.Join(filter.Values, " | ")
+		case filter.Value != "":
+			text += " " + filter.Value
+		}
+		if filter.ValueTo != "" {
+			text += " and " + filter.ValueTo
+		}
+		if filter.Group != "" && strings.EqualFold(filter.GroupLogic, "or") {
+			text += " (one of a group of filters joined by OR)"
+		}
+		lines = append(lines, [2]string{fmt.Sprintf("Filter %d", index+1), text})
+	}
+	return lines
+}
+
+func calculatedColumnLines(columns []model.CalculatedColumnSpec) [][2]string {
+	lines := make([][2]string, 0, len(columns))
+	for _, column := range columns {
+		lines = append(lines, [2]string{"Calculated column " + column.Name, column.Expression})
+	}
+	return lines
+}

@@ -60,6 +60,7 @@ export const elements = {
   searchScopeButton: document.querySelector("#searchScopeButton"),
   searchScopeNote: document.querySelector("#searchScopeNote"),
   exportEdits: document.querySelector("#exportEditsButton"),
+  exportRecord: document.querySelector("#exportRecordButton"),
   changeNotice: document.querySelector("#changeNotice"),
   changeNoticeText: document.querySelector("#changeNoticeText"),
   changeNoticeCount: document.querySelector("#changeNoticeCount"),

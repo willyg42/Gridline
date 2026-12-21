@@ -43,6 +43,15 @@ export async function run(page, baseUrl) {
 			const zip = await page.eval(`fetch(${JSON.stringify(xlsxLink)}).then((r) => r.arrayBuffer()).then((b) => { const bytes = new Uint8Array(b); return { head: String.fromCharCode(bytes[0], bytes[1]), size: bytes.length, names: new TextDecoder('latin1').decode(bytes) }; })`);
 			assert(zip.head === "PK" && zip.size > 500, `an Excel file is a zip archive: ${zip.head} ${zip.size}`);
 			assert(zip.names.includes("xl/workbook.xml") && zip.names.includes("xl/worksheets/"), "an Excel file should hold a workbook and a worksheet");
+			assert(zip.names.includes("xl/worksheets/sheet2.xml"), "an Excel file carries a second sheet that records where it came from");
+
+			// File types that stay plain data offer the record as a note instead.
+			await page.eval("(() => { window.__recordName = null; const original = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download.endsWith('-record.txt')) { window.__recordName = this.download; return; } return original.call(this); }; return true; })()");
+			await page.eval("if (!$('fileMenu').open) $('fileMenuButton').click(); true");
+			await page.until("!$('exportRecordButton').hidden", "Save export record to be offered after an export");
+			await page.eval("fileMenu('#exportRecordButton')");
+			const recordName = await page.until("window.__recordName", "the record note to be saved");
+			assert(/-record\.txt$/.test(recordName), `the note is a text file named for the export: ${recordName}`);
 		} finally {
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
 		}
