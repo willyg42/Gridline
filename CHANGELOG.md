@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.79.0 - 2026-12-20
+
 ### Added
 
 - **Thirteen more formula functions** in calculated columns and cell formulas:
