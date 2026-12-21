@@ -56,6 +56,24 @@ export function formulaReferences(text) {
 	return found;
 }
 
+// columnReferences finds the [Column name] references in a calculated-column
+// formula. columns are the grid's visible columns, in order; a reference to one
+// that is hidden is still coloured in the text.
+export function columnReferences(text, columns) {
+	const source = String(text || "");
+	const quoted = quotedSpans(source);
+	const colours = new Map();
+	const found = [];
+	for (const match of source.matchAll(/\[([^\]]+)\]/g)) {
+		if (quoted.some(([start, end]) => match.index >= start && match.index <= end)) continue;
+		const name = match[1].trim().toLocaleLowerCase();
+		if (!colours.has(name)) colours.set(name, colours.size % referenceColourCount);
+		const at = columns.findIndex((column) => column.key.toLocaleLowerCase() === name || String(column.label || "").toLocaleLowerCase() === name);
+		found.push({ text: match[0], start: match.index, end: match.index + match[0].length, colour: colours.get(name), columns: { first: at, last: at }, rows: { first: 1, last: Infinity } });
+	}
+	return found;
+}
+
 // referencedColumns maps each column index a formula points at to the colour
 // of the first reference that covers it.
 export function referencedColumns(references) {

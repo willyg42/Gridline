@@ -5,6 +5,7 @@
 import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
+import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
@@ -89,13 +90,16 @@ function openPivotPanel() {
 	closeOtherPanels("pivot");
 	state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
 	elements.pivotPanel.hidden = false;
+	dockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.add("active");
 	renderPivotPanel();
 	elements.pivotFieldSearch.focus();
 }
 
 function closePivotPanel() {
+	if (elements.pivotValueDialog?.open) elements.pivotValueDialog.close();
 	elements.pivotPanel.hidden = true;
+	undockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.toggle("active", pivotActive());
 }
 
@@ -600,12 +604,19 @@ function openValueSettings(measure) {
 	elements.pivotValueWhenColumn.onchange = () => {
 		fillWhenOperators();
 		sync();
+		draftChanged();
 	};
-	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = sync;
+	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = () => { sync(); draftChanged(); };
 	elements.pivotValueName.oninput = sync;
 	sync();
-	dialog.onclose = () => draftChanged();
-	dialog.showModal();
+	// The pivot panel is redrawn as values change, so find the button again.
+	const settingsButton = () => elements.pivotMeasures.children[state.pivotDraft?.measures.indexOf(measure) ?? -1]?.querySelector(".pivot-measure-settings");
+	dialog.onclose = () => {
+		if (dialog.open || !state.pivotDraft || elements.pivotPanel.hidden) return;
+		draftChanged();
+	};
+	openDocked(dialog, "pivot-value", { keep: "pivot", returnTo: settingsButton });
+	elements.pivotValueName.focus();
 }
 
 function renderPivotRowRule(draft) {
@@ -706,6 +717,8 @@ function applyPivot({ keepOpen = false } = {}) {
 }
 
 function clearPivot() {
+	// Chart settings describe the pivot that is going away.
+	closeOtherPanels("pivot");
 	clearTimeout(liveTimer);
 	state.pivotController?.abort();
 	state.pivot = { rows: [], columns: [], measures: [] };

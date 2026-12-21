@@ -3,6 +3,7 @@
 // the workbook; connection-scope.js sends it with each request that reads rows.
 // Live data is the default, and "Back to now" removes the pin.
 import { elements } from "./elements.js";
+import { openPopover } from "./docked-panels.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { primaryLabel } from "./connection-scope.js";
 import { persistWorkbook } from "./workbook-persistence.js";
@@ -52,13 +53,13 @@ export function renderAsOf() {
 
 function openDialog() {
 	const table = activeConnectedTable();
-	if (!table || !elements.asOfDialog?.showModal) return;
+	if (!table || !elements.asOfDialog?.show) return;
 	elements.asOfInput.max = toLocalInput(new Date().toISOString());
 	elements.asOfInput.min = toLocalInput(new Date(Date.now() - maxAsOfDays * 86_400_000).toISOString());
 	elements.asOfInput.value = table.asOf ? toLocalInput(table.asOf) : toLocalInput(new Date(Date.now() - 3_600_000).toISOString());
 	elements.asOfError.hidden = true;
 	elements.asOfLive.hidden = !table.asOf;
-	elements.asOfDialog.showModal();
+	openPopover(elements.asOfDialog, "as-of", elements.asOfButton);
 	elements.asOfInput.focus();
 }
 

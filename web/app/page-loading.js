@@ -354,7 +354,7 @@ export function registerLoadingEvents() {
 		elements.grid.focus({ preventScroll: true });
 	});
 	document.addEventListener("keydown", (event) => {
-		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal")) return;
 		if (cancelLoading()) {
 			event.preventDefault();
 			event.stopPropagation();

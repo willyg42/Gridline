@@ -9,6 +9,14 @@ tags.
 
 ### Added
 
+- **Settings beside the grid.** The pivot panel and the settings for charts,
+  calculated columns, pivot values and row comparison now sit to the right of
+  the grid instead of covering it, and "As of" opens under its button. The grid
+  can still be scrolled and selected. Escape closes them and focus goes back.
+- **See changes as you make them.** Chart settings preview the chart before it
+  is saved, and pivot value settings update the pivot while they are open when
+  automatic updates are on.
+- **Calculated-column references in colour**, matched on the columns they use.
 - **Compact or tabular pivots.** Row fields share one indented column, or take
   a column each with the labels repeated on every row, for copying. Subtotals
   sit at the top or the bottom of each group. Layout changes apply at once,
@@ -30,6 +38,8 @@ tags.
 
 ### Fixed
 
+- Settings for one worksheet no longer stay open after switching to another.
+- The data rows no longer flash over a pivot that is being worked out again.
 - A chart keeps showing the same value when the pivot's values are reordered or
   one before it is removed.
 

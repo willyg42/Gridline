@@ -343,6 +343,13 @@ desktop app, after **File › Save**, it autosaves to that file.
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.
 
+## Settings beside the grid
+
+The Pivot panel and the settings for charts, calculated columns, pivot values
+and row comparison open to the right of the grid, which stays visible and
+usable. A chart is previewed with a dashed outline until you save it; Cancel or
+Escape leaves it as it was. Switching worksheets closes open settings.
+
 ## Pivot layout and chart tables
 
 - **Layout.** In the Pivot panel, *Row labels* is Compact (every row field in

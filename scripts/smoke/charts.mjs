@@ -271,6 +271,35 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("previews a chart beside its settings, and Cancel leaves nothing behind", async () => {
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot");
+		await page.eval("$('chartButton').focus(); $('chartButton').click(); true");
+		await page.until("$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card.preview rect.chart-mark').length > 2", "a preview of the new chart");
+		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('chartDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the settings do not cover the pivot");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); true");
+		await page.until("document.querySelectorAll('#chartDock .chart-card.preview circle.chart-mark').length > 2", "the preview to follow the settings");
+		await page.press("Escape");
+		await page.until("!$('chartDialog').open && $('chartDock').hidden", "the preview to go with the settings");
+		assert(await page.eval("document.activeElement === $('chartButton')"), "focus returns to the Chart button");
+		assert(!(await page.eval("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => /\"type\":\"chart\"/.test(text || ''))")), "an unsaved chart is not in the workbook");
+		// Closed and reopened in one go, the settings still show their chart.
+		await page.eval("(async () => { $('chartButton').click(); $('chartDialog').close(); $('chartButton').click(); await wait(100); return true; })()");
+		assert(await page.eval("$('chartDialog').open && document.querySelectorAll('#chartDock .chart-card.preview').length === 1"), "a late close leaves the reopened preview alone");
+		await page.press("Escape");
+		await page.until("!$('chartDialog').open && $('chartDock').hidden", "the settings to close");
+		// Leaving the worksheet closes the settings, which belong to its pivot.
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the settings again");
+		await page.eval("$('sheetTabs').children[0].querySelector('button')?.click() ?? $('sheetTabs').children[0].click(); true");
+		await page.until("!$('chartDialog').open && $('pivotBanner').hidden", "the settings to close with the worksheet");
+		await page.eval("$('sheetTabs').children[1].querySelector('button')?.click() ?? $('sheetTabs').children[1].click(); true");
+		await page.until("!$('pivotBanner').hidden", "the pivot worksheet");
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

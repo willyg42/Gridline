@@ -111,8 +111,8 @@ Missing or partial:
 - (Closed by step 8.) Pivots offered no compact or tabular layout choice and no top or bottom
   subtotals; moving a field between areas needed a drag or a tick.
 - (Closed by step 8.) Charts had no "view as table" alternative.
-- About twenty dialogs are modal, including chart, calculated column and pivot
-  value settings, which hide the data they describe.
+- (Closed by step 9.) About twenty dialogs were modal, including chart,
+  calculated column and pivot value settings, which hid the data they describe.
 
 ## Principles for this work
 
@@ -216,7 +216,7 @@ a reason.
    least one screen reader on Windows is recorded in
    [manual-testing.md](manual-testing.md).
 
-### Step 7: formula and error aids *(M, convention-backed)* *(built in v0.98.0 for the cell formula bar; the calculated-column dialog does not colour its references yet)*
+### Step 7: formula and error aids *(M, convention-backed)* *(built in v0.98.0 for the cell formula bar; calculated-column references followed in v0.100.0)*
 
 1. Column references in the formula bar take a colour each, and the referenced
    column headers carry the same colour while editing.
@@ -241,7 +241,7 @@ a reason.
 5. Done when: smoke steps cover both layouts, keyboard-only field moves, and the
    chart table view.
 
-### Step 9: panels instead of modal dialogs *(M, evidence-backed)*
+### Step 9: panels instead of modal dialogs *(M, evidence-backed)* *(built in v0.100.0)*
 
 Chart settings, calculated columns, pivot value settings and the as-of and
 row-comparison choices move into docked side panels or anchored popovers, so

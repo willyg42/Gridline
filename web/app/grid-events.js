@@ -23,7 +23,8 @@ import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
 const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
 function summaryViewActive() {
-	return Boolean(state.pivotResult);
+	// While a pivot is being worked out again, the last one is still on screen.
+	return Boolean(state.pivotResult) || Boolean(elements.connectedTableFrame?.classList?.contains?.("summary-view"));
 }
 
 function clipboardEventUsable(event) {

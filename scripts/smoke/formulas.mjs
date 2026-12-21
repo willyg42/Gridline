@@ -195,6 +195,36 @@ export async function run(page, baseUrl) {
 		await page.until("![1, 2, 3, 4, 5, 6, 7, 8].some((row) => cellText(row, 7)?.startsWith('#'))", "the error cells to be cleared");
 	});
 
+
+	await step("calculated column settings sit beside the grid and colour the columns they use", async () => {
+		await page.eval("(async () => { const add = [...document.querySelectorAll('#gridHead button')].find((b) => b.textContent.includes('Add calculated column')); add.focus(); add.click(); await wait(100); return true; })()");
+		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('calculatedColumnDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the settings do not cover the grid");
+		await page.eval("(async () => { const input = $('calculatedColumnFormula'); input.focus(); input.value = '=[Net sales] / [Transactions]'; fire(input, 'input'); await wait(100); return true; })()");
+		const colours = await page.eval("({ marks: [...document.querySelectorAll('.calculated-formula-field .formula-ref')].map((mark) => getComputedStyle(mark).getPropertyValue('--ref').trim()), heads: [4, 5].map((column) => { const head = document.querySelector(`#gridHead th[data-column=\"${column}\"].ref-highlight`); return head && getComputedStyle(head).getPropertyValue('--ref').trim(); }) })");
+		assert(colours.marks.length === 2 && colours.marks[0] !== colours.marks[1] && colours.marks.join() === colours.heads.join(), `the columns carry their references' colours: ${JSON.stringify(colours)}`);
+		// The grid is still usable, and the settings stay as they were.
+		await page.eval("smokePick(2, 1); true");
+		assert(await page.eval("$('calculatedColumnDialog').open && $('cellReference').value === 'B3' && $('calculatedColumnFormula').value.includes('Net sales')"), "cells can be selected while the settings are open");
+		await page.eval("$('calculatedColumnName').focus(); true");
+		await page.press("Escape");
+		await page.until("!$('calculatedColumnDialog').open && !document.querySelector('.ref-highlight') && !document.body.classList.contains('panel-docked')", "Escape to close them and give the grid its room back");
+		assert(await page.eval("document.activeElement !== document.body"), "focus lands on a control");
+	});
+
+	await step("as-of opens under its button and row comparison docks beside the grid", async () => {
+		// The demo has no history to read, so its buttons are shown for this check.
+		await page.eval("$('asOfButton').hidden = false; $('asOfButton').focus(); $('asOfButton').click(); true");
+		assert(await page.eval("(() => { const button = $('asOfButton').getBoundingClientRect(); const box = $('asOfDialog').getBoundingClientRect(); return $('asOfDialog').open && !document.querySelector('dialog:modal') && box.top >= button.bottom && box.top - button.bottom < 20 && box.right <= innerWidth; })()"), "the as-of choice is anchored to its button");
+		await page.press("Escape");
+		await page.until("!$('asOfDialog').open && document.activeElement === $('asOfButton')", "Escape to return to the button");
+		await page.eval("$('asOfButton').hidden = true; $('changeNoticeRows').click(); true");
+		assert(await page.eval("$('rowDiffDialog').open && (() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('rowDiffDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the comparison does not cover the grid");
+		// Opening another panel closes it.
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('rowDiffDialog').open && !$('columnsPanel').hidden", "one panel at a time");
+		await page.eval("$('closeColumnsButton').click(); true");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });
