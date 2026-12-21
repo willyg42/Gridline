@@ -4,6 +4,8 @@
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
+import { formatWithCode, presetCodes, withDecimals } from "./number-format-code.js";
+
 export const chartPalette = ["#2563eb", "#7c3aed", "#0f9f7f", "#e67e22", "#db3f66", "#16a3c7", "#667085", "#9a6b32", "#4c7d3b", "#a44da8", "#3f6ba8", "#c4573d"];
 export const paletteColor = (index) => chartPalette[index % chartPalette.length];
 
@@ -20,6 +22,11 @@ export const needsPivotMessage = "A chart summarises a pivot. Choose rows and va
 export function chartValueText(value, measure, compact = false) {
 	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 	const format = measure?.format || "automatic";
+	if (presetCodes[format] && !compact) {
+		const code = Number.isInteger(Number(measure.decimals)) && measure.decimals !== null && measure.decimals !== "" ? withDecimals(presetCodes[format], Number(measure.decimals)) : presetCodes[format];
+		const shown = formatWithCode(Number(value), code);
+		if (shown) return shown.text.replace(/\u2008/g, "");
+	}
 	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
 	// Automatic: counts are whole numbers; other aggregates keep fractions.
 	const automatic = measure?.function === "count" ? 0 : compact ? 1 : 2;

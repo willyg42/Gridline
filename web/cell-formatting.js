@@ -5,12 +5,19 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function cellFormattingFactory() {
 	"use strict";
 
-	const numberFormats = new Set(["number", "currency", "percent", "date", "text"]);
+	const numberFormats = new Set(["number", "currency", "percent", "date", "text", "custom"]);
+	// A custom format is a code (see web/app/number-format-code.js), kept with the format.
+	const maximumCodeLength = 100;
 	const alignments = new Set(["left", "center", "right"]);
 
 	function normalizeCellFormat(input) {
 		const result = {};
 		if (numberFormats.has(input?.numberFormat)) result.numberFormat = input.numberFormat;
+		if (result.numberFormat === "custom") {
+			const code = typeof input.code === "string" ? input.code : "";
+			if (code.trim() && code.length <= maximumCodeLength) result.code = code;
+			else delete result.numberFormat;
+		}
 		const decimals = Number(input?.decimals);
 		if (Number.isInteger(decimals) && decimals >= 0 && decimals <= 6) result.decimals = decimals;
 		if (alignments.has(input?.alignment)) result.alignment = input.alignment;
@@ -23,6 +30,8 @@
 			if (value === null || value === "default" || value === "automatic") delete next[key];
 			else next[key] = value;
 		}
+		// A code belongs to the custom format only.
+		if (next.numberFormat !== "custom") delete next.code;
 		return normalizeCellFormat(next);
 	}
 

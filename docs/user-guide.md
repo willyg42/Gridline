@@ -92,6 +92,17 @@ text, change decimal places and alignment, or clear formatting. Formatting
 changes only how values look. Plain numbers show every decimal the value has;
 currency and percentages round to their usual places.
 
+Finance formats: **Accounting** shows whole numbers with negatives in brackets and
+a dash for zero; **Thousands** and **Millions** show the number divided by 1,000
+or 1,000,000 (the cell still holds the full value). **Custom…** takes a format
+code of up to four sections, `positive;negative;zero;text`, using `0`, `#` and `?`
+for digits, `,` for thousands (a comma after the digits divides by 1,000), `.`,
+`%`, quoted text, `\c` for one literal character, `_)` for padding, and colours
+such as `[Red]` or `[Blue]`. For example `#,##0;[Red](#,##0)`. Date, scientific
+and conditional codes are refused with a reason. The decimal buttons edit the
+code. Pivot values offer Accounting, Thousands and Millions too. Shortcuts:
+Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
+
 **Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than, less
 than, between, equal to, text contains, blank or not blank, top or bottom N
 values, or a color scale from the lowest value to the highest. Rules apply to a

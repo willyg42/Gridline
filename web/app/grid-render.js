@@ -5,6 +5,7 @@ import { elements } from "./elements.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
 import { formatDateValue, formatNumericValue, number } from "./format.js";
+import { formatWithCode } from "./number-format-code.js";
 import { showToast } from "./toast.js";
 import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
 import { columnPinnedOffsets, rowNumberWidth } from "./column-layout.js";
@@ -271,6 +272,14 @@ function numberDecimals(numberFormat, cellFormat) {
 	return cellFormat?.numberFormat === "number" && numberFormat === "number" ? 2 : undefined;
 }
 
+// setCustomContent shows a number through its format code and colours it when the code says
+// so. A value the code cannot show (text, or a code that no longer parses) is shown as it is.
+function setCustomContent(cell, value, code) {
+	const shown = formatWithCode(value, code);
+	cell.textContent = shown ? shown.text : String(value);
+	if (shown?.color) cell.classList.add(`format-color-${shown.color}`);
+}
+
 export function setCellContent(cell, value, type, format = "", cellFormat = null, calculated = false) {
 	if (cellFormat?.alignment) cell.classList.add(`cell-align-${cellFormat.alignment}`);
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
@@ -278,6 +287,7 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	else if (typeof value === "string" && value.startsWith("#")) cell.textContent = value;
 	else if (numberFormat === "text") cell.textContent = String(value);
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
+	else if (cellFormat?.numberFormat === "custom") setCustomContent(cell, value, cellFormat.code);
 	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);
   else if (!cellFormat?.numberFormat && type === "status") {
     const badge = document.createElement("span");

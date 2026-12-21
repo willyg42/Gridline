@@ -127,6 +127,13 @@ type TablePivoter interface {
 	Pivot(context.Context, PivotSpec) (PivotResult, error)
 }
 
+// aggregateDisplayFormats are the display formats a value may ask for. The accounting, thousands
+// and millions formats only change how the browser shows the number; the query is the same.
+var aggregateDisplayFormats = map[string]bool{
+	"": true, "automatic": true, "number": true, "currency": true, "percent": true,
+	"accounting": true, "thousands": true, "millions": true,
+}
+
 func ValidateAggregateSpec(spec *AggregateSpec) error {
 	if len(spec.Search) > 500 {
 		return errors.New("search cannot exceed 500 characters")
@@ -173,7 +180,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 		}
 		seenMeasures[identity] = true
 		format := strings.ToLower(strings.TrimSpace(measure.Format))
-		if format != "" && format != "automatic" && format != "number" && format != "currency" && format != "percent" {
+		if !aggregateDisplayFormats[format] {
 			return fmt.Errorf("unsupported aggregate display format %q", measure.Format)
 		}
 		if measure.Decimals != nil && (*measure.Decimals < 0 || *measure.Decimals > 6) {

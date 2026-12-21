@@ -184,9 +184,14 @@
               <option value="number">Number</option>
               <option value="currency">Currency</option>
               <option value="percent">Percentage</option>
+              <option value="accounting">Accounting (1,234)</option>
+              <option value="thousands">Thousands</option>
+              <option value="millions">Millions</option>
               <option value="date">Date</option>
               <option value="text">Plain text</option>
+              <option value="custom">Custom…</option>
             </select>
+            <input id="cellFormatCode" class="format-code-input" type="text" maxlength="100" spellcheck="false" autocomplete="off" aria-label="Custom number format code" placeholder="#,##0.00;(#,##0.00)" title="A number format code. Sections are positive;negative;zero. Press Enter to apply." hidden>
             <span class="format-separator"></span>
             <button id="decreaseDecimalsButton" type="button" title="Decrease decimal places" aria-label="Decrease decimal places">.0←</button>
             <button id="increaseDecimalsButton" type="button" title="Increase decimal places" aria-label="Increase decimal places">.0→</button>

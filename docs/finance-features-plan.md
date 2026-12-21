@@ -151,7 +151,7 @@ Gaps, checked against the code on 2026-12-20:
 
 ### Step 3: finance display and variance *(M, evidence-backed)*
 
-1. **A number-format code engine**: sections for positive, negative, zero and
+1. **A number-format code engine** *(built, v0.78.0)*: sections for positive, negative, zero and
    text; parentheses for negatives; thousands and millions by display only;
    colour names; a dash for zero. It extends the current formats and is saved in
    the workbook. Values are never altered.
@@ -161,7 +161,8 @@ Gaps, checked against the code on 2026-12-20:
    rule (revenue-like or expense-like) so the label is right; a threshold
    highlights the rows that need commentary. Calculated after aggregation from
    complete results, or in the same grouping query, never row by row.
-3. **Keyboard parity**: F4, Alt+=, Ctrl+;, Ctrl+`, Ctrl+1 and the number-format
+3. **Keyboard parity** *(number-format shortcuts Ctrl+Shift+1/3/4/5 built; F4,
+   Alt+=, Ctrl+; and Ctrl+` still to do; Ctrl+1 is reserved by browsers)*: F4, Alt+=, Ctrl+;, Ctrl+`, Ctrl+1 and the number-format
    shortcuts, each added to the shortcut list and the keyboard smoke tests.
 
 ### Step 4: time and calendars *(L, partly inference)*

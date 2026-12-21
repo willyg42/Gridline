@@ -46,6 +46,10 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "Y"], label: "Redo", handler: "grid", combos: ["Ctrl+Y", "Ctrl+Shift+Z"] },
 			{ keys: ["Ctrl", "D"], label: "Fill down", handler: "grid", combos: ["Ctrl+D"] },
 			{ keys: ["Ctrl", "R"], label: "Fill right", handler: "grid", combos: ["Ctrl+R"] },
+			{ keys: ["Ctrl", "Shift", "1"], label: "Format as a number with thousands separators and two decimals", handler: "grid", combos: ["Ctrl+Shift+1"] },
+			{ keys: ["Ctrl", "Shift", "3"], label: "Format as a date", handler: "grid", combos: ["Ctrl+Shift+3"] },
+			{ keys: ["Ctrl", "Shift", "4"], label: "Format as currency", handler: "grid", combos: ["Ctrl+Shift+4"] },
+			{ keys: ["Ctrl", "Shift", "5"], label: "Format as a percentage", handler: "grid", combos: ["Ctrl+Shift+5"] },
 		],
 	},
 	{

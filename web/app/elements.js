@@ -98,6 +98,7 @@ export const elements = {
 	cellFormulaAssistant: document.querySelector("#cellFormulaAssistant"),
   reference: document.querySelector("#cellReference"),
 	numberFormat: document.querySelector("#cellNumberFormat"),
+	formatCode: document.querySelector("#cellFormatCode"),
 	decreaseDecimals: document.querySelector("#decreaseDecimalsButton"),
 	increaseDecimals: document.querySelector("#increaseDecimalsButton"),
 	alignmentButtons: [...document.querySelectorAll(".alignment-button")],

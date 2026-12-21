@@ -5,6 +5,17 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Finance number formats**: Accounting, Thousands, Millions and a **Custom…**
+  format code (`positive;negative;zero;text`, brackets for negatives, `[Red]`
+  and other colours, a dash for zero, scaling commas, `%`, quoted text, padding).
+  A bad code is refused with the reason. The decimal buttons edit the code.
+  Pivot values and chart labels use the same formats, saved with the workbook,
+  and the values themselves are never changed. Ctrl+Shift+1, 3, 4 and 5 apply
+  number, date, currency and percentage formats. Aggregate requests accept the
+  three new display names.
+
 ## 0.77.0 - 2026-12-20
 
 ### Added
