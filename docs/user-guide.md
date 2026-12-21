@@ -41,6 +41,12 @@ the source table.
   column or change the search or filters, press **Compute** to update.
 - A column of numbers also gets its **Sum** and **Average** there. When the
   table has more rows than are loaded, the button reads **Total all rows**.
+- **Check against a figure.** Below a number column's summary, type the total
+  you expect from your source system (commas, a currency sign or brackets for a
+  negative are fine). The panel says whether the sum matches or how far off it
+  is, to the cent. With a search or filters on, **Also total the whole table**
+  adds the whole-table sum and compares that as well. The figure you type is
+  kept only while the page is open.
 - **Ctrl+F** finds text in the rows loaded on screen: Enter goes to the next
   match and Shift+Enter to the previous. It does not look beyond those rows;
   use the search box (Ctrl+K) to search the whole table.

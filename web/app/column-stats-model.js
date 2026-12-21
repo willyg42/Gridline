@@ -19,6 +19,12 @@ export function statisticsDefinition({ source, search, searchColumns, filters, c
 	};
 }
 
+// wholeTableDefinition is the same request with no search and no filters: the column's
+// total over the whole table, for comparing with the total of the matching rows.
+export function wholeTableDefinition(snapshot, column) {
+	return statisticsDefinition({ ...snapshot, search: "", searchColumns: [], filters: [] }, column);
+}
+
 const numberKinds = ["number", "currency", "percent"];
 
 function formatNumber(value, column) {

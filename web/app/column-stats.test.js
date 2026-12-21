@@ -8,7 +8,7 @@ function node() {
 	return {
 		hidden: false, disabled: false, textContent: "", title: "", className: "", style: {}, children: [],
 		append(...items) { this.children.push(...items); }, replaceChildren() { this.children = []; },
-		addEventListener() {},
+		addEventListener(type, handler) { (this.handlers ??= {})[type] = handler; },
 	};
 }
 
@@ -17,7 +17,7 @@ let answer = null;
 
 function setUp() {
 	globalThis.document.createElement = () => node();
-	for (const name of ["columnStatsButton", "columnStatsPanel", "columnStatsTitle", "columnStatsStatus", "columnStatsSummary", "columnStatsBars", "closeColumnStats", "refreshColumnStats"]) elements[name] = node();
+	for (const name of ["columnStatsButton", "columnStatsPanel", "columnStatsTitle", "columnStatsStatus", "columnStatsSummary", "columnStatsBars", "closeColumnStats", "refreshColumnStats", "controlTotal", "controlExpected", "controlResult", "controlTableButton", "controlTableTotal"]) elements[name] = node();
 	elements.columnStatsPanel.hidden = true;
 	requests.length = 0;
 	answer = { kind: "text", rows: 30, blank: 0, distinct: 2, distinctApproximate: true, minimum: "East", maximum: "West", topValues: [{ value: "West", count: 20 }, { value: "East", count: 10 }], elapsedMs: 120 };
@@ -94,4 +94,68 @@ test("switching to another source closes the panel", async () => {
 	state.source = "DB.S.OTHER";
 	stats.renderColumnStatsPanel();
 	assert.equal(elements.columnStatsPanel.hidden, true);
+});
+
+function numberSetUp() {
+	setUp();
+	state.page.columns = [{ key: "net_sales", label: "Net sales", type: "currency" }];
+	answer = { kind: "number", rows: 100, blank: 0, distinct: 90, distinctApproximate: false, minimum: "1", maximum: "9", sum: "1234567.43", average: "12345.6743", histogram: [{ low: 1, high: 9, count: 100 }], queryId: "q1", elapsedMs: 5 };
+}
+
+test("a number column can be checked against a typed figure, exactly", async () => {
+	numberSetUp();
+	stats.registerColumnStatsEvents();
+	stats.openColumnStats();
+	await settle();
+	assert.equal(elements.controlTotal.hidden, false);
+	assert.match(elements.controlResult.textContent, /Type a figure/);
+	const type = (text) => { elements.controlExpected.value = text; elements.controlExpected.handlers.input(); };
+	type("1,234,567.43");
+	assert.equal(elements.controlResult.className, "match");
+	assert.match(elements.controlResult.textContent, /Matches the sum of the table/);
+	type("1234567.42");
+	assert.equal(elements.controlResult.className, "differs");
+	assert.match(elements.controlResult.textContent, /\+\$0\.01 from your figure/);
+	type("1,300,000");
+	assert.match(elements.controlResult.textContent, /The sum of the table is -\$65,432\.57 from your figure/);
+	assert.equal(elements.controlResult.className, "differs");
+	type("about a million");
+	assert.equal(elements.controlResult.className, "invalid");
+	assert.match(elements.controlResult.textContent, /as a number/);
+	stats.closeColumnStats();
+});
+
+test("with filters on, the whole table can be totalled too and is compared as well", async () => {
+	numberSetUp();
+	state.page.columns = [{ key: "tips", label: "Tips", type: "currency" }];
+	state.filters = [{ column: "region", operator: "equals", value: "West" }];
+	stats.registerColumnStatsEvents();
+	stats.openColumnStats();
+	await settle();
+	assert.equal(elements.controlTableButton.hidden, false);
+	assert.match(elements.controlResult.textContent, /Type a figure/);
+	answer = { ...answer, sum: "9999999.99" };
+	elements.controlTableButton.handlers.click();
+	await settle();
+	await settle();
+	assert.equal(requests.length, 2);
+	assert.deepEqual(requests[1].body.filters, [], "the whole-table request has no filters");
+	assert.equal(requests[1].body.search, "");
+	assert.equal(elements.controlTableButton.hidden, true);
+	assert.match(elements.controlTableTotal.textContent, /Whole table sum: \$9,999,999\.99/);
+	elements.controlExpected.value = "9999999.99";
+	elements.controlExpected.handlers.input();
+	assert.match(elements.controlTableTotal.textContent, /Matches the whole-table sum/);
+	assert.match(elements.controlResult.textContent, /sum of the matching rows is/);
+	// A changed filter makes the whole-table figure stale again.
+	state.filters = [];
+	stats.closeColumnStats();
+});
+
+test("a text column has no control total", async () => {
+	setUp();
+	stats.openColumnStats();
+	await settle();
+	assert.equal(elements.controlTotal.hidden, true);
+	stats.closeColumnStats();
 });

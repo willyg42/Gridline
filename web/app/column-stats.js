@@ -10,11 +10,17 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
-import { statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary } from "./column-stats-model.js";
+import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, wholeTableDefinition } from "./column-stats-model.js";
+import { controlComparison } from "./control-total.js";
 
 let controller = null;
 // { key, source, column, status: "loading" | "ready" | "failed", result, error }
 let shown = null;
+// What the person typed to check a column against, by source and column; kept while the page is open.
+const expectedFigures = new Map();
+// Whole-table totals fetched on request: { key, status, sum, error }.
+let tableTotal = null;
+let tableController = null;
 
 const selectedColumn = () => statisticsColumn(state.selection, state.page, state.pivotResult);
 const keyFor = (column) => JSON.stringify(statisticsDefinition(state, column));
@@ -42,6 +48,9 @@ export async function openColumnStats() {
 export function closeColumnStats() {
 	controller?.abort();
 	controller = null;
+	tableController?.abort();
+	tableController = null;
+	tableTotal = null;
 	shown = null;
 	elements.columnStatsPanel.hidden = true;
 }
@@ -103,6 +112,80 @@ function bar({ label, count, width }) {
 	return row;
 }
 
+const expectedKey = (column) => `${state.source}\u001f${column.key}`;
+const filtered = () => Boolean(state.search) || (state.filters || []).length > 0;
+
+function describeComparison(label, total, expected, column) {
+	const comparison = controlComparison(total, expected);
+	if (comparison.status === "match") return { className: "match", text: `Matches the ${label}` };
+	if (comparison.status !== "differs") return { className: comparison.status, text: "" };
+	const sign = comparison.difference.startsWith("-") ? "" : "+";
+	return { className: "differs", text: `The ${label} is ${sign}${formatStatisticValue(comparison.difference, "number", column)} from your figure` };
+}
+
+// renderControlTotal shows the check beside a number column's sum: the total of the
+// matching rows, and on request the total of the whole table, each compared with the
+// figure typed in.
+function renderControlTotal(result, column) {
+	const box = elements.controlTotal;
+	if (!box) return;
+	const hasSum = result.sum !== null && result.sum !== undefined;
+	box.hidden = !hasSum;
+	if (!hasSum) return;
+	const expected = expectedFigures.get(expectedKey(column)) ?? "";
+	if (elements.controlExpected.value !== expected) elements.controlExpected.value = expected;
+	const lines = [];
+	const matching = describeComparison(filtered() ? "sum of the matching rows" : "sum of the table", result.sum, expected, column);
+	const typed = expected.trim() !== "";
+	if (typed && controlComparison(result.sum, expected).status === "invalid") {
+		elements.controlResult.className = "invalid";
+		elements.controlResult.textContent = "Type the figure as a number, for example 1,234,567.89";
+	} else {
+		elements.controlResult.className = typed ? matching.className : "";
+		elements.controlResult.textContent = typed ? matching.text : "Type a figure to see how far the sum is from it.";
+	}
+	const table = tableTotal && tableTotal.key === keyFor(column) && tableTotal.column === column.key ? tableTotal : null;
+	elements.controlTableButton.hidden = !filtered() || Boolean(table && table.status === "ready");
+	elements.controlTableButton.disabled = Boolean(table && table.status === "loading");
+	if (table?.status === "loading") lines.push("Totalling the whole table…");
+	if (table?.status === "failed") lines.push(table.error);
+	if (table?.status === "ready") {
+		lines.push(`Whole table sum: ${formatStatisticValue(table.sum, "number", column)}`);
+		if (typed && controlComparison(table.sum, expected).status !== "invalid") lines.push(describeComparison("whole-table sum", table.sum, expected, column).text);
+	}
+	elements.controlTableTotal.textContent = lines.join(" · ");
+}
+
+async function loadTableTotal() {
+	const column = selectedColumn() || shown?.column;
+	if (!column) return;
+	const question = largeScanQuestion("Totalling the whole table");
+	if (question && !(await askLargeScan(question))) return;
+	tableController?.abort();
+	const current = new AbortController();
+	tableController = current;
+	const key = keyFor(column);
+	tableTotal = { key, column: column.key, status: "loading" };
+	renderColumnStatsPanel();
+	try {
+		const result = await api("/api/v1/column-statistics", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(wholeTableDefinition(state, column)),
+			signal: current.signal,
+			fallbackMessage: "Could not total the whole table",
+		});
+		if (current.signal.aborted) return;
+		tableTotal = { ...tableTotal, status: "ready", sum: result.sum };
+	} catch (error) {
+		if (error.name === "AbortError" || current.signal.aborted) return;
+		tableTotal = { ...tableTotal, status: "failed", error: error.message };
+	} finally {
+		if (tableController === current) tableController = null;
+	}
+	renderColumnStatsPanel();
+}
+
 export function renderColumnStatsPanel() {
 	if (!elements.columnStatsPanel || elements.columnStatsPanel.hidden || !shown) return;
 	if (shown.source !== state.source) {
@@ -114,6 +197,7 @@ export function renderColumnStatsPanel() {
 	elements.columnStatsTitle.textContent = target.label || target.key;
 	elements.columnStatsSummary.replaceChildren();
 	elements.columnStatsBars.replaceChildren();
+	if (elements.controlTotal) elements.controlTotal.hidden = true;
 	elements.refreshColumnStats.disabled = shown.status === "loading" && !stale;
 	if (stale) {
 		elements.columnStatsStatus.textContent = target.key !== shown.column.key ? "Not computed for this column yet" : "The search, filters or columns changed";
@@ -133,6 +217,7 @@ export function renderColumnStatsPanel() {
 	const scope = state.search || state.filters.length ? "Rows matching the search and filters" : "All rows";
 	elements.columnStatsStatus.textContent = `${scope} · ${number.format(result.elapsedMs)} ms in Snowflake`;
 	elements.columnStatsSummary.append(...statisticsSummary(result, target).map(summaryRow));
+	renderControlTotal(result, target);
 	const chart = statisticsBars(result, target);
 	if (!chart.bars.length) return;
 	const heading = document.createElement("strong");
@@ -144,6 +229,13 @@ export function registerColumnStatsEvents() {
 	registerPanel("column-stats", closeColumnStats);
 	elements.columnStatsButton.addEventListener("click", openColumnStats);
 	elements.closeColumnStats.addEventListener("click", closeColumnStats);
+	elements.controlExpected?.addEventListener("input", () => {
+		const column = selectedColumn() || shown?.column;
+		if (!column) return;
+		expectedFigures.set(expectedKey(column), elements.controlExpected.value);
+		renderColumnStatsPanel();
+	});
+	elements.controlTableButton?.addEventListener("click", loadTableTotal);
 	elements.refreshColumnStats.addEventListener("click", () => {
 		const column = selectedColumn() || shown?.column;
 		if (column) loadColumnStats(column);

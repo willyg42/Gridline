@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Control totals.** With a number column selected, the column statistics panel
+  has a "Check against a figure" box: type the total you expect from your source
+  system and see whether the sum matches or by how much it differs. When a search
+  or filters are on, "Also total the whole table" adds the whole-table sum and
+  compares that too. The comparison is exact to the cent, and the real-account
+  check confirms the column total equals the pivot's regional totals added up.
+
 ## 0.80.0 - 2026-12-20
 
 ### Added

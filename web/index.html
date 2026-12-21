@@ -273,6 +273,16 @@
 			<button type="button" id="closeColumnStatsButton" aria-label="Close column statistics">×</button>
 		  </div>
 		  <dl class="column-stats-summary" id="columnStatsSummary"></dl>
+		  <section class="control-total" id="controlTotal" aria-label="Check the total against a figure" hidden>
+			<strong>Check against a figure</strong>
+			<label for="controlExpected">Total you expect from your source system</label>
+			<input id="controlExpected" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="for example 1,234,567.89" aria-describedby="controlResult">
+			<p id="controlResult" role="status"></p>
+			<div class="control-table">
+			  <button class="button ghost" id="controlTableButton" type="button" hidden>Also total the whole table</button>
+			  <span id="controlTableTotal"></span>
+			</div>
+		  </section>
 		  <div class="column-stats-bars" id="columnStatsBars"></div>
 		  <div class="columns-panel-footer">
 			<span>Whole column, not just the rows on screen</span>

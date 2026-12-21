@@ -117,7 +117,7 @@ Gaps, checked against the code on 2026-12-20:
    the other file types get a small companion file. The block is built on the
    server from the same definition that ran the query. A truncated export says
    so in the file itself.
-2. **Control totals.** For any numeric column, a one-click tile gives the total
+2. **Control totals** *(built, v0.81.0, inside the column statistics panel; the typed figure is kept only while the page is open)*. For any numeric column, a one-click tile gives the total
    over the whole filtered set (column statistics already compute it), the total
    over the whole table, and a field to type the figure the person expects
    from their source system, showing the difference. Nothing is stored beyond the
