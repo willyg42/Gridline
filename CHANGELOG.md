@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **A record for very large exports.** A large export that Snowflake prepares in
+  the background now has a **Record** button in File › Exports. It saves a text note
+  with who ran it, when, the table, search, filters, sort, columns, calculated
+  columns, the time the table was read as of, the rows written, whether every
+  matching row is included, the warehouse query ID and the file names.
+
 ## 0.89.0 - 2026-12-20
 
 ### Added

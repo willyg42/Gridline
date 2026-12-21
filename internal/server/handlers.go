@@ -152,6 +152,7 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)
 	mux.HandleFunc("DELETE /api/v1/export-jobs/{id}", app.handleDeleteStagedExport)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}/files/{name}", app.handleDownloadStagedExport)
+	mux.HandleFunc("GET /api/v1/export-jobs/{id}/record", app.handleStagedExportRecord)
 	mux.HandleFunc("GET /api/v1/workbooks", app.handleListWorkbooks)
 	mux.HandleFunc("POST /api/v1/workbooks", app.handleCreateWorkbook)
 	mux.HandleFunc("GET /api/v1/workbooks/{id}", app.handleGetWorkbook)

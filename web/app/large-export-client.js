@@ -88,7 +88,7 @@ export function describeLargeExport(job, formatNumber) {
 		const rows = job.truncated ? `first ${formatNumber(job.rows)} rows` : `${formatNumber(job.rows || 0)} rows`;
 		const count = job.files?.length || 0;
 		const files = count > 1 ? `${formatNumber(count)} files · ` : "";
-		return { detail: `Ready · ${files}${formatBytes(job.size)} · ${rows}`, actions: ["download", "delete"] };
+		return { detail: `Ready · ${files}${formatBytes(job.size)} · ${rows}`, actions: ["download", "record", "delete"] };
 	}
 	case "failed":
 		return { detail: `Failed: ${job.problem || "Snowflake could not prepare the file"}`, actions: ["remove"] };
@@ -109,6 +109,16 @@ export function newlyReady(before, after) {
 
 // downloadPath is where one of a ready job's files is downloaded from: the
 // first by default. A result split across files has one per part.
+// recordPath is where the text note saying where a ready export came from is downloaded.
+export function recordPath(job) {
+	return `/api/v1/export-jobs/${encodeURIComponent(job.id)}/record`;
+}
+
+// recordFileName names that note after the export: report.csv gives report-record.txt.
+export function recordFileName(fileName) {
+	return `${String(fileName || "export").replace(/\.[^.]+$/, "")}-record.txt`;
+}
+
 export function downloadPath(job, index = 0) {
 	const file = job.files?.[index];
 	return file ? `/api/v1/export-jobs/${encodeURIComponent(job.id)}/files/${encodeURIComponent(file.name)}` : "";

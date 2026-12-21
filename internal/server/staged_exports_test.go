@@ -684,3 +684,53 @@ func TestAResultWithNoRowOrderIsNotSampled(t *testing.T) {
 		t.Fatalf("writes: %+v", warehouse.writes)
 	}
 }
+
+func TestAReadyStagedExportHasARecordOfWhereItCameFrom(t *testing.T) {
+	a, b, warehouse, _ := stagedInstances(t)
+	job := startStaged(t, a, "ana", "csv")
+	// Not ready yet: no record.
+	if response := do(a, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/record", ""); response.Code != http.StatusConflict {
+		t.Fatalf("a preparing export has no record yet: %d %s", response.Code, response.Body.String())
+	}
+	query := warehouse.lastQuery()
+	warehouse.finish(query, model.StagedQueryState{Done: true, Rows: 1001})
+	stagedStatus(t, b, "ana", job.ID)
+	warehouse.files[job.ID] = []model.StagedFile{{Name: "Orders-2026.csv", Size: 4096}}
+	warehouse.finish(warehouse.lastQuery(), model.StagedQueryState{Done: true})
+	if view := stagedStatus(t, a, "ana", job.ID); view.Status != "ready" {
+		t.Fatalf("ready = %+v", view)
+	}
+	response := do(b, "ana", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/record", "")
+	if response.Code != http.StatusOK || !strings.HasPrefix(response.Header().Get("Content-Type"), "text/plain") {
+		t.Fatalf("record: %d %s", response.Code, response.Header().Get("Content-Type"))
+	}
+	if disposition := response.Header().Get("Content-Disposition"); !strings.Contains(disposition, "Orders-2026-record.txt") {
+		t.Fatalf("the note is named after the export: %s", disposition)
+	}
+	note := response.Body.String()
+	for _, want := range []string{
+		"Record of Orders-2026.csv", "Exported by", "ana", "Source", demoSource, "Table read as of", "the time of export (not pinned)",
+		"Prepared in", "Rows written", "1000", "All matching rows included", "no: stopped at the row limit",
+		"Warehouse query ID", query, "File 1", "Orders-2026.csv (4096 bytes)",
+	} {
+		if !strings.Contains(note, want) {
+			t.Errorf("the record should say %q:\n%s", want, note)
+		}
+	}
+	// The record is the owner's alone, and carries no credentials.
+	if other := do(a, "bo", http.MethodGet, "/api/v1/export-jobs/"+job.ID+"/record", ""); other.Code != http.StatusNotFound {
+		t.Fatalf("someone else's record: %d", other.Code)
+	}
+}
+
+func TestARecordNoteLinesUpItsValuesAndNamesTheFile(t *testing.T) {
+	note := recordNote("a.csv", [][2]string{{"Rows written", "5"}, {"Source", "DB.S.T"}})
+	if note != "Record of a.csv\r\n\r\nRows written  5\r\nSource        DB.S.T\r\n" {
+		t.Fatalf("note = %q", note)
+	}
+	for name, want := range map[string]string{"report.csv": "report-record.txt", "Orders-2026.parquet": "Orders-2026-record.txt", "noext": "noext-record.txt", "": "export-record.txt"} {
+		if got := recordFileName(name); got != want {
+			t.Errorf("recordFileName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

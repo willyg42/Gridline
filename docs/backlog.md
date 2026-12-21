@@ -89,10 +89,11 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Exports
 
-- Very large exports that Snowflake writes in the background carry no
-  provenance record, and the text note for plain file types lacks the row count
-  and query ID (known only when the file is written). Saved workbooks that hold
-  results carry no record either.
+- The text note saved after a direct CSV, TSV or JSON Lines export lacks the row
+  count and query ID, which are known only when the file is finished (a large
+  export's note has them). Saved workbooks hold definitions only, never results,
+  so they carry no record of one; what a workbook reads and as of when is in its
+  definitions, and the frozen pack in the finance plan is the way to certify it.
 - Typed cells export as a separate CSV (File › Export edits as CSV) and, in an
   Excel export of rows, as a second sheet named Edits (up to 5,000 cells; CSV,
   TSV, JSON Lines, Parquet, pivots and large exports cannot carry them). Promote translatable formula

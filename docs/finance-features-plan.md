@@ -109,7 +109,7 @@ Gaps, checked against the code on 2026-12-20:
 
 ### Step 1: trust on every number *(M, evidence-backed)*
 
-1. **Provenance on exports** *(built for direct exports, v0.80.0: Provenance sheet in Excel, file metadata in Parquet, a saved text note for the plain types; still to do: very large staged exports, saved workbooks, a record in the note of rows written)*. Every export, and every saved workbook that holds
+1. **Provenance on exports** *(built: v0.80.0 for direct exports, a Provenance sheet in Excel, file metadata in Parquet, a saved text note for the plain types; v0.90.0 a Record note for very large staged exports. Saved workbooks hold definitions only, never results, so they need no record of one. Still to do: rows written in the note of a direct plain-file export)*. Every export, and every saved workbook that holds
    results, carries a block: source object, search and filters in plain words,
    visible columns, sort, as-of time, row count (exact when known, otherwise
    marked), who ran it (the Snowflake user), the query id, the app version and

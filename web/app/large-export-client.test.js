@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, formatBytes, largeExportChoiceText, newlyReady, offerLargeExport,
+	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, formatBytes, largeExportChoiceText, newlyReady, offerLargeExport, recordFileName, recordPath,
 } from "./large-export-client.js";
 
 function fakeFetch(answer) {
@@ -75,7 +75,7 @@ test("the choice says what each option gives", () => {
 
 test("each export is described with what can be done with it", () => {
 	assert.deepEqual(describeLargeExport({ status: "preparing" }, format), { detail: "Preparing in Snowflake…", actions: ["cancel"] });
-	assert.deepEqual(describeLargeExport({ status: "ready", size: 3 * 1024 ** 3, rows: 3000000 }, format), { detail: "Ready · 3.0 GB · 3,000,000 rows", actions: ["download", "delete"] });
+	assert.deepEqual(describeLargeExport({ status: "ready", size: 3 * 1024 ** 3, rows: 3000000 }, format), { detail: "Ready · 3.0 GB · 3,000,000 rows", actions: ["download", "record", "delete"] });
 	assert.equal(describeLargeExport({ status: "ready", size: 10, rows: 50, truncated: true }, format).detail, "Ready · 10 bytes · first 50 rows");
 	assert.deepEqual(describeLargeExport({ status: "failed", problem: "took too long" }, format), { detail: "Failed: took too long", actions: ["remove"] });
 	assert.deepEqual(describeLargeExport({ status: "cancelled" }, format), { detail: "Cancelled", actions: ["remove"] });
@@ -109,4 +109,11 @@ test("a result split across files says so, shows the part being written, and has
 	assert.equal(describeLargeExport({ status: "preparing", part: 1 }, format).detail, "Preparing in Snowflake…");
 	assert.equal(downloadPath({ id: "j1", files }, 1), "/api/v1/export-jobs/j1/files/a-part-002.csv");
 	assert.equal(downloadPath({ id: "j1", files }, 5), "");
+});
+
+test("the record of a ready export has its own path and a name that follows the export", () => {
+	assert.equal(recordPath({ id: "j 1" }), "/api/v1/export-jobs/j%201/record");
+	assert.equal(recordFileName("Orders-2026.csv"), "Orders-2026-record.txt");
+	assert.equal(recordFileName("noext"), "noext-record.txt");
+	assert.equal(recordFileName(""), "export-record.txt");
 });

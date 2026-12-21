@@ -10,7 +10,7 @@ import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { scopedFetch } from "./connection-scope.js";
 import {
-	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, formatBytes, largeExportChoiceText, newlyReady, offerLargeExport,
+	anyPreparing, createLargeExportClient, describeLargeExport, downloadPath, exportRows, formatBytes, largeExportChoiceText, newlyReady, offerLargeExport, recordFileName, recordPath,
 } from "./large-export-client.js";
 
 const client = createLargeExportClient({ fetchImpl: (url, init) => scopedFetch(url, init) });
@@ -135,6 +135,7 @@ function exportItem(job) {
 			if (count > 1) job.files.forEach((file, index) => item.append(rowAction(`Part ${index + 1}`, `Download ${file.name} (${formatBytes(file.size)})`, () => download(job, index))));
 			else item.append(rowAction("Download", `Download ${job.fileName}`, () => download(job)));
 		}
+		if (action === "record") item.append(rowAction("Record", `Save a note of where ${job.fileName} came from`, () => saveDownload(recordPath(job), recordFileName(job.fileName))));
 		if (action === "delete") item.append(rowAction("Delete", `Delete ${job.fileName} from Snowflake`, () => remove(job)));
 		if (action === "remove") item.append(rowAction("Remove", `Remove ${job.fileName} from the list`, () => remove(job)));
 		if (action === "cancel") item.append(rowAction("Cancel", `Stop preparing ${job.fileName}`, () => remove(job)));
