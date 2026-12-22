@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- A pivot filter's value suggestions now come from the rows the pivot covers:
+  the worksheet's filters and search, and the pivot's own filters on other
+  columns. They used to list every value in the table, with counts to match.
+  Status columns get suggestions too.
+- The column filter panel's value list follows the worksheet's search as
+  well as its filters.
+
 ## 0.103.0 - 2026-12-21
 
 ### Added

@@ -32,7 +32,9 @@ change log records what shipped). Add anything new you notice while working.
 
 - A pivot worksheet follows its data worksheet's search and filters only until
   its own are edited; "Follow <worksheet> again", on a line above the grid, takes them back. The sort is not followed.
-- Pivot filters and their value suggestions ignore the other filters. The
+- Pivot filter suggestions follow the worksheet's filters and search and the
+  pivot's filters on other columns (checked on the 5,000,000-row table on
+  2026-12-22: the counts agreed with the pivot's). The
   pivot API (pivot filters, a worksheet filter, a Top N row rule and a column
   field) was run against a real account on 2026-12-16 on a 5,000,000-row
   table: the numbers agreed (two regions' counts added up to the filtered grand

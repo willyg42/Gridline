@@ -3,6 +3,7 @@ package snowflake
 import (
 	"context"
 	"database/sql/driver"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -160,11 +161,78 @@ func TestDistinctValuesBindsEscapedSearchInSqlOrder(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 	args := fake.LastCall().ArgValues()
-	if len(args) != 3 || args[0] != "a!_b" || args[1] != "a!_b" || args[2] != int64(3) {
+	// The first value is the empty row search's check; then the value search.
+	if len(args) != 4 || args[0] != "" || args[1] != "a!_b" || args[2] != "a!_b" || args[3] != int64(3) {
 		t.Fatalf("args = %#v", args)
 	}
 	if !strings.Contains(fake.LastCall().Query, "ESCAPE '!'") {
 		t.Fatalf("query = %s", fake.LastCall().Query)
+	}
+}
+
+func TestDistinctValuesFollowTheRowSearchAndThePivotFilters(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match: "VALUE_COUNT", Columns: []string{"VALUE", "VALUE_COUNT"},
+		Rows: [][]driver.Value{{"Central", int64(10)}},
+	})
+	provider := pivotTestProvider(db)
+	// The text columns are searchable; the search names one of them.
+	provider.searchColumns = provider.columns[:2]
+	_, err := provider.DistinctValues(context.Background(), model.DistinctValueSpec{
+		Column: "region", Limit: 5,
+		RowSearch: "late", RowSearchColumns: []string{"status"},
+		Filters:      []model.Filter{{Column: "net_sales", Operator: "greater_than", Value: "100"}},
+		PivotFilters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := fake.LastCall()
+	query := call.Query
+	// The row search over the chosen column comes first, then the filters, then the value search.
+	rowSearch := strings.Index(query, `TO_VARCHAR("STATUS") ILIKE ('%'`)
+	filter := strings.Index(query, `"NET_SALES"`)
+	if rowSearch < 0 || filter < 0 || rowSearch > filter {
+		t.Fatalf("query = %s", query)
+	}
+	args := call.ArgValues()
+	if len(args) < 4 || args[0] != "late" || args[1] != "late" {
+		t.Fatalf("the row search is bound first: %#v", args)
+	}
+	found := map[any]bool{}
+	for _, arg := range args {
+		found[arg] = true
+	}
+	if !found["Open"] {
+		t.Fatalf("the pivot filter is bound: %#v", args)
+	}
+}
+
+func TestDistinctValuesRefuseARowSearchWhereSearchIsOff(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	_, err := provider.DistinctValues(context.Background(), model.DistinctValueSpec{Column: "region", RowSearch: "late"})
+	if !errors.Is(err, model.ErrSearchDisabled) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDistinctValueSpecRefusesTooManyPivotFiltersAndALongRowSearch(t *testing.T) {
+	many := make([]model.Filter, model.MaximumPivotFilters+1)
+	for index := range many {
+		many[index] = model.Filter{Column: "region", Operator: "equals", Value: "x"}
+	}
+	if err := model.ValidateDistinctValueSpec(&model.DistinctValueSpec{Column: "region", PivotFilters: many}); err == nil {
+		t.Fatal("too many pivot filters should be refused")
+	}
+	if err := model.ValidateDistinctValueSpec(&model.DistinctValueSpec{Column: "region", RowSearch: strings.Repeat("a", 501)}); err == nil {
+		t.Fatal("a long row search should be refused")
+	}
+	spec := model.DistinctValueSpec{Column: "region", PivotFilters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}}
+	if err := model.ValidateDistinctValueSpec(&spec); err != nil {
+		t.Fatal(err)
+	}
+	if len(spec.Filters) != 1 || spec.PivotFilters != nil || !strings.HasPrefix(spec.Filters[0].Group, "pivot:") {
+		t.Fatalf("the pivot filter folds into its own group: %+v", spec)
 	}
 }
 

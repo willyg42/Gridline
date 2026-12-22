@@ -19,6 +19,9 @@ func (provider *Provider) DistinctValues(parent context.Context, spec model.Dist
 	if err != nil {
 		return model.DistinctValueResult{}, err
 	}
+	if spec.RowSearch != "" && len(scoped.searchColumns) == 0 {
+		return model.DistinctValueResult{}, model.ErrSearchDisabled
+	}
 	_, calculationLookup, err := scoped.compileCalculations(spec.CalculatedColumns)
 	if err != nil {
 		return model.DistinctValueResult{}, err
@@ -38,12 +41,14 @@ func (provider *Provider) DistinctValues(parent context.Context, spec model.Dist
 		return model.DistinctValueResult{}, err
 	}
 	searchSQL := "(? = '' OR " + ilikePredicate(identifier, "contains") + ")"
-	query := fmt.Sprintf("SELECT TO_VARCHAR(%s) AS VALUE, COUNT(*) AS VALUE_COUNT\nFROM %s\nWHERE %s AND %s\nGROUP BY 1\nORDER BY 2 DESC, 1\nLIMIT ?", identifier, scoped.source, filterSQL, searchSQL)
+	rowSearchColumns := scoped.searchColumnsFor(spec.RowSearchColumns)
+	query := fmt.Sprintf("SELECT TO_VARCHAR(%s) AS VALUE, COUNT(*) AS VALUE_COUNT\nFROM %s\nWHERE %s AND %s AND %s\nGROUP BY 1\nORDER BY 2 DESC, 1\nLIMIT ?", identifier, scoped.source, searchPredicateSQL(rowSearchColumns), filterSQL, searchSQL)
 	// Placeholders appear in this order in the SQL: the projected expression,
-	// the filters, the search emptiness check, the expression inside the search
-	// predicate, then the escaped search pattern and the limit.
+	// the row search, the filters, the search emptiness check, the expression
+	// inside the search predicate, then the escaped search pattern and the limit.
 	searchValues := searchArgs(spec.Search, 1)
 	args := append([]any(nil), expressionArgs...)
+	args = append(args, searchArgs(spec.RowSearch, len(rowSearchColumns))...)
 	args = append(args, filterArgs...)
 	args = append(args, searchValues[0])
 	args = append(args, expressionArgs...)
