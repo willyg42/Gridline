@@ -101,6 +101,27 @@ function saveCalculatedColumn(event) {
 	}
 }
 
+// addCalculatedColumns adds several calculated columns as one change, at the
+// right end as any new calculated column is (placing them in between would
+// move the letters that formulas such as =SUM(F:F) refer to), and shows the
+// first. It throws, adding nothing, if any of them cannot be made.
+export function addCalculatedColumns(drafts) {
+	const added = [];
+	for (const draft of drafts) {
+		added.push(buildCalculatedColumn({ id: crypto.randomUUID(), ...draft }, {
+			sourceColumns: state.availableColumns.filter((column) => !column.calculated),
+			calculatedColumns: [...state.calculatedColumns, ...added],
+		}, engine));
+	}
+	const before = calculatedState();
+	state.calculatedColumns.push(...added);
+	refreshCalculatedColumnMetadata();
+	recordCalculatedChange(before);
+	actions.persistWorkbook();
+	actions.resetPaging(`Adding ${added.map((column) => column.name).join(", ")}…`, { focusColumnKey: added[0].key });
+	return added;
+}
+
 function deleteCalculatedColumn() {
 	const index = state.calculatedColumns.findIndex((column) => column.id === state.editingCalculatedColumnId);
 	if (index < 0) return;

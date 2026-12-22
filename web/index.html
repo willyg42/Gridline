@@ -780,6 +780,29 @@
 		</div>
 	  </form>
 	</dialog>
+	<dialog class="go-to-dialog name-manager-dialog" id="splitDialog" aria-labelledby="splitDialogTitle">
+	  <form id="splitForm">
+		<h2 id="splitDialogTitle">Text to columns</h2>
+		<p id="splitIntro"></p>
+		<div class="split-options">
+		  <label>Separator
+			<select id="splitSeparator"></select>
+		  </label>
+		  <label id="splitOtherLabel" hidden>Other separator
+			<input id="splitOther" autocomplete="off" spellcheck="false" maxlength="10">
+		  </label>
+		  <label>Columns
+			<input id="splitCount" type="number" min="2" max="10" step="1" value="2">
+		  </label>
+		</div>
+		<table class="name-manager-table split-preview" id="splitPreview" aria-label="Preview of the loaded rows"></table>
+		<div class="go-to-hint" id="splitHint" role="status"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="splitCancelButton" type="button">Cancel</button>
+		  <button class="button primary" id="splitSaveButton" type="submit">Split</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog name-manager-dialog" id="nameManagerDialog" aria-labelledby="nameManagerTitle">
 	  <form id="nameManagerForm">
 		<h2 id="nameManagerTitle">Name Manager</h2>

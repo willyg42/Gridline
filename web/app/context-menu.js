@@ -17,6 +17,7 @@ import { freezeThroughColumn, hideColumn, unfreezeColumns } from "./columns-pane
 import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
+import { openTextToColumns } from "./text-to-columns.js";
 
 const maximumFilters = 24;
 let menu = null;
@@ -158,6 +159,7 @@ const runners = {
 		if (definition) openCalculatedColumnDialog(definition);
 	},
 	"calculated-add": () => openCalculatedColumnDialog(),
+	split: ({ column }) => openTextToColumns(column),
 };
 
 function buildMenu(items, context) {

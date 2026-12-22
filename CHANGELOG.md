@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Text to columns: right-click a text column to split it at a separator into
+  new calculated columns, previewed first and split in Snowflake for every
+  row. Calculated columns and cell formulas gain `TEXTBEFORE` and `TEXTAFTER`.
+
 - Names: type a name into the name box to name the selected cells, range or
   columns, use it in formulas (`=SUM(Sales)`), and manage names with the Name
   Manager (Ctrl+F3). A range past the loaded rows, typed or named, such as

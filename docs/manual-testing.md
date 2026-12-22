@@ -298,6 +298,10 @@ happen. Anything else is a finding.
 - Increase and decrease decimals, alignment and Clear formatting work on a
   selection and report how many cells changed.
 - Editing and deleting a calculated column works, and Delete says what will be removed with it.
+- Right-click Order ID's heading, choose Text to columns…: the hyphen and two
+  columns are suggested and previewed. Split adds Order ID 1 (`ORD`) and Order
+  ID 2 (the number) at the right end; on a Snowflake table they sort and
+  filter. Ctrl+Z removes both.
 
 ### 4.5 Sort, filter, search, find, go to
 

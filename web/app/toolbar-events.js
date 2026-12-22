@@ -24,6 +24,7 @@ import {
 	cancelJump, goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
 import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
+import { registerTextToColumns } from "./text-to-columns.js";
 
 let searchTimer;
 
@@ -222,6 +223,7 @@ export function registerToolbarEvents() {
 	elements.locationForward.addEventListener("click", () => navigateLocationHistory("forward"));
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
 	registerNameManager();
+	registerTextToColumns();
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
 	elements.cancelGoTo.addEventListener("click", () => { cancelJump(); elements.goToDialog.close(); });
 	// Escape closes the dialog without the Cancel button; it stops a loading jump too.
