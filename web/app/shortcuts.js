@@ -40,6 +40,7 @@ export const shortcutGroups = [
 			{ keys: ["="], label: "Start a formula", handler: "grid", combos: ["="] },
 			{ keys: ["Enter"], label: "Finish editing and move down (in the formula bar)", handler: "formula" },
 			{ keys: ["Tab"], label: "Finish editing and move right (in the formula bar)", handler: "formula" },
+			{ keys: ["Ctrl", "Enter"], label: "Put the entry into every selected cell (in the formula bar)", handler: "formula" },
 			{ keys: ["Esc"], label: "Cancel editing (in the formula bar)", handler: "formula" },
 			{ keys: ["Delete"], label: "Clear the selected cells", handler: "grid", combos: ["Delete", "Backspace"] },
 			{ keys: ["Ctrl", "C"], label: "Copy", handler: "clipboard" },

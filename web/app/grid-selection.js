@@ -77,6 +77,60 @@ export function selectionBounds() {
 	return selectionBoundsFor(state.selection, state.page.rows.length, state.page.columns.length, state.selection.span ? state.pageRowNumbers : null);
 }
 
+// Separate cells, as Go To Special selects them, are kept by row number and
+// column key, so they survive pages loading around them. The active cell is
+// the first of them; once it moves they are no longer selected.
+export function selectSeparateCells(cells) {
+	if (!state.page?.rows.length || !cells.length) return;
+	const [first] = cells;
+	state.selection = {
+		mode: "cells", anchorRow: first.row, anchorColumn: first.column, focusRow: first.row, focusColumn: first.column,
+		picked: {
+			row: actions.globalRowNumber(first.row), key: state.page.columns[first.column].key,
+			cells: cells.map(({ row, column }) => ({ row: actions.globalRowNumber(row), key: state.page.columns[column].key })),
+		},
+	};
+	renderSelection(true);
+	elements.grid.focus({ preventScroll: true });
+}
+
+// pickedCells lists the separate cells selected that are loaded, by row and
+// column index, or null when the selection is one block.
+export function pickedCells() {
+	const { picked, anchorRow, anchorColumn, focusRow, focusColumn } = state.selection;
+	if (!picked || !state.page?.rows.length) return null;
+	const active = state.page.columns[focusColumn]?.key;
+	if (anchorRow !== focusRow || anchorColumn !== focusColumn || active !== picked.key || actions.globalRowNumber(focusRow) !== picked.row) {
+		delete state.selection.picked;
+		return null;
+	}
+	const rows = new Map(state.page.rows.map((_, row) => [actions.globalRowNumber(row), row]));
+	const columns = new Map(state.page.columns.map((column, index) => [column.key, index]));
+	return picked.cells
+		.filter((cell) => rows.has(cell.row) && columns.has(cell.key))
+		.map((cell) => ({ row: rows.get(cell.row), column: columns.get(cell.key) }));
+}
+
+// selectedCells lists every selected cell by row and column index: the
+// separate cells Go To Special selected, or each cell of the block.
+export function selectedCells(bounds = selectionBounds()) {
+	const picked = pickedCells();
+	if (picked) return picked;
+	const cells = [];
+	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
+		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) cells.push({ row, column });
+	}
+	return cells;
+}
+
+// refuseSeparateCells explains, and returns true, when a command that needs
+// one block of cells is used on separate cells.
+export function refuseSeparateCells(command) {
+	if (!pickedCells()) return false;
+	actions.showToast(`${command} works on one block of cells. Select a block, or use Delete, formatting or Ctrl+Enter on these cells.`);
+	return true;
+}
+
 function scrollColumnIntoView(columnIndex) {
 	const column = state.page.columns[columnIndex];
 	if (!column || column.pinned) return false;
@@ -117,9 +171,11 @@ export function renderSelection(scroll = false, options = {}) {
 	document.querySelectorAll("#dataGrid .range-selected, #dataGrid .active-cell, #dataGrid .range-top, #dataGrid .range-bottom, #dataGrid .range-left, #dataGrid .range-right, #dataGrid .range-fill-corner, #dataGrid .fill-preview, #dataGrid .header-selected")
 		.forEach((element) => element.classList.remove("range-selected", "active-cell", "range-top", "range-bottom", "range-left", "range-right", "range-fill-corner", "fill-preview", "header-selected"));
 	const bounds = selectionBounds();
+	const picked = pickedCells();
+	if (picked) renderPickedCells(picked);
 	const renderedStart = Math.max(bounds.startRow, state.virtualWindow.start);
-	const renderedEnd = Math.min(bounds.endRow, Math.max(state.virtualWindow.start - 1, state.virtualWindow.end - 1));
-	const renderedColumns = state.virtualColumnWindow.renderedIndices.filter((column) => column >= bounds.startColumn && column <= bounds.endColumn);
+	const renderedEnd = picked ? -1 : Math.min(bounds.endRow, Math.max(state.virtualWindow.start - 1, state.virtualWindow.end - 1));
+	const renderedColumns = picked ? [] : state.virtualColumnWindow.renderedIndices.filter((column) => column >= bounds.startColumn && column <= bounds.endColumn);
 	for (let row = renderedStart; row <= renderedEnd; row += 1) {
 		for (const column of renderedColumns) {
 			const cell = elements.body.querySelector(`td[data-row="${row}"][data-column="${column}"]`);
@@ -145,7 +201,7 @@ export function renderSelection(scroll = false, options = {}) {
 	elements.body.querySelectorAll?.('[aria-selected="true"]').forEach((cell) => cell.setAttribute("aria-selected", "false"));
 	elements.body.querySelectorAll?.("td.range-selected").forEach((cell) => cell.setAttribute("aria-selected", "true"));
 	pointAtActiveCell(activeCell);
-	if (state.selection.mode === "cells") {
+	if (state.selection.mode === "cells" && !picked) {
 		const cornerCell = elements.body.querySelector(`td[data-row="${bounds.endRow}"][data-column="${bounds.endColumn}"]`);
 		if (cornerCell) {
 			cornerCell.classList.add("range-fill-corner");
@@ -172,6 +228,23 @@ export function renderSelection(scroll = false, options = {}) {
 	renderSelectionSummary(bounds);
 }
 
+// renderPickedCells outlines each of the separate cells that are drawn, and
+// marks their row and column headings.
+function renderPickedCells(cells) {
+	const rows = new Set();
+	const columns = new Set();
+	for (const { row, column } of cells) {
+		if (row < state.virtualWindow.start || row >= state.virtualWindow.end) continue;
+		const cell = elements.body.querySelector(`td[data-row="${row}"][data-column="${column}"]`);
+		if (!cell) continue;
+		cell.classList.add("range-selected", "range-top", "range-bottom", "range-left", "range-right");
+		rows.add(row);
+		columns.add(column);
+	}
+	for (const row of rows) elements.body.querySelector(`[data-row-header="${row}"]`)?.classList.add("header-selected");
+	for (const column of columns) elements.head.querySelector(`th[data-column="${column}"]`)?.classList.add("header-selected");
+}
+
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering.
 function renderFormulaError(value) {
@@ -185,7 +258,8 @@ function renderFormulaError(value) {
 
 export function renderSelectionSummary(bounds = selectionBounds()) {
 	if (state.selection.span && renderSpanSummary(bounds)) return;
-	const partial = coversLoadedRowsOnly(bounds) || Boolean(state.selection.span);
+	const picked = pickedCells();
+	const partial = !picked && (coversLoadedRowsOnly(bounds) || Boolean(state.selection.span));
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
@@ -195,18 +269,17 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 	}
 	let count = 0;
 	const numericValues = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const value = getCellValue(row, column);
-			if (value !== null && value !== undefined && value !== "") count += 1;
-			const type = state.page.columns[column].type;
-			if (value !== null && value !== undefined && value !== "" && ["number", "currency", "percent"].includes(type)) {
-				const numeric = typeof value === "number" ? value : Number(value);
-				if (Number.isFinite(numeric)) numericValues.push(numeric);
-			}
+	for (const { row, column } of selectedCells(bounds)) {
+		const value = getCellValue(row, column);
+		if (value !== null && value !== undefined && value !== "") count += 1;
+		const type = state.page.columns[column].type;
+		if (value !== null && value !== undefined && value !== "" && ["number", "currency", "percent"].includes(type)) {
+			const numeric = typeof value === "number" ? value : Number(value);
+			if (Number.isFinite(numeric)) numericValues.push(numeric);
 		}
 	}
 	const parts = [`Count ${number.format(count)}`];
+	if (picked) parts.unshift(`${number.format(picked.length)} separate cells`);
 	if (numericValues.length) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatSummaryNumber(sum)}`);
@@ -250,7 +323,7 @@ export function coversLoadedRowsOnly(bounds = selectionBounds()) {
 }
 
 export function selectedCellCount(bounds = selectionBounds()) {
-	return cellCount(bounds);
+	return pickedCells()?.length ?? cellCount(bounds);
 }
 
 // currentSelectionReference names the selected range the way a spreadsheet does ("B3:D9").

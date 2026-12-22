@@ -10,7 +10,7 @@ import { adjustCodeDecimals, decimalsOf, parseFormatCode, presetCodes, presetFor
 import { showToast } from "./toast.js";
 import { formatForCell, formulaCellKey, getCellValue } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
-import { selectedCellCount, selectionBounds } from "./grid-selection.js";
+import { selectedCellCount, selectedCells, selectionBounds } from "./grid-selection.js";
 
 // setFormattingControlsDisabled turns the formatting controls off with a
 // reason, or on again with an empty one.
@@ -28,10 +28,7 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 		return;
 	}
 	setFormattingControlsDisabled("");
-	const formats = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) formats.push(formatForCell(row, column));
-	}
+	const formats = selectedCells(bounds).map(({ row, column }) => formatForCell(row, column));
 	const numberFormat = commonFormatValue(formats, "numberFormat", "automatic");
 	const alignment = commonFormatValue(formats, "alignment", "default");
 	const decimals = commonFormatValue(formats, "decimals", "default");
@@ -97,13 +94,10 @@ export function applySelectionFormat(patch, label = "Format range") {
 		showToast("Formatting is limited to 10,000 cells at a time");
 		return false;
 	}
-	const changes = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const previous = formatForCell(row, column);
-			changes.push({ key: formulaCellKey(row, column), previous, next: mergeCellFormat(previous, patch) });
-		}
-	}
+	const changes = selectedCells(bounds).map(({ row, column }) => {
+		const previous = formatForCell(row, column);
+		return { key: formulaCellKey(row, column), previous, next: mergeCellFormat(previous, patch) };
+	});
 	if (!commitEditAction(label, changes, "format")) {
 		showToast("Formatting is already applied");
 		return false;
@@ -121,13 +115,7 @@ export function clearSelectionFormatting() {
 		showToast("Formatting is limited to 10,000 cells at a time");
 		return;
 	}
-	const changes = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const previous = formatForCell(row, column);
-			changes.push({ key: formulaCellKey(row, column), previous, next: null });
-		}
-	}
+	const changes = selectedCells(bounds).map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: formatForCell(row, column), next: null }));
 	if (!commitEditAction("Clear formatting", changes, "format")) {
 		showToast("The selection already uses source defaults");
 		return;
@@ -153,10 +141,7 @@ export function adjustSelectionDecimals(delta) {
 	// A custom format changes its own code, so every selected cell must share one.
 	const bounds = selectionBounds();
 	if (selectedCellCount(bounds) <= 10000) {
-		const formats = [];
-		for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-			for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) formats.push(formatForCell(row, column));
-		}
+		const formats = selectedCells(bounds).map(({ row, column }) => formatForCell(row, column));
 		if (formats.some((format) => format?.numberFormat === "custom")) {
 			const code = commonFormatValue(formats, "code", "");
 			if (formats.some((format) => format?.numberFormat !== "custom") || code === "mixed" || !code) {

@@ -6,10 +6,11 @@ import { autosumPlan, isNumberValue } from "./autosum-model.js";
 import { createFormulaRecord, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { commitEditAction } from "./cell-edits.js";
 import { currentRangeReference } from "./fill.js";
-import { selectionBounds } from "./grid-selection.js";
+import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
 
 export function autosumSelection() {
 	if (!state.page?.rows.length) return false;
+	if (refuseSeparateCells("AutoSum")) return false;
 	const plan = autosumPlan(selectionBounds(), {
 		rowCount: state.page.rows.length,
 		columnCount: state.page.columns.length,

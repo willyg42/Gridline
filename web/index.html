@@ -775,8 +775,23 @@
 		</label>
 		<div class="go-to-hint" id="goToHint">Deep rows may take longer on large keyless sources.</div>
 		<div class="go-to-actions">
+		  <button class="button ghost go-to-special-open" id="goToSpecialButton" type="button">Special…</button>
 		  <button class="button ghost" id="cancelGoToButton" type="button">Cancel</button>
 		  <button class="button primary" type="submit">Go</button>
+		</div>
+	  </form>
+	</dialog>
+	<dialog class="go-to-dialog" id="goToSpecialDialog" aria-labelledby="goToSpecialTitle">
+	  <form id="goToSpecialForm">
+		<h2 id="goToSpecialTitle">Go To Special</h2>
+		<p id="goToSpecialIntro"></p>
+		<fieldset class="go-to-special-kinds" id="goToSpecialKinds">
+		  <legend>Select</legend>
+		</fieldset>
+		<div class="go-to-hint" id="goToSpecialHint" role="status"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="goToSpecialCancel" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Select</button>
 		</div>
 	  </form>
 	</dialog>

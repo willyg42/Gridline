@@ -88,6 +88,16 @@ Ctrl+Shift+Down, and the summary under the grid totals it. Ctrl/Cmd+G opens Go T
 around the destination. Very deep jumps can take longer, and Back and Forward
 remember up to 50 positions per worksheet.
 
+**Go To Special** (Special… in the Go To dialog, or the command palette)
+selects every blank cell, typed value, formula or error among the loaded rows,
+or only within the selection when it covers more than one cell. The cells are
+selected on their own, without the cells between them, and the summary says how
+many. Delete clears them, the formatting buttons format them, and typing a
+value or formula and pressing Ctrl+Enter puts it into each of them, with a
+formula's references moving with each cell. Copy, paste, fill and AutoSum need
+one block of cells and say so. Moving the active cell goes back to an ordinary
+selection. Up to 10,000 cells are selected at a time.
+
 The scrollbar beside the grid stands for the whole table, not only the loaded
 rows. Drag its thumb to any row; the label says which, and the rows are read
 when you let go. A faint band marks the rows already loaded, which scroll
@@ -124,6 +134,9 @@ press `F2` to edit what is there; the editing happens in the formula bar.
 Typing a function name suggests functions with signatures, examples and
 checks; Tab or Enter inserts one. Enter commits and moves down (Shift+Enter
 up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
+Ctrl+Enter puts the entry into every selected cell and keeps the selection; on
+the grid, without typing, it copies the active cell into the rest of the
+selection.
 
 - Cell formulas work on the rows currently loaded. They support cell references,
   ranges, parentheses, comparisons, `+`, `-`, `*`, `/`, `^`, `&`, aggregates,

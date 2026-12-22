@@ -6,9 +6,9 @@ import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { clearSelectionOverlays, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
+import { clearSelectionOverlays, commitFormulaToSelection, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
-	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
+	clampColumn, clampRow, extendCellSelection, refuseSeparateCells, selectedCellCount, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
@@ -147,6 +147,13 @@ export function onGridKeydown(event) {
 	if (plainChord && shortcutKey === "r") {
 		event.preventDefault();
 		fillSelection("right");
+		return;
+	}
+	// Ctrl+Enter on the grid puts the active cell's contents into every
+	// selected cell, as it does when finishing an edit.
+	if (plainChord && event.key === "Enter") {
+		event.preventDefault();
+		if (selectedCellCount() > 1 && commitFormulaToSelection()) renderSelection(false);
 		return;
 	}
 	if (jumpSelection(event, modifier)) return;
@@ -345,12 +352,14 @@ function writeSelectionToClipboard(event) {
 export function onGridCopy(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
+	if (refuseSeparateCells("Copy")) return;
 	showToast(`${number.format(writeSelectionToClipboard(event))} cells copied`);
 }
 
 export function onGridCut(event) {
 	if (!clipboardEventUsable(event)) return;
 	event.preventDefault();
+	if (refuseSeparateCells("Cut")) return;
 	const cells = writeSelectionToClipboard(event);
 	const cleared = clearSelectionOverlays("Cut range");
 	showToast(cleared ? `${number.format(cells)} cells cut` : `${number.format(cells)} source cells copied · source unchanged`);
