@@ -451,3 +451,25 @@ func TestDistinctValuesFollowTheRowSearchAndThePivotFilters(t *testing.T) {
 		t.Fatalf("a pivot filter on status leaves only its regions: %v", pivoted)
 	}
 }
+
+func TestTotalsCoverEveryDemoRowFromOneCycle(t *testing.T) {
+	totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"transactions", "region"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if totals.Rows != RowCount || totals.Count != 2*RowCount || totals.Numbers != RowCount || *totals.Minimum != 820 || *totals.Maximum != 820+2399 {
+		t.Fatalf("totals = %+v", totals)
+	}
+	// Checked against a direct sum over a stretch that is not a whole cycle.
+	var direct float64
+	for index := int64(0); index < 5_000; index++ {
+		direct += demoNumber(Row(index)["transactions"])
+	}
+	cycle := cycles["transactions"]
+	if got := float64(5_000/2_400)*cycle.sum + cycle.prefix[5_000%2_400]; got != direct {
+		t.Fatalf("cycle sum %v, direct %v", got, direct)
+	}
+	if searched, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "x"}, model.TotalsRequest{Columns: []string{"region"}}); err != nil || !searched.Unavailable {
+		t.Fatalf("a searched view: %+v %v", searched, err)
+	}
+}

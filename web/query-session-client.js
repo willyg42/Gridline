@@ -116,6 +116,11 @@
 			findNext(query, find, signal, epoch) {
 				return askSession(query, "find", find, signal, epoch, "Could not search the whole table");
 			},
+			// totals asks for the selection summary of whole columns over every
+			// row, or null when this view cannot say.
+			totals(query, columns, signal, epoch) {
+				return askSession(query, "totals", { columns }, signal, epoch, "Could not total the whole column");
+			},
 			clear() { rememberSession(null); },
 		};
 	}

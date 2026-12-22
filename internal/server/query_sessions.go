@@ -138,7 +138,8 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	isPage := len(parts) == 2 && parts[1] == "pages" && r.Method == http.MethodGet
 	isEdge := len(parts) == 2 && parts[1] == "data-edge" && r.Method == http.MethodPost
 	isFind := len(parts) == 2 && parts[1] == "find" && r.Method == http.MethodPost
-	if !isStatus && !isCancel && !isPage && !isEdge && !isFind {
+	isTotals := len(parts) == 2 && parts[1] == "totals" && r.Method == http.MethodPost
+	if !isStatus && !isCancel && !isPage && !isEdge && !isFind && !isTotals {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "query session endpoint not found"})
 		return
 	}
@@ -170,6 +171,10 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 		app.writeFindNext(w, r, record)
 		return
 	}
+	if isTotals {
+		app.writeTotals(w, r, record)
+		return
+	}
 	if !isPage {
 		writeJSON(w, http.StatusOK, querySessionResponse(record))
 		return
@@ -194,16 +199,19 @@ type badRowError struct{}
 
 func (badRowError) Error() string { return "row must be between 1 and 1,000,000,000,000" }
 
-// writeDataEdge answers Ctrl with Up or Down beyond the loaded rows: the row
-// the jump lands on in the session's result. Like a page, it runs with the
-// requester's own provider and stops when the session is cancelled or closed.
-func (app application) writeDataEdge(w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord) {
-	var request model.DataEdgeRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024)).Decode(&request); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a jump needs a column, a row and a direction"})
+// sessionQuestion answers a question about a session's whole result (a jump,
+// a find, or totals): it reads and checks the request, then runs it with the
+// requester's own provider under the session, like a page, so cancelling or
+// closing the session stops it. A provider or view that cannot answer gives
+// 501, and the browser keeps to the loaded rows.
+func sessionQuestion[Request any, Answer any, Capability any](app application, w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord,
+	operation, badRequest string, validate func(*Request) error, answer func(Capability, context.Context, model.QuerySpec, Request) (Answer, error)) {
+	var request Request
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": badRequest})
 		return
 	}
-	if err := request.Validate(); err != nil {
+	if err := validate(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -213,74 +221,51 @@ func (app application) writeDataEdge(w http.ResponseWriter, r *http.Request, rec
 	}
 	provider, err := app.providerFor(r.Context())
 	if err != nil {
-		app.writeProviderError(w, "data edge", err)
+		app.writeProviderError(w, operation, err)
 		return
 	}
-	finder, ok := provider.(model.DataEdgeFinder)
+	capable, ok := provider.(Capability)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": model.ErrDataEdgeUnsupported.Error()})
 		return
 	}
 	ctx, finish, err := app.sessions.begin(r.Context(), record.ID, record.Owner)
 	if err != nil {
-		app.writeProviderError(w, "data edge", err)
+		app.writeProviderError(w, operation, err)
 		return
 	}
 	defer finish()
 	ctx = model.WithQuerySession(ctx, model.QuerySessionContext{ID: record.ID, Expires: record.ExpiresAt})
-	result, err := finder.DataEdge(ctx, cloneQuerySpec(record.Spec), request)
+	result, err := answer(capable, ctx, cloneQuerySpec(record.Spec), request)
 	switch {
 	case errors.Is(err, model.ErrDataEdgeUnsupported):
 		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": err.Error()})
 	case err != nil:
-		app.writeProviderError(w, "data edge", err)
+		app.writeProviderError(w, operation, err)
 	default:
 		writeJSON(w, http.StatusOK, result)
 	}
 }
 
+// writeDataEdge answers Ctrl with Up or Down beyond the loaded rows: the row
+// the jump lands on in the session's result.
+func (app application) writeDataEdge(w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord) {
+	sessionQuestion(app, w, r, record, "data edge", "a jump needs a column, a row and a direction",
+		(*model.DataEdgeRequest).Validate, model.DataEdgeFinder.DataEdge)
+}
+
 // writeFindNext answers Enter in the find bar once the loaded rows hold no
 // further match: the next row of the session's result that contains the text.
 func (app application) writeFindNext(w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord) {
-	var request model.FindRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024)).Decode(&request); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "find needs text, columns, a row and a direction"})
-		return
-	}
-	if err := request.Validate(); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-	if record.CancelledAt != nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": errQuerySessionCancelled.Error()})
-		return
-	}
-	provider, err := app.providerFor(r.Context())
-	if err != nil {
-		app.writeProviderError(w, "find", err)
-		return
-	}
-	finder, ok := provider.(model.FindFinder)
-	if !ok {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": model.ErrDataEdgeUnsupported.Error()})
-		return
-	}
-	ctx, finish, err := app.sessions.begin(r.Context(), record.ID, record.Owner)
-	if err != nil {
-		app.writeProviderError(w, "find", err)
-		return
-	}
-	defer finish()
-	ctx = model.WithQuerySession(ctx, model.QuerySessionContext{ID: record.ID, Expires: record.ExpiresAt})
-	result, err := finder.FindNext(ctx, cloneQuerySpec(record.Spec), request)
-	switch {
-	case errors.Is(err, model.ErrDataEdgeUnsupported):
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": err.Error()})
-	case err != nil:
-		app.writeProviderError(w, "find", err)
-	default:
-		writeJSON(w, http.StatusOK, result)
-	}
+	sessionQuestion(app, w, r, record, "find", "find needs text, columns, a row and a direction",
+		(*model.FindRequest).Validate, model.FindFinder.FindNext)
+}
+
+// writeTotals answers a selected column heading: its summary over every row
+// of the session's result.
+func (app application) writeTotals(w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord) {
+	sessionQuestion(app, w, r, record, "totals", "totals need the columns to add up",
+		(*model.TotalsRequest).Validate, model.TotalsProvider.Totals)
 }
 
 // releaseSessionWork tells the requester's provider that a session is over, so

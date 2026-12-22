@@ -96,3 +96,19 @@ func TestFindNextLooksPastTheLoadedRows(t *testing.T) {
 		t.Fatalf("empty text: %d", code)
 	}
 }
+
+func TestTotalsCoverTheWholeResult(t *testing.T) {
+	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250}`)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions/"+url.PathEscape(id)+"/totals", bytes.NewBufferString(`{"columns":["transactions"]}`)))
+	var totals model.Totals
+	if recorder.Code != http.StatusOK || json.NewDecoder(recorder.Body).Decode(&totals) != nil || totals.Rows != demo.RowCount || totals.Count != demo.RowCount || totals.Sum == nil {
+		t.Fatalf("%d %+v", recorder.Code, totals)
+	}
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions/"+url.PathEscape(id)+"/totals", bytes.NewBufferString(`{"columns":[]}`)))
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("no columns: %d", recorder.Code)
+	}
+}
