@@ -75,6 +75,7 @@ export const state = {
 	formulas: initialConnectedTable.formulas,
 	values: initialConnectedTable.values || {},
 	formats: initialConnectedTable.formats || {},
+	notes: initialConnectedTable.notes || {},
 	conditionalFormats: initialConnectedTable.conditionalFormats || [],
 	calculatedColumns: initialConnectedTable.calculatedColumns || [],
 	names: normalizeNames(initialConnectedTable.names),

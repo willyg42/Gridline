@@ -177,6 +177,7 @@
 			formulas: {},
 			values: {},
 			formats: {},
+			notes: {},
 			conditionalFormats: [],
 			calculatedColumns: [],
 			names: [],
@@ -215,6 +216,7 @@
 		table.formulas = {};
 		table.values = {};
 		table.formats = {};
+		table.notes = {};
 		table.conditionalFormats = Array.isArray(options.conditionalFormats) ? options.conditionalFormats.map((rule) => ({ ...rule })) : [];
 		table.calculatedColumns = Array.isArray(options.calculatedColumns) ? options.calculatedColumns.map((column) => ({ ...column })) : [];
 		table.followsWorksheetId = typeof options.followsWorksheetId === "string" ? options.followsWorksheetId : "";
@@ -241,6 +243,10 @@
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
 			values: source.values && typeof source.values === "object" && !Array.isArray(source.values) ? { ...source.values } : {},
 			formats: source.formats && typeof source.formats === "object" && !Array.isArray(source.formats) ? { ...source.formats } : {},
+			// Cell notes: text only, at most 2,000 characters each.
+			notes: source.notes && typeof source.notes === "object" && !Array.isArray(source.notes)
+				? Object.fromEntries(Object.entries(source.notes).filter(([, note]) => typeof note === "string" && note.trim()).map(([key, note]) => [key, note.slice(0, 2000)]))
+				: {},
 			// Rules are fully checked where they are used; here only their shape and number.
 			conditionalFormats: Array.isArray(source.conditionalFormats) ? source.conditionalFormats.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 20).map((rule) => ({ ...rule })) : [],
 			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
@@ -403,6 +409,7 @@
 						formulas: { ...(object.formulas || {}) },
 						values: { ...(object.values || {}) },
 						formats: { ...(object.formats || {}) },
+						notes: { ...(object.notes || {}) },
 						conditionalFormats: (object.conditionalFormats || []).map((rule) => ({ ...rule })),
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
 						names: (object.names || []).map((entry) => ({ ...entry })),

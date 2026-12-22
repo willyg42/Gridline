@@ -8,6 +8,7 @@ export const specialKinds = [
 	{ id: "values", label: "Typed values", description: "Cells you typed a value into" },
 	{ id: "formulas", label: "Formulas", description: "Cells with a formula" },
 	{ id: "errors", label: "Errors", description: "Cells that show an error such as #DIV/0!" },
+	{ id: "notes", label: "Notes", description: "Cells with a note" },
 ];
 
 // Most cells one Go To Special selects, as edits and formats are limited to
@@ -24,11 +25,12 @@ function isBlank(value) {
 
 // matchesKind says whether a cell is one Go To Special picks. `overlay` is
 // what was typed into the cell (kind "value" or "formula"), or null.
-export function matchesKind(kind, value, overlay) {
+export function matchesKind(kind, value, overlay, note = "") {
 	if (kind === "blanks") return isBlank(value);
 	if (kind === "values") return overlay?.kind === "value" && !isBlank(overlay.value);
 	if (kind === "formulas") return overlay?.kind === "formula";
 	if (kind === "errors") return isErrorValue(value);
+	if (kind === "notes") return Boolean(note);
 	return false;
 }
 
@@ -39,8 +41,8 @@ export function findSpecialCells(kind, bounds, cell, limit = specialCellLimit) {
 	let more = false;
 	for (let row = bounds.startRow; row <= bounds.endRow && !more; row += 1) {
 		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const { value, overlay } = cell(row, column);
-			if (!matchesKind(kind, value, overlay)) continue;
+			const { value, overlay, note } = cell(row, column);
+			if (!matchesKind(kind, value, overlay, note)) continue;
 			if (found.length === limit) { more = true; break; }
 			found.push({ row, column });
 		}

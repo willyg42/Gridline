@@ -818,6 +818,21 @@
 		</div>
 	  </form>
 	</dialog>
+	<dialog class="go-to-dialog note-dialog" id="noteDialog" aria-labelledby="noteTitle">
+	  <form id="noteForm">
+		<h2 id="noteTitle">New note</h2>
+		<label>Note
+		  <textarea id="noteText" rows="5" spellcheck="true"></textarea>
+		</label>
+		<div class="go-to-hint" id="noteHint" role="status"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost note-delete" id="noteDeleteButton" type="button">Delete note</button>
+		  <button class="button ghost" id="noteCancelButton" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Save</button>
+		</div>
+	  </form>
+	</dialog>
+	<div class="note-popover" id="notePopover" role="tooltip" hidden></div>
 	<dialog class="go-to-dialog name-manager-dialog" id="nameManagerDialog" aria-labelledby="nameManagerTitle">
 	  <form id="nameManagerForm">
 		<h2 id="nameManagerTitle">Name Manager</h2>

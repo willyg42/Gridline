@@ -257,6 +257,22 @@ answers, and on a table of more than 100 million rows until you have agreed
 once to read the whole table, they rank the loaded rows. Rules do not apply to
 pivots.
 
+### Notes
+
+Shift+F2, or **New note…** in a cell's right-click menu, writes a note on the
+active cell, such as "Checked with finance, refund pending". Enter starts a new
+line, and Save or Ctrl+Enter keeps the note. A cell with a note has an amber
+mark in its lower-left corner, and pointing at the cell shows the note. Shift+F2
+on that cell, or **Edit note…**, changes it, and **Delete note** removes it.
+Undo and redo cover notes. A note keeps to its row as a typed value does: on a
+table with a verified row key it follows the row through sorts and filters.
+
+Notes are saved with the workbook, beside typed values and formats, so they
+travel with a saved workbook file. They are not written to Snowflake: the table
+stays as it is, and someone who opens the same table in another workbook does
+not see them. Go To Special can select every cell with a note. A note holds up
+to 2,000 characters.
+
 ### Calculated columns
 
 **+ Add calculated column**, at the right edge of the grid, applies one formula

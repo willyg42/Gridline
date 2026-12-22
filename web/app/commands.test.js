@@ -7,7 +7,7 @@ import { loadBrowserModules } from "./test-env.js";
 const [{ shortcutGroups }] = await loadBrowserModules(["./shortcuts.js"]);
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const runners = ["search", "goTo", "goToSpecial", "nameManager", "find", "shortcuts", "sortAscending", "sortDescending"];
+const runners = ["search", "goTo", "goToSpecial", "cellNote", "nameManager", "find", "shortcuts", "sortAscending", "sortDescending"];
 
 test("every command has a unique id, a name, a group, and either a control or a runner", () => {
 	assert.equal(commandById.size, commands.length, "ids are unique");

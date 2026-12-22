@@ -107,7 +107,7 @@ test("fresh state and snapshots cover the same fields, apart from two known diff
 	// formulaEditing is transient UI state: reset on arrival, never saved.
 	assert.deepEqual(onlyFresh, ["formulaEditing"]);
 	// These four are stored on the worksheet's table, and restored from it, not from a fresh start.
-	assert.deepEqual(onlySnapshot, ["calculatedColumns", "formats", "formulas", "values"]);
+	assert.deepEqual(onlySnapshot, ["calculatedColumns", "formats", "formulas", "notes", "values"]);
 });
 
 test("a pivot is active only when fully configured", () => {

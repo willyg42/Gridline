@@ -347,6 +347,12 @@ happen. Anything else is a finding.
   few thousand rows down, sorted and unsorted). A text with no match says "No
   matches in the whole table"; a match more than 100,000 rows away needs more
   presses, each saying how far it looked.
+- Notes: Shift+F2 on a cell, type two lines and press Ctrl+Enter; the cell gets
+  an amber lower-left mark and pointing at it shows both lines, which hide when
+  the pointer leaves or the cell is right-clicked. Undo removes the note and
+  redo brings it back; a reload keeps it; on a table with a row key, sorting keeps it on its row. The
+  right-click menu offers Edit note… and Delete note. Go To Special, Notes
+  selects it.
 - Go To Special (Ctrl+G, Special…): with `=1/0` in two cells, Errors selects
   just those cells and the summary says "2 separate cells"; typing 0 and
   Ctrl+Enter fills both, one undo brings both back, Formulas then Delete

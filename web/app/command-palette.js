@@ -8,6 +8,7 @@ import { isUnavailable, unavailableReason } from "./availability.js";
 import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
 import { showGoToDialog } from "./navigation.js";
 import { showNameManager } from "./name-manager.js";
+import { openNoteEditor } from "./cell-notes.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
@@ -26,6 +27,7 @@ const runners = {
 	},
 	goTo: () => showGoToDialog(),
 	nameManager: () => showNameManager(),
+	cellNote: () => openNoteEditor(),
 	goToSpecial: () => showGoToSpecial(),
 	find: () => {
 		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");

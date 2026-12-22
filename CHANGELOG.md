@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Cell notes: Shift+F2, or New note… in the right-click menu, writes a note on
+  a cell. A corner mark shows which cells have one and pointing at the cell
+  shows it. Notes are undoable, saved with the workbook, and found by Go To
+  Special. The table in Snowflake is not changed.
 - Go To Special (Special… in the Go To dialog): select the blank cells, typed
   values, formulas or errors in the loaded rows or the selection, then clear,
   format or fill just those cells.

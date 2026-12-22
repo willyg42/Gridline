@@ -1035,6 +1035,12 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid td.formula-cell { position: relative; }
 .data-grid td.showing-formula { font-family: "JetBrains Mono", monospace; text-align: left; }
 .data-grid td.overlay-cell { position: relative; }
+.data-grid td.has-note { position: relative; }
+.data-grid td.has-note::after { content: ""; position: absolute; bottom: 0; left: 0; width: 0; height: 0; border-bottom: 7px solid var(--amber-68); border-right: 7px solid transparent; pointer-events: none; }
+.note-popover { position: fixed; z-index: 60; max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--amber-68); border-radius: 6px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px var(--shadow); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+.note-dialog textarea { min-height: 96px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--blue-27); font-family: inherit; font-size: 12px; line-height: 1.5; font-weight: 400; resize: vertical; }
+.note-dialog textarea:focus { outline: 0; border-color: var(--blue-68); box-shadow: 0 0 0 3px var(--focus-ring); }
+.go-to-actions .note-delete { margin-right: auto; }
 .data-grid td.overlay-cell::before { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 7px solid var(--green-60); border-left: 7px solid transparent; }
 .data-grid .header-selected { background: var(--blue-92) !important; color: var(--blue-text) !important; }
 .row-number { position: sticky; left: 0; z-index: 2; width: var(--row-number-width, 52px); min-width: var(--row-number-width, 52px); max-width: var(--row-number-width, 52px); text-align: center !important; color: var(--text-muted) !important; font-family: "DM Sans", sans-serif !important; background: var(--grey-98) !important; }

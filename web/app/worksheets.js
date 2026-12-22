@@ -85,6 +85,7 @@ export function saveWorksheetTable() {
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;
+		table.notes = state.notes;
 		table.conditionalFormats = state.conditionalFormats;
 		table.calculatedColumns = state.calculatedColumns;
 		table.names = state.names;
@@ -138,6 +139,7 @@ function showWorksheet(sheet) {
 	state.formulas = table.formulas || {};
 	state.values = table.values || {};
 	state.formats = table.formats || {};
+	state.notes = table.notes || {};
 	state.conditionalFormats = table.conditionalFormats || [];
 	state.calculatedColumns = table.calculatedColumns || [];
 	state.names = normalizeNames(table.names);

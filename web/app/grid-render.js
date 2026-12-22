@@ -17,7 +17,7 @@ import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, startColumn
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, noteForCell, valueForCell } from "./cell-values.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
@@ -277,6 +277,11 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	}
 	const cellFormat = formatForCell(rowIndex, columnIndex);
 	const value = getCellValue(rowIndex, columnIndex);
+	const note = noteForCell(rowIndex, columnIndex);
+	if (note) {
+		cell.classList.add("has-note");
+		cell.setAttribute("aria-description", `Note: ${note}`);
+	}
 	if (state.showFormulas && formula) {
 		cell.classList.add("showing-formula");
 		cell.textContent = formula.expression;
