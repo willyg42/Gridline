@@ -46,6 +46,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "C"], label: "Copy", handler: "clipboard" },
 			{ keys: ["Ctrl", "X"], label: "Cut", handler: "clipboard" },
 			{ keys: ["Ctrl", "V"], label: "Paste", handler: "clipboard" },
+			{ keys: ["Ctrl", "Alt", "V"], label: "Paste Special: values, formulas or formats only, or turned", handler: "grid", combos: ["Ctrl+Alt+V"] },
 			{ keys: ["Ctrl", "Z"], label: "Undo", handler: "grid", combos: ["Ctrl+Z"] },
 			{ keys: ["Ctrl", "Y"], label: "Redo", handler: "grid", combos: ["Ctrl+Y", "Ctrl+Shift+Z"] },
 			{ keys: ["F4"], label: "Cycle a cell reference between A1, $A$1, A$1 and $A1 (in the formula bar)", handler: "formula" },

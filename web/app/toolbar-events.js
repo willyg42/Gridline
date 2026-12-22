@@ -26,6 +26,7 @@ import {
 import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 import { registerTextToColumns } from "./text-to-columns.js";
 import { registerCellNotes } from "./cell-notes.js";
+import { registerPasteSpecial } from "./paste-special.js";
 import { registerGoToSpecial } from "./go-to-special.js";
 
 let searchTimer;
@@ -235,6 +236,7 @@ export function registerToolbarEvents() {
 	registerNameManager();
 	registerTextToColumns();
 	registerCellNotes();
+	registerPasteSpecial();
 	registerGoToSpecial();
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
 	elements.cancelGoTo.addEventListener("click", () => { cancelJump(); elements.goToDialog.close(); });

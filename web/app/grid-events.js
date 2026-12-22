@@ -17,6 +17,7 @@ import { currentResultSize } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { openNoteEditor } from "./cell-notes.js";
+import { openPasteSpecial } from "./paste-special.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { getCellValue } from "./cell-values.js";
@@ -72,6 +73,13 @@ export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
 	const shortcutKey = event.key.toLowerCase();
 	const modifier = event.ctrlKey || event.metaKey;
+	// Ctrl+Alt+V opens Paste Special. AltGr, which is Ctrl+Alt on Windows, types
+	// another character on that key where a layout uses it, so the key must read V.
+	if (modifier && event.altKey && !event.shiftKey && shortcutKey === "v") {
+		event.preventDefault();
+		openPasteSpecial();
+		return;
+	}
 	// Shift+F2 writes a note on the cell; F2 edits its contents.
 	if (event.key === "F2" && event.shiftKey && !modifier && !event.altKey) {
 		event.preventDefault();

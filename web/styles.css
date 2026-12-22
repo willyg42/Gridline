@@ -880,6 +880,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .go-to-dialog .go-to-special-kinds label { display: flex; gap: var(--space-2); align-items: center; color: var(--blue-27); font-size: 12px; font-weight: 600; cursor: pointer; }
 .go-to-dialog .go-to-special-kinds input { width: auto; height: auto; margin: 0; padding: 0; box-shadow: none; }
 .go-to-special-kinds small { color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.paste-special-dialog form { display: grid; gap: var(--space-3); }
+.paste-special-dialog .go-to-special-kinds input:disabled ~ span { color: var(--text-muted); }
 
 .paste-preview-dialog { width: min(680px, calc(100vw - 32px)); padding: var(--space-5); border: 0; border-radius: 14px; color: var(--blue-21); box-shadow: 0 24px 80px var(--shadow-strong); }
 .paste-preview-dialog::backdrop { background: var(--blue-13-a40); backdrop-filter: blur(2px); }

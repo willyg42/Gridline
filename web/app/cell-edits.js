@@ -109,13 +109,17 @@ function applyOverlay(key, overlay) {
 	if (overlay?.kind === "value") state.values[key] = overlay.value;
 }
 
-export function commitEditAction(label, changes, domain = "content") {
+// A content action may also carry format changes (a paste that brings formats),
+// so one undo takes back both.
+export function commitEditAction(label, changes, domain = "content", formatChanges = []) {
 	const effective = effectiveChanges(changes);
-	if (!effective.length) return false;
+	const formats = domain === "content" ? effectiveChanges(formatChanges) : [];
+	if (!effective.length && !formats.length) return false;
 	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
 	else if (domain === "note") applyNoteChanges(state.notes, effective, "next");
 	else for (const change of effective) applyOverlay(change.key, change.next);
-	pushAction(state.editUndo, { label, domain, changes: effective });
+	if (formats.length) applyFormatChanges(state.formats, formats, "next");
+	pushAction(state.editUndo, { label, domain, changes: effective, ...(formats.length ? { formatChanges: formats } : {}) });
 	state.editRedo = [];
 	state.formulaValueCache.clear();
 	return true;
@@ -125,6 +129,7 @@ function applyEditAction(action, property) {
 	if (action.domain === "format") applyFormatChanges(state.formats, action.changes, property);
 	else if (action.domain === "note") applyNoteChanges(state.notes, action.changes, property);
 	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
+	if (action.formatChanges) applyFormatChanges(state.formats, action.formatChanges, property);
 	state.formulaValueCache.clear();
 }
 

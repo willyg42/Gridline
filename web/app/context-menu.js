@@ -19,6 +19,7 @@ import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { openTextToColumns } from "./text-to-columns.js";
 import { deleteActiveNote, openNoteEditor } from "./cell-notes.js";
+import { openPasteSpecial } from "./paste-special.js";
 
 const maximumFilters = 24;
 let menu = null;
@@ -162,6 +163,7 @@ const runners = {
 	},
 	"calculated-add": () => openCalculatedColumnDialog(),
 	split: ({ column }) => openTextToColumns(column),
+	"paste-special": () => openPasteSpecial(),
 	"note-edit": () => openNoteEditor(),
 	"note-delete": () => deleteActiveNote(),
 };
