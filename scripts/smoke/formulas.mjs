@@ -391,9 +391,9 @@ export async function run(page, baseUrl) {
 		await page.eval("$('calculatedColumnType').value = 'number'; $('calculatedColumnForm').requestSubmit(); true");
 		await page.until(`!$('calculatedColumnDialog').open && document.querySelectorAll('#gridHead th[data-column]').length === ${columns + 1}`, "the new column");
 		const check = await page.eval(`(() => {
-			const key = document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey;
-			const ticket = document.querySelector('#gridBody tr td[data-column-key="' + key + '"]').textContent;
-			return { ticket, net: cellText(0, 4), txn: cellText(0, 5) };
+			// Row 13, which no other step types into.
+			const column = document.querySelectorAll('#gridHead th[data-column]').length - 1;
+			return { ticket: cellText(12, column), net: cellText(12, 4), txn: cellText(12, 5) };
 		})()`);
 		const want = number(check.net) / number(check.txn);
 		assert(Math.abs(number(check.ticket) - want) < 0.01, `the column is net sales over transactions: ${JSON.stringify(check)}`);
