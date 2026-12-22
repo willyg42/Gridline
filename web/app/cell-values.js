@@ -3,8 +3,9 @@
 // keyed by a row identity plus the column, so they follow a row across pages and
 // sorts; older key shapes are migrated the first time they are read.
 import {
-	evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, normalizeCellFormat, parseCellReference, tokenizeFormula,
+	evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
+import { findName } from "./defined-names.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { isCalculatedColumnKey, queryScopeHash } from "./paging.js";
@@ -152,7 +153,8 @@ export function createFormulaRecord(expression) {
 	const ranges = {};
 	let tokens;
 	try {
-		tokens = tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression);
+		// A name binds the cells it stands for, as the reference typed in its place would.
+		tokens = expandNames(tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression), nameReference);
 	} catch {
 		return { expression, bindings, ranges };
 	}
@@ -180,10 +182,17 @@ export function createFormulaRecord(expression) {
 	return { expression, bindings, ranges };
 }
 
+// nameReference is what a defined name of this worksheet stands for, or null.
+export function nameReference(name) {
+	return findName(state.names, name)?.reference || null;
+}
+
 function evaluateFormula(formula, stack = new Set()) {
 	return evaluateFormulaExpression(formula.expression, {
+		name: nameReference,
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
+		rows: (start, end) => resolveFormulaRows(start, end, stack, formula),
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 		conditional: (question) => resolveConditionalColumns(question, stack, formula),
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
@@ -241,6 +250,28 @@ function resolveConditionalColumns({ conditions, sum }, stack, formula) {
 
 function columnLettersToIndex(letters) {
 	return [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+}
+
+// resolveFormulaRows answers a range in SUM, AVERAGE, MIN, MAX and COUNT. The
+// loaded cells are read where they hold it; a range that runs past the loaded
+// rows (F2:F5000000, or a name for a long selection) is totalled by Snowflake
+// over those rows of the result, in its sort, filters and search.
+function resolveFormulaRows(startReference, endReference, stack, formula) {
+	const rangeKey = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
+	const start = parseCellReference(startReference);
+	const end = parseCellReference(endReference);
+	const from = Math.min(start.globalRow, end.globalRow);
+	const to = Math.max(start.globalRow, end.globalRow);
+	const loaded = state.pageRowNumbers.includes(from) && state.pageRowNumbers.includes(to);
+	const page = state.page;
+	if (formula.ranges?.[rangeKey] || loaded || !(page.nextCursor || page.previousCursor)) return resolveFormulaRange(startReference, endReference, stack, formula);
+	const [first, last] = [start.column, end.column].sort((left, right) => left - right);
+	if (first < 0 || last >= page.columns.length) throw new Error("#REF!");
+	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
+	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to } }) : null;
+	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "ready") return { totals: whole.totals };
+	throw new Error("#REF!");
 }
 
 // resolveWholeColumns answers F:F in SUM, AVERAGE, MIN, MAX and COUNT. When the

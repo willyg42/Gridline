@@ -7,6 +7,7 @@ import { showToast } from "./toast.js";
 import { isUnavailable, unavailableReason } from "./availability.js";
 import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
 import { showGoToDialog } from "./navigation.js";
+import { showNameManager } from "./name-manager.js";
 import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
 import { sortColumn } from "./filters-panel.js";
@@ -23,6 +24,7 @@ const runners = {
 		elements.search.select?.();
 	},
 	goTo: () => showGoToDialog(),
+	nameManager: () => showNameManager(),
 	find: () => {
 		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");
 	},

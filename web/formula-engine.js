@@ -553,9 +553,28 @@
 		return name === "MIN" ? Math.min(...extremes) : Math.max(...extremes);
 	}
 
+	// expandNames puts each defined name's reference in place of the name, so a
+	// name works wherever its cells, range or columns would. A word that is not
+	// a function call, TRUE or FALSE, or a known name is #NAME?.
+	function expandNames(tokens, lookup) {
+		const expanded = [];
+		tokens.forEach((token, index) => {
+			const next = tokens[index + 1];
+			const call = next?.type === "punctuation" && next.value === "(";
+			if (token.type !== "identifier" || call || ["TRUE", "FALSE"].includes(token.value.toUpperCase())) {
+				expanded.push(token);
+				return;
+			}
+			const reference = lookup?.(token.value);
+			if (!reference) throw new Error("#NAME?");
+			expanded.push(...tokenizeFormula(reference));
+		});
+		return expanded;
+	}
+
 	function evaluateFormulaExpression(expression, resolvers = {}) {
 		try {
-			const tokens = tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression);
+			const tokens = expandNames(tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression), resolvers.name);
 			let position = 0;
 			const current = () => tokens[position];
 			const at = (value) => current() !== undefined && current().type !== "string" && current().value === value;
@@ -651,7 +670,8 @@
 							else args.push(resolvers.columns(token.start, token.end));
 						} else if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
 							const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
-							const values = resolvers.range(start, end);
+							// The five aggregates may total a range past the loaded rows where the data lives.
+							const values = resolvers.rows && ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) ? resolvers.rows(start, end) : resolvers.range(start, end);
 							// Lookups read a table row by row, so they keep its width.
 							if (lookupFunctions.includes(name) && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
 							args.push(values);
@@ -674,7 +694,7 @@
 		}
 	}
 
-	const api = { tokenizeFormula, parseCellReference, evaluateFormulaExpression };
+	const api = { tokenizeFormula, expandNames, parseCellReference, evaluateFormulaExpression };
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.GridlineFormula = api;
 })(globalThis);

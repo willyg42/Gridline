@@ -3,7 +3,7 @@ import { scopedFetch } from "./connection-scope.js";
 // The pure modules in web/ attach themselves to window as classic scripts.
 // This file is the one place that reads them, and re-exports them so every
 // other module imports them like any other module (and tests can fake them).
-export const { evaluateFormulaExpression, parseCellReference, tokenizeFormula } = window.GridlineFormula;
+export const { evaluateFormulaExpression, expandNames, parseCellReference, tokenizeFormula } = window.GridlineFormula;
 export const {
 	calculatedColumnMetadata,
 	compileCalculatedExpression,

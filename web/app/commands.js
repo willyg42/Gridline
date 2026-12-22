@@ -53,6 +53,7 @@ export const commands = [
 	// Sheet and view
 	{ id: "query-history", name: "Query history", group: "View", target: "#runHistoryButton", synonyms: ["recent", "previous views", "runs", "back"] },
 	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
+	{ id: "name-manager", name: "Name Manager", group: "View", runner: "nameManager", shortcut: "Ctrl+F3", synonyms: ["define name", "named range", "names"] },
 	{ id: "find", name: "Find in the loaded rows", group: "View", runner: "find", shortcut: "Ctrl+F", synonyms: ["search page", "locate"] },
 	{ id: "previous-page", name: "Previous page", group: "View", target: "#previousButton", synonyms: ["back", "page up"] },
 	{ id: "next-page", name: "Next page", group: "View", target: "#nextButton", synonyms: ["forward", "page down"] },

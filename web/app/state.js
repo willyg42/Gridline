@@ -2,6 +2,7 @@
 // tuning constants the paging and virtual-grid code share.
 import { scopedFetch } from "./connection-scope.js";
 import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient, workbookStore } from "./globals.js";
+import { normalizeNames } from "./defined-names.js";
 
 export const workbookStorageKey = "snowflake-spreadsheet:workbook-v2";
 const legacyWorkbookStorageKey = "snowflake-spreadsheet:workbook-v1";
@@ -76,6 +77,7 @@ export const state = {
 	formats: initialConnectedTable.formats || {},
 	conditionalFormats: initialConnectedTable.conditionalFormats || [],
 	calculatedColumns: initialConnectedTable.calculatedColumns || [],
+	names: normalizeNames(initialConnectedTable.names),
 	calculatedColumnCache: new Map(),
 	editingCalculatedColumnId: "",
 	editUndo: [],
