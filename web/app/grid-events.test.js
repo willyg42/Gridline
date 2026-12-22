@@ -669,7 +669,7 @@ test("Ctrl+R fills right across the selection", () => {
 // changes the meaning, and Ctrl and Ctrl+Shift with every letter, digit and symbol.
 function candidateCombos() {
 	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", "Space", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
-	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Space"].map((name) => `Shift+${name}`);
+	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Space", "F2"].map((name) => `Shift+${name}`);
 	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-", ";", "`", "Space"];
 	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
 	const alt = ["=", "-", ";", "`", "D", "A"].map((name) => `Alt+${name}`);

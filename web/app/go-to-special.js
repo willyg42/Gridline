@@ -7,7 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { number } from "./format.js";
-import { getCellValue, overlayForCell } from "./cell-values.js";
+import { getCellValue, noteForCell, overlayForCell } from "./cell-values.js";
 import { selectedCellCount, selectionBounds, selectSeparateCells } from "./grid-selection.js";
 import { findSpecialCells, specialKinds, specialSummary } from "./go-to-special-model.js";
 
@@ -57,7 +57,7 @@ function selectSpecial(event) {
 	const kind = elements.goToSpecialKinds.querySelector("input:checked")?.value || "blanks";
 	chosenKind = kind;
 	const { within, bounds } = searchArea();
-	const found = findSpecialCells(kind, bounds, (row, column) => ({ value: getCellValue(row, column), overlay: overlayForCell(row, column) }));
+	const found = findSpecialCells(kind, bounds, (row, column) => ({ value: getCellValue(row, column), overlay: overlayForCell(row, column), note: noteForCell(row, column) }));
 	const summary = specialSummary(kind, found, within);
 	if (!found.cells.length) {
 		// Nothing matches: say so and leave the dialog open for another choice.

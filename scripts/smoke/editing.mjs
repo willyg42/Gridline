@@ -1,4 +1,4 @@
-// Smoke test: editing cells, Go to, fill, copy and paste, and formats.
+// Smoke test: editing cells, Go to, fill, copy and paste, formats and notes.
 // Run on its own with: node scripts/smoke/editing.mjs
 import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
@@ -271,6 +271,34 @@ export async function run(page, baseUrl) {
 			return seen;
 		})()`);
 		assert(JSON.stringify(cycled) === JSON.stringify(["=SUM($F$1:F3)", "=SUM(F$1:F3)", "=SUM($F1:F3)", "=SUM(F1:F3)"]), `F4 cycled ${JSON.stringify(cycled)}`);
+	});
+
+	await step("Shift+F2 writes a note, shown on hover, undoable, kept after a reload, and deleted", async () => {
+		const noted = "document.querySelector('#gridBody td[data-row=\"12\"][data-column=\"2\"]')";
+		const save = (text) => page.eval(`(() => { $('noteText').value = ${JSON.stringify(text)}; $('noteForm').requestSubmit(); return true; })()`);
+		await page.eval("smokePick(12, 2); pressKey('F2', { shiftKey: true }); true");
+		await page.until("$('noteDialog').open && $('noteText').value === '' && $('noteDeleteButton').hidden", "an empty note editor");
+		await save("Checked with finance\nrefund pending");
+		await page.until(`!$('noteDialog').open && ${noted}?.classList.contains('has-note')`, "the note's mark on the cell");
+		assert(await page.eval(`${noted}.getAttribute('aria-description') === 'Note: Checked with finance\\nrefund pending'`), "the note is read out with the cell");
+		await page.eval(`${noted}.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); true`);
+		await page.until("!$('notePopover').hidden && $('notePopover').textContent.startsWith('Checked with finance')", "the note on hover");
+		await page.eval(`${noted}.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); true`);
+		await page.until("$('notePopover').hidden", "the note hidden when the pointer leaves");
+
+		await page.eval("smokePick(12, 2); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`!${noted}?.classList.contains('has-note')`, "undo to take the note away");
+		await page.eval("pressKey('y', { ctrlKey: true }); true");
+		await page.until(`${noted}?.classList.contains('has-note')`, "redo to bring it back");
+
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 12 && ${noted}?.classList.contains('has-note')`, "the note after a reload");
+
+		await page.eval("smokePick(12, 2); pressKey('F2', { shiftKey: true }); true");
+		await page.until("$('noteDialog').open && $('noteText').value.startsWith('Checked with finance') && !$('noteDeleteButton').hidden", "the note in the editor");
+		await page.eval("$('noteDeleteButton').click(); true");
+		await page.until(`!$('noteDialog').open && !${noted}?.classList.contains('has-note')`, "the note deleted");
 	});
 }
 

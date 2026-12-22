@@ -126,7 +126,7 @@ test("each source change gets its own containers", () => {
 test("every field a source change resets is one a worksheet carries", () => {
 	const known = new Set([
 		...Object.keys(freshRuntime({ view: { sort: "", direction: "asc", search: "", filters: [], pageSize: 250, pivot: {} }, columnLayout: { order: [] } })),
-		"source", "columnLayout", "formulas", "values", "formats", "calculatedColumns",
+		"source", "columnLayout", "formulas", "values", "formats", "notes", "calculatedColumns",
 	]);
 	const reset = Object.keys(sourceChangeState({ source: "s", columns, selectedKeys: new Set() }));
 	assert.deepEqual(reset.filter((key) => !known.has(key)), [], "a field was renamed in one list but not the other");

@@ -279,7 +279,7 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 		}
 	}
 	const parts = [`Count ${number.format(count)}`];
-	if (picked) parts.unshift(`${number.format(picked.length)} separate cells`);
+	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
 	if (numericValues.length) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatSummaryNumber(sum)}`);

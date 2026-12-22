@@ -89,6 +89,7 @@ export function hideNotePopover() {
 }
 
 export function registerCellNotes() {
+	if (!elements.noteForm) return;
 	elements.noteForm.addEventListener("submit", submitNote);
 	elements.noteCancel.addEventListener("click", () => elements.noteDialog.close());
 	elements.noteDelete.addEventListener("click", () => {
@@ -104,14 +105,16 @@ export function registerCellNotes() {
 		}
 	});
 	elements.noteDialog.addEventListener("close", () => { editing = null; });
-	elements.body.addEventListener("mouseover", (event) => {
+	elements.body.addEventListener?.("mouseover", (event) => {
 		const cell = event.target.closest?.("td.has-note");
 		if (cell) showNotePopover(cell);
 	});
-	elements.body.addEventListener("mouseout", (event) => {
+	elements.body.addEventListener?.("mouseout", (event) => {
 		if (event.target.closest?.("td.has-note") && !event.relatedTarget?.closest?.("td.has-note")) hideNotePopover();
 	});
-	elements.grid.addEventListener("scroll", hideNotePopover, { passive: true });
+	// The note gives way to whatever the pointer or keyboard does next.
+	elements.grid.addEventListener?.("scroll", hideNotePopover, { passive: true });
+	for (const type of ["pointerdown", "contextmenu", "keydown"]) elements.grid.addEventListener?.(type, hideNotePopover, true);
 }
 
 export { notePreview };

@@ -187,6 +187,7 @@ export function sourceChangeState({ source, columns, selectedKeys }) {
 		formulas: {},
 		values: {},
 		formats: {},
+		notes: {},
 		calculatedColumns: [],
 		editUndo: [],
 		editRedo: [],
