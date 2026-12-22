@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- `LET` names values inside one formula, in cells and calculated columns:
+  `=LET(margin, [Sales] - [Cost], IF(margin > 0, margin / [Sales], 0))`
+  writes the margin once. In a calculated column Snowflake works it out for
+  every row.
 - Text to columns: right-click a text column to split it at a separator into
   new calculated columns, previewed first and split in Snowflake for every
   row. Calculated columns and cell formulas gain `TEXTBEFORE` and `TEXTAFTER`.

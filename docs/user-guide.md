@@ -264,6 +264,11 @@ fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 is a number column with blanks. `TEXTBEFORE` and `TEXTAFTER` take the text before
 or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
 case and give a blank when the delimiter is not there.
+`LET` names a value so a long formula writes it once:
+`=LET(margin, [Net Sales] - [Cost], IF(margin > 0, margin / [Net Sales], 0))`.
+Give pairs of a name and its value, then the calculation; a name can use the
+names before it, and works in cells too, where it can also stand for a range
+such as `=LET(sales, E2:E40, SUM(sales) / COUNT(sales))`.
 
 **Text to columns** (right-click a text column's heading) splits the column at
 a separator into new calculated columns, so every row of the table is split in

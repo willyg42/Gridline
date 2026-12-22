@@ -26,6 +26,7 @@
 		["IF", "IF(condition, value_if_true, [value_if_false])", "Returns one value when a condition is true and another when false.", "=IF([Net Sales] > 100, \"High\", \"Standard\")", ["cell", "calculated"]],
 		["AND", "AND(condition, …)", "Returns true when every condition is true.", "=AND([Sales] > 0, [Guests] > 0)", ["cell", "calculated"]],
 		["OR", "OR(condition, …)", "Returns true when any condition is true.", "=OR([Status] = \"Open\", [Status] = \"Pending\")", ["cell", "calculated"]],
+		["LET", "LET(name1, value1, [name2, value2, …], calculation)", "Names values for the calculation that ends the formula, so each is written once.", "=LET(margin, [Sales] - [Cost], IF(margin > 0, margin / [Sales], 0))", ["cell", "calculated"]],
 		["NOT", "NOT(condition)", "Reverses a true or false value.", "=NOT([Status] = \"Closed\")", ["cell", "calculated"]],
 		["ROUND", "ROUND(number, [digits])", "Rounds a number to the requested decimal places.", "=ROUND([Net Sales] / [Guests], 2)", ["cell", "calculated"]],
 		["ABS", "ABS(number)", "Returns the absolute value of a number.", "=ABS([Variance])", ["cell", "calculated"]],

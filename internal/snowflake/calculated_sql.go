@@ -57,7 +57,87 @@ func parseCalculatedFormula(expression string) (*formulaNode, error) {
 	if parser.position != len(parser.tokens) {
 		return nil, errors.New("calculated-column formula contains unexpected input")
 	}
-	return node, nil
+	budget := letNodeLimit
+	return expandLet(node, map[string]*formulaNode{}, &budget)
+}
+
+// letNodeLimit bounds a formula once its LET names are written out, since
+// each use of a name repeats what the name stands for.
+const letNodeLimit = 4000
+
+// nodeCount is the number of nodes in a formula tree, counting no further
+// than limit.
+func nodeCount(node *formulaNode, limit int) int {
+	count := 1
+	for _, child := range node.children {
+		if count > limit {
+			break
+		}
+		count += nodeCount(child, limit-count)
+	}
+	return count
+}
+
+// expandLet writes LET out: each name is replaced by what it stands for, so
+// =LET(net, [Sales]-[Cost], net/[Sales]) compiles as ([Sales]-[Cost])/[Sales].
+// A name holds from the argument after it to the end of its LET, and an inner
+// LET may reuse an outer name.
+func expandLet(node *formulaNode, scope map[string]*formulaNode, budget *int) (*formulaNode, error) {
+	*budget--
+	if *budget < 0 {
+		return nil, errors.New("calculated-column formula is too long once its LET names are written out")
+	}
+	switch {
+	case node.kind == "name":
+		bound, ok := scope[strings.ToUpper(node.value)]
+		if !ok {
+			return nil, fmt.Errorf("unknown name %q in calculated-column formula", node.value)
+		}
+		// Each use repeats the whole of what the name stands for.
+		*budget -= nodeCount(bound, *budget+1)
+		if *budget < 0 {
+			return nil, errors.New("calculated-column formula is too long once its LET names are written out")
+		}
+		return bound, nil
+	case node.kind == "function" && node.value == "LET":
+		if len(node.children) < 3 || len(node.children)%2 == 0 {
+			return nil, errors.New("LET takes pairs of a name and its value, then a calculation that uses them")
+		}
+		inner := make(map[string]*formulaNode, len(scope)+len(node.children)/2)
+		for name, value := range scope {
+			inner[name] = value
+		}
+		seen := map[string]bool{}
+		for index := 0; index+1 < len(node.children); index += 2 {
+			nameNode := node.children[index]
+			if nameNode.kind != "name" {
+				return nil, errors.New("each name in LET must be a word such as net, not a column, number or formula")
+			}
+			name := strings.ToUpper(nameNode.value)
+			if seen[name] {
+				return nil, fmt.Errorf("LET names %s twice", nameNode.value)
+			}
+			seen[name] = true
+			value, err := expandLet(node.children[index+1], inner, budget)
+			if err != nil {
+				return nil, err
+			}
+			inner[name] = value
+		}
+		return expandLet(node.children[len(node.children)-1], inner, budget)
+	case len(node.children) == 0:
+		return node, nil
+	}
+	expanded := *node
+	expanded.children = make([]*formulaNode, len(node.children))
+	for index, child := range node.children {
+		value, err := expandLet(child, scope, budget)
+		if err != nil {
+			return nil, err
+		}
+		expanded.children[index] = value
+	}
+	return &expanded, nil
 }
 
 func tokenizeCalculatedFormula(source string) ([]formulaToken, error) {
@@ -282,9 +362,11 @@ func (parser *formulaParser) parsePrimary() (*formulaNode, error) {
 		if name == "TRUE" || name == "FALSE" {
 			return &formulaNode{kind: "boolean", value: name}, nil
 		}
-		if _, err := parser.consume("punctuation", "("); err != nil {
-			return nil, fmt.Errorf("unknown name %q in calculated-column formula", token.value)
+		if next := parser.current(); next == nil || next.kind != "punctuation" || next.value != "(" {
+			// A word on its own is a LET name, which expandLet replaces.
+			return &formulaNode{kind: "name", value: token.value}, nil
 		}
+		parser.position++
 		arguments := make([]*formulaNode, 0)
 		if parser.current() == nil || parser.current().value != ")" {
 			for {

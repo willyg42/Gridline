@@ -30,6 +30,7 @@
 		IF: "Without a third argument the false result is false. Only the matching result is used.",
 		AND: "True when every condition is true.",
 		OR: "True when any condition is true.",
+		LET: "A name is a word such as margin, ignoring case, that does not look like a cell (Q1). It holds from after its value to the end of its LET, and can stand for a value, cells, a range or a whole column. A name used twice in one LET is #VALUE!; a name used outside its LET is #NAME?. In a calculated column each use is written out where it is used.",
 		NOT: "Reverses true and false.",
 		ROUND: "Halves round away from zero (2.5 gives 3, -2.5 gives -3). A negative digit count rounds to tens, hundreds and so on. The stored value is rounded; display formats never change a value.",
 		ABS: "A blank counts as zero in cells and stays blank in a calculated column.",
