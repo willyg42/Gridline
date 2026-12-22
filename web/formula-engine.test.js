@@ -179,8 +179,42 @@ test("whole-column COUNTIF, SUMIF and AVERAGEIF ask the resolver with the criter
 	assert.equal(evaluateFormulaExpression('=COUNTIF(C:C, "West")', { conditional }), 8);
 	assert.equal(evaluateFormulaExpression('=SUMIF(C:C, ">5", E:E)', { conditional }), 100);
 	assert.equal(evaluateFormulaExpression('=AVERAGEIF(C:C, "West", E:E)', { conditional }), 25);
-	assert.deepEqual(asked, [{ criteria: "C", criterion: "West", sum: "C" }, { criteria: "C", criterion: ">5", sum: "E" }, { criteria: "C", criterion: "West", sum: "E" }]);
+	assert.deepEqual(asked, [
+		{ conditions: [{ column: "C", criterion: "West" }], sum: "C" },
+		{ conditions: [{ column: "C", criterion: ">5" }], sum: "E" },
+		{ conditions: [{ column: "C", criterion: "West" }], sum: "E" },
+	]);
 	assert.equal(evaluateFormulaExpression('=SUMIF(C:C, "West", E1:E5)', { conditional, range: () => [1] }), "#VALUE!", "a whole column with a loaded range");
 	assert.equal(evaluateFormulaExpression('=SUMIF(C:D, "West", E:E)', { conditional }), "#VALUE!", "one column each");
 	assert.equal(evaluateFormulaExpression('=COUNTIF(C:C, "x")', { conditional: () => { throw new Error("#BUSY!"); } }), "#BUSY!");
+});
+
+test("COUNTIFS, SUMIFS and AVERAGEIFS keep the rows that meet every condition", () => {
+	const region = ["West", "East", "West", "West", "East"];
+	const status = ["Open", "Open", "Shut", "Open", "Open"];
+	const sales = [10, 20, 30, 40, ""];
+	const range = (start) => ({ C1: region, D1: status, E1: sales })[start];
+	const run = (formula) => evaluateFormulaExpression(formula, { range: (start, end) => range(start).slice(0, Number(end.slice(1))) });
+	assert.equal(run('=COUNTIFS(C1:C5, "West", D1:D5, "Open")'), 2);
+	assert.equal(run('=SUMIFS(E1:E5, C1:C5, "West", D1:D5, "Open")'), 50);
+	assert.equal(run('=AVERAGEIFS(E1:E5, C1:C5, "West", D1:D5, "Open")'), 25);
+	assert.equal(run('=SUMIFS(E1:E5, C1:C5, "West")'), 80, "one condition");
+	assert.equal(run('=AVERAGEIFS(E1:E5, C1:C5, "East", D1:D5, "Shut")'), "#DIV/0!");
+	assert.equal(run('=COUNTIFS(C1:C5, "West", D1:D5)'), "#FORMULA!", "a range without a criterion");
+	assert.equal(run('=SUMIFS(E1:E5)'), "#FORMULA!");
+	assert.equal(run('=COUNTIFS(C1:C5, "West", D1:D4, "Open")'), "#VALUE!", "ranges of different sizes");
+});
+
+test("whole-column COUNTIFS and SUMIFS ask the resolver with every condition", () => {
+	const asked = [];
+	const conditional = (question) => { asked.push(question); return { rows: 6, numbers: 3, sum: 90 }; };
+	assert.equal(evaluateFormulaExpression('=COUNTIFS(C:C, "West", H:H, ">2")', { conditional }), 6);
+	assert.equal(evaluateFormulaExpression('=SUMIFS(E:E, C:C, "West", H:H, "Open")', { conditional }), 90);
+	assert.equal(evaluateFormulaExpression('=AVERAGEIFS(E:E, C:C, "West", H:H, "Open")', { conditional }), 30);
+	assert.deepEqual(asked[1], { conditions: [{ column: "C", criterion: "West" }, { column: "H", criterion: "Open" }], sum: "E" });
+	assert.equal(evaluateFormulaExpression('=SUMIFS(E:E, C1:C5, "West")', { conditional, range: () => [1] }), "#VALUE!", "whole columns with a loaded range");
+	// Loaded cells handed back are matched by the formula itself.
+	const loaded = () => ({ cells: [["West", "East", "West"], ["Open", "Open", "Shut"]], sums: [1, 2, 4] });
+	assert.equal(evaluateFormulaExpression('=SUMIFS(E:E, C:C, "West", H:H, "Open")', { conditional: loaded }), 1);
+	assert.equal(evaluateFormulaExpression('=COUNTIFS(C:C, "West", H:H, "Open")', { conditional: loaded }), 1);
 });

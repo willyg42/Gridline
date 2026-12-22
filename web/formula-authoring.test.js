@@ -28,7 +28,7 @@ test("reports precise incomplete and unsupported formula diagnostics", () => {
 
 test("function names that start with the typed text come before descriptions that mention it", () => {
 	const names = formulaSuggestions("=SU", 3, "cell").map((item) => item.name);
-	assert.deepEqual(names.slice(0, 3), ["SUM", "SUMIF", "SUBSTITUTE"]);
+	assert.deepEqual(names.slice(0, 4), ["SUM", "SUMIF", "SUMIFS", "SUBSTITUTE"]);
 	assert.ok(names.indexOf("IFERROR") > names.indexOf("SUBSTITUTE"));
 });
 

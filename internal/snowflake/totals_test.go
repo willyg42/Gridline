@@ -45,12 +45,12 @@ func TestTotalsKeepOnlyTheRowsThatMeetACriterion(t *testing.T) {
 	})
 	provider := pivotTestProvider(db)
 	spec := model.QuerySpec{Limit: 250, Filters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}}
-	totals, err := provider.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"net_sales"}, When: &model.TotalsCondition{Column: "region", Criterion: "North*"}})
+	totals, err := provider.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"net_sales"}, When: []model.TotalsCondition{{Column: "region", Criterion: "North*"}}})
 	if err != nil || totals.Rows != 800 || *totals.Sum != 1000 {
 		t.Fatalf("%+v %v", totals, err)
 	}
 	call := fake.LastCall()
-	if !strings.Contains(call.Query, `(LOWER(COALESCE(TO_VARCHAR("REGION"), '')) LIKE ? ESCAPE '\\') AS GRIDLINE_KEEP`) || !strings.HasSuffix(strings.TrimSpace(strings.Split(call.Query, "WHERE GRIDLINE_KEEP")[0]), ")") {
+	if !strings.Contains(call.Query, `((LOWER(COALESCE(TO_VARCHAR("REGION"), '')) LIKE ? ESCAPE '\\')) AS GRIDLINE_KEEP`) || !strings.HasSuffix(strings.TrimSpace(strings.Split(call.Query, "WHERE GRIDLINE_KEEP")[0]), ")") {
 		t.Fatalf("query:\n%s", call.Query)
 	}
 	if args := call.ArgValues(); args[0] != "north%" || args[len(args)-1] != "Open" {
@@ -67,5 +67,29 @@ func TestTotalsKeepOnlyTheRowsThatMeetACriterion(t *testing.T) {
 		if got, _ := criterionSQL("X", parsed); got != want {
 			t.Fatalf("%q: %s", criterion, got)
 		}
+	}
+}
+
+func TestTotalsKeepOnlyTheRowsThatMeetEveryCriterion(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "GRIDLINE_KEEP",
+		Columns: []string{"ROWS", "SALES_COUNT", "SALES_NUMBERS", "SUM", "MIN", "MAX"},
+		Rows:    [][]driver.Value{{int64(5), int64(5), int64(5), float64(50), float64(1), float64(20)}},
+	})
+	provider := pivotTestProvider(db)
+	request := model.TotalsRequest{Columns: []string{"net_sales"}, When: []model.TotalsCondition{{Column: "region", Criterion: "West"}, {Column: "net_sales", Criterion: ">100"}}}
+	if totals, err := provider.Totals(context.Background(), model.QuerySpec{Limit: 250}, request); err != nil || totals.Rows != 5 {
+		t.Fatalf("%+v %v", totals, err)
+	}
+	call := fake.LastCall()
+	want := `((LOWER(COALESCE(TO_VARCHAR("REGION"), '')) = LOWER(?)) AND COALESCE(TRY_TO_DOUBLE(TRIM(COALESCE(TO_VARCHAR("NET_SALES"), ''))) > ?, FALSE)) AS GRIDLINE_KEEP`
+	if !strings.Contains(call.Query, want) {
+		t.Fatalf("query:\n%s", call.Query)
+	}
+	if !strings.Contains(call.Query, "COALESCE(COUNT_IF(") {
+		t.Fatalf("a count over no matching rows is NULL in Snowflake, so it reads as zero:\n%s", call.Query)
+	}
+	if args := call.ArgValues(); args[0] != "West" || args[1] != float64(100) {
+		t.Fatalf("the criteria bind in order: %#v", args)
 	}
 }

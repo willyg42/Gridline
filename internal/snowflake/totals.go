@@ -62,7 +62,7 @@ func nullableFloat(value sql.NullFloat64) *float64 {
 }
 
 // totalsQuery builds the scan; numeric says which columns are summed.
-func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, when *model.TotalsCondition) (string, []any, []bool, error) {
+func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, when []model.TotalsCondition) (string, []any, []bool, error) {
 	plan, err := provider.buildOffsetQueryPlan(spec)
 	if err != nil {
 		return "", nil, nil, err
@@ -83,26 +83,32 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, wh
 		args = append(args, expressionArgs...)
 		name := fmt.Sprintf("C%d", index)
 		inner[index] = expression + " AS " + name
-		outer = append(outer, fmt.Sprintf("COUNT_IF(COALESCE(TO_VARCHAR(%s), '') <> '')", name))
+		// COUNT_IF is NULL over no rows, which a condition may leave.
+		outer = append(outer, fmt.Sprintf("COALESCE(COUNT_IF(COALESCE(TO_VARCHAR(%s), '') <> ''), 0)", name))
 		if model.NumberColumnType(columnType) {
 			numeric[index] = true
 			value := fmt.Sprintf("TRY_TO_DOUBLE(TO_VARCHAR(%s))", name)
 			outer = append(outer, "COUNT("+value+")", "SUM("+value+")", "MIN("+value+")", "MAX("+value+")")
 		}
 	}
+	// Every condition must hold, as COUNTIFS requires.
 	keep := ""
-	if when != nil {
-		expression, _, expressionArgs, err := resolve(when.Column)
-		if err != nil {
-			return "", nil, nil, err
+	if len(when) > 0 {
+		conditions := make([]string, len(when))
+		for index, condition := range when {
+			expression, _, expressionArgs, err := resolve(condition.Column)
+			if err != nil {
+				return "", nil, nil, err
+			}
+			criterion, err := model.ParseCriterion(condition.Criterion)
+			if err != nil {
+				return "", nil, nil, err
+			}
+			sql, conditionArgs := criterionSQL(expression, criterion)
+			conditions[index] = sql
+			args = append(append(args, expressionArgs...), conditionArgs...)
 		}
-		criterion, err := model.ParseCriterion(when.Criterion)
-		if err != nil {
-			return "", nil, nil, err
-		}
-		condition, conditionArgs := criterionSQL(expression, criterion)
-		inner = append(inner, condition+" AS GRIDLINE_KEEP")
-		args = append(append(args, expressionArgs...), conditionArgs...)
+		inner = append(inner, "("+strings.Join(conditions, " AND ")+") AS GRIDLINE_KEEP")
 		keep = "\nWHERE GRIDLINE_KEEP"
 	}
 	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)%s", strings.Join(outer, ", "), strings.Join(inner, ", "), plan.baseSQL, keep)

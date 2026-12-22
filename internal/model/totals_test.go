@@ -35,14 +35,14 @@ func TestTotalsRequestValidation(t *testing.T) {
 }
 
 func TestTotalsConditionValidation(t *testing.T) {
-	good := TotalsRequest{Columns: []string{"sales"}, When: &TotalsCondition{Column: " region ", Criterion: "West"}}
-	if err := good.Validate(); err != nil || good.When.Column != "region" {
+	good := TotalsRequest{Columns: []string{"sales"}, When: []TotalsCondition{{Column: " region ", Criterion: "West"}}}
+	if err := good.Validate(); err != nil || good.When[0].Column != "region" {
 		t.Fatalf("%v %+v", err, good.When)
 	}
-	if (&TotalsRequest{Columns: []string{"sales"}, When: &TotalsCondition{Column: "", Criterion: "x"}}).Validate() == nil {
+	if (&TotalsRequest{Columns: []string{"sales"}, When: []TotalsCondition{{Column: "", Criterion: "x"}}}).Validate() == nil {
 		t.Fatal("a condition needs a column")
 	}
-	if (&TotalsRequest{Columns: []string{"sales"}, When: &TotalsCondition{Column: "a", Criterion: ">="}}).Validate() == nil {
+	if (&TotalsRequest{Columns: []string{"sales"}, When: []TotalsCondition{{Column: "a", Criterion: ">="}}}).Validate() == nil {
 		t.Fatal("a bare >= needs a value")
 	}
 }
