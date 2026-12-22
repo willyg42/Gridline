@@ -15,7 +15,11 @@ change log records what shipped). Add anything new you notice while working.
   2,000,000, and Find landed on the searched order IDs up and down). With
   Shift, Ctrl+arrows select past the loaded rows, and the summary and
   formulas total such a selection in Snowflake; copying and formatting it
-  still cover the loaded rows. Names are per worksheet: a formula cannot use
+  still cover the loaded rows. Cell references follow the column letters on
+  screen: whole columns such as `F:F` (and ranges not yet bound to cells)
+  cover another column once columns are moved or added in between, as no
+  references are rewritten. Text to columns adds its columns at the right
+  end for that reason. Names are per worksheet: a formula cannot use
   another worksheet's names or cells. Insert and delete rows or
   columns are deliberately absent: a connected table is read-only, so only
   calculated columns and typed overlays change.

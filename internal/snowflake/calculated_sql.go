@@ -377,6 +377,7 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		"EOMONTH": {2, 2}, "EDATE": {2, 2}, "CONTAINS": {2, 2}, "SUBSTITUTE": {3, 3},
 		"SWITCH": {3, 41}, "MIN": {1, 20}, "MAX": {1, 20}, "DATE": {3, 3}, "WEEKDAY": {1, 2},
 		"DAYS": {2, 2}, "DATEDIF": {3, 3}, "FIND": {2, 3}, "TEXT": {2, 2},
+		"TEXTBEFORE": {2, 5}, "TEXTAFTER": {2, 5},
 	}
 	if name == "LOOKUP" {
 		return sqlExpression{}, errors.New(lookupUsage)
@@ -529,6 +530,8 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 			position = sqlArguments[2]
 		}
 		return sqlExpression{SQL: "NULLIF(POSITION(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + "), " + position + "), 0)", Args: allArgs}, nil
+	case "TEXTBEFORE", "TEXTAFTER":
+		return textSplitSQL(name, nodes, arguments)
 	case "TEXT":
 		if nodes[1].kind != "string" {
 			return sqlExpression{}, errors.New("function TEXT expects its format as text, such as \"#,##0.00\" or \"yyyy-mm-dd\"")
@@ -549,6 +552,73 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 }
 
 // reorderedArgs joins the bound values of arguments in the order their SQL appears.
+// textSplitSQL writes TEXTBEFORE(text, delimiter, [instance], [match_mode],
+// [match_end]) and TEXTAFTER: the text before or after the instance-th
+// delimiter, counting from 1. With match_end 1 the end of the text counts as
+// one more delimiter, so the last piece is found too. Not found is blank, as
+// FIND is. Matching respects case (match_mode 0); match_mode and match_end are
+// written as the numbers 0 or 1.
+func textSplitSQL(name string, nodes []*formulaNode, arguments []sqlExpression) (sqlExpression, error) {
+	flag := func(index int, label string) (bool, error) {
+		if len(nodes) <= index {
+			return false, nil
+		}
+		if nodes[index].kind != "number" || (nodes[index].value != "0" && nodes[index].value != "1") {
+			return false, fmt.Errorf("function %s expects its %s as 0 or 1", name, label)
+		}
+		return nodes[index].value == "1", nil
+	}
+	insensitive, err := flag(3, "match mode")
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	if insensitive {
+		return sqlExpression{}, fmt.Errorf("function %s respects case in warehouse calculated columns; use match mode 0", name)
+	}
+	matchEnd, err := flag(4, "match end")
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	text, delimiter := "TO_VARCHAR("+arguments[0].SQL+")", "TO_VARCHAR("+arguments[1].SQL+")"
+	parts := "SPLIT(" + text + ", " + delimiter + ")"
+	instance, order := "1", []int{}
+	if len(nodes) > 2 {
+		instance = arguments[2].SQL
+	}
+	// pieces lists the arguments in the order their SQL uses them; the
+	// instance is literal when it was left out.
+	pieces := func(indexes ...int) {
+		for _, index := range indexes {
+			if index == 2 && len(nodes) <= 2 {
+				continue
+			}
+			order = append(order, index)
+		}
+	}
+	found := "(" + instance + ") >= 1 AND ARRAY_SIZE(" + parts + ") > (" + instance + ")"
+	pieces(2, 0, 1, 2)
+	var result string
+	if name == "TEXTBEFORE" {
+		result = "ARRAY_TO_STRING(ARRAY_SLICE(" + parts + ", 0, " + instance + "), " + delimiter + ")"
+		pieces(0, 1, 2, 1)
+	} else {
+		result = "ARRAY_TO_STRING(ARRAY_SLICE(" + parts + ", " + instance + ", ARRAY_SIZE(" + parts + ")), " + delimiter + ")"
+		pieces(0, 1, 2, 0, 1, 1)
+	}
+	sql := "CASE WHEN " + found + " THEN " + result
+	if matchEnd {
+		sql += " WHEN (" + instance + ") >= 1 AND ARRAY_SIZE(" + parts + ") = (" + instance + ") THEN "
+		pieces(2, 0, 1, 2)
+		if name == "TEXTBEFORE" {
+			sql += text
+			pieces(0)
+		} else {
+			sql += "''"
+		}
+	}
+	return sqlExpression{SQL: sql + " END", Args: reorderedArgs(arguments, order...)}, nil
+}
+
 func reorderedArgs(arguments []sqlExpression, order ...int) []any {
 	args := make([]any, 0)
 	for _, index := range order {

@@ -863,6 +863,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .go-to-dialog input { height: 38px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: 7px; outline: 0; color: var(--blue-27); font: 12px "JetBrains Mono", monospace; }
 .go-to-dialog input:focus { border-color: var(--blue-68); box-shadow: 0 0 0 3px var(--focus-ring); }
 .name-manager-dialog { width: min(560px, calc(100vw - 32px)); }
+.split-preview td:last-child { text-align: left; }
+.split-options { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.split-options label { flex: 1 1 120px; }
+.go-to-dialog select { height: 38px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--blue-27); font: inherit; font-size: 12px; }
 .name-manager-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .name-manager-table th { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line-strong); color: var(--text-muted); font-size: 10px; text-align: left; }
 .name-manager-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); font-family: "JetBrains Mono", monospace; }

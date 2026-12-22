@@ -64,6 +64,8 @@
 		DATEDIF: "Whole days, months or years from the start to the end. A month is complete only when the day of the month has been reached. When the end is before the start it is #NUM! in a cell and blank in a column. The unit must be written as text.",
 		FIND: "Respects case and counts from 1. When the text is not found it is #VALUE! in a cell and blank in a column. It is not a wildcard search.",
 		TEXT: "Only the listed number and date formats are accepted; any other format is #VALUE! in a cell and refused in a column. Numbers round halves away from zero; a blank gives an empty text.",
+		TEXTBEFORE: "Respects case and counts delimiters from 1 (match mode 0 only). With match end 1 the end of the text counts as one more delimiter, so the text itself is returned when there is no delimiter. Not found is #N/A in a cell and blank in a column. Text to columns writes its formulas with it.",
+		TEXTAFTER: "Respects case and counts delimiters from 1 (match mode 0 only). Returns everything after the delimiter, later delimiters included. Not found is #N/A in a cell and blank in a column.",
 		SUBSTITUTE: "Replaces every occurrence and respects case. An empty text to find changes nothing.",
 		LOOKUP: "Needs the warehouse: a cell shows #LOOKUP!. An exact match on a unique key; no match is blank. The lookup table is read as it is now, not as of a pinned time.",
 	};

@@ -256,7 +256,20 @@ fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 `EOMONTH` and `EDATE` move a date by whole months and stay within a shorter month.
 `CONTAINS` ignores case. `IFS` gives a blank when no condition is true.
 `""` as a result gives a blank cell, so `=IF([Net Sales] > 2000, [Net Sales], "")`
-is a number column with blanks.
+is a number column with blanks. `TEXTBEFORE` and `TEXTAFTER` take the text before
+or after a delimiter, for example `=TEXTAFTER([Account], "-")`; they respect
+case and give a blank when the delimiter is not there.
+
+**Text to columns** (right-click a text column's heading) splits the column at
+a separator into new calculated columns, so every row of the table is split in
+Snowflake and the column itself is left as it is. Pick the separator (comma,
+space, hyphen, slash, semicolon, pipe, or your own) and the number of columns;
+the dialog suggests both from the loaded rows and previews the first five. The
+first new column takes the text before the first separator (all of it when
+there is none), and the last keeps the rest of the text, so nothing is lost on
+a row with more pieces. The new columns are added at the right end, as any
+calculated column is, and named after the column (`Order ID 1`, `Order ID 2`).
+Ctrl+Z takes them all away at once.
 
 The **function reference** (a link under the formula assistant, or `/functions.html`)
 lists every function with its behavior for blanks, text, dates, case and rounding,

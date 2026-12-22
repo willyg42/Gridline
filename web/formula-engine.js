@@ -451,6 +451,21 @@
 			if (position < 0) throw new Error("#VALUE!");
 			return position + 1;
 		}
+		if (name === "TEXTBEFORE" || name === "TEXTAFTER") {
+			// The text before or after the instance-th delimiter; with match_end 1
+			// the end of the text counts as one more delimiter. Case is respected.
+			if (args.length < 2 || args.length > 5) throw new Error("#FORMULA!");
+			const text = String(args[0] ?? "");
+			const delimiter = String(args[1] ?? "");
+			const instance = args.length > 2 && args[2] !== null && args[2] !== "" ? Math.trunc(toNumber(args[2])) : 1;
+			const mode = args.length > 3 ? toNumber(args[3] || 0) : 0;
+			const end = args.length > 4 ? toNumber(args[4] || 0) : 0;
+			if (!delimiter || instance < 1 || mode !== 0 || ![0, 1].includes(end)) throw new Error("#VALUE!");
+			const parts = text.split(delimiter);
+			if (parts.length > instance) return name === "TEXTBEFORE" ? parts.slice(0, instance).join(delimiter) : parts.slice(instance).join(delimiter);
+			if (end === 1 && parts.length === instance) return name === "TEXTBEFORE" ? text : "";
+			throw new Error("#N/A");
+		}
 		if (name === "TEXT") {
 			if (args.length !== 2) throw new Error("#FORMULA!");
 			return textFormat(args[0], args[1]);

@@ -319,6 +319,21 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(2, 1) !== '#NAME?' && cellText(3, 1) !== '#NAME?'", "the cells cleared");
 	});
 
+	await step("Text to columns splits Order ID at the hyphen into two calculated columns, and undo takes both away", async () => {
+		const columns = await page.eval("document.querySelectorAll('#gridHead th[data-column]').length");
+		await page.eval("document.querySelector('#gridHead th[data-column-key=\"order_id\"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 220 })); true");
+		await page.until("[...document.querySelectorAll('.context-menu [role=menuitem]')].some((item) => item.textContent === 'Text to columns…')", "Text to columns in the column menu");
+		await page.eval("[...document.querySelectorAll('.context-menu [role=menuitem]')].find((item) => item.textContent === 'Text to columns…').click(); true");
+		await page.until("$('splitDialog').open && $('splitSeparator').value === 'hyphen' && $('splitCount').value === '2'", "the dialog, with the hyphen and two columns chosen from the loaded rows");
+		await page.until("$('splitPreview').textContent.includes('Order ID 1') && $('splitPreview').textContent.includes('0000000001')", "a preview of the split");
+		await page.eval("$('splitSaveButton').click(); true");
+		await page.until(`!$('splitDialog').open && document.querySelectorAll('#gridHead th[data-column]').length === ${columns + 2}`, "two new columns", 20000);
+		await page.until("(() => { const at = [...document.querySelectorAll('#gridHead th[data-column]')].map((cell) => cell.textContent); const first = at.findIndex((text) => text.includes('Order ID 1')); const second = at.findIndex((text) => text.includes('Order ID 2')); return first >= 0 && second >= 0 && cellText(0, first) === 'ORD' && cellText(0, second) === '0000000001'; })()", "ORD and the number in the new columns");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("Z", { ctrl: true });
+		await page.until(`document.querySelectorAll('#gridHead th[data-column]').length === ${columns}`, "both columns gone with one undo", 20000);
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

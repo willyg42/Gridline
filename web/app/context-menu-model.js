@@ -54,6 +54,10 @@ export function contextMenuItems(context) {
 		filtering,
 		[hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
 		[item("statistics", context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
-		[...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []), item("calculated-add", "Add calculated column…")],
+		[
+			...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []),
+			item("calculated-add", "Add calculated column…"),
+			...(["text", "status"].includes(column.type) ? [item("split", "Text to columns…")] : []),
+		],
 	]);
 }
