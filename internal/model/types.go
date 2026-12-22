@@ -33,7 +33,16 @@ type QuerySpec struct {
 	Filters           []Filter               `json:"filters"`
 	Columns           []string               `json:"columns"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
+	// Unique shows each combination of the visible columns once, with the
+	// number of rows it stands for in the UniqueRowsColumn column. The search
+	// and filters select rows before they are grouped, except filters on that
+	// column, which select the combinations.
+	Unique bool `json:"unique,omitempty"`
 }
+
+// UniqueRowsColumn is the column of a unique-rows view that counts the rows
+// each combination stands for.
+const UniqueRowsColumn = "GRIDLINE_ROWS"
 
 // SortKey is one further ordering column and its direction ("asc" or "desc").
 type SortKey struct {

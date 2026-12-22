@@ -16,6 +16,7 @@ import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows } from "./grid-render.js";
 import { renderFreshness } from "./freshness.js";
 import { renderNoRows } from "./no-rows.js";
+import { renderUniqueRowsButton } from "./unique-rows.js";
 
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled("Formatting is available in detail rows, not in a pivot");
@@ -68,6 +69,7 @@ export function render() {
 	renderConnectedTableHeader();
 	elements.grid.setAttribute?.("aria-label", elements.connectedTableName?.value || "Data grid");
 	renderMatchingCount();
+	renderUniqueRowsButton();
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult));
 	elements.pivotBanner.hidden = !state.pivotResult;
 	renderNoRows();

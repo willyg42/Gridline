@@ -15,7 +15,7 @@ import (
 // range is the lowest and highest value; top or bottom N is the Nth value from
 // that end, read from the N highest or lowest rows only.
 func (provider *Provider) Rank(parent context.Context, spec model.QuerySpec, request model.RankRequest) (model.RankResult, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return model.RankResult{}, err
 	}

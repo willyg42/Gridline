@@ -73,8 +73,14 @@ export function interpretAsyncCount(result, formatDateTime = defaultDateTime) {
 //   status      idle | counting | ready | failed
 //   rows        the matching count once ready
 //   tableRows   the exact table count when known, for a share
-export function matchingDisplay({ filtered, status, rows = null, tableRows = null, cached = false, elapsedMs = 0, error = "" }) {
+export function matchingDisplay({ filtered, status, rows = null, tableRows = null, cached = false, elapsedMs = 0, error = "", unique = false }) {
 	if (!filtered) return { visible: false };
+	// With unique rows the tile counts the combinations, which are not a share of the table's rows.
+	if (unique) {
+		const display = matchingDisplay({ filtered, status, rows, cached, elapsedMs, error });
+		if (status === "ready" && rows !== null) return { ...display, detail: "Exact", title: `${number.format(rows)} unique combinations of the visible columns` };
+		return status === "idle" ? { ...display, title: "Count the unique combinations of the visible columns", button: "Count" } : display;
+	}
 	if (status === "counting") {
 		return { visible: true, text: "Counting…", detail: "Counting in Snowflake", title: "Counting the rows that match the search and filters", button: "Counting…", buttonDisabled: true };
 	}

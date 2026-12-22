@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Unique rows: a checkbox in the Columns panel shows each combination of the
+  visible columns once, with a Rows column counting the rows it stands for.
+  Snowflake groups the rows the search and filters select; a filter on Rows
+  (such as greater than 1) finds duplicates. Sorting, find, totals and exports
+  work on the combinations.
 - COUNTIFS, SUMIFS and AVERAGEIFS in cell formulas, keeping only the rows that
   meet every condition, such as `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. Over
   whole columns Snowflake works them out across the whole table.

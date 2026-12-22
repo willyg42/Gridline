@@ -76,7 +76,7 @@ func loadCycles() {
 // filtered or searched view would need every row read, so it stays with the
 // loaded rows, and so do calculated columns, worked out in the browser.
 func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	if spec.Search != "" || len(spec.Filters) > 0 {
+	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
 		return model.Totals{Unavailable: true}, nil
 	}
 	if len(request.When) > 0 {
@@ -106,7 +106,7 @@ func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.To
 func (Provider) Rank(_ context.Context, spec model.QuerySpec, request model.RankRequest) (model.RankResult, error) {
 	cyclesOnce.Do(loadCycles)
 	result := model.RankResult{Rules: make([]model.RankAnswer, len(request.Rules))}
-	if spec.Search != "" || len(spec.Filters) > 0 {
+	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
 		return result, nil
 	}
 	text := func(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }

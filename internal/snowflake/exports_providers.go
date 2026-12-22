@@ -40,7 +40,7 @@ func (provider *Provider) exportSpec(spec model.QuerySpec, limit, ceiling int64)
 }
 
 func (provider *Provider) ValidateExport(parent context.Context, spec model.QuerySpec) error {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return err
 	}
@@ -53,7 +53,7 @@ func (provider *Provider) ValidateExport(parent context.Context, spec model.Quer
 }
 
 func (provider *Provider) OpenExport(parent context.Context, spec model.QuerySpec, limit int64) (model.ExportStream, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return nil, err
 	}

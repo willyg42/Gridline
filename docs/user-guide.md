@@ -64,6 +64,17 @@ the source table.
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
   show only the matching rows, use the search box (Ctrl+K) instead.
+- **Unique rows** (at the foot of the Columns panel) shows each combination of
+  the visible columns once, with a **Rows** column saying how many rows it
+  stands for, most first. Hide columns to choose what to group by: Region and
+  Status alone give one row per pair. Snowflake does the grouping; the table is
+  not changed. The search and filters choose rows before they are grouped, and a
+  filter on Rows (for example Rows greater than 1, to find duplicates) chooses
+  combinations. Sort, find, totals and exports work on the combinations; pivots,
+  charts and column statistics still read every row. The tile beside the table's
+  row count counts the combinations. On a table of more than 100 million rows it
+  asks first, as other whole-table reads do. While it is on, the Columns button
+  is underlined; untick it to show every row.
 - The ◐ button at the top right switches between the system's light or dark
   setting, light and dark. Chart and conditional-format colors are chosen to read
   on either.

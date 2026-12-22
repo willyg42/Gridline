@@ -16,7 +16,7 @@ import (
 // session's pages, so the order is the pages' order (a sorted session reads
 // from its saved, numbered result once it has one).
 func (provider *Provider) DataEdge(parent context.Context, spec model.QuerySpec, request model.DataEdgeRequest) (model.DataEdgeResult, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return model.DataEdgeResult{}, err
 	}
@@ -42,7 +42,7 @@ func (provider *Provider) DataEdge(parent context.Context, spec model.QuerySpec,
 	narrowed := spec
 	narrowed.Columns = []string{request.Column}
 	narrowed.Limit = length
-	page, err := provider.QueryAt(parent, narrowed, offset)
+	page, err := scoped.queryAtCurrent(parent, narrowed, offset)
 	if err != nil {
 		return model.DataEdgeResult{}, err
 	}

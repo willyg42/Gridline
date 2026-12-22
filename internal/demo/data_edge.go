@@ -11,7 +11,7 @@ import (
 // filtered or searched view has no cheap row count here, and calculated
 // columns are worked out in the browser, so those stay with the loaded rows.
 func (Provider) DataEdge(_ context.Context, spec model.QuerySpec, request model.DataEdgeRequest) (model.DataEdgeResult, error) {
-	if spec.Search != "" || len(spec.Filters) > 0 || !validDemoColumn(request.Column) {
+	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 || !validDemoColumn(request.Column) {
 		return model.DataEdgeResult{}, model.ErrDataEdgeUnsupported
 	}
 	result, _ := model.DataEdgeFromCounts(request, RowCount, 0)
