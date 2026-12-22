@@ -75,8 +75,8 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("sorting, a worked-out formula and a pivot are announced", async () => {
-		await page.eval("sortLabel('Net sales').click(); true");
-		await page.until(`/^Sorting by Net sales \\(ascending\\): Rows 1/.test(${said})`, "the sort to be announced");
+		await page.eval("sortColumn('Net sales')");
+		await page.until(`/^Sorting by Net sales \\(smallest to largest\\): Rows 1/.test(${said})`, "the sort to be announced");
 		assert(await page.eval("document.querySelector('#gridHead th[data-column-key=\"net_sales\"]').getAttribute('aria-sort') === 'ascending'"), "the heading says it is sorted");
 		await page.eval("smokePick(2, 5); $('gridWrap').focus(); true");
 		await page.eval("(() => { $('formulaValue').focus(); $('formulaValue').value = '=2+3'; fire($('formulaValue'), 'input'); $('formulaValue').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()");

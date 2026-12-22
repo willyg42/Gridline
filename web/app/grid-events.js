@@ -8,7 +8,7 @@ import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { clearSelectionOverlays, focusFormulaBar, redoEdit, startTypingInCell, undoEdit } from "./cell-edits.js";
 import {
-	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectRow, selectionBounds,
+	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
 import { fillViewport, loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
@@ -16,7 +16,8 @@ import { currentResultSize } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { applySelectionFormat } from "./format-toolbar.js";
-import { navigationTarget, screenRowCount } from "./grid-navigation.js";
+import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
+import { getCellValue } from "./cell-values.js";
 import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
 import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
@@ -91,6 +92,13 @@ export function onGridKeydown(event) {
 		toggleShowFormulas();
 		return;
 	}
+	// Ctrl+Space selects the column and Shift+Space the row, as in other spreadsheets.
+	if (event.key === " " && !event.altKey && (modifier !== event.shiftKey)) {
+		event.preventDefault();
+		if (modifier) selectColumn(state.selection.focusColumn, false);
+		else selectRow(state.selection.focusRow, false);
+		return;
+	}
 	if (startsTyping(event)) {
 		event.preventDefault();
 		startTypingInCell(event.key);
@@ -155,6 +163,7 @@ function jumpSelection(event, modifier) {
 	const target = navigationTarget(event.key, modifier, at, size, screen);
 	if (!target) return false;
 	event.preventDefault();
+	if (modifier && event.key.startsWith("Arrow")) return jumpToDataEdge(event, at, size);
 	// Ctrl+Home means the start of the result, which may not be loaded any more.
 	if (modifier && event.key === "Home" && !event.shiftKey && state.pageRowNumbers?.[0] > 1) {
 		goToReference("A1").catch((error) => showToast(error.message));
@@ -179,6 +188,43 @@ function jumpSelection(event, modifier) {
 	if (event.key === "PageUp" && target.row === at.row) {
 		moveSelection([-1, 0], event.shiftKey);
 		return true;
+	}
+	if (event.shiftKey) extendCellSelection(target.row, target.column);
+	else selectCell(target.row, target.column);
+	return true;
+}
+
+const filledValue = (value) => value !== null && value !== undefined && value !== "";
+
+// jumpToDataEdge is Ctrl (with Shift, extending) and an arrow: it stops at the
+// edge of the filled run, as in other spreadsheets. A run that reaches the
+// loaded rows' edge goes on to the first or last row of the whole result, when
+// there are rows beyond; those rows are not read, so a blank among them is not
+// a stop.
+function jumpToDataEdge(event, at, size) {
+	const vertical = event.key === "ArrowUp" || event.key === "ArrowDown";
+	const step = event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+	const edge = vertical
+		? dataEdge((row) => filledValue(getCellValue(row, at.column)), size.rows, at.row, step)
+		: dataEdge((column) => filledValue(getCellValue(at.row, column)), size.columns, at.column, step);
+	const target = vertical ? { row: edge.index, column: at.column } : { row: at.row, column: edge.index };
+	const beyond = vertical && edge.reachedEnd && (step > 0 ? Boolean(state.pageSegments.at(-1)?.page.nextCursor) : state.pageRowNumbers?.[0] > 1);
+	if (beyond && !event.shiftKey) {
+		const letters = columnIndexToLetters(at.column);
+		if (step < 0) {
+			goToReference(`${letters}1`).catch((error) => showToast(error.message));
+			return true;
+		}
+		const total = currentResultSize();
+		if (total?.exact) {
+			goToReference(`${letters}${total.rows}`)
+				.then((arrived) => { if (arrived) fillViewport(); })
+				.catch((error) => showToast(error.message));
+			return true;
+		}
+		showToast("This is the last loaded row. Ctrl+Down reaches the last row of all once the rows are counted.");
+	} else if (beyond) {
+		showToast("A selection covers the loaded rows. To work on a whole column, select its heading.");
 	}
 	if (event.shiftKey) extendCellSelection(target.row, target.column);
 	else selectCell(target.row, target.column);
@@ -282,6 +328,7 @@ export function onBodyDoubleClick(event) {
 
 export function onDocumentMouseUp() {
 	state.draggingSelection = false;
+	state.draggingColumns = false;
 	if (!state.fillDrag) return;
 	const plan = state.fillDrag.plan;
 	state.fillDrag = null;

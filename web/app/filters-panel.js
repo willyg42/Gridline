@@ -7,7 +7,8 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { sortChips, sortWith, sortWithout } from "./sort-model.js";
+import { sortChips, sortedAs, sortWith, sortWithout, sortWords } from "./sort-model.js";
+import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
 	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor,
@@ -69,6 +70,7 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 		if (current && filterableColumns().some((column) => column.key === current)) elements.filterColumn.value = current;
 	}
 	updateFilterOperators();
+	renderFilterSort();
 	resetPickedValues(editing?.operator === "in_list" ? listValues(editing) : []);
 	// Opened from a column, the values are offered to tick.
 	if (columnKey && !editing && picksValues(chosenColumn()?.type)) {
@@ -98,6 +100,46 @@ export function closeFilterPanel() {
 
 const chosenColumn = () => state.availableColumns.find((item) => item.key === elements.filterColumn.value);
 const picking = () => elements.filterOperator.value === "in_list";
+
+// The panel's sort buttons act on the column it is open for, named for its type.
+export function renderFilterSort() {
+	const column = chosenColumn();
+	const words = sortWords(column?.type);
+	const led = column ? sortedAs(state, column.key) : "";
+	for (const [button, direction] of [[elements.sortAscending, "asc"], [elements.sortDescending, "desc"]]) {
+		button.textContent = words[direction];
+		button.title = column ? `Sort by ${column.label}, ${words[direction].toLowerCase()} (Shift+click to add it to the sort)` : "";
+		button.setAttribute("aria-pressed", String(led === direction));
+		setUnavailable(button, column && column.sortable === false ? `${column.label} cannot be sorted` : "");
+	}
+}
+
+function sortChosenColumn(direction, addToSort) {
+	sortColumn(chosenColumn(), direction, addToSort);
+	renderFilterSort();
+}
+
+// sortColumn sorts by one column, or with addToSort adds it after the other keys.
+export function sortColumn(column, direction, addToSort = false) {
+	if (!column) return;
+	if (column.sortable === false) {
+		showToast(`${column.label} cannot be sorted`);
+		return;
+	}
+	const words = sortWords(column.type)[direction].toLowerCase();
+	if (addToSort) {
+		const next = sortWith(state, column.key, direction);
+		if (!next) {
+			showToast("Sort by at most four columns.");
+			return;
+		}
+		Object.assign(state, next);
+		actions.resetPaging(`Adding ${column.label} to the sort (${words})…`);
+	} else {
+		Object.assign(state, { sort: column.key, direction, thenBy: [] });
+		actions.resetPaging(`Sorting by ${column.label} (${words})…`);
+	}
+}
 
 const hintFor = (columnType) => (picking() ? "Tick the values to keep." : filterHint(columnType, elements.filterOperator.value));
 
@@ -288,7 +330,11 @@ export function registerFilterEvents() {
 	});
 	elements.closeFilter.addEventListener("click", closeFilterPanel);
 	registerValueListEvents();
+	for (const [button, direction] of [[elements.sortAscending, "asc"], [elements.sortDescending, "desc"]]) {
+		button.addEventListener("click", (event) => sortChosenColumn(direction, event.shiftKey));
+	}
 	elements.filterColumn.addEventListener("change", () => {
+		renderFilterSort();
 		resetPickedValues();
 		elements.filterValue.value = "";
 		updateFilterOperators();

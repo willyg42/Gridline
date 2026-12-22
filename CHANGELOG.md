@@ -5,6 +5,24 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Ctrl+Space selects the column and Shift+Space the row.
+- The column's filter panel (⌁) sorts it, with the directions named for its
+  type: A to Z, Smallest to largest, Oldest to newest. Shift+click adds it to
+  the sort. The command palette sorts the active cell's column too.
+
+### Changed
+
+- Pressing a column heading selects the column, as in other spreadsheets;
+  Shift extends and dragging across headings selects each one passed. It no
+  longer sorts: sort from the column's ⌁ panel, its right-click menu or the
+  command palette.
+- Ctrl with an arrow stops at the edge of the data, as in other spreadsheets:
+  the last filled cell before a blank, or the next filled cell. A run that
+  reaches the loaded rows goes on to the table's first or last row (the last
+  once the rows are counted); rows not loaded are not looked at for blanks.
+
 ## 0.102.0 - 2026-12-21
 
 ### Added

@@ -668,9 +668,9 @@ test("Ctrl+R fills right across the selection", () => {
 // Every press the probes try: each plain key, Shift with the keys where Shift
 // changes the meaning, and Ctrl and Ctrl+Shift with every letter, digit and symbol.
 function candidateCombos() {
-	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
-	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter"].map((name) => `Shift+${name}`);
-	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-", ";", "`"];
+	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", "Space", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
+	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Space"].map((name) => `Shift+${name}`);
+	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-", ";", "`", "Space"];
 	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
 	const alt = ["=", "-", ";", "`", "D", "A"].map((name) => `Alt+${name}`);
 	return [...plain, ...shifted, ...jumps, ...alt, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
@@ -678,7 +678,7 @@ function candidateCombos() {
 
 function pressFor(combo) {
 	const parts = combo.split("+");
-	const name = parts.at(-1) || "+";
+	const name = parts.at(-1) === "Space" ? " " : parts.at(-1) || "+";
 	const ctrlKey = parts.includes("Ctrl");
 	const altKey = parts.includes("Alt");
 	const shiftKey = parts.includes("Shift") && parts.length > 1;
@@ -831,4 +831,35 @@ test("Ctrl+End reads the last row of all once the size is known, and says so whe
 	await settle();
 	assert.deepEqual(jumps, [20]);
 	assert.deepEqual([state.pageRowNumbers[focus().row], focus().column], [20, 2]);
+});
+
+test("Ctrl+arrows stop at a blank, as in other spreadsheets, and say when the run goes past the loaded rows", () => {
+	setUp();
+	state.page.rows[2].c = null;
+	state.page.rows[1].b = "";
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 2, focusRow: 0, focusColumn: 2 };
+	events.onGridKeydown(key("ArrowDown", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 1, column: 2 }, "the last filled cell before the blank");
+	events.onGridKeydown(key("ArrowDown", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 3, column: 2 }, "across the blank to the next filled cell");
+	assert.equal(toasts.length, 0, "a stop inside the loaded rows needs no note");
+	events.onGridKeydown(key("ArrowDown", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 3, column: 2 });
+	assert.match(toasts.at(-1), /reaches the last row of all once the rows are counted/, "more rows lie beyond, uncounted");
+	// Across a row, the same rule.
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	events.onGridKeydown(key("ArrowRight", { ctrlKey: true }));
+	assert.deepEqual(focus(), { row: 1, column: 2 }, "over the blank B2 to C2");
+	events.onGridKeydown(key("ArrowLeft", { ctrlKey: true, shiftKey: true }));
+	assert.deepEqual({ ...focus(), anchorColumn: state.selection.anchorColumn }, { row: 1, column: 0, anchorColumn: 2 }, "Shift extends");
+});
+
+test("Ctrl+Space selects the column and Shift+Space the row", () => {
+	setUp();
+	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 1 };
+	events.onGridKeydown(key(" ", { ctrlKey: true }));
+	assert.deepEqual([state.selection.mode, state.selection.focusColumn], ["columns", 1]);
+	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 1 };
+	events.onGridKeydown(key(" ", { shiftKey: true }));
+	assert.deepEqual([state.selection.mode, state.selection.anchorRow, state.selection.focusRow], ["rows", 2, 2]);
 });

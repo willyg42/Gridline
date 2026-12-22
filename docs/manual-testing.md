@@ -286,8 +286,12 @@ happen. Anything else is a finding.
 
 ### 4.5 Sort, filter, search, find, go to
 
-- Header click sorts (arrow shows direction); Shift+click adds a second sort,
-  up to four. Right-click offers the same, plus Clear sort.
+- Header click selects the column (Shift extends, dragging selects several)
+  and does not sort. The ⌁ panel's sort buttons are named for the type and
+  show which is pressed; Shift+click adds a second sort, up to four.
+  Right-click offers the same, plus Clear sort.
+- Ctrl+arrows stop at blanks; Ctrl+Down from a full column reaches the table's
+  last row once counted; Ctrl+Space and Shift+Space select the column and row.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such.

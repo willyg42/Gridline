@@ -51,6 +51,7 @@ export const state = {
 	source: initialConnectedTable.source,
 	selection: { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 },
 	draggingSelection: false,
+	draggingColumns: false,
 	fillDrag: null,
   requestController: null,
 	pageCache: new Map(),

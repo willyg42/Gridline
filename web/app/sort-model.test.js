@@ -1,18 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeSort, sortArrow, sortKeys, sortOnly, sortRank, sortWith, sortWithout } from "./sort-model.js";
+import { describeSort, sortArrow, sortKeys, sortRank, sortWith, sortWithout } from "./sort-model.js";
 
 const view = (sort, direction, thenBy) => ({ sort, direction, thenBy });
-
-test("a plain click sorts by one column and reverses it on the next click", () => {
-	assert.deepEqual(sortOnly(view("", "asc", []), "a"), view("a", "asc", []));
-	assert.deepEqual(sortOnly(view("a", "asc", []), "a"), view("a", "desc", []));
-	assert.deepEqual(sortOnly(view("a", "desc", []), "a"), view("a", "asc", []));
-});
-
-test("a plain click drops the further keys", () => {
-	assert.deepEqual(sortOnly(view("a", "asc", [{ column: "b", direction: "desc" }]), "b"), view("b", "asc", []));
-});
 
 test("shift-click adds keys after the first and reverses an existing one in place", () => {
 	let next = sortWith(view("", "asc", []), "a");
@@ -50,4 +40,16 @@ test("arrows are numbered only when several keys apply", () => {
 
 test("the sort is described in words", () => {
 	assert.equal(describeSort(view("a", "asc", [{ column: "b", direction: "desc" }]), (key) => key.toUpperCase()), "A, then B ↓");
+});
+
+test("the sort buttons are named for the column's type, and say which way it leads", async () => {
+	const { sortWords, sortedAs } = await import("./sort-model.js");
+	assert.deepEqual(sortWords("text"), { asc: "A to Z", desc: "Z to A" });
+	assert.deepEqual(sortWords("currency"), { asc: "Smallest to largest", desc: "Largest to smallest" });
+	assert.deepEqual(sortWords("date"), { asc: "Oldest to newest", desc: "Newest to oldest" });
+	assert.deepEqual(sortWords(undefined), { asc: "A to Z", desc: "Z to A" });
+	const view = { sort: "net", direction: "desc", thenBy: [{ column: "region", direction: "asc" }] };
+	assert.equal(sortedAs(view, "net"), "desc");
+	assert.equal(sortedAs(view, "region"), "", "only the leading key shows as pressed");
+	assert.equal(sortedAs({ sort: "", direction: "asc", thenBy: [] }, "net"), "");
 });

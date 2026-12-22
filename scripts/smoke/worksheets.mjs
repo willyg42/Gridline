@@ -44,9 +44,9 @@ export async function run(page, baseUrl) {
 			$('applyFilterButton').click(); await wait(200); $('closeFilterButton').click(); return true;
 		})()`);
 		await page.until("dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')", "worksheet 1 filtered to Central");
-		await page.eval("sortLabel('Net sales').click(); true");
+		await page.eval("sortColumn('Net sales')");
 		await page.until("/Net sales ↑/.test(sortLabel('Net sales')?.textContent || '')", "ascending sort");
-		await page.eval("sortLabel('Net sales').click(); true");
+		await page.eval("sortColumn('Net sales')");
 		await page.until(`(() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > v[1] && v[1] > v[2]; })()`, "descending net sales on worksheet 1");
 
 		// A new worksheet starts clean, with its own page size.

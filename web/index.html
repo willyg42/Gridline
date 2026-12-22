@@ -298,6 +298,11 @@
 			<div><strong>Add filter</strong><span>Applied in Snowflake</span></div>
 			<button type="button" id="closeFilterButton" aria-label="Close filter panel">×</button>
 		  </div>
+		  <div class="filter-sort" id="filterSort" role="group" aria-label="Sort this column">
+			<span>Sort</span>
+			<button class="button ghost" id="sortAscendingButton" type="button" aria-pressed="false">A to Z</button>
+			<button class="button ghost" id="sortDescendingButton" type="button" aria-pressed="false">Z to A</button>
+		  </div>
 		  <form id="filterForm">
 			<div class="filter-group-controls" id="filterGroupControls" hidden>
 			  <label>Group<select id="filterGroup"></select></label>

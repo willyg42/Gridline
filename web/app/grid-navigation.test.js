@@ -39,3 +39,25 @@ test("a screen is the rows that fit under the header, less one", () => {
 	assert.equal(screenRowCount(338, 38, 30), 9);
 	assert.equal(screenRowCount(40, 38, 30), 1);
 });
+
+test("Ctrl with an arrow stops at the edge of the filled run, or jumps to the next filled cell", async () => {
+	const { dataEdge } = await import("./grid-navigation.js");
+	const cells = ["a", "b", "c", "", "", "f", "g", ""];
+	const filled = (i) => cells[i] !== "";
+	// From the middle of a run, to its last cell.
+	assert.deepEqual(dataEdge(filled, cells.length, 0, 1), { index: 2, reachedEnd: false });
+	// From the run's edge across the blanks to the next filled cell.
+	assert.deepEqual(dataEdge(filled, cells.length, 2, 1), { index: 5, reachedEnd: false });
+	// From a blank to the next filled cell.
+	assert.deepEqual(dataEdge(filled, cells.length, 3, 1), { index: 5, reachedEnd: false });
+	// From the last run's edge, nothing filled remains: to the end.
+	assert.deepEqual(dataEdge(filled, cells.length, 6, 1), { index: 7, reachedEnd: true });
+	// Upwards works the same way.
+	assert.deepEqual(dataEdge(filled, cells.length, 6, -1), { index: 5, reachedEnd: false });
+	assert.deepEqual(dataEdge(filled, cells.length, 5, -1), { index: 2, reachedEnd: false });
+	assert.deepEqual(dataEdge(filled, cells.length, 2, -1), { index: 0, reachedEnd: true });
+	// Already at the end.
+	assert.deepEqual(dataEdge(filled, cells.length, 7, 1), { index: 7, reachedEnd: true });
+	// A full column runs to the end, which is reported so more rows can be read.
+	assert.deepEqual(dataEdge(() => true, 5, 1, 1), { index: 4, reachedEnd: true });
+});

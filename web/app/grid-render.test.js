@@ -266,7 +266,7 @@ test("the header has a select-all corner, a heading per column and an add-column
 	assert.equal(net.className, "sortable numeric-heading", "a number heading lines up with its values");
 	assert.equal(find(net, "column-select-handle").textContent, "A");
 	assert.equal(find(net, "column-label").textContent, "Net");
-	assert.equal(find(net, "column-label").title, "Sort by Net (Shift+click to sort by several columns)");
+	assert.equal(find(net, "column-label").title, "Net");
 	assert.equal(find(net, "column-resizer").title, "Resize Net");
 	assert.equal(headerOf(row, "name").className.includes("sortable"), false);
 	assert.equal(find(headerOf(row, "name"), "column-label").title, "Name");
@@ -286,30 +286,30 @@ test("the heading shows the sort arrow and the active filter", () => {
 	assert.equal(find(headerOf(headerCells(), "net"), "column-label").textContent, "Net ↑");
 });
 
-test("clicking a heading sorts, flipping direction on the second click", () => {
+const press = (key, init = {}) => {
+	let prevented = 0;
+	headerOf(headerCells(), key).listeners.mousedown({ button: 0, shiftKey: false, target: { closest: () => null }, preventDefault() { prevented += 1; }, ...init });
+	return prevented;
+};
+
+test("pressing a heading selects its column, and Shift extends the selection", () => {
 	const calls = setUp();
-	let label = find(headerOf(headerCells(), "net"), "column-label");
-	const event = { stopPropagation() {} };
-	label.listeners.click(event);
-	assert.deepEqual([state.sort, state.direction], ["net", "asc"]);
-	assert.deepEqual(calls.filter((call) => call[0] === "resetPaging").at(-1), ["resetPaging", "Sorting by Net (ascending)…"]);
-	label = find(headerOf(headerCells(), "net"), "column-label");
-	label.listeners.click(event);
-	assert.deepEqual([state.sort, state.direction], ["net", "desc"]);
-	assert.deepEqual(calls.filter((call) => call[0] === "resetPaging").at(-1), ["resetPaging", "Sorting by Net (descending)…"]);
-	state.sort = "name";
-	state.direction = "desc";
-	label = find(headerOf(headerCells(), "net"), "column-label");
-	label.listeners.click(event);
-	assert.deepEqual([state.sort, state.direction], ["net", "asc"], "a new column starts ascending");
+	assert.equal(press("state"), 1, "the press does not start a text selection");
+	assert.deepEqual([state.selection.mode, state.selection.anchorColumn, state.selection.focusColumn], ["columns", 2, 2]);
+	press("net", { shiftKey: true });
+	assert.deepEqual([state.selection.anchorColumn, state.selection.focusColumn], [2, 0]);
+	assert.equal(state.sort, "", "pressing a heading no longer sorts");
+	assert.equal(calls.filter((call) => call[0] === "resetPaging").length, 0);
 });
 
-test("a column that cannot be sorted ignores clicks", () => {
-	const calls = setUp();
-	const label = find(headerOf(headerCells(), "name"), "column-label");
-	label.listeners.click({ stopPropagation() {} });
-	assert.equal(state.sort, "");
-	assert.equal(calls.filter((call) => call[0] === "resetPaging").length, 0);
+test("dragging across headings selects each column passed, until the button is let go", () => {
+	setUp();
+	press("net");
+	headerOf(headerCells(), "state").listeners.mouseover({});
+	assert.deepEqual([state.selection.anchorColumn, state.selection.focusColumn], [0, 2]);
+	state.draggingColumns = false;
+	headerOf(headerCells(), "name").listeners.mouseover({});
+	assert.equal(state.selection.focusColumn, 2, "no drag, no change");
 });
 
 test("the select handle selects the column and the corner selects everything", () => {
@@ -518,27 +518,14 @@ test("header cells are as wide as their columns and pinned ones are fixed in pla
 	assert.ok(headerOf(row, "name").classes.has("pinned-column"));
 });
 
-test("clicking a heading does not also trigger what is underneath it", () => {
+test("pressing a button in a heading, or its resizer, does not select the column", () => {
 	setUp();
-	let stopped = 0;
-	find(headerOf(headerCells(), "name"), "column-label").listeners.click({ stopPropagation() { stopped += 1; } });
-	find(headerOf(headerCells(), "net"), "column-label").listeners.click({ stopPropagation() { stopped += 1; } });
-	assert.equal(stopped, 2, "even a column that cannot be sorted stops the click");
-});
-
-test("shift-clicking headings sorts by several columns, numbered in the heading", () => {
-	const calls = setUp();
-	state.sort = "";
-	state.direction = "asc";
-	state.thenBy = [];
-	const click = (key, shiftKey) => find(headerOf(headerCells(), key), "column-label").listeners.click({ stopPropagation() {}, shiftKey });
-	click("net", false);
-	click("state", true);
-	assert.deepEqual([state.sort, state.thenBy], ["net", [{ column: "state", direction: "asc" }]]);
-	assert.deepEqual(calls.filter((call) => call[0] === "resetPaging").at(-1), ["resetPaging", "Adding State to the sort…"]);
-	assert.match(find(headerOf(headerCells(), "net"), "column-label").textContent, /↑1$/);
-	click("net", false);
-	assert.deepEqual([state.sort, state.direction, state.thenBy], ["net", "desc", []], "a plain click goes back to one key");
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 };
+	for (const target of ["button", ".column-resizer"]) {
+		assert.equal(press("net", { target: { closest: (selector) => (selector.includes(target) ? {} : null) } }), 0);
+		assert.equal(state.selection.mode, "cells");
+	}
+	assert.equal(press("net", { button: 2 }), 0, "a right-click leaves the selection to the menu");
 });
 
 test("a custom format shows brackets, scaling and colour, and leaves other values alone", () => {

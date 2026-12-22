@@ -12,10 +12,10 @@ export async function run(page, baseUrl) {
 		// The demo rows are generated in an order where net sales rise more steeply
 		// than the sort order would, so the first click must visibly change them.
 		const unsorted = await page.eval(firstThree);
-		await page.eval("sortLabel('Net sales').click(); true");
+		await page.eval("sortColumn('Net sales')");
 		await page.until(`(() => { const v = ${firstThree}; return v[0] <= v[1] && v[1] <= v[2] && v[1] !== ${unsorted[1]}; })()`, "ascending order");
 		const ascending = await page.eval(firstThree);
-		await page.eval("sortLabel('Net sales').click(); true");
+		await page.eval("sortColumn('Net sales')");
 		await page.until(`(() => { const v = ${firstThree}; return v[0] >= v[1] && v[1] >= v[2] && v[0] > ${ascending[2]}; })()`, "descending order");
 		// The sort shows as a chip: clicking it reverses the sort, and its × removes it.
 		const sortChip = "document.querySelector('#filterChips .sort-chip')";
@@ -25,6 +25,25 @@ export async function run(page, baseUrl) {
 		// Removing it returns the default order, so later steps see predictable rows.
 		await page.eval(`${sortChip}.querySelector('button[title="Remove from the sort"]').click(); true`);
 		await page.until("!document.querySelector('#filterChips .sort-chip') && $('filterChips').hidden && cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002'", "the default order to return");
+	});
+
+	await step("pressing a heading selects its column; the column's panel sorts it, named for its type", async () => {
+		const heading = (key) => `document.querySelector('#gridHead th[data-column-key="${key}"]')`;
+		const press = (key, shift = false) => page.eval(`(() => { const label = ${heading(key)}.querySelector('.column-label'); for (const type of ['mousedown', 'mouseup', 'click']) label.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, shiftKey: ${shift} })); return true; })()`);
+		await press("region");
+		await page.until(`${heading("region")}.classList.contains('header-selected') && /Loaded rows only/.test($('selectionSummary').textContent)`, "the Region column selected");
+		await press("net_sales", true);
+		await page.until("['region', 'restaurant', 'net_sales'].every((key) => document.querySelector('#gridHead th[data-column-key=\"' + key + '\"]').classList.contains('header-selected'))", "Shift to extend across three columns");
+		assert(await page.eval("$('filterChips').hidden && !/[\u2191\u2193]/.test($('gridHead').textContent)"), "pressing a heading does not sort");
+		// The panel's buttons name the directions for the column's type.
+		await page.eval(`${heading("net_sales")}.querySelector('.column-filter-button').click(); true`);
+		await page.until("!$('filterPanel').hidden && $('sortAscendingButton').textContent === 'Smallest to largest' && $('sortDescendingButton').textContent === 'Largest to smallest'", "number wording");
+		await page.eval("$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); true");
+		await page.until("$('sortAscendingButton').textContent === 'A to Z'", "text wording when the panel's column changes");
+		await page.eval("$('sortDescendingButton').click(); true");
+		await page.until("cellText(0, 2) === 'West' && $('sortDescendingButton').getAttribute('aria-pressed') === 'true' && $('sortAscendingButton').getAttribute('aria-pressed') === 'false'", "Z to A, shown as pressed");
+		await page.eval("$('closeFilterButton').click(); document.querySelector('#filterChips .sort-chip button[title=\"Remove from the sort\"]').click(); true");
+		await page.until("$('filterChips').hidden && cellText(0, 0) === 'ORD-0000000001'", "the default order to return");
 	});
 
 	await step("filters by region and clears the filter", async () => {

@@ -174,6 +174,8 @@ export const elements = {
 	activeViewName: document.querySelector("#activeViewName"),
 	filterButton: document.querySelector("#filterButton"),
 	filterPanel: document.querySelector("#filterPanel"),
+	sortAscending: document.querySelector("#sortAscendingButton"),
+	sortDescending: document.querySelector("#sortDescendingButton"),
 	closeFilter: document.querySelector("#closeFilterButton"),
 	filterForm: document.querySelector("#filterForm"),
 	filterGroup: document.querySelector("#filterGroup"),

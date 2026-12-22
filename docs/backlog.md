@@ -7,11 +7,11 @@ change log records what shipped). Add anything new you notice while working.
 
 ## Spreadsheet editing
 
-- From a hands-on pass over the demo data, still open: Ctrl+End and Ctrl+arrows
-  stop at the last loaded row, not the end of the result; clicking a column
-  name sorts it and only the letter badge selects the column (and only its
-  loaded rows). Insert and delete rows or columns are deliberately absent: a
-  connected table is read-only, so only calculated columns and typed overlays change.
+- A selected column covers its loaded rows for copying and formatting; the
+  summary says so, and Column statistics covers the whole column. Ctrl+arrows
+  do not look for blanks in rows that are not loaded. Insert and delete rows or
+  columns are deliberately absent: a connected table is read-only, so only
+  calculated columns and typed overlays change.
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the
   column layout and calculated columns, but not worksheet operations. Each
   worksheet keeps its own history, so adding, renaming or deleting a worksheet
