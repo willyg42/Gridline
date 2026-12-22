@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.112.0 - 2026-12-22
+
 ### Added
 
 - Whole-column references in cell formulas. `=SUM(F:F)`, and AVERAGE, MIN,
