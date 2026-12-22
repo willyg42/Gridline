@@ -22,7 +22,7 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	if spec.Search != "" && len(scoped.searchColumns) == 0 {
 		return model.Totals{}, model.ErrSearchDisabled
 	}
-	query, args, numeric, err := scoped.totalsQuery(spec, request.Columns, request.When)
+	query, args, numeric, err := scoped.totalsQuery(spec, request.Columns, request.When, request.Rows)
 	if err != nil {
 		return model.Totals{}, err
 	}
@@ -62,7 +62,7 @@ func nullableFloat(value sql.NullFloat64) *float64 {
 }
 
 // totalsQuery builds the scan; numeric says which columns are summed.
-func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, when []model.TotalsCondition) (string, []any, []bool, error) {
+func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, when []model.TotalsCondition, rows *model.RowRange) (string, []any, []bool, error) {
 	plan, err := provider.buildOffsetQueryPlan(spec)
 	if err != nil {
 		return "", nil, nil, err
@@ -111,8 +111,19 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, wh
 		inner = append(inner, "("+strings.Join(conditions, " AND ")+") AS GRIDLINE_KEEP")
 		keep = "\nWHERE GRIDLINE_KEEP"
 	}
-	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)%s", strings.Join(outer, ", "), strings.Join(inner, ", "), plan.baseSQL, keep)
-	return query, append(args, plan.whereArgs...), numeric, nil
+	base, baseArgs := plan.baseSQL, plan.whereArgs
+	if rows != nil {
+		// A stretch of rows is the session's rows in its order, from one row
+		// to another, as its pages count them.
+		order := ""
+		if plan.windowOrder != "" {
+			order = "\nORDER BY " + plan.windowOrder
+		}
+		base = "FROM (SELECT *\n" + plan.baseSQL + order + "\nLIMIT ? OFFSET ?)"
+		baseArgs = append(append(append([]any{}, plan.whereArgs...), plan.windowArgs...), rows.To-rows.From+1, rows.From-1)
+	}
+	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)%s", strings.Join(outer, ", "), strings.Join(inner, ", "), base, keep)
+	return query, append(args, baseArgs...), numeric, nil
 }
 
 // columnExpressions resolves a session's column keys to SQL: a source column,

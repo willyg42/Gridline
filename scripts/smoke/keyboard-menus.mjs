@@ -138,6 +138,30 @@ export async function run(page, baseUrl) {
 		await page.press("Z", { ctrl: true });
 		await page.until("cellText(3, 5) !== ''", "the cleared cell restored");
 	});
+
+	await step("Ctrl+Shift+Down selects on to the table's last row, and Snowflake totals the rows selected", async () => {
+		const at = "$('cellReference').value";
+		// Agree to read the whole table once, as its statistics ask.
+		await page.eval("document.querySelector('#gridHead th[data-column-key=\"transactions\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
+		await page.until("!$('columnStatsButton').hidden", "the statistics button for the column");
+		await page.eval("$('columnStatsButton').click(); true");
+		await page.until("$('scanDialog').open || !$('columnStatsPanel').hidden", "the question, or the panel if already agreed");
+		if (await page.eval("$('scanDialog').open")) await page.eval("$('scanDialogConfirm').click(); true");
+		await page.until("!$('columnStatsPanel').hidden", "the statistics panel");
+		await page.eval("$('closeColumnStatsButton').click(); true");
+		await page.eval("smokePick(1, 5); $('gridWrap').focus(); true");
+		await page.press("ArrowDown", { ctrl: true, shift: true });
+		await page.until(`${at} === 'F2:F1248395172'`, "the selection from F2 to the last row", 20000);
+		// Every Transactions value but the first row's 820, added up in Snowflake.
+		await page.until("/^Rows 2–1,248,395,172/.test($('selectionSummary').textContent) && $('selectionSummary').textContent.includes('Count 1,248,395,171') && $('selectionSummary').textContent.includes('Sum 2,521,134,042,002')", "the rows selected totalled", 20000);
+		await page.until("document.querySelectorAll('#gridBody td.range-selected').length > 1", "the loaded part painted");
+		// Shift and an arrow move its far end, keeping where it started.
+		await page.press("ArrowUp", { shift: true });
+		await page.until(`${at} === 'F2:F1248395171'`, "one row shorter, from the same start");
+		// Ctrl+Home goes back to the first row, an ordinary selection again.
+		await page.press("Home", { ctrl: true });
+		await page.until(`${at} === 'A1'`, "back at A1", 20000);
+	});
 }
 
 runFeature(import.meta.url, { name, run });

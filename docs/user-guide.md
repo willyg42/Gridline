@@ -104,6 +104,17 @@ there and says so, and pressing again continues. On a demo view that is
 filtered or searched, Ctrl+Up goes to the first row and Ctrl+Down to the last
 once the rows are counted.
 
+Add Shift to select as you go: Ctrl+Shift+Down selects from the current cell to
+the end of the data, even when that is a billion rows away, and Ctrl+Shift+End
+and Ctrl+Shift+Home select to the table's last or first row. The name box shows
+the whole range (`F2:F1248395172`), and the summary under the grid totals
+exactly those rows in Snowflake: count, sum, average, minimum and maximum, in
+your sort, filters and search. On a table of more than 100 million rows it
+covers the loaded rows until you have agreed once to read the whole table, as
+for a selected column. Shift and an arrow then move the far end of the
+selection. Copying, clearing and formatting act on the loaded rows, as for a
+selected column.
+
 ## Editing and formulas
 
 Select a cell and start typing to replace it, type `=` to start a formula, or

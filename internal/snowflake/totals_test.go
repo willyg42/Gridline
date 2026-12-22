@@ -3,6 +3,7 @@ package snowflake
 import (
 	"context"
 	"database/sql/driver"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -91,5 +92,29 @@ func TestTotalsKeepOnlyTheRowsThatMeetEveryCriterion(t *testing.T) {
 	}
 	if args := call.ArgValues(); args[0] != "West" || args[1] != float64(100) {
 		t.Fatalf("the criteria bind in order: %#v", args)
+	}
+}
+
+func TestTotalsOverAStretchOfRowsInTheSessionsOrder(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "LIMIT ? OFFSET ?",
+		Columns: []string{"ROWS", "SALES_COUNT", "SALES_NUMBERS", "SUM", "MIN", "MAX"},
+		Rows:    [][]driver.Value{{int64(91), int64(91), int64(91), float64(910), float64(1), float64(20)}},
+	})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Sort: "net_sales", Direction: "desc", Filters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}}
+	request := model.TotalsRequest{Columns: []string{"net_sales"}, Rows: &model.RowRange{From: 10, To: 100}}
+	if totals, err := provider.Totals(context.Background(), spec, request); err != nil || totals.Rows != 91 {
+		t.Fatalf("%+v %v", totals, err)
+	}
+	call := fake.LastCall()
+	for _, want := range []string{"FROM (SELECT *\nFROM ", "ORDER BY ", "\nLIMIT ? OFFSET ?)"} {
+		if !strings.Contains(call.Query, want) {
+			t.Fatalf("missing %q in:\n%s", want, call.Query)
+		}
+	}
+	args := call.ArgValues()
+	if fmt.Sprint(args[len(args)-2:]) != "[91 9]" || args[len(args)-3] != "Open" {
+		t.Fatalf("the filter, then rows 10 to 100 as 91 rows after 9: %#v", args)
 	}
 }

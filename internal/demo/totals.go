@@ -2,6 +2,7 @@ package demo
 
 import (
 	"context"
+	"math"
 	"sort"
 	"strconv"
 	"sync"
@@ -78,6 +79,14 @@ func loadCycles() {
 func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
 	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
 		return model.Totals{Unavailable: true}, nil
+	}
+	if request.Rows != nil {
+		// Which rows a stretch covers depends on the order, which the demo
+		// only knows unsorted.
+		if len(request.When) > 0 || spec.Sort != "" {
+			return model.Totals{Unavailable: true}, nil
+		}
+		return rangeTotals(request.Columns, *request.Rows)
 	}
 	if len(request.When) > 0 {
 		return conditionalTotals(request)
@@ -244,4 +253,40 @@ func conditionalTotals(request model.TotalsRequest) (model.Totals, error) {
 		}
 	}
 	return model.CombineTotals(whole.rows*repeats+rest.rows, columns), nil
+}
+
+// rangeTotals sums demo columns over rows From through To. Every cell is
+// filled, and a number column's sum up to any row comes from its cycle: whole
+// cycles, then the prefix of the last. The smallest and largest values are
+// the cycle's own once the stretch covers a cycle; a shorter stretch is read.
+func rangeTotals(keys []string, rows model.RowRange) (model.Totals, error) {
+	cyclesOnce.Do(loadCycles)
+	to := min(rows.To, RowCount)
+	if rows.From > to {
+		return model.CombineTotals(0, make([]model.ColumnTotals, len(keys))), nil
+	}
+	count := to - rows.From + 1
+	columns := make([]model.ColumnTotals, 0, len(keys))
+	for _, key := range keys {
+		if !validDemoColumn(key) {
+			return model.Totals{Unavailable: true}, nil
+		}
+		totals := model.ColumnTotals{Count: count}
+		if cycle, numeric := cycles[key]; numeric {
+			length := demoCycles[key]
+			upTo := func(n int64) float64 { return float64(n/length)*cycle.sum + cycle.prefix[n%length] }
+			sum := upTo(to) - upTo(rows.From-1)
+			minimum, maximum := cycle.minimum, cycle.maximum
+			if count < length {
+				minimum, maximum = math.Inf(1), math.Inf(-1)
+				for index := rows.From - 1; index < to; index++ {
+					value := demoNumber(Row(index)[key])
+					minimum, maximum = math.Min(minimum, value), math.Max(maximum, value)
+				}
+			}
+			totals.Numbers, totals.Sum, totals.Minimum, totals.Maximum = count, &sum, &minimum, &maximum
+		}
+		columns = append(columns, totals)
+	}
+	return model.CombineTotals(count, columns), nil
 }

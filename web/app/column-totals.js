@@ -22,9 +22,9 @@ const keyFor = (columns, when) => JSON.stringify([state.requestEpoch, state.sour
 // there is to show. `rerender` is called when an answer arrives. The
 // selection summary (`summary`) replaces its own earlier question; formula
 // cells ask side by side.
-export function wholeColumnTotals(columns, rerender, { summary = true, when = null } = {}) {
+export function wholeColumnTotals(columns, rerender, { summary = true, when = null, rows = null } = {}) {
 	if (!columns) return null;
-	return askWhole(keyFor(columns, when), (signal) => columnTotals(columns, signal, when), rerender, summary);
+	return askWhole(keyFor(columns, rows ? { when, rows } : when), (signal) => columnTotals(columns, signal, when, rows), rerender, summary);
 }
 
 // wholeColumnLookup is the same for XLOOKUP and VLOOKUP over whole columns:

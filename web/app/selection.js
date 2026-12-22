@@ -10,9 +10,10 @@ export function clampIndex(index, count) {
 // selectionBoundsFor returns the inclusive, ordered, in-range rectangle a
 // selection covers. Row and all selections span every column; column and all
 // selections span every row.
-export function selectionBoundsFor(selection, rowCount, columnCount) {
+export function selectionBoundsFor(selection, rowCount, columnCount, rowNumbers = null) {
 	let startRow = Math.min(selection.anchorRow, selection.focusRow);
 	let endRow = Math.max(selection.anchorRow, selection.focusRow);
+	if (selection.span && rowNumbers?.length) ({ startRow, endRow } = spanRows(selection.span, rowNumbers));
 	let startColumn = Math.min(selection.anchorColumn, selection.focusColumn);
 	let endColumn = Math.max(selection.anchorColumn, selection.focusColumn);
 	if (selection.mode === "rows" || selection.mode === "all") {
@@ -26,6 +27,32 @@ export function selectionBoundsFor(selection, rowCount, columnCount) {
 	return {
 		startRow: clampIndex(startRow, rowCount), endRow: clampIndex(endRow, rowCount),
 		startColumn: clampIndex(startColumn, columnCount), endColumn: clampIndex(endColumn, columnCount),
+	};
+}
+
+// spanRows is the loaded part of a selection that runs past the loaded rows:
+// selection.span holds its first and last rows of the whole result (counted
+// from 1), and rowNumbers each loaded row's number. With no loaded row inside
+// it, the loaded row nearest to it stands in.
+export function spanRows(span, rowNumbers) {
+	let startRow = rowNumbers.findIndex((number) => number >= span.from);
+	let endRow = rowNumbers.findLastIndex((number) => number <= span.to);
+	if (startRow < 0) startRow = rowNumbers.length - 1;
+	if (endRow < 0) endRow = 0;
+	if (startRow > endRow) endRow = startRow;
+	return { startRow, endRow };
+}
+
+// spanSelection extends a selection from the anchor row (of the whole result)
+// to a far row reached by Ctrl+Shift with an arrow, Home or End, keeping the
+// columns. Rows are local where loaded; the span carries the true ones.
+export function spanSelection(selection, anchorNumber, farNumber, farColumn, rowNumbers) {
+	const local = (number) => rowNumbers.indexOf(number);
+	const focusRow = Math.max(0, local(farNumber));
+	const anchorRow = local(anchorNumber) >= 0 ? local(anchorNumber) : focusRow;
+	return {
+		mode: "cells", anchorRow, anchorColumn: selection.anchorColumn, focusRow, focusColumn: farColumn,
+		span: { from: Math.min(anchorNumber, farNumber), to: Math.max(anchorNumber, farNumber), anchor: anchorNumber },
 	};
 }
 

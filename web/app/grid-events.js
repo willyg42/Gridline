@@ -10,6 +10,7 @@ import { clearSelectionOverlays, focusFormulaBar, redoEdit, startTypingInCell, u
 import {
 	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
+import { spanSelection } from "./selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
 import { fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
 import { currentResultSize } from "./row-count.js";
@@ -165,13 +166,18 @@ function jumpSelection(event, modifier) {
 	event.preventDefault();
 	if (modifier && event.key.startsWith("Arrow")) return jumpToDataEdge(event, at, size);
 	// Ctrl+Home means the start of the result, which may not be loaded any more.
-	if (modifier && event.key === "Home" && !event.shiftKey && state.pageRowNumbers?.[0] > 1) {
-		goToReference("A1").catch((error) => showToast(error.message));
+	if (modifier && event.key === "Home" && state.pageRowNumbers?.[0] > 1) {
+		if (event.shiftKey) extendBeyondLoadedRows(1, 0);
+		else goToReference("A1").catch((error) => showToast(error.message));
 		return true;
 	}
 	// Ctrl+End means the end of the result, which is read if its size is known.
-	if (modifier && event.key === "End" && !event.shiftKey && state.pageSegments.at(-1)?.page.nextCursor) {
+	if (modifier && event.key === "End" && state.pageSegments.at(-1)?.page.nextCursor) {
 		const size = currentResultSize();
+		if (size?.exact && event.shiftKey) {
+			extendBeyondLoadedRows(size.rows, target.column);
+			return true;
+		}
 		if (size?.exact) {
 			goToReference(`${columnIndexToLetters(target.column)}${size.rows}`)
 				.then((arrived) => { if (arrived) fillViewport(); })
@@ -215,7 +221,9 @@ function jumpToDataEdge(event, at, size) {
 		jumpBeyondLoadedRows(at, step);
 		return true;
 	} else if (beyond) {
-		showToast("A selection covers the loaded rows. To work on a whole column, select its heading.");
+		// With Shift the selection runs on to where Snowflake says the run ends.
+		jumpBeyondLoadedRows(at, step, true);
+		return true;
 	}
 	if (event.shiftKey) extendCellSelection(target.row, target.column);
 	else selectCell(target.row, target.column);
@@ -227,9 +235,11 @@ let edgeController = null;
 // jumpBeyondLoadedRows asks Snowflake where a run that reaches the loaded rows'
 // edge ends, in the whole result, and goes there. A view that cannot say keeps
 // the simpler rule: up to the first row, down to the last once it is counted.
-function jumpBeyondLoadedRows(at, step) {
+function jumpBeyondLoadedRows(at, step, extend = false) {
 	const letters = columnIndexToLetters(at.column);
-	const go = (row) => goToReference(`${letters}${row}`).then((arrived) => { if (arrived) fillViewport(); return arrived; });
+	const go = extend
+		? (row) => extendBeyondLoadedRows(row, at.column)
+		: (row) => goToReference(`${letters}${row}`).then((arrived) => { if (arrived) fillViewport(); return arrived; });
 	const fallback = () => {
 		if (step < 0) return go(1);
 		const total = currentResultSize();
@@ -264,6 +274,23 @@ function jumpBeyondLoadedRows(at, step) {
 		});
 }
 
+// extendBeyondLoadedRows runs the selection from its anchor to a row of the
+// whole result that may not be loaded: the view goes there, the rows between
+// stay selected, and the summary totals them in Snowflake.
+function extendBeyondLoadedRows(row, column) {
+	const before = state.selection;
+	const anchor = before.span?.anchor ?? globalRowNumber(before.anchorRow);
+	return goToReference(`${columnIndexToLetters(column)}${row}`)
+		.then((arrived) => {
+			if (!arrived) return arrived;
+			state.selection = spanSelection(before, anchor, row, column, state.pageRowNumbers);
+			renderSelection(true);
+			fillViewport();
+			return arrived;
+		})
+		.catch((error) => showToast(error.message));
+}
+
 // dataEdgeScanLimit is how far one press reads past the loaded rows, as the server sets it.
 const dataEdgeScanLimit = 100000;
 
@@ -284,6 +311,13 @@ export function moveSelection(movement, extend) {
 		renderSelection(true);
 	} else if (extend && state.selection.mode === "columns" && movement[0] === 0) {
 		state.selection.focusColumn = clampColumn(state.selection.focusColumn + movement[1]);
+		renderSelection(true);
+	} else if (extend && state.selection.span) {
+		// A selection that runs past the loaded rows keeps its anchor; Shift and
+		// an arrow move its far end, as in any other selection.
+		const { span } = state.selection;
+		const far = span.anchor === span.from ? span.to : span.from;
+		state.selection = spanSelection(state.selection, span.anchor, Math.max(1, far + movement[0]), clampColumn(state.selection.focusColumn + movement[1]), state.pageRowNumbers);
 		renderSelection(true);
 	} else if (extend) {
 		extendCellSelection(state.selection.focusRow + movement[0], state.selection.focusColumn + movement[1]);

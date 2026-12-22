@@ -79,3 +79,19 @@ test("filling sideways repeats the source columns in a loop", () => {
 	assert.deepEqual(sourceCoordinateForFill(source, "right", 3, 4), { row: 3, column: 2 });
 	assert.deepEqual(sourceCoordinateForFill(source, "left", 3, 0), { row: 3, column: 2 });
 });
+
+test("a selection that runs past the loaded rows paints the loaded part of its span", async () => {
+	const { spanRows, spanSelection } = await import("./selection.js");
+	const numbers = [501, 502, 503, 504, 505];
+	assert.deepEqual(spanRows({ from: 2, to: 1_000_000 }, numbers), { startRow: 0, endRow: 4 });
+	assert.deepEqual(spanRows({ from: 503, to: 1_000_000 }, numbers), { startRow: 2, endRow: 4 });
+	assert.deepEqual(spanRows({ from: 1, to: 502 }, numbers), { startRow: 0, endRow: 1 });
+	assert.deepEqual(spanRows({ from: 900, to: 1_000 }, numbers), { startRow: 4, endRow: 4 }, "none loaded: the nearest row");
+	const before = { mode: "cells", anchorRow: 1, anchorColumn: 2, focusRow: 1, focusColumn: 2 };
+	const down = spanSelection(before, 2, 1_000_000, 5, [999_998, 999_999, 1_000_000]);
+	assert.deepEqual(down, { mode: "cells", anchorRow: 2, anchorColumn: 2, focusRow: 2, focusColumn: 5, span: { from: 2, to: 1_000_000, anchor: 2 } });
+	const up = spanSelection(before, 900, 1, 2, [1, 2, 3]);
+	assert.deepEqual(up.span, { from: 1, to: 900, anchor: 900 });
+	assert.equal(up.focusRow, 0);
+	assert.deepEqual(selectionBoundsFor(down, 3, 8, [999_998, 999_999, 1_000_000]), { startRow: 0, endRow: 2, startColumn: 2, endColumn: 5 });
+});

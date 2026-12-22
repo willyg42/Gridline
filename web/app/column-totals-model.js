@@ -16,8 +16,9 @@ export function totalsColumns({ mode, startColumn, endColumn, columns, supportsW
 
 // totalsParts is the summary's pieces for totals over every row: the same
 // figures as for loaded rows, led by how many rows they cover.
-export function totalsParts(totals, formatCount, formatNumber) {
-	const parts = [`All ${formatCount(totals.rows)} rows`, `Count ${formatCount(totals.count)}`];
+export function totalsParts(totals, formatCount, formatNumber, span = null) {
+	const covers = span ? `Rows ${formatCount(span.from)}–${formatCount(span.to)}` : `All ${formatCount(totals.rows)} rows`;
+	const parts = [covers, `Count ${formatCount(totals.count)}`];
 	if (totals.sum !== null && totals.sum !== undefined) {
 		parts.push(`Sum ${formatNumber(totals.sum)}`);
 		parts.push(`Average ${formatNumber(totals.average)}`);
