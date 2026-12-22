@@ -18,6 +18,7 @@ import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, noteForCell, valueForCell } from "./cell-values.js";
+import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
@@ -259,6 +260,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
     cell.dataset.row = rowIndex;
     cell.dataset.column = columnIndex;
 	applyReferenceColour(cell, columnIndex, rowIndex);
+	const traced = traceClasses(rowIndex, columnIndex);
+	if (traced.length) cell.classList.add(...traced);
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));
     cell.classList.add(column.type);
     cell.style.width = `${column.width}px`;

@@ -347,6 +347,12 @@ happen. Anything else is a finding.
   few thousand rows down, sorted and unsorted). A text with no match says "No
   matches in the whole table"; a match more than 100,000 rows away needs more
   presses, each saying how far it looked.
+- Tracing: put `=SUM(G3:G5)+G7` in a cell; Ctrl+[ selects G3:G5 and G7 and
+  says "reads 4 cells"; Trace precedents outlines them in blue until Escape.
+  On G4, Ctrl+] selects the formula; Trace dependents outlines it in green.
+  `=SUM(G:G)` outlines the whole column. Sorting keeps the outlines on their
+  rows; switching worksheets or editing a cell removes them. `=G3/0+G9` still
+  traces both cells.
 - Paste Special: copy a 2×2 block, pick another cell and press Ctrl+Alt+V; the
   dialog says the cells were copied in Gridline. Transpose pastes the block on
   its side; one undo restores it. Values pastes what a formula shows rather

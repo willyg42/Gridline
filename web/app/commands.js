@@ -53,6 +53,9 @@ export const commands = [
 	// Sheet and view
 	{ id: "query-history", name: "Query history", group: "View", target: "#runHistoryButton", synonyms: ["recent", "previous views", "runs", "back"] },
 	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
+	{ id: "trace-precedents", name: "Trace precedents", group: "Edit", runner: "tracePrecedents", synonyms: ["where does this come from", "formula inputs", "audit formula"] },
+	{ id: "trace-dependents", name: "Trace dependents", group: "Edit", runner: "traceDependents", synonyms: ["what uses this cell", "audit formula"] },
+	{ id: "trace-remove", name: "Remove trace", group: "Edit", runner: "traceRemove", synonyms: ["clear trace", "hide arrows"] },
 	{ id: "paste-special", name: "Paste Special", group: "Edit", runner: "pasteSpecial", shortcut: "Ctrl+Alt+V", synonyms: ["paste values", "paste formats", "paste formulas", "transpose", "values only"] },
 	{ id: "cell-note", name: "New or edit note", group: "Edit", runner: "cellNote", shortcut: "Shift+F2", synonyms: ["comment", "annotate", "add note", "memo"] },
 	{ id: "go-to-special", name: "Go To Special", group: "View", runner: "goToSpecial", synonyms: ["select blanks", "select formulas", "select errors", "typed values", "empty cells"] },

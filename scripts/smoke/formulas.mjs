@@ -453,6 +453,21 @@ export async function run(page, baseUrl) {
 		assert((await page.eval("cellText(22, 4)")) === between, "the cell between them keeps its value");
 	});
 
+	await step("Ctrl+[ selects what a formula reads, and Trace dependents outlines the formulas reading a cell", async () => {
+		// H26 adds E26 and E27, which no other step changes.
+		await typeFormula(25, 7, "=E26+E27");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cell(25, 7).classList.contains('formula-cell')", "the formula in H26");
+		await page.eval("smokePick(25, 7); $('gridWrap').focus(); pressKey('[', { ctrlKey: true }); true");
+		const picked = "[...document.querySelectorAll('#gridBody td.range-selected')].map((td) => td.dataset.row + ':' + td.dataset.column).sort().join(' ')";
+		await page.until(`${picked} === '25:4 26:4'`, "E26 and E27 selected");
+		await page.until("/reads 2 cells/.test($('toast').textContent)", "the count of cells read");
+		await page.eval("(async () => { smokePick(26, 4); (await import('/app/trace.js')).showTrace('dependents'); return true; })()");
+		await page.until("cell(25, 7).classList.contains('trace-dependent') && cell(26, 4).classList.contains('trace-source')", "H26 outlined as reading E27");
+		await page.eval("$('gridWrap').focus(); pressKey('Escape'); true");
+		await page.until("!document.querySelector('#gridBody td.trace-dependent, #gridBody td.trace-source')", "Escape to remove the trace");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

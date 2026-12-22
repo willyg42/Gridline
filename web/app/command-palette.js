@@ -10,6 +10,7 @@ import { showGoToDialog } from "./navigation.js";
 import { showNameManager } from "./name-manager.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
+import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
@@ -30,6 +31,9 @@ const runners = {
 	nameManager: () => showNameManager(),
 	cellNote: () => openNoteEditor(),
 	pasteSpecial: () => openPasteSpecial(),
+	tracePrecedents: () => showTrace("precedents"),
+	traceDependents: () => showTrace("dependents"),
+	traceRemove: () => { if (!removeTrace()) showToast("No trace is shown"); },
 	goToSpecial: () => showGoToSpecial(),
 	find: () => {
 		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");

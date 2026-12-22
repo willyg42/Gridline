@@ -117,6 +117,97 @@ export function overlayForCell(row, column) {
 	return overlay.found ? { kind: "value", value: overlay.value } : null;
 }
 
+// traceLocator finds loaded cells by row identity in one lookup each, so
+// tracing many formulas works out each row's identity only once.
+export function traceLocator() {
+	const rows = new Map();
+	let legacy = null;
+	for (let index = 0; index < state.page.rows.length; index += 1) rows.set(rowIdentity(index), index);
+	const columns = new Map(state.page.columns.map((column, index) => [column.key, index]));
+	const loadedRows = new Map((state.pageRowNumbers || []).map((number, index) => [number, index]));
+	return {
+		rows,
+		loadedRows,
+		bound(binding) {
+			let row = rows.get(binding.rowId);
+			if (row === undefined) {
+				// A binding saved before the view left out the columns shown has the older identity.
+				if (!legacy) {
+					legacy = new Map();
+					const context = formulaReferenceContext();
+					for (let index = 0; index < state.page.rows.length; index += 1) {
+						const identity = context.legacyRowIdentity(index);
+						if (identity) legacy.set(identity, index);
+					}
+				}
+				row = legacy.get(binding.rowId);
+			}
+			const column = columns.get(binding.columnKey);
+			return row === undefined || column === undefined ? null : { row, column };
+		},
+	};
+}
+
+// formulaReads lists the loaded cells a cell's formula refers to, read from
+// its references as the evaluator resolves them: a name stands for its cells,
+// a reference pinned to a row follows that row, and a LET name is not a
+// reference. Nothing is evaluated, so an error, a cycle or a total still on its
+// way does not cut the list short. A range is traced over the rows of it that
+// are loaded. `unloaded` says some reference points at rows not loaded. Null
+// when the cell holds no formula.
+export function formulaReads(row, column, locator = traceLocator(), limit = 10000) {
+	const formula = formulaForCell(row, column);
+	if (!formula) return null;
+	const found = new Map();
+	let unloaded = false;
+	const add = (cell) => {
+		if (!cell) unloaded = true;
+		else if (found.size < limit) found.set(`${cell.row}:${cell.column}`, cell);
+	};
+	const local = (reference) => {
+		const parsed = parseCellReference(reference);
+		const atRow = locator.loadedRows.get(parsed.globalRow);
+		return atRow === undefined || parsed.column < 0 || parsed.column >= state.page.columns.length ? null : { row: atRow, column: parsed.column };
+	};
+	let tokens = [];
+	try {
+		tokens = expandNames(tokenizeFormula(formula.expression.startsWith("=") ? formula.expression.slice(1) : formula.expression), nameReference);
+	} catch { /* a formula that no longer parses reads nothing */ }
+	for (let index = 0; index < tokens.length; index += 1) {
+		if (tokens[index].type !== "cell") continue;
+		const reference = normalizeReference(tokens[index].value);
+		try {
+			if (tokens[index + 1]?.value === ":" && tokens[index + 2]?.type === "cell") {
+				const endReference = normalizeReference(tokens[index + 2].value);
+				index += 2;
+				const bound = formula.ranges?.[`${reference}:${endReference}`];
+				if (bound) {
+					for (const binding of bound) add(locator.bound(binding));
+					continue;
+				}
+				// The loaded rows inside the range, and a note when it runs past them.
+				const first = parseCellReference(reference);
+				const last = parseCellReference(endReference);
+				const [top, bottom] = [Math.min(first.globalRow, last.globalRow), Math.max(first.globalRow, last.globalRow)];
+				const [left, right] = [Math.max(0, Math.min(first.column, last.column)), Math.min(state.page.columns.length - 1, Math.max(first.column, last.column))];
+				let rowsInside = 0;
+				state.pageRowNumbers.forEach((number, atRow) => {
+					if (number < top || number > bottom) return;
+					rowsInside += 1;
+					for (let atColumn = left; atColumn <= right; atColumn += 1) add({ row: atRow, column: atColumn });
+				});
+				if (rowsInside < bottom - top + 1 || right - left < Math.max(first.column, last.column) - Math.min(first.column, last.column)) unloaded = true;
+				continue;
+			}
+			add(formula.bindings?.[reference] ? locator.bound(formula.bindings[reference]) : local(reference));
+		} catch {
+			unloaded = true;
+		}
+	}
+	found.delete(`${row}:${column}`);
+	return { formula, cells: [...found.values()], unloaded };
+}
+
 export function getCellValue(row, column, stack = new Set()) {
 	const key = formulaCellKey(row, column);
 	const formula = formulaForCell(row, column);
