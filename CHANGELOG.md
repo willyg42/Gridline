@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- Find (Ctrl+F) goes past the loaded rows. Once they hold no further match,
+  Enter (or Shift+Enter) asks Snowflake for the next matching row of the whole
+  result, in the sort and filters on screen, and goes there, starting again
+  from the top or bottom once. One press reads at most 100,000 rows; a longer
+  gap says so, and Enter keeps looking. Matching is worked out in Snowflake
+  over the columns on screen, ignoring case.
+
 ## 0.107.0 - 2026-12-21
 
 ### Changed

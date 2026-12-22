@@ -29,9 +29,9 @@ type DataEdgeResult struct {
 // DataEdgeScanLimit is how many rows one press reads at most, past a count.
 const DataEdgeScanLimit = 100_000
 
-// ErrDataEdgeUnsupported says this provider cannot find the edge beyond the
-// loaded rows for this view; the browser then keeps to what it holds.
-var ErrDataEdgeUnsupported = errors.New("this view cannot jump beyond the loaded rows")
+// ErrDataEdgeUnsupported says this provider cannot look beyond the loaded rows
+// for this view (for a jump or a find); the browser then keeps to what it holds.
+var ErrDataEdgeUnsupported = errors.New("this view cannot look beyond the loaded rows")
 
 type DataEdgeFinder interface {
 	DataEdge(context.Context, QuerySpec, DataEdgeRequest) (DataEdgeResult, error)

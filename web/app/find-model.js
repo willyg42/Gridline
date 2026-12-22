@@ -41,9 +41,29 @@ export function stepMatch(matches, from, direction) {
 }
 
 // findStatus is the short text beside the box: "3 of 12", "No matches", or a
-// reminder that only loaded rows are searched.
+// note that the loaded rows come first.
 export function findStatus({ query, count, index, capped }) {
-	if (!String(query || "").trim()) return "Searches the rows loaded here";
+	if (!String(query || "").trim()) return "Loaded rows first, then Enter searches the whole table";
 	if (!count) return "No matches in the loaded rows";
 	return `${index + 1} of ${count}${capped ? "+" : ""}`;
+}
+
+// matchAfter is the index of the next (or previous) match from a cell, without
+// wrapping around: -1 when the loaded rows hold no further match that way.
+export function matchAfter(matches, from, direction) {
+	if (direction >= 0) return matches.findIndex((match) => match.row > from.row || (match.row === from.row && match.column > from.column));
+	for (let index = matches.length - 1; index >= 0; index -= 1) {
+		const match = matches[index];
+		if (match.row < from.row || (match.row === from.row && match.column < from.column)) return index;
+	}
+	return -1;
+}
+
+// wholeTableStatus is the text beside the box after a search beyond the
+// loaded rows.
+export function wholeTableStatus({ found, exact, row, scanned, wrapped }) {
+	const rows = (value) => Number(value).toLocaleString("en-US");
+	if (found) return wrapped ? `Row ${rows(row)}, from the ${wrapped} again` : `Row ${rows(row)}`;
+	if (!exact) return `No match in the next ${rows(scanned)} rows. Enter keeps looking`;
+	return "No matches in the whole table";
 }

@@ -9,10 +9,11 @@ change log records what shipped). Add anything new you notice while working.
 
 - A selected column covers its loaded rows for copying and formatting; the
   summary says so, and Column statistics covers the whole column. Ctrl+Up and
-  Ctrl+Down past the loaded rows read at most 100,000 rows per press (checked on
-  the 5,000,000-row table on 2026-12-22: 1.6 s plain, 2.5 s sorted at row
-  2,000,000; that table has no blanks, so the read was forced for the check).
-  Shift with them still stops at the loaded rows. Insert and delete rows or
+  Ctrl+Down past the loaded rows, and Find past them, read at most 100,000 rows
+  per press (checked on the 5,000,000-row table on 2026-12-22: 1 to 3.6 s; a
+  calculated column with blanks stopped at the right rows from row 1 and row
+  2,000,000, and Find landed on the searched order IDs up and down). Shift
+  with Ctrl+arrows still stops at the loaded rows. Insert and delete rows or
   columns are deliberately absent: a connected table is read-only, so only
   calculated columns and typed overlays change.
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the

@@ -71,3 +71,28 @@ func TestDataEdgeSaysWhenAViewCannotJumpPastTheLoadedRows(t *testing.T) {
 		t.Fatalf("a filtered demo view: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
+
+func TestFindNextLooksPastTheLoadedRows(t *testing.T) {
+	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250}`)
+	ask := func(body string) (int, model.FindResult) {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions/"+url.PathEscape(id)+"/find", bytes.NewBufferString(body)))
+		var result model.FindResult
+		_ = json.NewDecoder(recorder.Body).Decode(&result)
+		return recorder.Code, result
+	}
+	// Order IDs are numbered from 1, so ORD-0000000900 is row 900.
+	if code, result := ask(`{"text":"ord-0000000900","columns":["order_id","region"],"row":250,"direction":"down"}`); code != 200 || result.Row != 900 || !result.Found {
+		t.Fatalf("down: %d %+v", code, result)
+	}
+	if code, result := ask(`{"text":"ORD-0000000100","columns":["order_id"],"row":250,"direction":"up"}`); code != 200 || result.Row != 100 || !result.Found {
+		t.Fatalf("up: %d %+v", code, result)
+	}
+	if code, result := ask(`{"text":"no such text","columns":["order_id"],"row":250,"direction":"down"}`); code != 200 || result.Found || result.Exact || result.Row != 250+model.FindScanLimit {
+		t.Fatalf("not within one press: %d %+v", code, result)
+	}
+	if code, _ := ask(`{"text":"","columns":["order_id"],"row":1,"direction":"down"}`); code != http.StatusBadRequest {
+		t.Fatalf("empty text: %d", code)
+	}
+}

@@ -57,9 +57,13 @@ the source table.
   is, to the cent. With a search or filters on, **Also total the whole table**
   adds the whole-table sum and compares that as well. The figure you type is
   kept only while the page is open.
-- **Ctrl+F** finds text in the rows loaded on screen: Enter goes to the next
-  match and Shift+Enter to the previous. It does not look beyond those rows;
-  use the search box (Ctrl+K) to search the whole table.
+- **Ctrl+F** finds text in the table: Enter goes to the next match and
+  Shift+Enter to the previous. The rows loaded on screen come first; past them,
+  Enter asks Snowflake for the next matching row of the whole result, in your
+  sort and filters, and goes there, starting again from the top (or bottom)
+  once. One press reads up to 100,000 rows; if none of them match it says so,
+  and Enter keeps looking. It matches the columns on screen, ignoring case. To
+  show only the matching rows, use the search box (Ctrl+K) instead.
 - The ◐ button at the top right switches between the system's light or dark
   setting, light and dark. Chart and conditional-format colors are chosen to read
   on either.

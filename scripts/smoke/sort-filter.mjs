@@ -224,6 +224,23 @@ export async function run(page, baseUrl) {
 		await page.eval("$('runHistoryClose').click(); true");
 		await page.until("!$('runHistoryDialog').open", "the panel to close");
 	});
+
+	await step("find goes past the loaded rows to a match anywhere in the table, both ways", async () => {
+		const enter = (shift = false) => page.eval(`$('findInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: ${shift}, bubbles: true })); true`);
+		const type = (text) => page.eval(`$('findInput').value = ${JSON.stringify(text)}; fire($('findInput'), 'input'); true`);
+		await page.eval("smokePick(0, 0); $('gridWrap').focus(); true");
+		await page.press("f", { ctrl: true });
+		await page.until("!$('findBar').hidden && document.activeElement === $('findInput')", "the find bar");
+		await type("ORD-0000005000");
+		await page.until("$('findStatus').textContent === 'None in the loaded rows. Enter searches the whole table'", "a note that Enter searches further");
+		await enter();
+		await page.until("$('cellReference').value === 'A5000' && $('findStatus').textContent === 'Row 5,000'", "the match 5,000 rows down", 20000);
+		await type("ORD-0000000007");
+		await enter(true);
+		await page.until("$('cellReference').value === 'A7' && $('findStatus').textContent === 'Row 7'", "an earlier match, going up", 20000);
+		await page.eval("$('findInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
+		await page.until("$('findBar').hidden", "the bar to close");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

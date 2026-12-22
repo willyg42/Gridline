@@ -301,7 +301,11 @@ happen. Anything else is a finding.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
   the searched columns, and the search-column picker explains its scope and
   cost.
-- Find (Ctrl+F) searches loaded rows only and says so.
+- Find (Ctrl+F) goes through the loaded rows first, then, with Enter or
+  Shift+Enter, to a matching row anywhere in the result (try an order ID a
+  few thousand rows down, sorted and unsorted). A text with no match says "No
+  matches in the whole table"; a match more than 100,000 rows away needs more
+  presses, each saying how far it looked.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.

@@ -171,6 +171,13 @@ export function findDataEdge(edge, signal) {
 	return querySessionClient.dataEdge(context.query, edge, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
 }
 
+// findNextRow asks for the next row beyond the loaded rows that contains the
+// find bar's text; null when this view cannot say.
+export function findNextRow(find, signal) {
+	const context = createRequestContext();
+	return querySessionClient.findNext(context.query, find, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+}
+
 export async function getPageAtRow(row, signal, context) {
 	return querySessionClient.pageAtRow(context.query, row, signal, context.epoch);
 }
