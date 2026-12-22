@@ -212,6 +212,31 @@ export async function run(page, baseUrl) {
 		await page.until("document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 2", "both rules listed after the reload");
 		await page.eval("$('clearConditionalRulesButton').click(); true");
 		await page.until("document.querySelectorAll('#gridBody td.conditional-format').length === 0 && /No rules yet/.test($('conditionalRuleList').textContent)", "the colors to go");
+
+		// Top N ranks the loaded rows until the person agrees to read the whole
+		// table; then Snowflake's cutoff covers every row. The demo's top 1,000
+		// transactions all hold its highest value, 3,219, which no source row on screen has.
+		await setField("conditionalColumn", "transactions");
+		await setField("conditionalCondition", "top");
+		await setField("conditionalCount", "1000");
+		await setField("conditionalStyle", "green");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		const topCells = `${cells("transactions")}.filter((td) => td.classList.contains('conditional-format'))`;
+		await page.until(`${topCells}.length > 5`, "the loaded rows' top 1,000 colored");
+		await page.eval("$('closeConditionalFormatButton').click(); true");
+		await page.eval("document.querySelector('#gridHead th[data-column-key=\"transactions\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
+		await page.until("!$('columnStatsButton').hidden", "the statistics button for the column");
+		await page.eval("$('columnStatsButton').click(); true");
+		await page.until("$('scanDialog').open", "the question before reading a very large table");
+		await page.eval("$('scanDialogConfirm').click(); true");
+		await page.until("!$('columnStatsPanel').hidden", "the statistics panel");
+		await page.eval("$('closeColumnStatsButton').click(); smokePick(0, 0); true");
+		// An earlier step typed 3,333 into one cell, above every source value, so it alone stays green.
+		await page.until(`${cells("transactions")}.length > 5 && ${topCells}.length < 3 && ${topCells}.every((td) => ${amount}(td) >= 3219)`, "only values from the whole table's top 1,000 colored", 20000);
+		await page.eval("$('conditionalFormatButton').click(); true");
+		await page.until("document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 1", "the top rule listed");
+		await page.eval("$('clearConditionalRulesButton').click(); true");
+		await page.until("document.querySelectorAll('#gridBody td.conditional-format').length === 0", "the colors to go again");
 		await page.eval("$('closeConditionalFormatButton').click(); true");
 		await page.until("$('conditionalFormatPanel').hidden", "the panel to close");
 	});

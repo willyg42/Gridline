@@ -112,3 +112,21 @@ func TestTotalsCoverTheWholeResult(t *testing.T) {
 		t.Fatalf("no columns: %d", recorder.Code)
 	}
 }
+
+func TestRankCoversTheWholeResult(t *testing.T) {
+	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250}`)
+	ask := func(body string) (int, model.RankResult) {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions/"+url.PathEscape(id)+"/rank", bytes.NewBufferString(body)))
+		var result model.RankResult
+		_ = json.NewDecoder(recorder.Body).Decode(&result)
+		return recorder.Code, result
+	}
+	if code, result := ask(`{"rules":[{"column":"transactions","kind":"range"}]}`); code != http.StatusOK || !result.Rules[0].Available || result.Rules[0].High != "3219" {
+		t.Fatalf("%d %+v", code, result)
+	}
+	if code, _ := ask(`{"rules":[{"column":"transactions","kind":"top"}]}`); code != http.StatusBadRequest {
+		t.Fatalf("top with no count: %d", code)
+	}
+}

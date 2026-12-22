@@ -2,6 +2,8 @@ package demo
 
 import (
 	"context"
+	"sort"
+	"strconv"
 	"sync"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -15,6 +17,13 @@ var demoCycles = map[string]int64{"net_sales": 220_000, "transactions": 2_400, "
 type demoCycle struct {
 	sum, minimum, maximum float64
 	prefix                []float64 // prefix[i] is the sum of the cycle's first i values
+	// counted is each value with how many of all the demo rows hold it, lowest first.
+	counted []countedValue
+}
+
+type countedValue struct {
+	value float64
+	rows  int64
 }
 
 var (
@@ -47,6 +56,18 @@ func loadCycles() {
 			}
 		}
 		cycle.sum = cycle.prefix[length]
+		counts := map[float64]int64{}
+		for index := int64(0); index < length; index++ {
+			rows := RowCount / length
+			if index < RowCount%length {
+				rows++
+			}
+			counts[cycle.prefix[index+1]-cycle.prefix[index]] += rows
+		}
+		for value, rows := range counts {
+			cycle.counted = append(cycle.counted, countedValue{value, rows})
+		}
+		sort.Slice(cycle.counted, func(left, right int) bool { return cycle.counted[left].value < cycle.counted[right].value })
 		cycles[column] = cycle
 	}
 }
@@ -74,4 +95,50 @@ func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.To
 		columns = append(columns, totals)
 	}
 	return model.CombineTotals(RowCount, columns), nil
+}
+
+// Rank answers ranking rules over every demo row of a number column, from its
+// repeating cycle. A filtered or searched view, or another column, is not
+// ranked beyond the loaded rows.
+func (Provider) Rank(_ context.Context, spec model.QuerySpec, request model.RankRequest) (model.RankResult, error) {
+	cyclesOnce.Do(loadCycles)
+	result := model.RankResult{Rules: make([]model.RankAnswer, len(request.Rules))}
+	if spec.Search != "" || len(spec.Filters) > 0 {
+		return result, nil
+	}
+	text := func(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }
+	for index, rule := range request.Rules {
+		cycle, numeric := cycles[rule.Column]
+		if !numeric {
+			continue
+		}
+		switch rule.Kind {
+		case "range":
+			result.Rules[index] = model.RankAnswer{Available: true, Low: text(cycle.minimum), High: text(cycle.maximum)}
+		case "top":
+			result.Rules[index] = model.RankAnswer{Available: true, Low: text(nthValue(cycle.counted, rule.Count, true))}
+		case "bottom":
+			result.Rules[index] = model.RankAnswer{Available: true, High: text(nthValue(cycle.counted, rule.Count, false))}
+		}
+	}
+	return result, nil
+}
+
+// nthValue is the Nth highest (or lowest) value, counting every row.
+func nthValue(counted []countedValue, n int, highest bool) float64 {
+	remaining := int64(n)
+	for step := range counted {
+		index := step
+		if highest {
+			index = len(counted) - 1 - step
+		}
+		remaining -= counted[index].rows
+		if remaining <= 0 {
+			return counted[index].value
+		}
+	}
+	if highest {
+		return counted[0].value
+	}
+	return counted[len(counted)-1].value
 }

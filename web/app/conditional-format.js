@@ -1,15 +1,21 @@
 // Conditional formatting: the panel that lists, adds, edits, reorders and
 // deletes a worksheet's rules, and the painter the grid uses to color cells.
-// Rules are saved with the worksheet; the colors are worked out from the rows
-// loaded in the browser and never cause a warehouse query.
+// Rules are saved with the worksheet. Most colors are worked out from the rows
+// loaded in the browser. Top N and color scales rank the whole result: when the
+// table has more rows than the browser holds, Snowflake answers what they need
+// (the lowest and highest value, or the Nth), once per query and rules, and
+// the loaded rows stand in until it does. A very large table waits until the
+// person has agreed to read the whole table once.
 import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { getCellValue } from "./cell-values.js";
+import { rankColumns } from "./page-loading.js";
+import { largeScanQuestion } from "./scan-guard.js";
 import {
-	buildRuleContext, cellStyle, conditionInputs, conditions, describeRule, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
+	buildRuleContext, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
 
 let editingRuleId = "";
@@ -26,9 +32,49 @@ export function activeRules() {
 // other text colors are chosen to sit on their own pale fill.
 const themedText = (text) => (text === "#c00000" ? "var(--conditional-red-text)" : text);
 
+// Snowflake's answers for ranking rules, by query and rules.
+const rankAnswers = new Map();
+let rankPending = null;
+
+// wholeTableRanks is Snowflake's answers for the ranking rules over every row,
+// or null while it works, when the loaded rows are the whole result, or when
+// the person has not yet agreed to read a very large table.
+function wholeTableRanks(asked) {
+	const page = state.page;
+	if (!asked.length || !(page.nextCursor || page.previousCursor)) return null;
+	const requests = asked.map(({ request }) => request);
+	const key = JSON.stringify([state.requestEpoch, state.source, requests]);
+	if (rankAnswers.has(key)) return rankAnswers.get(key);
+	if (rankPending?.key === key || largeScanQuestion("Ranking whole columns")) return null;
+	rankPending?.controller.abort();
+	const controller = new AbortController();
+	rankPending = { key, controller };
+	rankColumns(requests, controller.signal)
+		.then((result) => {
+			if (result === undefined || controller.signal.aborted) return;
+			rankAnswers.set(key, result?.rules || []);
+			if (rankAnswers.size > 50) rankAnswers.delete(rankAnswers.keys().next().value);
+			actions.renderVirtualRows(true);
+		})
+		.catch(() => {
+			// The loaded rows keep standing in; a failed rank is not worth an interruption.
+			if (!controller.signal.aborted) rankAnswers.set(key, []);
+		})
+		.finally(() => { if (rankPending?.key === key) rankPending = null; });
+	return null;
+}
+
+// forgetWholeTableRanks drops what is known, for tests.
+export function forgetWholeTableRanks() {
+	rankPending?.controller.abort();
+	rankPending = null;
+	rankAnswers.clear();
+}
+
 // conditionalPainter returns a function that colors one rendered cell, or null
 // when the worksheet has no rule for a shown column. Ranking rules (top, bottom,
-// color scale) are worked out once, over every loaded row.
+// color scale) are worked out once, over the whole result where Snowflake has
+// answered, and over the loaded rows until then.
 export function conditionalPainter() {
 	const columns = pageColumns();
 	const shown = new Set(columns.map((column) => column.key));
@@ -36,7 +82,12 @@ export function conditionalPainter() {
 	if (!rules.length || !state.page?.rows?.length) return null;
 	const indexOf = new Map(columns.map((column, index) => [column.key, index]));
 	const valuesFor = (key) => state.page.rows.map((_, row) => getCellValue(row, indexOf.get(key)));
-	const context = buildRuleContext(rules, valuesFor, (key) => columns[indexOf.get(key)]?.type);
+	const typeFor = (key) => columns[indexOf.get(key)]?.type;
+	const warehouse = state.page.supportsWarehouseFormulas === true;
+	const asked = rankRequests(rules, (key) => warehouse || !columns[indexOf.get(key)]?.calculated);
+	const answers = wholeTableRanks(asked);
+	const loaded = buildRuleContext(rules, valuesFor, typeFor);
+	const context = answers ? withWholeTableRanks(loaded, asked, answers, typeFor) : loaded;
 	return (cell, column, value) => {
 		const style = cellStyle(rules, context, column, value);
 		if (!style) return;

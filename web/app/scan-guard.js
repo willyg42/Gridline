@@ -4,6 +4,7 @@
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { scanConfirmation } from "./scan-rules.js";
+import { actions } from "./actions.js";
 
 // largeScanQuestion is the question to put to the person, or null.
 export function largeScanQuestion(what) {
@@ -27,6 +28,10 @@ export async function askLargeScan(question) {
 		dialog.showModal();
 		elements.scanDialogConfirm.focus();
 	});
-	if (answer) state.scanApproved.add(state.source);
+	if (answer) {
+		state.scanApproved.add(state.source);
+		// Colors that rank the whole table can now ask for it.
+		actions.renderVirtualRows?.(true);
+	}
 	return answer;
 }

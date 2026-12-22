@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- Conditional formatting's top N, bottom N and color scale rules rank the whole
+  table, in the filters and search on screen, instead of only the loaded rows.
+  Snowflake works out each rule's cutoff, or its lowest and highest value, in
+  one query, and the cells are colored against it. A table of more than 100
+  million rows asks once before the first whole-table read, as other
+  whole-table actions do; agreeing repaints the colors.
+
 ## 0.110.0 - 2026-12-21
 
 ### Fixed

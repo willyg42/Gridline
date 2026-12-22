@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRuleContext, cellStyle, conditionInputs, describeRule, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scaleColor } from "./conditional-format-model.js";
+import { buildRuleContext, cellStyle, conditionInputs, describeRule, maximumRules, normalizeRule, normalizeRules, rankRequests, ruleSwatch, scaleColor, withWholeTableRanks } from "./conditional-format-model.js";
 
 const sales = { key: "net_sales", type: "currency" };
 const region = { key: "region", type: "text" };
@@ -93,4 +93,22 @@ test("rules read as a sentence and show their colors", () => {
 	assert.equal(describeRule({ condition: "text_contains", value: "west" }, "Region"), 'Region contains "west"');
 	assert.deepEqual(ruleSwatch({ condition: "color_scale", scale: "white-green" }), { scale: ["#ffffff", "#63be7b"] });
 	assert.deepEqual(ruleSwatch({ condition: "blank", style: "red-text" }), { fill: "", text: "#c00000" });
+});
+
+test("ranking rules ask Snowflake and take its answers in place of the loaded rows'", () => {
+	const rules = [
+		{ id: "s", column: "net_sales", condition: "color_scale", scale: "red-green" },
+		{ id: "t", column: "net_sales", condition: "top", count: 5, style: "green" },
+		{ id: "b", column: "when", condition: "bottom", count: 3, style: "green" },
+		{ id: "e", column: "net_sales", condition: "greater_than", value: "1", style: "green" },
+		{ id: "x", column: "local", condition: "top", count: 1, style: "green" },
+	];
+	const asked = rankRequests(rules, (column) => column !== "local");
+	assert.deepEqual(asked.map(({ request }) => request), [{ column: "net_sales", kind: "range" }, { column: "net_sales", kind: "top", count: 5 }, { column: "when", kind: "bottom", count: 3 }]);
+	const loaded = new Map([["s", { min: 1, max: 9 }], ["t", { threshold: 7 }], ["b", { threshold: 0 }]]);
+	const types = { net_sales: "currency", when: "date" };
+	const ranked = withWholeTableRanks(loaded, asked, [{ available: true, low: "2", high: "5000.5" }, { available: false }, { available: true, high: "2026-01-31" }], (key) => types[key]);
+	assert.deepEqual(ranked.get("s"), { min: 2, max: 5000.5 });
+	assert.deepEqual(ranked.get("t"), { threshold: 7 }, "no answer keeps the loaded rows' rank");
+	assert.equal(ranked.get("b").threshold, Date.UTC(2026, 0, 31));
 });
