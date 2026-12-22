@@ -172,6 +172,89 @@
 		return String(number).padStart(2, "0");
 	}
 
+	// criterionMatcher reads a COUNTIF-style criterion: "West", ">1000",
+	// "<>Closed", "North*", "" (blank) or "<>" (not blank). Text ignores case,
+	// * and ? are wildcards and ~ escapes them; a number compares with a cell's
+	// number. The server reads criteria the same way.
+	function criterionMatcher(criterion) {
+		let text = String(criterion ?? "");
+		let operator = "=";
+		for (const candidate of [">=", "<=", "<>", ">", "<", "="]) {
+			if (text.startsWith(candidate)) { operator = candidate; text = text.slice(candidate.length); break; }
+		}
+		const asNumber = (value) => {
+			const trimmed = String(value ?? "").trim();
+			const number = Number(trimmed);
+			return trimmed !== "" && Number.isFinite(number) ? number : null;
+		};
+		const compare = (left, right) => ({ "=": left === right, ">": left > right, ">=": left >= right, "<": left < right, "<=": left <= right })[operator];
+		const target = asNumber(text);
+		if (target !== null) {
+			return (cell) => {
+				const number = asNumber(cell);
+				if (operator === "<>") return number === null || number !== target;
+				return number !== null && compare(number, target);
+			};
+		}
+		if (operator === "=" || operator === "<>") {
+			let pattern = "";
+			for (let index = 0; index < text.length; index += 1) {
+				const character = text[index];
+				if (character === "~" && "*?~".includes(text[index + 1] ?? "")) { index += 1; pattern += text[index].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+				else if (character === "*") pattern += "[\\s\\S]*";
+				else if (character === "?") pattern += "[\\s\\S]";
+				else pattern += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+			}
+			const expression = new RegExp(`^${pattern}$`, "i");
+			return (cell) => expression.test(String(cell ?? "")) === (operator === "=");
+		}
+		if (text === "") throw new Error("#VALUE!");
+		return (cell) => {
+			const value = String(cell ?? "");
+			return value !== "" && compare(value.toLowerCase() < text.toLowerCase() ? -1 : value.toLowerCase() > text.toLowerCase() ? 1 : 0, 0);
+		};
+	}
+
+	// conditionalAggregate is COUNTIF, SUMIF and AVERAGEIF. Ranges arrive as
+	// loaded values, or as whole columns ({ wholeColumns }), which the
+	// resolver totals where the data lives.
+	function conditionalAggregate(name, args, resolvers) {
+		const sumsToo = name !== "COUNTIF";
+		if (args.length < 2 || args.length > (sumsToo ? 3 : 2)) throw new Error("#FORMULA!");
+		const [range, criterion] = args;
+		const sumRange = args[2] ?? range;
+		const whole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
+		if (whole(range) || whole(sumRange)) {
+			if (!whole(range) || !whole(sumRange) || !resolvers.conditional) throw new Error("#VALUE!");
+			for (const part of [range, sumRange]) if (part.wholeColumns.start !== part.wholeColumns.end) throw new Error("#VALUE!");
+			const totals = resolvers.conditional({ criteria: range.wholeColumns.start, criterion: String(criterion ?? ""), sum: sumRange.wholeColumns.start });
+			// The resolver may hand back loaded values when the whole column is not totalled.
+			if (totals.cells) return conditionalAggregate(name, sumsToo ? [totals.cells, criterion, totals.sums] : [totals.cells, criterion], resolvers);
+			if (name === "COUNTIF") return totals.rows;
+			if (name === "SUMIF") return totals.sum || 0;
+			if (!totals.numbers) throw new Error("#DIV/0!");
+			return totals.sum / totals.numbers;
+		}
+		const matches = criterionMatcher(criterion);
+		const cells = [range].flat(Infinity);
+		const sums = [sumRange].flat(Infinity);
+		if (sums.length !== cells.length) throw new Error("#VALUE!");
+		let count = 0;
+		let sum = 0;
+		let numbers = 0;
+		cells.forEach((cell, index) => {
+			if (!matches(cell)) return;
+			count += 1;
+			const value = sums[index];
+			const number = value === null || value === "" ? NaN : Number(value);
+			if (Number.isFinite(number)) { sum += number; numbers += 1; }
+		});
+		if (name === "COUNTIF") return count;
+		if (name === "SUMIF") return sum;
+		if (!numbers) throw new Error("#DIV/0!");
+		return sum / numbers;
+	}
+
 	function formulaFunction(name, args) {
 		if (name === "SWITCH") {
 			if (args.length < 3) throw new Error("#FORMULA!");
@@ -411,10 +494,11 @@
 					while (true) {
 						if (current()?.type === "columns") {
 							// Whole columns are summed where the data lives; only the five
-							// aggregates take them.
+							// aggregates and the three conditional ones take them.
 							const token = consume("columns");
-							if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) || !resolvers.columns) throw new Error("#VALUE!");
-							args.push(resolvers.columns(token.start, token.end));
+							if (["COUNTIF", "SUMIF", "AVERAGEIF"].includes(name)) args.push({ wholeColumns: { start: token.start, end: token.end } });
+							else if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) || !resolvers.columns) throw new Error("#VALUE!");
+							else args.push(resolvers.columns(token.start, token.end));
 						} else if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
 							const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
 							args.push(resolvers.range(start, end));
@@ -425,6 +509,7 @@
 					}
 				}
 				consume("punctuation", ")");
+				if (["COUNTIF", "SUMIF", "AVERAGEIF"].includes(name)) return conditionalAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
 			};
 			const result = parseExpression();

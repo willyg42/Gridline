@@ -36,3 +36,36 @@ func TestTotalsSumWholeColumnsInOneUnorderedScan(t *testing.T) {
 		t.Fatalf("the filter is bound: %#v", args)
 	}
 }
+
+func TestTotalsKeepOnlyTheRowsThatMeetACriterion(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "GRIDLINE_KEEP",
+		Columns: []string{"ROWS", "SALES_COUNT", "SALES_NUMBERS", "SUM", "MIN", "MAX"},
+		Rows:    [][]driver.Value{{int64(800), int64(800), int64(800), float64(1000), float64(1), float64(9)}},
+	})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Filters: []model.Filter{{Column: "status", Operator: "equals", Value: "Open"}}}
+	totals, err := provider.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{"net_sales"}, When: &model.TotalsCondition{Column: "region", Criterion: "North*"}})
+	if err != nil || totals.Rows != 800 || *totals.Sum != 1000 {
+		t.Fatalf("%+v %v", totals, err)
+	}
+	call := fake.LastCall()
+	if !strings.Contains(call.Query, `(LOWER(COALESCE(TO_VARCHAR("REGION"), '')) LIKE ? ESCAPE '\\') AS GRIDLINE_KEEP`) || !strings.HasSuffix(strings.TrimSpace(strings.Split(call.Query, "WHERE GRIDLINE_KEEP")[0]), ")") {
+		t.Fatalf("query:\n%s", call.Query)
+	}
+	if args := call.ArgValues(); args[0] != "north%" || args[len(args)-1] != "Open" {
+		t.Fatalf("the pattern comes first, then the view's filter: %#v", args)
+	}
+	for criterion, want := range map[string]string{
+		">1000": `COALESCE(TRY_TO_DOUBLE(TRIM(COALESCE(TO_VARCHAR(X), ''))) > ?, FALSE)`,
+		"<>5":   `COALESCE(TRY_TO_DOUBLE(TRIM(COALESCE(TO_VARCHAR(X), ''))) <> ?, TRUE)`,
+		"West":  `(LOWER(COALESCE(TO_VARCHAR(X), '')) = LOWER(?))`,
+		"<>":    `NOT (LOWER(COALESCE(TO_VARCHAR(X), '')) = LOWER(?))`,
+		">m":    `(COALESCE(TO_VARCHAR(X), '') <> '' AND LOWER(COALESCE(TO_VARCHAR(X), '')) > LOWER(?))`,
+	} {
+		parsed, _ := model.ParseCriterion(criterion)
+		if got, _ := criterionSQL("X", parsed); got != want {
+			t.Fatalf("%q: %s", criterion, got)
+		}
+	}
+}

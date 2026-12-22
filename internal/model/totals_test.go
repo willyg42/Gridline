@@ -33,3 +33,16 @@ func TestTotalsRequestValidation(t *testing.T) {
 		t.Fatal("too many columns should be refused")
 	}
 }
+
+func TestTotalsConditionValidation(t *testing.T) {
+	good := TotalsRequest{Columns: []string{"sales"}, When: &TotalsCondition{Column: " region ", Criterion: "West"}}
+	if err := good.Validate(); err != nil || good.When.Column != "region" {
+		t.Fatalf("%v %+v", err, good.When)
+	}
+	if (&TotalsRequest{Columns: []string{"sales"}, When: &TotalsCondition{Column: "", Criterion: "x"}}).Validate() == nil {
+		t.Fatal("a condition needs a column")
+	}
+	if (&TotalsRequest{Columns: []string{"sales"}, When: &TotalsCondition{Column: "a", Criterion: ">="}}).Validate() == nil {
+		t.Fatal("a bare >= needs a value")
+	}
+}

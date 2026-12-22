@@ -185,7 +185,33 @@ function evaluateFormula(formula, stack = new Set()) {
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
+		conditional: (question) => resolveConditionalColumns(question, stack, formula),
 	});
+}
+
+// resolveConditionalColumns answers COUNTIF, SUMIF and AVERAGEIF over whole
+// columns: Snowflake totals the sum column over the rows whose criteria column
+// meets the criterion, in the filters and search on screen. Where it cannot
+// (or the loaded rows are the whole result), the loaded cells of both columns
+// are handed back for the formula to match itself.
+function resolveConditionalColumns({ criteria, criterion, sum }, stack, formula) {
+	const page = state.page;
+	const criteriaIndex = columnLettersToIndex(criteria);
+	const sumIndex = columnLettersToIndex(sum);
+	if (criteriaIndex < 0 || sumIndex < 0 || Math.max(criteriaIndex, sumIndex) >= page.columns.length || !page.rows.length) throw new Error("#REF!");
+	const loaded = () => {
+		const read = (letters) => resolveFormulaRange(`${letters}${state.pageRowNumbers[0]}`, `${letters}${state.pageRowNumbers.at(-1)}`, stack, formula);
+		return { cells: read(criteria), sums: read(sum) };
+	};
+	if (!(page.nextCursor || page.previousCursor)) return loaded();
+	const warehouse = page.supportsWarehouseFormulas === true;
+	const local = (index) => page.columns[index].calculated && !warehouse;
+	if (local(criteriaIndex) || local(sumIndex)) return loaded();
+	const when = { column: page.columns[criteriaIndex].key, criterion };
+	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when });
+	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "ready") return whole.totals;
+	return loaded();
 }
 
 function columnLettersToIndex(letters) {

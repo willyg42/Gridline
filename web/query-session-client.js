@@ -123,8 +123,8 @@
 			rank(query, rules, signal, epoch) {
 				return askSession(query, "rank", { rules }, signal, epoch, "Could not rank the whole column");
 			},
-			totals(query, columns, signal, epoch) {
-				return askSession(query, "totals", { columns }, signal, epoch, "Could not total the whole column");
+			totals(query, columns, signal, epoch, when = null) {
+				return askSession(query, "totals", when ? { columns, when } : { columns }, signal, epoch, "Could not total the whole column");
 			},
 			clear() { rememberSession(null); },
 		};

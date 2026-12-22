@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- COUNTIF, SUMIF and AVERAGEIF in cell formulas, with spreadsheet conditions:
+  text (ignoring case, with `*` and `?` wildcards), comparisons such as
+  `">1000"` and `"<>Closed"`, `""` for blank and `"<>"` for not blank. Over
+  whole columns, as in `=SUMIF(C:C, "West", E:E)`, Snowflake adds up the
+  matching rows of the whole table.
+
 ## 0.112.0 - 2026-12-22
 
 ### Added

@@ -500,3 +500,52 @@ func TestRankCountsEveryDemoRow(t *testing.T) {
 		t.Fatal("a filtered demo view is not ranked beyond the loaded rows")
 	}
 }
+
+func TestConditionalTotalsCountEveryDemoRow(t *testing.T) {
+	ask := func(columns []string, column, criterion string) model.Totals {
+		t.Helper()
+		totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: columns, When: &model.TotalsCondition{Column: column, Criterion: criterion}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return totals
+	}
+	// Regions take turns, so a sixth of the rows are West, give or take the rows left over.
+	west := ask([]string{"region"}, "region", "West")
+	if want := RowCount/6 + map[bool]int64{true: 1, false: 0}[RowCount%6 > 5]; west.Rows != want || west.Count != want {
+		t.Fatalf("West rows %d, want %d", west.Rows, want)
+	}
+	if north := ask([]string{"region"}, "region", "north*"); north.Rows != RowCount/6+boolInt(RowCount%6 > 2) {
+		t.Fatalf("north* rows %d", north.Rows)
+	}
+	// Checked against a direct count over a stretch: the joint cycle of region and transactions is 2,400 rows.
+	busy := ask([]string{"transactions"}, "transactions", ">3000")
+	var direct, rows int64
+	for index := int64(0); index < 2_400; index++ {
+		if value := Row(index)["transactions"].(int64); value > 3000 {
+			direct += value
+			rows++
+		}
+	}
+	repeats := RowCount / 2_400
+	var restSum, restRows int64
+	for index := int64(0); index < RowCount%2_400; index++ {
+		if value := Row(index)["transactions"].(int64); value > 3000 {
+			restSum += value
+			restRows++
+		}
+	}
+	if busy.Rows != rows*repeats+restRows || *busy.Sum != float64(direct*repeats+restSum) {
+		t.Fatalf("busy %+v, want rows %d sum %d", busy, rows*repeats+restRows, direct*repeats+restSum)
+	}
+	if order := ask([]string{"net_sales"}, "order_id", "ORD-1"); !order.Unavailable {
+		t.Fatal("order IDs never repeat, so this is not worked out")
+	}
+}
+
+func boolInt(value bool) int64 {
+	if value {
+		return 1
+	}
+	return 0
+}

@@ -58,7 +58,7 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 		const diagnostic = formulaDiagnostic(text, "cell");
 		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
 		tokenizeFormula(text.slice(1));
-		const validation = evaluateFormulaExpression(text, { reference: () => 0, range: () => [0], columns: () => [0] });
+		const validation = evaluateFormulaExpression(text, { reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }) });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		return { kind: "formula", value: createFormulaRecord(text) };
 	}

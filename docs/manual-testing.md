@@ -267,6 +267,8 @@ happen. Anything else is a finding.
   Cell formulas read loaded rows only and say so, except whole-column
   references: `=SUM(F:F)` and `=COUNT(F:F)` match Column statistics for the
   column, change with a filter, and show `#BUSY!` only briefly.
+  `=COUNTIF(C:C, "West")` and `=SUMIF(C:C, "West", E:E)` match the row count
+  and Net sales sum with a Region = West filter.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all

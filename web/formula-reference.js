@@ -10,9 +10,12 @@
 	// columns, computed in the warehouse over every row. A function marked cells only never
 	// leaves the browser; one marked columns only needs the warehouse.
 	const notes = {
-		SUM: "Blanks and text are ignored. Over loaded cells only.",
-		AVERAGE: "Blanks and text are ignored. With no numbers it is #DIV/0!. Over loaded cells only.",
-		COUNT: "Counts numbers only; blanks and text are not counted. Over loaded cells only.",
+		SUM: "Blanks and text are ignored. A range covers loaded cells; a whole column such as F:F covers every row.",
+		AVERAGE: "Blanks and text are ignored. With no numbers it is #DIV/0!. A range covers loaded cells; a whole column such as F:F covers every row.",
+		COUNT: "Counts numbers only; blanks and text are not counted. A range covers loaded cells; a whole column such as F:F covers every row.",
+		COUNTIF: "The condition is text to match (\"West\", ignoring case, with * and ? as wildcards), a comparison (\">1000\", \"<>Closed\"), \"\" for blank or \"<>\" for not blank. With whole columns (C:C) it counts every row of the table.",
+		SUMIF: "Rows whose range cell meets the condition add their sum_range value. With whole columns (C:C, E:E) it covers every row of the table; each must be a single column.",
+		AVERAGEIF: "As SUMIF, divided by how many of those values are numbers; with none it is #DIV/0!.",
 		MIN: "In cells: the smallest number in a range or list; blanks and text are ignored, and with no numbers it is #VALUE!. In a calculated column it compares the values of one row and ignores blanks and text; with none left it is blank.",
 		MAX: "In cells: the largest number in a range or list; blanks and text are ignored, and with no numbers it is #VALUE!. In a calculated column it compares the values of one row and ignores blanks and text; with none left it is blank.",
 		IF: "Without a third argument the false result is false. Only the matching result is used.",

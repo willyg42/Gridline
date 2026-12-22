@@ -225,7 +225,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeColumnsButton').click(); true");
 	});
 
-	await step("a whole-column formula such as =SUM(F:F) adds up every row of the table", async () => {
+	await step("whole-column formulas such as =SUM(F:F) and =COUNTIF(C:C, \"West\") cover every row of the table", async () => {
 		const loadedSum = await page.eval("[...Array(dataRows().length).keys()].reduce((total, row) => total + Number(cellText(row, 5).replace(/,/g, '') || 0), 0)");
 		await typeFormula(2, 1, "=SUM(F:F)");
 		await page.eval("pressKey('Enter'); true");
@@ -243,8 +243,16 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeColumnStatsButton').click(); true");
 		// Every row of Transactions, worked out on the server: 1,248,395,172 rows.
 		await page.until("cellText(2, 1).replace(/,/g, '') === '2521134042822'", "the sum over every row", 20000);
-		await page.eval("(async () => { smokePick(2, 1); await wait(50); pressKey('Delete'); return true; })()");
-		await page.until("cellText(2, 1) !== '2521134042822'", "the cell cleared");
+		// COUNTIF and SUMIF over whole columns count and add up the matching rows
+		// of the whole table: regions take turns, so exactly a sixth are West.
+		await typeFormula(3, 1, '=COUNTIF(C:C, "West")');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(3, 1).replace(/,/g, '') === '208065862'", "every West row counted", 20000);
+		await typeFormula(4, 1, '=SUMIF(C:C, "West", F:F) / COUNTIF(C:C, "West")');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("/^2,?0[0-9]{2}(\\.[0-9]+)?$/.test(cellText(4, 1))", "the average West transactions, about 2,000", 20000);
+		for (const row of [2, 3, 4]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
+		await page.until("cellText(2, 1) !== '2521134042822' && !/208,?065,?862/.test(cellText(3, 1))", "the cells cleared");
 	});
 
 }

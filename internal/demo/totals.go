@@ -79,6 +79,9 @@ func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.To
 	if spec.Search != "" || len(spec.Filters) > 0 {
 		return model.Totals{Unavailable: true}, nil
 	}
+	if request.When != nil {
+		return conditionalTotals(request)
+	}
 	cyclesOnce.Do(loadCycles)
 	columns := make([]model.ColumnTotals, 0, len(request.Columns))
 	for _, key := range request.Columns {
@@ -141,4 +144,94 @@ func nthValue(counted []countedValue, n int, highest bool) float64 {
 		return counted[0].value
 	}
 	return counted[len(counted)-1].value
+}
+
+// Every demo column but the order ID repeats; these are its cycles.
+var demoPeriods = map[string]int64{"business_date": 365, "region": 6, "restaurant": 9300, "net_sales": 220_000, "transactions": 2_400, "labor_pct": 118, "status": 3}
+
+const maximumJointPeriod = 700_000
+
+func greatestDivisor(left, right int64) int64 {
+	for right != 0 {
+		left, right = right, left%right
+	}
+	return left
+}
+
+// conditionalTotals sums columns over the demo rows that meet a criterion.
+// The columns involved repeat together every lcm of their cycles, so one such
+// stretch, counted as many times as it fits, plus the rows left over, covers
+// every row. A stretch longer than maximumJointPeriod is not worked out.
+func conditionalTotals(request model.TotalsRequest) (model.Totals, error) {
+	criterion, err := model.ParseCriterion(request.When.Criterion)
+	if err != nil {
+		return model.Totals{}, err
+	}
+	period := int64(1)
+	for _, column := range append([]string{request.When.Column}, request.Columns...) {
+		cycle, repeats := demoPeriods[column]
+		if !repeats {
+			return model.Totals{Unavailable: true}, nil
+		}
+		period = period / greatestDivisor(period, cycle) * cycle
+		if period > maximumJointPeriod {
+			return model.Totals{Unavailable: true}, nil
+		}
+	}
+	type part struct {
+		rows    int64
+		columns []model.ColumnTotals
+	}
+	newPart := func() part { return part{columns: make([]model.ColumnTotals, len(request.Columns))} }
+	whole, rest := newPart(), newPart()
+	remainder := RowCount % period
+	add := func(into *part, row map[string]any) {
+		into.rows++
+		for index, key := range request.Columns {
+			totals := &into.columns[index]
+			totals.Count++
+			if _, numeric := demoCycles[key]; !numeric {
+				continue
+			}
+			value := demoNumber(row[key])
+			totals.Numbers++
+			sum := value
+			if totals.Sum != nil {
+				sum += *totals.Sum
+			}
+			totals.Sum = &sum
+			if totals.Minimum == nil || value < *totals.Minimum {
+				minimum := value
+				totals.Minimum = &minimum
+			}
+			if totals.Maximum == nil || value > *totals.Maximum {
+				maximum := value
+				totals.Maximum = &maximum
+			}
+		}
+	}
+	for index := int64(0); index < period; index++ {
+		row := Row(index)
+		if !criterion.Matches(row[request.When.Column]) {
+			continue
+		}
+		add(&whole, row)
+		if index < remainder {
+			add(&rest, row)
+		}
+	}
+	repeats := RowCount / period
+	columns := make([]model.ColumnTotals, len(request.Columns))
+	for index := range columns {
+		full, extra := whole.columns[index], rest.columns[index]
+		columns[index] = model.ColumnTotals{Count: full.Count*repeats + extra.Count, Numbers: full.Numbers*repeats + extra.Numbers, Minimum: full.Minimum, Maximum: full.Maximum}
+		if full.Sum != nil {
+			sum := *full.Sum * float64(repeats)
+			if extra.Sum != nil {
+				sum += *extra.Sum
+			}
+			columns[index].Sum = &sum
+		}
+	}
+	return model.CombineTotals(whole.rows*repeats+rest.rows, columns), nil
 }
