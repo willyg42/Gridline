@@ -410,6 +410,49 @@ export async function run(page, baseUrl) {
 		await page.until(`document.querySelectorAll('#gridHead th[data-column]').length === ${columns}`, "undo to remove the column", 20000);
 	});
 
+	await step("Go To Special selects the errors, and Ctrl+Enter, undo and Delete act on just those cells", async () => {
+		// Two errors in Net sales (E), rows 21 and 25, which no other step uses.
+		for (const row of [20, 24]) {
+			await typeFormula(row, 4, "=1/0");
+			await page.eval("pressKey('Enter'); true");
+		}
+		await page.until("cellText(20, 4) === '#DIV/0!' && cellText(24, 4) === '#DIV/0!'", "the two errors");
+		await page.eval("smokePick(0, 0); $('gridWrap').focus(); true");
+		await page.press("G", { ctrl: true });
+		await page.until("$('goToDialog').open", "Go To");
+		await page.eval("$('goToSpecialButton').click(); true");
+		await page.until("$('goToSpecialDialog').open && !$('goToDialog').open", "Go To Special in place of Go To");
+		await page.eval("document.querySelector('#goToSpecialKinds input[value=errors]').click(); $('goToSpecialForm').requestSubmit(); true");
+		await page.until("!$('goToSpecialDialog').open", "the dialog to close");
+		const selected = () => page.eval("[...document.querySelectorAll('#gridBody td.range-selected')].map((td) => td.dataset.row + ':' + td.dataset.column).join(' ')");
+		// Earlier steps may have left other errors on screen; these two are among them and nothing else is.
+		const picked = await selected();
+		assert(picked.includes("20:4") && picked.includes("24:4") && !picked.includes("21:4"), `the error cells only: ${picked}`);
+		assert(/separate cells/.test(await page.eval("$('selectionSummary').textContent")), "the summary says separate cells");
+		assert(/Selected \d+ errors? in the loaded rows/.test(await page.eval("$('toast').textContent")), "the toast says what was selected");
+		// Copy needs one block. (A real Ctrl+C does not return in the test browser.)
+		await page.eval("(() => { const data = new DataTransfer(); cell(20, 4).dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true })); return true; })()");
+		await page.until("/one block of cells/.test($('toast').textContent)", "copy to explain it needs one block");
+		// Typing then Ctrl+Enter puts 0 into every error cell at once.
+		await page.eval("(() => { const input = $('formulaValue'); input.focus(); input.value = '0'; fire(input, 'input'); return true; })()");
+		await page.press("Enter", { ctrl: true });
+		await page.until("[20, 24].every((row) => /^\\$?0(\\.00)?$/.test(cellText(row, 4)))", "both errors replaced by 0");
+		assert((await selected()) === picked, "the same cells stay selected");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("Z", { ctrl: true });
+		await page.until("cellText(20, 4) === '#DIV/0!' && cellText(24, 4) === '#DIV/0!'", "one undo to bring both back");
+		// Delete clears just the selected cells; the cell between them is untouched.
+		const between = await page.eval("cellText(22, 4)");
+		await page.eval("$('gridWrap').focus(); smokePick(20, 4); $('gridWrap').focus(); true");
+		await page.press("G", { ctrl: true });
+		await page.eval("$('goToSpecialButton').click(); true");
+		await page.eval("document.querySelector('#goToSpecialKinds input[value=formulas]').click(); $('goToSpecialForm').requestSubmit(); true");
+		await page.until("!$('goToSpecialDialog').open", "formulas selected");
+		await page.press("Delete");
+		await page.until("cellText(20, 4) === '' && cellText(24, 4) === ''", "Delete to clear the formulas");
+		assert((await page.eval("cellText(22, 4)")) === between, "the cell between them keeps its value");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });
