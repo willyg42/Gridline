@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.110.0 - 2026-12-21
+
 ### Fixed
 
 - A calculated column that gives `""` in one case and a number in another, such
