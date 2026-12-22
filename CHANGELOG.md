@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.113.0 - 2026-12-22
+
 ### Added
 
 - COUNTIF, SUMIF and AVERAGEIF in cell formulas, with spreadsheet conditions:
