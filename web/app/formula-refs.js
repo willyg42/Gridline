@@ -28,7 +28,8 @@ export function localCoordinates(reference, context) {
 export function coordinatesForBinding(binding, context, columns) {
 	let row = -1;
 	for (let index = 0; index < context.rowCount; index += 1) {
-		if (context.rowIdentity(index) === binding.rowId) { row = index; break; }
+		// A binding saved before the view left out the columns shown has the older identity.
+		if (context.rowIdentity(index) === binding.rowId || context.legacyRowIdentity?.(index) === binding.rowId) { row = index; break; }
 	}
 	const column = columns.findIndex((candidate) => candidate.key === binding.columnKey);
 	if (row < 0 || column < 0) throw new Error("#REF!");

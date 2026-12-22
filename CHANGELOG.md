@@ -42,6 +42,12 @@ tags.
 
 - A whole-column COUNTIF or SUMIF that no row meets gives 0 instead of an
   error.
+- Formulas and names keep to their columns when columns are hidden, shown or
+  moved: `=SUM(F:F)` becomes `=SUM(E:E)` when a column before it is hidden,
+  instead of quietly adding up another column. A formula whose own column is
+  hidden shows `#REF!` until the column is shown again.
+- On a table without row keys, hiding, showing or moving a column no longer
+  loses the cells you typed and formatted.
 
 ## 0.113.0 - 2026-12-22
 
