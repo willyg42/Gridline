@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.111.0 - 2026-12-22
+
 ### Changed
 
 - Conditional formatting's top N, bottom N and color scale rules rank the whole
