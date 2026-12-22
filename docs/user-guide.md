@@ -267,6 +267,26 @@ answers, and on a table of more than 100 million rows until you have agreed
 once to read the whole table, they rank the loaded rows. Rules do not apply to
 pivots.
 
+### Tracing formulas
+
+To see where a number comes from, select its cell and press **Ctrl+[**: the
+cells its formula reads are selected, and a message counts them. **Ctrl+]**
+selects the other way: the formulas that read the selected cell. **Trace
+precedents** and **Trace dependents**, in a cell's right-click menu or the
+command palette, outline those cells in blue or green instead and keep the
+traced cell outlined. The outline stays on its rows through sorts and filters,
+and goes when you press Escape in the grid, choose **Remove trace**, or change
+a cell.
+
+Only the cells a formula refers to itself are traced, not what those cells
+refer to in turn: click one of the selected cells and press Ctrl+[ again to go
+a step further back. A name is traced to the cells it stands for, and a
+formula that shows an error is still traced in full. A whole-column reference
+such as `SUM(E:E)` outlines the column, because it reads every row of the
+table. Tracing looks at the loaded rows; when a formula refers to rows that
+are not loaded, the message says so. Ctrl+] looks through up to 10,000
+formulas and says when it stopped there.
+
 ### Notes
 
 Shift+F2, or **New note…** in a cell's right-click menu, writes a note on the

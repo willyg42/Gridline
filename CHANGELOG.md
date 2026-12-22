@@ -12,6 +12,10 @@ tags.
   limits. An entry that breaks the rule is refused, or kept and circled in
   red. A list column offers its values from a ▾ on the active cell or
   Alt+Down. Circle invalid data marks loaded values that break a rule.
+- Trace precedents and dependents: Ctrl+[ selects the cells a formula reads
+  and Ctrl+] the formulas that read the cell; Trace precedents and Trace
+  dependents in the right-click menu outline them until Escape. Whole-column
+  references mark the column.
 - Paste Special (Ctrl+Alt+V, or Paste special… in the right-click menu): paste
   only values, only formulas or only formats, turn copied rows into columns,
   or skip blank copied cells. Pasting cells copied in Gridline now brings

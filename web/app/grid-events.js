@@ -19,6 +19,7 @@ import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openListPicker } from "./validation.js";
+import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { getCellValue } from "./cell-values.js";
@@ -79,6 +80,15 @@ export function onGridKeydown(event) {
 		event.preventDefault();
 		return;
 	}
+	// Ctrl+[ selects the cells the formula reads, Ctrl+] the formulas that read the cell.
+	// The character is read, not the key's place: on some layouts that key types + or ü.
+	if (modifier && !event.altKey && !event.shiftKey && (event.key === "[" || event.key === "]")) {
+		event.preventDefault();
+		selectTrace(event.key === "[" ? "precedents" : "dependents");
+		return;
+	}
+	// Escape takes a trace away; whatever else Escape does still happens.
+	if (event.key === "Escape") removeTrace();
 	// Ctrl+Alt+V opens Paste Special. AltGr, which is Ctrl+Alt on Windows, types
 	// another character on that key where a layout uses it, so the key must read V.
 	if (modifier && event.altKey && !event.shiftKey && shortcutKey === "v") {

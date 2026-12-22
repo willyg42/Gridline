@@ -13,6 +13,7 @@ import { clampColumn, clampRow, currentSelectionReference, renderSelection, sele
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
+import { forgetTrace } from "./trace.js";
 
 export function activeFormulaTarget() {
 	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
@@ -124,6 +125,7 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	else for (const change of effective) applyOverlay(change.key, change.next);
 	if (formats.length) applyFormatChanges(state.formats, formats, "next");
 	pushAction(state.editUndo, { label, domain, changes: effective, ...(formats.length ? { formatChanges: formats } : {}) });
+	forgetTrace();
 	state.editRedo = [];
 	state.formulaValueCache.clear();
 	return true;
@@ -134,6 +136,7 @@ function applyEditAction(action, property) {
 	else if (action.domain === "note") applyNoteChanges(state.notes, action.changes, property);
 	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
 	if (action.formatChanges) applyFormatChanges(state.formats, action.formatChanges, property);
+	forgetTrace();
 	state.formulaValueCache.clear();
 }
 

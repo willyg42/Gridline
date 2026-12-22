@@ -674,7 +674,8 @@ function candidateCombos() {
 	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
 	const alt = ["=", "-", ";", "`", "D", "A"].map((name) => `Alt+${name}`);
 	const ctrlAlt = ["V"].map((name) => `Ctrl+Alt+${name}`);
-	return [...plain, ...shifted, ...jumps, ...alt, ...ctrlAlt, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
+	const brackets = ["[", "]"].map((name) => `Ctrl+${name}`);
+	return [...plain, ...shifted, ...jumps, ...alt, ...ctrlAlt, ...brackets, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
 }
 
 function pressFor(combo) {
@@ -867,4 +868,17 @@ test("Ctrl+Space selects the column and Shift+Space the row", () => {
 	state.selection = { mode: "cells", anchorRow: 2, anchorColumn: 1, focusRow: 2, focusColumn: 1 };
 	events.onGridKeydown(key(" ", { shiftKey: true }));
 	assert.deepEqual([state.selection.mode, state.selection.anchorRow, state.selection.focusRow], ["rows", 2, 2]);
+});
+
+test("Ctrl+[ and Ctrl+] are read by character, so Ctrl and the key that types + elsewhere stays the browser's", () => {
+	setUp();
+	const zoom = { ...key("+", { ctrlKey: true }), code: "BracketRight" };
+	events.onGridKeydown(zoom);
+	assert.equal(zoom.prevented, 0);
+	const umlaut = { ...key("ü", { ctrlKey: true }), code: "BracketLeft" };
+	events.onGridKeydown(umlaut);
+	assert.equal(umlaut.prevented, 0);
+	const precedents = key("[", { ctrlKey: true });
+	events.onGridKeydown(precedents);
+	assert.equal(precedents.prevented, 1);
 });

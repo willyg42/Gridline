@@ -11,6 +11,7 @@ import { showNameManager } from "./name-manager.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openValidationDialog, toggleInvalidCircles } from "./validation.js";
+import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
@@ -34,6 +35,9 @@ const runners = {
 	dataValidation: () => openValidationDialog(),
 	circleInvalid: () => toggleInvalidCircles(true),
 	clearCircles: () => toggleInvalidCircles(false),
+	tracePrecedents: () => showTrace("precedents"),
+	traceDependents: () => showTrace("dependents"),
+	traceRemove: () => { if (!removeTrace()) showToast("No trace is shown"); },
 	goToSpecial: () => showGoToSpecial(),
 	find: () => {
 		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");

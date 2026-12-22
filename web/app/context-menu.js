@@ -10,7 +10,8 @@ import { sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
 import { clearSelectionOverlays } from "./cell-edits.js";
-import { noteForCell, overlayForCell } from "./cell-values.js";
+import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
+import { removeTrace, showTrace, tracing } from "./trace.js";
 import { onGridCopy, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
 import { freezeThroughColumn, hideColumn, unfreezeColumns } from "./columns-panel.js";
@@ -73,6 +74,8 @@ function contextFor(target) {
 		edited: target.kind === "cell" && Boolean(overlayForCell(target.row, target.column)),
 		note: target.kind === "cell" ? noteForCell(target.row, target.column) : "",
 		validated: Boolean(validationFor(column.key)),
+		formula: target.kind === "cell" && Boolean(formulaForCell(target.row, target.column)),
+		tracing: tracing(),
 		sort: state.sort,
 		direction: state.direction,
 		thenBy: state.thenBy || [],
@@ -167,6 +170,9 @@ const runners = {
 	split: ({ column }) => openTextToColumns(column),
 	validation: ({ index }) => openValidationDialog(index),
 	"paste-special": () => openPasteSpecial(),
+	"trace-precedents": () => showTrace("precedents"),
+	"trace-dependents": () => showTrace("dependents"),
+	"trace-remove": () => removeTrace(),
 	"note-edit": () => openNoteEditor(),
 	"note-delete": () => deleteActiveNote(),
 };
