@@ -209,7 +209,7 @@
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
           </div>
           <div class="toolbar-right">
-            <span id="connectedTableRefreshState">Not queried yet</span>
+            <button class="refresh-state-button" id="runHistoryButton" type="button" title="Query history: this session's views of this table, and a way back to each"><span class="visually-hidden">Query history: </span><span id="connectedTableRefreshState">Not queried yet</span></button>
             <button class="tool-button" id="asOfButton" type="button" title="Read this table as it was at an earlier time" hidden><span>◷</span> <span id="asOfButtonText">As of</span></button>
             <button class="tool-button" id="sqlButton" type="button" title="Show the SQL Snowflake ran for this result"><span>⌘</span> SQL</button>
             <button class="icon-button" id="densityButton" type="button" title="Row density: Standard (click for Comfortable)" aria-label="Row density: Standard">☰</button>
@@ -536,6 +536,15 @@
 		<p class="field-error" id="asOfError" role="alert" hidden></p>
 		<div class="value-dialog-actions"><button class="button ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="button ghost" id="asOfLive" type="button" hidden>Back to now</button><button class="button primary" id="asOfSave" type="submit">Read as of this time</button></div>
 	  </form>
+	</dialog>
+	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
+	  <div class="value-dialog-body">
+		<h2 id="runHistoryTitle">Query history</h2>
+		<p>This session's views of this table, newest first. Returning to one asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<ol class="run-history-list" id="runHistoryList"></ol>
+		<p class="run-history-empty" id="runHistoryEmpty" hidden>Nothing has run on this table yet.</p>
+		<div class="value-dialog-actions"><button class="button ghost" id="runHistoryClose" type="button">Close</button></div>
+	  </div>
 	</dialog>
 	<dialog class="sql-dialog" id="sqlDialog" aria-labelledby="sqlDialogTitle">
 	  <div class="sql-dialog-body">

@@ -171,7 +171,6 @@ improvement plan turns it on.
 ## Ideas
 
 - Saved views: export and import a worksheet's query definition.
-- Query history for the session, with re-run.
 - A command palette for every action.
 - Natural language to a structured filter and pivot (never raw SQL from the
   browser), shown for review before it runs.

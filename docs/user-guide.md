@@ -439,3 +439,10 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
   and timing, with Copy. The app builds that SQL itself; the browser never sends
   SQL.
+- **Query history** opens from the refresh time beside SQL and lists this
+  session's views of the table, newest first: what ran (sort, filters, search
+  or pivot), when, how long it took, how many rows it
+  covered and its query ID, with Copy and, when you are signed in, a link to the
+  query in Snowflake. **Return to this** asks Snowflake for that view again;
+  Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
+  clears when the page closes.

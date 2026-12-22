@@ -50,6 +50,7 @@ export const commands = [
 	{ id: "decrease-decimals", name: "Decrease decimals", group: "Format", target: "#decreaseDecimalsButton", synonyms: ["fewer decimal places", "round"] },
 
 	// Sheet and view
+	{ id: "query-history", name: "Query history", group: "View", target: "#runHistoryButton", synonyms: ["recent", "previous views", "runs", "back"] },
 	{ id: "go-to", name: "Go to a row or cell", group: "View", runner: "goTo", shortcut: "Ctrl+G", synonyms: ["jump", "navigate", "row number"] },
 	{ id: "find", name: "Find in the loaded rows", group: "View", runner: "find", shortcut: "Ctrl+F", synonyms: ["search page", "locate"] },
 	{ id: "previous-page", name: "Previous page", group: "View", target: "#previousButton", synonyms: ["back", "page up"] },
