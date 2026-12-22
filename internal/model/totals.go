@@ -1,0 +1,98 @@
+package model
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// TotalsRequest asks for the selection summary of whole columns: when a
+// column heading is selected, its count, sum, average, minimum and maximum
+// over every row of the session's result, not only the loaded rows.
+type TotalsRequest struct {
+	Columns []string `json:"columns"`
+}
+
+// Totals is the summary over the columns together, as the browser shows it
+// for a selection: Count is the filled cells, and the number figures cover
+// the cells of number columns. Sum, Average, Minimum and Maximum are nil when
+// no number column holds a number.
+type Totals struct {
+	Rows    int64    `json:"rows"`
+	Count   int64    `json:"count"`
+	Numbers int64    `json:"numbers"`
+	Sum     *float64 `json:"sum"`
+	Average *float64 `json:"average"`
+	Minimum *float64 `json:"minimum"`
+	Maximum *float64 `json:"maximum"`
+	QueryID string   `json:"queryId,omitempty"`
+	// Unavailable is true when this view cannot be totalled beyond the loaded
+	// rows. The browser asks on every column selection, so this is an answer,
+	// not an error.
+	Unavailable bool `json:"unavailable,omitempty"`
+}
+
+const maximumTotalsColumns = 50
+
+// TotalsProvider sums whole columns of a session's result.
+type TotalsProvider interface {
+	Totals(context.Context, QuerySpec, TotalsRequest) (Totals, error)
+}
+
+// Validate checks the request, naming what is wrong.
+func (request *TotalsRequest) Validate() error {
+	if len(request.Columns) == 0 {
+		return errors.New("choose a column")
+	}
+	if len(request.Columns) > maximumTotalsColumns {
+		return fmt.Errorf("totals cover at most %d columns at once", maximumTotalsColumns)
+	}
+	for index, column := range request.Columns {
+		request.Columns[index] = strings.TrimSpace(column)
+		if request.Columns[index] == "" {
+			return errors.New("choose a column")
+		}
+	}
+	return nil
+}
+
+// ColumnTotals is one column's part of a Totals.
+type ColumnTotals struct {
+	Count, Numbers        int64
+	Sum, Minimum, Maximum *float64
+}
+
+// CombineTotals adds columns' totals together into one summary.
+func CombineTotals(rows int64, columns []ColumnTotals) Totals {
+	totals := Totals{Rows: rows}
+	for _, column := range columns {
+		totals.Count += column.Count
+		totals.Numbers += column.Numbers
+		if column.Sum != nil {
+			sum := *column.Sum
+			if totals.Sum != nil {
+				sum += *totals.Sum
+			}
+			totals.Sum = &sum
+		}
+		if column.Minimum != nil && (totals.Minimum == nil || *column.Minimum < *totals.Minimum) {
+			value := *column.Minimum
+			totals.Minimum = &value
+		}
+		if column.Maximum != nil && (totals.Maximum == nil || *column.Maximum > *totals.Maximum) {
+			value := *column.Maximum
+			totals.Maximum = &value
+		}
+	}
+	if totals.Sum != nil && totals.Numbers > 0 {
+		average := *totals.Sum / float64(totals.Numbers)
+		totals.Average = &average
+	}
+	return totals
+}
+
+// NumberColumnType is whether a column of this type is summed.
+func NumberColumnType(columnType string) bool {
+	return columnType == "number" || columnType == "currency" || columnType == "percent"
+}

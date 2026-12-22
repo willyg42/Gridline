@@ -251,8 +251,11 @@ happen. Anything else is a finding.
   even after paging.
 - Clicking a column letter selects the column; clicking a row number selects
   the row; the corner selects all loaded cells.
-- Status bar shows Count, Sum, Average, Min and Max for numeric selections and
-  says when it covers loaded cells only.
+- Status bar shows Count, Sum, Average, Min and Max for numeric selections.
+  A selected column heading shows "All N rows" with figures for the whole
+  result (compare with Column statistics; add a filter and check they change).
+  On the demo table it says "Loaded rows only" until the large-table question
+  has been answered once.
 - The shortcut sheet (`?`) lists every key above, and each listed key works.
 
 ### 4.3 Editing, formulas, fill and undo

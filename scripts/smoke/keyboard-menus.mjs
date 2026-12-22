@@ -129,7 +129,7 @@ export async function run(page, baseUrl) {
 		await page.until(`${at} === 'F1'`, "back to the first row", 20000);
 		await page.until(`${edgeRequests} === ${asked + 2}`, "the start found the same way");
 		await page.press(" ", { ctrl: true });
-		await page.until("/Loaded rows only/.test($('selectionSummary').textContent) && document.querySelector('#gridHead th[data-column=\"5\"]').classList.contains('header-selected')", "Ctrl+Space selects the column");
+		await page.until("/^(Loaded rows only|All [0-9,]+ rows)/.test($('selectionSummary').textContent) && document.querySelector('#gridHead th[data-column=\"5\"]').classList.contains('header-selected')", "Ctrl+Space selects the column");
 		await page.eval("smokePick(1, 2); $('gridWrap').focus(); true");
 		await page.press(" ", { shift: true });
 		await page.until("document.querySelector('#gridBody [data-row-header=\"1\"]').classList.contains('header-selected') && document.querySelectorAll('#gridHead th.header-selected').length === 8", "Shift+Space selects the row");
