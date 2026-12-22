@@ -145,6 +145,15 @@ jobs:
           # oldest version go.mod accepts.
           go-version: stable
           check-latest: true
+      # Pull requests are not tested on macOS, so each release tests it here
+      # before building.
+      - name: Test on macOS
+        shell: bash
+        run: |
+          go vet ./...
+          go test ./...
+          node --test --test-isolation=none web/*.test.js web/app/*.test.js
+          node --test scripts/*.test.mjs
       - name: Build
         shell: bash
         env:
