@@ -1038,6 +1038,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid td.showing-formula { font-family: "JetBrains Mono", monospace; text-align: left; }
 .data-grid td.overlay-cell { position: relative; }
 .data-grid td.has-note { position: relative; }
+.data-grid td.trace-precedent { box-shadow: inset 0 0 0 2px var(--blue-68); background-color: color-mix(in srgb, var(--blue-68) 10%, transparent); }
+.data-grid td.trace-dependent { box-shadow: inset 0 0 0 2px var(--green-60); background-color: color-mix(in srgb, var(--green-60) 12%, transparent); }
+.data-grid td.trace-source { box-shadow: inset 0 0 0 2px var(--ink); }
 .data-grid td.has-note::after { content: ""; position: absolute; bottom: 0; left: 0; width: 0; height: 0; border-bottom: 7px solid var(--amber-68); border-right: 7px solid transparent; pointer-events: none; }
 .note-popover { position: fixed; z-index: 60; max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--amber-68); border-radius: 6px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px var(--shadow); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 .note-dialog textarea { min-height: 96px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--blue-27); font-family: inherit; font-size: 12px; line-height: 1.5; font-weight: 400; resize: vertical; }
