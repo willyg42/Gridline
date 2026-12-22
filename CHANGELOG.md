@@ -5,6 +5,13 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- Releases could go out without some of their macOS downloads, when GitHub had
+  no macOS machine free for one of the four macOS jobs. All four are now built
+  by one job, and a cancelled macOS job is run again automatically, up to
+  three more times, adding the files to the release when it finishes.
+
 ## 0.105.0 - 2026-12-21
 
 ### Added

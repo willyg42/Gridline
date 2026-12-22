@@ -44,8 +44,8 @@ covers every feature in detail.
      file does not open it yet.
    - **Browser version** (`gridline`): opens in your web browser. It only
      answers the browser it opened, or one that used the link shown in its window.
-2. Unzip it and run it. If the latest release has no macOS downloads, build from
-   source. Builds are not signed yet, so Windows or macOS
+2. Unzip it and run it. The macOS downloads can arrive up to an hour after the
+   others, when GitHub is short of macOS machines. Builds are not signed yet, so Windows or macOS
    may ask you to confirm the first launch.
 3. Choose **Explore the demo data** to look around with a sample table of 1.2
    billion rows, or **Connect to Snowflake** to use your own.
