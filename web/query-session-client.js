@@ -127,6 +127,11 @@
 			totals(query, columns, signal, epoch, when = null) {
 				return askSession(query, "totals", when ? { columns, when } : { columns }, signal, epoch, "Could not total the whole column");
 			},
+			// lookup finds the first row whose column equals a value, for XLOOKUP
+			// and VLOOKUP over whole columns.
+			lookup(query, question, signal, epoch) {
+				return askSession(query, "lookup", question, signal, epoch, "Could not look the value up");
+			},
 			clear() { rememberSession(null); },
 		};
 	}

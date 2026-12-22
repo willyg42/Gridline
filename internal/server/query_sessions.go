@@ -140,7 +140,8 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	isFind := len(parts) == 2 && parts[1] == "find" && r.Method == http.MethodPost
 	isTotals := len(parts) == 2 && parts[1] == "totals" && r.Method == http.MethodPost
 	isRank := len(parts) == 2 && parts[1] == "rank" && r.Method == http.MethodPost
-	if !isStatus && !isCancel && !isPage && !isEdge && !isFind && !isTotals && !isRank {
+	isLookup := len(parts) == 2 && parts[1] == "lookup" && r.Method == http.MethodPost
+	if !isStatus && !isCancel && !isPage && !isEdge && !isFind && !isTotals && !isRank && !isLookup {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "query session endpoint not found"})
 		return
 	}
@@ -170,6 +171,11 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	}
 	if isFind {
 		app.writeFindNext(w, r, record)
+		return
+	}
+	if isLookup {
+		sessionQuestion(app, w, r, record, "lookup", "a lookup needs a column, a value and the columns to return",
+			(*model.LookupRequest).Validate, model.LookupFinder.Lookup)
 		return
 	}
 	if isTotals {

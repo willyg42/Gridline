@@ -133,6 +133,15 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   pairs and keep only the rows that meet them all:
   `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. The range to add or average comes
   first. The ranges are all whole columns or all the same size.
+- **XLOOKUP**, **VLOOKUP** and **MATCH** find a value and return what is beside
+  it: `=XLOOKUP("ORD-0000000042", A:A, E:E)`,
+  `=VLOOKUP("ORD-0000000042", A:H, 5, FALSE)`, `=MATCH("West", C2:C40, 0)`.
+  Text matches ignoring case. With whole columns, XLOOKUP and VLOOKUP search
+  every row in the filters and search on screen, in Snowflake, and return the
+  first match in the order on screen; sort the table if several rows match and
+  the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
+  match), and MATCH works within ranges only. No match shows `#N/A`, or
+  XLOOKUP's fourth argument.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes.
 - Delete or Backspace clears a selection. Drag the fill handle at the

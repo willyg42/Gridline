@@ -10,7 +10,7 @@ import { actions } from "./actions.js";
 import { isCalculatedColumnKey, queryScopeHash } from "./paging.js";
 import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
-import { wholeColumnTotals } from "./column-totals.js";
+import { wholeColumnLookup, wholeColumnTotals } from "./column-totals.js";
 import { totalsColumns } from "./column-totals-model.js";
 
 export function formulaCellKey(row, column) {
@@ -186,7 +186,32 @@ function evaluateFormula(formula, stack = new Set()) {
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 		conditional: (question) => resolveConditionalColumns(question, stack, formula),
+		lookup: (question) => resolveLookupColumns(question, stack, formula),
 	});
+}
+
+// resolveLookupColumns answers XLOOKUP and VLOOKUP over whole columns:
+// Snowflake finds the first row, in the order on screen, whose column equals
+// the value. Where it cannot (or the loaded rows are the whole result), the
+// loaded cells are handed back for the formula to search itself.
+function resolveLookupColumns({ column, value, returns }, stack, formula) {
+	const page = state.page;
+	const indexes = [column, ...returns].map(columnLettersToIndex);
+	if (indexes.some((index) => index < 0 || index >= page.columns.length) || !page.rows.length) throw new Error("#REF!");
+	const loaded = () => {
+		const read = (letters) => resolveFormulaRange(`${letters}${state.pageRowNumbers[0]}`, `${letters}${state.pageRowNumbers.at(-1)}`, stack, formula);
+		return { cells: read(column), returns: returns.map(read) };
+	};
+	if (!(page.nextCursor || page.previousCursor)) return loaded();
+	const warehouse = page.supportsWarehouseFormulas === true;
+	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
+	// A number is looked for as a number, as the loaded cells compare it.
+	const number = typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) ? Number(value) : null;
+	const question = { column: page.columns[indexes[0]].key, value: number ?? String(value ?? ""), returns: indexes.slice(1).map((index) => page.columns[index].key) };
+	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
+	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "ready") return whole.totals;
+	return loaded();
 }
 
 // resolveConditionalColumns answers COUNTIF, SUMIFS and the rest over whole

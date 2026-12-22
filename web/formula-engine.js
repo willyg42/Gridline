@@ -284,6 +284,103 @@
 		return sum / numbers;
 	}
 
+	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH"];
+	const isWhole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
+	const columnLetters = (index) => { let letters = ""; for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters; return letters; };
+	const columnIndex = (letters) => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+	const lookupError = (value) => { if (typeof value === "string" && value.startsWith("#")) throw new Error(value); };
+
+	// approximatePosition is MATCH's 1 and -1 and VLOOKUP's TRUE over values
+	// sorted ascending (1) or descending (-1): the last position before the
+	// order passes the value, or -1.
+	function approximatePosition(values, value, order) {
+		let found = -1;
+		for (let index = 0; index < values.length; index += 1) {
+			const cell = values[index];
+			if (cell === null || cell === "") continue;
+			if (compare(cell, value, order === 1 ? "<=" : ">=")) found = index;
+			else break;
+		}
+		return found;
+	}
+
+	// wholeLookup asks the resolver for the first row of the table whose
+	// column equals the value. The resolver may hand back the loaded cells
+	// instead ({ cells, returns }) when the whole table is not searched.
+	function wholeLookup(resolvers, column, value, returnColumn) {
+		if (!resolvers.lookup) throw new Error("#VALUE!");
+		const answer = resolvers.lookup({ column, value, returns: [returnColumn] });
+		if (answer.cells) {
+			const index = answer.cells.findIndex((cell) => compare(cell, value, "="));
+			return index < 0 ? { found: false } : { found: true, value: answer.returns[0][index] };
+		}
+		return answer.found ? { found: true, value: answer.values[0] } : { found: false };
+	}
+
+	// lookupFunction is XLOOKUP, VLOOKUP and MATCH. Ranges arrive as loaded
+	// values with their width, or as whole columns ({ wholeColumns }), which
+	// the resolver looks up across the table: exact matches only, as MATCH's
+	// position across the table is not worked out.
+	function lookupFunction(name, args, resolvers) {
+		if (name === "XLOOKUP") {
+			if (args.length < 3 || args.length > 6) throw new Error("#FORMULA!");
+			const [value, within, returned, notFound, matchMode = 0, searchMode = 1] = args;
+			lookupError(value);
+			if (toNumber(matchMode) !== 0) throw new Error("#VALUE!");
+			const direction = toNumber(searchMode);
+			if (direction !== 1 && direction !== -1) throw new Error("#VALUE!");
+			const missing = () => { if (args.length >= 4) return notFound; throw new Error("#N/A"); };
+			if (isWhole(within) || isWhole(returned)) {
+				if (!isWhole(within) || !isWhole(returned) || direction !== 1) throw new Error("#VALUE!");
+				if (within.wholeColumns.start !== within.wholeColumns.end || returned.wholeColumns.start !== returned.wholeColumns.end) throw new Error("#VALUE!");
+				const answer = wholeLookup(resolvers, within.wholeColumns.start, value, returned.wholeColumns.start);
+				return answer.found ? answer.value : missing();
+			}
+			const cells = [within].flat(Infinity);
+			const values = [returned].flat(Infinity);
+			if (values.length !== cells.length || (within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#VALUE!");
+			const order = cells.map((_, index) => index);
+			if (direction === -1) order.reverse();
+			const index = order.find((position) => compare(cells[position], value, "="));
+			return index === undefined ? missing() : values[index];
+		}
+		if (name === "VLOOKUP") {
+			if (args.length < 3 || args.length > 4) throw new Error("#FORMULA!");
+			const [value, table, columnNumber, approximate = true] = args;
+			lookupError(value);
+			const offset = Math.trunc(toNumber(columnNumber)) - 1;
+			if (offset < 0) throw new Error("#VALUE!");
+			const exact = approximate === false || approximate === 0 || String(approximate).toUpperCase() === "FALSE";
+			if (isWhole(table)) {
+				const first = columnIndex(table.wholeColumns.start);
+				if (first + offset > columnIndex(table.wholeColumns.end)) throw new Error("#REF!");
+				// Across the whole table only an exact match can be looked for.
+				if (!exact) throw new Error("#VALUE!");
+				const answer = wholeLookup(resolvers, table.wholeColumns.start, value, columnLetters(first + offset));
+				if (!answer.found) throw new Error("#N/A");
+				return answer.value;
+			}
+			const cells = [table].flat(Infinity);
+			const width = table.width ?? 1;
+			if (offset >= width) throw new Error("#REF!");
+			const firsts = [];
+			for (let index = 0; index < cells.length; index += width) firsts.push(cells[index]);
+			const row = exact ? firsts.findIndex((cell) => compare(cell, value, "=")) : approximatePosition(firsts, value, 1);
+			if (row < 0) throw new Error("#N/A");
+			return cells[row * width + offset];
+		}
+		if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
+		const [value, within, matchType = 1] = args;
+		lookupError(value);
+		if (isWhole(within)) throw new Error("#VALUE!");
+		const cells = [within].flat(Infinity);
+		if ((within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#N/A");
+		const type = Math.sign(toNumber(matchType));
+		const position = type === 0 ? cells.findIndex((cell) => compare(cell, value, "=")) : approximatePosition(cells, value, type);
+		if (position < 0) throw new Error("#N/A");
+		return position + 1;
+	}
+
 	function formulaFunction(name, args) {
 		if (name === "SWITCH") {
 			if (args.length < 3) throw new Error("#FORMULA!");
@@ -525,12 +622,15 @@
 							// Whole columns are summed where the data lives; only the five
 							// aggregates and the three conditional ones take them.
 							const token = consume("columns");
-							if (conditionalFunctions.includes(name)) args.push({ wholeColumns: { start: token.start, end: token.end } });
+							if (conditionalFunctions.includes(name) || lookupFunctions.includes(name)) args.push({ wholeColumns: { start: token.start, end: token.end } });
 							else if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) || !resolvers.columns) throw new Error("#VALUE!");
 							else args.push(resolvers.columns(token.start, token.end));
 						} else if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
 							const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
-							args.push(resolvers.range(start, end));
+							const values = resolvers.range(start, end);
+							// Lookups read a table row by row, so they keep its width.
+							if (lookupFunctions.includes(name) && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
+							args.push(values);
 						} else if (name === "IFERROR") args.push(parseGuarded());
 						else args.push(parseExpression());
 						if (!at(",")) break;
@@ -539,6 +639,7 @@
 				}
 				consume("punctuation", ")");
 				if (conditionalFunctions.includes(name)) return conditionalAggregate(name, args, resolvers);
+				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers);
 				return formulaFunction(name, args);
 			};
 			const result = parseExpression();

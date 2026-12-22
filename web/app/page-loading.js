@@ -186,6 +186,12 @@ export function columnTotals(columns, signal, when = null) {
 	return querySessionClient.totals(context.query, columns, signal, context.epoch, when).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
 }
 
+// columnLookup asks for the first row whose column equals a value.
+export function columnLookup(question, signal) {
+	const context = createRequestContext();
+	return querySessionClient.lookup(context.query, question, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+}
+
 // rankColumns asks for what ranking rules need from every row; null when
 // this view cannot say.
 export function rankColumns(rules, signal) {

@@ -33,6 +33,10 @@ const explanations = {
 		summary: "did not find the value it looked up.",
 		detail: "No row in the range matches. Check the value and the range, or that the rows holding it are loaded.",
 	},
+	"#N/A": {
+		summary: "did not find the value it looked up.",
+		detail: "XLOOKUP, VLOOKUP and MATCH found no matching row. With whole columns such as A:A they search every row in the filters and search on screen; with a range, only its cells. XLOOKUP's fourth argument gives a value to show instead.",
+	},
 	"#BUSY!": {
 		summary: "is being worked out in Snowflake.",
 		detail: "A whole-column reference such as F:F covers every row of the table, so Snowflake adds it up. The cell fills in when it answers.",

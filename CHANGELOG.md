@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- XLOOKUP, VLOOKUP and MATCH in cell formulas. With whole columns, such as
+  `=XLOOKUP("ORD-0000000042", A:A, E:E)`, Snowflake finds the first matching
+  row across the whole table, in the order on screen. No match shows `#N/A`.
+
 - Unique rows: a checkbox in the Columns panel shows each combination of the
   visible columns once, with a Rows column counting the rows it stands for.
   Snowflake groups the rows the search and filters select; a filter on Rows
