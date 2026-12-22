@@ -15,16 +15,16 @@ const remembered = new Map();
 const pending = new Map();
 let summaryKey = null;
 
-const keyFor = (columns) => JSON.stringify([state.requestEpoch, state.source, columns]);
+const keyFor = (columns, when) => JSON.stringify([state.requestEpoch, state.source, columns, when || null]);
 
 // wholeColumnTotals is { status: "ready", totals } once known, { status:
 // "loading" } while Snowflake works, or null when the loaded rows are all
 // there is to show. `rerender` is called when an answer arrives. The
 // selection summary (`summary`) replaces its own earlier question; formula
 // cells ask side by side.
-export function wholeColumnTotals(columns, rerender, { summary = true } = {}) {
+export function wholeColumnTotals(columns, rerender, { summary = true, when = null } = {}) {
 	if (!columns) return null;
-	const key = keyFor(columns);
+	const key = keyFor(columns, when);
 	const known = remembered.get(key);
 	if (known) return known.status === "unsupported" ? null : known;
 	if (largeScanQuestion("Totalling whole columns")) return null;
@@ -36,7 +36,7 @@ export function wholeColumnTotals(columns, rerender, { summary = true } = {}) {
 	if (pending.size >= maximumPending) return { status: "loading" };
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
-		columnTotals(columns, controller.signal)
+		columnTotals(columns, controller.signal, when)
 			.then((totals) => {
 				if (totals === undefined || controller.signal.aborted) return;
 				remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported" });

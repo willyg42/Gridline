@@ -12,6 +12,15 @@ import (
 // over every row of the session's result, not only the loaded rows.
 type TotalsRequest struct {
 	Columns []string `json:"columns"`
+	// When keeps only the rows whose column meets a criterion, as COUNTIF and
+	// SUMIF do. Rows is then the number of rows that meet it.
+	When *TotalsCondition `json:"when,omitempty"`
+}
+
+// TotalsCondition is a column and a criterion written the spreadsheet way.
+type TotalsCondition struct {
+	Column    string `json:"column"`
+	Criterion string `json:"criterion"`
 }
 
 // Totals is the summary over the columns together, as the browser shows it
@@ -52,6 +61,15 @@ func (request *TotalsRequest) Validate() error {
 		request.Columns[index] = strings.TrimSpace(column)
 		if request.Columns[index] == "" {
 			return errors.New("choose a column")
+		}
+	}
+	if request.When != nil {
+		request.When.Column = strings.TrimSpace(request.When.Column)
+		if request.When.Column == "" {
+			return errors.New("choose the column a condition applies to")
+		}
+		if _, err := ParseCriterion(request.When.Criterion); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -111,6 +111,13 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   million rows asks once before the first whole-table read; until then, and
   for a calculated column worked out in the browser, `F:F` covers the loaded
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
+- **COUNTIF**, **SUMIF** and **AVERAGEIF** count, add up or average the rows
+  that meet a condition: `=COUNTIF(H:H, "Open")`, `=SUMIF(C:C, "West", E:E)`.
+  The condition is text to match (ignoring case; `*` and `?` are wildcards,
+  `~*` a literal star), a comparison such as `">1000"` or `"<>Closed"`, `""`
+  for blank or `"<>"` for not blank. With whole columns they cover every row of
+  the table, worked out in Snowflake; with ranges such as `C2:C40`, the loaded
+  cells.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes.
 - Delete or Backspace clears a selection. Drag the fill handle at the

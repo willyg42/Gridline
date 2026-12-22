@@ -180,9 +180,9 @@ export function findNextRow(find, signal) {
 
 // columnTotals asks for the summary of whole columns over every row; null when
 // this view cannot say.
-export function columnTotals(columns, signal) {
+export function columnTotals(columns, signal, when = null) {
 	const context = createRequestContext();
-	return querySessionClient.totals(context.query, columns, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+	return querySessionClient.totals(context.query, columns, signal, context.epoch, when).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
 }
 
 // rankColumns asks for what ranking rules need from every row; null when

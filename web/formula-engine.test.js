@@ -151,3 +151,36 @@ test("whole-column references take totals from the resolver, alone or with other
 	// Loaded values still work when the resolver hands back an array.
 	assert.equal(evaluateFormulaExpression("=SUM(F:F)", { columns: () => [1, 2, "x"] }), 3);
 });
+
+test("COUNTIF, SUMIF and AVERAGEIF match criteria the spreadsheet way over loaded ranges", () => {
+	const cells = { A1: "West", A2: "west", A3: "Northeast", A4: "", A5: "Closed", B1: 10, B2: 20, B3: 30, B4: 40, B5: "x" };
+	const range = (start, end) => Array.from({ length: Number(end.slice(1)) - Number(start.slice(1)) + 1 }, (_, index) => cells[`${start[0]}${Number(start.slice(1)) + index}`]);
+	const run = (formula) => evaluateFormulaExpression(formula, { reference: (ref) => cells[ref], range });
+	assert.equal(run('=COUNTIF(A1:A5, "West")'), 2);
+	assert.equal(run('=COUNTIF(A1:A5, "North*")'), 1);
+	assert.equal(run('=COUNTIF(A1:A5, "?est")'), 2);
+	assert.equal(run('=COUNTIF(A1:A5, "<>Closed")'), 4);
+	assert.equal(run('=COUNTIF(A1:A5, "")'), 1);
+	assert.equal(run('=COUNTIF(A1:A5, "<>")'), 4);
+	assert.equal(run('=COUNTIF(B1:B5, ">15")'), 3);
+	assert.equal(run('=COUNTIF(B1:B5, "<>20")'), 4, "text counts as not equal to a number");
+	assert.equal(run('=SUMIF(A1:A5, "West", B1:B5)'), 30);
+	assert.equal(run('=SUMIF(B1:B5, ">=30")'), 70);
+	assert.equal(run('=AVERAGEIF(A1:A5, "west", B1:B5)'), 15);
+	assert.equal(run('=AVERAGEIF(A1:A5, "Closed", B1:B5)'), "#DIV/0!");
+	assert.equal(run('=SUMIF(A1:A5, "West", B1:B4)'), "#VALUE!", "ranges of different sizes");
+	assert.equal(run('=COUNTIF(A1:A5, "~*")'), 0);
+	assert.equal(run('=COUNTIF(A1:A5)'), "#FORMULA!");
+});
+
+test("whole-column COUNTIF, SUMIF and AVERAGEIF ask the resolver with the criterion", () => {
+	const asked = [];
+	const conditional = (question) => { asked.push(question); return { rows: 8, numbers: 4, sum: 100 }; };
+	assert.equal(evaluateFormulaExpression('=COUNTIF(C:C, "West")', { conditional }), 8);
+	assert.equal(evaluateFormulaExpression('=SUMIF(C:C, ">5", E:E)', { conditional }), 100);
+	assert.equal(evaluateFormulaExpression('=AVERAGEIF(C:C, "West", E:E)', { conditional }), 25);
+	assert.deepEqual(asked, [{ criteria: "C", criterion: "West", sum: "C" }, { criteria: "C", criterion: ">5", sum: "E" }, { criteria: "C", criterion: "West", sum: "E" }]);
+	assert.equal(evaluateFormulaExpression('=SUMIF(C:C, "West", E1:E5)', { conditional, range: () => [1] }), "#VALUE!", "a whole column with a loaded range");
+	assert.equal(evaluateFormulaExpression('=SUMIF(C:D, "West", E:E)', { conditional }), "#VALUE!", "one column each");
+	assert.equal(evaluateFormulaExpression('=COUNTIF(C:C, "x")', { conditional: () => { throw new Error("#BUSY!"); } }), "#BUSY!");
+});

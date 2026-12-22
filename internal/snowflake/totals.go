@@ -22,7 +22,7 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	if spec.Search != "" && len(scoped.searchColumns) == 0 {
 		return model.Totals{}, model.ErrSearchDisabled
 	}
-	query, args, numeric, err := scoped.totalsQuery(spec, request.Columns)
+	query, args, numeric, err := scoped.totalsQuery(spec, request.Columns, request.When)
 	if err != nil {
 		return model.Totals{}, err
 	}
@@ -62,7 +62,7 @@ func nullableFloat(value sql.NullFloat64) *float64 {
 }
 
 // totalsQuery builds the scan; numeric says which columns are summed.
-func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string) (string, []any, []bool, error) {
+func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string, when *model.TotalsCondition) (string, []any, []bool, error) {
 	plan, err := provider.buildOffsetQueryPlan(spec)
 	if err != nil {
 		return "", nil, nil, err
@@ -90,7 +90,22 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string) (s
 			outer = append(outer, "COUNT("+value+")", "SUM("+value+")", "MIN("+value+")", "MAX("+value+")")
 		}
 	}
-	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)", strings.Join(outer, ", "), strings.Join(inner, ", "), plan.baseSQL)
+	keep := ""
+	if when != nil {
+		expression, _, expressionArgs, err := resolve(when.Column)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		criterion, err := model.ParseCriterion(when.Criterion)
+		if err != nil {
+			return "", nil, nil, err
+		}
+		condition, conditionArgs := criterionSQL(expression, criterion)
+		inner = append(inner, condition+" AS GRIDLINE_KEEP")
+		args = append(append(args, expressionArgs...), conditionArgs...)
+		keep = "\nWHERE GRIDLINE_KEEP"
+	}
+	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)%s", strings.Join(outer, ", "), strings.Join(inner, ", "), plan.baseSQL, keep)
 	return query, append(args, plan.whereArgs...), numeric, nil
 }
 
@@ -110,4 +125,30 @@ func (provider *Provider) columnExpressions(spec model.QuerySpec) (func(string) 
 		}
 		return "", "", nil, fmt.Errorf("unknown column %q", column)
 	}, nil
+}
+
+// criterionSQL is a criterion as a condition on an expression, never NULL,
+// meaning what model.Criterion.Matches means.
+func criterionSQL(expression string, criterion model.Criterion) (string, []any) {
+	text := fmt.Sprintf("COALESCE(TO_VARCHAR(%s), '')", expression)
+	if criterion.Numeric {
+		number := fmt.Sprintf("TRY_TO_DOUBLE(TRIM(%s))", text)
+		if criterion.Operator == "<>" {
+			return fmt.Sprintf("COALESCE(%s <> ?, TRUE)", number), []any{criterion.Number}
+		}
+		return fmt.Sprintf("COALESCE(%s %s ?, FALSE)", number, criterion.Operator), []any{criterion.Number}
+	}
+	switch criterion.Operator {
+	case "=", "<>":
+		match := fmt.Sprintf("(LOWER(%s) = LOWER(?))", text)
+		value := any(criterion.Text)
+		if criterion.Wildcard {
+			match, value = fmt.Sprintf("(LOWER(%s) LIKE ? ESCAPE '\\\\')", text), criterion.LikePattern()
+		}
+		if criterion.Operator == "<>" {
+			match = "NOT " + match
+		}
+		return match, []any{value}
+	}
+	return fmt.Sprintf("(%s <> '' AND LOWER(%s) %s LOWER(?))", text, text, criterion.Operator), []any{criterion.Text}
 }
