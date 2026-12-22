@@ -23,6 +23,7 @@ import { showFindBar } from "./find-bar.js";
 import {
 	cancelJump, goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
 } from "./navigation.js";
+import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 
 let searchTimer;
 
@@ -38,7 +39,7 @@ export async function onReferenceKeydown(event) {
 	if (event.key === "Enter") {
 		event.preventDefault();
 		try {
-			await goToReference(elements.reference.value);
+			await nameBoxEntry(elements.reference.value);
 		} catch (error) {
 			showToast(error.message);
 			elements.reference.focus();
@@ -195,6 +196,10 @@ export function onDocumentKeydown(event) {
 		event.preventDefault();
 		showGoToDialog();
 	}
+	if (plainChord && event.key === "F3") {
+		event.preventDefault();
+		showNameManager();
+	}
 }
 
 // searchShortcutLabel is the key hint for focusing the search box: Command on
@@ -216,6 +221,7 @@ export function registerToolbarEvents() {
 	elements.locationBack.addEventListener("click", () => navigateLocationHistory("back"));
 	elements.locationForward.addEventListener("click", () => navigateLocationHistory("forward"));
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
+	registerNameManager();
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
 	elements.cancelGoTo.addEventListener("click", () => { cancelJump(); elements.goToDialog.close(); });
 	// Escape closes the dialog without the Cancel button; it stops a loading jump too.

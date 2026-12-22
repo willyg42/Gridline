@@ -405,7 +405,8 @@
         <div class="formula-bar">
 		  <button class="location-history" id="locationBackButton" type="button" title="Previous location" aria-label="Previous grid location" aria-disabled="true">‹</button>
 		  <button class="location-history" id="locationForwardButton" type="button" title="Next location" aria-label="Next grid location" aria-disabled="true">›</button>
-          <input class="cell-reference" id="cellReference" aria-label="Name box. Enter a row, cell, or range" autocomplete="off" spellcheck="false" value="A1">
+          <input class="cell-reference" id="cellReference" list="definedNameOptions" aria-label="Name box. Enter a row, cell, range or name; a new name names the selection" autocomplete="off" spellcheck="false" value="A1">
+          <datalist id="definedNameOptions"></datalist>
           <div class="fx">fx</div>
           <input id="formulaValue" aria-label="Formula bar" aria-describedby="formulaError" autocomplete="off" spellcheck="false" placeholder="Enter a value or formula, for example =SUM(D2:D10)" value="Select a cell to inspect its value">
           <span class="formula-error" id="formulaError" role="status" hidden></span>
@@ -776,6 +777,30 @@
 		<div class="go-to-actions">
 		  <button class="button ghost" id="cancelGoToButton" type="button">Cancel</button>
 		  <button class="button primary" type="submit">Go</button>
+		</div>
+	  </form>
+	</dialog>
+	<dialog class="go-to-dialog name-manager-dialog" id="nameManagerDialog" aria-labelledby="nameManagerTitle">
+	  <form id="nameManagerForm">
+		<h2 id="nameManagerTitle">Name Manager</h2>
+		<p>A name stands for cells, a range or whole columns of this worksheet in formulas, such as =SUM(Sales). To name the selection, type a name into the name box and press Enter.</p>
+		<p class="name-manager-empty" id="nameManagerEmpty">This worksheet has no names yet.</p>
+		<table class="name-manager-table" id="nameManagerTable" hidden>
+		  <thead><tr><th scope="col">Name</th><th scope="col">Refers to</th><th scope="col"><span class="visually-hidden">Go to</span></th></tr></thead>
+		  <tbody id="nameManagerRows"></tbody>
+		</table>
+		<label>Name
+		  <input id="nameManagerName" autocomplete="off" spellcheck="false" placeholder="Sales">
+		</label>
+		<label>Refers to
+		  <input id="nameManagerReference" autocomplete="off" spellcheck="false" placeholder="$F$2:$F$500 or $F:$F">
+		</label>
+		<div class="go-to-hint" id="nameManagerHint" role="status"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="nameManagerNewButton" type="button">New</button>
+		  <button class="button ghost" id="nameManagerDeleteButton" type="button" hidden>Delete</button>
+		  <button class="button ghost" id="nameManagerCloseButton" type="button">Close</button>
+		  <button class="button primary" id="nameManagerSaveButton" type="submit">Add</button>
 		</div>
 	  </form>
 	</dialog>

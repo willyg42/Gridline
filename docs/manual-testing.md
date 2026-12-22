@@ -314,6 +314,11 @@ happen. Anything else is a finding.
   the name box shows the whole range, the summary leads with "Rows 2–…" and its
   sum matches the column's total minus the rows above. Shift+Up shortens it by
   a row from the same start.
+- Names: select F2:F4, type `Txn` into the name box and press Enter; the name
+  box shows `Txn`, and `=SUM(Txn)` adds the three cells. Name a Ctrl+Shift+Down
+  selection and `=SUM` of it matches the summary. In the Name Manager
+  (Ctrl+F3) rename `Txn` and the formula changes with it; delete it and the
+  cell shows `#NAME?`. Reload and the names are still there.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such.

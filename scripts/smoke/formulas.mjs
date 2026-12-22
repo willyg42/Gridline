@@ -277,6 +277,48 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(2, 1) !== '2521134042822' && !/208,?065,?862/.test(cellText(3, 1)) && !/208,?065,?862/.test(cellText(5, 1))", "the cells cleared");
 	});
 
+	await step("a name typed into the name box names the selection, formulas use it, and the Name Manager renames and deletes it", async () => {
+		const at = "$('cellReference').value";
+		// nameBox types into the name box and presses Enter, as a person would.
+		const nameBox = (text) => page.eval(`(async () => { const box = $('cellReference'); box.focus(); box.value = ${JSON.stringify(text)}; box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(100); return true; })()`);
+		await nameBox("F2:F4");
+		await page.until(`${at} === 'F2:F4'`, "F2:F4 selected");
+		await nameBox("Txn");
+		await page.until(`${at} === 'Txn' && $('toast').textContent.includes('Named F2:F4')`, "the name shown for the selection");
+		const three = await page.eval("[1, 2, 3].reduce((total, row) => total + Number(cellText(row, 5).replace(/,/g, '')), 0)");
+		await typeFormula(2, 1, "=SUM(Txn)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until(`cellText(2, 1).replace(/,/g, '') === '${three}'`, "the three named cells added up");
+		// A name for a selection that runs to the last row is totalled in Snowflake.
+		await page.eval("smokePick(1, 5); $('gridWrap').focus(); true");
+		await page.press("ArrowDown", { ctrl: true, shift: true });
+		await page.until(`${at} === 'F2:F1248395172'`, "F2 to the last row selected", 20000);
+		await nameBox("AllButFirst");
+		await page.until(`${at} === 'AllButFirst'`, "the long selection named");
+		await page.press("Home", { ctrl: true });
+		await page.until(`${at} === 'A1'`, "back at the top", 20000);
+		await typeFormula(3, 1, "=SUM(AllButFirst)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(3, 1).replace(/,/g, '') === '2521134042002'", "every Transactions value but the first row's", 20000);
+		// The name box goes to a name, and lists the names.
+		await nameBox("txn");
+		await page.until(`${at} === 'Txn' && document.querySelectorAll('#gridBody td.range-selected').length === 3`, "back to the three named cells");
+		assert((await page.eval("[...$('definedNameOptions').options].map((option) => option.value).join()")) === "AllButFirst,Txn", "both names listed under the name box");
+		// The Name Manager renames Txn, and the formula follows; deleting it leaves #NAME?.
+		await page.press("F3", { ctrl: true });
+		await page.until("$('nameManagerDialog').open && $('nameManagerRows').textContent.includes('$F$2:$F$1248395172')", "the Name Manager listing both names");
+		await page.eval("[...document.querySelectorAll('.name-manager-pick')].find((button) => button.textContent === 'Txn').click(); $('nameManagerName').value = 'Sample'; $('nameManagerSaveButton').click(); true");
+		await page.until("$('nameManagerRows').textContent.includes('Sample') && !$('nameManagerRows').textContent.includes('Txn')", "Txn renamed Sample");
+		await page.eval("smokePick(2, 1); true");
+		await page.until(`$('formulaValue').value === '=SUM(Sample)' && cellText(2, 1).replace(/,/g, '') === '${three}'`, "the formula renamed with it, still adding up");
+		await page.eval("[...document.querySelectorAll('.name-manager-pick')].find((button) => button.textContent === 'Sample').click(); $('nameManagerDeleteButton').click(); true");
+		await page.until("cellText(2, 1) === '#NAME?'", "a deleted name's formula shows #NAME?");
+		await page.eval("[...document.querySelectorAll('.name-manager-pick')].find((button) => button.textContent === 'AllButFirst').click(); $('nameManagerDeleteButton').click(); $('nameManagerCloseButton').click(); true");
+		await page.until("!$('nameManagerDialog').open && !$('definedNameOptions').options.length", "no names left");
+		for (const row of [2, 3]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
+		await page.until("cellText(2, 1) !== '#NAME?' && cellText(3, 1) !== '#NAME?'", "the cells cleared");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

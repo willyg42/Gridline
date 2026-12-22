@@ -19,6 +19,8 @@ import { newCursorHistory } from "./paging.js";
 import { freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
 import { duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 import { openSheetTabMenu } from "./sheet-tab-menu.js";
+import { normalizeNames } from "./defined-names.js";
+import { renderNameOptions } from "./name-manager.js";
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
@@ -85,6 +87,7 @@ export function saveWorksheetTable() {
 		table.formats = state.formats;
 		table.conditionalFormats = state.conditionalFormats;
 		table.calculatedColumns = state.calculatedColumns;
+		table.names = state.names;
 	}
 	return { sheet, table };
 }
@@ -137,6 +140,8 @@ function showWorksheet(sheet) {
 	state.formats = table.formats || {};
 	state.conditionalFormats = table.conditionalFormats || [];
 	state.calculatedColumns = table.calculatedColumns || [];
+	state.names = normalizeNames(table.names);
+	renderNameOptions();
 	state.calculatedColumnCache.clear();
 	state.connectedTableError = "";
 	hideLoadFailure();

@@ -13,6 +13,7 @@ import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
 import { totalsColumns, totalsParts } from "./column-totals-model.js";import { pointAtActiveCell } from "./grid-a11y.js";
+import { nameForSelection } from "./name-manager.js";
 
 
 export function selectCell(row, column, options = {}) {
@@ -162,7 +163,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (options.updateInspector === false) return;
 	const formula = formulaForCell(activeRow, activeColumn);
 	const value = getCellValue(activeRow, activeColumn);
-	elements.reference.value = currentSelectionReference();
+	elements.reference.value = nameForSelection() || currentSelectionReference();
 	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
 	elements.formula.classList.toggle("has-formula", Boolean(formula));
 	renderFormulaError(value);

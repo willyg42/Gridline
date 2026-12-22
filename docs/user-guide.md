@@ -81,8 +81,10 @@ the source table.
 
 ### Jumping to a row or cell
 
-The name box takes a row number, a cell such as `B1000001`, or a range such as
-`A1000248:C1000255`. Ctrl/Cmd+G opens Go To. Gridline fetches only the rows
+The name box takes a row number, a cell such as `B1000001`, a range such as
+`A1000248:C1000255`, or a defined name (see Editing and formulas). A range
+longer than the grid can hold, such as `E2:E5000000`, is selected as with
+Ctrl+Shift+Down, and the summary under the grid totals it. Ctrl/Cmd+G opens Go To. Gridline fetches only the rows
 around the destination. Very deep jumps can take longer, and Back and Forward
 remember up to 50 positions per worksheet.
 
@@ -133,6 +135,23 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   million rows asks once before the first whole-table read; until then, and
   for a calculated column worked out in the browser, `F:F` covers the loaded
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
+- A range that runs past the loaded rows, such as `=SUM(F2:F5000000)`, is
+  added up by Snowflake over exactly those rows of the result, in its sort,
+  filters and search, for SUM, AVERAGE, MIN, MAX and COUNT. Other functions
+  read a range from the loaded rows.
+- Names stand for cells, ranges or whole columns. Select the cells, type a
+  name such as `Sales` into the name box and press Enter; then `=SUM(Sales)`
+  works like `=SUM($F$2:$F$500)`. A name can cover a whole column (select its
+  heading first) or a selection made with Ctrl+Shift+Down, which Snowflake
+  totals. Type a name into the name box, or pick it from the list under it, to
+  select its cells again. A name starts with a letter or underscore, has only
+  letters, digits and underscores, and can't look like a cell such as `Q1`.
+  Names belong to their worksheet and are saved with the workbook.
+- The Name Manager (Ctrl+F3, or Name Manager in the command palette) lists the
+  worksheet's names: add one, change what it refers to, rename it (formulas
+  that use it follow), go to it, or delete it. A formula using a name that
+  does not exist shows `#NAME?` until the name is defined. Changes to names
+  are not undone with Ctrl+Z.
 - **COUNTIF**, **SUMIF** and **AVERAGEIF** count, add up or average the rows
   that meet a condition: `=COUNTIF(H:H, "Open")`, `=SUMIF(C:C, "West", E:E)`.
   The condition is text to match (ignoring case; `*` and `?` are wildcards,

@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Names: type a name into the name box to name the selected cells, range or
+  columns, use it in formulas (`=SUM(Sales)`), and manage names with the Name
+  Manager (Ctrl+F3). A range past the loaded rows, typed or named, such as
+  `=SUM(F2:F5000000)`, is totalled in Snowflake.
+
 - Ctrl+Shift+Down, Ctrl+Shift+Up, Ctrl+Shift+End and Ctrl+Shift+Home select on
   past the loaded rows, to the end of the data or the table, and the summary
   under the grid totals exactly the rows selected in Snowflake.

@@ -12,8 +12,11 @@ change log records what shipped). Add anything new you notice while working.
   Ctrl+Down past the loaded rows, and Find past them, read at most 100,000 rows
   per press (checked on the 5,000,000-row table on 2026-12-22: 1 to 3.6 s; a
   calculated column with blanks stopped at the right rows from row 1 and row
-  2,000,000, and Find landed on the searched order IDs up and down). Shift
-  with Ctrl+arrows still stops at the loaded rows. Insert and delete rows or
+  2,000,000, and Find landed on the searched order IDs up and down). With
+  Shift, Ctrl+arrows select past the loaded rows, and the summary and
+  formulas total such a selection in Snowflake; copying and formatting it
+  still cover the loaded rows. Names are per worksheet: a formula cannot use
+  another worksheet's names or cells. Insert and delete rows or
   columns are deliberately absent: a connected table is read-only, so only
   calculated columns and typed overlays change.
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the

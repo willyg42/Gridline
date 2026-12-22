@@ -27,6 +27,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "A"], label: "Select all loaded cells", handler: "grid", combos: ["Ctrl+A"] },
 			{ keys: ["Ctrl", "F"], label: "Find in the loaded rows (Enter for next, Shift+Enter for previous)", handler: "document", combos: ["Ctrl+F"] },
 			{ keys: ["Ctrl", "G"], label: "Go to a row or cell", handler: "document", combos: ["Ctrl+G"] },
+			{ keys: ["Ctrl", "F3"], label: "Name Manager", handler: "document", combos: ["Ctrl+F3"] },
 			{ keys: ["Ctrl", "K"], label: "Search rows", handler: "document", combos: ["Ctrl+K"] },
 			{ keys: ["Shift", "F10"], label: "Open the menu for the selection", handler: "browser" },
 		],
