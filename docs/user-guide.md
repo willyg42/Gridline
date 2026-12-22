@@ -159,8 +159,12 @@ than, between, equal to, text contains, blank or not blank, top or bottom N
 values, or a color scale from the lowest value to the highest. Rules apply to a
 column, are saved with the worksheet (up to 20), and the first rule that
 matches a cell colors it; use ↑ to move a rule earlier. Click a rule to edit
-it. Rules color only the rows loaded in the grid, so top N and color scales
-rank those rows, not the whole table. They do not apply to pivots.
+it. Top N, bottom N and color scales rank the whole table, in your filters and
+search: Snowflake works out the cutoff, or the lowest and highest value, and
+each cell is colored against it, so "top 10" means the table's top 10. Until it
+answers, and on a table of more than 100 million rows until you have agreed
+once to read the whole table, they rank the loaded rows. Rules do not apply to
+pivots.
 
 ### Calculated columns
 

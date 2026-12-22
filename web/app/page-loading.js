@@ -185,6 +185,13 @@ export function columnTotals(columns, signal) {
 	return querySessionClient.totals(context.query, columns, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
 }
 
+// rankColumns asks for what ranking rules need from every row; null when
+// this view cannot say.
+export function rankColumns(rules, signal) {
+	const context = createRequestContext();
+	return querySessionClient.rank(context.query, rules, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+}
+
 export async function getPageAtRow(row, signal, context) {
 	return querySessionClient.pageAtRow(context.query, row, signal, context.epoch);
 }

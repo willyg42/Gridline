@@ -137,6 +137,33 @@ export function ruleSwatch(rule) {
 	return { fill: style.fill, text: style.text };
 }
 
+const rankKinds = { color_scale: "range", top: "top", bottom: "bottom" };
+
+// rankRequests is what to ask Snowflake for the ranking rules among `rules`:
+// [{ rule, request }], skipping columns `rankable` says it cannot read.
+export function rankRequests(rules, rankable = () => true) {
+	return rules.filter((rule) => rankKinds[rule.condition] && rankable(rule.column))
+		.map((rule) => ({ rule, request: { column: rule.column, kind: rankKinds[rule.condition], ...(rule.count ? { count: rule.count } : {}) } }));
+}
+
+// withWholeTableRanks replaces the loaded rows' ranks with Snowflake's answers
+// over every row, where it has one. The answers are compared with cells the
+// way cells are compared with each other.
+export function withWholeTableRanks(context, asked, answers, typeFor) {
+	const ranked = new Map(context);
+	asked.forEach(({ rule }, index) => {
+		const answer = answers?.[index];
+		if (!answer?.available) return;
+		const type = typeFor(rule.column);
+		const low = comparable(answer.low, type);
+		const high = comparable(answer.high, type);
+		if (rule.condition === "color_scale" && low !== null && high !== null) ranked.set(rule.id, { min: low, max: high });
+		else if (rule.condition === "top" && low !== null) ranked.set(rule.id, { threshold: low });
+		else if (rule.condition === "bottom" && high !== null) ranked.set(rule.id, { threshold: high });
+	});
+	return ranked;
+}
+
 // buildRuleContext works out what the ranking rules need from the loaded rows:
 // the Nth value for top and bottom rules, and the range for color scales.
 // `valuesFor(columnKey)` returns that column's loaded values; `typeFor` its type.

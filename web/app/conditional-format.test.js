@@ -142,3 +142,23 @@ test("a fill with no text color gets dark text, and red text follows the theme",
 	assert.equal(red.style.color, "var(--conditional-red-text)");
 	assert.equal(red.classList.contains("on-pale-fill"), false);
 });
+
+test("with more rows than are loaded, top N ranks the whole table once Snowflake answers", async () => {
+	setUp([{ id: "a", column: "net_sales", condition: "top", count: 2, style: "green" }]);
+	panel.forgetWholeTableRanks();
+	state.page.nextCursor = "more";
+	state.exactCount = 5000;
+	const { querySessionClient } = await import("./state.js");
+	const asked = [];
+	querySessionClient.rank = async (query, rules) => { asked.push(rules); return { rules: [{ available: true, low: "100", high: null }] }; };
+	const fill = (paint, value) => { const cell = node("td"); paint(cell, state.page.columns[1], value); return cell.style.backgroundColor; };
+	// Until it answers, the loaded rows stand in: 40 and 25 are their top two.
+	assert.equal(fill(panel.conditionalPainter(), 25), "#c6efce");
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(asked, [[{ column: "net_sales", kind: "top", count: 2 }]]);
+	assert.ok(calls.some((call) => call[0] === "renderVirtualRows"), "the grid repaints with the answer");
+	// The table's top two are 100 or more, so no loaded row is among them.
+	assert.equal(fill(panel.conditionalPainter(), 40), undefined);
+	assert.equal(asked.length, 1, "the answer is remembered");
+	state.exactCount = null;
+});

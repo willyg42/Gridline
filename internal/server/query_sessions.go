@@ -139,7 +139,8 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	isEdge := len(parts) == 2 && parts[1] == "data-edge" && r.Method == http.MethodPost
 	isFind := len(parts) == 2 && parts[1] == "find" && r.Method == http.MethodPost
 	isTotals := len(parts) == 2 && parts[1] == "totals" && r.Method == http.MethodPost
-	if !isStatus && !isCancel && !isPage && !isEdge && !isFind && !isTotals {
+	isRank := len(parts) == 2 && parts[1] == "rank" && r.Method == http.MethodPost
+	if !isStatus && !isCancel && !isPage && !isEdge && !isFind && !isTotals && !isRank {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "query session endpoint not found"})
 		return
 	}
@@ -173,6 +174,11 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	}
 	if isTotals {
 		app.writeTotals(w, r, record)
+		return
+	}
+	if isRank {
+		sessionQuestion(app, w, r, record, "rank", "ranking needs rules with a column and a kind",
+			(*model.RankRequest).Validate, model.RankProvider.Rank)
 		return
 	}
 	if !isPage {

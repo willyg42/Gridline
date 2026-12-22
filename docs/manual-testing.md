@@ -304,6 +304,9 @@ happen. Anything else is a finding.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
   the searched columns, and the search-column picker explains its scope and
   cost.
+- Conditional formatting: a top N or color scale rule on a table with more
+  rows than are loaded colors against the whole table (sort the column to
+  check the top N cutoff), and changes when a filter is added.
 - A calculated number column such as `=IF([Net Sales] > 2000, [Net Sales], "")`
   loads on Snowflake, shows blanks where the condition fails, and totals.
 - Find (Ctrl+F) goes through the loaded rows first, then, with Enter or

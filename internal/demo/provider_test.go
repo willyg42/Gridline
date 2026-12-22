@@ -473,3 +473,30 @@ func TestTotalsCoverEveryDemoRowFromOneCycle(t *testing.T) {
 		t.Fatalf("a searched view: %+v %v", searched, err)
 	}
 }
+
+func TestRankCountsEveryDemoRow(t *testing.T) {
+	result, err := Provider{}.Rank(context.Background(), model.QuerySpec{}, model.RankRequest{Rules: []model.RankRule{
+		{Column: "transactions", Kind: "range"}, {Column: "transactions", Kind: "top", Count: 10}, {Column: "transactions", Kind: "bottom", Count: 10}, {Column: "region", Kind: "range"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Each transactions value is held by about 520,000 rows, so the top ten
+	// rows all hold the highest value, and the bottom ten the lowest.
+	want := []model.RankAnswer{{Available: true, Low: "820", High: "3219"}, {Available: true, Low: "3219"}, {Available: true, High: "820"}, {}}
+	for index, answer := range want {
+		if result.Rules[index] != answer {
+			t.Fatalf("rule %d = %+v, want %+v", index, result.Rules[index], answer)
+		}
+	}
+	if got := nthValue([]countedValue{{1, 2}, {2, 3}, {3, 1}}, 3, true); got != 2 {
+		t.Fatalf("third highest of 1,1,2,2,2,3 = %v", got)
+	}
+	if got := nthValue([]countedValue{{1, 2}, {2, 3}, {3, 1}}, 3, false); got != 2 {
+		t.Fatalf("third lowest = %v", got)
+	}
+	filtered, _ := Provider{}.Rank(context.Background(), model.QuerySpec{Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}}}, model.RankRequest{Rules: []model.RankRule{{Column: "transactions", Kind: "range"}}})
+	if filtered.Rules[0].Available {
+		t.Fatal("a filtered demo view is not ranked beyond the loaded rows")
+	}
+}

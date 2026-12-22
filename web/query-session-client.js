@@ -118,6 +118,11 @@
 			},
 			// totals asks for the selection summary of whole columns over every
 			// row, or null when this view cannot say.
+			// rank asks what conditional formatting's ranking rules need from
+			// every row: { rules: [{ available, low, high }] }, or null.
+			rank(query, rules, signal, epoch) {
+				return askSession(query, "rank", { rules }, signal, epoch, "Could not rank the whole column");
+			},
 			totals(query, columns, signal, epoch) {
 				return askSession(query, "totals", { columns }, signal, epoch, "Could not total the whole column");
 			},

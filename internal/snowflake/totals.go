@@ -67,7 +67,7 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string) (s
 	if err != nil {
 		return "", nil, nil, err
 	}
-	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
+	resolve, err := provider.columnExpressions(spec)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -76,15 +76,11 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string) (s
 	numeric := make([]bool, len(columns))
 	var args []any
 	for index, column := range columns {
-		expression, columnType := "", ""
-		if calculation, found := calculationLookup[strings.ToLower(column)]; found {
-			expression, columnType = "("+calculation.expression.SQL+")", calculation.column.Type
-			args = append(args, calculation.expression.Args...)
-		} else if resolved, found := provider.resolveColumn(column); found {
-			expression, columnType = quoteSnowflakeIdentifier(resolved.name), resolved.ui.Type
-		} else {
-			return "", nil, nil, fmt.Errorf("unknown column %q", column)
+		expression, columnType, expressionArgs, err := resolve(column)
+		if err != nil {
+			return "", nil, nil, err
 		}
+		args = append(args, expressionArgs...)
 		name := fmt.Sprintf("C%d", index)
 		inner[index] = expression + " AS " + name
 		outer = append(outer, fmt.Sprintf("COUNT_IF(COALESCE(TO_VARCHAR(%s), '') <> '')", name))
@@ -96,4 +92,22 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, columns []string) (s
 	}
 	query := fmt.Sprintf("SELECT %s\nFROM (SELECT %s\n%s)", strings.Join(outer, ", "), strings.Join(inner, ", "), plan.baseSQL)
 	return query, append(args, plan.whereArgs...), numeric, nil
+}
+
+// columnExpressions resolves a session's column keys to SQL: a source column,
+// or a calculated column worked out in the warehouse with its bound values.
+func (provider *Provider) columnExpressions(spec model.QuerySpec) (func(string) (string, string, []any, error), error) {
+	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
+	if err != nil {
+		return nil, err
+	}
+	return func(column string) (string, string, []any, error) {
+		if calculation, found := calculationLookup[strings.ToLower(column)]; found {
+			return "(" + calculation.expression.SQL + ")", calculation.column.Type, calculation.expression.Args, nil
+		}
+		if resolved, found := provider.resolveColumn(column); found {
+			return quoteSnowflakeIdentifier(resolved.name), resolved.ui.Type, nil, nil
+		}
+		return "", "", nil, fmt.Errorf("unknown column %q", column)
+	}, nil
 }
