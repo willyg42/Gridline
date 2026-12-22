@@ -108,7 +108,7 @@ export async function run(page, baseUrl) {
 	});
 
 
-	await step("Ctrl+arrows stop at a blank and run on to the table's last row; Ctrl+Space and Shift+Space select", async () => {
+	await step("Ctrl+arrows stop at a blank and, through Snowflake, run on to the table's last row; Ctrl+Space and Shift+Space select", async () => {
 		const at = "$('cellReference').value";
 		// Clear F4 so the column has a blank to stop at.
 		await page.eval("smokePick(3, 5); $('gridWrap').focus(); true");
@@ -119,11 +119,15 @@ export async function run(page, baseUrl) {
 		await page.until(`${at} === 'F3'`, "the last filled cell before the blank");
 		await page.press("ArrowDown", { ctrl: true });
 		await page.until(`${at} === 'F5'`, "over the blank to the next filled cell");
-		await page.until("$('rowCount').textContent === '1,248,395,172'", "the rows counted");
+		// Past the loaded rows, Snowflake is asked where the run ends; no row count is needed first.
+		const edgeRequests = "performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/data-edge')).length";
+		const asked = await page.eval(edgeRequests);
 		await page.press("ArrowDown", { ctrl: true });
 		await page.until(`${at} === 'F1248395172'`, "on past the loaded rows to the last row of the table", 20000);
+		await page.until(`${edgeRequests} === ${asked + 1}`, "the end found by asking the session");
 		await page.press("ArrowUp", { ctrl: true });
 		await page.until(`${at} === 'F1'`, "back to the first row", 20000);
+		await page.until(`${edgeRequests} === ${asked + 2}`, "the start found the same way");
 		await page.press(" ", { ctrl: true });
 		await page.until("/Loaded rows only/.test($('selectionSummary').textContent) && document.querySelector('#gridHead th[data-column=\"5\"]').classList.contains('header-selected')", "Ctrl+Space selects the column");
 		await page.eval("smokePick(1, 2); $('gridWrap').focus(); true");

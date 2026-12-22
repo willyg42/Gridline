@@ -136,7 +136,8 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	isStatus := len(parts) == 1 && r.Method == http.MethodGet
 	isCancel := len(parts) == 2 && parts[1] == "cancel" && r.Method == http.MethodPost
 	isPage := len(parts) == 2 && parts[1] == "pages" && r.Method == http.MethodGet
-	if !isStatus && !isCancel && !isPage {
+	isEdge := len(parts) == 2 && parts[1] == "data-edge" && r.Method == http.MethodPost
+	if !isStatus && !isCancel && !isPage && !isEdge {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "query session endpoint not found"})
 		return
 	}
@@ -159,6 +160,10 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 	}
 	if isCancel {
 		app.releaseSessionWork(r.Context(), record.ID)
+	}
+	if isEdge {
+		app.writeDataEdge(w, r, record)
+		return
 	}
 	if !isPage {
 		writeJSON(w, http.StatusOK, querySessionResponse(record))
@@ -183,6 +188,51 @@ func (app application) handleQuerySession(w http.ResponseWriter, r *http.Request
 type badRowError struct{}
 
 func (badRowError) Error() string { return "row must be between 1 and 1,000,000,000,000" }
+
+// writeDataEdge answers Ctrl with Up or Down beyond the loaded rows: the row
+// the jump lands on in the session's result. Like a page, it runs with the
+// requester's own provider and stops when the session is cancelled or closed.
+func (app application) writeDataEdge(w http.ResponseWriter, r *http.Request, record model.QuerySessionRecord) {
+	var request model.DataEdgeRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*1024)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a jump needs a column, a row and a direction"})
+		return
+	}
+	if err := request.Validate(); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if record.CancelledAt != nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": errQuerySessionCancelled.Error()})
+		return
+	}
+	provider, err := app.providerFor(r.Context())
+	if err != nil {
+		app.writeProviderError(w, "data edge", err)
+		return
+	}
+	finder, ok := provider.(model.DataEdgeFinder)
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": model.ErrDataEdgeUnsupported.Error()})
+		return
+	}
+	ctx, finish, err := app.sessions.begin(r.Context(), record.ID, record.Owner)
+	if err != nil {
+		app.writeProviderError(w, "data edge", err)
+		return
+	}
+	defer finish()
+	ctx = model.WithQuerySession(ctx, model.QuerySessionContext{ID: record.ID, Expires: record.ExpiresAt})
+	result, err := finder.DataEdge(ctx, cloneQuerySpec(record.Spec), request)
+	switch {
+	case errors.Is(err, model.ErrDataEdgeUnsupported):
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": err.Error()})
+	case err != nil:
+		app.writeProviderError(w, "data edge", err)
+	default:
+		writeJSON(w, http.StatusOK, result)
+	}
+}
 
 // releaseSessionWork tells the requester's provider that a session is over, so
 // it can drop anything it kept for the session's later pages. Best effort: what

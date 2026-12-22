@@ -1,0 +1,73 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
+)
+
+func dataEdgeSession(t *testing.T, handler http.Handler, definition string) string {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions", bytes.NewBufferString(definition)))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("create session: %d %s", recorder.Code, recorder.Body.String())
+	}
+	var session createQuerySessionResponse
+	if err := json.NewDecoder(recorder.Body).Decode(&session); err != nil {
+		t.Fatal(err)
+	}
+	return session.ID
+}
+
+func askDataEdge(handler http.Handler, id, body string) *httptest.ResponseRecorder {
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions/"+url.PathEscape(id)+"/data-edge", bytes.NewBufferString(body)))
+	return recorder
+}
+
+func TestDataEdgeJumpsToTheEndsOfTheWholeResult(t *testing.T) {
+	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250}`)
+	for body, want := range map[string]int64{
+		`{"column":"region","row":40,"direction":"down"}`:   demo.RowCount,
+		`{"column":"region","row":4000,"direction":"up"}`:   1,
+		`{"column":"net_sales","row":1,"direction":"down"}`: demo.RowCount,
+	} {
+		recorder := askDataEdge(handler, id, body)
+		var result model.DataEdgeResult
+		if recorder.Code != http.StatusOK || json.NewDecoder(recorder.Body).Decode(&result) != nil || result.Row != want || !result.Exact {
+			t.Fatalf("%s: %d %+v", body, recorder.Code, result)
+		}
+	}
+	for body, code := range map[string]int{
+		`{"column":"","row":1,"direction":"down"}`:       http.StatusBadRequest,
+		`{"column":"region","row":0,"direction":"down"}`: http.StatusBadRequest,
+		`{"column":"region","row":1,"direction":"left"}`: http.StatusBadRequest,
+		`not json`: http.StatusBadRequest,
+	} {
+		if recorder := askDataEdge(handler, id, body); recorder.Code != code {
+			t.Fatalf("%s: %d %s", body, recorder.Code, recorder.Body.String())
+		}
+	}
+	if recorder := askDataEdge(handler, "missing", `{"column":"region","row":1,"direction":"down"}`); recorder.Code != http.StatusGone {
+		t.Fatalf("an unknown session: %d", recorder.Code)
+	}
+}
+
+func TestDataEdgeSaysWhenAViewCannotJumpPastTheLoadedRows(t *testing.T) {
+	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"filters":[{"column":"region","operator":"equals","value":"West"}]}`)
+	recorder := askDataEdge(handler, id, `{"column":"region","row":1,"direction":"down"}`)
+	if recorder.Code != http.StatusNotImplemented {
+		t.Fatalf("a filtered demo view: %d %s", recorder.Code, recorder.Body.String())
+	}
+}

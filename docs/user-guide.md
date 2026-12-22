@@ -80,9 +80,14 @@ matching rows; before that the scrollbar spans the loaded rows. Ctrl+End goes
 to the table's last row once the rows are counted.
 
 Ctrl with an arrow goes to the edge of the data: the last filled cell before a
-blank, or across blanks to the next filled cell. When the filled cells run to
-the end of the loaded rows, it goes on to the table's first or last row; the
-rows in between are not read, so a blank among them is not a stop.
+blank, or across blanks to the next filled cell. When the run reaches the end of
+the loaded rows, Snowflake is asked where it ends in the whole result, with your
+sort, filters and search, so Ctrl+Down stops at the same cell it would if every
+row were on screen. A column with no blanks goes straight to the last row. One
+press reads up to 100,000 more rows; if the run goes on past them, it stops
+there and says so, and pressing again continues. On a demo view that is
+filtered or searched, Ctrl+Up goes to the first row and Ctrl+Down to the last
+once the rows are counted.
 
 ## Editing and formulas
 

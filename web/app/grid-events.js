@@ -11,7 +11,7 @@ import {
 	clampColumn, clampRow, extendCellSelection, renderSelection, selectAllCells, selectCell, selectColumn, selectRow, selectionBounds,
 } from "./grid-selection.js";
 import { applyPreparedPaste, gridRangeClipboardType, rememberCopy, requestPaste, selectionClipboardPayload, selectionTSV } from "./clipboard-actions.js";
-import { fillViewport, loadRollingPage, updateVisiblePageFromViewport } from "./page-loading.js";
+import { fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoading, updateVisiblePageFromViewport } from "./page-loading.js";
 import { currentResultSize } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
@@ -210,19 +210,10 @@ function jumpToDataEdge(event, at, size) {
 	const target = vertical ? { row: edge.index, column: at.column } : { row: at.row, column: edge.index };
 	const beyond = vertical && edge.reachedEnd && (step > 0 ? Boolean(state.pageSegments.at(-1)?.page.nextCursor) : state.pageRowNumbers?.[0] > 1);
 	if (beyond && !event.shiftKey) {
-		const letters = columnIndexToLetters(at.column);
-		if (step < 0) {
-			goToReference(`${letters}1`).catch((error) => showToast(error.message));
-			return true;
-		}
-		const total = currentResultSize();
-		if (total?.exact) {
-			goToReference(`${letters}${total.rows}`)
-				.then((arrived) => { if (arrived) fillViewport(); })
-				.catch((error) => showToast(error.message));
-			return true;
-		}
-		showToast("This is the last loaded row. Ctrl+Down reaches the last row of all once the rows are counted.");
+		// Go to the loaded edge now, and on when Snowflake says where the run ends.
+		selectCell(target.row, target.column);
+		jumpBeyondLoadedRows(at, step);
+		return true;
 	} else if (beyond) {
 		showToast("A selection covers the loaded rows. To work on a whole column, select its heading.");
 	}
@@ -230,6 +221,51 @@ function jumpToDataEdge(event, at, size) {
 	else selectCell(target.row, target.column);
 	return true;
 }
+
+let edgeController = null;
+
+// jumpBeyondLoadedRows asks Snowflake where a run that reaches the loaded rows'
+// edge ends, in the whole result, and goes there. A view that cannot say keeps
+// the simpler rule: up to the first row, down to the last once it is counted.
+function jumpBeyondLoadedRows(at, step) {
+	const letters = columnIndexToLetters(at.column);
+	const go = (row) => goToReference(`${letters}${row}`).then((arrived) => { if (arrived) fillViewport(); return arrived; });
+	const fallback = () => {
+		if (step < 0) return go(1);
+		const total = currentResultSize();
+		if (total?.exact) return go(total.rows);
+		showToast("This is the last loaded row. Ctrl+Down reaches the last row of all once the rows are counted.");
+		return null;
+	};
+	const column = state.page.columns[at.column];
+	// A calculated column is worked out in the browser unless the source runs formulas.
+	const warehouse = !column.calculated || Boolean(state.page.supportsWarehouseFormulas);
+	if (!warehouse) {
+		fallback()?.catch((error) => showToast(error.message));
+		return;
+	}
+	edgeController?.abort();
+	const controller = new AbortController();
+	edgeController = controller;
+	setLoading(true, step > 0 ? "Finding the end of the data in Snowflake…" : "Finding the start of the data in Snowflake…", () => controller.abort());
+	findDataEdge({ column: column.key, row: globalRowNumber(at.row), direction: step > 0 ? "down" : "up" }, controller.signal)
+		.then((result) => {
+			if (result === undefined || controller.signal.aborted) return null;
+			if (!result) return fallback();
+			return go(result.row).then((arrived) => {
+				if (arrived && !result.exact) showToast(`No end of the data in the next ${number.format(dataEdgeScanLimit)} rows. Press again to keep looking.`);
+			});
+		})
+		.catch((error) => { if (error.name !== "AbortError") showToast(error.message); })
+		.finally(() => {
+			if (edgeController !== controller) return;
+			edgeController = null;
+			setLoading(false);
+		});
+}
+
+// dataEdgeScanLimit is how far one press reads past the loaded rows, as the server sets it.
+const dataEdgeScanLimit = 100000;
 
 // Moves or extends the selection. Stepping past the loaded edge pulls in the
 // neighbouring page first, then lands on the first or last row of the new data.

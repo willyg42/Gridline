@@ -89,6 +89,21 @@
 			pageAtRow(query, row, signal, epoch) {
 				return requestPage(query, new URLSearchParams({ row: String(row) }), signal, epoch, "Could not go to that row");
 			},
+			// dataEdge asks where Ctrl with Up or Down lands beyond the loaded
+			// rows: { row, exact, rows }, or null when this view cannot say.
+			async dataEdge(query, edge, signal, epoch) {
+				const ask = async () => fetchImpl(`/api/v1/query-sessions/${encodeURIComponent(await ensure(query, signal, epoch))}/data-edge`, {
+					method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edge), signal,
+				});
+				let response = await ask();
+				if (response.status === 410) {
+					rememberSession(null);
+					response = await ask();
+				}
+				if (response.status === 501) return null;
+				if (!response.ok) throw new Error(await responseError(response, "Could not find the end of the data"));
+				return response.json();
+			},
 			clear() { rememberSession(null); },
 		};
 	}

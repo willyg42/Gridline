@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- Ctrl+Down and Ctrl+Up past the loaded rows now ask Snowflake where the data
+  ends in the whole result, with the sort, filters and search, so they stop at
+  the same blank a spreadsheet would instead of running to the first or last
+  row. A column with no blanks goes to the end from one quick count, without
+  waiting for the row count. One press reads at most 100,000 rows of the
+  column; a longer run stops there with a note, and pressing again continues.
+
 ## 0.106.0 - 2026-12-21
 
 ### Fixed
