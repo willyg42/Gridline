@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.106.0 - 2026-12-21
+
 ### Fixed
 
 - Releases could go out without some of their macOS downloads, when GitHub had
