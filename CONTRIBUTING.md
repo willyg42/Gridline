@@ -55,6 +55,10 @@ With no configuration Gridline serves a built-in demo dataset, so you can work o
   - Secrets never appear in logs, API responses, browser storage, or repository files.
 - Do not commit credentials, private keys, account identifiers, or customer data, including in tests and fixtures. Use obviously fake values.
 
+## Releases
+
+Pull requests merge to `main` once CI passes, and `main` is kept usable. A release is published about once a week, collecting everything merged since the last one: the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) is dated, `main` is tagged `vX.Y.0`, and the release builds attach the binaries. A security fix or a broken release gets a patch release (`vX.Y.1`) sooner. Every version keeps its tag and changelog entry; only recent releases keep a page with downloads.
+
 ## Reporting bugs and requesting features
 
 Open a GitHub issue with what you expected, what happened, and your OS and Gridline version (`gridline --version`). For security problems, follow [SECURITY.md](SECURITY.md) instead of filing a public issue.
