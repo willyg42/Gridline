@@ -38,11 +38,6 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@latest ./...
       - name: Go tests
         run: go test ./...
-      # The race detector needs cgo, which the Linux runner has; the server
-      # keeps caches, sessions and background jobs that run concurrently.
-      - name: Go tests with the race detector
-        if: matrix.os == 'ubuntu-latest'
-        run: go test -race -count=1 ./...
       - name: Desktop build compiles (Windows)
         if: matrix.os == 'windows-latest'
         run: go build -tags desktop,production -o gridline-desktop.exe .
@@ -85,11 +80,35 @@ jobs:
       - name: Scan for credentials and account details
         if: matrix.os == 'ubuntu-latest'
         run: node scripts/check-secrets.mjs
+
+  # The two slowest checks run as jobs of their own, beside the tests above,
+  # so a pull request waits for the slowest one rather than all of them.
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      # The race detector needs cgo, which the Linux runner has; the server
+      # keeps caches, sessions and background jobs that run concurrently.
+      - name: Go tests with the race detector
+        run: go test -race -count=1 ./...
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
       - name: Browser smoke test
-        if: matrix.os == 'ubuntu-latest'
         run: node scripts/smoke.mjs --require
       - name: Keep smoke test screenshots
-        if: failure() && matrix.os == 'ubuntu-latest'
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: smoke-screenshots
