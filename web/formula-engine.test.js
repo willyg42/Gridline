@@ -218,3 +218,56 @@ test("whole-column COUNTIFS and SUMIFS ask the resolver with every condition", (
 	assert.equal(evaluateFormulaExpression('=SUMIFS(E:E, C:C, "West", H:H, "Open")', { conditional: loaded }), 1);
 	assert.equal(evaluateFormulaExpression('=COUNTIFS(C:C, "West", H:H, "Open")', { conditional: loaded }), 1);
 });
+
+test("XLOOKUP, VLOOKUP and MATCH search loaded ranges", () => {
+	// A1:C4 holds ID, region and sales.
+	const table = { A: ["R-1", "R-2", "R-3", "R-2"], B: ["West", "East", "West", "North"], C: [10, 20, 30, 40] };
+	const range = (start, end) => {
+		const [first, last] = [start.charCodeAt(0), end.charCodeAt(0)];
+		const rows = Number(end.slice(1)) - Number(start.slice(1)) + 1;
+		const values = [];
+		for (let row = Number(start.slice(1)) - 1; row < Number(start.slice(1)) - 1 + rows; row += 1) {
+			for (let column = first; column <= last; column += 1) values.push(table[String.fromCharCode(column)][row]);
+		}
+		return values;
+	};
+	const run = (formula) => evaluateFormulaExpression(formula, { range });
+	assert.equal(run('=XLOOKUP("r-2", A1:A4, C1:C4)'), 20, "first match, ignoring case");
+	assert.equal(run('=XLOOKUP("R-2", A1:A4, C1:C4, "none", 0, -1)'), 40, "searching from the end");
+	assert.equal(run('=XLOOKUP("R-9", A1:A4, C1:C4, "none")'), "none");
+	assert.equal(run('=XLOOKUP("R-9", A1:A4, C1:C4)'), "#N/A");
+	assert.equal(run('=XLOOKUP(30, C1:C4, B1:B4)'), "West", "numbers match numbers");
+	assert.equal(run('=XLOOKUP("R-1", A1:A4, C1:C3)'), "#VALUE!", "ranges of different sizes");
+	assert.equal(run('=XLOOKUP("R-1", A1:A4, C1:C4, "", 2)'), "#VALUE!", "only exact matching");
+	assert.equal(run('=VLOOKUP("R-3", A1:C4, 2, FALSE)'), "West");
+	assert.equal(run('=VLOOKUP("R-3", A1:C4, 3, 0)'), 30);
+	assert.equal(run('=VLOOKUP("R-3", A1:C4, 4, FALSE)'), "#REF!");
+	assert.equal(run('=VLOOKUP("R-3", A1:C4, 0, FALSE)'), "#VALUE!");
+	assert.equal(run('=VLOOKUP(25, C1:C4, 1)'), 20, "approximate: the last value not above it");
+	assert.equal(run('=VLOOKUP(5, C1:C4, 1)'), "#N/A");
+	assert.equal(run('=MATCH("West", B1:B4, 0)'), 1);
+	assert.equal(run('=MATCH("north", B1:B4, 0)'), 4);
+	assert.equal(run('=MATCH(35, C1:C4)'), 3, "1 is the default");
+	assert.equal(run('=MATCH(35, C1:C4, -1)'), "#N/A", "-1 needs a descending range");
+	assert.equal(run('=MATCH("x", A1:C4, 0)'), "#N/A", "MATCH needs one row or column");
+	assert.equal(run('=IFERROR(MATCH("x", B1:B4, 0), "missing")'), "missing");
+});
+
+test("whole-column XLOOKUP and VLOOKUP ask the resolver for the first matching row", () => {
+	const asked = [];
+	const lookup = (question) => { asked.push(question); return question.value === "ORD-1" ? { found: true, values: ["West"] } : { found: false }; };
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("ORD-1", A:A, C:C)', { lookup }), "West");
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("ORD-9", A:A, C:C, "none")', { lookup }), "none");
+	assert.equal(evaluateFormulaExpression('=VLOOKUP("ORD-1", A:H, 3, FALSE)', { lookup }), "West");
+	assert.equal(evaluateFormulaExpression('=VLOOKUP("ORD-9", A:H, 3, FALSE)', { lookup }), "#N/A");
+	assert.deepEqual(asked[0], { column: "A", value: "ORD-1", returns: ["C"] });
+	assert.deepEqual(asked[2], { column: "A", value: "ORD-1", returns: ["C"] }, "VLOOKUP counts columns from the table's first");
+	assert.equal(evaluateFormulaExpression('=VLOOKUP("ORD-1", A:H, 3)', { lookup }), "#VALUE!", "across the table only exact matches");
+	assert.equal(evaluateFormulaExpression('=VLOOKUP("ORD-1", A:C, 4, FALSE)', { lookup }), "#REF!");
+	assert.equal(evaluateFormulaExpression('=MATCH("ORD-1", A:A, 0)', { lookup }), "#VALUE!");
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("ORD-1", A:A, C1:C5)', { lookup, range: () => [1] }), "#VALUE!");
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("ORD-1", A:A, C:C)', { lookup: () => { throw new Error("#BUSY!"); } }), "#BUSY!");
+	// Loaded cells handed back are searched by the formula itself.
+	const loaded = () => ({ cells: ["ORD-2", "ord-1"], returns: [["East", "West"]] });
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("ORD-1", A:A, C:C)', { lookup: loaded }), "West");
+});

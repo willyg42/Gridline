@@ -272,6 +272,9 @@ happen. Anything else is a finding.
   `=COUNTIFS(C:C, "West", H:H, "Open")` and `=SUMIFS(E:E, C:C, "West", H:H, "Open")`
   match the row count and Net sales sum with both filters; conditions no row
   meets give 0.
+  `=XLOOKUP("<an order ID far down the table>", A:A, E:E)` shows that row's Net
+  sales, as a filter on that order ID does; `=VLOOKUP(…, A:G, 3, FALSE)` its
+  region; an ID that does not exist shows `#N/A`, or XLOOKUP's fourth argument.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all

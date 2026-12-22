@@ -225,7 +225,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('closeColumnsButton').click(); true");
 	});
 
-	await step("whole-column formulas such as =SUM(F:F), =COUNTIF(C:C, \"West\") and COUNTIFS cover every row of the table", async () => {
+	await step("whole-column formulas such as =SUM(F:F), =COUNTIF(C:C, \"West\"), COUNTIFS and XLOOKUP cover every row of the table", async () => {
 		const loadedSum = await page.eval("[...Array(dataRows().length).keys()].reduce((total, row) => total + Number(cellText(row, 5).replace(/,/g, '') || 0), 0)");
 		await typeFormula(2, 1, "=SUM(F:F)");
 		await page.eval("pressKey('Enter'); true");
@@ -259,6 +259,15 @@ export async function run(page, baseUrl) {
 		await typeFormula(6, 1, '=SUMIFS(F:F, C:C, "West", H:H, "Watch")');
 		await page.eval("pressKey('Enter'); true");
 		await page.until("cellText(6, 1) === '0'", "no West row is Watch", 20000);
+		// XLOOKUP and VLOOKUP over whole columns find a row far beyond the
+		// loaded ones: order ORD-1000000000 is the billionth row.
+		await typeFormula(7, 1, '=XLOOKUP("ORD-1000000000", A:A, D:D)');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(7, 1) === 'R6764'", "the billionth order's restaurant", 20000);
+		await typeFormula(8, 1, '=VLOOKUP("ORD-9999999999", A:H, 4, FALSE)');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(8, 1) === '#N/A'", "no such order", 20000);
+		for (const row of [7, 8]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		for (const row of [2, 3, 4, 5, 6]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		await page.until("cellText(2, 1) !== '2521134042822' && !/208,?065,?862/.test(cellText(3, 1)) && !/208,?065,?862/.test(cellText(5, 1))", "the cells cleared");
 	});

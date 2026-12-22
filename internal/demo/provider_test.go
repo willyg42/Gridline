@@ -603,3 +603,28 @@ func TestConditionalTotalsMeetEveryCondition(t *testing.T) {
 		t.Fatalf("%+v, want rows %d", totals, rows*repeats+restRows)
 	}
 }
+
+func TestLookupFindsTheFirstDemoRow(t *testing.T) {
+	result, err := Provider{}.Lookup(context.Background(), model.QuerySpec{}, model.LookupRequest{Column: "region", Value: "west", Returns: []string{"order_id", "status"}})
+	if err != nil || !result.Found || result.Values[0] != "ORD-0000000006" || result.Values[1] != "Strong" {
+		t.Fatalf("%+v %v", result, err)
+	}
+	byID, _ := Provider{}.Lookup(context.Background(), model.QuerySpec{}, model.LookupRequest{Column: "order_id", Value: "ORD-1000000000", Returns: []string{"restaurant"}})
+	if !byID.Found || byID.Values[0] != Row(999_999_999)["restaurant"] {
+		t.Fatalf("an order ID names its row: %+v", byID)
+	}
+	for _, value := range []any{"ORD-9999999999", "Atlantis", float64(1)} {
+		missing, _ := Provider{}.Lookup(context.Background(), model.QuerySpec{}, model.LookupRequest{Column: "region", Value: value, Returns: []string{"status"}})
+		if missing.Found || missing.Unavailable {
+			t.Fatalf("%v: %+v", value, missing)
+		}
+	}
+	number, _ := Provider{}.Lookup(context.Background(), model.QuerySpec{}, model.LookupRequest{Column: "transactions", Value: float64(917), Returns: []string{"order_id"}})
+	if !number.Found || number.Values[0] != "ORD-0000000002" {
+		t.Fatalf("820 + 97 = 917 is the second row: %+v", number)
+	}
+	sorted, _ := Provider{}.Lookup(context.Background(), model.QuerySpec{Sort: "net_sales"}, model.LookupRequest{Column: "region", Value: "West", Returns: []string{"status"}})
+	if !sorted.Unavailable {
+		t.Fatal("a sorted view stays with the loaded rows")
+	}
+}

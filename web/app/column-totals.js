@@ -5,7 +5,7 @@
 // agreed to read the whole table once (the same question as other whole-table
 // actions); until then the summary covers the loaded rows and says so.
 import { state } from "./state.js";
-import { columnTotals } from "./page-loading.js";
+import { columnLookup, columnTotals } from "./page-loading.js";
 import { largeScanQuestion } from "./scan-guard.js";
 
 const settleMs = 200;
@@ -24,10 +24,20 @@ const keyFor = (columns, when) => JSON.stringify([state.requestEpoch, state.sour
 // cells ask side by side.
 export function wholeColumnTotals(columns, rerender, { summary = true, when = null } = {}) {
 	if (!columns) return null;
-	const key = keyFor(columns, when);
+	return askWhole(keyFor(columns, when), (signal) => columnTotals(columns, signal, when), rerender, summary);
+}
+
+// wholeColumnLookup is the same for XLOOKUP and VLOOKUP over whole columns:
+// { status: "ready", totals } carries { found, values } once Snowflake has
+// looked the value up.
+export function wholeColumnLookup(question, rerender) {
+	return askWhole(keyFor(["lookup", question.column, question.returns], question.value), (signal) => columnLookup(question, signal), rerender, false, "Looking values up across the table");
+}
+
+function askWhole(key, ask, rerender, summary, action = "Totalling whole columns") {
 	const known = remembered.get(key);
 	if (known) return known.status === "unsupported" ? null : known;
-	if (largeScanQuestion("Totalling whole columns")) return null;
+	if (largeScanQuestion(action)) return null;
 	if (pending.has(key)) return { status: "loading" };
 	if (summary) {
 		if (summaryKey && summaryKey !== key) pending.get(summaryKey)?.cancel();
@@ -36,7 +46,7 @@ export function wholeColumnTotals(columns, rerender, { summary = true, when = nu
 	if (pending.size >= maximumPending) return { status: "loading" };
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
-		columnTotals(columns, controller.signal, when)
+		ask(controller.signal)
 			.then((totals) => {
 				if (totals === undefined || controller.signal.aborted) return;
 				remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported" });
