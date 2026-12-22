@@ -9,6 +9,8 @@ import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "
 import { showGoToDialog } from "./navigation.js";
 import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
+import { sortColumn } from "./filters-panel.js";
+import { state } from "./state.js";
 
 const recentKey = "gridline:recent-commands";
 
@@ -25,7 +27,19 @@ const runners = {
 		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");
 	},
 	shortcuts: () => showShortcutSheet(),
+	sortAscending: () => sortActiveColumn("asc"),
+	sortDescending: () => sortActiveColumn("desc"),
 };
+
+// The column of the active cell, as the sort commands mean it.
+function sortActiveColumn(direction) {
+	const column = state.page && !state.pivotResult ? state.page.columns[state.selection?.focusColumn] : null;
+	if (!column) {
+		showToast("Select a cell in the column to sort by.");
+		return;
+	}
+	sortColumn(column, direction);
+}
 
 let storage = null;
 let shown = [];

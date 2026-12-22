@@ -26,11 +26,15 @@ the source table.
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. The menu key or Shift+F10 opens it for the
   active cell.
-- Click a column header to sort it. Hold Shift and click more headers to sort
-  by up to four columns: later columns settle ties in the earlier ones, and the
-  headings are numbered 1, 2, 3 and 4. Shift+click a column again to reverse it,
-  or use Then sort in the right-click menu; a plain click goes back to one
-  column. Sorting, filtering and search all run in Snowflake over the whole table.
+- Click a column heading to select the column; Shift+click or drag across
+  headings to select several. Ctrl+Space selects the active cell's column and
+  Shift+Space its row.
+- To sort, open the column's ⌁ panel and choose a direction (A to Z, Smallest
+  to largest, Oldest to newest, or the reverse), or right-click the heading.
+  Shift+click a direction to add the column to the sort, up to four columns:
+  later columns settle ties in the earlier ones, and the headings are numbered
+  1, 2, 3 and 4. A plain click goes back to one column. Sorting, filtering and
+  search all run in Snowflake over the whole table.
 - The sort shows as chips beside the filter chips, above the grid: click a chip
   to reverse that column, or its × to remove it from the sort.
 - Where columns are hidden, a blue notch sits on the edge of the next heading
@@ -39,7 +43,7 @@ the source table.
   over their values.
 - **Rows available** is the size of the whole table. While a search or filter
   applies, **Matching rows** counts the rows it selects when you ask.
-- Click a column's letter to select the whole column, then **Column
+- Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
   the current search and filters. Numbers and dates get a ten-bar
@@ -74,6 +78,11 @@ without waiting. Until the exact count arrives, the scrollbar uses the
 estimate, and says "about". A filtered view uses it once you count its
 matching rows; before that the scrollbar spans the loaded rows. Ctrl+End goes
 to the table's last row once the rows are counted.
+
+Ctrl with an arrow goes to the edge of the data: the last filled cell before a
+blank, or across blanks to the next filled cell. When the filled cells run to
+the end of the loaded rows, it goes on to the table's first or last row; the
+rows in between are not read, so a blank among them is not a stop.
 
 ## Editing and formulas
 

@@ -187,7 +187,7 @@ class Page {
 		const keys = {
 			Tab: [9, "Tab", ""], Enter: [13, "Enter", "\r"], Escape: [27, "Escape", ""], " ": [32, "Space", " "],
 			ArrowLeft: [37, "ArrowLeft", ""], ArrowUp: [38, "ArrowUp", ""], ArrowRight: [39, "ArrowRight", ""], ArrowDown: [40, "ArrowDown", ""],
-			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""],
+			Home: [36, "Home", ""], End: [35, "End", ""], F2: [113, "F2", ""], Delete: [46, "Delete", ""],
 		};
 		const [code, name, text] = keys[key] || [key.toUpperCase().charCodeAt(0), `Key${key.toUpperCase()}`, key];
 		const modifiers = (alt ? 1 : 0) | (ctrl ? 2 : 0) | (shift ? 8 : 0);
@@ -255,6 +255,16 @@ const helpers = `
 	window.isOff = (element) => Boolean(element && (element.disabled || element.getAttribute('aria-disabled') === 'true'));
 	window.dataRows = () => [...document.querySelectorAll('#gridBody tr')].filter((tr) => tr.querySelector('td[data-column="0"]')?.textContent.trim());
 	window.sortLabel = (name) => [...document.querySelectorAll('#gridHead th.sortable .column-label')].find((label) => label.textContent.includes(name));
+	// sortColumn sorts by a column through its ⌁ panel: ascending, or descending
+	// when it already leads ascending, and closes the panel again.
+	window.sortColumn = (name) => {
+		const label = window.sortLabel(name);
+		const ascending = / ↑1?$/.test(label.textContent);
+		label.closest('th').querySelector('.column-filter-button').click();
+		$(ascending ? 'sortDescendingButton' : 'sortAscendingButton').click();
+		$('closeFilterButton').click();
+		return true;
+	};
 	window.fire = (element, type, init) => element.dispatchEvent(new Event(type, { bubbles: true, ...(init || {}) }));
 	// fileMenu opens the File menu the way a person does and chooses an item in it.
 	window.fileMenu = (selector) => {

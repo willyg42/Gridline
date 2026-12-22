@@ -36,3 +36,24 @@ export function navigationTarget(key, ctrl, at, size, screenRows) {
 export function screenRowCount(viewportHeight, headerHeight, rowHeight) {
 	return Math.max(1, Math.floor((viewportHeight - headerHeight) / rowHeight) - 1);
 }
+
+// dataEdge is where Ctrl with an arrow lands along one row or column, as in
+// other spreadsheets: from a filled cell whose neighbour is filled, the last
+// filled cell before a blank; otherwise the next filled cell. filled(i) says
+// whether position i holds a value; positions run from 0 to length - 1. When
+// no stop is found the move runs to the end, and reachedEnd says so, because
+// beyond the loaded rows the table may go on.
+export function dataEdge(filled, length, from, step) {
+	const last = length - 1;
+	const inside = (index) => index >= 0 && index <= last;
+	let at = from;
+	if (!inside(at + step)) return { index: at, reachedEnd: true };
+	if (filled(at) && filled(at + step)) {
+		while (inside(at + step) && filled(at + step)) at += step;
+		return { index: at, reachedEnd: !inside(at + step) };
+	}
+	at += step;
+	while (inside(at) && !filled(at)) at += step;
+	if (inside(at)) return { index: at, reachedEnd: false };
+	return { index: at - step, reachedEnd: true };
+}

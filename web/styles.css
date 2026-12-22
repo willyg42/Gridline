@@ -592,6 +592,9 @@ kbd { padding: var(--space-half) var(--space-1); border: 1px solid var(--grey-88
 .filter-panel[hidden], .filter-chips[hidden], .columns-panel[hidden], .pivot-panel[hidden], .pivot-banner[hidden] { display: none; }
 .filter-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: var(--space-3); }
 .filter-panel-heading strong, .filter-panel-heading span { display: block; }
+.filter-sort { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); }
+.filter-sort span { color: var(--muted); margin-right: auto; }
+.filter-sort button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .filter-panel-heading strong { font-size: 13px; }
 .filter-panel-heading span { margin-top: var(--space-half); color: var(--muted); font-size: 10px; }
 .filter-panel-heading button { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); font-size: 19px; }
@@ -980,7 +983,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid th.pivot-field-label { cursor: pointer; }
 .pivot-value { text-align: right; font-variant-numeric: tabular-nums; }
 .column-heading { display: grid; grid-template-columns: 24px minmax(0, 1fr) 22px; align-items: center; gap: var(--space-1); }
-.column-label { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.column-label { overflow: hidden; text-overflow: ellipsis; }
 .column-select-handle { width: 22px; height: 21px; padding: 0; border: 0; border-radius: 5px; background: var(--line); color: var(--text-muted); font: 9px "DM Sans", sans-serif; font-weight: 800; }
 .column-select-handle:hover { background: var(--blue-91); color: var(--blue-text); }
 .column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }

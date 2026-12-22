@@ -8,7 +8,7 @@ import { actions } from "./actions.js";
 import { formatDateValue, formatNumericValue, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { showToast } from "./toast.js";
-import { sortArrow, sortOnly, sortWith } from "./sort-model.js";
+import { sortArrow } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
@@ -176,23 +176,18 @@ function buildHeader(window) {
 	label.className = "column-label";
     const arrow = sortArrow(state, column.key);
 	label.textContent = column.label + arrow;
-	label.title = column.calculated ? column.expression : column.sortable ? `Sort by ${column.label} (Shift+click to sort by several columns)` : column.label;
-	label.addEventListener("click", (event) => {
-		event.stopPropagation();
-		if (!column.sortable) return;
-		if (event.shiftKey) {
-			const next = sortWith(state, column.key);
-			if (!next) {
-				showToast("Sort by at most four columns.");
-				return;
-			}
-			Object.assign(state, next);
-			actions.resetPaging(`Adding ${column.label} to the sort…`);
-			return;
-		}
-		Object.assign(state, sortOnly(state, column.key));
-		const directionLabel = state.direction === "asc" ? "ascending" : "descending";
-		actions.resetPaging(`Sorting by ${column.label} (${directionLabel})…`);
+	label.title = column.calculated ? column.expression : column.label;
+	// Pressing a heading selects its column, as in other spreadsheets; Shift
+	// extends, and dragging across headings selects each one passed. Sorting is
+	// in the column's ⌁ panel and its right-click menu.
+	cell.addEventListener("mousedown", (event) => {
+		if (event.button > 0 || event.target.closest?.("button, .column-resizer")) return;
+		event.preventDefault();
+		selectColumn(columnIndex, event.shiftKey);
+		state.draggingColumns = true;
+	});
+	cell.addEventListener("mouseover", () => {
+		if (state.draggingColumns) selectColumn(columnIndex, true);
 	});
 	const filterButton = document.createElement("button");
 	filterButton.type = "button";

@@ -15,14 +15,7 @@ function fromKeys(keys) {
 	return first ? { sort: first.column, direction: first.direction, thenBy: rest } : { sort: "", direction: "asc", thenBy: [] };
 }
 
-// sortOnly is a plain click: sort by this column alone, reversing it when it
-// already leads an ascending sort.
-export function sortOnly(view, column) {
-	const first = sortKeys(view)[0];
-	return { sort: column, direction: first?.column === column && first.direction === "asc" ? "desc" : "asc", thenBy: [] };
-}
-
-// sortWith is Shift+click: reverse the column if it is already a key, else add
+// sortWith is Shift+click on a sort button: reverse the column if it is already a key, else add
 // it after the others. It returns null when the list is full.
 export function sortWith(view, column, direction) {
 	const keys = sortKeys(view);
@@ -65,4 +58,18 @@ export function sortChips(view, labelFor) {
 		text: `${keys.length > 1 ? `${index + 1}. ` : ""}${labelFor(key.column)} ${key.direction === "desc" ? "↓" : "↑"}`,
 		title: `Sorted ${key.direction === "desc" ? "descending" : "ascending"}${index ? `, after ${index === 1 ? "the first key" : `${index} keys`}` : ""}. Click to reverse.`,
 	}));
+}
+
+// sortWords names the two directions the way other spreadsheets do for the
+// column's type.
+export function sortWords(type) {
+	if (["number", "currency", "percent"].includes(type)) return { asc: "Smallest to largest", desc: "Largest to smallest" };
+	if (["date", "timestamp", "datetime"].includes(type)) return { asc: "Oldest to newest", desc: "Newest to oldest" };
+	return { asc: "A to Z", desc: "Z to A" };
+}
+
+// sortedAs is the direction this column leads the sort in, or "".
+export function sortedAs(view, column) {
+	const first = sortKeys(view)[0];
+	return first?.column === column ? first.direction : "";
 }
