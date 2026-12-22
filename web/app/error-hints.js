@@ -33,6 +33,10 @@ const explanations = {
 		summary: "did not find the value it looked up.",
 		detail: "No row in the range matches. Check the value and the range, or that the rows holding it are loaded.",
 	},
+	"#BUSY!": {
+		summary: "is being worked out in Snowflake.",
+		detail: "A whole-column reference such as F:F covers every row of the table, so Snowflake adds it up. The cell fills in when it answers.",
+	},
 	"#FORMULA!": {
 		summary: "could not be read.",
 		detail: "A function may have the wrong number of arguments, or a bracket or operator is out of place. Edit the cell to see where.",

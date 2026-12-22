@@ -9,6 +9,7 @@ test("parses rectangular tabular text with quoted tabs and newlines", () => {
 test("translates relative references while preserving absolute references and strings", () => {
 	assert.equal(translateFormula('=SUM(A1:$B2)+C$3+$D$4&"A1"', 2, 1), '=SUM(B3:$B4)+D$3+$D$4&"A1"');
 	assert.equal(translateFormula("=A1", 0, 0), "=A1");
+	assert.equal(translateFormula("=SUM(F:F)/COUNT($F:G)", 5, 1), "=SUM(G:G)/COUNT($F:H)", "whole columns move sideways only");
 	assert.throws(() => translateFormula("=A1", -1, 0), /invalid cell reference/);
 });
 

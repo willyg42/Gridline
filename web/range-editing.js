@@ -73,6 +73,18 @@
 				continue;
 			}
 			if (!quoted) {
+				// A whole-column reference (F:F) moves sideways only.
+				const columns = formula.slice(index).match(/^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_])/);
+				if (columns && !/[A-Za-z0-9_$]/.test(formula[index - 1] || "")) {
+					const move = (fixed, letters) => {
+						const column = columnIndex(letters) + (fixed ? 0 : columnDelta);
+						if (column < 0) throw new Error("The pasted formula would create an invalid cell reference");
+						return `${fixed}${columnLetters(column)}`;
+					};
+					result += `${move(columns[1], columns[2])}:${move(columns[3], columns[4])}`;
+					index += columns[0].length;
+					continue;
+				}
 				const match = formula.slice(index).match(/^\$?[A-Za-z]+\$?\d+/)?.[0];
 				const before = formula[index - 1] || "";
 				const after = match ? formula[index + match.length] || "" : "";

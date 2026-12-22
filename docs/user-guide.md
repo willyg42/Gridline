@@ -104,6 +104,13 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
 - Cell formulas work on the rows currently loaded. They support cell references,
   ranges, parentheses, comparisons, `+`, `-`, `*`, `/`, `^`, `&`, aggregates,
   conditionals, logical, text and basic date functions.
+- A whole-column reference such as `=SUM(F:F)` covers every row of the table,
+  in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
+  `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
+  Values you typed over in the grid are not included. A table of more than 100
+  million rows asks once before the first whole-table read; until then, and
+  for a calculated column worked out in the browser, `F:F` covers the loaded
+  rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes.
 - Delete or Backspace clears a selection. Drag the fill handle at the

@@ -134,3 +134,20 @@ test("ROUND rounds halves away from zero, like the warehouse", () => {
 	assert.equal(run("=ROUND(-1.255, 2)"), -1.26);
 	assert.equal(run("=ROUND(1234, -2)"), 1200);
 });
+
+test("whole-column references take totals from the resolver, alone or with other values", () => {
+	const totals = { totals: { numbers: 4, sum: 100, minimum: 5, maximum: 60 } };
+	const columns = () => totals;
+	assert.equal(evaluateFormulaExpression("=SUM(F:F)", { columns }), 100);
+	assert.equal(evaluateFormulaExpression("=AVERAGE(F:F)", { columns }), 25);
+	assert.equal(evaluateFormulaExpression("=COUNT(F:F)", { columns }), 4);
+	assert.equal(evaluateFormulaExpression("=MIN(F:F, 2)", { columns }), 2);
+	assert.equal(evaluateFormulaExpression("=MAX($F:$G)", { columns }), 60);
+	assert.equal(evaluateFormulaExpression("=SUM(F:F, 1, 2)", { columns }), 103);
+	assert.equal(evaluateFormulaExpression("=SUM(F:F)/COUNT(F:F)", { columns }), 25);
+	assert.equal(evaluateFormulaExpression("=MIN(F:F)", { columns: () => ({ totals: { numbers: 0, sum: null } }) }), "#VALUE!");
+	assert.equal(evaluateFormulaExpression("=LEN(F:F)", { columns }), "#VALUE!", "only the five aggregates take whole columns");
+	assert.equal(evaluateFormulaExpression("=SUM(F:F)", { columns: () => { throw new Error("#BUSY!"); } }), "#BUSY!");
+	// Loaded values still work when the resolver hands back an array.
+	assert.equal(evaluateFormulaExpression("=SUM(F:F)", { columns: () => [1, 2, "x"] }), 3);
+});
