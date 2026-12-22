@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.107.0 - 2026-12-21
+
 ### Changed
 
 - Ctrl+Down and Ctrl+Up past the loaded rows now ask Snowflake where the data
