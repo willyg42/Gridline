@@ -79,6 +79,22 @@
 			return response.json();
 		}
 
+		// askSession posts a question about the session's whole result. A view the
+		// provider cannot answer for gives null.
+		async function askSession(query, path, body, signal, epoch, fallback) {
+			const ask = async () => fetchImpl(`/api/v1/query-sessions/${encodeURIComponent(await ensure(query, signal, epoch))}/${path}`, {
+				method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+			});
+			let response = await ask();
+			if (response.status === 410) {
+				rememberSession(null);
+				response = await ask();
+			}
+			if (response.status === 501) return null;
+			if (!response.ok) throw new Error(await responseError(response, fallback));
+			return response.json();
+		}
+
 		return {
 			ensure,
 			page(query, cursor, signal, epoch) {
@@ -91,18 +107,14 @@
 			},
 			// dataEdge asks where Ctrl with Up or Down lands beyond the loaded
 			// rows: { row, exact, rows }, or null when this view cannot say.
-			async dataEdge(query, edge, signal, epoch) {
-				const ask = async () => fetchImpl(`/api/v1/query-sessions/${encodeURIComponent(await ensure(query, signal, epoch))}/data-edge`, {
-					method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edge), signal,
-				});
-				let response = await ask();
-				if (response.status === 410) {
-					rememberSession(null);
-					response = await ask();
-				}
-				if (response.status === 501) return null;
-				if (!response.ok) throw new Error(await responseError(response, "Could not find the end of the data"));
-				return response.json();
+			dataEdge(query, edge, signal, epoch) {
+				return askSession(query, "data-edge", edge, signal, epoch, "Could not find the end of the data");
+			},
+			// findNext asks for the next row beyond the loaded rows with a cell
+			// that contains the text: { row, found, exact, rows }, or null when
+			// this view cannot say.
+			findNext(query, find, signal, epoch) {
+				return askSession(query, "find", find, signal, epoch, "Could not search the whole table");
 			},
 			clear() { rememberSession(null); },
 		};

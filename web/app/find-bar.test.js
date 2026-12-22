@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { elements }, find] = await loadBrowserModules(["./state.js", "./elements.js", "./find-bar.js"]);
+const [{ state, querySessionClient }, { elements }, find] = await loadBrowserModules(["./state.js", "./elements.js", "./find-bar.js"]);
 
 const field = (value = "") => ({ value, hidden: true, disabled: false, textContent: "", classList: { toggle() {} }, focus() {}, select() {} });
 
@@ -14,6 +14,9 @@ function setUp(query) {
 	};
 	state.values = {};
 	state.formulas = {};
+	// Only these rows are loaded, with nothing beyond them.
+	state.pageSegments = [{ pageIndex: 1, page: { nextCursor: "" } }];
+	state.pageRowNumbers = [1, 2, 3];
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
 	Object.assign(elements, { findBar: field(), findInput: field(query), findStatus: field(), findPrevious: field(), findNext: field(), grid: { focus() {} },
 		body: { querySelector: () => null, querySelectorAll: () => [] }, head: { querySelector: () => null, querySelectorAll: () => [] },
@@ -46,4 +49,48 @@ test("no match says so and disables the arrows", () => {
 	find.stepFind(1, true);
 	assert.equal(elements.findStatus.textContent, "No matches in the loaded rows");
 	assert.equal(elements.findNext.disabled, true);
+});
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function withMoreRows(query) {
+	setUp(query);
+	state.pageSegments = [{ pageIndex: 1, page: { nextCursor: "c2" } }];
+	state.pageRowNumbers = [1, 2, 3];
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 };
+}
+
+test("past the last loaded match, Enter asks Snowflake, starts again from the top once, then says there are none", async () => {
+	withMoreRows("ann");
+	const asked = [];
+	querySessionClient.findNext = async (query, find) => { asked.push(find); return { found: false, exact: true, row: find.row, rows: 900 }; };
+	find.stepFind(1);
+	assert.equal(elements.findStatus.textContent, "Searching the whole table in Snowflake…");
+	await settle(); await settle();
+	assert.deepEqual(asked, [
+		{ text: "ann", columns: ["name", "city"], row: 3, direction: "down" },
+		{ text: "ann", columns: ["name", "city"], row: 0, direction: "down" },
+	]);
+	assert.equal(elements.findStatus.textContent, "No matches in the whole table");
+});
+
+test("a search that stops at its limit says so, and Enter goes on from there", async () => {
+	withMoreRows("zzz");
+	const asked = [];
+	querySessionClient.findNext = async (query, find) => { asked.push(find.row); return { found: false, exact: false, row: find.row + 100000, rows: 5000000 }; };
+	find.stepFind(1);
+	await settle();
+	assert.equal(elements.findStatus.textContent, "No match in the next 100,000 rows. Enter keeps looking");
+	find.stepFind(1);
+	await settle();
+	assert.deepEqual(asked, [3, 100003]);
+});
+
+test("a view that cannot be searched beyond the loaded rows wraps within them", async () => {
+	withMoreRows("ann");
+	querySessionClient.findNext = async () => null;
+	find.stepFind(1);
+	await settle();
+	assert.deepEqual([state.selection.focusRow, state.selection.focusColumn], [0, 0]);
+	assert.equal(elements.findStatus.textContent, "1 of 2");
 });
