@@ -16,7 +16,8 @@ export function renderNoRows() {
 	const empty = Boolean(state.page) && !state.pivotResult && state.page.rows.length === 0;
 	panel.hidden = !empty;
 	if (!empty) return;
-	const view = noRowsView({ search: state.search, filters: state.filters, columns: state.availableColumns });
+	// The page's own columns name what only it has, such as the count of a unique-rows view.
+	const view = noRowsView({ search: state.search, filters: state.filters, columns: [...state.availableColumns, ...(state.page?.columns || [])] });
 	elements.noRowsTitle.textContent = view.title;
 	elements.noRowsDetail.textContent = view.detail;
 	elements.noRowsItems.replaceChildren(...view.items.map((item) => {

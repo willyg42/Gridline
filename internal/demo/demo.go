@@ -42,6 +42,9 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return model.QueryPage{}, errors.New("unknown demo source")
 	}
+	if spec.Unique {
+		return uniqueQuery(ctx, spec)
+	}
 	if spec.Sort == "" {
 		spec.Sort = "order_id"
 	}

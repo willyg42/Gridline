@@ -178,6 +178,8 @@ export const elements = {
 	confirmPastePreview: document.querySelector("#confirmPastePreviewButton"),
 	activeViewName: document.querySelector("#activeViewName"),
 	filterButton: document.querySelector("#filterButton"),
+	uniqueRowsToggle: document.querySelector("#uniqueRowsToggle"),
+	matchingLabel: document.querySelector("#matchingLabel"),
 	filterPanel: document.querySelector("#filterPanel"),
 	sortAscending: document.querySelector("#sortAscendingButton"),
 	sortDescending: document.querySelector("#sortDescendingButton"),

@@ -15,7 +15,7 @@ import (
 // out once, in an inner query, then counted (filled cells, as the browser
 // counts them) and, for number columns, summed.
 func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return model.Totals{}, err
 	}

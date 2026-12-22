@@ -87,6 +87,12 @@ type Provider struct {
 	// runSaved runs a saved-result query and returns its query id; nil uses
 	// the driver (tests replace it, since the scripted database has no query ids).
 	runSaved func(ctx context.Context, query string, args []any) (string, error)
+	// grouped is set on a provider that reads unique rows (unique_rows.go): its
+	// source is a grouping query, whose values sourceArgs binds ahead of every
+	// other value after the select list.
+	grouped    bool
+	sourceArgs []any
+	available  []model.Column // the grouped table's columns, as its pages list them
 }
 
 type snowflakeColumn struct {

@@ -8,6 +8,7 @@ import { maximumPinnedColumns, state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { isCalculatedColumnKey } from "./paging.js";
+import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { clampIndex } from "./selection.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { currentFittedWidths } from "./column-fit.js";
@@ -31,12 +32,15 @@ export function normalizeColumnLayout() {
 // applyColumnLayoutToPage rebuilds the grid's column list from the layout.
 export function applyColumnLayoutToPage() {
 	if (!state.page) return;
-	state.page.columns = layoutedColumns({
+	// A unique-rows page ends with the count of rows each combination stands for,
+	// which no layout lists.
+	const count = state.page.columns.find((column) => column.key === uniqueRowsColumn);
+	state.page.columns = [...layoutedColumns({
 		layout: state.columnLayout,
 		returnedKeys: new Set(state.page.columns.filter((column) => !column.calculated).map((column) => column.key)),
 		metadata: new Map(state.availableColumns.map((column) => [column.key, column])),
 		fitted: currentFittedWidths(),
-	});
+	}).filter((column) => column.key !== uniqueRowsColumn), ...(count ? [{ ...count, width: state.columnLayout.widths[count.key] || count.width, pinned: false }] : [])];
 }
 
 // applyLocalColumnLayout is for changes that need no new data from the server

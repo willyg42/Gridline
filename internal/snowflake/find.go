@@ -22,7 +22,7 @@ const findColumnKey = "__calculated__gridline_find"
 // column is read onward through the same offset query as the session's pages,
 // at most model.FindScanLimit rows, so rows are counted in the pages' order.
 func (provider *Provider) FindNext(parent context.Context, spec model.QuerySpec, request model.FindRequest) (model.FindResult, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return model.FindResult{}, err
 	}
@@ -55,7 +55,7 @@ func (provider *Provider) FindNext(parent context.Context, spec model.QuerySpec,
 	narrowed := withFind
 	narrowed.Columns = []string{findColumnKey}
 	narrowed.Limit = length
-	page, err := provider.QueryAt(parent, narrowed, offset)
+	page, err := scoped.queryAtCurrent(parent, narrowed, offset)
 	if err != nil {
 		return model.FindResult{}, err
 	}

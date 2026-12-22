@@ -134,6 +134,7 @@ export function createQuerySnapshot() {
 	return {
 		source: state.source, pageSize: state.pageSize, sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy),
 		search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), columns: requestedColumnKeys(),
+		...(state.unique ? { unique: true } : {}),
 		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 	};
 }

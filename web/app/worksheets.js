@@ -79,7 +79,7 @@ export function saveWorksheetTable() {
 	if (table) {
 		table.source = state.source;
 		table.columnLayout = state.columnLayout;
-		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, pageSize: state.pageSize, pivot: state.pivot };
+		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique === true, pageSize: state.pageSize, pivot: state.pivot };
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;

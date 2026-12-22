@@ -46,7 +46,7 @@ type snowflakeCursor struct {
 }
 
 func (provider *Provider) Query(parent context.Context, spec model.QuerySpec) (model.QueryPage, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return model.QueryPage{}, err
 	}
@@ -54,15 +54,22 @@ func (provider *Provider) Query(parent context.Context, spec model.QuerySpec) (m
 }
 
 func (provider *Provider) QueryAt(parent context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
-	scoped, err := provider.providerForSource(parent, spec.Source)
+	scoped, spec, err := provider.providerForSpec(parent, spec)
 	if err != nil {
 		return model.QueryPage{}, err
 	}
-	if spec.Sort == "" && len(scoped.cursorColumns) > 0 {
-		spec.Sort = scoped.cursorColumns[0].name
+	return scoped.queryAtCurrent(parent, spec, offset)
+}
+
+// queryAtCurrent is QueryAt on a provider already scoped to the definition's
+// source, as the questions that read rows onward (find, data edges) need: a
+// unique-rows provider cannot be found again by source name.
+func (provider *Provider) queryAtCurrent(parent context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
+	if spec.Sort == "" && len(provider.cursorColumns) > 0 {
+		spec.Sort = provider.cursorColumns[0].name
 	}
 	spec.Cursor = encodeSnowflakeCursor(snowflakeCursor{Offset: offset})
-	page, err := scoped.queryOffsetCurrent(parent, spec)
+	page, err := provider.queryOffsetCurrent(parent, spec)
 	if err != nil {
 		return model.QueryPage{}, err
 	}
@@ -392,6 +399,10 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 		}
 	}
 	availableColumns := append(provider.uiColumns(), calculatedUIColumns(plan.Calculations)...)
+	if provider.grouped {
+		// The table's own columns, not the grouping's, which the count is not one of.
+		availableColumns = provider.available
+	}
 	page := model.QueryPage{
 		Columns: returnedColumns, AvailableColumns: availableColumns, Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(statement, arguments), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
@@ -486,7 +497,7 @@ func (provider *Provider) buildOffsetQueryPlan(spec model.QuerySpec) (offsetQuer
 WHERE %s
   AND %s`, provider.source, searchSQL, filterSQL)
 	whereSQL := baseSQL + orderSQL
-	whereArgs := append(searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns))), filterArgs...)
+	whereArgs := append(append(append([]any{}, provider.sourceArgs...), searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...), filterArgs...)
 	query := "SELECT " + selectSQL + "\n" + whereSQL + "\nLIMIT ? OFFSET ?"
 	args := append(append(append([]any{}, projectionArgs...), whereArgs...), spec.Limit+1, cursor.Offset)
 	return offsetQueryPlan{SQL: query, Args: args, Projections: projections, Calculations: calculations, Cursor: cursor,

@@ -32,6 +32,7 @@ import { loadConnections, registerConnectionEvents } from "./app/connections.js"
 import { activeConnectedTable } from "./app/workbook-access.js";
 import { closeColumnsPanel, registerColumnsPanelEvents, restoreColumnLayout } from "./app/columns-panel.js";
 import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
+import { bindUniqueRows } from "./app/unique-rows.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents } from "./app/conditional-format.js";
 import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
@@ -88,6 +89,7 @@ registerScrollRailEvents();
 registerContextMenuEvents();
 registerColumnsPanelEvents();
 registerFilterEvents();
+bindUniqueRows();
 registerColumnStatsEvents();
 registerConditionalFormatEvents();
 registerPivotEvents();
