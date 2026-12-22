@@ -181,9 +181,9 @@ export function findNextRow(find, signal) {
 
 // columnTotals asks for the summary of whole columns over every row; null when
 // this view cannot say.
-export function columnTotals(columns, signal, when = null) {
+export function columnTotals(columns, signal, when = null, rows = null) {
 	const context = createRequestContext();
-	return querySessionClient.totals(context.query, columns, signal, context.epoch, when).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+	return querySessionClient.totals(context.query, columns, signal, context.epoch, when, rows).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
 }
 
 // columnLookup asks for the first row whose column equals a value.

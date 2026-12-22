@@ -20,3 +20,9 @@ test("the summary over every row leads with how many rows it covers", () => {
 		["All 5,000,000 rows", "Count 5,000,000", "Sum 10", "Average 2", "Min 1", "Max 3"]);
 	assert.deepEqual(totalsParts({ rows: 9, count: 8, sum: null }, count, plain), ["All 9 rows", "Count 8"]);
 });
+
+test("totals over a selected stretch lead with the rows they cover", async () => {
+	const { totalsParts: parts } = await import("./column-totals-model.js");
+	const text = parts({ rows: 9, count: 9, sum: 90, average: 10, minimum: 1, maximum: 19 }, String, String, { from: 2, to: 10 });
+	assert.deepEqual(text.slice(0, 3), ["Rows 2–10", "Count 9", "Sum 90"]);
+});

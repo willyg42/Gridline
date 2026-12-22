@@ -628,3 +628,35 @@ func TestLookupFindsTheFirstDemoRow(t *testing.T) {
 		t.Fatal("a sorted view stays with the loaded rows")
 	}
 }
+
+func TestTotalsOverAStretchOfDemoRows(t *testing.T) {
+	check := func(from, to int64) {
+		t.Helper()
+		totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: from, To: to}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sum, minimum, maximum int64 = 0, 1 << 62, -1
+		for index := from - 1; index < to; index++ {
+			value := Row(index)["transactions"].(int64)
+			sum += value
+			minimum, maximum = min(minimum, value), max(maximum, value)
+		}
+		if totals.Rows != to-from+1 || *totals.Sum != float64(sum) || *totals.Minimum != float64(minimum) || *totals.Maximum != float64(maximum) {
+			t.Fatalf("rows %d-%d: %+v, want sum %d min %d max %d", from, to, totals, sum, minimum, maximum)
+		}
+	}
+	check(1, 1)
+	check(7, 300)
+	check(2_399, 7_205)
+	check(1_000_000, 1_010_000)
+	far, _ := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 2, To: RowCount}})
+	whole, _ := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"transactions"}})
+	if far.Rows != RowCount-1 || *far.Sum != *whole.Sum-float64(Row(0)["transactions"].(int64)) {
+		t.Fatalf("all but the first row: %+v against %+v", far, whole)
+	}
+	sorted, _ := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "net_sales"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 1, To: 9}})
+	if !sorted.Unavailable {
+		t.Fatal("a sorted stretch stays with the loaded rows")
+	}
+}

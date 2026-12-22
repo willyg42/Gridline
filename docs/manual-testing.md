@@ -310,6 +310,10 @@ happen. Anything else is a finding.
   waiting for the count, and a column with blanks stops at the same cell it
   would with every row loaded (sorted and filtered too). A run longer than
   100,000 rows stops with a note, and pressing again continues; Ctrl+Space and Shift+Space select the column and row.
+- Ctrl+Shift+Down from a cell in a full number column selects to the last row:
+  the name box shows the whole range, the summary leads with "Rows 2–…" and its
+  sum matches the column's total minus the rows above. Shift+Up shortens it by
+  a row from the same start.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such.

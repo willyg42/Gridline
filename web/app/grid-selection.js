@@ -31,6 +31,7 @@ export function selectCell(row, column, options = {}) {
 }
 
 export function extendCellSelection(row, column, scroll = true) {
+	delete state.selection.span;
 	state.selection.mode = "cells";
 	state.selection.focusRow = clampRow(row);
 	state.selection.focusColumn = clampColumn(column);
@@ -72,7 +73,7 @@ export function clampColumn(column) {
 }
 
 export function selectionBounds() {
-	return selectionBoundsFor(state.selection, state.page.rows.length, state.page.columns.length);
+	return selectionBoundsFor(state.selection, state.page.rows.length, state.page.columns.length, state.selection.span ? state.pageRowNumbers : null);
 }
 
 function scrollColumnIntoView(columnIndex) {
@@ -182,7 +183,8 @@ function renderFormulaError(value) {
 }
 
 export function renderSelectionSummary(bounds = selectionBounds()) {
-	const partial = coversLoadedRowsOnly(bounds);
+	if (state.selection.span && renderSpanSummary(bounds)) return;
+	const partial = coversLoadedRowsOnly(bounds) || Boolean(state.selection.span);
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
@@ -217,6 +219,26 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 	renderColumnStatsButton();
 }
 
+// renderSpanSummary sums a selection that runs past the loaded rows over the
+// rows it covers, in Snowflake. Returns false where that cannot be asked, so
+// the loaded rows are summed instead, and say so.
+function renderSpanSummary(bounds) {
+	const { span } = state.selection;
+	const columns = totalsColumns({ mode: "columns", startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true });
+	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
+	if (whole?.status === "ready") {
+		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), formatSummaryNumber, span).join("  ·  ");
+		renderColumnStatsButton();
+		return true;
+	}
+	if (whole?.status === "loading") {
+		elements.selectionSummary.textContent = `Rows ${number.format(span.from)}–${number.format(span.to)}  ·  totalling in Snowflake…`;
+		renderColumnStatsButton();
+		return true;
+	}
+	return false;
+}
+
 // A column selection looks like the whole column. When the table has more rows
 // than the browser holds, the summary says what it covers.
 export function coversLoadedRowsOnly(bounds = selectionBounds()) {
@@ -233,5 +255,8 @@ export function selectedCellCount(bounds = selectionBounds()) {
 // currentSelectionReference names the selected range the way a spreadsheet does ("B3:D9").
 export function currentSelectionReference() {
 	if (!state.page?.rows.length || !state.page.columns.length) return "A1";
-	return rangeReference(selectionBounds(), columnIndexToLetters, actions.globalRowNumber);
+	const bounds = selectionBounds();
+	const { span } = state.selection;
+	if (span) return `${columnIndexToLetters(bounds.startColumn)}${span.from}:${columnIndexToLetters(bounds.endColumn)}${span.to}`;
+	return rangeReference(bounds, columnIndexToLetters, actions.globalRowNumber);
 }

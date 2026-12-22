@@ -15,6 +15,15 @@ type TotalsRequest struct {
 	// When keeps only the rows whose columns meet every criterion, as COUNTIF
 	// and COUNTIFS do. Rows is then the number of rows that meet them all.
 	When []TotalsCondition `json:"when,omitempty"`
+	// Rows limits the totals to a stretch of the result, counted from 1 in the
+	// session's order, as a selection made with Ctrl+Shift and an arrow covers.
+	Rows *RowRange `json:"rows,omitempty"`
+}
+
+// RowRange is the rows From through To of a session's result, counted from 1.
+type RowRange struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
 }
 
 // MaximumTotalsConditions is how many criteria one totals request may combine.
@@ -65,6 +74,9 @@ func (request *TotalsRequest) Validate() error {
 		if request.Columns[index] == "" {
 			return errors.New("choose a column")
 		}
+	}
+	if request.Rows != nil && (request.Rows.From < 1 || request.Rows.To < request.Rows.From || request.Rows.To > 1_000_000_000_000) {
+		return errors.New("choose rows from 1 onward, the first before the last")
 	}
 	if len(request.When) > MaximumTotalsConditions {
 		return fmt.Errorf("totals take at most %d conditions", MaximumTotalsConditions)

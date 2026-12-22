@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Ctrl+Shift+Down, Ctrl+Shift+Up, Ctrl+Shift+End and Ctrl+Shift+Home select on
+  past the loaded rows, to the end of the data or the table, and the summary
+  under the grid totals exactly the rows selected in Snowflake.
+
 - MAXIFS and MINIFS, over whole columns in Snowflake as SUMIFS is, and INDEX
   within ranges, for INDEX and MATCH together.
 - CONTRIBUTING.md sets out what version numbers promise and what Gridline must
