@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.103.0 - 2026-12-21
+
 ### Added
 
 - Ctrl+Space selects the column and Shift+Space the row.
