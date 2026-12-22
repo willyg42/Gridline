@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- MAXIFS and MINIFS, over whole columns in Snowflake as SUMIFS is, and INDEX
+  within ranges, for INDEX and MATCH together.
+- CONTRIBUTING.md sets out what version numbers promise and what Gridline must
+  meet before 1.0.
+
 - XLOOKUP, VLOOKUP and MATCH in cell formulas. With whole columns, such as
   `=XLOOKUP("ORD-0000000042", A:A, E:E)`, Snowflake finds the first matching
   row across the whole table, in the order on screen. No match shows `#N/A`.

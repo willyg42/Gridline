@@ -8,7 +8,7 @@ Include what you found, how to reproduce it, and the version (`gridline --versio
 
 ## Supported versions
 
-Gridline is pre-1.0. Only the latest release receives security fixes.
+Gridline is pre-1.0. Only the latest release receives security fixes. From 1.0, the policy in [CONTRIBUTING.md](CONTRIBUTING.md#after-10) applies.
 
 ## Security model
 

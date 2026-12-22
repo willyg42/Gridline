@@ -59,6 +59,38 @@ With no configuration Gridline serves a built-in demo dataset, so you can work o
 
 Pull requests merge to `main` once CI passes, and `main` is kept usable. A release is published about once a week, collecting everything merged since the last one: the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) is dated, `main` is tagged `vX.Y.0`, and the release builds attach the binaries. A security fix or a broken release gets a patch release (`vX.Y.1`) sooner. Every version keeps its tag and changelog entry; only recent releases keep a page with downloads. Pull requests are tested on Linux and Windows; macOS is tested by each release before it builds, or by running the CI workflow by hand.
 
+### Version numbers
+
+Versions are `MAJOR.MINOR.PATCH`. Gridline is before 1.0: each weekly release raises MINOR (`0.114.0`, `0.115.0`), and a fix between them raises PATCH (`0.114.1`). Before 1.0 a release may change how something works; the changelog lists such changes under **Changed**, with anything a user has to do.
+
+What users keep across versions is what a version number promises:
+
+- **Workbook files** (`.gridline`) and workbooks saved in the browser or in Snowflake. A newer Gridline opens every older file; an older one refuses a newer file with a message.
+- **Settings and configuration**: environment variables, command-line flags, the profile file and saved credentials.
+- **Formulas, calculated columns and features** people rely on in their workbooks.
+
+The HTTP API between the browser and the server is not part of the promise: both ship in the same binary and change together.
+
+### Version 1.0
+
+1.0 is cut when Gridline can make that promise and keep it. All of these must hold:
+
+- **Stable files.** The workbook file format has not needed a breaking change for four weekly releases, and tests open a file of every earlier format version.
+- **Settled configuration.** Every environment variable and flag is documented, and none has been renamed or removed for four weekly releases.
+- **Signed builds.** Windows and macOS downloads are signed, so they open without a security warning.
+- **No known correctness bugs.** No open issue where Gridline shows, counts, exports or saves wrong data.
+- **Documented.** The user guide covers everything in `docs/current-state.md`, and the manual test checklist passes on Windows, macOS and Linux for the release candidate.
+
+The release that meets them is published as `1.0.0` instead of the next `0.x.0`, with a changelog section that summarises what 1.0 covers.
+
+### After 1.0
+
+- **MAJOR** (`2.0.0`): a change that breaks the promise above, such as a workbook file older versions cannot open, a removed feature, or a renamed setting. It is announced at least one release ahead, in the changelog, and comes with a way to move over (a migration, or the old name still read).
+- **MINOR** (`1.1.0`): the weekly release of new features and improvements, compatible with everything before it.
+- **PATCH** (`1.1.1`): fixes only, published when needed.
+
+Security fixes go to the latest release. After a new MAJOR, the last release of the previous one also receives security fixes for three months.
+
 ## Reporting bugs and requesting features
 
 Open a GitHub issue with what you expected, what happened, and your OS and Gridline version (`gridline --version`). For security problems, follow [SECURITY.md](SECURITY.md) instead of filing a public issue.
