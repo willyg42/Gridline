@@ -13,7 +13,7 @@ import (
 // be searched beyond the loaded rows; other views stay with the loaded rows.
 func (Provider) FindNext(ctx context.Context, spec model.QuerySpec, request model.FindRequest) (model.FindResult, error) {
 	sorted := (spec.Sort != "" && spec.Sort != "order_id") || spec.Direction == "desc" || len(spec.ThenBy) > 0
-	if sorted || spec.Search != "" || len(spec.Filters) > 0 {
+	if sorted || spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
 		return model.FindResult{}, model.ErrDataEdgeUnsupported
 	}
 	columns := make([]string, 0, len(request.Columns))

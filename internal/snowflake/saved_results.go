@@ -93,7 +93,8 @@ func (provider *Provider) savedResultFor(ctx context.Context, plan offsetQueryPl
 		return "", "", false
 	}
 	session, inSession := model.QuerySessionFrom(ctx)
-	if !inSession || len(plan.orderTerms) == 0 || len(spec.CalculatedColumns) > 0 || plan.baseSQL == "" {
+	// A grouped source is made afresh for each request, so nothing would own a saved result of it.
+	if !inSession || provider.grouped || len(plan.orderTerms) == 0 || len(spec.CalculatedColumns) > 0 || plan.baseSQL == "" {
 		return "", "", false
 	}
 	ties := provider.stableTieTerms(spec)

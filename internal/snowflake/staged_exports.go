@@ -141,7 +141,7 @@ func (provider *Provider) StartStagedExport(ctx context.Context, spec model.Quer
 }
 
 func (provider *Provider) stagedPlan(ctx context.Context, spec model.QuerySpec, limit int64) (offsetQueryPlan, error) {
-	scoped, err := provider.providerForSource(ctx, spec.Source)
+	scoped, spec, err := provider.providerForSpec(ctx, spec)
 	if err != nil {
 		return offsetQueryPlan{}, err
 	}

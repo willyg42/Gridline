@@ -67,7 +67,7 @@ function copyQueryId(queryId, button) {
 // returnToRun makes a run's view current and reads it again.
 function returnToRun(run) {
 	const target = definitionOf(run.definition);
-	Object.assign(state, { sort: target.sort, direction: target.direction, thenBy: target.thenBy, search: target.search, searchColumns: target.searchColumns, filters: target.filters });
+	Object.assign(state, { sort: target.sort, direction: target.direction, thenBy: target.thenBy, search: target.search, searchColumns: target.searchColumns, filters: target.filters, unique: target.unique });
 	if (elements.search) {
 		elements.search.value = target.search;
 		updateSearchScope();

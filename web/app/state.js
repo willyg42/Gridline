@@ -31,6 +31,7 @@ export const state = {
 	search: initialConnectedTable.view.search,
 	searchColumns: initialConnectedTable.view.searchColumns || [],
 	filters: initialConnectedTable.view.filters,
+	unique: initialConnectedTable.view.unique === true,
 	pivot: initialConnectedTable.view.pivot || { rows: [], columns: [], measures: [] },
 	pageSize: initialConnectedTable.view.pageSize,
 	exactCount: null,

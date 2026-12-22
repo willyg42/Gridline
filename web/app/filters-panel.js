@@ -8,6 +8,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { sortChips, sortedAs, sortWith, sortWithout, sortWords } from "./sort-model.js";
+import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
@@ -16,7 +17,10 @@ import {
 } from "./filter-model.js";
 import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 
-const filterableColumns = () => state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas);
+// A unique-rows view can also be filtered by its count of rows, which only its pages list.
+const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
+const knownColumns = () => [...state.availableColumns, ...countColumn()];
+const filterableColumns = () => [...state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas), ...countColumn()];
 
 // renderFilterControls refreshes the panel's column list, group choices and
 // condition list, and the chips, after the source or the filters change.
@@ -98,7 +102,7 @@ export function closeFilterPanel() {
 	state.editingFilterIndex = -1;
 }
 
-const chosenColumn = () => state.availableColumns.find((item) => item.key === elements.filterColumn.value);
+const chosenColumn = () => knownColumns().find((item) => item.key === elements.filterColumn.value);
 const picking = () => elements.filterOperator.value === "in_list";
 
 // The panel's sort buttons act on the column it is open for, named for its type.
@@ -147,7 +151,7 @@ const hintFor = (columnType) => (picking() ? "Tick the values to keep." : filter
 // the value inputs to suit it, keeping the chosen condition when the new column offers it.
 function updateFilterOperators() {
 	if (!state.page || !elements.filterColumn.value) return;
-	const column = state.availableColumns.find((item) => item.key === elements.filterColumn.value) || state.availableColumns[0];
+	const column = knownColumns().find((item) => item.key === elements.filterColumn.value) || state.availableColumns[0];
 	const previousOperator = elements.filterOperator.value;
 	elements.filterOperator.replaceChildren();
 	operatorsFor(column.type).forEach(([value, label]) => {
@@ -192,7 +196,7 @@ function updateSecondFilterValue() {
 // renderSortChips shows each sort key as a chip: clicking it reverses that key,
 // and its × removes it from the sort.
 function renderSortChips() {
-	const chips = sortChips(state, (key) => state.availableColumns.find((column) => column.key === key)?.label || key);
+	const chips = sortChips(state, (key) => knownColumns().find((column) => column.key === key)?.label || key);
 	if (!chips.length) return;
 	const wrapper = document.createElement("span");
 	wrapper.className = "filter-group-chip sort-chips";
@@ -237,7 +241,7 @@ function renderFilterChips() {
 		groupLabel.textContent = `Group ${groupIndex + 1} · ${group.logic === "or" ? "Any" : "All"}`;
 		wrapper.append(groupLabel);
 		group.entries.forEach(({ filter, index }) => {
-			const column = state.availableColumns.find((item) => item.key === filter.column);
+			const column = knownColumns().find((item) => item.key === filter.column);
 			const chip = document.createElement("span");
 			chip.className = "filter-chip";
 			const edit = document.createElement("button");
@@ -283,6 +287,11 @@ function scheduleDistinctFilterValues() {
 // dataset, narrowed by the text typed so far and by the other active filters.
 async function loadDistinctFilterValues() {
 	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
+	// The count of a unique-rows view has no stored values to suggest.
+	if (elements.filterColumn.value === uniqueRowsColumn) {
+		elements.filterValueStatus.textContent = "Type a number of rows";
+		return;
+	}
 	state.distinctValueController?.abort();
 	const controller = new AbortController();
 	state.distinctValueController = controller;

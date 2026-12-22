@@ -549,3 +549,32 @@ func boolInt(value bool) int64 {
 	}
 	return 0
 }
+
+func TestUniqueRowsGroupTheDemoTable(t *testing.T) {
+	page, err := Provider{}.Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"region", "status"}, Sort: model.UniqueRowsColumn, Direction: "desc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Region and status repeat together every 6 rows: 6 combinations.
+	if len(page.Rows) != 6 || page.NextCursor != "" || page.Columns[2].Label != "Rows" {
+		t.Fatalf("%+v", page)
+	}
+	var total int64
+	for index, row := range page.Rows {
+		total += row[model.UniqueRowsColumn].(int64)
+		if index > 0 && row[model.UniqueRowsColumn].(int64) > page.Rows[index-1][model.UniqueRowsColumn].(int64) {
+			t.Fatal("sorted by rows, most first")
+		}
+	}
+	if total != RowCount {
+		t.Fatalf("the groups stand for %d rows, want %d", total, RowCount)
+	}
+	busy, err := Provider{}.Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"region"},
+		Filters: []model.Filter{{Column: model.UniqueRowsColumn, Operator: "greater_than", Value: "208065862"}}})
+	if err != nil || len(busy.Rows) != 0 {
+		t.Fatalf("no region has more than a sixth (rounded up): %v %+v", err, busy.Rows)
+	}
+	if _, err := (Provider{}).Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"order_id", "region"}}); err == nil || !strings.Contains(err.Error(), "Order ID") {
+		t.Fatalf("order IDs never repeat: %v", err)
+	}
+}

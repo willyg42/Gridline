@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Unique rows: a checkbox in the Columns panel shows each combination of the
+  visible columns once, with a Rows column counting the rows it stands for.
+  Snowflake groups the rows the search and filters select; a filter on Rows
+  (such as greater than 1) finds duplicates. Sorting, find, totals and exports
+  work on the combinations.
+
 ## 0.113.0 - 2026-12-22
 
 ### Added

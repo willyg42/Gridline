@@ -30,6 +30,7 @@ export const commands = [
 	// Data
 	{ id: "columns", name: "Show, hide or freeze columns", group: "Data", target: "#columnsButton", synonyms: ["columns", "reorder", "pin"] },
 	{ id: "filter", name: "Filter rows", group: "Data", target: "#filterButton", synonyms: ["where", "condition", "narrow"] },
+	{ id: "unique-rows", name: "Unique rows", group: "Data", target: "#uniqueRowsToggle", synonyms: ["remove duplicates", "distinct", "dedupe", "duplicates", "group"] },
 	{ id: "sort-ascending", name: "Sort the column ascending", group: "Data", runner: "sortAscending", synonyms: ["a to z", "smallest to largest", "oldest to newest", "order"] },
 	{ id: "sort-descending", name: "Sort the column descending", group: "Data", runner: "sortDescending", synonyms: ["z to a", "largest to smallest", "newest to oldest", "order"] },
 	{ id: "clear-filters", name: "Clear all filters", group: "Data", target: "#clearAllFiltersButton", synonyms: ["remove filters", "reset"] },

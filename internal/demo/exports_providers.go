@@ -36,6 +36,9 @@ func (Provider) openDemoExport(spec model.QuerySpec, limit int64) (*demoExport, 
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return nil, errors.New("unknown demo source")
 	}
+	if spec.Unique {
+		return nil, errors.New("The demo exports source rows only; unique rows export from Snowflake tables")
+	}
 	for _, filter := range spec.Filters {
 		column, ok := demoColumn(filter.Column)
 		if !ok {

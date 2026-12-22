@@ -225,6 +225,27 @@ export async function run(page, baseUrl) {
 		await page.eval("$('columnsButton').click(); true");
 		await page.until("$('columnsPanel').hidden", "the Columns button to toggle its panel closed");
 	});
+
+	await step("Unique rows, in the Columns panel, show each combination of the visible columns once, with its row count", async () => {
+		await page.eval("$('columnsButton').click(); true");
+		await page.until("!$('columnsPanel').hidden", "the columns panel");
+		for (const key of ["order_id", "business_date", "restaurant", "net_sales", "transactions", "labor_pct"]) {
+			await page.eval(`document.querySelector('#columnList [data-column-key=${key}] input[type=checkbox]').click(); true`);
+			await page.until(`!document.querySelector('#gridHead th[data-column-key=${key}]')`, `${key} to hide`);
+		}
+		await page.eval("$('uniqueRowsToggle').click(); true");
+		if (await page.until("$('scanDialog').open || $('uniqueRowsToggle').checked", "the question or the toggle").then(() => page.eval("$('scanDialog').open"))) {
+			await page.eval("$('scanDialogConfirm').click(); true");
+		}
+		// Region and status take turns together every 6 rows, so there are 6 combinations of a sixth each.
+		await page.until("dataRows().length === 6 && dataRows().every((tr) => tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '') === '208065862')", "six combinations of 208,065,862 rows", 15000);
+		const shown = await page.eval("({ pressed: String($('uniqueRowsToggle').checked && $('columnsButton').classList.contains('unique-rows')), heads: [...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey), tile: $('matchingLabel').textContent })");
+		assert(shown.pressed === "true" && shown.heads.join() === "region,status,GRIDLINE_ROWS" && shown.tile === "Unique rows", `the toggle, columns and tile: ${JSON.stringify(shown)}`);
+		await page.eval("$('uniqueRowsToggle').click(); true");
+		await page.until("!$('uniqueRowsToggle').checked && dataRows().length > 6 && !document.querySelector('#gridHead th[data-column-key=GRIDLINE_ROWS]')", "every row again");
+		await page.eval("$('resetColumnsButton').click(); $('closeColumnsButton').click(); true");
+		await page.until("document.querySelector('#gridHead th[data-column-key=order_id]')", "the columns back");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

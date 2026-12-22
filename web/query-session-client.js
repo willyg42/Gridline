@@ -21,6 +21,7 @@
 			filters: query.filters,
 			columns: query.columns,
 			calculatedColumns: query.calculatedColumns,
+			...(query.unique ? { unique: true } : {}),
 		};
 	}
 

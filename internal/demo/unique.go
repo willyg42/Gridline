@@ -1,0 +1,161 @@
+package demo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// uniqueQuery serves a unique-rows page. The demo's columns repeat together
+// every lcm of their cycles, so the combinations of one such stretch, counted
+// as many times as it fits plus the rows left over, are every combination.
+// Order IDs never repeat, and the demo groups only the whole table, so a
+// search, a filter on a source column or a stretch over maximumJointPeriod
+// rows is declined with a hint.
+func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
+	if spec.Search != "" {
+		return model.QueryPage{}, errors.New("The demo shows unique rows of the whole table; clear the search first")
+	}
+	var keys []string
+	for _, key := range spec.Columns {
+		if key != model.UniqueRowsColumn && !strings.HasPrefix(key, "__calculated__") {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		for _, column := range Columns {
+			keys = append(keys, column.Key)
+		}
+	}
+	selected, err := selectDemoColumns(keys)
+	if err != nil {
+		return model.QueryPage{}, err
+	}
+	period := int64(1)
+	for _, column := range selected {
+		cycle, repeats := demoPeriods[column.Key]
+		if !repeats {
+			return model.QueryPage{}, fmt.Errorf("Every %s is different, so each row is already unique; hide that column to see unique rows", column.Label)
+		}
+		period = period / greatestDivisor(period, cycle) * cycle
+		if period > maximumJointPeriod {
+			return model.QueryPage{}, errors.New("The demo can show unique rows of a few columns at a time, such as Region and Status; hide some columns")
+		}
+	}
+	rowsColumn := model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 110, Sortable: true}
+	for _, filter := range spec.Filters {
+		if filter.Column != model.UniqueRowsColumn {
+			return model.QueryPage{}, errors.New("The demo shows unique rows of the whole table; filter the Rows column, or clear other filters first")
+		}
+		if err := model.ValidateFilter(rowsColumn, filter); err != nil {
+			return model.QueryPage{}, err
+		}
+	}
+	type group struct {
+		row   map[string]any
+		count int64
+	}
+	groups := map[string]*group{}
+	var order []string
+	remainder, repeats := RowCount%period, RowCount/period
+	for index := int64(0); index < period; index++ {
+		if index%4096 == 0 && ctx.Err() != nil {
+			return model.QueryPage{}, ctx.Err()
+		}
+		row := Row(index)
+		parts := make([]string, len(selected))
+		for position, column := range selected {
+			parts[position] = fmt.Sprint(row[column.Key])
+		}
+		key := strings.Join(parts, "\x00")
+		found := groups[key]
+		if found == nil {
+			projected := map[string]any{}
+			for _, column := range selected {
+				projected[column.Key] = row[column.Key]
+			}
+			found = &group{row: projected}
+			groups[key] = found
+			order = append(order, key)
+		}
+		found.count += repeats
+		if index < remainder {
+			found.count++
+		}
+	}
+	rows := make([]map[string]any, 0, len(order))
+	for _, key := range order {
+		row := groups[key].row
+		row[model.UniqueRowsColumn] = groups[key].count
+		if RowMatchesFilters(row, spec.Filters) {
+			rows = append(rows, row)
+		}
+	}
+	sortKeys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
+	if spec.Sort == "" {
+		sortKeys = nil
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		for _, key := range sortKeys {
+			order := compareValues(rows[i][key.Column], rows[j][key.Column])
+			if order == 0 {
+				continue
+			}
+			return (order < 0) == (key.Direction != "desc")
+		}
+		return false
+	})
+	start, err := decodeCursor(spec.Cursor)
+	if err != nil {
+		return model.QueryPage{}, err
+	}
+	start = min(start, int64(len(rows)))
+	end := min(int64(len(rows)), start+int64(spec.Limit))
+	columns := append(append([]model.Column{}, selected...), rowsColumn)
+	page := model.QueryPage{
+		Columns: columns, AvailableColumns: Columns, Rows: rows[start:end], RowIDs: make([]string, end-start),
+		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
+		QueryID: fmt.Sprintf("demo-unique-%x", start), ElapsedMS: 42, Warehouse: "DEMO_WH", CountMode: "exact",
+	}
+	for index := range page.RowIDs {
+		page.RowIDs[index] = fmt.Sprintf("group-%d", start+int64(index))
+	}
+	if end < int64(len(rows)) {
+		page.NextCursor = encodeCursor(end)
+	}
+	if start > 0 {
+		page.PreviousCursor = encodeCursor(max(0, start-int64(spec.Limit)))
+	}
+	return page, nil
+}
+
+func compareValues(left, right any) int {
+	leftNumber, leftOK := demoNumberOK(left)
+	rightNumber, rightOK := demoNumberOK(right)
+	if leftOK && rightOK {
+		switch {
+		case leftNumber < rightNumber:
+			return -1
+		case leftNumber > rightNumber:
+			return 1
+		}
+		return 0
+	}
+	return strings.Compare(fmt.Sprint(left), fmt.Sprint(right))
+}
+
+func demoNumberOK(value any) (float64, bool) {
+	switch typed := value.(type) {
+	case int64:
+		return float64(typed), true
+	case int:
+		return float64(typed), true
+	case float64:
+		return typed, true
+	}
+	return 0, false
+}

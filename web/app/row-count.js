@@ -12,7 +12,9 @@ import { interpretAsyncCount, matchingDisplay, pageStatus, rowRangeText } from "
 import { rowNumberFor } from "./paging.js";
 import { visibleRowIndex } from "./selection.js";
 import { resultSize } from "./scroll-rail-model.js";
-import { renderScrollRail } from "./scroll-rail-view.js";import { noteRunRows } from "./run-history.js";
+import { renderScrollRail } from "./scroll-rail-view.js";
+import { columnTotals } from "./page-loading.js";
+import { noteRunRows } from "./run-history.js";
 
 
 export async function loadExactCount() {
@@ -86,13 +88,14 @@ export async function loadAsyncExactCount(request = false) {
 // changing a filter, search, calculated column, worksheet or source can never
 // leave a stale number on screen.
 export function matchingFiltered() {
-	return Boolean(state.search) || state.filters.length > 0;
+	return Boolean(state.search) || state.filters.length > 0 || state.unique === true;
 }
 
 function matchingDefinition() {
 	return {
 		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
 		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		...(state.unique ? { unique: true, columns: (state.page?.columns || []).map((column) => column.key) } : {}),
 	};
 }
 
@@ -114,8 +117,9 @@ export function renderMatchingCount() {
 	const current = currentMatching();
 	const display = matchingDisplay({
 		filtered: matchingFiltered() && Boolean(state.source), status: current.status, rows: current.rows,
-		tableRows: state.exactCount, cached: current.cached, elapsedMs: current.elapsedMs, error: current.error,
+		tableRows: state.exactCount, cached: current.cached, elapsedMs: current.elapsedMs, error: current.error, unique: state.unique === true,
 	});
+	if (elements.matchingLabel) elements.matchingLabel.textContent = state.unique ? "Unique rows" : "Matching rows";
 	elements.matchingMetric.hidden = !display.visible;
 	elements.datasetMetrics.classList.toggle("with-matching", display.visible);
 	if (!display.visible) return;
@@ -137,7 +141,7 @@ export async function loadMatchingCount() {
 	state.matchingCount = { key, status: "counting", rows: null };
 	renderMatchingCount();
 	try {
-		const result = await api("/api/v1/matching-count", {
+		const result = state.unique ? await countUniqueRows(controller.signal) : await api("/api/v1/matching-count", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify(matchingDefinition()),
@@ -155,6 +159,19 @@ export async function loadMatchingCount() {
 		if (state.matchingController === controller) state.matchingController = null;
 		renderMatchingCount();
 	}
+}
+
+// countUniqueRows counts the combinations a unique-rows view shows, as the
+// row count of the session's totals: the session reads the grouped rows.
+async function countUniqueRows(signal) {
+	const started = performance.now();
+	const loaded = currentResultSize();
+	if (loaded?.exact) return { rows: loaded.rows, cached: false, elapsedMs: 0 };
+	const first = state.page?.columns?.[0]?.key;
+	const totals = first ? await columnTotals([first], signal) : null;
+	if (signal.aborted || totals === undefined) throw new DOMException("Aborted", "AbortError");
+	if (!totals || totals.unavailable) throw new Error("Unique rows can't be counted here; scroll to the end to see them all");
+	return { rows: totals.rows, cached: false, elapsedMs: Math.round(performance.now() - started) };
 }
 
 // currentResultSize is how many rows the result on screen has, or null.
@@ -189,8 +206,9 @@ export function renderPagination() {
 		pageSize: state.pageSize,
 		exactCount: state.exactCount,
 		approximateRows: state.page.approximateRows,
-		unfiltered: !state.search && state.filters.length === 0,
-		matchingRows: currentMatching().status === "ready" ? currentMatching().rows : null,
+		unfiltered: !matchingFiltered(),
+		// With every row loaded, the loaded rows are the count.
+		matchingRows: currentMatching().status === "ready" ? currentMatching().rows : size?.exact ? size.rows : null,
 	});
 	elements.visibleRows.textContent = rowRangeText(rowStart, rowEnd, status);
 	const lastSegment = state.pageSegments.at(-1);

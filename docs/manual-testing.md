@@ -326,6 +326,12 @@ happen. Anything else is a finding.
   The view on screen is marked; Return to this restores an earlier one and
   Ctrl+Z puts back the sort, filters and search. Refreshing the same view updates its entry rather than
   adding one. On a live sign-in, Open in Snowflake opens that query's page.
+- Unique: with only Region and Status shown, the demo gives 6 combinations of
+  208,065,862 rows; ORDERS_BIG gives 12 that add up to 5,000,000, each equal to
+  the row count of the matching Region and Status filters. A filter on Rows
+  keeps the combinations it meets; a filter on a hidden column narrows the rows
+  before grouping. Turning Unique off drops sorts and filters on Rows and shows
+  every row with the same columns.
 
 ### 4.6 Pivots and charts
 

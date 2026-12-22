@@ -15,6 +15,7 @@ export function buildQueryParams(cursor, query) {
 	if (query.filters.length) params.set("filters", JSON.stringify(query.filters));
 	if (query.columns.length) params.set("columns", JSON.stringify(query.columns));
 	if (query.calculatedColumns.length) params.set("calculatedColumns", JSON.stringify(query.calculatedColumns));
+	if (query.unique) params.set("unique", "true");
 	return params;
 }
 

@@ -18,7 +18,7 @@ export function defaultSelection() {
 // column layout to apply.
 export function freshRuntime({ view, columnLayout }) {
 	return {
-		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), ...view,
+		page: null, cursor: "", pageIndex: 1, cursorHistory: newCursorHistory(), ...view, unique: view.unique === true,
 		exactCount: null, countState: "idle", selection: defaultSelection(), pageCache: new Map(), prefetches: new Map(),
 		prefetchGeneration: 0, availableColumns: [], layoutReady: columnLayout.order.length > 0,
 		editUndo: [], editRedo: [], queryBaseline: null, formulaEditing: false, querySession: null, gridScrollTop: 0,
@@ -33,7 +33,7 @@ export function freshRuntime({ view, columnLayout }) {
 export function snapshotRuntime(state, gridScrollTop) {
 	return {
 		page: state.page, cursor: state.cursor, pageIndex: state.pageIndex, cursorHistory: state.cursorHistory,
-		sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters,
+		sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique,
 		pageSize: state.pageSize, exactCount: state.exactCount, countState: state.countState, selection: state.selection,
 		pageCache: state.pageCache, prefetches: new Map(), prefetchGeneration: state.prefetchGeneration,
 		availableColumns: state.availableColumns, layoutReady: state.layoutReady,
