@@ -833,8 +833,10 @@ test("Ctrl+End reads the last row of all once the size is known, and says so whe
 	assert.deepEqual([state.pageRowNumbers[focus().row], focus().column], [20, 2]);
 });
 
-test("Ctrl+arrows stop at a blank, as in other spreadsheets, and say when the run goes past the loaded rows", () => {
+test("Ctrl+arrows stop at a blank, as in other spreadsheets, and ask Snowflake when the run goes past the loaded rows", async () => {
 	setUp();
+	const asked = [];
+	querySessionClient.dataEdge = async (query, edge) => { asked.push(edge); return null; };
 	state.page.rows[2].c = null;
 	state.page.rows[1].b = "";
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 2, focusRow: 0, focusColumn: 2 };
@@ -845,7 +847,9 @@ test("Ctrl+arrows stop at a blank, as in other spreadsheets, and say when the ru
 	assert.equal(toasts.length, 0, "a stop inside the loaded rows needs no note");
 	events.onGridKeydown(key("ArrowDown", { ctrlKey: true }));
 	assert.deepEqual(focus(), { row: 3, column: 2 });
-	assert.match(toasts.at(-1), /reaches the last row of all once the rows are counted/, "more rows lie beyond, uncounted");
+	await settle();
+	assert.deepEqual(asked, [{ column: "c", row: 4, direction: "down" }], "Snowflake is asked from the current row");
+	assert.match(toasts.at(-1), /reaches the last row of all once the rows are counted/, "a view that cannot say keeps the loaded rows, uncounted");
 	// Across a row, the same rule.
 	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
 	events.onGridKeydown(key("ArrowRight", { ctrlKey: true }));

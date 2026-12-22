@@ -8,8 +8,11 @@ change log records what shipped). Add anything new you notice while working.
 ## Spreadsheet editing
 
 - A selected column covers its loaded rows for copying and formatting; the
-  summary says so, and Column statistics covers the whole column. Ctrl+arrows
-  do not look for blanks in rows that are not loaded. Insert and delete rows or
+  summary says so, and Column statistics covers the whole column. Ctrl+Up and
+  Ctrl+Down past the loaded rows read at most 100,000 rows per press (checked on
+  the 5,000,000-row table on 2026-12-22: 1.6 s plain, 2.5 s sorted at row
+  2,000,000; that table has no blanks, so the read was forced for the check).
+  Shift with them still stops at the loaded rows. Insert and delete rows or
   columns are deliberately absent: a connected table is read-only, so only
   calculated columns and typed overlays change.
 - Undo and redo cover values, formulas, formatting, sorts, filters, searches, the

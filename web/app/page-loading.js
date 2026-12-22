@@ -164,6 +164,13 @@ async function getPageData(cursor, key, signal, context) {
 	return page;
 }
 
+// findDataEdge asks Snowflake where Ctrl with Up or Down lands in one column,
+// beyond the loaded rows; null when this view cannot say.
+export function findDataEdge(edge, signal) {
+	const context = createRequestContext();
+	return querySessionClient.dataEdge(context.query, edge, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+}
+
 export async function getPageAtRow(row, signal, context) {
 	return querySessionClient.pageAtRow(context.query, row, signal, context.epoch);
 }

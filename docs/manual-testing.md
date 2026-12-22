@@ -247,8 +247,8 @@ happen. Anything else is a finding.
 - Arrow keys, Tab, Shift+Tab, Enter and Shift+Enter move as in a spreadsheet.
 - Home, End, Page Up, Page Down, Ctrl+arrows, Ctrl+Home and Ctrl+End move the
   **active cell** (not just the scroll position), and the cell stays in view.
-  Ctrl+End and Ctrl+arrows stop at the last loaded row, by design; Ctrl+Home
-  returns to row 1 even after paging.
+  Ctrl+End stops at the last loaded row, by design; Ctrl+Home returns to row 1
+  even after paging.
 - Clicking a column letter selects the column; clicking a row number selects
   the row; the corner selects all loaded cells.
 - Status bar shows Count, Sum, Average, Min and Max for numeric selections and
@@ -290,8 +290,11 @@ happen. Anything else is a finding.
   and does not sort. The ⌁ panel's sort buttons are named for the type and
   show which is pressed; Shift+click adds a second sort, up to four.
   Right-click offers the same, plus Clear sort.
-- Ctrl+arrows stop at blanks; Ctrl+Down from a full column reaches the table's
-  last row once counted; Ctrl+Space and Shift+Space select the column and row.
+- Ctrl+arrows stop at blanks. Past the loaded rows, Ctrl+Down and Ctrl+Up ask
+  Snowflake: a full column reaches the table's last or first row without
+  waiting for the count, and a column with blanks stops at the same cell it
+  would with every row loaded (sorted and filtered too). A run longer than
+  100,000 rows stops with a note, and pressing again continues; Ctrl+Space and Shift+Space select the column and row.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such.
