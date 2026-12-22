@@ -304,6 +304,8 @@ happen. Anything else is a finding.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
   the searched columns, and the search-column picker explains its scope and
   cost.
+- A calculated number column such as `=IF([Net Sales] > 2000, [Net Sales], "")`
+  loads on Snowflake, shows blanks where the condition fails, and totals.
 - Find (Ctrl+F) goes through the loaded rows first, then, with Enter or
   Shift+Enter, to a matching row anywhere in the result (try an order ID a
   few thousand rows down, sorted and unsorted). A text with no match says "No
