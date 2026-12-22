@@ -5,6 +5,14 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- Whole-column references in cell formulas. `=SUM(F:F)`, and AVERAGE, MIN,
+  MAX and COUNT of `F:F` or `F:H`, cover every row of the table in the filters
+  and search on screen, added up in Snowflake, instead of only the loaded rows.
+  The cell shows `#BUSY!` while it works. Copying the formula sideways moves the
+  columns.
+
 ## 0.111.0 - 2026-12-22
 
 ### Changed

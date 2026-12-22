@@ -9,22 +9,31 @@ import { columnTotals } from "./page-loading.js";
 import { largeScanQuestion } from "./scan-guard.js";
 
 const settleMs = 200;
+const maximumPending = 8;
 const remembered = new Map();
-let pending = null;
+// Requests on their way, by key; the selection summary keeps only its latest.
+const pending = new Map();
+let summaryKey = null;
 
 const keyFor = (columns) => JSON.stringify([state.requestEpoch, state.source, columns]);
 
 // wholeColumnTotals is { status: "ready", totals } once known, { status:
 // "loading" } while Snowflake works, or null when the loaded rows are all
-// there is to show. `rerender` is called when an answer arrives.
-export function wholeColumnTotals(columns, rerender) {
+// there is to show. `rerender` is called when an answer arrives. The
+// selection summary (`summary`) replaces its own earlier question; formula
+// cells ask side by side.
+export function wholeColumnTotals(columns, rerender, { summary = true } = {}) {
 	if (!columns) return null;
 	const key = keyFor(columns);
 	const known = remembered.get(key);
 	if (known) return known.status === "unsupported" ? null : known;
 	if (largeScanQuestion("Totalling whole columns")) return null;
-	if (pending?.key === key) return { status: "loading" };
-	pending?.cancel();
+	if (pending.has(key)) return { status: "loading" };
+	if (summary) {
+		if (summaryKey && summaryKey !== key) pending.get(summaryKey)?.cancel();
+		summaryKey = key;
+	}
+	if (pending.size >= maximumPending) return { status: "loading" };
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
 		columnTotals(columns, controller.signal)
@@ -37,12 +46,12 @@ export function wholeColumnTotals(columns, rerender) {
 				remember(key, { status: "failed", error: error.message });
 			})
 			.finally(() => {
-				if (pending?.key !== key) return;
-				pending = null;
+				if (!pending.has(key) || controller.signal.aborted) return;
+				pending.delete(key);
 				rerender();
 			});
 	}, settleMs);
-	pending = { key, cancel: () => { clearTimeout(timer); controller.abort(); } };
+	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
 	return { status: "loading" };
 }
 
@@ -53,7 +62,7 @@ function remember(key, answer) {
 
 // forgetColumnTotals drops what is known, for tests.
 export function forgetColumnTotals() {
-	pending?.cancel();
-	pending = null;
+	for (const request of [...pending.values()]) request.cancel();
+	summaryKey = null;
 	remembered.clear();
 }

@@ -30,7 +30,8 @@ export async function askLargeScan(question) {
 	});
 	if (answer) {
 		state.scanApproved.add(state.source);
-		// Colors that rank the whole table can now ask for it.
+		// Colors that rank the whole table, and whole-column formulas, can now ask for it.
+		state.formulaValueCache?.clear();
 		actions.renderVirtualRows?.(true);
 	}
 	return answer;

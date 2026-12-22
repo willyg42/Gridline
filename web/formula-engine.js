@@ -32,6 +32,13 @@
 				index += cellMatch[0].length;
 				continue;
 			}
+			// A whole-column reference, F:F or F:H.
+			const columnsMatch = remaining.match(/^\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})(?![A-Za-z0-9_])/);
+			if (columnsMatch) {
+				tokens.push({ type: "columns", value: columnsMatch[0], start: columnsMatch[1].toUpperCase(), end: columnsMatch[2].toUpperCase() });
+				index += columnsMatch[0].length;
+				continue;
+			}
 			const identifierMatch = remaining.match(/^[A-Za-z_][A-Za-z0-9_]*/);
 			if (identifierMatch) {
 				tokens.push({ type: "identifier", value: identifierMatch[0] });
@@ -296,17 +303,21 @@
 		if (name === "LEN") return String(args[0] ?? "").length;
 		if (name === "CONCAT") return args.flat(Infinity).map((value) => String(value ?? "")).join("");
 		if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name)) throw new Error("#NAME?");
-		const numbers = args.flat(Infinity).map((value) => {
+		// Whole columns arrive already totalled: { totals: { numbers, sum, minimum, maximum } }.
+		const totalled = args.filter((value) => value && typeof value === "object" && !Array.isArray(value) && value.totals).map((value) => value.totals);
+		const numbers = args.filter((value) => !(value && typeof value === "object" && !Array.isArray(value) && value.totals)).flat(Infinity).map((value) => {
 			if (value === null || value === "") return null;
 			const numeric = Number(value);
 			return Number.isFinite(numeric) ? numeric : null;
 		}).filter((value) => value !== null);
-		if (name === "COUNT") return numbers.length;
-		if (name === "SUM") return numbers.reduce((total, value) => total + value, 0);
-		if (!numbers.length) throw new Error(name === "AVERAGE" ? "#DIV/0!" : "#VALUE!");
-		if (name === "AVERAGE") return numbers.reduce((total, value) => total + value, 0) / numbers.length;
-		if (name === "MIN") return Math.min(...numbers);
-		return Math.max(...numbers);
+		const count = numbers.length + totalled.reduce((total, part) => total + (part.numbers || 0), 0);
+		const sum = numbers.reduce((total, value) => total + value, 0) + totalled.reduce((total, part) => total + (part.sum || 0), 0);
+		if (name === "COUNT") return count;
+		if (name === "SUM") return sum;
+		if (!count) throw new Error(name === "AVERAGE" ? "#DIV/0!" : "#VALUE!");
+		if (name === "AVERAGE") return sum / count;
+		const extremes = [...numbers, ...totalled.filter((part) => part.numbers).map((part) => (name === "MIN" ? part.minimum : part.maximum))];
+		return name === "MIN" ? Math.min(...extremes) : Math.max(...extremes);
 	}
 
 	function evaluateFormulaExpression(expression, resolvers = {}) {
@@ -398,7 +409,13 @@
 				const args = [];
 				if (!at(")")) {
 					while (true) {
-						if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
+						if (current()?.type === "columns") {
+							// Whole columns are summed where the data lives; only the five
+							// aggregates take them.
+							const token = consume("columns");
+							if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) || !resolvers.columns) throw new Error("#VALUE!");
+							args.push(resolvers.columns(token.start, token.end));
+						} else if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
 							const start = consume("cell").value; consume("punctuation", ":"); const end = consume("cell").value;
 							args.push(resolvers.range(start, end));
 						} else if (name === "IFERROR") args.push(parseGuarded());

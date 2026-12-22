@@ -10,6 +10,8 @@ import { actions } from "./actions.js";
 import { isCalculatedColumnKey, queryScopeHash } from "./paging.js";
 import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
+import { wholeColumnTotals } from "./column-totals.js";
+import { totalsColumns } from "./column-totals-model.js";
 
 export function formulaCellKey(row, column) {
 	return `${rowIdentity(row)}\u001f${state.page.columns[column].key}`;
@@ -90,7 +92,8 @@ export function getCellValue(row, column, stack = new Set()) {
 	stack.add(key);
 	const result = evaluateFormula(formula, stack);
 	stack.delete(key);
-	if (stack.size === 0) state.formulaValueCache.set(key, result);
+	// A whole-column answer still on its way is not kept: the cell asks again when it arrives.
+	if (stack.size === 0 && result !== "#BUSY!") state.formulaValueCache.set(key, result);
 	return result;
 }
 
@@ -181,7 +184,30 @@ function evaluateFormula(formula, stack = new Set()) {
 	return evaluateFormulaExpression(formula.expression, {
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
+		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 	});
+}
+
+function columnLettersToIndex(letters) {
+	return [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+}
+
+// resolveWholeColumns answers F:F in SUM, AVERAGE, MIN, MAX and COUNT. When the
+// table has more rows than the browser holds, Snowflake totals every row, in
+// the filters and search on screen (the cell shows #BUSY! meanwhile). When the
+// loaded rows are the whole result, or Snowflake cannot say, the loaded rows
+// are read, as a range would be.
+function resolveWholeColumns(startLetters, endLetters, stack, formula) {
+	const page = state.page;
+	const [first, last] = [columnLettersToIndex(startLetters), columnLettersToIndex(endLetters)].sort((left, right) => left - right);
+	if (first < 0 || last >= page.columns.length || !page.rows.length) throw new Error("#REF!");
+	const loaded = () => resolveFormulaRange(`${startLetters}${state.pageRowNumbers[0]}`, `${endLetters}${state.pageRowNumbers.at(-1)}`, stack, formula);
+	if (!(page.nextCursor || page.previousCursor)) return loaded();
+	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
+	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false }) : null;
+	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "ready") return { totals: whole.totals };
+	return loaded();
 }
 
 function formulaReferenceContext() {
