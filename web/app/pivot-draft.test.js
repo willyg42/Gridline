@@ -390,3 +390,21 @@ test("names a ratio by both fields and a balance by its rule across dates", asyn
 	assert.equal(draftProblem({ ...ok, measures: [{ function: "ratio", column: "sales" }] }), "A ratio needs a field to divide by.");
 	assert.equal(draftProblem({ ...ok, measures: [{ function: "sum", column: "sales", timeRule: "last" }] }), "A value combined across dates needs a date field.");
 });
+
+test("a pivot filter's value list covers the rows the pivot does, less its own column's filters", async () => {
+	const { pivotValueRequest } = await import("./pivot-draft.js");
+	const view = {
+		source: "DB.S.T", search: "late", searchColumns: ["status"],
+		filters: [{ column: "net_sales", operator: "greater_than", value: "100" }],
+		calculatedColumns: [{ key: "__calculated__x", name: "Margin", expression: "=[a]-[b]", type: "number", id: "x" }],
+		pivotFilters: [{ column: "status", operator: "equals", value: "Open" }, { column: "region", operator: "equals", value: "West" }],
+	};
+	const request = pivotValueRequest(view, "region", "We");
+	assert.equal(request.search, "We", "the typed text narrows the values");
+	assert.deepEqual(request.filters, view.filters, "the worksheet's filters apply");
+	assert.deepEqual(request.pivotFilters, [{ column: "status", operator: "equals", value: "Open", group: "pivot-1", groupLogic: "and" }], "the pivot's filter on another column applies; its Region filter does not");
+	assert.deepEqual([request.rowSearch, request.rowSearchColumns], ["late", ["status"]]);
+	assert.deepEqual(request.calculatedColumns, [{ key: "__calculated__x", name: "Margin", expression: "=[a]-[b]", type: "number" }]);
+	const plain = pivotValueRequest({ source: "DB.S.T", search: "", searchColumns: ["status"], filters: [], calculatedColumns: [], pivotFilters: [] }, "region", "");
+	assert.deepEqual([plain.pivotFilters, plain.rowSearch, plain.rowSearchColumns], [undefined, undefined, undefined], "nothing extra is sent");
+});

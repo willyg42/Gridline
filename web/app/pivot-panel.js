@@ -18,7 +18,7 @@ import { aggregateKey as measureKeyOf } from "./globals.js";
 import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
@@ -299,7 +299,8 @@ async function suggestFilterValues() {
 	suggestionController?.abort();
 	elements.pivotFilterSuggestions.replaceChildren();
 	const column = filterColumns().find((item) => item.key === elements.pivotFilterColumn.value);
-	if (!column || column.type !== "text" || !state.source) return;
+	// Text and status columns hold categories worth listing; numbers and dates are typed.
+	if (!column || !["text", "status"].includes(column.type) || !state.source) return;
 	const controller = new AbortController();
 	suggestionController = controller;
 	try {
@@ -308,7 +309,7 @@ async function suggestFilterValues() {
 			signal: controller.signal,
 			headers: { "Content-Type": "application/json" },
 			fallbackMessage: "Could not load values",
-			body: JSON.stringify({ source: state.source, column: column.key, search: elements.pivotFilterValue.value, filters: [], limit: 20, calculatedColumns: [] }),
+			body: JSON.stringify(pivotValueRequest({ ...state, pivotFilters: state.pivotDraft?.filters }, column.key, elements.pivotFilterValue.value)),
 		});
 		if (controller.signal.aborted) return;
 		elements.pivotFilterSuggestions.replaceChildren(...(response.values || []).map((item) => new Option(String(item.value))));

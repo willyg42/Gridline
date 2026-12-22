@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -421,5 +422,32 @@ func TestAggregateCombinesBalancesAcrossTimeAndRatiosFromTotals(t *testing.T) {
 		check(first, earliestSum)
 		check(average, sales/float64(len(dates)))
 		check(ratio, sales/transactions)
+	}
+}
+
+func TestDistinctValuesFollowTheRowSearchAndThePivotFilters(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	names := func(spec model.DistinctValueSpec) []string {
+		t.Helper()
+		result, err := provider.DistinctValues(ctx, spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, value := range result.Values {
+			found = append(found, fmt.Sprint(value.Value))
+		}
+		sort.Strings(found)
+		return found
+	}
+	// In the demo rows, Watch falls on Midwest and Southwest, Strong on Northeast and West.
+	searched := names(model.DistinctValueSpec{Source: demoSource, Column: "region", Limit: 50, RowSearch: "Watch", RowSearchColumns: []string{"status"}})
+	if strings.Join(searched, ",") != "Midwest,Southwest" {
+		t.Fatalf("a row search on status leaves only its regions: %v", searched)
+	}
+	pivoted := names(model.DistinctValueSpec{Source: demoSource, Column: "region", Limit: 50, PivotFilters: []model.Filter{{Column: "status", Operator: "equals", Value: "Strong"}}})
+	if strings.Join(pivoted, ",") != "Northeast,West" {
+		t.Fatalf("a pivot filter on status leaves only its regions: %v", pivoted)
 	}
 }

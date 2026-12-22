@@ -296,6 +296,8 @@ async function loadDistinctFilterValues() {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				source: state.source, column: columnKey, search, filters, limit: picking() ? 100 : 50,
+				// The rows the grid shows: its search narrows the values offered too.
+				rowSearch: state.search || undefined, rowSearchColumns: state.search && state.searchColumns?.length ? state.searchColumns : undefined,
 				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 			}),
 			signal: controller.signal,

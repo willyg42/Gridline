@@ -189,7 +189,9 @@ find the text, a cell formula shows an error and a calculated column is blank.
 and calculated columns; the data worksheet is left as it was.
 
 - Tick fields to add them: text fields become rows, numbers become a Sum. Drag
-  fields between Rows and Columns, add pivot filters, and use up to eight
+  fields between Rows and Columns, add pivot filters (their suggested values
+  come from the rows the pivot covers: the worksheet's filters and search and
+  the pivot's filters on other columns), and use up to eight
   values (Count, Sum, Average, Min or Max), each with its own format and Show
   as setting (% of grand, row or column total).
 - **Lookup columns.** A calculated column can bring in a column of another table

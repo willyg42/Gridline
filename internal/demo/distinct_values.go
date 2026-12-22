@@ -27,7 +27,7 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	search := strings.ToLower(strings.TrimSpace(spec.Search))
 	for rowIndex := int64(0); rowIndex < 100_000; rowIndex++ {
 		row := Row(rowIndex)
-		if !RowMatchesFilters(row, spec.Filters) {
+		if (spec.RowSearch != "" && !rowMatches(row, spec.RowSearch, spec.RowSearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			continue
 		}
 		value := row[spec.Column]

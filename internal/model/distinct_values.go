@@ -10,10 +10,17 @@ import (
 const maximumDistinctValues = 100
 
 type DistinctValueSpec struct {
-	Source            string                 `json:"source"`
-	Column            string                 `json:"column"`
-	Search            string                 `json:"search"`
-	Filters           []Filter               `json:"filters"`
+	Source string `json:"source"`
+	Column string `json:"column"`
+	// Search narrows the values themselves, as typed in a value box.
+	Search  string   `json:"search"`
+	Filters []Filter `json:"filters"`
+	// PivotFilters are a pivot's own filters, folded in as the pivot does.
+	PivotFilters []Filter `json:"pivotFilters,omitempty"`
+	// RowSearch and RowSearchColumns are the worksheet's row search, so the
+	// values offered are those of the rows the grid or pivot shows.
+	RowSearch         string                 `json:"rowSearch,omitempty"`
+	RowSearchColumns  []string               `json:"rowSearchColumns,omitempty"`
 	CalculatedColumns []CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
 	Limit             int                    `json:"limit"`
 }
@@ -48,6 +55,19 @@ func ValidateDistinctValueSpec(spec *DistinctValueSpec) error {
 	if spec.Limit < 1 || spec.Limit > maximumDistinctValues {
 		return fmt.Errorf("distinct value limit must be between 1 and %d", maximumDistinctValues)
 	}
+	if len(spec.RowSearch) > 500 {
+		return errors.New("search cannot exceed 500 characters")
+	}
+	searchColumns, err := ValidateSearchColumns(spec.RowSearchColumns)
+	if err != nil {
+		return err
+	}
+	spec.RowSearchColumns = searchColumns
+	filters, err := FoldPivotFilters(spec.Filters, spec.PivotFilters)
+	if err != nil {
+		return err
+	}
+	spec.Filters, spec.PivotFilters = filters, nil
 	query := QuerySpec{Limit: 25, Direction: "asc", Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns}
 	if err := ValidateQuerySpec(&query); err != nil {
 		return err

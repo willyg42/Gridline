@@ -276,6 +276,14 @@ export async function run(page, baseUrl) {
 		})()`);
 		assert((await page.eval("$('pivotFilterList').textContent")).includes("Central"), "the filter shows as a chip");
 		await page.until("$('pivotBannerText').textContent.includes('1 filter') && [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label span:last-of-type')].map((n) => n.textContent).join() === 'Central'", "only Central to remain in the pivot");
+		// Value suggestions cover the rows the pivot does: with Region = Central,
+		// Status offers only the statuses found in Central, while Region still
+		// offers every region, since a filter's own column does not narrow it.
+		const suggested = "[...$('pivotFilterSuggestions').options].map((option) => option.value).sort().join()";
+		await page.eval("$('pivotFilterColumn').value = 'status'; fire($('pivotFilterColumn'), 'change'); true");
+		await page.until(`${suggested} === 'On plan'`, "only Central's status to be suggested");
+		await page.eval("$('pivotFilterColumn').value = 'region'; fire($('pivotFilterColumn'), 'change'); true");
+		await page.until(`${suggested} === 'Central,Midwest,Northeast,Southeast,Southwest,West'`, "every region to be suggested for the Region filter");
 		await page.eval("document.querySelector('#pivotFilterList .pivot-filter-chip button').click(); true");
 		await page.until("!$('pivotBannerText').textContent.includes('1 filter') && document.querySelectorAll('#gridBody .pivot-row-label').length > 3", "all regions to return when the filter is removed");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");

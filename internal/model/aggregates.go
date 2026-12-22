@@ -285,15 +285,26 @@ const MaximumPivotFilters = 10
 // worksheet filter's group, and the whole spec then validates and runs exactly
 // like one with a single filter list.
 func foldPivotFilters(spec *PivotSpec) error {
-	if len(spec.PivotFilters) > MaximumPivotFilters {
-		return fmt.Errorf("a pivot can have at most %d filters", MaximumPivotFilters)
+	filters, err := FoldPivotFilters(spec.Filters, spec.PivotFilters)
+	if err != nil {
+		return err
 	}
-	for _, filter := range spec.PivotFilters {
-		filter.Group = "pivot:" + NormalizedFilterGroup(filter)
-		spec.Filters = append(spec.Filters, filter)
-	}
-	spec.PivotFilters = nil
+	spec.Filters, spec.PivotFilters = filters, nil
 	return nil
+}
+
+// FoldPivotFilters returns the worksheet's filters followed by the pivot's,
+// each pivot filter in a group of its own namespace.
+func FoldPivotFilters(filters, pivotFilters []Filter) ([]Filter, error) {
+	if len(pivotFilters) > MaximumPivotFilters {
+		return nil, fmt.Errorf("a pivot can have at most %d filters", MaximumPivotFilters)
+	}
+	folded := append([]Filter(nil), filters...)
+	for _, filter := range pivotFilters {
+		filter.Group = "pivot:" + NormalizedFilterGroup(filter)
+		folded = append(folded, filter)
+	}
+	return folded, nil
 }
 
 func ValidatePivotSpec(spec *PivotSpec) error {

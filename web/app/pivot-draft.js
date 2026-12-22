@@ -77,6 +77,22 @@ export function pivotFields(columns, query) {
 // each in a group of its own, so every one narrows the pivot (AND).
 export const pivotFiltersForRequest = (filters) => (filters || []).map((filter, index) => ({ ...filter, group: `pivot-${index + 1}`, groupLogic: "and" }));
 
+// pivotValueRequest is what to ask for when offering values for one of the
+// pivot's filters: the rows the pivot covers, that is the worksheet's search
+// and filters and the pivot's filters on other columns. A filter on the same
+// column is left out, so its list keeps the values it could add.
+export function pivotValueRequest({ source, search, searchColumns, filters, calculatedColumns, pivotFilters }, column, typed) {
+	const others = (pivotFilters || []).filter((filter) => filter.column !== column);
+	return {
+		source, column, search: typed, limit: 20,
+		filters: filters || [],
+		pivotFilters: others.length ? pivotFiltersForRequest(others) : undefined,
+		rowSearch: search || undefined,
+		rowSearchColumns: search && searchColumns?.length ? searchColumns : undefined,
+		calculatedColumns: (calculatedColumns || []).map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+	};
+}
+
 // withPivotFilter adds a filter to a draft's filters, or says why it cannot.
 export function withPivotFilter(filters, filter) {
 	if ((filters || []).length >= maximumPivotFilters) return { refused: `Use at most ${maximumPivotFilters} filters.` };
