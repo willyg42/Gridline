@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.104.0 - 2026-12-21
+
 ### Fixed
 
 - A pivot filter's value suggestions now come from the rows the pivot covers:
