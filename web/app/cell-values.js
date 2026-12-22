@@ -96,6 +96,12 @@ export function valueForCell(row, column) {
 	return { found: true, value: state.values[key] };
 }
 
+// noteForCell is the note on a cell, or "".
+export function noteForCell(row, column) {
+	const key = formulaCellKey(row, column);
+	return migrateOverlay(state.notes, key, row, column) ? state.notes[key] : "";
+}
+
 export function formatForCell(row, column) {
 	const key = formulaCellKey(row, column);
 	if (!migrateOverlay(state.formats, key, row, column)) return null;

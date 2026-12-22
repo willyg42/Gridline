@@ -11,6 +11,7 @@ import { createFormulaRecord, formulaCellKey, overlayForCell } from "./cell-valu
 import { applyQueryDefinition } from "./query-history.js";
 import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectionBounds } from "./grid-selection.js";
 import { announce } from "./announce.js";
+import { applyNoteChanges } from "./cell-notes-model.js";
 
 export function activeFormulaTarget() {
 	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
@@ -77,6 +78,7 @@ export function commitEditAction(label, changes, domain = "content") {
 	const effective = effectiveChanges(changes);
 	if (!effective.length) return false;
 	if (domain === "format") applyFormatChanges(state.formats, effective, "next");
+	else if (domain === "note") applyNoteChanges(state.notes, effective, "next");
 	else for (const change of effective) applyOverlay(change.key, change.next);
 	pushAction(state.editUndo, { label, domain, changes: effective });
 	state.editRedo = [];
@@ -86,6 +88,7 @@ export function commitEditAction(label, changes, domain = "content") {
 
 function applyEditAction(action, property) {
 	if (action.domain === "format") applyFormatChanges(state.formats, action.changes, property);
+	else if (action.domain === "note") applyNoteChanges(state.notes, action.changes, property);
 	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
 	state.formulaValueCache.clear();
 }

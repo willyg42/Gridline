@@ -25,6 +25,7 @@ import {
 } from "./navigation.js";
 import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 import { registerTextToColumns } from "./text-to-columns.js";
+import { registerCellNotes } from "./cell-notes.js";
 
 let searchTimer;
 
@@ -224,6 +225,7 @@ export function registerToolbarEvents() {
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
 	registerNameManager();
 	registerTextToColumns();
+	registerCellNotes();
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
 	elements.cancelGoTo.addEventListener("click", () => { cancelJump(); elements.goToDialog.close(); });
 	// Escape closes the dialog without the Cancel button; it stops a loading jump too.

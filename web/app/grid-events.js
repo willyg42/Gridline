@@ -16,6 +16,7 @@ import { fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoadin
 import { currentResultSize } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
+import { openNoteEditor } from "./cell-notes.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
 import { getCellValue } from "./cell-values.js";
@@ -71,6 +72,12 @@ export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
 	const shortcutKey = event.key.toLowerCase();
 	const modifier = event.ctrlKey || event.metaKey;
+	// Shift+F2 writes a note on the cell; F2 edits its contents.
+	if (event.key === "F2" && event.shiftKey && !modifier && !event.altKey) {
+		event.preventDefault();
+		openNoteEditor();
+		return;
+	}
 	if (event.key === "F2") {
 		event.preventDefault();
 		focusFormulaBar();

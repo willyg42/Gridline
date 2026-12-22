@@ -129,7 +129,7 @@ function deleteCalculatedColumn() {
 	const [column] = state.calculatedColumns.splice(index, 1);
 	const removed = collectOverlays(overlayKeysOfColumn, column.key);
 	Object.assign(state.columnLayout, columnLayoutWithout(state.columnLayout, column.key));
-	for (const overlay of [state.formulas, state.values, state.formats]) {
+	for (const overlay of [state.formulas, state.values, state.formats, state.notes]) {
 		for (const key of overlayKeysOfColumn(overlay, column.key)) delete overlay[key];
 	}
 	refreshCalculatedColumnMetadata();

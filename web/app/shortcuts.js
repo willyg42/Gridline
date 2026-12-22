@@ -51,6 +51,7 @@ export const shortcutGroups = [
 			{ keys: ["Alt", "="], label: "Add up the numbers above or to the left of the cell, or under the selected cells", handler: "grid", combos: ["Alt+="] },
 			{ keys: ["Ctrl", ";"], label: "Enter today's date", handler: "grid", combos: ["Ctrl+;"] },
 			{ keys: ["Ctrl", "`"], label: "Show formulas instead of values, and back", handler: "grid", combos: ["Ctrl+`"] },
+			{ keys: ["Shift", "F2"], label: "Write or edit a note on the cell", handler: "grid", combos: ["Shift+F2"] },
 			{ keys: ["Ctrl", "D"], label: "Fill down", handler: "grid", combos: ["Ctrl+D"] },
 			{ keys: ["Ctrl", "R"], label: "Fill right", handler: "grid", combos: ["Ctrl+R"] },
 			{ keys: ["Ctrl", "Shift", "1"], label: "Format as a number with thousands separators and two decimals", handler: "grid", combos: ["Ctrl+Shift+1"] },

@@ -10,7 +10,7 @@ import { sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
 import { clearSelectionOverlays } from "./cell-edits.js";
-import { overlayForCell } from "./cell-values.js";
+import { noteForCell, overlayForCell } from "./cell-values.js";
 import { onGridCopy, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
 import { freezeThroughColumn, hideColumn, unfreezeColumns } from "./columns-panel.js";
@@ -18,6 +18,7 @@ import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { openTextToColumns } from "./text-to-columns.js";
+import { deleteActiveNote, openNoteEditor } from "./cell-notes.js";
 
 const maximumFilters = 24;
 let menu = null;
@@ -68,6 +69,7 @@ function contextFor(target) {
 		value,
 		blank: value === null || value === undefined || value === "",
 		edited: target.kind === "cell" && Boolean(overlayForCell(target.row, target.column)),
+		note: target.kind === "cell" ? noteForCell(target.row, target.column) : "",
 		sort: state.sort,
 		direction: state.direction,
 		thenBy: state.thenBy || [],
@@ -160,6 +162,8 @@ const runners = {
 	},
 	"calculated-add": () => openCalculatedColumnDialog(),
 	split: ({ column }) => openTextToColumns(column),
+	"note-edit": () => openNoteEditor(),
+	"note-delete": () => deleteActiveNote(),
 };
 
 function buildMenu(items, context) {

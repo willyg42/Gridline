@@ -8,7 +8,7 @@ import { state } from "./state.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { layoutSnapshot } from "./layout-history.js";
 
-export const emptyOverlays = () => ({ formulas: {}, values: {}, formats: {} });
+export const emptyOverlays = () => ({ formulas: {}, values: {}, formats: {}, notes: {} });
 
 // calculatedState is a copy that later changes cannot touch.
 export function calculatedState() {

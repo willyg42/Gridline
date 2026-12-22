@@ -37,7 +37,7 @@ export function snapshotRuntime(state, gridScrollTop) {
 		pageSize: state.pageSize, exactCount: state.exactCount, countState: state.countState, selection: state.selection,
 		pageCache: state.pageCache, prefetches: new Map(), prefetchGeneration: state.prefetchGeneration,
 		availableColumns: state.availableColumns, layoutReady: state.layoutReady,
-		formulas: state.formulas, values: state.values, formats: state.formats, editUndo: state.editUndo, editRedo: state.editRedo, queryBaseline: state.queryBaseline,
+		formulas: state.formulas, values: state.values, formats: state.formats, notes: state.notes, editUndo: state.editUndo, editRedo: state.editRedo, queryBaseline: state.queryBaseline,
 		calculatedColumns: state.calculatedColumns,
 		querySession: state.querySession?.id ? state.querySession : null,
 		gridScrollTop,
