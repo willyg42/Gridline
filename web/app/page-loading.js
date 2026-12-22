@@ -7,7 +7,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
+import { currentResultSize, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -26,6 +26,7 @@ import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 import { loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
+import { recordRun } from "./run-history.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -97,6 +98,8 @@ export async function loadPage(cursor = "", options = {}) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
 	}
+	// A fresh read of a view is a run; a pivot worksheet records its pivot instead.
+	if (!cursor && targetPage === 1 && !pivotActive()) recordRun("rows", page, { cached: Boolean(cachedPage), rows: currentResultSize()?.exact ? currentResultSize().rows : undefined });
 	countTableRows();
 	// Say what finished: the sort or filter that was asked for, and the rows now shown.
 	const asked = String(options.message || "").replace(/…$/, "");

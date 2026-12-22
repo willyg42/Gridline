@@ -1339,3 +1339,19 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .function-reference th { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
 .function-reference code { font: 12px "JetBrains Mono", monospace; }
 .function-reference tr:target { background: var(--canvas); }
+
+/* Query history: this session's views of the table, newest first. It opens
+   from the refresh time, which takes no more room in the toolbar. */
+.refresh-state-button { padding: 0 var(--space-1); border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.refresh-state-button:hover { background: var(--blue-soft); }
+.refresh-state-button:hover #connectedTableRefreshState { text-decoration: underline; }
+.run-history-dialog { width: min(420px, calc(100vw - 32px)); }
+.run-history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 190px); overflow: auto; }
+.run-history-entry { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
+.run-history-entry strong { font-weight: 600; overflow-wrap: anywhere; }
+.run-history-facts { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.run-history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.run-history-tools .button { min-height: 26px; padding: var(--space-half) var(--space-2); font-size: 12px; }
+.run-history-tools a { font-size: 12px; }
+.run-history-current { color: var(--blue-text); background: var(--blue-soft); border-radius: 999px; padding: var(--space-half) var(--space-2); font-size: 12px; }
+.run-history-empty { color: var(--muted); }

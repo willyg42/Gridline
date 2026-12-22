@@ -104,6 +104,8 @@ export const state = {
 	pivotController: null,
 	pivotDraft: null,
 	pivotCollapsed: new Set(),
+	// This session's runs per connected table (definitions only; not saved).
+	runHistory: new Map(),
 	pivotDraggedField: "",
 	editingFilterIndex: -1,
 	distinctValueController: null,

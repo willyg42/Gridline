@@ -7,6 +7,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
+import { recordRun } from "./run-history.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
@@ -654,6 +655,17 @@ function updatePivotRowRule() {
 	draftChanged();
 }
 
+// adoptPivot makes a pivot definition the applied one. Charts on the worksheet
+// follow its values, so a chart of a value that was renamed keeps working.
+export function adoptPivot(next) {
+	const before = state.pivot.measures || [];
+	state.pivot = structuredClone(next);
+	for (const object of activeWorksheet()?.objects || []) {
+		if (object.type === "chart") object.config = chartMeasuresAfter(object.config, before, state.pivot.measures, measureKeyOf);
+	}
+	state.pivotResult = null;
+}
+
 // loadPivot asks Snowflake for the applied pivot.
 // pivotRequest is the structured definition of the applied pivot, as the server
 // takes it for the grid and for "Export full pivot".
@@ -689,6 +701,7 @@ export async function loadPivot() {
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
 		actions.render();
+		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		if (error.name !== "AbortError") actions.showToast(error.message);
@@ -708,12 +721,7 @@ function applyPivot({ keepOpen = false } = {}) {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
-	const before = state.pivot.measures || [];
-	state.pivot = appliedShape(draft);
-	for (const object of activeWorksheet()?.objects || []) {
-		if (object.type === "chart") object.config = chartMeasuresAfter(object.config, before, state.pivot.measures, measureKeyOf);
-	}
-	state.pivotResult = null;
+	adoptPivot(appliedShape(draft));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
 	loadPivot();

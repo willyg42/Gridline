@@ -5,6 +5,18 @@ tags.
 
 ## Unreleased
 
+### Added
+
+- **Query history** opens from the refresh time beside SQL ("Refreshed 7:50
+  PM"). It lists this session's views of the table on screen, newest first:
+  each sort, filter, search and pivot that ran, when, how long it took, how
+  many rows it covered and its Snowflake query ID, with Copy and, for a live
+  sign-in, a link to the query in Snowflake. **Return to this** reads an
+  earlier view again, and Ctrl+Z puts back the sort, filters and search you
+  had. Running the same view again updates its entry. Only the definitions are
+  kept, in memory, up to 50 per table; no rows, and nothing is saved with the
+  workbook. It is also in the command palette as "Query history".
+
 ## 0.104.0 - 2026-12-21
 
 ### Fixed

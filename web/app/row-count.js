@@ -12,7 +12,8 @@ import { interpretAsyncCount, matchingDisplay, pageStatus, rowRangeText } from "
 import { rowNumberFor } from "./paging.js";
 import { visibleRowIndex } from "./selection.js";
 import { resultSize } from "./scroll-rail-model.js";
-import { renderScrollRail } from "./scroll-rail-view.js";
+import { renderScrollRail } from "./scroll-rail-view.js";import { noteRunRows } from "./run-history.js";
+
 
 export async function loadExactCount() {
 	state.countController?.abort();
@@ -174,6 +175,7 @@ export function renderPagination() {
 	}
 	const size = currentResultSize();
 	renderScrollRail(size);
+	if (size?.exact) noteRunRows(size.rows);
 	// The row count arrives later than the rows; the grid's size follows it.
 	elements.grid.setAttribute?.("aria-rowcount", size?.exact ? String(size.rows + 1) : "-1");
 	const rowCount = state.page.rows.length;

@@ -1,0 +1,48 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { describeRun, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
+
+const view = (over = {}) => ({ sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], ...over });
+const run = (over = {}) => ({ kind: "rows", definition: view(), at: "2026-12-22T10:15:30Z", elapsedMs: 120, queryId: "q1", ...over });
+const label = (key) => ({ net_sales: "Net sales", region: "Region", status: "Status" }[key] || key);
+const column = (key) => ({ key, label: label(key), type: "text" });
+
+test("a new view goes on top, and the list keeps the newest fifty", () => {
+	let list = [];
+	for (let index = 0; index < runHistoryLimit + 5; index += 1) list = withRun(list, run({ definition: view({ search: `s${index}` }) }));
+	assert.equal(list.length, runHistoryLimit);
+	assert.equal(list[0].definition.search, `s${runHistoryLimit + 4}`);
+});
+
+test("running the same view again updates the top entry and counts it", () => {
+	let list = withRun([], run({ rows: 500 }));
+	list = withRun(list, run({ at: "2026-12-22T10:20:00Z", elapsedMs: 80, queryId: "q2" }));
+	assert.equal(list.length, 1);
+	assert.deepEqual([list[0].queryId, list[0].elapsedMs, list[0].repeats, list[0].rows], ["q2", 80, 2, 500], "the count is kept until a new one is known");
+	list = withRun(list, run({ definition: view({ sort: "net_sales" }) }));
+	assert.equal(list.length, 2, "a different view is a new entry");
+	assert.notEqual(runKey(list[0]), runKey(list[1]));
+});
+
+test("the row count is added to the latest run only while it is still the view shown", () => {
+	const list = withRun([], run());
+	const key = runKey(list[0]);
+	assert.equal(withRows(list, key, 1234)[0].rows, 1234);
+	assert.equal(withRows(list, "other", 1234), list, "a count for another view changes nothing");
+	assert.deepEqual(withRows([], key, 1), [], "an empty history stays empty");
+});
+
+test("a run is named like the chips: sort, filters and search, or all rows", () => {
+	assert.equal(describeRun(run(), label, column), "All rows");
+	const named = describeRun(run({ definition: view({ sort: "net_sales", direction: "desc", filters: [{ column: "region", operator: "equals", value: "Central" }], search: "late" }) }), label, column);
+	assert.equal(named, 'Sorted by Net sales ↓ · Region Equals Central · Search "late"');
+	const pivot = describeRun(run({ kind: "pivot", pivot: { rows: ["region"], columns: ["status"], measures: [{}, {}], filters: [{ column: "status", operator: "equals", value: "Open" }] } }), label, column);
+	assert.equal(pivot, "Pivot by Region across Status · 2 values · Status Equals Open");
+});
+
+test("the facts say when, how long or from the cache, how many and how often", () => {
+	const facts = runFacts(run({ rows: 1248395172, repeats: 3 }));
+	assert.match(facts[0], /^\d\d:\d\d:\d\d$/);
+	assert.deepEqual(facts.slice(1), ["120 ms", "1,248,395,172 rows", "run 3 times"]);
+	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 14 })).slice(1), ["from the page cache", "14 leaf cells"]);
+});

@@ -302,6 +302,11 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Query history (click the refresh time beside SQL) lists each view that ran
+  on this table (sort, filter, search, pivot) newest first, with its time, duration, row count once counted and query ID.
+  The view on screen is marked; Return to this restores an earlier one and
+  Ctrl+Z puts back the sort, filters and search. Refreshing the same view updates its entry rather than
+  adding one. On a live sign-in, Open in Snowflake opens that query's page.
 
 ### 4.6 Pivots and charts
 
