@@ -18,6 +18,7 @@ import {
 } from "./column-layout.js";
 
 import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
+import { relabelWorksheetFormulas } from "./cell-values.js";
 
 const availableKeys = () => state.availableColumns.map((column) => column.key);
 
@@ -41,6 +42,7 @@ export function applyColumnLayoutToPage() {
 		metadata: new Map(state.availableColumns.map((column) => [column.key, column])),
 		fitted: currentFittedWidths(),
 	}).filter((column) => column.key !== uniqueRowsColumn), ...(count ? [{ ...count, width: state.columnLayout.widths[count.key] || count.width, pinned: false }] : [])];
+	relabelWorksheetFormulas();
 }
 
 // applyLocalColumnLayout is for changes that need no new data from the server

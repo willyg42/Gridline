@@ -279,6 +279,10 @@ happen. Anything else is a finding.
   filter, sorted descending; `=INDEX(E2:E10, 3)` is E4.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
+- Type `=SUM(F:F)` and `=F1*2`, then hide a column to the left of F: both
+  move one cell left, read `=SUM(E:E)` and `=E1*2`, and keep their answers.
+  Hide the column itself: `#REF!`. Undo both: the letters are back as typed.
+  On a table without row keys the cells you typed stay put throughout.
 - Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all
   four directions.
 - Undo and redo (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) cover values, formulas, formats,

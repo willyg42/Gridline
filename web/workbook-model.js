@@ -245,7 +245,7 @@
 			conditionalFormats: Array.isArray(source.conditionalFormats) ? source.conditionalFormats.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 20).map((rule) => ({ ...rule })) : [],
 			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
 			// Names are fully checked where they are used; here only their shape and number.
-			names: Array.isArray(source.names) ? source.names.filter((entry) => typeof entry?.name === "string" && typeof entry?.reference === "string").slice(0, 200).map((entry) => ({ name: entry.name, reference: entry.reference })) : [],
+			names: Array.isArray(source.names) ? source.names.filter((entry) => typeof entry?.name === "string" && typeof entry?.reference === "string").slice(0, 200).map((entry) => ({ name: entry.name, reference: entry.reference, ...(entry.columns && typeof entry.columns === "object" ? { columns: { start: entry.columns.start, end: entry.columns.end } } : {}) })) : [],
 			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
 			lastQueryId: typeof source.lastQueryId === "string" ? source.lastQueryId : "",
 			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",

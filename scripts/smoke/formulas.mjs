@@ -334,6 +334,42 @@ export async function run(page, baseUrl) {
 		await page.until(`document.querySelectorAll('#gridHead th[data-column]').length === ${columns}`, "both columns gone with one undo", 20000);
 	});
 
+	await step("formulas follow their columns when a column is hidden before them, and show #REF! while theirs is hidden", async () => {
+		// menu opens a column's menu and picks an item, as a right-click would.
+		const menu = async (key, label) => {
+			await page.eval(`document.querySelector('#gridHead th[data-column-key="${key}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); true`);
+			await page.until(`[...document.querySelectorAll('.context-menu [role=menuitem]')].some((item) => item.textContent === ${JSON.stringify(label)})`, `${label} in the menu`);
+			await page.eval(`[...document.querySelectorAll('.context-menu [role=menuitem]')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
+		};
+		const formulaAt = (row, column) => page.eval(`(async () => { smokePick(${row}, ${column}); await wait(50); return $('formulaValue').value; })()`);
+		// Transactions is F; the formulas sit in Net sales (E).
+		const transactions = await page.eval("cellText(0, 5)");
+		const three = await page.eval("[0, 1, 2].reduce((total, row) => total + Number(cellText(row, 5).replace(/,/g, '')), 0)");
+		await typeFormula(4, 4, "=F1*2");
+		await page.eval("pressKey('Enter'); true");
+		await typeFormula(5, 4, "=SUM(F1:F3)");
+		await page.eval("pressKey('Enter'); true");
+		const twice = String(Number(transactions.replace(/,/g, "")) * 2);
+		await page.until(`cellText(4, 4).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${twice}' && cellText(5, 4).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${three}'`, "the two formulas worked out");
+		// Hiding Order ID moves every column one letter to the left.
+		await menu("order_id", "Hide column");
+		await page.until("!document.querySelector('#gridHead th[data-column-key=\"order_id\"]')", "Order ID hidden", 20000);
+		assert((await formulaAt(4, 3)) === "=E1*2", `the cell reference followed Transactions to E: ${await formulaAt(4, 3)}`);
+		assert((await formulaAt(5, 3)) === "=SUM(E1:E3)", `the range followed it too: ${await formulaAt(5, 3)}`);
+		await page.until(`cellText(4, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${twice}' && cellText(5, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${three}'`, "the same answers");
+		// Hiding Transactions itself leaves the formulas without their column.
+		await menu("transactions", "Hide column");
+		await page.until("cellText(4, 3) === '#REF!' && cellText(5, 3) === '#REF!'", "#REF! while Transactions is hidden", 20000);
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("Z", { ctrl: true });
+		await page.until(`cellText(4, 3).replace(/[$,]/g, '').replace(/\\.00$/, '') === '${twice}'`, "back when it is shown again", 20000);
+		await page.press("Z", { ctrl: true });
+		await page.until("document.querySelector('#gridHead th[data-column-key=\"order_id\"]')", "Order ID shown again", 20000);
+		assert((await formulaAt(4, 4)) === "=F1*2", `the letters back as typed: ${await formulaAt(4, 4)}`);
+		for (const row of [4, 5]) await page.eval(`(async () => { smokePick(${row}, 4); await wait(50); pressKey('Delete'); return true; })()`);
+		await page.until("!/^=/.test($('formulaValue').value)", "the cells cleared");
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

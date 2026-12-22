@@ -12,6 +12,11 @@ import { currentSelectionReference, renderSelection, selectColumn } from "./grid
 import { spanSelection } from "./selection.js";
 import { goToReference } from "./navigation.js";
 
+// The column keys on screen, in order, which a name's letters stand for.
+function screenKeys() {
+	return state.page?.columns?.map((column) => column.key) || null;
+}
+
 // selectionNameReference is what a name given to the selection stands for:
 // whole columns for a column selection, otherwise its cells, all of them for
 // a selection that runs past the loaded rows.
@@ -45,7 +50,7 @@ function namesChanged() {
 export function nameSelection(name) {
 	const reference = selectionNameReference();
 	const existed = Boolean(findName(state.names, name));
-	state.names = defineName(state.names, name, reference);
+	state.names = defineName(state.names, name, reference, "", screenKeys());
 	namesChanged();
 	const message = `${existed ? "Moved" : "Named"} ${reference.replaceAll("$", "")} “${findName(state.names, name).name}”`;
 	showToast(message);
@@ -55,6 +60,7 @@ export function nameSelection(name) {
 // goToName selects the cells a name stands for. A range longer than the rows
 // the grid can hold is selected from its first row, as Ctrl+Shift+Down would.
 export async function goToName(entry) {
+	if (entry.missing) throw new Error(`“${entry.name}” refers to a column that is not shown`);
 	const parsed = parseNamedReference(entry.reference);
 	if (!parsed) throw new Error(`“${entry.name}” does not refer to cells`);
 	if (parsed.kind === "columns") {
@@ -164,7 +170,7 @@ export function showNameManager() {
 function onNameManagerSubmit(event) {
 	event.preventDefault();
 	try {
-		state.names = defineName(state.names, elements.nameManagerName.value, elements.nameManagerReference.value, editing);
+		state.names = defineName(state.names, elements.nameManagerName.value, elements.nameManagerReference.value, editing, screenKeys());
 	} catch (error) {
 		setNameHint(error.message, true);
 		return;

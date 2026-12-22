@@ -71,24 +71,42 @@ export function normalizeNames(list) {
 		const name = typeof entry?.name === "string" ? entry.name.trim() : "";
 		const parsed = parseNamedReference(entry?.reference);
 		if (!parsed || nameProblem(name, names)) continue;
-		names.push({ name, reference: absoluteReference(parsed) });
+		const columns = typeof entry.columns?.start === "string" && typeof entry.columns?.end === "string" ? { start: entry.columns.start, end: entry.columns.end } : null;
+		names.push({ name, reference: absoluteReference(parsed), ...(columns ? { columns } : {}) });
 	}
 	return names;
 }
 
 // defineName adds a name, or changes the reference of one spelled the same
 // way, or renames `renaming`; it returns the new list, or throws with what is
-// wrong.
-export function defineName(names, name, reference, renaming = "") {
+// wrong. `keys` are the column keys on screen, in order: the name remembers
+// its first and last column, so it follows them when columns move.
+export function defineName(names, name, reference, renaming = "", keys = null) {
 	const trimmed = String(name || "").trim();
 	const problem = nameProblem(trimmed, names, renaming || (findName(names, trimmed) ? trimmed : ""));
 	if (problem) throw new Error(problem);
 	const parsed = parseNamedReference(reference);
 	if (!parsed) throw new Error("A name refers to a cell, range or columns such as $F$2:$F$500 or $F:$F");
-	const entry = { name: trimmed, reference: absoluteReference(parsed) };
+	const start = keys?.[parsed.startColumn];
+	const end = keys?.[parsed.endColumn];
+	const entry = { name: trimmed, reference: absoluteReference(parsed), ...(start !== undefined && end !== undefined ? { columns: { start, end } } : {}) };
 	const replaced = new Set([(renaming || trimmed).toUpperCase(), trimmed.toUpperCase()]);
 	const kept = names.filter((existing) => !replaced.has(existing.name.toUpperCase()));
 	return [...kept, entry].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
+}
+
+// relabelName brings a name's reference up to date with `keys`, the column
+// keys on screen in order. A name whose column is not on screen is marked
+// `missing` and left as it is, so it comes back when the column does.
+export function relabelName(entry, keys) {
+	if (!entry.columns) return entry;
+	const start = keys.indexOf(entry.columns.start);
+	const end = keys.indexOf(entry.columns.end);
+	if (start < 0 || end < 0) return entry.missing ? entry : { ...entry, missing: true };
+	const parsed = parseNamedReference(entry.reference);
+	const reference = absoluteReference({ ...parsed, startColumn: Math.min(start, end), endColumn: Math.max(start, end) });
+	if (reference === entry.reference && !entry.missing) return entry;
+	return { name: entry.name, reference, columns: entry.columns };
 }
 
 export function removeName(names, name) {

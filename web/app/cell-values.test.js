@@ -246,3 +246,24 @@ test("calculated columns that depend on each other in a loop show a cycle error"
 	const result = values.getCellValue(0, 2);
 	assert.equal(typeof result === "string" && result.startsWith("#"), true, `a loop is an error: ${result}`);
 });
+
+test("on a table without row keys, showing, hiding or moving columns keeps a cell's edits, and older keys are moved over", async () => {
+	const { queryScopeHash } = await import("./paging.js");
+	setUp({ rowIds: ["offset:7", "offset:8", "offset:9"] });
+	const snapshot = (columns) => fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({ sort: "net", columns, filters: [] }) });
+	snapshot(["net", "other"]);
+	const before = values.rowIdentity(0);
+	snapshot(["net"]);
+	assert.equal(values.rowIdentity(0), before, "hiding a column keeps the row's identity");
+	snapshot(["other", "net"]);
+	assert.equal(values.rowIdentity(0), before, "and so does moving one");
+	fakeActions({ globalRowNumber: (row) => 100 + row + 1, createQuerySnapshot: () => ({ sort: "other", columns: ["net"], filters: [] }) });
+	assert.notEqual(values.rowIdentity(0), before, "sorting by another column is another view");
+	// A value saved when the view also counted the columns shown is found and moved.
+	snapshot(["net", "other"]);
+	const older = `view:${queryScopeHash({ sort: "net", columns: ["net", "other"], filters: [] })}\u001eoffset:8${sep}other`;
+	state.values[older] = 42;
+	assert.deepEqual(values.valueForCell(1, 1), { found: true, value: 42 });
+	assert.equal(older in state.values, false);
+	assert.equal(values.formulaCellKey(1, 1) in state.values, true);
+});

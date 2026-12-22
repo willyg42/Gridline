@@ -147,6 +147,11 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   select its cells again. A name starts with a letter or underscore, has only
   letters, digits and underscores, and can't look like a cell such as `Q1`.
   Names belong to their worksheet and are saved with the workbook.
+- Formulas and names keep to their columns. Hide, show or move a column and
+  the letters in your formulas change to match: `=SUM(F:F)` becomes
+  `=SUM(E:E)` when a column before it is hidden. While a formula's own column
+  is hidden it shows `#REF!`; show the column again and it comes back as it
+  was.
 - The Name Manager (Ctrl+F3, or Name Manager in the command palette) lists the
   worksheet's names: add one, change what it refers to, rename it (formulas
   that use it follow), go to it, or delete it. A formula using a name that

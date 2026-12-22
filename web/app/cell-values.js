@@ -5,7 +5,45 @@
 import {
 	evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
-import { findName } from "./defined-names.js";
+import { findName, relabelName } from "./defined-names.js";
+import { columnKeysFor, relabelFormula } from "./formula-columns.js";
+
+// The column keys on screen, in order, which formula letters stand for. A
+// pivot shows its own columns, and its formulas are left as they are.
+function screenColumnKeys() {
+	return state.pivotResult ? null : state.page?.columns?.map((column) => column.key) || null;
+}
+
+// currentFormula is a saved formula brought up to date with the columns on
+// screen (see formula-columns.js), and kept that way. A formula saved before
+// formulas remembered their columns takes the columns as they are now.
+function currentFormula(key, formula) {
+	const keys = screenColumnKeys();
+	if (!keys || !formula) return formula;
+	if (!formula.columns) formula.columns = columnKeysFor(formula.expression, keys);
+	const record = relabelFormula(formula, keys);
+	if (record !== state.formulas[key]) state.formulas[key] = record;
+	return record;
+}
+
+// relabelWorksheetFormulas brings every formula of the worksheet up to date
+// after the columns on screen changed, so the formula bar, exports and saved
+// workbook all show the letters as they are now.
+export function relabelWorksheetFormulas() {
+	const keys = screenColumnKeys();
+	if (!keys) return;
+	let changed = false;
+	const names = (state.names || []).map((entry) => relabelName(entry, keys));
+	if (names.some((entry, index) => entry !== state.names[index])) {
+		state.names = names;
+		changed = true;
+	}
+	for (const [key, formula] of Object.entries(state.formulas)) {
+		if (!formula || typeof formula !== "object") continue;
+		if (currentFormula(key, formula) !== formula) changed = true;
+	}
+	if (changed) state.formulaValueCache?.clear();
+}
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { isCalculatedColumnKey, queryScopeHash } from "./paging.js";
@@ -18,55 +56,51 @@ export function formulaCellKey(row, column) {
 	return `${rowIdentity(row)}\u001f${state.page.columns[column].key}`;
 }
 
+// priorKeys are the keys a cell's overlay may have been saved under before:
+// the row's identity without its view, its row number, and, for a table
+// without row keys, the view as it was when it also counted the columns shown.
+function priorKeys(row, column) {
+	const columnKey = state.page.columns[column].key;
+	const raw = rawRowIdentity(row);
+	const keys = [`${raw}\u001f${columnKey}`, `${actions.globalRowNumber(row)}\u001f${columnKey}`];
+	if (raw.startsWith("offset:") || raw.startsWith("position:")) keys.push(`${legacyViewIdentity(raw)}\u001f${columnKey}`);
+	return keys;
+}
+
+// migrateOverlay moves a cell's overlay saved under an earlier key to its
+// current one, and says whether the cell has one.
+function migrateOverlay(store, key, row, column) {
+	if (Object.prototype.hasOwnProperty.call(store, key)) return true;
+	const prior = priorKeys(row, column);
+	const found = prior.find((candidate) => Object.prototype.hasOwnProperty.call(store, candidate));
+	if (found === undefined) return false;
+	const overlay = store[found];
+	for (const candidate of prior) delete store[candidate];
+	store[key] = overlay;
+	return true;
+}
+
 export function formulaForCell(row, column) {
 	const key = formulaCellKey(row, column);
-	let formula = state.formulas[key];
-	if (!formula) {
-		const priorOffsetKey = `${rawRowIdentity(row)}\u001f${state.page.columns[column].key}`;
-		const globalRow = actions.globalRowNumber(row);
-		const legacyKey = `${globalRow}\u001f${state.page.columns[column].key}`;
-		formula = state.formulas[priorOffsetKey] || state.formulas[legacyKey];
-		if (formula) {
-			delete state.formulas[priorOffsetKey];
-			delete state.formulas[legacyKey];
-			state.formulas[key] = formula;
-		}
-	}
+	let formula = migrateOverlay(state.formulas, key, row, column) ? state.formulas[key] : null;
 	if (typeof formula === "string") {
 		formula = createFormulaRecord(formula);
 		state.formulas[key] = formula;
 	}
-	return formula || null;
+	return currentFormula(key, formula) || null;
 }
 
 export function valueForCell(row, column) {
 	const key = formulaCellKey(row, column);
-	if (Object.prototype.hasOwnProperty.call(state.values, key)) return { found: true, value: state.values[key] };
-	const priorOffsetKey = `${rawRowIdentity(row)}\u001f${state.page.columns[column].key}`;
-	const globalRow = actions.globalRowNumber(row);
-	const legacyKey = `${globalRow}\u001f${state.page.columns[column].key}`;
-	const priorKey = Object.prototype.hasOwnProperty.call(state.values, priorOffsetKey) ? priorOffsetKey : legacyKey;
-	if (Object.prototype.hasOwnProperty.call(state.values, priorKey)) {
-		const value = state.values[priorKey];
-		delete state.values[priorOffsetKey];
-		delete state.values[legacyKey];
-		state.values[key] = value;
-		return { found: true, value };
-	}
-	return { found: false, value: undefined };
+	if (!migrateOverlay(state.values, key, row, column)) return { found: false, value: undefined };
+	return { found: true, value: state.values[key] };
 }
 
 export function formatForCell(row, column) {
 	const key = formulaCellKey(row, column);
-	if (Object.prototype.hasOwnProperty.call(state.formats, key)) return normalizeCellFormat(state.formats[key]);
-	const priorOffsetKey = `${rawRowIdentity(row)}\u001f${state.page.columns[column].key}`;
-	const legacyKey = `${actions.globalRowNumber(row)}\u001f${state.page.columns[column].key}`;
-	const priorKey = Object.prototype.hasOwnProperty.call(state.formats, priorOffsetKey) ? priorOffsetKey : legacyKey;
-	if (!Object.prototype.hasOwnProperty.call(state.formats, priorKey)) return null;
-	const format = normalizeCellFormat(state.formats[priorKey]);
-	delete state.formats[priorOffsetKey];
-	delete state.formats[legacyKey];
-	if (format) state.formats[key] = format;
+	if (!migrateOverlay(state.formats, key, row, column)) return null;
+	const format = normalizeCellFormat(state.formats[key]);
+	if (!format) delete state.formats[key];
 	return format;
 }
 
@@ -144,8 +178,24 @@ function rawRowIdentity(row) {
 	return state.page.rowIds?.[row] || `position:${actions.globalRowNumber(row)}`;
 }
 
+// editScopeHash names the view a table without row keys counts its rows in:
+// its source, sort, filters and search. Which columns are shown does not
+// change which row is which (unique rows, which group by them, aside), so
+// hiding, moving or adding a column keeps the edits where they are.
 function editScopeHash() {
-	return queryScopeHash(actions.createQuerySnapshot());
+	const query = { ...actions.createQuerySnapshot() };
+	if (!query.unique) {
+		const used = new Set([query.sort, ...(query.thenBy || []).map((entry) => entry.column), ...(query.filters || []).map((filter) => filter.column), ...(query.searchColumns || [])]);
+		query.calculatedColumns = (query.calculatedColumns || []).filter((column) => used.has(column.key));
+		delete query.columns;
+	}
+	return queryScopeHash(query);
+}
+
+// legacyViewIdentity is a row's identity as edits were saved before the view
+// left out the columns shown.
+function legacyViewIdentity(raw) {
+	return `view:${queryScopeHash(actions.createQuerySnapshot())}\u001e${raw}`;
 }
 
 export function createFormulaRecord(expression) {
@@ -179,15 +229,21 @@ export function createFormulaRecord(expression) {
 			ranges[`${reference}:${endReference}`] = cells;
 		} catch { /* evaluator will return #REF! */ }
 	}
-	return { expression, bindings, ranges };
+	const keys = screenColumnKeys();
+	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}) };
 }
 
 // nameReference is what a defined name of this worksheet stands for, or null.
 export function nameReference(name) {
-	return findName(state.names, name)?.reference || null;
+	const entry = findName(state.names, name);
+	// The name's column is not on screen (hidden or removed).
+	if (entry?.missing) throw new Error("#REF!");
+	return entry?.reference || null;
 }
 
 function evaluateFormula(formula, stack = new Set()) {
+	// A column the formula refers to is not on screen (hidden or removed).
+	if (formula.missing) return "#REF!";
 	return evaluateFormulaExpression(formula.expression, {
 		name: nameReference,
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
@@ -299,6 +355,10 @@ function formulaReferenceContext() {
 		columnCount: state.page.columns.length,
 		rowCount: state.page.rows.length,
 		rowIdentity,
+		legacyRowIdentity: (row) => {
+			const raw = rawRowIdentity(row);
+			return raw.startsWith("offset:") || raw.startsWith("position:") ? legacyViewIdentity(raw) : null;
+		},
 		getCellValue,
 	};
 }
