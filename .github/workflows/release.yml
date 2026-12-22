@@ -126,21 +126,17 @@ jobs:
             dist/*.zip
             dist/*.tar.gz
 
-  # macOS builds. They need cgo for the system keychain, so they run on macOS
-  # runners, which GitHub sometimes cannot supply for a long while (a job that
-  # is never picked up is cancelled with "not acquired by Runner"). They run
-  # alongside the others but never hold up the release: publish-macos adds
-  # whatever finishes to the release afterwards.
+  # macOS builds. They need cgo for the system keychain, so they run on a macOS
+  # runner, which GitHub sometimes cannot supply for a long while (a job that
+  # is never picked up is cancelled with "not acquired by Runner"). One job
+  # builds all four, cross-building for Intel, so a release waits for one
+  # runner rather than four; release-retry.yml runs it again when it is
+  # cancelled. It never holds up the release: publish-macos adds the files to
+  # the release afterwards.
   build-macos:
     needs: secret-scan
     continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-latest, goos: darwin, goarch: arm64, cgo: "1" }
-          - { os: macos-latest, goos: darwin, goarch: amd64, cgo: "1" }
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -152,71 +148,30 @@ jobs:
       - name: Build
         shell: bash
         env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: ${{ matrix.cgo }}
-        run: |
-          name="gridline_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
-          mkdir -p "dist/$name"
-          binary=gridline
-          if [ "$GOOS" = "windows" ]; then binary=gridline.exe; fi
-          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$name/$binary" .
-          cp LICENSE NOTICE README.md "dist/$name/"
-          node scripts/check-secrets.mjs --dir "dist/$name"
-          cd dist
-          if [ "$GOOS" = "windows" ]; then
-            7z a "$name.zip" "$name" > /dev/null
-          else
-            tar -czf "$name.tar.gz" "$name"
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gridline_${{ matrix.goos }}_${{ matrix.goarch }}
-          path: |
-            dist/*.zip
-            dist/*.tar.gz
-
-  build-desktop-macos:
-    needs: secret-scan
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-latest, goos: darwin, goarch: arm64, tags: "desktop,production", ldflags: "" }
-          - { os: macos-latest, goos: darwin, goarch: amd64, tags: "desktop,production", ldflags: "" }
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          # Ship the newest standard library, with its security fixes, not the
-          # oldest version go.mod accepts.
-          go-version: stable
-          check-latest: true
-      - name: Build
-        shell: bash
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: "1"
-          # The macOS window library uses UTType, which lives in this framework.
-          CGO_LDFLAGS: "-framework UniformTypeIdentifiers"
+          GOOS: darwin
         run: |
-          name="gridline-desktop_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
-          mkdir -p "dist/$name"
-          binary=gridline-desktop
-          go build -trimpath -tags "${{ matrix.tags }}" \
-            -ldflags "-s -w ${{ matrix.ldflags }} -X main.version=${GITHUB_REF_NAME}" \
-            -o "dist/$name/$binary" .
-          cp LICENSE NOTICE README.md "dist/$name/"
-          cd dist
-          tar -czf "$name.tar.gz" "$name"
+          mkdir -p dist
+          for arch in arm64 amd64; do
+            name="gridline_${GITHUB_REF_NAME}_darwin_${arch}"
+            mkdir -p "dist/$name"
+            GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$name/gridline" .
+            cp LICENSE NOTICE README.md "dist/$name/"
+            node scripts/check-secrets.mjs --dir "dist/$name"
+            # The desktop window library uses UTType, which lives in this framework.
+            desktop="gridline-desktop_${GITHUB_REF_NAME}_darwin_${arch}"
+            mkdir -p "dist/$desktop"
+            GOARCH=$arch CGO_LDFLAGS="-framework UniformTypeIdentifiers" go build -trimpath -tags "desktop,production" \
+              -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$desktop/gridline-desktop" .
+            cp LICENSE NOTICE README.md "dist/$desktop/"
+            # Each binary is checked to be for the architecture it is named for.
+            file "dist/$name/gridline" "dist/$desktop/gridline-desktop" | grep -c "$( [ $arch = amd64 ] && echo x86_64 || echo arm64 )" | grep -qx 2
+            (cd dist && tar -czf "$name.tar.gz" "$name" && tar -czf "$desktop.tar.gz" "$desktop")
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: gridline-desktop_${{ matrix.goos }}_${{ matrix.goarch }}
-          path: |
-            dist/*.tar.gz
+          name: gridline_darwin
+          path: dist/*.tar.gz
 
   publish:
     needs: [build, build-desktop]
@@ -246,10 +201,10 @@ jobs:
           fi
 
   # Adds the macOS builds that finished to the release, once it exists, and
-  # rewrites the checksums to cover them. If none finished it does nothing, and
-  # re-running the failed macOS jobs and then this job adds them later.
+  # rewrites the checksums to cover them. If the macOS job did not finish it
+  # does nothing; release-retry.yml runs both again.
   publish-macos:
-    needs: [publish, build-macos, build-desktop-macos]
+    needs: [publish, build-macos]
     if: ${{ always() && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
