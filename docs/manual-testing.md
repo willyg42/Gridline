@@ -269,6 +269,9 @@ happen. Anything else is a finding.
   column, change with a filter, and show `#BUSY!` only briefly.
   `=COUNTIF(C:C, "West")` and `=SUMIF(C:C, "West", E:E)` match the row count
   and Net sales sum with a Region = West filter.
+  `=COUNTIFS(C:C, "West", H:H, "Open")` and `=SUMIFS(E:E, C:C, "West", H:H, "Open")`
+  match the row count and Net sales sum with both filters; conditions no row
+  meets give 0.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all

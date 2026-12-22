@@ -12,10 +12,13 @@ import (
 // over every row of the session's result, not only the loaded rows.
 type TotalsRequest struct {
 	Columns []string `json:"columns"`
-	// When keeps only the rows whose column meets a criterion, as COUNTIF and
-	// SUMIF do. Rows is then the number of rows that meet it.
-	When *TotalsCondition `json:"when,omitempty"`
+	// When keeps only the rows whose columns meet every criterion, as COUNTIF
+	// and COUNTIFS do. Rows is then the number of rows that meet them all.
+	When []TotalsCondition `json:"when,omitempty"`
 }
+
+// MaximumTotalsConditions is how many criteria one totals request may combine.
+const MaximumTotalsConditions = 20
 
 // TotalsCondition is a column and a criterion written the spreadsheet way.
 type TotalsCondition struct {
@@ -63,12 +66,16 @@ func (request *TotalsRequest) Validate() error {
 			return errors.New("choose a column")
 		}
 	}
-	if request.When != nil {
-		request.When.Column = strings.TrimSpace(request.When.Column)
-		if request.When.Column == "" {
+	if len(request.When) > MaximumTotalsConditions {
+		return fmt.Errorf("totals take at most %d conditions", MaximumTotalsConditions)
+	}
+	for index := range request.When {
+		when := &request.When[index]
+		when.Column = strings.TrimSpace(when.Column)
+		if when.Column == "" {
 			return errors.New("choose the column a condition applies to")
 		}
-		if _, err := ParseCriterion(request.When.Criterion); err != nil {
+		if _, err := ParseCriterion(when.Criterion); err != nil {
 			return err
 		}
 	}

@@ -504,7 +504,7 @@ func TestRankCountsEveryDemoRow(t *testing.T) {
 func TestConditionalTotalsCountEveryDemoRow(t *testing.T) {
 	ask := func(columns []string, column, criterion string) model.Totals {
 		t.Helper()
-		totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: columns, When: &model.TotalsCondition{Column: column, Criterion: criterion}})
+		totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: columns, When: []model.TotalsCondition{{Column: column, Criterion: criterion}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -576,5 +576,30 @@ func TestUniqueRowsGroupTheDemoTable(t *testing.T) {
 	}
 	if _, err := (Provider{}).Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"order_id", "region"}}); err == nil || !strings.Contains(err.Error(), "Order ID") {
 		t.Fatalf("order IDs never repeat: %v", err)
+	}
+}
+
+func TestConditionalTotalsMeetEveryCondition(t *testing.T) {
+	request := model.TotalsRequest{Columns: []string{"transactions"}, When: []model.TotalsCondition{{Column: "region", Criterion: "West"}, {Column: "transactions", Criterion: ">2000"}}}
+	totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Region and transactions repeat together every 2,400 rows.
+	count := func(limit int64) (rows, sum int64) {
+		for index := int64(0); index < limit; index++ {
+			row := Row(index)
+			if value := row["transactions"].(int64); row["region"] == "West" && value > 2000 {
+				rows++
+				sum += value
+			}
+		}
+		return
+	}
+	rows, sum := count(2_400)
+	restRows, restSum := count(RowCount % 2_400)
+	repeats := RowCount / 2_400
+	if totals.Rows != rows*repeats+restRows || *totals.Sum != float64(sum*repeats+restSum) || totals.Rows == 0 {
+		t.Fatalf("%+v, want rows %d", totals, rows*repeats+restRows)
 	}
 }

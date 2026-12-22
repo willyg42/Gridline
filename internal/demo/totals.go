@@ -79,7 +79,7 @@ func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.To
 	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
 		return model.Totals{Unavailable: true}, nil
 	}
-	if request.When != nil {
+	if len(request.When) > 0 {
 		return conditionalTotals(request)
 	}
 	cyclesOnce.Do(loadCycles)
@@ -163,12 +163,18 @@ func greatestDivisor(left, right int64) int64 {
 // stretch, counted as many times as it fits, plus the rows left over, covers
 // every row. A stretch longer than maximumJointPeriod is not worked out.
 func conditionalTotals(request model.TotalsRequest) (model.Totals, error) {
-	criterion, err := model.ParseCriterion(request.When.Criterion)
-	if err != nil {
-		return model.Totals{}, err
+	criteria := make([]model.Criterion, len(request.When))
+	involved := append([]string{}, request.Columns...)
+	for index, when := range request.When {
+		criterion, err := model.ParseCriterion(when.Criterion)
+		if err != nil {
+			return model.Totals{}, err
+		}
+		criteria[index] = criterion
+		involved = append(involved, when.Column)
 	}
 	period := int64(1)
-	for _, column := range append([]string{request.When.Column}, request.Columns...) {
+	for _, column := range involved {
 		cycle, repeats := demoPeriods[column]
 		if !repeats {
 			return model.Totals{Unavailable: true}, nil
@@ -212,7 +218,11 @@ func conditionalTotals(request model.TotalsRequest) (model.Totals, error) {
 	}
 	for index := int64(0); index < period; index++ {
 		row := Row(index)
-		if !criterion.Matches(row[request.When.Column]) {
+		matches := true
+		for position, criterion := range criteria {
+			matches = matches && criterion.Matches(row[request.When[position].Column])
+		}
+		if !matches {
 			continue
 		}
 		add(&whole, row)

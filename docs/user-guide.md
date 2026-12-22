@@ -129,6 +129,10 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   for blank or `"<>"` for not blank. With whole columns they cover every row of
   the table, worked out in Snowflake; with ranges such as `C2:C40`, the loaded
   cells.
+- **COUNTIFS**, **SUMIFS** and **AVERAGEIFS** take several range and condition
+  pairs and keep only the rows that meet them all:
+  `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. The range to add or average comes
+  first. The ranges are all whole columns or all the same size.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes.
 - Delete or Backspace clears a selection. Drag the fill handle at the

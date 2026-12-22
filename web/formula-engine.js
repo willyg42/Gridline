@@ -215,42 +215,71 @@
 		};
 	}
 
-	// conditionalAggregate is COUNTIF, SUMIF and AVERAGEIF. Ranges arrive as
-	// loaded values, or as whole columns ({ wholeColumns }), which the
-	// resolver totals where the data lives.
+	const conditionalFunctions = ["COUNTIF", "SUMIF", "AVERAGEIF", "COUNTIFS", "SUMIFS", "AVERAGEIFS"];
+
+	// conditionalShape reads the arguments of the six conditional aggregates
+	// into one form: what to work out, the range it adds up (none to count),
+	// and the range-and-criterion pairs every row must meet.
+	//   COUNTIF(range, criterion)            COUNTIFS(range, criterion, …)
+	//   SUMIF(range, criterion, [sum_range]) SUMIFS(sum_range, range, criterion, …)
+	//   AVERAGEIF, AVERAGEIFS                as SUMIF and SUMIFS
+	function conditionalShape(name, args) {
+		const measure = name.startsWith("COUNT") ? "count" : name.startsWith("SUM") ? "sum" : "average";
+		if (!name.endsWith("S")) {
+			if (args.length < 2 || args.length > (measure === "count" ? 2 : 3)) throw new Error("#FORMULA!");
+			return { measure, values: measure === "count" ? null : args[2] ?? args[0], conditions: [{ range: args[0], criterion: args[1] }] };
+		}
+		const first = measure === "count" ? 0 : 1;
+		const pairs = args.length - first;
+		if (pairs < 2 || pairs % 2 !== 0) throw new Error("#FORMULA!");
+		const conditions = [];
+		for (let index = first; index < args.length; index += 2) conditions.push({ range: args[index], criterion: args[index + 1] });
+		return { measure, values: measure === "count" ? null : args[0], conditions };
+	}
+
+	// conditionalAggregate is COUNTIF, SUMIF, AVERAGEIF and their several-
+	// condition forms. Ranges arrive as loaded values, or as whole columns
+	// ({ wholeColumns }), which the resolver totals where the data lives.
 	function conditionalAggregate(name, args, resolvers) {
-		const sumsToo = name !== "COUNTIF";
-		if (args.length < 2 || args.length > (sumsToo ? 3 : 2)) throw new Error("#FORMULA!");
-		const [range, criterion] = args;
-		const sumRange = args[2] ?? range;
+		const { measure, values, conditions } = conditionalShape(name, args);
+		const ranges = [...conditions.map((condition) => condition.range), ...(values === null ? [] : [values])];
 		const whole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
-		if (whole(range) || whole(sumRange)) {
-			if (!whole(range) || !whole(sumRange) || !resolvers.conditional) throw new Error("#VALUE!");
-			for (const part of [range, sumRange]) if (part.wholeColumns.start !== part.wholeColumns.end) throw new Error("#VALUE!");
-			const totals = resolvers.conditional({ criteria: range.wholeColumns.start, criterion: String(criterion ?? ""), sum: sumRange.wholeColumns.start });
+		if (ranges.some(whole)) {
+			if (!ranges.every(whole) || !resolvers.conditional) throw new Error("#VALUE!");
+			if (ranges.some((range) => range.wholeColumns.start !== range.wholeColumns.end)) throw new Error("#VALUE!");
+			const totals = resolvers.conditional({
+				conditions: conditions.map((condition) => ({ column: condition.range.wholeColumns.start, criterion: String(condition.criterion ?? "") })),
+				sum: (values ?? conditions[0].range).wholeColumns.start,
+			});
 			// The resolver may hand back loaded values when the whole column is not totalled.
-			if (totals.cells) return conditionalAggregate(name, sumsToo ? [totals.cells, criterion, totals.sums] : [totals.cells, criterion], resolvers);
-			if (name === "COUNTIF") return totals.rows;
-			if (name === "SUMIF") return totals.sum || 0;
+			if (totals.cells) return conditionalResult(measure, totals.cells.map((cells, index) => ({ range: cells, criterion: conditions[index].criterion })), totals.sums);
+			if (measure === "count") return totals.rows;
+			if (measure === "sum") return totals.sum || 0;
 			if (!totals.numbers) throw new Error("#DIV/0!");
 			return totals.sum / totals.numbers;
 		}
-		const matches = criterionMatcher(criterion);
-		const cells = [range].flat(Infinity);
-		const sums = [sumRange].flat(Infinity);
-		if (sums.length !== cells.length) throw new Error("#VALUE!");
+		return conditionalResult(measure, conditions, values);
+	}
+
+	// conditionalResult works a conditional aggregate out over loaded cells.
+	function conditionalResult(measure, conditions, values) {
+		const columns = conditions.map((condition) => ({ cells: [condition.range].flat(Infinity), matches: criterionMatcher(condition.criterion) }));
+		const sums = values === null || values === undefined ? null : [values].flat(Infinity);
+		const length = columns[0].cells.length;
+		if (columns.some((column) => column.cells.length !== length) || (sums && sums.length !== length)) throw new Error("#VALUE!");
 		let count = 0;
 		let sum = 0;
 		let numbers = 0;
-		cells.forEach((cell, index) => {
-			if (!matches(cell)) return;
+		for (let index = 0; index < length; index += 1) {
+			if (!columns.every((column) => column.matches(column.cells[index]))) continue;
 			count += 1;
+			if (!sums) continue;
 			const value = sums[index];
 			const number = value === null || value === "" ? NaN : Number(value);
 			if (Number.isFinite(number)) { sum += number; numbers += 1; }
-		});
-		if (name === "COUNTIF") return count;
-		if (name === "SUMIF") return sum;
+		}
+		if (measure === "count") return count;
+		if (measure === "sum") return sum;
 		if (!numbers) throw new Error("#DIV/0!");
 		return sum / numbers;
 	}
@@ -496,7 +525,7 @@
 							// Whole columns are summed where the data lives; only the five
 							// aggregates and the three conditional ones take them.
 							const token = consume("columns");
-							if (["COUNTIF", "SUMIF", "AVERAGEIF"].includes(name)) args.push({ wholeColumns: { start: token.start, end: token.end } });
+							if (conditionalFunctions.includes(name)) args.push({ wholeColumns: { start: token.start, end: token.end } });
 							else if (!["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) || !resolvers.columns) throw new Error("#VALUE!");
 							else args.push(resolvers.columns(token.start, token.end));
 						} else if (current()?.type === "cell" && (tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":") && tokens[position + 2]?.type === "cell") {
@@ -509,7 +538,7 @@
 					}
 				}
 				consume("punctuation", ")");
-				if (["COUNTIF", "SUMIF", "AVERAGEIF"].includes(name)) return conditionalAggregate(name, args, resolvers);
+				if (conditionalFunctions.includes(name)) return conditionalAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
 			};
 			const result = parseExpression();
