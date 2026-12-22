@@ -293,6 +293,31 @@ export async function run(page, baseUrl) {
 		await page.until(`cellText(18, 1) === ${JSON.stringify(before[0][0])} && cellText(18, 2) === ${JSON.stringify(before[0][1])}`, "one undo to restore both cells");
 	});
 
+	await step("a list rule on Region refuses other entries, fixes the spelling, and offers its values on Alt+Down", async () => {
+		const type = (text) => page.eval(`(() => { const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(text)}; fire(bar, 'input'); bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true; })()`);
+		const at = await page.eval("[...document.querySelectorAll('#gridHead th[data-column-key]')].find((th) => th.dataset.columnKey === 'region').dataset.column");
+		const region = `cell(19, ${at}).firstChild?.textContent`;
+		await page.eval(`(async () => { smokePick(19, ${at}); (await import('/app/validation.js')).openValidationDialog(${at}); return true; })()`);
+		await page.until("$('validationDialog').open && $('validationKind').value === 'list'", "the validation dialog on Region");
+		await page.eval("$('validationItems').value = 'Central, West, Northeast, Southeast, Southwest, Midwest'; $('validationForm').requestSubmit(); true");
+		await page.until("!$('validationDialog').open && /now allows one of Central/.test($('toast').textContent)", "the rule saved");
+		const before = await page.eval(region);
+		await page.eval(`smokePick(19, ${at}); true`);
+		await type("North");
+		await page.until("/Not allowed: Region allows one of/.test($('toast').textContent) && document.activeElement === $('formulaValue')", "the entry refused, kept in the formula bar");
+		assert((await page.eval(region)) === before, "the cell is unchanged");
+		await type("west");
+		await page.until(`${region} === 'West'`, "the list's own spelling");
+		await page.eval(`smokePick(20, ${at}); $('gridWrap').focus(); pressKey('ArrowDown', { altKey: true }); true`);
+		await page.until("document.querySelectorAll('.validation-list li').length === 6 && document.activeElement.classList.contains('validation-list')", "the list of values");
+		await page.eval("const list = document.activeElement; list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); list.querySelector('li').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
+		await page.until(`cell(20, ${at}).firstChild?.textContent === 'Central' && !document.querySelector('.validation-list')`, "Central chosen from the list");
+		// The rule is kept after a reload.
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 20 && (() => { smokePick(20, ${at}); return Boolean(document.querySelector('td.active-cell .validation-list-button')); })()`, "the list button after a reload");
+	});
+
 	await step("Shift+F2 writes a note, shown on hover, undoable, kept after a reload, and deleted", async () => {
 		const noted = "document.querySelector('#gridBody td[data-row=\"12\"][data-column=\"2\"]')";
 		const save = (text) => page.eval(`(() => { $('noteText').value = ${JSON.stringify(text)}; $('noteForm').requestSubmit(); return true; })()`);

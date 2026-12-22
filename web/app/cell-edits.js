@@ -12,6 +12,7 @@ import { applyQueryDefinition } from "./query-history.js";
 import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
+import { validateEntry } from "./validation.js";
 
 export function activeFormulaTarget() {
 	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
@@ -28,8 +29,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	const previous = overlayForCell(row, column);
 	state.formulaEditing = false;
 	let nextOverlay = null;
+	let warning = "";
 	try {
-		nextOverlay = overlayFromInput(next, state.page.columns[column], true);
+		({ overlay: nextOverlay, warning } = validateEntry(state.page.columns[column], overlayFromInput(next, state.page.columns[column], true)));
 	} catch (error) {
 		actions.showToast(error.message);
 		if (keepOnError) {
@@ -47,6 +49,7 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
 	actions.persistWorkbook();
 	actions.render();
+	if (warning) actions.showToast(warning);
 	// The worked-out value, which is not otherwise said.
 	const shown = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`)?.textContent;
 	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
@@ -73,7 +76,8 @@ export function commitFormulaToSelection() {
 			const input = text.startsWith("=")
 				? translateFormula(text, actions.globalRowNumber(row) - actions.globalRowNumber(activeRow), column - activeColumn)
 				: text;
-			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: overlayFromInput(input, state.page.columns[column], true) });
+			const { overlay: next } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true));
+			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
 		}
 	} catch (error) {
 		actions.showToast(error.message);

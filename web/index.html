@@ -781,6 +781,33 @@
 		</div>
 	  </form>
 	</dialog>
+	<dialog class="go-to-dialog validation-dialog" id="validationDialog" aria-labelledby="validationTitle">
+	  <form id="validationForm">
+		<h2 id="validationTitle">Data validation</h2>
+		<label>Allow
+		  <select id="validationKind"></select>
+		</label>
+		<label id="validationItemsLabel">Allowed values, one per line or separated by commas
+		  <textarea id="validationItems" rows="5" spellcheck="false"></textarea>
+		</label>
+		<fieldset class="validation-range" id="validationRangeFields">
+		  <legend id="validationRangeLegend">Allowed values</legend>
+		  <label>From <input id="validationMin" type="number" placeholder="No lowest"></label>
+		  <label>To <input id="validationMax" type="number" placeholder="No highest"></label>
+		</fieldset>
+		<fieldset class="go-to-special-kinds">
+		  <legend>When an entry breaks the rule</legend>
+		  <label><input id="validationReject" name="validationOnInvalid" type="radio" value="reject" checked><span>Refuse it</span><small>The entry stays in the formula bar to correct</small></label>
+		  <label><input id="validationWarn" name="validationOnInvalid" type="radio" value="warn"><span>Keep it and mark it</span><small>A red mark shows which values break the rule</small></label>
+		</fieldset>
+		<div class="go-to-hint" id="validationHint" role="status"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost note-delete" id="validationRemove" type="button">Remove rule</button>
+		  <button class="button ghost" id="validationCancel" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Save</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog paste-special-dialog" id="pasteSpecialDialog" aria-labelledby="pasteSpecialTitle">
 	  <form id="pasteSpecialForm">
 		<h2 id="pasteSpecialTitle">Paste Special</h2>

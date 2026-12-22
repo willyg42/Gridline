@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Data validation on a column (Data validation… in its header menu): a list
+  of allowed values, a whole or decimal number, a date, or a text length, with
+  limits. An entry that breaks the rule is refused, or kept and circled in
+  red. A list column offers its values from a ▾ on the active cell or
+  Alt+Down. Circle invalid data marks loaded values that break a rule.
 - Paste Special (Ctrl+Alt+V, or Paste special… in the right-click menu): paste
   only values, only formulas or only formats, turn copied rows into columns,
   or skip blank copied cells. Pasting cells copied in Gridline now brings
