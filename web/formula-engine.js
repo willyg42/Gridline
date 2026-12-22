@@ -571,12 +571,15 @@
 	// expandNames puts each defined name's reference in place of the name, so a
 	// name works wherever its cells, range or columns would. A word that is not
 	// a function call, TRUE or FALSE, or a known name is #NAME?.
+	// A word given a value by LET is left for the evaluator, which knows where
+	// the name holds.
 	function expandNames(tokens, lookup) {
 		const expanded = [];
+		const bound = letNames(tokens);
 		tokens.forEach((token, index) => {
 			const next = tokens[index + 1];
 			const call = next?.type === "punctuation" && next.value === "(";
-			if (token.type !== "identifier" || call || ["TRUE", "FALSE"].includes(token.value.toUpperCase())) {
+			if (token.type !== "identifier" || call || ["TRUE", "FALSE"].includes(token.value.toUpperCase()) || bound.has(token.value.toUpperCase())) {
 				expanded.push(token);
 				return;
 			}
@@ -585,6 +588,28 @@
 			expanded.push(...tokenizeFormula(reference));
 		});
 		return expanded;
+	}
+
+	// letNames lists, in upper case, the words a formula's LETs give values to:
+	// a word that starts a LET's first, third, fifth... argument and is followed
+	// by a comma.
+	function letNames(tokens) {
+		const names = new Set();
+		const frames = [];
+		tokens.forEach((token, index) => {
+			const previous = tokens[index - 1];
+			if (token.type === "punctuation" && token.value === "(") {
+				frames.push({ let: previous?.type === "identifier" && previous.value.toUpperCase() === "LET", argument: 0 });
+				return;
+			}
+			if (token.type === "punctuation" && token.value === ")") { frames.pop(); return; }
+			const frame = frames.at(-1);
+			if (token.type === "punctuation" && token.value === ",") { if (frame) frame.argument += 1; return; }
+			const next = tokens[index + 1];
+			const startsArgument = previous?.type === "punctuation" && ["(", ","].includes(previous.value);
+			if (frame?.let && frame.argument % 2 === 0 && token.type === "identifier" && startsArgument && next?.type === "punctuation" && next.value === ",") names.add(token.value.toUpperCase());
+		});
+		return names;
 	}
 
 	function evaluateFormulaExpression(expression, resolvers = {}) {
@@ -598,6 +623,77 @@
 				if (!token || token.type !== type || (value !== undefined && token.value !== value)) throw new Error("#FORMULA!");
 				position += 1;
 				return token;
+			};
+			// The names LET has given values to, innermost last.
+			const scopes = [];
+			const isCall = (offset = 0) => tokens[position + offset + 1]?.type === "punctuation" && tokens[position + offset + 1].value === "(";
+			const boundName = (word) => {
+				for (let index = scopes.length - 1; index >= 0; index -= 1) {
+					if (scopes[index].has(word)) return scopes[index].get(word);
+				}
+				return null;
+			};
+			// spliceName writes a LET name that stands for cells, a range or whole
+			// columns back as those, and a word that is not a LET name here (but
+			// is a defined name) as its reference, so each is read as if typed.
+			const spliceName = () => {
+				const token = current();
+				if (token?.type !== "identifier" || isCall() || ["TRUE", "FALSE"].includes(token.value.toUpperCase())) return;
+				const bound = boundName(token.value.toUpperCase());
+				if (bound?.tokens) tokens.splice(position, 1, ...bound.tokens);
+				else if (!bound) {
+					const reference = resolvers.name?.(token.value);
+					if (!reference) throw new Error("#NAME?");
+					tokens.splice(position, 1, ...tokenizeFormula(reference));
+				}
+			};
+			// skipArgument moves past the rest of a function argument.
+			const skipArgument = () => {
+				let depth = 0;
+				while (current() && !(depth === 0 && (at(",") || at(")")))) {
+					if (at("(")) depth += 1;
+					if (at(")")) depth -= 1;
+					position += 1;
+				}
+			};
+			// parseLet reads LET(name, value, [name, value, ...], calculation). A
+			// value that is cells, a range or whole columns is kept as written; any
+			// other is worked out once, and an error in it is only an error where
+			// the name is used, so IFERROR can still catch it.
+			const parseLet = () => {
+				consume("punctuation", "(");
+				const scope = new Map();
+				scopes.push(scope);
+				try {
+					while (current()?.type === "identifier" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ",") {
+						const word = current().value.toUpperCase();
+						if (["TRUE", "FALSE"].includes(word) || scope.has(word)) throw new Error("#VALUE!");
+						position += 2;
+						spliceName();
+						const start = position;
+						const plain = (count) => position + count === tokens.length || (tokens[position + count].type === "punctuation" && [",", ")"].includes(tokens[position + count].value));
+						if (current()?.type === "columns" && plain(1)) position += 1;
+						else if (current()?.type === "cell" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":" && tokens[position + 2]?.type === "cell" && plain(3)) position += 3;
+						if (position > start) scope.set(word, { tokens: tokens.slice(start, position) });
+						else {
+							try {
+								scope.set(word, { value: parseExpression() });
+							} catch (error) {
+								if (["#FORMULA!", "#NAME?"].includes(error.message)) throw error;
+								skipArgument();
+								scope.set(word, { error: error.message });
+							}
+						}
+						if (!at(",")) throw new Error("#VALUE!");
+						consume("punctuation", ",");
+					}
+					if (!scope.size) throw new Error("#VALUE!");
+					const result = parseExpression();
+					consume("punctuation", ")");
+					return result;
+				} finally {
+					scopes.pop();
+				}
 			};
 			const parseExpression = () => {
 				let value = parseConcat();
@@ -650,6 +746,14 @@
 					position += 1;
 					return token.value.toUpperCase() === "TRUE";
 				}
+				if (token.type === "identifier" && !isCall()) {
+					spliceName();
+					if (current() !== token) return parsePrimary();
+					const bound = boundName(token.value.toUpperCase());
+					position += 1;
+					if (bound.error) throw new Error(bound.error);
+					return bound.value;
+				}
 				if (token.type === "identifier") return parseFunction();
 				if (token.type === "punctuation" && token.value === "(") { consume("punctuation", "("); const value = parseExpression(); consume("punctuation", ")"); return value; }
 				throw new Error("#FORMULA!");
@@ -661,21 +765,18 @@
 					return parseExpression();
 				} catch (error) {
 					if (["#FORMULA!", "#NAME?"].includes(error.message)) throw error;
-					let depth = 0;
-					while (current() && !(depth === 0 && (at(",") || at(")")))) {
-						if (at("(")) depth += 1;
-						if (at(")")) depth -= 1;
-						position += 1;
-					}
+					skipArgument();
 					return errorValue;
 				}
 			};
 			const parseFunction = () => {
 				const name = consume("identifier").value.toUpperCase();
+				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
 				const args = [];
 				if (!at(")")) {
 					while (true) {
+						spliceName();
 						if (current()?.type === "columns") {
 							// Whole columns are summed where the data lives; only the five
 							// aggregates and the three conditional ones take them.

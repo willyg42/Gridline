@@ -2,6 +2,7 @@ package snowflake
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -147,5 +148,51 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		if _, err := compileCalculatedFormula(bad, resolve); err == nil {
 			t.Fatalf("%s should be refused", bad)
 		}
+	}
+}
+
+func TestCompileCalculatedFormulaWritesOutLet(t *testing.T) {
+	resolve := func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: `"` + strings.ToUpper(reference) + `"`}, nil
+	}
+	cases := map[string]string{
+		"=LET(net, [Sales]-[Cost], net/[Sales])":                 `(("SALES" - "COST") / NULLIF("SALES", 0))`,
+		"=LET(a, 2, b, a*[Sales], b+a)":                          `((? * "SALES") + ?)`,
+		"=LET(x, 1, LET(x, [Cost], x)+x)":                        `("COST" + ?)`,
+		"=let(Rate, 0.2, [Sales]*RATE)":                          `("SALES" * ?)`,
+		`=LET(region, UPPER([Region]), IF(region="WEST", 1, 0))`: `IFF((UPPER("REGION") = ?), ?, ?)`,
+	}
+	for formula, want := range cases {
+		got, err := compileCalculatedFormula(formula, resolve)
+		if err != nil {
+			t.Fatalf("%s: %v", formula, err)
+		}
+		if got.SQL != want {
+			t.Errorf("%s compiled to %s, want %s", formula, got.SQL, want)
+		}
+	}
+	refused := map[string]string{
+		"=LET(x, 1)":          "pairs",
+		"=LET(x, 1, y, 2)":    "pairs",
+		"=LET([Sales], 1, 2)": "must be a word",
+		"=LET(x, 1, x, 2, x)": "twice",
+		"=LET(x, 1, y)":       "unknown name",
+		"=net*2":              "unknown name",
+		"=LET(x, 1, x)+x":     "unknown name",
+	}
+	for formula, want := range refused {
+		if _, err := compileCalculatedFormula(formula, resolve); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want an error about %q", formula, err, want)
+		}
+	}
+	// Each name used twice doubles the formula; twenty of them are refused
+	// rather than compiled into millions of nodes.
+	long := "=LET(a0, [Sales]"
+	for index := 1; index <= 20; index++ {
+		long += ", a" + strconv.Itoa(index) + ", a" + strconv.Itoa(index-1) + "*a" + strconv.Itoa(index-1)
+	}
+	long += ", a20)"
+	if _, err := compileCalculatedFormula(long, resolve); err == nil || !strings.Contains(err.Error(), "too long") {
+		t.Errorf("a doubling LET: got %v", err)
 	}
 }

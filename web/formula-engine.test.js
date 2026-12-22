@@ -301,3 +301,30 @@ test("INDEX reads a cell of a range, often with MATCH", () => {
 	assert.equal(run("=INDEX(B1:B3, 0)"), "#VALUE!");
 	assert.equal(evaluateFormulaExpression("=INDEX(E:E, 3)", { lookup: () => ({}) }), "#VALUE!", "whole columns are not indexed");
 });
+
+test("LET names values for the calculation that ends it", () => {
+	const cells = { A1: 10, A2: 20, A3: 30, B1: 4 };
+	const resolvers = {
+		reference: (cell) => cells[cell.replace(/\$/g, "")],
+		range: () => [10, 20, 30],
+		columns: () => 600,
+		name: (word) => (word.toUpperCase() === "SALES" ? "A1:A3" : null),
+	};
+	const value = (formula) => evaluateFormulaExpression(formula, resolvers);
+	assert.equal(value("=LET(x, A1*2, x+1)"), 21);
+	assert.equal(value("=LET(net, A1-B1, IF(net>0, net/A1, 0))"), 0.6);
+	assert.equal(value("=LET(a, 1, b, a+1, c, b*10, c+a)"), 21, "a name can use the names before it");
+	assert.equal(value("=let(Rate, 5, RATE*2)"), 10, "names ignore case");
+	assert.equal(value("=LET(x, 2, LET(x, 3, x)+x)"), 5, "an inner LET can reuse a name");
+	assert.equal(value("=LET(r, A1:A3, SUM(r))"), 60, "a name can stand for a range");
+	assert.equal(value("=LET(c, E:E, SUM(c))"), 600, "or whole columns");
+	assert.equal(value("=LET(s, Sales, SUM(s))"), 60, "or a defined name");
+	assert.equal(value("=LET(sales, 7, sales)"), 7, "a LET name hides a defined name of the same spelling");
+	assert.equal(value("=LET(x, 1/0, IFERROR(x, -1))"), -1, "an error in a value is caught where it is used");
+	assert.equal(value("=LET(x, 1/0, 5)"), 5, "and is no error when it is not used");
+	assert.equal(value("=LET(x, 1)"), "#VALUE!", "a calculation is needed");
+	assert.equal(value("=LET(x, 1, x, 2, x)"), "#VALUE!", "a name is given once");
+	assert.equal(value("=LET(TRUE, 1, 2)"), "#VALUE!");
+	assert.equal(value("=LET(x, 1, y)"), "#NAME?");
+	assert.equal(value("=LET(x, 1, x)+x"), "#NAME?", "a name holds only inside its LET");
+});

@@ -370,6 +370,46 @@ export async function run(page, baseUrl) {
 		await page.until("!/^=/.test($('formulaValue').value)", "the cells cleared");
 	});
 
+	await step("LET names a value in a cell formula and in a calculated column", async () => {
+		const number = (text) => Number(String(text).replace(/[$,]/g, ""));
+		// Transactions is F; the formula sits in Net sales (E).
+		const transactions = number(await page.eval("cellText(0, 5)"));
+		await typeFormula(6, 4, "=LET(t, F1, half, t/2, t + half)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until(`Math.abs(Number(cellText(6, 4).replace(/[$,]/g, '')) - ${transactions * 1.5}) < 0.01`, "the cell to show 1.5 times F1");
+		await page.eval(`(async () => { smokePick(6, 4); await wait(50); pressKey('Delete'); return true; })()`);
+		// A calculated column names the net sales and transactions once each.
+		const columns = await page.eval("document.querySelectorAll('#gridHead th[data-column]').length");
+		await page.eval("document.querySelector('.calculated-add-header button').click(); true");
+		await page.until("$('calculatedColumnDialog').open", "the add dialog");
+		await page.eval(`(async () => {
+			$('calculatedColumnName').value = 'Ticket';
+			const input = $('calculatedColumnFormula'); input.focus(); input.value = '=LET(net, [Net sales], txn, [Transactions], IF(txn > 0, net / txn, 0))';
+			input.setSelectionRange(input.value.length, input.value.length); fire(input, 'input'); await wait(80); return true;
+		})()`);
+		await page.until("/^Valid/.test($('calculatedColumnHint').textContent)", "the LET formula to validate");
+		await page.eval("$('calculatedColumnType').value = 'number'; $('calculatedColumnForm').requestSubmit(); true");
+		await page.until(`!$('calculatedColumnDialog').open && document.querySelectorAll('#gridHead th[data-column]').length === ${columns + 1}`, "the new column");
+		const check = await page.eval(`(() => {
+			// Row 13, which no other step types into.
+			const column = document.querySelectorAll('#gridHead th[data-column]').length - 1;
+			return { ticket: cellText(12, column), net: cellText(12, 4), txn: cellText(12, 5) };
+		})()`);
+		const want = number(check.net) / number(check.txn);
+		assert(Math.abs(number(check.ticket) - want) < 0.01, `the column is net sales over transactions: ${JSON.stringify(check)}`);
+		// A name the formula never gave a value is explained.
+		await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').click(); true");
+		await page.until("$('calculatedColumnDialog').open", "the edit dialog");
+		await page.eval(`(async () => { const input = $('calculatedColumnFormula'); input.value = '=LET(net, [Net sales], net / txn)'; fire(input, 'input'); await wait(80); return true; })()`);
+		await page.eval("$('calculatedColumnForm').requestSubmit(); true");
+		await page.until("$('calculatedColumnDialog').open && $('calculatedColumnHint').classList.contains('error')", "an unknown name to be refused");
+		await page.eval("$('cancelCalculatedColumnButton').click(); true");
+		await page.until("!$('calculatedColumnDialog').open", "the dialog closed");
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("Z", { ctrl: true });
+		await page.until(`document.querySelectorAll('#gridHead th[data-column]').length === ${columns}`, "undo to remove the column", 20000);
+	});
+
 }
 
 runFeature(import.meta.url, { name, run });

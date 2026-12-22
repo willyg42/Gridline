@@ -36,3 +36,12 @@ test("creates stable calculated column metadata", () => {
 	assert.equal(column.key, "__calculated__margin");
 	assert.equal(calculatedColumnMetadata(column).calculated, true);
 });
+
+test("a calculated column can use LET", () => {
+	const { compileCalculatedExpression, evaluateCalculatedExpression } = require("./calculated-column-engine.js");
+	const columns = [{ key: "sales", label: "Sales", type: "number" }, { key: "cost", label: "Cost", type: "number" }];
+	const compiled = compileCalculatedExpression("=LET(margin, [Sales] - [Cost], IF(margin > 0, margin / [Sales], 0))", columns);
+	const row = { sales: 200, cost: 150 };
+	assert.equal(evaluateCalculatedExpression(compiled, (key) => row[key]), 0.25);
+	assert.throws(() => compileCalculatedExpression("=LET(margin, [Sales], profit)", columns), /#NAME\?/);
+});

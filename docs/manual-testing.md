@@ -279,6 +279,10 @@ happen. Anything else is a finding.
   filter, sorted descending; `=INDEX(E2:E10, 3)` is E4.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
+- `=LET(t, F1, half, t/2, t + half)` is 1.5 times F1; a calculated column
+  `=LET(net, [Net sales], txn, [Transactions], IF(txn > 0, net / txn, 0))`
+  matches Net sales over Transactions, and sorts on a real account; a name
+  never given a value (`net / txn` with only `net`) is refused.
 - Type `=SUM(F:F)` and `=F1*2`, then hide a column to the left of F: both
   move one cell left, read `=SUM(E:E)` and `=E1*2`, and keep their answers.
   Hide the column itself: `#REF!`. Undo both: the letters are back as typed.
