@@ -389,14 +389,17 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		return sqlExpression{}, fmt.Errorf("function %s expects %d to %d arguments", name, rangeLimit[0], rangeLimit[1])
 	}
 	arguments := make([]sqlExpression, len(nodes))
-	allArgs := make([]any, 0)
 	for index, node := range nodes {
 		compiled, err := compileFormulaNode(node, resolveReference)
 		if err != nil {
 			return sqlExpression{}, err
 		}
 		arguments[index] = compiled
-		allArgs = append(allArgs, compiled.Args...)
+	}
+	blankEmptyResults(nodes, arguments, resultPositions(name, len(nodes)))
+	allArgs := make([]any, 0)
+	for _, argument := range arguments {
+		allArgs = append(allArgs, argument.Args...)
 	}
 	sqlArguments := make([]string, len(arguments))
 	for index, argument := range arguments {
@@ -595,4 +598,57 @@ func textFormatSQL(value, format string) (string, error) {
 		return "TO_VARCHAR(" + number + ", 'FM" + digits + "')", nil
 	}
 	return "", fmt.Errorf("TEXT does not support the format %q; use 0, 0.00, #,##0, #,##0.00 (any of them with %% at the end) or one of the dates yyyy-mm-dd, dd/mm/yyyy, mm/dd/yyyy, dd-mmm-yyyy, mmm yyyy, mmmm yyyy, yyyy-mm, yyyy, mmm, mmmm", format)
+}
+
+// resultPositions is which arguments of a branching function are its possible
+// results.
+func resultPositions(name string, count int) []int {
+	var positions []int
+	switch name {
+	case "IF":
+		positions = []int{1, 2}
+	case "IFERROR":
+		positions = []int{0, 1}
+	case "IFS":
+		for index := 1; index < count; index += 2 {
+			positions = append(positions, index)
+		}
+	case "SWITCH":
+		for index := 2; index < count; index += 2 {
+			positions = append(positions, index)
+		}
+		if count > 1 && (count-1)%2 == 1 {
+			positions = append(positions, count-1)
+		}
+	}
+	kept := positions[:0]
+	for _, position := range positions {
+		if position < count {
+			kept = append(kept, position)
+		}
+	}
+	return kept
+}
+
+// blankEmptyResults turns an "" result into a blank (NULL) when another result
+// is not text, as in =IF([Sales] > 100, [Sales], ""). Snowflake gives a
+// branching expression one type, so it would otherwise try to read "" as a
+// number and fail the whole query. A blank shows and counts the same as "",
+// and & and ISBLANK already treat the two alike. Results that are all text
+// keep "".
+func blankEmptyResults(nodes []*formulaNode, arguments []sqlExpression, positions []int) {
+	textOnly := true
+	for _, position := range positions {
+		if nodes[position].kind != "string" {
+			textOnly = false
+		}
+	}
+	if textOnly {
+		return
+	}
+	for _, position := range positions {
+		if nodes[position].kind == "string" && nodes[position].value == "" {
+			arguments[position] = sqlExpression{SQL: "NULL"}
+		}
+	}
 }

@@ -174,6 +174,8 @@ and `SUBSTITUTE`. Division by zero gives a blank. `IFERROR(x, fallback)` uses th
 fallback when `x` is blank or an error. `MOD` takes the sign of the divisor.
 `EOMONTH` and `EDATE` move a date by whole months and stay within a shorter month.
 `CONTAINS` ignores case. `IFS` gives a blank when no condition is true.
+`""` as a result gives a blank cell, so `=IF([Net Sales] > 2000, [Net Sales], "")`
+is a number column with blanks.
 
 The **function reference** (a link under the formula assistant, or `/functions.html`)
 lists every function with its behavior for blanks, text, dates, case and rounding,

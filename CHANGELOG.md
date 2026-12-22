@@ -5,6 +5,13 @@ tags.
 
 ## Unreleased
 
+### Fixed
+
+- A calculated column that gives `""` in one case and a number in another, such
+  as `=IF([Net Sales] > 2000, [Net Sales], "")`, failed on Snowflake ("Numeric
+  value '' is not recognized") and no rows loaded. A blank result now gives a
+  blank cell in IF, IFS, IFERROR and SWITCH.
+
 ## 0.108.0 - 2026-12-21
 
 ### Changed
