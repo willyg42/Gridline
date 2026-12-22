@@ -57,7 +57,7 @@ With no configuration Gridline serves a built-in demo dataset, so you can work o
 
 ## Releases
 
-Pull requests merge to `main` once CI passes, and `main` is kept usable. A release is published about once a week, collecting everything merged since the last one: the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) is dated, `main` is tagged `vX.Y.0`, and the release builds attach the binaries. A security fix or a broken release gets a patch release (`vX.Y.1`) sooner. Every version keeps its tag and changelog entry; only recent releases keep a page with downloads.
+Pull requests merge to `main` once CI passes, and `main` is kept usable. A release is published about once a week, collecting everything merged since the last one: the `## Unreleased` section of [CHANGELOG.md](CHANGELOG.md) is dated, `main` is tagged `vX.Y.0`, and the release builds attach the binaries. A security fix or a broken release gets a patch release (`vX.Y.1`) sooner. Every version keeps its tag and changelog entry; only recent releases keep a page with downloads. Pull requests are tested on Linux and Windows; macOS is tested by each release before it builds, or by running the CI workflow by hand.
 
 ## Reporting bugs and requesting features
 
