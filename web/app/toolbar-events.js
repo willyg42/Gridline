@@ -12,7 +12,7 @@ import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
-import { commitFormulaInput } from "./cell-edits.js";
+import { commitFormulaInput, commitFormulaToSelection } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
@@ -25,6 +25,7 @@ import {
 } from "./navigation.js";
 import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 import { registerTextToColumns } from "./text-to-columns.js";
+import { registerGoToSpecial } from "./go-to-special.js";
 
 let searchTimer;
 
@@ -121,6 +122,14 @@ export function onFormulaKeydown(event) {
 			elements.formula.setSelectionRange(cycled.start, cycled.end);
 			onFormulaInput();
 		}
+		return;
+	}
+	// Ctrl+Enter puts the entry into every selected cell and keeps the selection.
+	if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.altKey) {
+		event.preventDefault();
+		if (commitFormulaToSelection() === false) return;
+		elements.grid.focus({ preventScroll: true });
+		renderSelection(false);
 		return;
 	}
 	// Enter and Tab finish the edit and move on, as they do on the grid.
@@ -224,6 +233,7 @@ export function registerToolbarEvents() {
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
 	registerNameManager();
 	registerTextToColumns();
+	registerGoToSpecial();
 	elements.goToForm.addEventListener("submit", onGoToSubmit);
 	elements.cancelGoTo.addEventListener("click", () => { cancelJump(); elements.goToDialog.close(); });
 	// Escape closes the dialog without the Cancel button; it stops a loading jump too.

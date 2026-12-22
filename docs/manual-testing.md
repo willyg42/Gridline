@@ -347,6 +347,11 @@ happen. Anything else is a finding.
   few thousand rows down, sorted and unsorted). A text with no match says "No
   matches in the whole table"; a match more than 100,000 rows away needs more
   presses, each saying how far it looked.
+- Go To Special (Ctrl+G, Special…): with `=1/0` in two cells, Errors selects
+  just those cells and the summary says "2 separate cells"; typing 0 and
+  Ctrl+Enter fills both, one undo brings both back, Formulas then Delete
+  clears both and leaves the cells between them alone. Copy says it needs one
+  block. A kind with no cells says so and keeps the dialog open.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.

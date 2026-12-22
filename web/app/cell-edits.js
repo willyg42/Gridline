@@ -1,15 +1,15 @@
 // Changing cells: committing the formula bar, clearing a range, the shared edit
 // path that records history, undo and redo, and focusing the formula bar.
-import { applyFormatChanges, applyOverlayChanges, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula } from "./globals.js";
+import { applyFormatChanges, applyOverlayChanges, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
 import { valueOverlayFromText } from "./cell-input.js";
-import { createFormulaRecord, formulaCellKey, overlayForCell } from "./cell-values.js";
+import { createFormulaRecord, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { applyQueryDefinition } from "./query-history.js";
-import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectionBounds } from "./grid-selection.js";
+import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 
 export function activeFormulaTarget() {
@@ -49,6 +49,41 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	// The worked-out value, which is not otherwise said.
 	const shown = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`)?.textContent;
 	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
+	return true;
+}
+
+// commitFormulaToSelection (Ctrl+Enter) puts the formula bar into every
+// selected cell, a block or separate cells, as one undoable change. A
+// formula's relative references move with each cell, as when it is filled.
+export function commitFormulaToSelection() {
+	if (!state.page?.rows.length) return false;
+	const cells = selectedCells();
+	if (cells.length > 10000) {
+		actions.showToast("Range edits are limited to 10,000 cells at a time");
+		return false;
+	}
+	const { row: activeRow, column: activeColumn } = activeFormulaTarget();
+	const text = elements.formula.value.trim();
+	const changes = [];
+	try {
+		for (const { row, column } of cells) {
+			// The active cell showing its own table value keeps it as it is.
+			if (row === activeRow && column === activeColumn && !overlayForCell(row, column) && !text.startsWith("=") && text === String(getCellValue(row, column) ?? "")) continue;
+			const input = text.startsWith("=")
+				? translateFormula(text, actions.globalRowNumber(row) - actions.globalRowNumber(activeRow), column - activeColumn)
+				: text;
+			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: overlayFromInput(input, state.page.columns[column], true) });
+		}
+	} catch (error) {
+		actions.showToast(error.message);
+		return false;
+	}
+	state.formulaEditing = false;
+	if (commitEditAction(cells.length > 1 ? "Fill selection" : "Cell edit", changes)) {
+		actions.persistWorkbook();
+		actions.render();
+	}
+	if (cells.length > 1) actions.showToast(`${number.format(cells.length)} cells filled`);
 	return true;
 }
 
@@ -142,19 +177,12 @@ export function redoEdit() {
 
 export function clearSelectionOverlays(label = "Clear range") {
 	if (!state.page?.rows.length) return;
-	const bounds = selectionBounds();
-	const cellCount = (bounds.endRow - bounds.startRow + 1) * (bounds.endColumn - bounds.startColumn + 1);
-	if (cellCount > 10000) {
+	const cells = selectedCells();
+	if (cells.length > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");
 		return false;
 	}
-	const changes = [];
-	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
-		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
-			const previous = overlayForCell(row, column);
-			changes.push({ key: formulaCellKey(row, column), previous, next: { kind: "value", value: "" } });
-		}
-	}
+	const changes = cells.map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: { kind: "value", value: "" } }));
 	if (!commitEditAction(label, changes)) {
 		actions.showToast("The selected cells are already blank");
 		return false;

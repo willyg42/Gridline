@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Go To Special (Special… in the Go To dialog): select the blank cells, typed
+  values, formulas or errors in the loaded rows or the selection, then clear,
+  format or fill just those cells.
+- Ctrl+Enter puts what you typed into every selected cell, keeping the
+  selection; a formula's references move with each cell.
 - `LET` names values inside one formula, in cells and calculated columns:
   `=LET(margin, [Sales] - [Cost], IF(margin > 0, margin / [Sales], 0))`
   writes the margin once. In a calculated column Snowflake works it out for

@@ -9,7 +9,7 @@ import { showToast } from "./toast.js";
 import { selectionToTSV } from "./clipboard.js";
 import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
-import { selectionBounds } from "./grid-selection.js";
+import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
 
@@ -81,6 +81,7 @@ function preparePaste(text, encodedPayload = "") {
 }
 
 export function requestPaste(text, encodedPayload = "") {
+	if (refuseSeparateCells("Paste")) return;
 	let prepared;
 	try {
 		prepared = preparePaste(text, encodedPayload);

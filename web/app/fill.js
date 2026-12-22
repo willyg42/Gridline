@@ -9,7 +9,7 @@ import { showToast } from "./toast.js";
 import { sourceCoordinateForFill } from "./selection.js";
 import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { commitEditAction, overlayFromInput } from "./cell-edits.js";
-import { renderSelection, renderSelectionSummary, selectionBounds } from "./grid-selection.js";
+import { refuseSeparateCells, renderSelection, renderSelectionSummary, selectionBounds } from "./grid-selection.js";
 
 function seriesForFill(sourceBounds, direction, row, column, cache) {
 	const cacheKey = direction === "up" || direction === "down" ? `column:${column}` : `row:${row}`;
@@ -82,6 +82,7 @@ export function applyFillPlan(plan, label = "Fill range") {
 }
 
 export function fillSelection(direction) {
+	if (refuseSeparateCells(direction === "down" ? "Fill down" : "Fill right")) return;
 	const bounds = selectionBounds();
 	let sourceBounds;
 	let fillBounds;
