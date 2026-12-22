@@ -112,9 +112,13 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
   cells within the loaded rows.
-- The status bar shows Count, Sum, Average, Min and Max for the selection. It
-  counts only rows that are loaded in the grid; a column selection on a larger
-  table says **Loaded rows only**. Use **Total all rows** for the whole column.
+- The status bar shows Count, Sum, Average, Min and Max for the selection.
+  Select whole columns (click a column letter, or Ctrl+Space) and it covers
+  every row, in your filters and search: it starts with **All 5,000,000 rows**
+  once Snowflake has worked it out, usually in a moment. A table of more than
+  100 million rows asks once before the first whole-table read; until then, and
+  for a cell range or a calculated column worked out in the browser, the bar
+  covers the loaded rows and says **Loaded rows only**.
 
 When a table has a verified row key, typed values follow their row through
 sorts and filters. Otherwise they belong to a row's position under the current

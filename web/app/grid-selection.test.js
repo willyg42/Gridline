@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { elements }, sel] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-selection.js"]);
+const [{ state, querySessionClient }, { elements }, sel, { forgetColumnTotals }] = await loadBrowserModules(["./state.js", "./elements.js", "./grid-selection.js", "./column-totals.js"]);
 
 function setUp() {
 	const calls = fakeActions({ renderFormattingToolbar: () => {}, globalRowNumber: (row) => row + 1 });
@@ -90,11 +90,37 @@ test("the summary counts filled cells and totals only numeric columns", () => {
 	assert.equal(elements.selectionSummary.textContent, "Count 6  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
 });
 
-test("a column selection says when only loaded rows are counted", () => {
+test("a column selection is totalled over every row in Snowflake, saying so while it works", async () => {
 	setUp();
+	forgetColumnTotals();
 	state.page.nextCursor = "more";
+	state.exactCount = 5000;
+	const asked = [];
+	querySessionClient.totals = async (query, columns) => { asked.push(columns); return { rows: 5000, count: 4990, numbers: 4990, sum: 1234.5, average: 0.25, minimum: 0, maximum: 9 }; };
 	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
 	sel.renderSelectionSummary();
+	assert.equal(elements.selectionSummary.textContent, "Loaded rows only (4), totalling all rows…  ·  Count 3  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
+	await new Promise((resolve) => setTimeout(resolve, 260));
+	assert.deepEqual(asked, [["net"]]);
+	assert.match(elements.selectionSummary.textContent, /^All 5,000 rows  ·  Count 4,990  ·  Sum 1,234\.5/);
+	sel.renderSelectionSummary();
+	assert.equal(asked.length, 1, "the answer is remembered for the same columns and query");
+	state.exactCount = null;
+});
+
+test("a column selection says when only loaded rows are counted", () => {
+	setUp();
+	forgetColumnTotals();
+	state.page.nextCursor = "more";
+	// A very large table the person has not agreed to read: no automatic scan.
+	state.exactCount = 2_000_000_000;
+	state.scanApproved = new Set();
+	const dialog = elements.scanDialog;
+	elements.scanDialog = { showModal() {} };
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	elements.scanDialog = dialog;
+	state.exactCount = null;
 	assert.equal(elements.selectionSummary.textContent, "Loaded rows only (4)  ·  Count 3  ·  Sum 60  ·  Average 20  ·  Min 10  ·  Max 30");
 	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
 	sel.renderSelectionSummary();

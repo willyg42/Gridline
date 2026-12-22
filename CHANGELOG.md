@@ -5,6 +5,15 @@ tags.
 
 ## Unreleased
 
+### Changed
+
+- Selecting whole columns totals every row. Count, Sum, Average, Min and Max in
+  the status bar now cover the whole column in the filters and search on
+  screen, worked out in Snowflake in one quick query, instead of only the loaded
+  rows. A table of more than 100 million rows asks once before the first
+  whole-table read, as other whole-table actions do; until then the bar still
+  covers the loaded rows and says so.
+
 ## 0.108.0 - 2026-12-21
 
 ### Changed

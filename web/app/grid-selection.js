@@ -10,7 +10,9 @@ import { formatSummaryNumber, number } from "./format.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
 import { formulaForCell, getCellValue } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
-import { renderColumnStatsButton } from "./column-stats.js";import { pointAtActiveCell } from "./grid-a11y.js";
+import { renderColumnStatsButton } from "./column-stats.js";
+import { wholeColumnTotals } from "./column-totals.js";
+import { totalsColumns, totalsParts } from "./column-totals-model.js";import { pointAtActiveCell } from "./grid-a11y.js";
 
 
 export function selectCell(row, column, options = {}) {
@@ -180,6 +182,14 @@ function renderFormulaError(value) {
 }
 
 export function renderSelectionSummary(bounds = selectionBounds()) {
+	const partial = coversLoadedRowsOnly(bounds);
+	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
+	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
+	if (whole?.status === "ready") {
+		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), formatSummaryNumber).join("  ·  ");
+		renderColumnStatsButton();
+		return;
+	}
 	let count = 0;
 	const numericValues = [];
 	for (let row = bounds.startRow; row <= bounds.endRow; row += 1) {
@@ -201,7 +211,8 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 		parts.push(`Min ${formatSummaryNumber(Math.min(...numericValues))}`);
 		parts.push(`Max ${formatSummaryNumber(Math.max(...numericValues))}`);
 	}
-	if (coversLoadedRowsOnly(bounds)) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})`);
+	if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
+	if (whole?.status === "failed") parts.push(whole.error);
 	elements.selectionSummary.textContent = parts.join("  ·  ");
 	renderColumnStatsButton();
 }

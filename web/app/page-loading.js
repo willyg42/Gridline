@@ -178,6 +178,13 @@ export function findNextRow(find, signal) {
 	return querySessionClient.findNext(context.query, find, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
 }
 
+// columnTotals asks for the summary of whole columns over every row; null when
+// this view cannot say.
+export function columnTotals(columns, signal) {
+	const context = createRequestContext();
+	return querySessionClient.totals(context.query, columns, signal, context.epoch).then((result) => (context.epoch === state.requestEpoch ? result : undefined));
+}
+
 export async function getPageAtRow(row, signal, context) {
 	return querySessionClient.pageAtRow(context.query, row, signal, context.epoch);
 }

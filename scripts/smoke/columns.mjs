@@ -149,6 +149,9 @@ export async function run(page, baseUrl) {
 		await page.until("$('columnStatsButton').hidden", "no statistics button for a single cell");
 		await pickColumn("region");
 		await page.until("!$('columnStatsButton').hidden", "the statistics button for a whole column");
+		// Before the person agrees to read the billion-row table, the summary
+		// keeps to the loaded rows and asks nothing of Snowflake.
+		await page.until("/^Loaded rows only \\([0-9,]+\\)  ·/.test($('selectionSummary').textContent)", "a summary of the loaded rows only");
 		await page.eval("$('columnStatsButton').click(); true");
 		// The demo table has over a billion rows, so the first read asks first.
 		await page.until("$('scanDialog').open", "the question before reading a very large table");
@@ -159,6 +162,8 @@ export async function run(page, baseUrl) {
 
 		// A number column gets a ten-bar histogram, and Escape closes the panel.
 		await pickColumn("transactions");
+		// Agreed once, a selected column is totalled over every row.
+		await page.until("/^All 1,248,395,172 rows  ·  Count 1,248,395,172  ·  Sum [0-9,.]+  ·  Average [0-9,.]+  ·  Min 820  ·  Max 3,219$/.test($('selectionSummary').textContent)", "the summary over every row of the column", 20000);
 		await page.until("/Not computed for this column/.test($('columnStatsStatus').textContent) && $('columnStatsSummary').children.length === 0", "the panel waiting to compute the newly selected column");
 		await page.eval("$('refreshColumnStatsButton').click(); true");
 		await page.until("$('columnStatsTitle').textContent === 'Transactions' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 10", "a ten-bar histogram");
