@@ -347,6 +347,12 @@ happen. Anything else is a finding.
   few thousand rows down, sorted and unsorted). A text with no match says "No
   matches in the whole table"; a match more than 100,000 rows away needs more
   presses, each saying how far it looked.
+- Paste Special: copy a 2×2 block, pick another cell and press Ctrl+Alt+V; the
+  dialog says the cells were copied in Gridline. Transpose pastes the block on
+  its side; one undo restores it. Values pastes what a formula shows rather
+  than the formula; Formats changes only the formats; Skip blanks leaves the
+  cell under a blank copied cell alone. Text copied from another app greys out
+  Formats.
 - Notes: Shift+F2 on a cell, type two lines and press Ctrl+Enter; the cell gets
   an amber lower-left mark and pointing at it shows both lines, which hide when
   the pointer leaves or the cell is right-clicked. Undo removes the note and

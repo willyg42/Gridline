@@ -7,7 +7,8 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { selectionToTSV } from "./clipboard.js";
-import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
+import { formatForCell, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
+import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
 
@@ -21,12 +22,19 @@ export function selectionTSV() {
 // still brings its formulas along.
 let lastCopy = { text: "", payload: "" };
 
+// Line endings are compared plainly: the clipboard may hand back either kind.
+const plainLines = (text) => String(text ?? "").replace(/\r\n?/g, "\n");
+
 export function rememberCopy(text, payload) {
 	lastCopy = { text, payload };
 }
 
+export function lastCopied() {
+	return lastCopy;
+}
+
 export function lastCopiedPayload(text) {
-	return text.replace(/\r\n/g, "\n") === lastCopy.text ? lastCopy.payload : "";
+	return lastCopy.text && plainLines(text) === plainLines(lastCopy.text) ? lastCopy.payload : "";
 }
 
 export function selectionClipboardPayload() {
@@ -36,60 +44,76 @@ export function selectionClipboardPayload() {
 		const values = [];
 		for (let column = bounds.startColumn; column <= bounds.endColumn; column += 1) {
 			const overlay = overlayForCell(row, column);
-			if (overlay?.kind === "formula") values.push({ formula: overlay.value.expression });
-			else values.push({ value: getCellValue(row, column) });
+			const format = formatForCell(row, column);
+			const value = getCellValue(row, column);
+			// A formula keeps what it shows too, for pasting values only.
+			const cell = overlay?.kind === "formula" ? { formula: overlay.value.expression, value } : { value };
+			values.push(format ? { ...cell, format } : cell);
 		}
 		matrix.push(values);
 	}
 	return { version: 1, startGlobalRow: actions.globalRowNumber(bounds.startRow), startColumn: bounds.startColumn, matrix };
 }
 
-function preparePaste(text, encodedPayload = "") {
-	const target = activeFormulaTarget();
-	let payload = null;
-	if (encodedPayload) {
-		try {
-			const parsed = JSON.parse(encodedPayload);
-			if (parsed?.version === 1 && Array.isArray(parsed.matrix)) payload = parsed;
-		} catch { /* fall back to plain text */ }
+// readPayload is the copied block from Gridline's own clipboard data, or null
+// for text from elsewhere.
+export function readPayload(encodedPayload) {
+	if (!encodedPayload) return null;
+	try {
+		const parsed = JSON.parse(encodedPayload);
+		return parsed?.version === 1 && Array.isArray(parsed.matrix) ? parsed : null;
+	} catch {
+		return null;
 	}
-	const matrix = payload?.matrix || parseTabularText(text).map((row) => row.map((value) => ({ value })));
-	const dimensions = validateMatrix(matrix, target.row, target.column, state.page.rows.length, state.page.columns.length);
-	const changes = [];
-	const preview = [];
-	for (let rowOffset = 0; rowOffset < matrix.length; rowOffset += 1) {
-		const previewRow = [];
-		for (let columnOffset = 0; columnOffset < matrix[rowOffset].length; columnOffset += 1) {
-			const row = target.row + rowOffset;
-			const column = target.column + columnOffset;
-			const source = matrix[rowOffset][columnOffset] || { value: "" };
-			let input;
-			if (typeof source.formula === "string") {
-				const sourceGlobalRow = Number(payload.startGlobalRow) + rowOffset;
-				const targetGlobalRow = actions.globalRowNumber(row);
-				input = translateFormula(source.formula, targetGlobalRow - sourceGlobalRow, column - (Number(payload.startColumn) + columnOffset));
-			} else input = source.value ?? "";
-			const next = typeof input === "string" && input.startsWith("=")
-				? overlayFromInput(input, state.page.columns[column], true)
-				: (typeof input === "number" ? { kind: "value", value: input } : overlayFromInput(String(input), state.page.columns[column], true));
-			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
-			previewRow.push(next.kind === "formula" ? next.value.expression : String(next.value ?? ""));
-		}
-		preview.push(previewRow);
-	}
-	return { target, dimensions, changes, preview };
 }
 
-export function requestPaste(text, encodedPayload = "") {
+// preparePaste works out every change a paste makes. Options choose the
+// parts pasted (see paste-special-model.js) and whether rows become columns.
+export function preparePaste(text, encodedPayload = "", options = {}) {
+	const mode = validPasteMode(options.mode);
+	const target = activeFormulaTarget();
+	const payload = readPayload(encodedPayload);
+	if (mode === "formats" && !payload) throw new Error("Formats can only be pasted from cells copied in Gridline");
+	const matrix = payload?.matrix || parseTabularText(text).map((row) => row.map((value) => ({ value })));
+	const shaped = options.transpose ? transposeMatrix(matrix) : matrix;
+	const dimensions = validateMatrix(shaped, target.row, target.column, state.page.rows.length, state.page.columns.length);
+	const { placed } = arrangePaste(matrix, options);
+	const changes = [];
+	const formatChanges = [];
+	const preview = shaped.map((row) => row.map(() => ""));
+	for (const { rowOffset, columnOffset, sourceRow, sourceColumn, cell } of placed) {
+		const row = target.row + rowOffset;
+		const column = target.column + columnOffset;
+		const key = formulaCellKey(row, column);
+		const content = pasteContent(cell, mode);
+		if (content) {
+			let input;
+			if (typeof content.formula === "string") {
+				const sourceGlobalRow = Number(payload.startGlobalRow) + sourceRow;
+				input = translateFormula(content.formula, actions.globalRowNumber(row) - sourceGlobalRow, column - (Number(payload.startColumn) + sourceColumn));
+			} else input = content.value;
+			// Pasting values keeps a text that starts with = as text, never a formula.
+			const literal = mode === "values" && String(input).startsWith("=");
+			const next = typeof input === "number" || literal ? { kind: "value", value: input } : overlayFromInput(String(input), state.page.columns[column], true);
+			changes.push({ key, previous: overlayForCell(row, column), next });
+			preview[rowOffset][columnOffset] = next.kind === "formula" ? next.value.expression : String(next.value ?? "");
+		} else preview[rowOffset][columnOffset] = String(getCellValue(row, column) ?? "");
+		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: formatForCell(row, column), next: cell.format || null });
+	}
+	return { target, dimensions, changes, formatChanges, preview, mode };
+}
+
+export function requestPaste(text, encodedPayload = "", options = {}) {
 	if (refuseSeparateCells("Paste")) return;
 	let prepared;
 	try {
-		prepared = preparePaste(text, encodedPayload);
+		prepared = preparePaste(text, encodedPayload, options);
 	} catch (error) {
 		showToast(error.message || "The pasted range is invalid");
 		return;
 	}
-	if (prepared.dimensions.cells === 1) {
+	// Paste Special is already a choice made in a dialog, so it goes straight in.
+	if (prepared.dimensions.cells === 1 || options.direct) {
 		applyPreparedPaste(prepared);
 		return;
 	}
@@ -114,7 +138,8 @@ export function requestPaste(text, encodedPayload = "") {
 }
 
 export function applyPreparedPaste(prepared) {
-	if (!prepared || !commitEditAction("Paste", prepared.changes)) {
+	const label = prepared?.mode === "formats" ? "Paste formats" : "Paste";
+	if (!prepared || !commitEditAction(label, prepared.changes, "content", prepared.formatChanges)) {
 		showToast("Paste made no changes");
 		return;
 	}

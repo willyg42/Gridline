@@ -196,7 +196,17 @@ selection.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
   `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
-  and is checked before anything changes.
+  and is checked before anything changes. Cells copied in Gridline bring their
+  formulas, with references moved, and their formats.
+- **Paste Special** (Ctrl/Cmd+Alt+V, or **Paste special…** in the right-click
+  menu) chooses what to paste: **All**, **Values** (what the cells show,
+  without formulas or formats), **Formulas** (keeping the formats already
+  there) or **Formats** (keeping the contents already there). **Transpose**
+  turns the copied rows into columns, and **Skip blanks** leaves a cell as it
+  is where the copied cell was blank. Text copied from another app pastes as
+  values; formats need cells copied in Gridline. Where the browser does not
+  allow reading the clipboard, Paste Special uses the last cells copied in
+  Gridline. One undo takes back the whole paste.
 - Delete or Backspace clears a selection. Drag the fill handle at the
   selection's lower-right corner in any direction to copy values or formulas;
   two numbers or dates in a row extend as a series. Ctrl/Cmd+D fills down and

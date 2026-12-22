@@ -781,6 +781,24 @@
 		</div>
 	  </form>
 	</dialog>
+	<dialog class="go-to-dialog paste-special-dialog" id="pasteSpecialDialog" aria-labelledby="pasteSpecialTitle">
+	  <form id="pasteSpecialForm">
+		<h2 id="pasteSpecialTitle">Paste Special</h2>
+		<p id="pasteSpecialSource"></p>
+		<fieldset class="go-to-special-kinds" id="pasteSpecialModes">
+		  <legend>Paste</legend>
+		</fieldset>
+		<fieldset class="go-to-special-kinds">
+		  <legend>Options</legend>
+		  <label><input id="pasteSpecialTranspose" type="checkbox"><span>Transpose</span><small>Copied rows become columns</small></label>
+		  <label><input id="pasteSpecialSkipBlanks" type="checkbox"><span>Skip blanks</span><small>Blank copied cells leave the cell here as it is</small></label>
+		</fieldset>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="pasteSpecialCancel" type="button">Cancel</button>
+		  <button class="button primary" type="submit">Paste</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog" id="goToSpecialDialog" aria-labelledby="goToSpecialTitle">
 	  <form id="goToSpecialForm">
 		<h2 id="goToSpecialTitle">Go To Special</h2>

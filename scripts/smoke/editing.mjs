@@ -1,4 +1,4 @@
-// Smoke test: editing cells, Go to, fill, copy and paste, formats and notes.
+// Smoke test: editing cells, Go to, fill, copy and paste, Paste Special, formats and notes.
 // Run on its own with: node scripts/smoke/editing.mjs
 import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
@@ -271,6 +271,26 @@ export async function run(page, baseUrl) {
 			return seen;
 		})()`);
 		assert(JSON.stringify(cycled) === JSON.stringify(["=SUM($F$1:F3)", "=SUM(F$1:F3)", "=SUM($F1:F3)", "=SUM(F1:F3)"]), `F4 cycled ${JSON.stringify(cycled)}`);
+	});
+
+	await step("Ctrl+Alt+V pastes a copied block turned on its side, and one undo restores it", async () => {
+		const before = await page.eval("[[cellText(18, 1), cellText(18, 2)], [cellText(16, 3), cellText(17, 3)]]");
+		// Copy D17:D18, a column of two cells.
+		await page.eval(`(async () => {
+			smokePick(16, 3);
+			const { state } = await import('/app/state.js');
+			state.selection = { mode: 'cells', anchorRow: 16, anchorColumn: 3, focusRow: 17, focusColumn: 3 };
+			$('gridWrap').dispatchEvent(new ClipboardEvent('copy', { clipboardData: new DataTransfer(), bubbles: true, cancelable: true }));
+			smokePick(18, 1); $('gridWrap').focus();
+			pressKey('v', { ctrlKey: true, altKey: true });
+			return true;
+		})()`);
+		await page.until("$('pasteSpecialDialog').open && /copied in Gridline/.test($('pasteSpecialSource').textContent)", "Paste Special with the copied cells");
+		await page.eval("$('pasteSpecialTranspose').checked = true; $('pasteSpecialForm').requestSubmit(); true");
+		const [, copied] = before;
+		await page.until(`!$('pasteSpecialDialog').open && cellText(18, 1) === ${JSON.stringify(copied[0])} && cellText(18, 2) === ${JSON.stringify(copied[1])}`, "the column pasted as a row");
+		await page.eval("smokePick(18, 1); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`cellText(18, 1) === ${JSON.stringify(before[0][0])} && cellText(18, 2) === ${JSON.stringify(before[0][1])}`, "one undo to restore both cells");
 	});
 
 	await step("Shift+F2 writes a note, shown on hover, undoable, kept after a reload, and deleted", async () => {

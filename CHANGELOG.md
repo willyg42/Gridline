@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Paste Special (Ctrl+Alt+V, or Paste special… in the right-click menu): paste
+  only values, only formulas or only formats, turn copied rows into columns,
+  or skip blank copied cells. Pasting cells copied in Gridline now brings
+  their formats too, undone with the paste in one step.
 - Cell notes: Shift+F2, or New note… in the right-click menu, writes a note on
   a cell. A corner mark shows which cells have one and pointing at the cell
   shows it. Notes are undoable, saved with the workbook, and found by Go To
@@ -53,6 +57,8 @@ tags.
 
 ### Fixed
 
+- Paste from the right-click menu keeps the formulas of a block of several
+  rows copied in Gridline, rather than pasting what they showed.
 - A whole-column COUNTIF or SUMIF that no row meets gives 0 instead of an
   error.
 - Formulas and names keep to their columns when columns are hidden, shown or

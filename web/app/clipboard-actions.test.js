@@ -51,7 +51,7 @@ test("the rich payload carries formulas as formulas and everything else as value
 	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 1, focusColumn: 1 });
 	state.formulas[key("b", "net")] = { expression: "=A101*2", bindings: {}, ranges: {} };
 	const payload = clip.selectionClipboardPayload();
-	assert.deepEqual(payload, { version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ value: 10 }, { value: "x" }], [{ formula: "=A101*2" }, { value: "y" }]] });
+	assert.deepEqual(payload, { version: 1, startGlobalRow: 101, startColumn: 0, matrix: [[{ value: 10 }, { value: "x" }], [{ formula: "=A101*2", value: 20 }, { value: "y" }]] });
 });
 
 test("the rich payload remembers where the range started", () => {
@@ -226,4 +226,56 @@ test("opening the preview again starts from an empty table and shows only six co
 	assert.equal(elements.pastePreviewTable.rows.length, 2, "the first preview was cleared");
 	assert.equal(elements.pastePreviewTable.rows[0].children.length, 6);
 	assert.equal(elements.pastePreviewTable.rows[0].children[0].textContent, "1");
+});
+
+const copied = (matrix, startGlobalRow = 101, startColumn = 0) => JSON.stringify({ version: 1, startGlobalRow, startColumn, matrix });
+
+test("the rich payload carries a cell's format", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 1 });
+	state.formats[key("a", "name")] = { alignment: "center" };
+	assert.deepEqual(clip.selectionClipboardPayload().matrix, [[{ value: 10 }, { value: "x", format: { alignment: "center" } }]]);
+});
+
+test("pasting values puts what a formula showed, never the formula", () => {
+	setUp({ anchorRow: 2, anchorColumn: 0, focusRow: 2, focusColumn: 0 });
+	const prepared = clip.preparePaste("", copied([[{ formula: "=A101*2", value: 20 }, { value: "=not a formula" }]]), { mode: "values" });
+	assert.deepEqual(prepared.changes.map((change) => change.next), [{ kind: "value", value: 20 }, { kind: "value", value: "=not a formula" }]);
+	assert.deepEqual(prepared.formatChanges, []);
+});
+
+test("pasting all brings formats too, and one undo takes back both", () => {
+	setUp({ anchorRow: 1, anchorColumn: 1, focusRow: 1, focusColumn: 1 });
+	state.formats[key("b", "name")] = { alignment: "right" };
+	clip.requestPaste("", copied([[{ value: "new", format: { alignment: "center" } }]]), { mode: "all", direct: true });
+	assert.deepEqual(state.values[key("b", "name")], "new");
+	assert.deepEqual(state.formats[key("b", "name")], { alignment: "center" });
+	assert.equal(state.editUndo.length, 1);
+	assert.equal(state.editUndo[0].formatChanges.length, 1);
+});
+
+test("pasting formats leaves the contents alone and needs cells copied here", () => {
+	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 0, focusColumn: 1 });
+	const prepared = clip.preparePaste("", copied([[{ value: "other", format: { alignment: "center" } }, { value: 5 }]]), { mode: "formats" });
+	assert.deepEqual(prepared.changes, []);
+	assert.deepEqual(prepared.formatChanges.map((change) => change.next), [{ alignment: "center" }, null]);
+	assert.deepEqual(prepared.preview, [["x", "1"]]);
+	assert.throws(() => clip.preparePaste("a\tb", "", { mode: "formats" }), /copied in Gridline/);
+});
+
+test("transposing turns copied rows into columns, and a formula's references follow each cell", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	// Copied from A101:B102: a row of 1, 2 and a row with a formula under the 2.
+	const prepared = clip.preparePaste("", copied([[{ value: 1 }, { value: 2 }], [{ value: 3 }, { formula: "=B101+1", value: 3 }]]), { mode: "formulas", transpose: true });
+	assert.deepEqual(prepared.dimensions, { rows: 2, columns: 2, cells: 4 });
+	// B102 lands on B102 again (row 2, column 2), so its reference is unchanged.
+	assert.deepEqual(prepared.preview, [["1", "3"], ["2", "=B101+1"]]);
+	const shifted = clip.preparePaste("", copied([[{ formula: "=A100", value: 0 }, { value: 9 }]]), { transpose: true });
+	// The second copied cell (B101) lands on A102; the first stays on A101.
+	assert.deepEqual(shifted.preview, [["=A100"], ["9"]]);
+});
+
+test("skip blanks keeps the cells under blank copied cells", () => {
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 });
+	const prepared = clip.preparePaste("", copied([[{ value: "" }, { value: "y2" }]]), { mode: "all", skipBlanks: true });
+	assert.deepEqual(prepared.changes.map((change) => change.key), [key("a", "name")]);
 });

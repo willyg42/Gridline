@@ -24,16 +24,16 @@ test("the menu follows the column's state", () => {
 
 test("a cell filters by its value; calculated or edited cells do not", () => {
 	const cell = contextMenuItems(context({ kind: "cell" }));
-	assert.equal(ids(cell), "cut copy paste clear - note-edit - filter-value - sort-asc sort-desc - hide freeze");
+	assert.equal(ids(cell), "cut copy paste paste-special clear - note-edit - filter-value - sort-asc sort-desc - hide freeze");
 	assert.equal(find(contextMenuItems(context({ kind: "cell", blank: true })), "filter-value").label, "Filter to blank cells");
 	assert.equal(find(contextMenuItems(context({ kind: "cell", edited: true })), "filter-value"), undefined);
 	assert.equal(find(contextMenuItems(context({ kind: "cell", alreadyFiltered: true })), "filter-value").disabled, true);
 	const calculated = contextMenuItems(context({ kind: "cell", column: { ...column, calculated: true, sortable: false } }));
-	assert.equal(ids(calculated), "cut copy paste clear - note-edit - hide freeze");
+	assert.equal(ids(calculated), "cut copy paste paste-special clear - note-edit - hide freeze");
 });
 
 test("a row offers the clipboard", () => {
-	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy paste clear");
+	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy paste paste-special clear");
 });
 
 test("with a sort in place another column can be added to it", () => {
