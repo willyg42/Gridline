@@ -267,7 +267,12 @@ export async function run(page, baseUrl) {
 		await typeFormula(8, 1, '=VLOOKUP("ORD-9999999999", A:H, 4, FALSE)');
 		await page.eval("pressKey('Enter'); true");
 		await page.until("cellText(8, 1) === '#N/A'", "no such order", 20000);
-		for (const row of [7, 8]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
+		// MAXIFS and MINIFS over whole columns: the busiest and quietest West
+		// rows, among every West row of the table.
+		await typeFormula(9, 1, '=MAXIFS(F:F, C:C, "West") & "/" & MINIFS(F:F, C:C, "West")');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(9, 1).replace(/,/g, '') === '3219/825'", "the largest and smallest West transactions", 20000);
+		for (const row of [7, 8, 9]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		for (const row of [2, 3, 4, 5, 6]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		await page.until("cellText(2, 1) !== '2521134042822' && !/208,?065,?862/.test(cellText(3, 1)) && !/208,?065,?862/.test(cellText(5, 1))", "the cells cleared");
 	});

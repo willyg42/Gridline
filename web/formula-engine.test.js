@@ -271,3 +271,33 @@ test("whole-column XLOOKUP and VLOOKUP ask the resolver for the first matching r
 	const loaded = () => ({ cells: ["ORD-2", "ord-1"], returns: [["East", "West"]] });
 	assert.equal(evaluateFormulaExpression('=XLOOKUP("ORD-1", A:A, C:C)', { lookup: loaded }), "West");
 });
+
+test("MAXIFS and MINIFS take the largest and smallest values that meet every condition", () => {
+	const region = ["West", "East", "West", "West"];
+	const status = ["Open", "Open", "Shut", "Open"];
+	const sales = [10, 99, 30, ""];
+	const range = (start, end) => ({ C1: region, D1: status, E1: sales })[start].slice(0, Number(end.slice(1)));
+	const run = (formula) => evaluateFormulaExpression(formula, { range });
+	assert.equal(run('=MAXIFS(E1:E4, C1:C4, "West")'), 30);
+	assert.equal(run('=MINIFS(E1:E4, C1:C4, "West", D1:D4, "Open")'), 10);
+	assert.equal(run('=MAXIFS(E1:E4, C1:C4, "North")'), 0, "nothing matches");
+	assert.equal(run('=MAXIFS(E1:E4, C1:C4)'), "#FORMULA!");
+	const conditional = (question) => ({ rows: 4, numbers: 3, sum: 60, minimum: 5, maximum: 40, question });
+	assert.equal(evaluateFormulaExpression('=MAXIFS(E:E, C:C, "West")', { conditional }), 40);
+	assert.equal(evaluateFormulaExpression('=MINIFS(E:E, C:C, "West", H:H, "Open")', { conditional }), 5);
+	assert.equal(evaluateFormulaExpression('=MINIFS(E:E, C:C, "x")', { conditional: () => ({ rows: 0, numbers: 0, sum: null, minimum: null, maximum: null }) }), 0);
+});
+
+test("INDEX reads a cell of a range, often with MATCH", () => {
+	// A1:B3 holds restaurant and sales; A1:B1 is one row.
+	const cells = { "A1:B3": ["R1", 10, "R2", 20, "R3", 30], "B1:B3": [10, 20, 30], "A1:A3": ["R1", "R2", "R3"], "A1:B1": ["R1", 10] };
+	const run = (formula) => evaluateFormulaExpression(formula, { range: (start, end) => cells[`${start}:${end}`] });
+	assert.equal(run("=INDEX(A1:B3, 2, 2)"), 20);
+	assert.equal(run("=INDEX(B1:B3, 3)"), 30);
+	assert.equal(run("=INDEX(A1:B1, 2)"), 10, "one row takes the column");
+	assert.equal(run('=INDEX(B1:B3, MATCH("R2", A1:A3, 0))'), 20);
+	assert.equal(run("=INDEX(B1:B3, 4)"), "#REF!");
+	assert.equal(run("=INDEX(A1:B3, 1, 3)"), "#REF!");
+	assert.equal(run("=INDEX(B1:B3, 0)"), "#VALUE!");
+	assert.equal(evaluateFormulaExpression("=INDEX(E:E, 3)", { lookup: () => ({}) }), "#VALUE!", "whole columns are not indexed");
+});

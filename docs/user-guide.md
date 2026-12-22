@@ -133,6 +133,9 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   pairs and keep only the rows that meet them all:
   `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. The range to add or average comes
   first. The ranges are all whole columns or all the same size.
+- **MAXIFS** and **MINIFS** give the largest or smallest value whose row meets
+  every condition, written as for SUMIFS: `=MAXIFS(E:E, C:C, "West")`. With no
+  number meeting them they are 0.
 - **XLOOKUP**, **VLOOKUP** and **MATCH** find a value and return what is beside
   it: `=XLOOKUP("ORD-0000000042", A:A, E:E)`,
   `=VLOOKUP("ORD-0000000042", A:H, 5, FALSE)`, `=MATCH("West", C2:C40, 0)`.
@@ -142,6 +145,8 @@ up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
   match), and MATCH works within ranges only. No match shows `#N/A`, or
   XLOOKUP's fourth argument.
+- **INDEX** returns the value at a row (and column) of a range, counted from 1:
+  `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
 - Paste tabular data with Ctrl/Cmd+V. A paste of several cells shows a preview
   and is checked before anything changes.
 - Delete or Backspace clears a selection. Drag the fill handle at the

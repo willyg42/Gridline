@@ -215,16 +215,17 @@
 		};
 	}
 
-	const conditionalFunctions = ["COUNTIF", "SUMIF", "AVERAGEIF", "COUNTIFS", "SUMIFS", "AVERAGEIFS"];
+	const conditionalFunctions = ["COUNTIF", "SUMIF", "AVERAGEIF", "COUNTIFS", "SUMIFS", "AVERAGEIFS", "MAXIFS", "MINIFS"];
 
-	// conditionalShape reads the arguments of the six conditional aggregates
-	// into one form: what to work out, the range it adds up (none to count),
-	// and the range-and-criterion pairs every row must meet.
+	// conditionalShape reads the arguments of the conditional aggregates into
+	// one form: what to work out, the range it reads (none to count), and the
+	// range-and-criterion pairs every row must meet.
 	//   COUNTIF(range, criterion)            COUNTIFS(range, criterion, …)
 	//   SUMIF(range, criterion, [sum_range]) SUMIFS(sum_range, range, criterion, …)
 	//   AVERAGEIF, AVERAGEIFS                as SUMIF and SUMIFS
+	//   MAXIFS, MINIFS                       as SUMIFS
 	function conditionalShape(name, args) {
-		const measure = name.startsWith("COUNT") ? "count" : name.startsWith("SUM") ? "sum" : "average";
+		const measure = name.startsWith("COUNT") ? "count" : name.startsWith("SUM") ? "sum" : name.startsWith("MAX") ? "max" : name.startsWith("MIN") ? "min" : "average";
 		if (!name.endsWith("S")) {
 			if (args.length < 2 || args.length > (measure === "count" ? 2 : 3)) throw new Error("#FORMULA!");
 			return { measure, values: measure === "count" ? null : args[2] ?? args[0], conditions: [{ range: args[0], criterion: args[1] }] };
@@ -255,6 +256,9 @@
 			if (totals.cells) return conditionalResult(measure, totals.cells.map((cells, index) => ({ range: cells, criterion: conditions[index].criterion })), totals.sums);
 			if (measure === "count") return totals.rows;
 			if (measure === "sum") return totals.sum || 0;
+			// MAXIFS and MINIFS are 0 when no number meets the conditions.
+			if (measure === "max") return totals.numbers ? totals.maximum : 0;
+			if (measure === "min") return totals.numbers ? totals.minimum : 0;
 			if (!totals.numbers) throw new Error("#DIV/0!");
 			return totals.sum / totals.numbers;
 		}
@@ -270,21 +274,25 @@
 		let count = 0;
 		let sum = 0;
 		let numbers = 0;
+		let maximum = -Infinity;
+		let minimum = Infinity;
 		for (let index = 0; index < length; index += 1) {
 			if (!columns.every((column) => column.matches(column.cells[index]))) continue;
 			count += 1;
 			if (!sums) continue;
 			const value = sums[index];
 			const number = value === null || value === "" ? NaN : Number(value);
-			if (Number.isFinite(number)) { sum += number; numbers += 1; }
+			if (Number.isFinite(number)) { sum += number; numbers += 1; maximum = Math.max(maximum, number); minimum = Math.min(minimum, number); }
 		}
 		if (measure === "count") return count;
 		if (measure === "sum") return sum;
+		if (measure === "max") return numbers ? maximum : 0;
+		if (measure === "min") return numbers ? minimum : 0;
 		if (!numbers) throw new Error("#DIV/0!");
 		return sum / numbers;
 	}
 
-	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH"];
+	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "INDEX"];
 	const isWhole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
 	const columnLetters = (index) => { let letters = ""; for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters; return letters; };
 	const columnIndex = (letters) => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
@@ -343,6 +351,22 @@
 			if (direction === -1) order.reverse();
 			const index = order.find((position) => compare(cells[position], value, "="));
 			return index === undefined ? missing() : values[index];
+		}
+		if (name === "INDEX") {
+			// INDEX(range, row, [column]): the cell at that row and column of the
+			// range, counted from 1. A single row or column takes one number.
+			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
+			const [within, rowNumber, columnNumber] = args;
+			if (isWhole(within)) throw new Error("#VALUE!");
+			const cells = [within].flat(Infinity);
+			const width = within.width ?? 1;
+			const height = cells.length / width;
+			let row = Math.trunc(toNumber(rowNumber));
+			let column = columnNumber === undefined ? 1 : Math.trunc(toNumber(columnNumber));
+			if (columnNumber === undefined && height === 1) [row, column] = [1, row];
+			if (row < 1 || column < 1) throw new Error("#VALUE!");
+			if (row > height || column > width) throw new Error("#REF!");
+			return cells[(row - 1) * width + column - 1];
 		}
 		if (name === "VLOOKUP") {
 			if (args.length < 3 || args.length > 4) throw new Error("#FORMULA!");

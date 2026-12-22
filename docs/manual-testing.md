@@ -275,6 +275,8 @@ happen. Anything else is a finding.
   `=XLOOKUP("<an order ID far down the table>", A:A, E:E)` shows that row's Net
   sales, as a filter on that order ID does; `=VLOOKUP(…, A:G, 3, FALSE)` its
   region; an ID that does not exist shows `#N/A`, or XLOOKUP's fourth argument.
+  `=MAXIFS(E:E, C:C, "West")` matches the largest Net sales with a Region = West
+  filter, sorted descending; `=INDEX(E2:E10, 3)` is E4.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all
