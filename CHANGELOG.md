@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.109.0 - 2026-12-21
+
 ### Changed
 
 - Selecting whole columns totals every row. Count, Sum, Average, Min and Max in
