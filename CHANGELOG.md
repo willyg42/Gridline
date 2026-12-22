@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.108.0 - 2026-12-21
+
 ### Changed
 
 - Find (Ctrl+F) goes past the loaded rows. Once they hold no further match,
