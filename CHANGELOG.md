@@ -5,6 +5,8 @@ tags.
 
 ## Unreleased
 
+## 0.105.0 - 2026-12-21
+
 ### Added
 
 - **Query history** opens from the refresh time beside SQL ("Refreshed 7:50
