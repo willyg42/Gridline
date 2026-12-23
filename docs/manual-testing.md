@@ -252,6 +252,8 @@ happen. Anything else is a finding.
 - Clicking a column letter selects the column; clicking a row number selects
   the row; the corner selects all loaded cells.
 - Status bar shows Count, Sum, Average, Min and Max for numeric selections.
+  A few Net sales cells sum as currency ($…); cells formatted as millions sum
+  in millions; Net sales with Transactions together shows plain numbers.
   A selected column heading shows "All N rows" with figures for the whole
   result (compare with Column statistics; add a filter and check they change).
   On the demo table it says "Loaded rows only" until the large-table question

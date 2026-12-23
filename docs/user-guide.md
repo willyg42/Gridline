@@ -241,7 +241,9 @@ selection.
   Ctrl/Cmd+R fills right.
 - Ctrl/Cmd+Z undoes and Ctrl/Cmd+Y redoes. One action can change up to 10,000
   cells within the loaded rows.
-- The status bar shows Count, Sum, Average, Min and Max for the selection.
+- The status bar shows Count, Sum, Average, Min and Max for the selection, in
+  the cells' own number format (currency, percent, decimals or a format code)
+  when they all share one; a mix of formats shows plain numbers.
   Select whole columns (click a column letter, or Ctrl+Space) and it covers
   every row, in your filters and search: it starts with **All 5,000,000 rows**
   once Snowflake has worked it out, usually in a moment. A table of more than
