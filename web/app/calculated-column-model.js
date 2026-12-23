@@ -47,3 +47,16 @@ export function calculatedColumnTexts(editing) {
 		hint: editing ? "Changes apply to the full calculated column in Snowflake." : "Supported formulas run in Snowflake across the full dataset.",
 	};
 }
+
+// guessedCalculatedType is the type a new column's results suggest, as a cell on
+// General shows what its formula returns: Text when every result is text, Date
+// when every result is a date, otherwise Number. Blanks and errors are skipped;
+// with nothing to go by it stays Number.
+export function guessedCalculatedType(values) {
+	const seen = (values || []).filter((value) => value !== null && value !== undefined && value !== "" && !(typeof value === "string" && value.startsWith("#")));
+	if (!seen.length) return "number";
+	const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+	if (seen.every(isDate)) return "date";
+	if (seen.every((value) => typeof value === "string" && !isDate(value) && !Number.isFinite(Number(value)))) return "text";
+	return "number";
+}

@@ -396,7 +396,10 @@ and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
 column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 `=[Net sales]/[Transactions]` when Net sales is E and Transactions is F, and the
-hint says so before you save. Calculated columns can be renamed,
+hint says so before you save. Until you pick a Type, a new column's type follows
+what the formula returns on the loaded rows: a label such as
+`=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
+Date, anything else Number. Calculated columns can be renamed,
 formatted, hidden, reordered, resized, frozen, sorted, filtered and exported.
 
 Supported functions: comparisons, `&`, arithmetic, `IF`, `AND`, `OR`, `NOT`,
