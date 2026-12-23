@@ -11,6 +11,7 @@ import { showToast } from "./toast.js";
 import { formatForCell, formulaCellKey, getCellValue } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { selectedCellCount, selectedCells, selectionBounds } from "./grid-selection.js";
+import { refuseEdit } from "./protection.js";
 
 // setFormattingControlsDisabled turns the formatting controls off with a
 // reason, or on again with an empty one.
@@ -87,7 +88,7 @@ export function applyFormatCode(text) {
 }
 
 export function applySelectionFormat(patch, label = "Format range") {
-	if (state.pivotResult || !state.page?.rows.length) return false;
+	if (state.pivotResult || !state.page?.rows.length || refuseEdit("format")) return false;
 	const bounds = selectionBounds();
 	const cells = selectedCellCount(bounds);
 	if (cells > 10000) {
@@ -109,7 +110,7 @@ export function applySelectionFormat(patch, label = "Format range") {
 }
 
 export function clearSelectionFormatting() {
-	if (state.pivotResult || !state.page?.rows.length) return;
+	if (state.pivotResult || !state.page?.rows.length || refuseEdit("format")) return;
 	const bounds = selectionBounds();
 	if (selectedCellCount(bounds) > 10000) {
 		showToast("Formatting is limited to 10,000 cells at a time");

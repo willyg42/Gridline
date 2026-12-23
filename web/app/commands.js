@@ -72,6 +72,7 @@ export const commands = [
 	{ id: "freeze-first-column", name: "Freeze first column", group: "View", target: "#freezeFirstColumnButton", synonyms: ["pin", "lock"] },
 	{ id: "freeze-to-selection", name: "Freeze through the selected column", group: "View", target: "#freezeToSelectionButton", synonyms: ["pin", "lock"] },
 	{ id: "unfreeze", name: "Unfreeze columns", group: "View", target: "#unfreezeColumnsButton", synonyms: ["unpin", "unlock"] },
+	{ id: "protect-sheet", name: "Protect or unprotect sheet…", group: "Data", runner: "protectSheet", synonyms: ["lock", "unlock", "read only", "protect worksheet", "unprotect"] },
 	{ id: "fill-examples", name: "Fill from examples…", group: "Data", runner: "fillExamples", synonyms: ["pattern", "extract", "combine columns", "split names", "first name", "initials"] },
 	{ id: "zoom-in", name: "Zoom in", group: "View", runner: "zoomIn", synonyms: ["bigger", "magnify", "enlarge"] },
 	{ id: "zoom-out", name: "Zoom out", group: "View", runner: "zoomOut", synonyms: ["smaller", "shrink", "see more"] },

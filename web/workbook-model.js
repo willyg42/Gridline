@@ -382,6 +382,10 @@
 			objects,
 			activeObjectId,
 			chartDock: normalizeChartDock(source.chartDock),
+			// Protected against accidental changes, with what is still allowed. The same
+			// rule as normalizeProtection in protection-model.js, which this classic
+			// script cannot import.
+			...(source.protection && typeof source.protection === "object" ? { protection: { formats: source.protection.formats === true, calculated: source.protection.calculated === true } } : {}),
 		};
 	}
 
@@ -427,6 +431,7 @@
 				cells: { ...(sheet.cells || {}) },
 				activeObjectId: sheet.activeObjectId,
 				chartDock: normalizeChartDock(sheet.chartDock),
+				...(sheet.protection && typeof sheet.protection === "object" ? { protection: { formats: sheet.protection.formats === true, calculated: sheet.protection.calculated === true } } : {}),
 				objects: (sheet.objects || []).map((object) => object.type === "connectedTable" ? {
 						id: object.id,
 						type: "connectedTable",

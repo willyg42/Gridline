@@ -116,6 +116,8 @@ test("moving a worksheet stops at the ends", async () => {
 	assert.equal(items.find((item) => item.id === "move-left").disabled, true);
 	assert.equal(items.find((item) => item.id === "delete").disabled, true, "the only worksheet cannot be deleted");
 	assert.equal(worksheetMenuItems(1, 3).find((item) => item.id === "move-right").disabled, false);
+	assert.ok(items.some((item) => item.id === "protect") && !items.some((item) => item.id === "unprotect"), "an unprotected sheet offers Protect");
+	assert.ok(worksheetMenuItems(0, 1, true).some((item) => item.id === "unprotect" && item.label === "Unprotect sheet"), "a protected sheet offers Unprotect");
 });
 
 test("drilling into a fiscal year, quarter or period selects the dates it covers", async () => {

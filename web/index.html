@@ -900,6 +900,20 @@
 		</div>
 	  </form>
 	</dialog>
+	<dialog class="go-to-dialog protect-dialog" id="protectDialog" aria-labelledby="protectDialogTitle" aria-describedby="protectDialogIntro">
+	  <form id="protectForm">
+		<h2 id="protectDialogTitle">Protect worksheet</h2>
+		<p id="protectDialogIntro">Stops changes to this worksheet's cells, notes and data validation, so nothing is changed by accident. Selecting, copying, sorting, filtering, searching, pivots and exports still work. Anyone with the workbook can unprotect it from the tab's menu; the Snowflake data is never changed either way.</p>
+		<div class="print-options">
+		  <label><input type="checkbox" id="protectAllowFormats"> Allow formatting (number formats, colours, conditional formats)</label>
+		  <label><input type="checkbox" id="protectAllowCalculated"> Allow adding and changing calculated columns</label>
+		</div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="protectCancelButton" type="button">Cancel</button>
+		  <button class="button primary" id="protectSubmitButton" type="submit">Protect</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog print-dialog" id="printDialog" aria-labelledby="printDialogTitle" aria-describedby="printScopeNote">
 	  <form id="printForm">
 		<h2 id="printDialogTitle">Print</h2>

@@ -9,6 +9,7 @@ import { showToast } from "./toast.js";
 import { formulaCellKey, formulaForCell, getCellValue, overlayForCell } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { checkValue, describeValidation, invalidMessage, listItems, listValue, normalizeValidation, validationKinds } from "./validation-model.js";
+import { refuseEdit } from "./protection.js";
 
 // Whether values from the table are marked too (Circle invalid data). Not saved.
 let circling = false;
@@ -100,6 +101,7 @@ export function openValidationDialog(columnIndex = activeFormulaTarget().column)
 		showToast("Data validation works on the columns of a connected table");
 		return;
 	}
+	if (refuseEdit("validation")) return;
 	const column = state.page.columns[columnIndex];
 	if (!column) return;
 	if (column.calculated || String(column.key).startsWith("__calculated__")) {

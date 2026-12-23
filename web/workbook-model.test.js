@@ -449,3 +449,14 @@ test("a worksheet keeps its page setup, only what differs from the defaults", ()
 	assert.deepEqual(viewOf(normalizeWorkbook(workbook({ paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true, fit: "width" }))).print, { paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true });
 	assert.equal("print" in viewOf(normalizeWorkbook(workbook({ paper: "tabloid", fit: "width" }))), false, "nothing kept when nothing differs");
 });
+
+test("a worksheet keeps its protection and what it still allows", () => {
+	const workbook = (protection) => ({ version: 3, worksheets: [{ id: "w1", name: "Sheet", ...(protection === undefined ? {} : { protection }), objects: [{ id: "t1", type: "connectedTable", source: "DB.S.T" }] }], activeWorksheetId: "w1" });
+	assert.deepEqual(normalizeWorkbook(workbook({ formats: true, password: "x" })).worksheets[0].protection, { formats: true, calculated: false });
+	assert.equal("protection" in normalizeWorkbook(workbook(undefined)).worksheets[0], false);
+	assert.equal("protection" in normalizeWorkbook(workbook("yes")).worksheets[0], false);
+	const { serializeWorkbook } = require("./workbook-model.js");
+	const saved = serializeWorkbook(normalizeWorkbook(workbook({ calculated: true })));
+	assert.deepEqual(saved.worksheets[0].protection, { formats: false, calculated: true }, "saving keeps it");
+	assert.deepEqual(normalizeWorkbook(JSON.parse(JSON.stringify(saved))).worksheets[0].protection, { formats: false, calculated: true }, "and loading it back");
+});

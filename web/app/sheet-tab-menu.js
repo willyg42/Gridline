@@ -10,15 +10,15 @@ export function closeSheetTabMenu() {
 	menu = null;
 }
 
-// openSheetTabMenu shows the menu at x, y for the sheet at index of count, and
-// calls run(id) for the chosen entry.
-export function openSheetTabMenu(x, y, index, count, run) {
+// openSheetTabMenu shows the menu at x, y for the sheet at index of count
+// (protected or not), and calls run(id) for the chosen entry.
+export function openSheetTabMenu(x, y, index, count, isProtected, run) {
 	closeSheetTabMenu();
 	const list = document.createElement("div");
 	list.className = "file-menu-list context-menu";
 	list.setAttribute("role", "menu");
 	list.setAttribute("aria-label", "Worksheet actions");
-	for (const entry of worksheetMenuItems(index, count)) {
+	for (const entry of worksheetMenuItems(index, count, isProtected)) {
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "menu-item";
