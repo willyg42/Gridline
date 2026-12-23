@@ -28,13 +28,13 @@ export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel =
 }
 
 // suggestedChart is what a new chart starts as: a date down the rows is a line,
-// two values for each category a scatter, and anything else bars, largest first
-// unless the pivot has an order of its own.
+// and anything else bars, largest first unless the pivot has an order of its
+// own. Two values start as bars too, as an inserted chart does; Scatter is a
+// choice, for two values that are compared with each other.
 export function suggestedChart(pivot, columns) {
 	const [field] = pivot.rows;
 	const { column, bucket } = splitDimension(field || "");
 	const single = pivot.rows.length === 1;
 	if (single && (bucket || columns.find((candidate) => candidate.key === column)?.type === "date")) return { type: "line", sort: "pivot" };
-	if (single && !pivot.columns.length && pivot.measures.length === 2) return { type: "scatter", sort: "pivot" };
 	return { type: "bar", sort: single && !pivot.labelSort && !pivot.rowRule ? "value" : "pivot" };
 }

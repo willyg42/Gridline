@@ -45,7 +45,7 @@ test("a new chart starts as the kind its pivot suggests", () => {
 	assert.equal(suggestedChart(pivot(["day"]), columns).type, "line");
 	assert.deepEqual(suggestedChart(pivot(["region"]), columns), { type: "bar", sort: "value" });
 	assert.deepEqual(suggestedChart(pivot(["region"], { labelSort: "asc" }), columns), { type: "bar", sort: "pivot" }, "an order chosen in the pivot is kept");
-	assert.equal(suggestedChart(pivot(["region"], { measures }), columns).type, "scatter");
+	assert.equal(suggestedChart(pivot(["region"], { measures }), columns).type, "bar", "two values start as bars, not a scatter");
 	assert.equal(suggestedChart(pivot(["region"], { measures, columns: ["day"] }), columns).type, "bar");
 	assert.equal(suggestedChart(pivot([]), columns).type, "bar");
 });

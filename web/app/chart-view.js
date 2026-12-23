@@ -107,12 +107,16 @@ export function cartesianScale(size, data) {
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const values = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.flatMap((series) => series.values).filter((value) => value !== null);
-	const minimum = Math.min(0, ...values);
-	const maximum = Math.max(0, ...values);
+	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
+	// leave it out when its values sit far from it, so a weekly trend is not flat.
+	const fromZero = data.config.type !== "line";
+	const axis = values.length ? niceAxis(fromZero ? [0, ...values] : values) : { low: 0, high: 1, ticks: [0, 1] };
+	const minimum = axis.low;
+	const maximum = axis.high;
 	const span = maximum - minimum || 1;
 	const yFor = (value) => plot.top + (maximum - value) / span * plotHeight;
 	return {
-		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(0),
+		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
 	};
 }
@@ -133,12 +137,9 @@ function stackedExtents(data) {
 	});
 }
 
-// axisTicks are the five grid lines with the value each stands for.
+// axisTicks are the grid lines, top down, at the scale's round values.
 export function axisTicks(scale) {
-	return Array.from({ length: 5 }, (_, step) => ({
-		y: scale.plot.top + scale.plotHeight * step / 4,
-		value: scale.maximum - scale.span * step / 4,
-	}));
+	return [...scale.ticks].reverse().map((value) => ({ y: scale.yFor(value), value }));
 }
 
 const showsLabel = (data, scale) => Boolean(data.config.showLabels) && scale.categoryWidth >= 34;
