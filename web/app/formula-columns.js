@@ -130,3 +130,50 @@ export function relabelFormula(record, keys) {
 	const columns = Object.fromEntries(Object.entries(record.columns).map(([letters, key]) => [change[letters], key]));
 	return { ...record, expression: mapColumnLetters(record.expression, rename), columns, bindings, ranges, missing: false };
 }
+
+// cellsAsColumnNames rewrites the single cells a calculated column's formula
+// names by letter, such as =E2/F2, as the columns they sit in: [Net sales] /
+// [Transactions]. A calculated column works out every row of the table, so,
+// as with a formula filled down a sheet, E2 means this row's E whatever row
+// it was typed on. `columns` are the columns on screen in order ({key, label}).
+// Ranges, whole columns, text, names in brackets and functions such as LOG10(
+// are left as written. It returns the formula and the cells it changed.
+export function cellsAsColumnNames(expression, columns) {
+	const text = String(expression ?? "");
+	const changed = [];
+	let output = "";
+	let index = 0;
+	while (index < text.length) {
+		const character = text[index];
+		if (character === '"') {
+			let end = index + 1;
+			while (end < text.length && !(text[end] === '"' && text[end + 1] !== '"')) end += text[end] === '"' ? 2 : 1;
+			output += text.slice(index, end + 1);
+			index = end + 1;
+			continue;
+		}
+		if (character === "[") {
+			const end = text.indexOf("]", index);
+			const stop = end < 0 ? text.length : end + 1;
+			output += text.slice(index, stop);
+			index = stop;
+			continue;
+		}
+		const rest = text.slice(index);
+		const before = index > 0 ? text[index - 1] : "";
+		const cell = /^[A-Za-z0-9_.:$]$/.test(before) ? null : rest.match(/^\$?([A-Za-z]{1,3})\$?(\d+)(?![A-Za-z0-9_:(])/);
+		const afterCell = cell ? rest.slice(cell[0].length).trimStart() : "";
+		const column = cell && !afterCell.startsWith("(") && !afterCell.startsWith(":") ? columns[lettersToIndex(cell[1])] : null;
+		if (column && column.label && !String(column.label).includes("]")) {
+			output += `[${column.label}]`;
+			changed.push({ reference: cell[0].toUpperCase().replaceAll("$", ""), label: column.label, key: column.key });
+			index += cell[0].length;
+			continue;
+		}
+		const word = rest.match(/^[A-Za-z0-9_.]+/);
+		const length = word ? word[0].length : 1;
+		output += rest.slice(0, length);
+		index += length;
+	}
+	return { expression: output, changed };
+}

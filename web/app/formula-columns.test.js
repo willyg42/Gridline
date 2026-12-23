@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { columnKeysFor, columnLettersOf, mapColumnLetters, relabelFormula } from "./formula-columns.js";
+import { cellsAsColumnNames, columnKeysFor, columnLettersOf, mapColumnLetters, relabelFormula } from "./formula-columns.js";
 import { defineName, relabelName } from "./defined-names.js";
 
 test("the column letters of cells, ranges and whole columns are found, but not text, numbers or names", () => {
@@ -56,4 +56,17 @@ test("a name follows its columns, and is missing while one is hidden", () => {
 	assert.equal(hidden.missing, true);
 	assert.equal(relabelName(hidden, ["a", "b", "c", "net", "txn"]).missing, undefined);
 	assert.equal(relabelName({ name: "Old", reference: "$A$1" }, ["x"]).reference, "$A$1", "a name saved without columns stays as written");
+});
+
+test("a calculated column reads the cells it names by letter as this row's columns", () => {
+	const columns = ["Order ID", "Business date", "Region", "Restaurant", "Net sales", "Transactions"].map((label, index) => ({ key: `c${index}`, label }));
+	const ticket = cellsAsColumnNames("=E2/F2", columns);
+	assert.equal(ticket.expression, "=[Net sales]/[Transactions]");
+	assert.deepEqual(ticket.changed.map((cell) => cell.reference), ["E2", "F2"]);
+	assert.equal(cellsAsColumnNames("=$E$7*2", columns).expression, "=[Net sales]*2", "fixed references too");
+	assert.equal(cellsAsColumnNames("=e2 & \"E2\"", columns).expression, "=[Net sales] & \"E2\"", "not inside text");
+	assert.equal(cellsAsColumnNames("=LOG10([Net sales])+[Q1]", columns).expression, "=LOG10([Net sales])+[Q1]", "not functions or names in brackets");
+	assert.equal(cellsAsColumnNames("=SUM(E2:E9)", columns).expression, "=SUM(E2:E9)", "ranges are left as written");
+	assert.equal(cellsAsColumnNames("=Z2+1E2", columns).expression, "=Z2+1E2", "a letter past the last column, and numbers, are left");
+	assert.deepEqual(cellsAsColumnNames("=[Net sales]*1.1", columns).changed, []);
 });
