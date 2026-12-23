@@ -112,3 +112,52 @@ test("ranking rules ask Snowflake and take its answers in place of the loaded ro
 	assert.deepEqual(ranked.get("t"), { threshold: 7 }, "no answer keeps the loaded rows' rank");
 	assert.equal(ranked.get("b").threshold, Date.UTC(2026, 0, 31));
 });
+
+test("data bars start at zero, and negative values grow the other way from an axis", async () => {
+	const { dataBar } = await import("./conditional-format-model.js");
+	assert.deepEqual(dataBar(50, 10, 100), { start: 0, width: 0.5, negative: false, axis: 0 }, "all positive: measured from zero, not from the lowest value");
+	assert.deepEqual(dataBar(100, 10, 100), { start: 0, width: 1, negative: false, axis: 0 });
+	assert.deepEqual(dataBar(0, -50, 50), { start: 0.5, width: 0, negative: false, axis: 0.5 }, "zero has no bar, but its cell still shows the axis");
+	assert.deepEqual(dataBar(-25, -50, 50), { start: 0.25, width: 0.25, negative: true, axis: 0.5 });
+	assert.deepEqual(dataBar(50, -50, 50), { start: 0.5, width: 0.5, negative: false, axis: 0.5 });
+	assert.deepEqual(dataBar(-10, -10, -2), { start: 0, width: 1, negative: true, axis: 1 }, "all negative: the axis is at the right");
+	const outside = dataBar(-50, -10, 90);
+	assert.deepEqual([outside.start, outside.width], [0, 0.1], "a value below the lowest stops at the edge, never crossing zero");
+	assert.equal(dataBar(5, 0, 0), null);
+});
+
+test("icons fall in thirds of the range, at 67% and 33%", async () => {
+	const { iconBand } = await import("./conditional-format-model.js");
+	assert.deepEqual([100, 67, 66, 33, 32, 0].map((value) => iconBand(value, 0, 100)), ["high", "high", "middle", "middle", "low", "low"]);
+	assert.equal(iconBand(5, 5, 5), "high", "every value the same: each at the top");
+	assert.equal(iconBand(0.43, 0.1, 1.1), "middle", "exactly on a threshold despite rounding");
+});
+
+test("data bars and icons are rules that keep their choices, and show with a highlight", async () => {
+	const { cellStyle, describeRule, normalizeRule, ruleSwatch } = await import("./conditional-format-model.js");
+	assert.deepEqual(normalizeRule({ id: "b", column: "net", condition: "data_bar", bar: "green" }), { id: "b", column: "net", condition: "data_bar", bar: "green" });
+	assert.equal(normalizeRule({ id: "b", column: "net", condition: "data_bar", bar: "plaid" }).bar, "blue", "an unknown colour falls back to the first");
+	assert.deepEqual(normalizeRule({ id: "i", column: "net", condition: "icon_set", icons: "shapes", reverse: true }), { id: "i", column: "net", condition: "icon_set", icons: "shapes", reverse: true });
+	assert.equal(describeRule({ condition: "data_bar" }, "Net sales"), "Data bars on Net sales");
+	assert.equal(describeRule({ condition: "icon_set", icons: "arrows", reverse: true }, "Net sales"), "Arrows on Net sales, reversed");
+	assert.equal(ruleSwatch({ condition: "icon_set", icons: "symbols" }).icons.length, 3);
+	const column = { key: "net", type: "number" };
+	const rules = [
+		{ id: "h", column: "net", condition: "greater_than", value: "90", style: "green" },
+		{ id: "b", column: "net", condition: "data_bar", bar: "blue" },
+		{ id: "i", column: "net", condition: "icon_set", icons: "arrows" },
+	];
+	const context = new Map([["b", { min: 0, max: 100 }], ["i", { min: 0, max: 100 }]]);
+	const high = cellStyle(rules, context, column, "95");
+	assert.equal(high.fill, "#c6efce", "the highlight's fill");
+	assert.equal(high.bar.width, 0.95);
+	assert.deepEqual([high.icon.glyph, high.icon.band], ["▲", "high"]);
+	const low = cellStyle(rules, context, column, 10);
+	assert.equal(low.fill, "", "no highlight");
+	assert.deepEqual([low.icon.name, low.bar.width], ["Down arrow", 0.1]);
+	assert.equal(cellStyle([rules[1], rules[2]], context, { key: "net", type: "date" }, "2026-01-01"), null, "no bars or icons on a date column");
+	assert.equal(ruleSwatch({ condition: "icon_set", icons: "shapes" }).icons.map((icon) => icon.glyph).join(""), "●▲◆", "shapes differ, not only colors");
+	const reversed = cellStyle([{ ...rules[2], reverse: true }], context, column, 10);
+	assert.equal(reversed.icon.name, "Up arrow", "reversed: the low band gets the first icon");
+	assert.equal(cellStyle(rules, context, column, "n/a"), null, "text has no bar or icon");
+});

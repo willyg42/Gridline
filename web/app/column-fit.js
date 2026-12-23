@@ -46,8 +46,12 @@ function measureGrid(grid, keys) {
 	const contentWidth = (element) => {
 		const range = document.createRange();
 		range.selectNodeContents(element);
+		// The fill handle and a conditional-format icon (drawn in the cell's
+		// padding) are not part of the value.
 		const handle = element.querySelector(".fill-handle");
 		if (handle) range.setEndBefore(handle);
+		const icon = element.querySelector(".cf-icon");
+		if (icon && (!handle || icon.compareDocumentPosition(handle) & Node.DOCUMENT_POSITION_FOLLOWING)) range.setEndBefore(icon);
 		return range.getBoundingClientRect().width;
 	};
 	for (const header of grid.querySelectorAll("thead th[data-column-key]")) {

@@ -52,7 +52,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	actions.render();
 	if (warning) actions.showToast(warning);
 	// The worked-out value, which is not otherwise said.
-	const shown = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`)?.textContent;
+	const shownCell = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`);
+	const icon = shownCell?.querySelector?.(".cf-icon")?.textContent || "";
+	const shown = shownCell ? (icon ? shownCell.textContent.replace(icon, "") : shownCell.textContent) : undefined;
 	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
 	return true;
 }

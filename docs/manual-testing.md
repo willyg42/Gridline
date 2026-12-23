@@ -340,6 +340,14 @@ happen. Anything else is a finding.
 - Conditional formatting: a top N or color scale rule on a table with more
   rows than are loaded colors against the whole table (sort the column to
   check the top N cutoff), and changes when a filter is added.
+- Data bars on Net sales: bars grow with the value, start at zero, keep showing
+  on the hovered row and the active cell, and are measured against the whole
+  table (the largest loaded value need not fill the cell). With negative
+  values (a calculated `=[Net sales] - 30000`) the axis is inside the cell and
+  negative bars are red, with a thin line at zero. A validation circle on a
+  barred cell still shows. Arrows on Transactions: up for the top third of the
+  range, down for the bottom third; Reverse swaps them; pointing at an icon
+  names its band.
 - A calculated number column such as `=IF([Net Sales] > 2000, [Net Sales], "")`
   loads on Snowflake, shows blanks where the condition fails, and totals.
 - Find (Ctrl+F) goes through the loaded rows first, then, with Enter or
