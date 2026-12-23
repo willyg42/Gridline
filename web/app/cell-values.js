@@ -6,6 +6,7 @@ import {
 	evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
+import { sheetReader } from "./sheet-references.js";
 import { columnKeysFor, relabelFormula } from "./formula-columns.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
@@ -350,6 +351,8 @@ function evaluateFormula(formula, stack = new Set()) {
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 		conditional: (question) => resolveConditionalColumns(question, stack, formula),
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
+		sheetReference: (sheet, reference) => sheetReader(state.worksheets).reference(sheet, reference),
+		sheetRange: (sheet, start, end) => sheetReader(state.worksheets).range(sheet, start, end),
 	});
 }
 

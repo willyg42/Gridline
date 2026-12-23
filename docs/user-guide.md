@@ -667,6 +667,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, charts, search
   and refresh are unavailable there.
+- A formula on any worksheet can read a blank sheet's cells by the sheet's
+  name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
+  `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Put the name in single quotes
+  when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
+  no longer exists, shows #REF!. Cells on a worksheet that shows a table
+  cannot be read from another worksheet yet.
 - Workbook files end in `.gridline`. They hold definitions only, never query
   results or credentials. Drop one on the window to open it; on Windows,
   double-click it.

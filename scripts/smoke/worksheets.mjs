@@ -142,6 +142,20 @@ export async function run(page, baseUrl) {
 		await page.reload();
 		await page.eval(helpers);
 		await page.until("$('connectedTableName').value === 'Blank sheet' && cellText(3, 1) === '215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
+		// Another worksheet reads the blank sheet's cells by its name.
+		await page.eval("$('renameSheetButton').click(); true");
+		await page.eval("$('sheetNameInput').value = 'Quotas'; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");
+		await page.until("[...$('sheetTabs').children].some((tab) => tab.textContent.includes('Quotas'))", "the blank sheet renamed Quotas");
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
+		await page.until("dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 again");
+		await enter(8, 4, "=Quotas!B4*2");
+		await page.until("money(cellText(8, 4)) === 430000", "a formula reading Quotas!B4 from worksheet 1");
+		await enter(9, 4, "=SUM(Quotas!B2:B3)+'Quotas'!B2");
+		await page.until("money(cellText(9, 4)) === 335000", "a range and a quoted name on another sheet");
+		await page.eval("(async () => { for (const _ of [1, 2]) { $('gridWrap').focus(); pressKey('z', { ctrlKey: true }); await wait(120); } return true; })()");
+		await page.until("money(cellText(8, 4)) !== 430000 && money(cellText(9, 4)) !== 335000", "both formulas undone");
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Quotas')).click(); true");
+		await page.until("$('connectedTableName').value === 'Blank sheet'", "the Quotas sheet again");
 		await page.eval("$('deleteSheetButton').click(); true");
 		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");

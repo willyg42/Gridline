@@ -26,6 +26,15 @@
 				index += numberMatch[0].length;
 				continue;
 			}
+			// A cell or range on another worksheet: Quotas!B2, 'Q4 targets'!A1:B20.
+			const sheetMatch = remaining.match(/^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]+\$?\d+)(?::(\$?[A-Za-z]+\$?\d+))?(?![A-Za-z0-9_(])/);
+			if (sheetMatch) {
+				const sheet = sheetMatch[1] !== undefined ? sheetMatch[1].replaceAll("''", "'") : sheetMatch[2];
+				if (sheetMatch[4]) tokens.push({ type: "sheetrange", sheet, start: sheetMatch[3], end: sheetMatch[4] });
+				else tokens.push({ type: "sheetcell", sheet, value: sheetMatch[3] });
+				index += sheetMatch[0].length;
+				continue;
+			}
 			const cellMatch = remaining.match(/^\$?[A-Za-z]+\$?\d+/);
 			if (cellMatch && !/^[A-Za-z0-9_]/.test(remaining[cellMatch[0].length] || "")) {
 				tokens.push({ type: "cell", value: cellMatch[0] });
@@ -807,7 +816,7 @@
 						spliceName();
 						const start = position;
 						const plain = (count) => position + count === tokens.length || (tokens[position + count].type === "punctuation" && [",", ")"].includes(tokens[position + count].value));
-						if ((current()?.type === "columns" || current()?.type === "cell") && plain(1)) position += 1;
+						if (["columns", "cell", "sheetcell", "sheetrange"].includes(current()?.type) && plain(1)) position += 1;
 						else if (current()?.type === "cell" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":" && tokens[position + 2]?.type === "cell" && plain(3)) position += 3;
 						if (position > start) scope.set(word, { tokens: tokens.slice(start, position) });
 						else {
@@ -877,6 +886,13 @@
 				if (!token) throw new Error("#FORMULA!");
 				if (token.type === "number" || token.type === "string") { position += 1; return token.value; }
 				if (token.type === "cell") { position += 1; return resolvers.reference(token.value); }
+				if (token.type === "sheetcell") {
+					position += 1;
+					if (!resolvers.sheetReference) throw new Error("#REF!");
+					return resolvers.sheetReference(token.sheet, token.value);
+				}
+				// A range stands only as a function's argument.
+				if (token.type === "sheetrange") throw new Error("#VALUE!");
 				if (token.type === "identifier" && ["TRUE", "FALSE"].includes(token.value.toUpperCase())) {
 					position += 1;
 					return token.value.toUpperCase() === "TRUE";
@@ -943,6 +959,12 @@
 							const values = resolvers.rows && ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) ? resolvers.rows(start, end) : resolvers.range(start, end);
 							// Lookups read a table row by row, so they keep its width.
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
+							args.push(values);
+						} else if (current()?.type === "sheetrange") {
+							const token = consume("sheetrange");
+							if (!resolvers.sheetRange) throw new Error("#REF!");
+							const values = resolvers.sheetRange(token.sheet, token.start, token.end);
+							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(parseCellReference(token.end).column - parseCellReference(token.start).column) + 1;
 							args.push(values);
 						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
 						else args.push(parseExpression());

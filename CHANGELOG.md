@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A formula can read cells on a blank sheet by the sheet's name: `=Quotas!B4`,
+  `=SUM(Quotas!B2:B20)`, `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`, or
+  `'Q4 targets'!A1` when the name has spaces. Filling or pasting the formula
+  moves the cell references and keeps the sheet's name.
 - **Blank sheet**: a new worksheet can be a sheet of empty cells (A to Z, 1,000
   rows) instead of a table, for quotas, budgets or a summary laid out by hand.
   Type text, numbers and formulas there as on any worksheet; numbers are
