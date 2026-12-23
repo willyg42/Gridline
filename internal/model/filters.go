@@ -12,10 +12,10 @@ import (
 
 func filterRequiresValue(operator string) bool {
 	switch operator {
-	case "is_blank", "is_not_blank", "today", "this_week":
+	case "is_blank", "is_not_blank":
 		return false
 	default:
-		return true
+		return !IsRelativeDateOperator(operator)
 	}
 }
 
@@ -78,7 +78,7 @@ func ValidateFilter(column Column, filter Filter) error {
 		"number":   {"equals": true, "not_equals": true, "greater_than": true, "greater_than_or_equal": true, "less_than": true, "less_than_or_equal": true, "between": true, "not_between": true, "in_list": true, "is_blank": true, "is_not_blank": true},
 		"currency": {"equals": true, "not_equals": true, "greater_than": true, "greater_than_or_equal": true, "less_than": true, "less_than_or_equal": true, "between": true, "not_between": true, "in_list": true, "is_blank": true, "is_not_blank": true},
 		"percent":  {"equals": true, "not_equals": true, "greater_than": true, "greater_than_or_equal": true, "less_than": true, "less_than_or_equal": true, "between": true, "not_between": true, "in_list": true, "is_blank": true, "is_not_blank": true},
-		"date":     {"equals": true, "not_equals": true, "after": true, "on_or_after": true, "before": true, "on_or_before": true, "between": true, "not_between": true, "today": true, "this_week": true, "last_n_days": true, "is_blank": true, "is_not_blank": true},
+		"date":     {"equals": true, "not_equals": true, "after": true, "on_or_after": true, "before": true, "on_or_before": true, "between": true, "not_between": true, "today": true, "yesterday": true, "this_week": true, "last_week": true, "this_month": true, "last_month": true, "this_quarter": true, "last_quarter": true, "this_year": true, "last_year": true, "year_to_date": true, "last_n_days": true, "is_blank": true, "is_not_blank": true},
 	}
 	if !allowed[column.Type][filter.Operator] {
 		return fmt.Errorf("operator %q is not valid for column %q", filter.Operator, column.Key)
