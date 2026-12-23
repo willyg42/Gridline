@@ -128,6 +128,8 @@ tags.
 
 ### Fixed
 
+- A whole-column total that finishes after switching to a pivot or another
+  worksheet no longer raises an error.
 - Selected pivot cells are summed in the status bar in the value's own format
   ("Sum $570,721,243,025"), not as plain decimals.
 - A sheet opened from a pivot period is named as the pivot shows it

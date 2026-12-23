@@ -289,7 +289,11 @@ export function summaryFormatter(sample) {
 	return (value) => formatNumericValue(value, kind, decimals, Boolean(column.calculated));
 }
 
-export function renderSelectionSummary(bounds = selectionBounds()) {
+export function renderSelectionSummary(bounds) {
+	// A whole-column total can finish after the grid's page has gone (a pivot
+	// or another worksheet is shown); there is nothing to describe then.
+	if (!state.page) return;
+	bounds ??= selectionBounds();
 	if (state.selection.span && renderSpanSummary(bounds)) return;
 	const picked = pickedCells();
 	const partial = !picked && (coversLoadedRowsOnly(bounds) || Boolean(state.selection.span));
