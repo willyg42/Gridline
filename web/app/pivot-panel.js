@@ -486,6 +486,7 @@ function buildPivotMeasureControl(measure, index) {
 	remove.type = "button";
 	remove.textContent = "×";
 	remove.title = "Remove value";
+	remove.setAttribute("aria-label", `Remove ${name.textContent}`);
 	remove.addEventListener("click", () => {
 		Object.assign(state.pivotDraft, withoutMeasure(state.pivotDraft, index));
 		draftChanged();
