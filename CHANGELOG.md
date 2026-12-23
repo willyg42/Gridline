@@ -144,6 +144,8 @@ tags.
 
 ### Fixed
 
+- A bare number typed as a percent column's filter value reads as a percentage,
+  as in a percent cell: `22` is 22%, not 2200%; `0.22` is still 22%.
 - Each pivot value's × button is named for screen readers by the value it
   removes ("Remove Average of Labor %"), not "Remove value".
 - Agreeing to read a very large table for one thing no longer agrees to every

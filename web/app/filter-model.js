@@ -103,9 +103,11 @@ export function inputTypeFor(columnType, operator) {
 
 // parseFilterNumber reads a typed amount as a spreadsheet would: separators,
 // currency signs and spaces are ignored, a trailing % divides by 100, and
-// brackets mean a negative. It returns the number as text for the query, or
-// null when the text is not a number.
-export function parseFilterNumber(text) {
+// brackets mean a negative. For a percent column a bare number of 1 or more is
+// a percentage, as typed into a percent cell (22 is 22%); below 1 it is the
+// decimal (0.22 is 22%). It returns the number as text for the query, or null
+// when the text is not a number.
+export function parseFilterNumber(text, columnType = "") {
 	let value = String(text ?? "").trim().replace(/[\s,$€£¥]/g, "");
 	let negative = false;
 	if (/^\(.*\)$/.test(value)) { negative = true; value = value.slice(1, -1); }
@@ -113,7 +115,7 @@ export function parseFilterNumber(text) {
 	if (percent) value = value.slice(0, -1);
 	if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(value)) return null;
 	let number = Number(value) * (negative ? -1 : 1);
-	if (percent) number = Number((number / 100).toPrecision(15));
+	if (percent || (columnType === "percent" && Math.abs(number) >= 1)) number = Number((number / 100).toPrecision(15));
 	return String(number);
 }
 
@@ -142,7 +144,7 @@ export function valueLabelFor(operator) {
 }
 
 export function filterHint(columnType, operator) {
-	if (columnType === "percent") return "Type a percentage such as 20.5%, or its decimal, 0.205.";
+	if (columnType === "percent") return "Type a percentage such as 20.5 or 20.5%, or its decimal, 0.205.";
 	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
 }
 

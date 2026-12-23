@@ -25,7 +25,8 @@ the source table.
   start on Monday), month, quarter or year, Year to date, and Last N days,
   counted from the warehouse's current date, so a saved filter moves on with
   the calendar. Click a filter chip to edit it. Amounts can be typed as you would
-  in a cell: `30%`, `1,250`, `$1,250.50` or `(40)`. A chip shows an amount
+  in a cell: `30%`, `1,250`, `$1,250.50` or `(40)`. In a percent column a bare
+  `22` means 22%, as in a percent cell, and `0.22` is the decimal. A chip shows an amount
   as its column does (*Net sales Greater than $35,000*, *Labor % Less than
   22%*), and text that isn't a number is refused with a note.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste

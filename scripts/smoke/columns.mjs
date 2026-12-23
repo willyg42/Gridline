@@ -285,10 +285,11 @@ export async function run(page, baseUrl) {
 			$('filterButton').click(); await wait(200);
 			$('filterColumn').value = 'labor_pct'; fire($('filterColumn'), 'change'); await wait(200);
 			$('filterOperator').value = 'less_than'; fire($('filterOperator'), 'change');
-			$('filterValue').value = '22%'; fire($('filterValue'), 'input');
+			// A bare 22 in a percent column is 22%, as in a percent cell.
+			$('filterValue').value = '22'; fire($('filterValue'), 'input');
 			$('applyFilterButton').click(); await wait(50); $('closeFilterButton').click(); return true;
 		})()`);
-		await page.until("$('filterChips').textContent.includes('Labor') && document.querySelector('#loadError').hidden && dataRows().length > 0 && dataRows().every((tr) => Number(tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '')) < 208065862)", "fewer rows in each combination, and no error", 15000);
+		await page.until("$('filterChips').textContent.includes('Labor % Less than 22%') && document.querySelector('#loadError').hidden && dataRows().length > 0 && dataRows().every((tr) => Number(tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '')) < 208065862)", "fewer rows in each combination, and no error", 15000);
 		await page.eval("$('clearAllFiltersButton').click(); true");
 		await page.until("!$('filterChips').textContent.includes('Labor') && dataRows().length === 6 && dataRows().every((tr) => tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '') === '208065862')", "the six combinations again");
 		await page.eval("$('uniqueRowsToggle').click(); true");

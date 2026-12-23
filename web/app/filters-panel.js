@@ -384,7 +384,7 @@ export function registerFilterEvents() {
 		const columnType = chosenColumn()?.type;
 		if (["number", "currency", "percent"].includes(columnType) && filter.operator !== "in_list" && filterNeedsValue(filter.operator)) {
 			for (const field of filterUsesRangeInput(filter.operator) ? ["value", "valueTo"] : ["value"]) {
-				const parsed = parseFilterNumber(filter[field]);
+				const parsed = parseFilterNumber(filter[field], columnType);
 				if (parsed === null) {
 					elements.filterValueStatus.textContent = `"${filter[field]}" is not a number. Type a number such as 1250, 1,250 or 30%.`;
 					(field === "value" ? elements.filterValue : elements.filterValueTo).focus();

@@ -176,6 +176,12 @@ test("the same condition in the same group counts as already applied", () => {
 
 test("typed amounts and percentages are read as a spreadsheet reads them", () => {
 	assert.equal(parseFilterNumber("30%"), "0.3");
+	// In a percent column a bare 22 is 22%, as typed into a percent cell; 0.22 stays the decimal.
+	assert.equal(parseFilterNumber("22", "percent"), "0.22");
+	assert.equal(parseFilterNumber("0.22", "percent"), "0.22");
+	assert.equal(parseFilterNumber("22%", "percent"), "0.22");
+	assert.equal(parseFilterNumber("-5", "percent"), "-0.05");
+	assert.equal(parseFilterNumber("22", "number"), "22");
 	assert.equal(parseFilterNumber("20.5 %"), "0.205");
 	assert.equal(parseFilterNumber("0.3"), "0.3");
 	assert.equal(parseFilterNumber("1,250"), "1250");
