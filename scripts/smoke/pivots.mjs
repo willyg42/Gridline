@@ -53,6 +53,9 @@ export async function run(page, baseUrl) {
 			$('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && /Average of Labor %/.test($('gridHead').textContent) && document.querySelectorAll('#gridBody tr.pivot-parent-row').length >= 1", "a Status by day pivot of the average Labor %", 30000);
+		const removeName = await page.eval("($('pivotButton').click(), [...$('pivotMeasures').querySelectorAll('.pivot-measure button')].find((b) => b.textContent === '×')?.getAttribute('aria-label'))");
+		assert(removeName === "Remove Average of Labor %", `a value's remove button names the value: ${removeName}`);
+		await page.eval("$('closePivotButton').click(); true");
 		const parents = await page.eval("[...document.querySelectorAll('#gridBody tr.pivot-parent-row')].map((tr) => tr.querySelector('td.pivot-total-cell')?.textContent)");
 		assert(parents.length >= 1 && parents.every((text) => /^\d+(\.\d+)?%$/.test(text || "")), `every status shows its average, not —: ${JSON.stringify(parents)}`);
 		await page.eval("$('clearPivotButton').click(); true");

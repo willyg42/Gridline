@@ -144,6 +144,8 @@ tags.
 
 ### Fixed
 
+- Each pivot value's × button is named for screen readers by the value it
+  removes ("Remove Average of Labor %"), not "Remove value".
 - Agreeing to read a very large table for one thing no longer agrees to every
   later read: whole-column formulas, a selected column's statistics and
   totals, colour rules that rank, and Unique rows each ask on their own, unless
