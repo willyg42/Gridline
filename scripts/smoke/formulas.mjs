@@ -70,8 +70,9 @@ export async function run(page, baseUrl) {
 		await page.until("$('calculatedColumnDialog').open && /Unknown column/.test($('calculatedColumnHint').textContent)", "the dialog to stay open with the error");
 		assert(await page.eval("!document.querySelector('#gridHead [data-calculated-column-key]')"), "nothing was added");
 		// A valid formula is accepted and the column appears with computed values.
-		await fill("Average ticket", "=[Net sales] / [Transactions]");
-		await page.until("/^Valid/.test($('calculatedColumnHint').textContent)", "the formula to validate");
+		// Cells named by letter, as in a sheet, read each row's own columns.
+		await fill("Average ticket", "=E2 / F2");
+		await page.until("/^Each row reads its own Net sales \\(E\\), Transactions \\(F\\)/.test($('calculatedColumnHint').textContent) && !$('calculatedColumnHint').classList.contains('error')", "E2 and F2 to read the row's Net sales and Transactions");
 		await page.eval("$('calculatedColumnType').value = 'currency'; $('calculatedColumnForm').requestSubmit(); true");
 		await page.until("!$('calculatedColumnDialog').open && !!document.querySelector('#gridHead th [data-calculated-column-key]') && dataRows().length > 3", "the new column in the grid");
 		const column = await page.eval("(() => { const key = document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey; const tds = [...document.querySelectorAll('#gridBody td[data-column-key=\"' + key + '\"]')].filter((td) => td.textContent.trim()); return { key, count: tds.length, first: tds[0]?.textContent }; })()");

@@ -288,6 +288,8 @@ happen. Anything else is a finding.
   read the loaded cells; `=ISNUMBER(E2)` is TRUE on a number column. In a
   calculated column `=CHOOSE(QUARTER([Business date]), "Q1", "Q2", "Q3", "Q4")`
   and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
+- A calculated column `=E2/F2` names Net sales (E) and Transactions (F) in its
+  hint, shows each row's ticket, and reopens as `=[Net sales]/[Transactions]`.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - `=LET(t, F1, half, t/2, t + half)` is 1.5 times F1; a calculated column

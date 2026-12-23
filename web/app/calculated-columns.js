@@ -14,6 +14,7 @@ import { calculatedFormulaHint } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
+import { cellsAsColumnNames } from "./formula-columns.js";
 
 const engine = { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata };
 
@@ -33,11 +34,23 @@ function setHint(hint) {
 	elements.calculatedColumnHint.textContent = hint.message;
 }
 
+// rowCells is the formula being typed with any cells named by letter (=E2/F2)
+// read as this row's columns, by the letters on screen (see formula-columns.js).
+function rowCells() {
+	const columns = state.pivotResult ? [] : state.page?.columns || [];
+	return cellsAsColumnNames(elements.calculatedColumnFormula.value, columns);
+}
+
 // validateCalculatedFormulaDraft shows the assistant and the hint for the
 // formula being typed, and returns whether it can be saved.
 function validateCalculatedFormulaDraft() {
 	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
-	const hint = calculatedFormulaHint(diagnostic, () => compileCalculatedExpression(elements.calculatedColumnFormula.value, authoringColumns()));
+	const cells = rowCells();
+	const hint = calculatedFormulaHint(diagnostic, () => compileCalculatedExpression(cells.expression, authoringColumns()));
+	if (hint.valid && cells.changed.length) {
+		const named = [...new Map(cells.changed.map((cell) => [cell.reference, cell])).values()];
+		hint.message = `Each row reads its own ${named.map((cell) => `${cell.label} (${cell.reference.replace(/\d+$/, "")})`).join(", ")}. Saved as ${cells.expression}`;
+	}
 	setHint(hint);
 	refreshFormulaHighlight();
 	return hint.valid;
@@ -63,7 +76,7 @@ function calculatedColumnDraft() {
 	return buildCalculatedColumn({
 		id: existing?.id || crypto.randomUUID(),
 		name: elements.calculatedColumnName.value,
-		expression: elements.calculatedColumnFormula.value,
+		expression: rowCells().expression,
 		type: elements.calculatedColumnType.value,
 	}, {
 		sourceColumns: state.availableColumns.filter((column) => !column.calculated),
