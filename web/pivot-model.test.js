@@ -81,6 +81,29 @@ test("outer rows roll up their children, except averages and truncated results",
 	assert.equal(cut.parentTotals.size, 0, "a cut-short result would add up wrong");
 });
 
+test("outer rows take the warehouse's subtotals, even when the result was cut short", () => {
+	const measures = [{ function: "count", column: "" }, { function: "average", column: "sales" }];
+	const [count, average] = measures.map(aggregateKey);
+	const result = {
+		leaf: { rows: [{ region: "East", market: "A", status: "Open", [count]: 2, [average]: 5 }], truncated: true },
+		rowTotals: { rows: [{ region: "East", market: "A", [count]: 2, [average]: 5 }], truncated: true },
+		columnTotals: { rows: [{ status: "Open", [count]: 9 }] },
+		grandTotal: { rows: [{ [count]: 9 }] },
+		levelTotals: [{
+			depth: 1,
+			rows: { rows: [{ region: "East", [count]: 9, [average]: 6.5 }] },
+			cells: { rows: [{ region: "East", status: "Open", [count]: 9, [average]: 6.5 }] },
+		}],
+	};
+	const matrix = buildPivotMatrix(result, { rows: ["region", "market"], columns: ["status"], measures });
+	const east = matrix.rows[0];
+	const totals = matrix.parentTotals.get(east.key);
+	assert.deepEqual([totals[count], totals[average]], [9, 6.5], "the whole region, average included");
+	assert.equal(matrix.parentCells.get(`${east.key}\u001f${matrix.columns[0].key}`)[count], 9);
+	const missing = buildPivotMatrix({ ...result, levelTotals: [{ ...result.levelTotals[0], rows: { rows: [], truncated: true } }] }, { rows: ["region", "market"], columns: ["status"], measures });
+	assert.deepEqual(missing.parentTotals.get(east.key), {}, "a region the warehouse did not send back is left blank, not added up from part of it");
+});
+
 test("a value can be shown as a share of the grand, row or column total", () => {
 	const { showAsFraction } = require("./pivot-model.js");
 	const totals = { grand: 200, row: 50, column: 100 };

@@ -107,6 +107,10 @@ func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) 
 	if !ok {
 		return model.AggregateResult{}, errors.New("aggregation is not enabled for this data provider")
 	}
+	// Validation tidies the spec's lists in place; copies keep the caller's
+	// lists, which requests running together may share, untouched.
+	spec.Dimensions, spec.Measures, spec.Filters = slices.Clone(spec.Dimensions), slices.Clone(spec.Measures), slices.Clone(spec.Filters)
+	spec.SearchColumns, spec.CalculatedColumns = slices.Clone(spec.SearchColumns), slices.Clone(spec.CalculatedColumns)
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
@@ -137,36 +141,95 @@ func (app application) handlePivot(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	requests := model.PivotAggregateRequests(spec)
-	if spec.RowRule == nil {
-		if result, found := app.cachedPivot(r.Context(), requests, spec); found {
-			writeJSON(w, http.StatusOK, result)
-			return
-		}
-	}
-	provider, err := app.providerFor(r.Context())
-	if err != nil {
-		app.writeProviderError(w, "connect", err)
-		return
-	}
-	if pivoter, ok := provider.(model.TablePivoter); ok {
-		result, err := pivoter.Pivot(r.Context(), spec)
-		if err != nil {
-			app.writeProviderError(w, "build pivot table", err)
-			return
-		}
-		if spec.RowRule == nil {
-			app.cachePivot(r.Context(), requests, result)
-		}
-		writeJSON(w, http.StatusOK, result)
-		return
-	}
-	result, err := app.pivotFromAggregates(r.Context(), spec)
+	result, err := app.pivot(r.Context(), spec)
 	if err != nil {
 		app.writeProviderError(w, "build pivot table", err)
 		return
 	}
+	levels, err := app.pivotLevelTotals(r.Context(), spec)
+	if err != nil {
+		app.writeProviderError(w, "build pivot table", err)
+		return
+	}
+	result.LevelTotals = levels
 	writeJSON(w, http.StatusOK, result)
+}
+
+// pivot is the pivot's cells and totals: remembered, run as one query by a
+// provider that can, or built from separate grouped queries.
+func (app application) pivot(ctx context.Context, spec model.PivotSpec) (model.PivotResult, error) {
+	requests := model.PivotAggregateRequests(spec)
+	if spec.RowRule == nil {
+		if result, found := app.cachedPivot(ctx, requests, spec); found {
+			return result, nil
+		}
+	}
+	provider, err := app.providerFor(ctx)
+	if err != nil {
+		return model.PivotResult{}, err
+	}
+	if pivoter, ok := provider.(model.TablePivoter); ok {
+		result, err := pivoter.Pivot(ctx, spec)
+		if err != nil {
+			return model.PivotResult{}, err
+		}
+		if spec.RowRule == nil {
+			app.cachePivot(ctx, requests, result)
+		}
+		return result, nil
+	}
+	return app.pivotFromAggregates(ctx, spec)
+}
+
+// pivotLevelTotals are the subtotals of the pivot's outer row fields, one
+// grouped query each (remembered like any other), for exact parent rows.
+func (app application) pivotLevelTotals(ctx context.Context, spec model.PivotSpec) ([]model.PivotLevelTotals, error) {
+	requests := model.PivotLevelRequests(spec)
+	if len(spec.Columns) == 0 {
+		// Without column fields the cells are the rows: one query a level.
+		kept := requests[:0]
+		for index := 0; index < len(requests); index += 2 {
+			kept = append(kept, requests[index])
+		}
+		requests = kept
+	}
+	// The queries run together; there are two for each outer row field, so
+	// few. The first failure cancels the rest.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make([]model.AggregateResult, len(requests))
+	failures := make([]error, len(requests))
+	var group sync.WaitGroup
+	for index, request := range requests {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			results[index], failures[index] = app.aggregate(ctx, request)
+			if failures[index] != nil {
+				cancel()
+			}
+		}()
+	}
+	group.Wait()
+	// The error to report is the one that cancelled the others.
+	var failed error
+	for _, err := range failures {
+		if err != nil && (failed == nil || errors.Is(failed, context.Canceled)) {
+			failed = err
+		}
+	}
+	if failed != nil {
+		return nil, failed
+	}
+	step := 2
+	if len(spec.Columns) == 0 {
+		step = 1
+	}
+	levels := make([]model.PivotLevelTotals, 0, len(requests)/step)
+	for index := 0; index < len(requests); index += step {
+		levels = append(levels, model.PivotLevelTotals{Depth: len(requests[index].Dimensions), Rows: results[index], Cells: results[index+step-1]})
+	}
+	return levels, nil
 }
 
 // pivotFromAggregates builds a pivot from separate grouped queries, for a

@@ -37,6 +37,28 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("subtotals a pivot cut short from the warehouse, an average too", async () => {
+		// Status by day runs to far more rows than a pivot shows, so its
+		// statuses are not added up from the rows shown but come from Snowflake.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			const date = field('Business date'); const bucket = date.querySelector('select'); bucket.value = 'day'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			field('Labor %').querySelector('input[type=checkbox]').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueFunction').value = 'average'; fire($('pivotValueFunction'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && /Average of Labor %/.test($('gridHead').textContent) && document.querySelectorAll('#gridBody tr.pivot-parent-row').length >= 1", "a Status by day pivot of the average Labor %", 30000);
+		const parents = await page.eval("[...document.querySelectorAll('#gridBody tr.pivot-parent-row')].map((tr) => tr.querySelector('td.pivot-total-cell')?.textContent)");
+		assert(parents.length >= 1 && parents.every((text) => /^\d+(\.\d+)?%$/.test(text || "")), `every status shows its average, not —: ${JSON.stringify(parents)}`);
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("rolls a two-level rows-only pivot up into subtotals, collapses, drills through and reopens", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

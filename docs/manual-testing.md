@@ -465,6 +465,9 @@ happen. Anything else is a finding.
 - Pivot Region by month with two values and scroll right: the Region heading
   stays above the pinned region names. In the grid, scroll right, add and
   clear a filter: the name box says A1 and column A is in view.
+- Pivot rows Restaurant › Business date with Count of rows and Average of
+  Labor %: the pivot says only some cells are shown, and every restaurant row
+  still shows its count and average, not "—".
 - Sort a Region pivot by clicking its Net sales total, then choose Default row
   order and Update: the regions return to their own order. Sort again and put
   Status in place of Region: the statuses are not sorted by value.

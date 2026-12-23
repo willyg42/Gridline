@@ -171,6 +171,18 @@ type PivotResult struct {
 	GrandTotal   AggregateResult `json:"grandTotal"`
 	Rows         []string        `json:"rows"`
 	Columns      []string        `json:"columns"`
+	// LevelTotals are the subtotals of the outer row fields, worked out in the
+	// warehouse, so a parent row is right even when its children were cut
+	// short, and an average or a distinct count has a subtotal at all.
+	LevelTotals []PivotLevelTotals `json:"levelTotals,omitempty"`
+}
+
+// PivotLevelTotals are the subtotals of the first Depth row fields: Rows by
+// those fields alone, and Cells by those fields and the column fields.
+type PivotLevelTotals struct {
+	Depth int             `json:"depth"`
+	Rows  AggregateResult `json:"rows"`
+	Cells AggregateResult `json:"cells"`
 }
 
 type TableAggregator interface {
@@ -536,6 +548,43 @@ func applyFieldRule(result *PivotResult, spec PivotSpec, level int, levelTotals 
 	}
 	result.RowTotals.Rows = keep(result.RowTotals.Rows)
 	result.Leaf.Rows = keep(result.Leaf.Rows)
+}
+
+// PivotLevelRequests are the aggregates behind a pivot's LevelTotals: for
+// each outer row field, its subtotals alone and by the column fields. A
+// ranking that keeps some members of an inner field changes what its parents
+// add up to, so levels above the ranked field are left to the browser, which
+// adds up the rows it shows; a ranking of whole rows leaves every level to it.
+func PivotLevelRequests(spec PivotSpec) []AggregateSpec {
+	first := 0
+	if spec.RowRule != nil {
+		// The ranked field's own members are kept whole, so its subtotals hold.
+		first = spec.RowRuleLevel()
+		if first < 0 {
+			return nil
+		}
+	}
+	// A value worked out along a date field (a running total, say) needs that
+	// field among the groups; its subtotal is left blank, as before.
+	var measures []AggregateMeasure
+	for _, measure := range spec.Measures {
+		if strings.TrimSpace(measure.TimeRule) == "" {
+			measures = append(measures, measure)
+		}
+	}
+	if len(measures) == 0 {
+		return nil
+	}
+	var requests []AggregateSpec
+	for depth := first + 1; depth < len(spec.Rows); depth++ {
+		base := AggregateSpec{Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns, Measures: measures, Limit: PivotCap(spec.Limit)}
+		rows := base
+		rows.Dimensions = append([]string(nil), spec.Rows[:depth]...)
+		cells := base
+		cells.Dimensions = append(append([]string(nil), spec.Rows[:depth]...), spec.Columns...)
+		requests = append(requests, rows, cells)
+	}
+	return requests
 }
 
 func PivotAggregateRequests(spec PivotSpec) []AggregateSpec {

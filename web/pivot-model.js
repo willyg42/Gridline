@@ -312,17 +312,36 @@
 		const rows = buildRowTree([...rowTupleMap.values()], rowFields);
 		// Parent rows (the outer levels of an outline) show the rolled-up values of
 		// their children, unless the result was cut short and would add up wrong.
+		// The warehouse's own subtotals of an outer level (levelTotals) are right
+		// whatever was cut short, and cover averages and distinct counts too;
+		// they take the place of the rolled-up values where they came back. Each
+		// group that came back is whole, even when the list of groups was cut
+		// short, so they are used wherever they are found.
 		const complete = !result?.leaf?.truncated && !result?.rowTotals?.truncated;
+		const levels = new Map();
+		for (const level of result?.levelTotals || []) {
+			const fields = rowFields.slice(0, level.depth);
+			const keyOf = (row) => tupleKey(fields.map((field) => row[field] ?? null));
+			levels.set(level.depth, {
+				rows: new Map((level.rows?.rows || []).map((row) => [keyOf(row), row])),
+				cells: new Map((level.cells?.rows || []).map((row) => [`${keyOf(row)}\u001f${tupleKey(columnFields.map((field) => row[field] ?? null))}`, row])),
+			});
+		}
 		const parentTotals = new Map();
 		const parentCells = new Map();
 		const summarize = (nodes) => {
 			for (const node of nodes) {
 				if (!node.children.length) continue;
 				summarize(node.children);
-				if (!complete) continue;
+				const level = levels.get(node.level + 1);
+				if (!complete && !level) continue;
 				const keys = leafKeys(node);
-				parentTotals.set(node.key, rollup(keys.map((key) => rowTotals.get(key)), measures));
-				for (const column of columns) parentCells.set(`${node.key}\u001f${column.key}`, rollup(keys.map((key) => cells.get(`${key}\u001f${column.key}`)), measures));
+				const rolled = (rows) => (complete ? rollup(rows, measures) : {});
+				parentTotals.set(node.key, { ...rolled(keys.map((key) => rowTotals.get(key))), ...level?.rows.get(node.key) });
+				for (const column of columns) {
+					const cell = `${node.key}\u001f${column.key}`;
+					parentCells.set(cell, { ...rolled(keys.map((key) => cells.get(`${key}\u001f${column.key}`))), ...level?.cells.get(cell) });
+				}
 			}
 		};
 		summarize(rows);

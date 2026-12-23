@@ -141,6 +141,10 @@ tags.
   in place instead of being covered by the headings scrolling under it.
 - When a filter or sort change takes the selection back to A1, column A comes
   into view with it.
+- A pivot's subtotal rows show their values when the pivot is too big to show
+  whole (Restaurant by Business date, say), and averages, medians and distinct
+  counts have subtotals: Snowflake works each outer row field's subtotals out.
+  Before, they showed "—".
 - In the demo data, unique rows can be filtered by a source column (Labor %
   under 22%, say), which picks the rows before they are grouped, and can be
   counted; before, the filter left the grid in an error and the count was
