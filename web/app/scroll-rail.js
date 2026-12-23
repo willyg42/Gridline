@@ -10,6 +10,7 @@ import { fillViewport } from "./page-loading.js";
 import { renderPagination } from "./row-count.js";
 import { rowAt } from "./scroll-rail-model.js";
 import { drawThumb, rail } from "./scroll-rail-view.js";
+import { gridScale, zoomByWheel } from "./zoom.js";
 
 let drag = null;
 
@@ -75,7 +76,13 @@ export function registerScrollRailEvents() {
 	// The wheel over the rail scrolls the rows, as over any scrollbar.
 	element.addEventListener("wheel", (event) => {
 		event.preventDefault();
-		elements.grid.scrollTop += event.deltaMode === 1 ? event.deltaY * virtualRowHeight : event.deltaY;
+		// Ctrl with the wheel zooms the grid, as over the grid itself.
+		if (event.ctrlKey && !event.altKey && !event.shiftKey) {
+			zoomByWheel(event);
+			return;
+		}
+		// Pixels on screen, which are fewer of the grid's own when it is zoomed in.
+		elements.grid.scrollTop += event.deltaMode === 1 ? event.deltaY * virtualRowHeight : event.deltaY / gridScale();
 	}, { passive: false });
 	document.addEventListener("keydown", (event) => {
 		if (event.key !== "Escape" || !drag) return;

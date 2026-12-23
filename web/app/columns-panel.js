@@ -12,6 +12,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { clampIndex } from "./selection.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { currentFittedWidths } from "./column-fit.js";
+import { gridScale } from "./zoom.js";
 import {
 	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, rowNumberWidth, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
 	normalizeLayout, visibleColumnCount, withFrozen, withPinToggled, withVisibility,
@@ -78,7 +79,8 @@ export function startColumnResize(event, column) {
 	const before = layoutSnapshot(state.columnLayout);
 	document.body.classList.add("resizing-column");
 	const onMove = (moveEvent) => {
-		const width = clampColumnWidth(startWidth + moveEvent.clientX - startX);
+		// The pointer moves in screen pixels; the grid's widths are in its own.
+		const width = clampColumnWidth(startWidth + (moveEvent.clientX - startX) / gridScale());
 		state.columnLayout.widths[column.key] = width;
 		column.width = width;
 		document.querySelectorAll("#dataGrid [data-column-key]").forEach((cell) => {

@@ -8,6 +8,7 @@ import { forgetValidationView } from "./validation.js";
 import { setUnavailable } from "./availability.js";
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
+import { applyZoom, validZoom } from "./zoom.js";
 import { closeOtherPanels } from "./panels.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { followedScope, scopeDiffers } from "./pivot-follow.js";
@@ -83,7 +84,7 @@ export function saveWorksheetTable() {
 	if (table) {
 		table.source = state.source;
 		table.columnLayout = state.columnLayout;
-		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique === true, pageSize: state.pageSize, pivot: state.pivot };
+		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique === true, pageSize: state.pageSize, zoom: state.zoom, pivot: state.pivot };
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;
@@ -161,6 +162,8 @@ function showWorksheet(sheet) {
 	elements.search.value = state.search;
 	updateSearchScope();
 	elements.pageSize.value = String(state.pageSize);
+	state.zoom = validZoom(table.view?.zoom);
+	applyZoom();
 	renderWorksheetName();
 	updateFollowBar();
 	actions.persistWorkbook();

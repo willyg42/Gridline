@@ -31,7 +31,7 @@
 	}
 
 	function defaultWorksheetView() {
-		return { sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], unique: false, pageSize: 250, pivot: { rows: [], columns: [], measures: [] } };
+		return { sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], unique: false, pageSize: 250, zoom: 100, pivot: { rows: [], columns: [], measures: [] } };
 	}
 
 	// A grouping (version 2 workbooks) is a pivot with rows and no columns; it is
@@ -135,6 +135,8 @@
 	function normalizeView(view) {
 		const { grouping, ...source } = view && typeof view === "object" ? view : {};
 		const pageSize = [100, 250, 500].includes(Number(source.pageSize)) ? Number(source.pageSize) : 250;
+		// A whole percentage from 50 to 200, as zoom-model.js keeps it.
+		const zoom = Math.round(Number(source.zoom));
 		let pivot = normalizePivot(source.pivot);
 		if (!pivot.measures.length || !(pivot.rows.length || pivot.columns.length)) {
 			const migrated = normalizePivot(groupingAsPivot(grouping));
@@ -150,6 +152,7 @@
 			unique: source.unique === true,
 			pivot,
 			pageSize,
+			zoom: Number.isFinite(zoom) && zoom >= 50 && zoom <= 200 ? zoom : 100,
 		};
 	}
 

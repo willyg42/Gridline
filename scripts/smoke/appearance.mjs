@@ -1,4 +1,4 @@
-// Smoke test: dark mode stays readable and sticks, and the grid works from the keyboard alone.
+// Smoke test: dark mode stays readable and sticks, the grid works from the keyboard alone, and it zooms.
 // Run on its own with: node scripts/smoke/appearance.mjs
 import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
@@ -65,6 +65,40 @@ export async function run(page, baseUrl) {
 		await page.until("!$('goToDialog').open && $('cellReference').value === 'B4321'", "the jump to row 4,321");
 		await page.eval("$('refreshButton').click(); true");
 		await page.until("$('cellReference').value === 'B4321' && dataRows().length > 3", "Refresh to return to row 4,321");
+	});
+
+	await step("zooms the grid from the footer and Ctrl+wheel, per worksheet, through a reload", async () => {
+		const rowsAt100 = await page.eval("dataRows().length");
+		// The row at the top stays at the top through a zoom.
+		const topRow = "(() => { const head = $('gridHead').getBoundingClientRect(); return dataRows().find((row) => row.getBoundingClientRect().bottom > head.bottom + 1)?.querySelector('.row-number')?.textContent; })()";
+		await page.eval("$('gridWrap').scrollTop = 0; true");
+		await page.until(`${topRow} !== undefined`, "the top of the loaded rows");
+		const first = await page.eval(topRow);
+		await page.eval("$('gridWrap').scrollTop = 600; true");
+		await page.until(`${topRow} !== ${JSON.stringify(first)}`, "the grid to scroll down a little");
+		const before = await page.eval(topRow);
+		await page.eval("$('zoomLevel').value = '50'; $('zoomLevel').dispatchEvent(new Event('change', { bubbles: true })); true");
+		await page.until("$('gridWrap').style.zoom === '0.5' && $('zoomOutButton').ariaDisabled === 'true' && /smallest/.test($('zoomOutButton').title)", "the grid at 50% with zoom out at its end, saying why");
+		await page.until(`dataRows().length > ${rowsAt100}`, "more rows drawn at 50%");
+		const after = await page.eval(topRow);
+		assert(after === before, `row ${before} should stay at the top through a zoom, not ${after}`);
+		// The whole-table scrollbar, where shown, sits over the grid's own, in the page's pixels.
+		const railFits = "(() => { const rail = $('scrollRail'); if (!rail || rail.hidden) return false; const grid = $('gridWrap').getBoundingClientRect(); const box = rail.getBoundingClientRect(); const bar = ($('gridWrap').offsetWidth - $('gridWrap').clientWidth) * 0.5; return Math.abs(box.left - (grid.right - bar)) < 2 && Math.abs(box.width - Math.max(14, bar)) < 2; })()";
+		assert(await page.eval(railFits), "the scroll rail should show and cover the grid's scrollbar at 50%");
+		await page.eval("$('gridWrap').scrollTop = 0; true");
+		await page.eval("$('gridWrap').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true })); true");
+		await page.until("$('zoomLevel').value === '75'", "Ctrl+wheel up to zoom in one level");
+		await page.eval("$('zoomInButton').click(); $('zoomInButton').click(); true");
+		await page.until("$('zoomLevel').value === '100' && $('gridWrap').style.zoom === ''", "the + button to step up to 100%");
+		await page.eval("$('zoomInButton').click(); $('zoomInButton').click(); $('zoomInButton').click(); true");
+		await page.until("$('zoomLevel').value === '150' && $('gridWrap').style.zoom === '1.5'", "150%");
+		// The workbook is written to browser storage in the background.
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("dataRows().length > 3 && $('zoomLevel').value === '150' && $('gridWrap').style.zoom === '1.5'", "the zoom to survive a reload");
+		await page.eval("$('zoomLevel').value = '100'; $('zoomLevel').dispatchEvent(new Event('change', { bubbles: true })); true");
+		await page.until("$('gridWrap').style.zoom === ''", "the grid back at 100%");
 	});
 }
 

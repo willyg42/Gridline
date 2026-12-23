@@ -17,6 +17,7 @@ import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
 import { sortColumn } from "./filters-panel.js";
 import { state } from "./state.js";
+import { setZoom, zoomIn, zoomOut } from "./zoom.js";
 import { clearColumnGroups, collapseActiveGroup, expandActiveGroup, groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
 
 const recentKey = "gridline:recent-commands";
@@ -35,6 +36,9 @@ const runners = {
 	pasteSpecial: () => openPasteSpecial(),
 	dataValidation: () => openValidationDialog(),
 	circleInvalid: () => toggleInvalidCircles(true),
+	zoomIn: () => { if (!zoomIn()) showToast("The grid is at its largest zoom"); },
+	zoomOut: () => { if (!zoomOut()) showToast("The grid is at its smallest zoom"); },
+	zoomReset: () => { if (!setZoom(100)) showToast("The grid is already at 100%"); },
 	groupColumns: () => groupSelectedColumns(),
 	ungroupColumns: () => ungroupSelectedColumns(),
 	clearOutline: () => { if (!clearColumnGroups()) showToast("No columns are grouped"); },

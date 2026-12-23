@@ -289,6 +289,15 @@ happen. Anything else is a finding.
   `=LET(net, [Net sales], txn, [Transactions], IF(txn > 0, net / txn, 0))`
   matches Net sales over Transactions, and sorts on a real account; a name
   never given a value (`net / txn` with only `net`) is refused.
+- Zoom: pick 50% in the footer's zoom list: the grid draws about twice as
+  many rows and columns, − is greyed out and says why, the row at the top
+  stays at the top, and clicking, selecting and opening a cell's note all land
+  on the cell under the pointer; dragging a column edge resizes that column
+  (when the columns are stretched to fill a wide grid, the edge moves a
+  little less than the pointer). The whole-table scrollbar still covers the
+  grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
+  notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
+  a reload keeps both.
 - Column groups: select Restaurant to Transactions and press Alt+Shift+→; a
   bracket spans them with a − on Transactions. Group Net sales and
   Transactions inside it: a second level and corner buttons 1, 2, 3. The inner

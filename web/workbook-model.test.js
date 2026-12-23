@@ -429,3 +429,13 @@ test("keeps a ratio's denominator and a balance's rule across dates", () => {
 		{ function: "sum", column: "balance" },
 	]);
 });
+
+test("a saved zoom is kept when it is a whole percentage from 50 to 200, otherwise 100", () => {
+	const zoomOf = (zoom) => {
+		const workbook = normalizeWorkbook({ activeId: "sheet-1", worksheets: [{ id: "sheet-1", name: "Zoomed", source: "PROD.ANALYTICS.ORDERS", view: { zoom } }] }, sequentialIDs());
+		return connectedTableForWorksheet(workbook.worksheets[0]).view.zoom;
+	};
+	assert.equal(zoomOf(80), 80, "a level the list does not offer is kept");
+	assert.equal(zoomOf("150"), 150);
+	for (const bad of ["x", 20, 400, null, undefined]) assert.equal(zoomOf(bad), 100, String(bad));
+});
