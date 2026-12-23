@@ -36,7 +36,7 @@ export function chartValueText(value, measure, compact = false) {
 	}
 	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
 	// Automatic: counts are whole numbers; other aggregates keep fractions.
-	const automatic = measure?.function === "count" ? 0 : compact ? 1 : 2;
+	const automatic = measure?.function === "count" || measure?.function === "distinct" ? 0 : compact ? 1 : 2;
 	const decimals = Number.isInteger(chosen) ? chosen : automatic;
 	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
 	if (compact) options.notation = "compact";

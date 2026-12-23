@@ -1,7 +1,7 @@
 // What the pivot panel and grid share about fields: the summaries on offer,
 // which columns can be summed, and how a date column is bucketed.
 
-export const aggregateFunctions = [["count", "Count"], ["sum", "Sum"], ["average", "Average"], ["min", "Minimum"], ["max", "Maximum"], ["ratio", "Ratio (sum ÷ sum)"]];
+export const aggregateFunctions = [["count", "Count"], ["distinct", "Count distinct"], ["sum", "Sum"], ["average", "Average"], ["median", "Median"], ["min", "Minimum"], ["max", "Maximum"], ["ratio", "Ratio (sum ÷ sum)"]];
 
 // timeRules are the ways a sum can be combined across time, for a balance that
 // must not be added up across dates.
@@ -43,15 +43,19 @@ export function splitDimension(key) {
 	return { column: key, bucket: "" };
 }
 
-// reconcileMeasure applies the rule that only a count may use "Rows" or a
-// non-number field: any other summary needs a numeric column, and takes the
-// first one if it has none.
-export function reconcileMeasure(measure, numericKeys) {
+// reconcileMeasure applies the rules for what a summary can use: a count may
+// use "Rows" or any field, a distinct count any field (but not "Rows"), and
+// every other summary a numeric field, taking the first one if it has none.
+export function reconcileMeasure(measure, numericKeys, fieldKeys = numericKeys) {
 	let column = measure.column;
-	// Only a count can use rows or a non-number field.
-	if (measure.function !== "count" && !numericKeys.includes(column)) column = numericKeys[0] || "";
+	if (measure.function === "distinct") {
+		if (!fieldKeys.includes(column)) column = fieldKeys[0] || "";
+	} else if (measure.function !== "count" && !numericKeys.includes(column)) column = numericKeys[0] || "";
 	return { function: measure.function, column, rowsDisabled: measure.function !== "count" };
 }
+
+// usesAnyField says whether a summary can use a field that is not a number.
+export const usesAnyField = (fn) => fn === "count" || fn === "distinct";
 
 // dimensionLabel is a field's display name, or its key if it no longer exists.
 export function dimensionLabel(columns, key) {

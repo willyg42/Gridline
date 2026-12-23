@@ -12,6 +12,10 @@ tags.
   the edge), Ctrl+A for the whole pivot, and Ctrl+C to copy it as shown. The
   status bar counts and adds up the selection, and Enter on a value opens its
   detail rows.
+- Pivot values can be a **Count distinct** of any field (how many different
+  restaurants, customers or statuses) or the **Median** of a number field,
+  worked out in Snowflake with COUNT(DISTINCT …) and MEDIAN, including with a
+  value's condition.
 - Pivot values can show a **Running total** across the pivot's periods, and a
   **Moving average** over 3, 6 or 12 periods, beside Year to date and Trailing
   12 months. A period without enough history before it shows "—" and says why.

@@ -66,6 +66,9 @@ export function renderRowCount() {
 }
 
 export function render() {
+	// Nothing to draw before a page has arrived (clearing a pivot while a page
+	// loads, say); the page renders when it comes.
+	if (!state.page) return;
 	const { rows } = state.page;
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();

@@ -26,9 +26,19 @@ func TestValidateAggregateSpec(t *testing.T) {
 		t.Fatal("expected duplicate dimensions to fail")
 	}
 
-	invalid = AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: "median", Column: "net_sales"}}}
+	invalid = AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: "stddev", Column: "net_sales"}}}
 	if err := ValidateAggregateSpec(&invalid); err == nil {
 		t.Fatal("expected unsupported function to fail")
+	}
+	for _, function := range []string{"distinct", "median"} {
+		valid := AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: function, Column: "net_sales"}}}
+		if err := ValidateAggregateSpec(&valid); err != nil {
+			t.Fatalf("%s: %v", function, err)
+		}
+		missing := AggregateSpec{Dimensions: []string{"region"}, Measures: []AggregateMeasure{{Function: function}}}
+		if err := ValidateAggregateSpec(&missing); err == nil {
+			t.Fatalf("%s without a column should fail", function)
+		}
 	}
 }
 

@@ -258,6 +258,40 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("counts the distinct values of a text field and finds a median", async () => {
+		const seen = await page.eval(`(async () => {
+			// Clearing closes the panel; open it again on an empty pivot.
+			$('clearPivotButton').click(); await wait(50);
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(20);
+			$('pivotValueFunction').value = 'distinct'; fire($('pivotValueFunction'), 'change');
+			const offersText = [...$('pivotValueColumn').options].some((option) => option.value === 'status');
+			$('pivotValueColumn').value = 'status'; fire($('pivotValueColumn'), 'change');
+			const name = $('pivotValueName').placeholder;
+			$('pivotValueDialog').close(); await wait(20);
+			$('addPivotMeasureButton').click(); await wait(20);
+			const settings = $('pivotMeasures').querySelectorAll('.pivot-measure-settings');
+			settings[settings.length - 1].click(); await wait(20);
+			$('pivotValueFunction').value = 'median'; fire($('pivotValueFunction'), 'change');
+			$('pivotValueColumn').value = 'transactions'; fire($('pivotValueColumn'), 'change');
+			$('pivotValueDialog').close(); await wait(20);
+			$('applyPivotButton').click(); return { offersText, name };
+		})()`);
+		assert(seen.offersText && seen.name === "Distinct count of Status", `a distinct count takes a text field: ${JSON.stringify(seen)}`);
+		await page.until("!$('pivotBanner').hidden && [...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('Median of Transactions'))", "the pivot with a distinct count and a median");
+		const rows = await page.eval("[...document.querySelectorAll('#gridBody tr')].map((tr) => [...tr.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
+		// Regions and statuses take turns together (every sixth row is the same
+		// pair), so each region has one status, and the whole table has three:
+		// the total is the table's distinct count, not the regions' added up.
+		const distinct = rows.map(([value]) => value);
+		assert(distinct.length === 7 && distinct.slice(0, 6).every((value) => value === "1") && distinct[6] === "3", `one status per region, three in all: ${JSON.stringify(rows)}`);
+		assert(rows.every(([, median]) => Number(median.replace(/,/g, "")) > 800 && Number(median.replace(/,/g, "")) < 3300), `a median between the smallest and largest transactions: ${JSON.stringify(rows)}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("selects pivot cells, adds them up in the status bar and copies them", async () => {
 		await page.eval(`(async () => {
 			$('clearPivotButton').click(); await wait(50);
@@ -641,6 +675,7 @@ export async function run(page, baseUrl) {
 		await page.until("$('followBar').hidden && $('searchInput').value === 'Southeast' && dataRows().length > 3", "the pivot worksheet to follow Worksheet 1's search again");
 		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 	});
+
 }
 
 runFeature(import.meta.url, { name, run });

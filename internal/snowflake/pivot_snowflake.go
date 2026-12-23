@@ -291,9 +291,13 @@ func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeas
 	if measure.When == nil {
 		return expression, nil, column, nil
 	}
-	// Wrap the aggregated value: COUNT(*) counts a constant, others the column.
+	// Wrap the aggregated value: COUNT(*) counts a constant, others the column,
+	// and a distinct count keeps DISTINCT outside the condition.
 	open := strings.Index(expression, "(")
 	inner := expression[open+1 : len(expression)-1]
+	if distinct, found := strings.CutPrefix(inner, "DISTINCT "); found {
+		return expression[:open] + "(DISTINCT CASE WHEN " + predicate + " THEN " + distinct + " END)", args, column, nil
+	}
 	if inner == "*" {
 		inner = "1"
 	}
@@ -311,7 +315,7 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure)
 			return "", model.Column{}, fmt.Errorf("unknown measure column %q", measure.Column)
 		}
 		metadata = column.ui
-		if function != "count" && metadata.Type != "number" && metadata.Type != "currency" && metadata.Type != "percent" {
+		if function != "count" && function != "distinct" && metadata.Type != "number" && metadata.Type != "currency" && metadata.Type != "percent" {
 			return "", model.Column{}, fmt.Errorf("measure column %q must be numeric", measure.Column)
 		}
 		identifier := quoteSnowflakeIdentifier(column.name)
@@ -320,8 +324,12 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure)
 			expression = "COUNT(" + identifier + ")"
 		case "sum":
 			expression = "SUM(TO_DOUBLE(" + identifier + "))"
+		case "distinct":
+			expression = "COUNT(DISTINCT " + identifier + ")"
 		case "average":
 			expression = "AVG(TO_DOUBLE(" + identifier + "))"
+		case "median":
+			expression = "MEDIAN(TO_DOUBLE(" + identifier + "))"
 		case "min":
 			expression = "MIN(TO_DOUBLE(" + identifier + "))"
 		case "max":
@@ -339,7 +347,7 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure)
 		}
 	}
 	resultType := metadata.Type
-	if function == "count" || function == "ratio" {
+	if function == "count" || function == "distinct" || function == "ratio" {
 		resultType = "number"
 	}
 	return expression, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, metadata, denominatorLabel), Type: resultType, Width: 150}, nil
