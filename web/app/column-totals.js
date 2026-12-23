@@ -41,7 +41,8 @@ export function wholeColumnLookup(question, rerender) {
 function askWhole(key, ask, rerender, summary, action = "Totalling whole columns") {
 	const known = remembered.get(key);
 	if (known) return known.status === "unsupported" ? null : known;
-	const question = largeScanQuestion(action);
+	// A selection's summary is a read of the selected columns, not a formula.
+	const question = largeScanQuestion(summary ? "Totalling the selection" : action);
 	if (question) return scanAnswer(question, rerender, summary);
 	if (pending.has(key)) return { status: "loading" };
 	if (summary) {

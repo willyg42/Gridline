@@ -2,16 +2,50 @@
 // Pure rules only; the dialog lives in scan-guard.js.
 import { largeSourceRows } from "./pivot-draft.js";
 
+// scanKind is the kind of read an action is, by how it is started: from a
+// selected column (its statistics, Total all rows, the selection's summary),
+// from whole-column formulas (=SUM(F:F), COUNTIF, XLOOKUP), from colour rules
+// that rank, or from Unique rows. Agreeing to one kind does not agree to another.
+export function scanKind(what) {
+	const text = String(what);
+	if (["Column statistics", "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
+	if (["Totalling whole columns", "Looking values up across the table"].includes(text)) return "Formulas";
+	return text;
+}
+
+// scanApprovalKey is what one agreement covers: one kind of read of one table,
+// or, with all, every kind of read of that table, for the rest of the session.
+export function scanApprovalKey(source, what, all = false) {
+	return all ? `${source}\u001f*` : `${source}\u001f${scanKind(what)}`;
+}
+
+// scanApprovedFor says whether a read of `what` over `source` was agreed to.
+export function scanApprovedFor(approved, source, what) {
+	return Boolean(approved?.has(scanApprovalKey(source, what, true)) || approved?.has(scanApprovalKey(source, what)));
+}
+
+// warehouseNote names the warehouse a read runs on and what it costs to run,
+// when the server reported them.
+export function warehouseNote(warehouse, info) {
+	const name = warehouse || info?.warehouse || "";
+	const size = info?.warehouseSize || "";
+	const rate = Number(info?.creditsPerHour) || 0;
+	if (!name && !size) return "";
+	const credits = rate > 0 ? `, ${rate.toLocaleString("en-US")} credit${rate === 1 ? "" : "s"} an hour while it runs` : "";
+	return ` It runs on ${[name, size && `(${size}${credits})`].filter(Boolean).join(" ")}.`;
+}
+
 // scanConfirmation is the question to ask before `what` runs over a table of
 // `rows` rows, or null when no question is needed: the table is not large (or
-// its size is unknown), or the person already agreed for this table this session.
-export function scanConfirmation({ rows, what, approved }) {
+// its size is unknown), or the person already agreed to this read this session.
+export function scanConfirmation({ rows, what, approved, warehouse = "", info = null }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
 	const size = count >= 1_000_000_000 ? `${(count / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} billion` : `${Math.round(count / 1_000_000).toLocaleString("en-US")} million`;
 	return {
 		title: "Read the whole table?",
-		text: `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits. A filter or search narrows it.`,
+		text: `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)} A filter or search narrows it.`,
 		confirm: "Continue",
+		what,
 	};
 }

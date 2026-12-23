@@ -13,7 +13,8 @@ import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { getCellValue } from "./cell-values.js";
 import { rankColumns } from "./page-loading.js";
-import { largeScanQuestion } from "./scan-guard.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
@@ -37,6 +38,22 @@ const themedText = (text) => (text === "#c00000" ? "var(--conditional-red-text)"
 const rankAnswers = new Map();
 let rankPending = null;
 
+const rankingRead = "Ranking whole columns";
+let askingRanking = false;
+
+// askRankingScan asks, once, whether colour rules that rank may read the whole
+// table. Until it is agreed to, and after it is declined, they rank the loaded
+// rows.
+function askRankingScan(question) {
+	state.scanDeclined ||= new Set();
+	const declined = scanApprovalKey(state.source, rankingRead);
+	if (askingRanking || state.scanDeclined.has(declined)) return;
+	askingRanking = true;
+	queueMicrotask(() => askLargeScan(question)
+		.then((agreed) => { if (!agreed) state.scanDeclined.add(declined); })
+		.finally(() => { askingRanking = false; actions.renderVirtualRows(true); }));
+}
+
 // wholeTableRanks is Snowflake's answers for the ranking rules over every row,
 // or null while it works, when the loaded rows are the whole result, or when
 // the person has not yet agreed to read a very large table.
@@ -46,7 +63,12 @@ function wholeTableRanks(asked) {
 	const requests = asked.map(({ request }) => request);
 	const key = JSON.stringify([state.requestEpoch, state.source, requests]);
 	if (rankAnswers.has(key)) return rankAnswers.get(key);
-	if (rankPending?.key === key || largeScanQuestion("Ranking whole columns")) return null;
+	if (rankPending?.key === key) return null;
+	const question = largeScanQuestion(rankingRead);
+	if (question) {
+		askRankingScan(question);
+		return null;
+	}
 	rankPending?.controller.abort();
 	const controller = new AbortController();
 	rankPending = { key, controller };

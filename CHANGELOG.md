@@ -144,6 +144,11 @@ tags.
 
 ### Fixed
 
+- Agreeing to read a very large table for one thing no longer agrees to every
+  later read: whole-column formulas, a selected column's statistics and
+  totals, colour rules that rank, and Unique rows each ask on their own, unless
+  **Don't ask again for this table in this session** is ticked. The question
+  names the warehouse and its credits an hour.
 - A pivot worksheet no longer shows the table's rows while its pivot builds
   or refreshes. It says it is building, and after a cancel or an error it
   offers **Build it** or **Try again**.
