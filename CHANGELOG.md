@@ -7,6 +7,13 @@ tags.
 
 ### Added
 
+- Print (File › Print…, Ctrl+P): choose the paper (Letter, A4, Legal),
+  orientation (automatic turns a wide table landscape), fit all columns on one
+  page or actual size, headings repeated on every page, gridlines, row numbers
+  and a title line, then print or save as PDF from the browser's print dialog.
+  It prints the loaded rows, a selected block, or the pivot, with the grid's
+  number and conditional formats, and reads nothing more from Snowflake. Each
+  worksheet keeps its page setup.
 - Pivot trends: *Trend* in the Pivot panel's layout adds a column with a small
   line or column chart in each row, of every value across the pivot's one
   column field (months, say). It charts what the value cells show (totals, or

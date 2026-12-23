@@ -68,14 +68,19 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("zooms the grid from the footer and Ctrl+wheel, per worksheet, through a reload", async () => {
+		// Start from the top of the table, not the row the step before jumped to.
+		await page.eval("pressKey('g', { ctrlKey: true }); true");
+		await page.until("$('goToDialog').open", "Go to to open");
+		await page.eval("$('goToInput').value = 'A1'; $('goToInput').form.requestSubmit(); true");
+		await page.until("!$('goToDialog').open && $('cellReference').value === 'A1' && dataRows().length > 3 && dataRows()[0].querySelector('.row-number')?.textContent === '1'", "the jump back to row 1");
 		const rowsAt100 = await page.eval("dataRows().length");
 		// The row at the top stays at the top through a zoom.
 		const topRow = "(() => { const head = $('gridHead').getBoundingClientRect(); return dataRows().find((row) => row.getBoundingClientRect().bottom > head.bottom + 1)?.querySelector('.row-number')?.textContent; })()";
 		await page.eval("$('gridWrap').scrollTop = 0; true");
 		await page.until(`${topRow} !== undefined`, "the top of the loaded rows");
 		const first = await page.eval(topRow);
-		await page.eval("$('gridWrap').scrollTop = 600; true");
-		await page.until(`${topRow} !== ${JSON.stringify(first)}`, "the grid to scroll down a little");
+		// Set again on each check: a scroll made while rows are still arriving can be undone.
+		await page.until(`(($('gridWrap').scrollTop < 590 ? $('gridWrap').scrollTop = 600 : 0), ${topRow} !== ${JSON.stringify(first)})`, "the grid to scroll down a little");
 		// On a busy machine rows are still being drawn for a moment after a scroll
 		// or zoom, so read the top row once it has held for a few frames.
 		const settled = () => page.eval(`(async () => { let last = ${topRow}; for (let held = 0, tries = 0; held < 4 && tries < 60; tries += 1) { await wait(100); const now = ${topRow}; held = now === last ? held + 1 : 0; last = now; } return last; })()`);

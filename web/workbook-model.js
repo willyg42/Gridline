@@ -134,7 +134,8 @@
 	}
 
 	function normalizeView(view) {
-		const { grouping, ...source } = view && typeof view === "object" ? view : {};
+		const { grouping, print: printSource, ...source } = view && typeof view === "object" ? view : {};
+		const print = normalizePrint(printSource);
 		const pageSize = [100, 250, 500].includes(Number(source.pageSize)) ? Number(source.pageSize) : 250;
 		// A whole percentage from 50 to 200, as zoom-model.js keeps it.
 		const zoom = Math.round(Number(source.zoom));
@@ -154,7 +155,24 @@
 			pivot,
 			pageSize,
 			zoom: Number.isFinite(zoom) && zoom >= 50 && zoom <= 200 ? zoom : 100,
+			...(print ? { print } : {}),
 		};
+	}
+
+	// normalizePrint keeps a worksheet's page setup (the settings print-model.js
+	// offers that differ from its defaults), or null when there are none.
+	function normalizePrint(source) {
+		if (!source || typeof source !== "object") return null;
+		const kept = {
+			...(["a4", "legal"].includes(source.paper) ? { paper: source.paper } : {}),
+			...(["portrait", "landscape"].includes(source.orientation) ? { orientation: source.orientation } : {}),
+			...(source.fit === "actual" ? { fit: "actual" } : {}),
+			...(source.headings === false ? { headings: false } : {}),
+			...(source.gridlines === false ? { gridlines: false } : {}),
+			...(source.rowNumbers === true ? { rowNumbers: true } : {}),
+			...(source.title === false ? { title: false } : {}),
+		};
+		return Object.keys(kept).length ? kept : null;
 	}
 
 	// validAutoRefresh keeps only the refresh intervals the control offers (minutes).

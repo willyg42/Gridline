@@ -463,6 +463,18 @@ happen. Anything else is a finding.
 ### 4.8 Export
 
 - **Export view as CSV** exports the loaded page and says how many rows.
+- **File › Print…** and Ctrl+P open Print. With one cell selected it prints the
+  loaded rows; with a block selected it offers Selection. Print opens the
+  browser's dialog: the preview shows only the table, with the title, "Rows 1–250
+  of …", headings on every page, currency and conditional colours as in the
+  grid, and a wide table landscape and shrunk to the page width. Save as PDF
+  works. Cancelling leaves the page as it was, and the paper and options are
+  remembered for the worksheet after a reload. On a pivot it prints the pivot
+  without its ↗ and ▶/▼ buttons. In the dark theme the printout is still light,
+  with readable status badges and red negative formats. The browser's own
+  menu (or Ctrl+P while the page has no focus) prints the same copy, not a
+  blank page. In the desktop window, Print opens the system print dialog
+  (not yet tried).
 - Exports of all rows ask for a format, show progress, can be cancelled, report
   the file name, and for very large results explain they will be split into parts.
 - Do **not** start a full export of the demo table.

@@ -603,6 +603,18 @@ desktop app, after **File › Save**, it autosaves to that file.
   **Trash** in the same dialog lists deleted workbooks, and **Restore** brings one
   back, with its history and sharing. Workbooks are removed for good 30 days
   after they were deleted.
+- **Print and PDF.** **File › Print…** (Ctrl+P) sets up the page: paper,
+  orientation (Automatic turns a table wider than a portrait page to
+  landscape), *Fit all columns on one page* or *Actual size*, column headings
+  repeated on every page, gridlines, row numbers, and a title with the rows,
+  search and filters printed. Print then opens the browser's print dialog,
+  where you pick a printer or **Save as PDF**. It prints the rows loaded on the
+  current page (up to the 500 a page holds), or the selected block when more
+  than one cell is selected, or the whole pivot; to print other rows, go to
+  their page or filter first. Values print as the grid shows them, conditional
+  formats included, always in the light theme. Each worksheet remembers its
+  page setup, and printing from the browser's own menu uses it too. Ctrl+P waits
+  while another dialog is open or a cell is being edited.
 - **Export view as CSV** saves what is on screen. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default.

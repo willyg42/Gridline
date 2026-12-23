@@ -84,7 +84,7 @@ export function saveWorksheetTable() {
 	if (table) {
 		table.source = state.source;
 		table.columnLayout = state.columnLayout;
-		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique === true, pageSize: state.pageSize, zoom: state.zoom, pivot: state.pivot };
+		table.view = { sort: state.sort, direction: state.direction, thenBy: state.thenBy, search: state.search, searchColumns: state.searchColumns, filters: state.filters, unique: state.unique === true, pageSize: state.pageSize, zoom: state.zoom, ...(state.print ? { print: state.print } : {}), pivot: state.pivot };
 		table.formulas = state.formulas;
 		table.values = state.values;
 		table.formats = state.formats;
@@ -163,6 +163,7 @@ function showWorksheet(sheet) {
 	updateSearchScope();
 	elements.pageSize.value = String(state.pageSize);
 	state.zoom = validZoom(table.view?.zoom);
+	state.print = table.view?.print || null;
 	applyZoom();
 	renderWorksheetName();
 	updateFollowBar();

@@ -9,6 +9,7 @@ export function fileShortcut(event) {
 	const key = String(event.key || "").toLowerCase();
 	if (key === "o" && !event.shiftKey) return "open";
 	if (key === "s") return event.shiftKey ? "saveAs" : "save";
+	if (key === "p" && !event.shiftKey) return "print";
 	return "";
 }
 
