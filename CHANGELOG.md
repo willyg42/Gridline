@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Pivot dates grouped by week, month, quarter or year read as periods (*Oct
+  2025*, *Q4 2025*, *Week of Oct 27, 2025*) instead of the period's first day,
+  in the grid and in charts, and still sort by date. A renamed value is headed
+  by its own name alone.
 - Protect a sheet: right-click a worksheet tab › Protect sheet… stops changes
   to its cells, notes and data validation (typing, paste, fill, clear, undo),
   optionally leaving formatting or calculated columns open. Selecting, copying,
@@ -108,6 +112,12 @@ tags.
 
 ### Fixed
 
+- Pivot charts draw a value as the pivot shows it: a share of a total or a %
+  difference is plotted as that percentage, not as the underlying sum. A line
+  chart shows up to 100 points, so a year of weeks fits instead of the first
+  30. An untitled chart is named after its value and row fields, with the date
+  grouping (*by Business date (week)*), not the field's key, and the title box
+  no longer suggests "Sales by region".
 - A filter on a percentage column reads `30%` as 0.3, as a cell does, instead
   of quietly filtering for 30. Amount filters also take `1,250`, `$1,250.50`
   and `(40)`; chips show percentages as percentages; and a value that isn't a

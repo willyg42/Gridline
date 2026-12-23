@@ -93,3 +93,26 @@ test("new chart types are kept, and the second value defaults to the next one", 
 	assert.equal(normalizeChartObject({ config: { type: "scatter" } }).config.yMeasureIndex, 1);
 	assert.equal(normalizeChartObject({ config: { type: "scatter", yMeasureIndex: 3 } }).config.yMeasureIndex, 3);
 });
+test("a value shown as a share or a change is drawn as the pivot shows it", () => {
+	const shown = (showAs) => {
+		const matrix = sampleMatrix();
+		matrix.measures[0] = { ...matrix.measures[0], showAs };
+		return buildChartData(matrix, { type: "bar", measureIndex: 0 });
+	};
+	const share = shown("percentOfGrand");
+	assert.deepEqual(share.series.find((item) => item.label === "Open").values, [0.5, 0.3], "Central open 20 of 40, West open 12 of 40");
+	assert.equal(share.measure.format, "percent", "and its labels read as percentages");
+	const change = shown("percentDiffFromPreviousColumn");
+	const second = change.series[1];
+	assert.equal(second.values[0], (8 - 20) / 20, "Closed against Open for Central");
+	assert.deepEqual(change.series[0].values, [null, null], "the first column has nothing before it");
+	assert.equal(shown("normal").series[0].values[0], 20);
+	assert.equal(shown("normal").measure.format, "currency");
+});
+
+test("chart categories read grouped dates as periods", () => {
+	const measures = [{ function: "count", column: "" }];
+	const key = aggregateKey(measures[0]);
+	const matrix = buildPivotMatrix({ leaf: { rows: [{ "business_date@month": "2025-10-01", [key]: 3 }, { "business_date@month": "2025-11-01", [key]: 4 }] } }, { rows: ["business_date@month"], columns: [], measures });
+	assert.deepEqual(buildChartData(matrix, { type: "line", measureIndex: 0 }).categories.map((category) => category.label), ["Oct 2025", "Nov 2025"]);
+});

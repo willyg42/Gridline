@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, maximumChartCategories,
+	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, truncationText,
 } from "./chart-view.js";
 
@@ -188,7 +188,7 @@ function renderChartTable(body, data, title) {
 // (null when there is no pivot). `title` is the chart's accessible name.
 export function renderChartBody(body, chart, matrix, title) {
 	body.replaceChildren();
-	const data = matrix ? buildChartData(matrix, chart.config, { maxCategories: maximumChartCategories, maxSeries: maximumChartSeries }) : null;
+	const data = matrix ? buildChartData(matrix, chart.config, { maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries }) : null;
 	const view = chartBodyState(matrix, data);
 	if (view.kind === "empty") {
 		const empty = document.createElement("div");

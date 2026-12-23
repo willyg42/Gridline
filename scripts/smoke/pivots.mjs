@@ -156,7 +156,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 2", "rows by month");
 		const labels = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim())");
-		assert(labels.every((label) => /-01$/.test(label)), `every month starts on the first: ${labels.slice(0, 3)}`);
+		assert(labels.every((label) => /^[A-Z][a-z]{2} \d{4}$/.test(label)), `every month reads as a month, such as Oct 2025: ${labels.slice(0, 3)}`);
 		await page.eval("document.querySelector('#gridBody tr:not(.pivot-total-row) .pivot-drill').click(); true");
 		await page.until("$('sheetTabs').children.length === 3 && $('pivotBanner').hidden && dataRows().length > 3 && $('filterChips').textContent.includes('Business date')", "the detail worksheet for that month");
 		await page.eval("$('deleteSheetButton').click(); true");

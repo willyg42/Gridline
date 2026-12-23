@@ -240,8 +240,9 @@ export async function run(page, baseUrl) {
 		const numeric = running.map(([label, text], index) => ({ label, index, value: Number(text.replace(/,/g, "")) })).filter((entry) => Number.isFinite(entry.value) && running[entry.index][1] !== "—");
 		assert(numeric.length >= 6, `year to date shows for the complete years: ${JSON.stringify(running.slice(0, 4))}`);
 		for (const entry of numeric) {
-			const year = entry.label.slice(0, 4);
-			const expected = plain.filter(([label], index) => label.slice(0, 4) === year && index <= entry.index).reduce((sum, [, value]) => sum + value, 0);
+			// Months read as "Oct 2025", so the year is the label's last four characters.
+			const year = entry.label.slice(-4);
+			const expected = plain.filter(([label], index) => label.slice(-4) === year && index <= entry.index).reduce((sum, [, value]) => sum + value, 0);
 			assert(entry.value === expected, `${entry.label}: year to date ${entry.value} should be ${expected}`);
 		}
 		const blanks = running.filter(([, text]) => text === "—");
@@ -252,8 +253,8 @@ export async function run(page, baseUrl) {
 		const withPrior = prior.map(([label, text], index) => ({ label, value: Number(text.replace(/,/g, "")), text, index })).filter((entry) => entry.text !== "—");
 		assert(withPrior.length >= 1, `a year back is shown once the pivot reaches it: ${JSON.stringify(prior.slice(-2))}`);
 		for (const entry of withPrior) {
-			const [year, month] = entry.label.split("-");
-			const before = plain.find(([label]) => label === `${Number(year) - 1}-${month}-01`);
+			const [month, year] = entry.label.split(" ");
+			const before = plain.find(([label]) => label === `${month} ${Number(year) - 1}`);
 			assert(entry.value === (before ? before[1] : 0), `${entry.label}: last year's value ${entry.value}`);
 		}
 		await page.eval("$('exitPivotButton').click(); true");
