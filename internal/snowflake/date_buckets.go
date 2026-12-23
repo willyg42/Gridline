@@ -8,9 +8,9 @@ import (
 
 // resolveDimension resolves a group or pivot dimension to its result column and
 // SQL expression, supporting date buckets.
-func (provider *Provider) resolveDimension(key string) (model.Column, string, error) {
+func (provider *Provider) resolveDimension(key string, scope columnScope) (model.Column, string, error) {
 	base, bucket := model.SplitDimension(key)
-	column, found := provider.resolveColumn(base)
+	column, found := provider.resolveIn(scope, base)
 	if !found {
 		return model.Column{}, "", fmt.Errorf("unknown group column %q", key)
 	}

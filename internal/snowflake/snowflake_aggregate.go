@@ -51,7 +51,7 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 	groupSQL := make([]string, len(spec.Dimensions))
 	resultColumns := make([]model.Column, 0, len(spec.Dimensions)+len(spec.Measures))
 	for index, key := range spec.Dimensions {
-		column, expression, err := provider.resolveDimension(key)
+		column, expression, err := provider.resolveDimension(key, nil)
 		if err != nil {
 			return aggregateQueryPlan{}, err
 		}
@@ -62,7 +62,7 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 	var measureArgs []any
 	windows := newMeasureWindows(groupSQL, [][]string{groupSQL}, nil)
 	for index, measure := range spec.Measures {
-		expression, expressionArgs, measureColumn, err := provider.aggregateMeasureExpression(measure, calculationLookup, windows)
+		expression, expressionArgs, measureColumn, err := provider.aggregateMeasureExpression(measure, calculationLookup, windows, nil)
 		if err != nil {
 			return aggregateQueryPlan{}, err
 		}

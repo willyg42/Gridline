@@ -32,6 +32,7 @@ test("the field list skips calculated columns and follows the search text", () =
 	assert.deepEqual(pivotFields(columns, "").map((field) => field.key), ["region", "status", "net_sales"]);
 	assert.deepEqual(pivotFields(columns, "  REG ").map((field) => field.key), ["region"]);
 	assert.deepEqual(pivotFields(columns, "zzz"), []);
+	assert.deepEqual(pivotFields(columns, "", true).map((field) => field.key), ["region", "status", "net_sales", "avg"], "where Snowflake works out formulas, calculated columns are fields too");
 });
 
 test("a field is added to the end of an axis", () => {

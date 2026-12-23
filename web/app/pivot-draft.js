@@ -3,7 +3,7 @@
 // the applied pivot is described. Pure functions; the panel and grid that use
 // them live in pivot-panel.js and pivot-grid.js.
 
-import { dimensionLabel, splitDimension, timeRuleNames } from "./field-keys.js";
+import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
 
@@ -71,9 +71,9 @@ export function draftFromPivot(pivot, active) {
 }
 
 // pivotFields are the columns offered in the field list, filtered by the search text.
-export function pivotFields(columns, query) {
+export function pivotFields(columns, query, warehouseFormulas = false) {
 	const needle = String(query || "").trim().toLowerCase();
-	return columns.filter((field) => !field.calculated && (!needle || field.label.toLowerCase().includes(needle)));
+	return columns.filter((field) => pivotFieldUsable(field, warehouseFormulas) && (!needle || field.label.toLowerCase().includes(needle)));
 }
 
 // pivotFiltersForRequest is the pivot's own filters as the server takes them:

@@ -10,8 +10,14 @@ export const timeRuleNames = { last: "last date", first: "first date", average: 
 
 const numericTypes = ["number", "currency", "percent"];
 
+// pivotFieldUsable says whether a pivot can group by or summarize a column. A
+// calculated column can be when the warehouse works out formulas (Snowflake
+// projects it before grouping); otherwise it is worked out only in the browser,
+// for the loaded rows, and cannot be.
+export const pivotFieldUsable = (column, warehouseFormulas = false) => !column.calculated || Boolean(warehouseFormulas);
+
 // numericColumns are the columns a sum, average, minimum or maximum can use.
-export const numericColumns = (columns) => columns.filter((column) => numericTypes.includes(column.type) && !column.calculated);
+export const numericColumns = (columns, warehouseFormulas = false) => columns.filter((column) => numericTypes.includes(column.type) && pivotFieldUsable(column, warehouseFormulas));
 
 // Date columns can be grouped by day, week, month, quarter or year. A bucketed
 // field is the column key plus "@" and the bucket, for example
