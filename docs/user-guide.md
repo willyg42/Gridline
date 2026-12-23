@@ -41,6 +41,24 @@ the source table.
   (or the last one); hover it to see which, and click it to show them again.
   The column count says how many are hidden. Number headings are right-aligned
   over their values.
+- **Group columns** to collapse and expand them together: select the columns
+  (their headings or letters) and press **Alt+Shift+→**, or right-click a
+  heading and choose **Group columns**. A bracket above the headings spans the
+  group; its **−** collapses it, hiding its columns (Snowflake stops reading
+  them), and a **+** on the next heading (or, for a group at the end, the one
+  before it) expands it again. Tab to a − or + and press Enter or Space, or use
+  **Collapse the active column's group** and **Expand the group beside the
+  active column** in the command palette. Groups nest, up to four levels; the
+  numbered buttons in the corner show the outline to a level (**1** collapses
+  every group, the highest number expands them all). **Alt+Shift+←** or
+  **Ungroup columns** takes the selected columns out of their innermost group,
+  splitting it if they were in its middle, and **Clear the column outline** (in
+  the command palette) removes every group. Grouping and ungrouping never hide
+  or show a column; a column you hid by hand stays hidden until its group is
+  expanded, and showing a column of a collapsed group opens the group. Frozen
+  columns in a collapsed group are frozen again when it opens. Dragging a
+  column into the middle of an open group adds it to the group, and dragging it
+  away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
   applies, **Matching rows** counts the rows it selects when you ask.
 - Select a column (its heading or its letter), then **Column

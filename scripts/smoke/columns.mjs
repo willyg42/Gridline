@@ -41,6 +41,32 @@ export async function run(page, baseUrl) {
 		assert(numeric === "right", `a number heading is right-aligned: ${numeric}`);
 	});
 
+	await step("groups columns with Alt+Shift+Right, collapses and expands them from the outline, and keeps the groups after a reload", async () => {
+		const heads = "[...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey).join()";
+		const select = (key, shift) => page.eval(`document.querySelector('#gridHead th[data-column-key=${key}] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: ${shift} })); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); true`);
+		await select("restaurant", false);
+		await select("transactions", true);
+		await page.eval("$('gridWrap').focus(); pressKey('ArrowRight', { altKey: true, shiftKey: true }); true");
+		await page.until("document.querySelectorAll('#gridHead .column-outline-bar').length === 3 && document.querySelectorAll('#gridHead .outline-level-button').length === 2", "a group drawn over three headings, with level buttons");
+		await page.eval("document.querySelector('#gridHead th[data-column-key=transactions] .column-outline-toggle').click(); true");
+		await page.until(`${heads}.includes('region,labor_pct') && document.querySelector('#gridHead th[data-column-key=labor_pct] .column-outline-toggle')?.textContent === '+' && !document.querySelector('#gridHead .hidden-columns-marker')`, "the group collapsed to a +, without a hidden marker");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 3 && ${heads}.includes('region,labor_pct')`, "the group still collapsed after a reload");
+		await page.eval("document.querySelectorAll('#gridHead .outline-level-button')[1].click(); true");
+		await page.until(`${heads}.includes('region,restaurant,net_sales,transactions,labor_pct')`, "level 2 expanding every group");
+		await select("net_sales", false);
+		await page.eval("$('gridWrap').focus(); pressKey('ArrowLeft', { altKey: true, shiftKey: true }); true");
+		await page.until("document.querySelectorAll('#gridHead .column-outline-bar').length === 2 && document.querySelectorAll('#gridHead .column-outline-toggle').length === 2", "ungrouping the middle column splits the group in two");
+		// The − answers Enter from the keyboard.
+		await page.eval("const minus = document.querySelector('#gridHead th[data-column-key=transactions] .column-outline-toggle'); minus.focus(); minus.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); minus.click(); true");
+		await page.until(`!${heads}.includes('transactions')`, "the group collapsed from its button");
+		await page.eval("document.querySelector('#gridHead .column-outline-toggle[aria-expanded=false]').click(); true");
+		await page.until(`${heads}.includes('transactions')`, "the group expanded from its +");
+		await page.eval("(async () => { const { clearColumnGroups } = await import('/app/columns-panel.js'); clearColumnGroups(); })(); true");
+		await page.until("!document.querySelector('#gridHead .column-outline') && !document.querySelector('#gridHead .outline-levels')", "the outline gone");
+	});
+
 	await step("arranges columns: pin, unfreeze, drag to reorder, freeze, resize, hide, search, reload, reset", async () => {
 		const order = "[...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey)";
 		const pinned = "[...document.querySelectorAll('#gridHead th.pinned-column')].map((th) => th.dataset.columnKey)";

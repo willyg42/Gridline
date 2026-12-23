@@ -15,6 +15,7 @@
   --format-red: #b3261e; --format-green: #1b6e3c; --format-blue: #1a5fb4; --format-cyan: #0b6e7a; --format-magenta: #9c2a8a; --format-yellow: #8a6500;
   color-scheme: light;
   --conditional-red-text: #c00000;
+  --outline-line: #8a94a8;
   --cf-icon-good: #1e7a44; --cf-icon-middle: #b07800; --cf-icon-bad: #c62828; --cf-icon-neutral: #4a5568; --cf-axis: rgba(0, 0, 0, 0.45);
   /* Every color below is themed: light here, dark in the two blocks that follow. */
   --ink: #172033;
@@ -162,6 +163,7 @@
   color-scheme: dark;
   --format-red: #ff8a80; --format-green: #7fd99a; --format-blue: #8ab4f8; --format-cyan: #6fd6e3; --format-magenta: #f0a0e4; --format-yellow: #f2c94c;
   --conditional-red-text: #ff8c8c;
+  --outline-line: #7d879b;
   --cf-icon-good: #6fd08f; --cf-icon-middle: #f2c94c; --cf-icon-bad: #ff8a80; --cf-icon-neutral: #b9c4db; --cf-axis: rgba(255, 255, 255, 0.5);
   --ink: #b9c4db;
   --muted: #9aa5b8;
@@ -302,6 +304,7 @@
     color-scheme: dark;
     --format-red: #ff8a80; --format-green: #7fd99a; --format-blue: #8ab4f8; --format-cyan: #6fd6e3; --format-magenta: #f0a0e4; --format-yellow: #f2c94c;
     --conditional-red-text: #ff8c8c;
+    --outline-line: #7d879b;
     --cf-icon-good: #6fd08f; --cf-icon-middle: #f2c94c; --cf-icon-bad: #ff8a80; --cf-icon-neutral: #b9c4db; --cf-axis: rgba(255, 255, 255, 0.5);
     --ink: #b9c4db;
     --muted: #9aa5b8;
@@ -1416,3 +1419,17 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .conditional-rule-form label.conditional-reverse { display: flex; align-items: center; gap: var(--space-1); font-weight: 500; }
 .conditional-rule-form label.conditional-reverse[hidden] { display: none; }
 .conditional-rule-form .conditional-reverse input { height: auto; }
+
+/* Column groups: the outline band above the headings (its height is set with the header's in row-density.js). */
+.data-grid th { padding-top: var(--outline-height, 0); }
+.column-outline { position: absolute; top: 0; right: 0; left: 0; height: var(--outline-height, 0); pointer-events: none; }
+.column-outline-bar { position: absolute; right: 0; left: 0; height: 2px; background: var(--outline-line); }
+.column-outline-bar.start { left: var(--space-1); }
+.column-outline-bar.start::before { position: absolute; top: 0; left: 0; width: 2px; height: 6px; background: var(--outline-line); content: ""; }
+.column-outline-bar.end { right: var(--space-6); }
+.column-outline-toggle, .outline-level-button { width: 18px; height: 16px; padding: 0; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--ink); font: 700 12px/14px system-ui, sans-serif; cursor: pointer; pointer-events: auto; }
+.column-outline-toggle { position: absolute; z-index: 2; }
+.column-outline-toggle.side-end { right: calc(var(--space-2) + (var(--outline-slot, 0) * 20px)); }
+.column-outline-toggle.side-start { left: calc(var(--space-half) + (var(--outline-slot, 0) * 20px)); }
+.column-outline-toggle:hover, .outline-level-button:hover, .column-outline-toggle:focus-visible, .outline-level-button:focus-visible { border-color: var(--blue); color: var(--blue); }
+.outline-levels { position: absolute; top: var(--space-half); left: var(--space-half); display: flex; flex-wrap: wrap; gap: var(--space-half); width: 40px; }

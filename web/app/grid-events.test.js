@@ -674,8 +674,9 @@ function candidateCombos() {
 	const jumps = ["Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].map((name) => `Ctrl+${name}`);
 	const alt = ["=", "-", ";", "`", "D", "A"].map((name) => `Alt+${name}`);
 	const ctrlAlt = ["V"].map((name) => `Ctrl+Alt+${name}`);
+	const altShift = ["ArrowLeft", "ArrowRight"].map((name) => `Alt+Shift+${name}`);
 	const brackets = ["[", "]"].map((name) => `Ctrl+${name}`);
-	return [...plain, ...shifted, ...jumps, ...alt, ...ctrlAlt, ...brackets, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
+	return [...plain, ...shifted, ...jumps, ...alt, ...altShift, ...ctrlAlt, ...brackets, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`)];
 }
 
 function pressFor(combo) {

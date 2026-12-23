@@ -289,6 +289,13 @@ happen. Anything else is a finding.
   `=LET(net, [Net sales], txn, [Transactions], IF(txn > 0, net / txn, 0))`
   matches Net sales over Transactions, and sorts on a real account; a name
   never given a value (`net / txn` with only `net`) is refused.
+- Column groups: select Restaurant to Transactions and press Alt+Shift+→; a
+  bracket spans them with a − on Transactions. Group Net sales and
+  Transactions inside it: a second level and corner buttons 1, 2, 3. The inner
+  − hides two columns (the query drops them) and puts a + on the next
+  heading; corner 1 collapses both, 3 expands both; Ctrl+Z undoes each step;
+  a reload keeps the groups and their state. Grouping Region to Net sales
+  (crossing the group) is refused with a message.
 - Type `=SUM(F:F)` and `=F1*2`, then hide a column to the left of F: both
   move one cell left, read `=SUM(E:E)` and `=E1*2`, and keep their answers.
   Hide the column itself: `#REF!`. Undo both: the letters are back as typed.

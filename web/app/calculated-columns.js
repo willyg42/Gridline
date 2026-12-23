@@ -149,6 +149,8 @@ export function restoreCalculatedColumns(snapshot, removed, bringBack) {
 	state.columnLayout.hidden = [...snapshot.layout.hidden];
 	state.columnLayout.pinned = [...snapshot.layout.pinned];
 	state.columnLayout.widths = { ...snapshot.layout.widths };
+	if (snapshot.layout.groups?.length) state.columnLayout.groups = structuredClone(snapshot.layout.groups);
+	else delete state.columnLayout.groups;
 	for (const [name, entries] of Object.entries(removed || {})) {
 		for (const [key, value] of Object.entries(entries)) {
 			if (bringBack) state[name][key] = structuredClone(value);

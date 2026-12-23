@@ -14,7 +14,7 @@ import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
 import { removeTrace, showTrace, tracing } from "./trace.js";
 import { onGridCopy, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
-import { freezeThroughColumn, hideColumn, unfreezeColumns } from "./columns-panel.js";
+import { freezeThroughColumn, groupSelectedColumns, hideColumn, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -85,6 +85,7 @@ function contextFor(target) {
 		visibleColumns: state.page.columns.length,
 		maximumPinned: maximumPinnedColumns,
 		anyFrozen: state.columnLayout.pinned.length > 0,
+		grouped: selectionIsGrouped(),
 		partial: Boolean(state.page.nextCursor || state.page.previousCursor),
 	};
 }
@@ -158,6 +159,8 @@ const runners = {
 	hide: ({ column }) => hideColumn(column.key),
 	freeze: ({ index }) => freezeThroughColumn(index),
 	unfreeze: () => unfreezeColumns(),
+	group: () => groupSelectedColumns(),
+	ungroup: () => ungroupSelectedColumns(),
 	statistics: ({ index }) => {
 		selectColumn(index);
 		openColumnStats();

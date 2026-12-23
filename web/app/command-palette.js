@@ -17,6 +17,7 @@ import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
 import { sortColumn } from "./filters-panel.js";
 import { state } from "./state.js";
+import { clearColumnGroups, collapseActiveGroup, expandActiveGroup, groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
 
 const recentKey = "gridline:recent-commands";
 
@@ -34,6 +35,11 @@ const runners = {
 	pasteSpecial: () => openPasteSpecial(),
 	dataValidation: () => openValidationDialog(),
 	circleInvalid: () => toggleInvalidCircles(true),
+	groupColumns: () => groupSelectedColumns(),
+	ungroupColumns: () => ungroupSelectedColumns(),
+	clearOutline: () => { if (!clearColumnGroups()) showToast("No columns are grouped"); },
+	collapseGroup: () => collapseActiveGroup(),
+	expandGroup: () => expandActiveGroup(),
 	clearCircles: () => toggleInvalidCircles(false),
 	tracePrecedents: () => showTrace("precedents"),
 	traceDependents: () => showTrace("dependents"),
