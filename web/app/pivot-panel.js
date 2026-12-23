@@ -16,7 +16,7 @@ import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
-import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension } from "./field-keys.js";
+import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension, usesAnyField } from "./field-keys.js";
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
@@ -497,7 +497,7 @@ function openValueSettings(measure) {
 	// A count can count any field's non-blank values; other summaries need numbers.
 	const countable = state.availableColumns.filter((column) => !column.calculated);
 	const dialog = elements.pivotValueDialog;
-	const fillColumns = (fn) => elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...(fn === "count" ? countable : numeric).map((column) => new Option(column.label, column.key)));
+	const fillColumns = (fn) => elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...(usesAnyField(fn) ? countable : numeric).map((column) => new Option(column.label, column.key)));
 	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
 	fillColumns(measure.function);
 	// A ratio's denominator, and a sum's rule across dates with its date field.
@@ -545,7 +545,7 @@ function openValueSettings(measure) {
 	elements.pivotValueDecimals.value = measure.decimals ?? "";
 	elements.pivotValueName.value = measureName(measure.name);
 	const sync = () => {
-		const reconciled = reconcileMeasure({ function: elements.pivotValueFunction.value, column: elements.pivotValueColumn.value }, numeric.map((column) => column.key));
+		const reconciled = reconcileMeasure({ function: elements.pivotValueFunction.value, column: elements.pivotValueColumn.value }, numeric.map((column) => column.key), countable.map((column) => column.key));
 		measure.function = reconciled.function;
 		measure.column = reconciled.column;
 		fillColumns(reconciled.function);

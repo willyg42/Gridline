@@ -171,7 +171,8 @@ export function measureFormat(measure) {
 // "Sum of Net sales" or "Count of Rows".
 export function defaultMeasureLabel(measure, columns) {
 	const column = columns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
-	let base = `${measure.function === "average" ? "Average" : measure.function[0].toUpperCase() + measure.function.slice(1)} of ${column}`;
+	const functionName = { average: "Average", distinct: "Distinct count" }[measure.function] || measure.function[0].toUpperCase() + measure.function.slice(1);
+	let base = `${functionName} of ${column}`;
 	if (measure.function === "ratio") base = `${column} per ${columns.find((candidate) => candidate.key === measure.denominator)?.label || measure.denominator || "?"}`;
 	else if (timeRuleNames[measure.timeRule]) base += ` (${timeRuleNames[measure.timeRule]})`;
 	if (!measure.when) return base;

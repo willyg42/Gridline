@@ -10,8 +10,8 @@ const columns = [
 	{ key: "avg", label: "Average", type: "number", calculated: true },
 ];
 
-test("the summaries offered are the usual five plus a ratio", () => {
-	assert.deepEqual(aggregateFunctions.map(([value]) => value), ["count", "sum", "average", "min", "max", "ratio"]);
+test("the summaries offered are the usual ones, count distinct and median, and a ratio", () => {
+	assert.deepEqual(aggregateFunctions.map(([value]) => value), ["count", "distinct", "sum", "average", "median", "min", "max", "ratio"]);
 });
 
 test("calculated columns cannot be summed", () => {
@@ -26,6 +26,15 @@ test("only a count may use Rows; other summaries take the first numeric column",
 	assert.equal(reconcileMeasure({ function: "count", column: "orders" }, ["net_sales"]).column, "orders", "a count keeps its column");
 	assert.equal(reconcileMeasure({ function: "count", column: "region" }, ["net_sales"]).column, "region", "a count may use a text field");
 	assert.equal(reconcileMeasure({ function: "sum", column: "region" }, ["net_sales"]).column, "net_sales", "a sum of a text field moves to the first number field");
+});
+
+test("a distinct count takes any field but not Rows; a median takes numbers", () => {
+	const fields = ["region", "net_sales"];
+	assert.deepEqual(reconcileMeasure({ function: "distinct", column: "region" }, ["net_sales"], fields), { function: "distinct", column: "region", rowsDisabled: true });
+	assert.equal(reconcileMeasure({ function: "distinct", column: "" }, ["net_sales"], fields).column, "region", "Rows moves to the first field");
+	assert.equal(reconcileMeasure({ function: "median", column: "region" }, ["net_sales"], fields).column, "net_sales");
+	assert.ok(aggregateFunctions.some(([fn, label]) => fn === "distinct" && label === "Count distinct"));
+	assert.ok(aggregateFunctions.some(([fn]) => fn === "median"));
 });
 
 test("a field is shown by its label, or its key if the column is gone", () => {

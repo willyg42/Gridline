@@ -715,6 +715,34 @@ func TestEveryCountAgreesWithTheRowCount(t *testing.T) {
 	}
 }
 
+func TestADistinctCountAndAMedianAgreeWithTheRows(t *testing.T) {
+	provider := Provider{}
+	measures := []model.AggregateMeasure{{Function: "distinct", Column: "region"}, {Function: "distinct", Column: "order_id"}, {Function: "median", Column: "transactions"}}
+	result, err := provider.Aggregate(context.Background(), model.AggregateSpec{Source: demoSource, Limit: 1, Measures: measures})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := result.Rows[0]
+	if got := row[model.AggregateColumnKey(measures[0])]; got != int64(6) {
+		t.Errorf("distinct regions = %v, want 6", got)
+	}
+	if got := row[model.AggregateColumnKey(measures[1])]; got != RowCount {
+		t.Errorf("distinct order IDs = %v, want every row (%d)", got, RowCount)
+	}
+	// Transactions over one cycle, each standing for its rows, sorted: the middle one.
+	var numbers []weightedNumber
+	visitCycle(false, func(_ int64, cycleRow map[string]any, weight int64) error {
+		numbers = append(numbers, weightedNumber{value: float64(cycleRow["transactions"].(int64)), rows: weight})
+		return nil
+	})
+	if got, want := row[model.AggregateColumnKey(measures[2])], weightedMedian(numbers); got != want {
+		t.Errorf("median transactions = %v, want %v", got, want)
+	}
+	if label := result.Columns[0].Label; label != "Distinct count of Region" {
+		t.Errorf("label = %q", label)
+	}
+}
+
 func TestAFilteredViewPagesThroughEveryMatchingRow(t *testing.T) {
 	provider := Provider{}
 	ctx := context.Background()
