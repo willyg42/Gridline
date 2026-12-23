@@ -468,6 +468,15 @@ export async function run(page, baseUrl) {
 		await page.until("!document.querySelector('#gridBody td.trace-dependent, #gridBody td.trace-source')", "Escape to remove the trace");
 	});
 
+	await step("the everyday functions work together in a cell formula", async () => {
+		// H28 is used by no other step.
+		await typeFormula(27, 7, '=TEXTJOIN("-", TRUE, PROPER("north west"), MID("xyz", 2, 1), "", CHOOSE(2, "p", "q"), ROUNDUP(1.21, 1), INT(-1.5), MEDIAN(1, 9, 5), NETWORKDAYS("2026-12-21", "2026-12-27"), ISNUMBER("5"))');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cell(27, 7).firstChild?.textContent === 'North West-y-q-1.3--2-5-5-false'", "the joined result");
+		await typeFormula(27, 7, "=DAYS(TODAY(), TODAY())");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cell(27, 7).firstChild?.textContent === '0'", "TODAY in a formula");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

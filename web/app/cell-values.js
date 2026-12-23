@@ -47,7 +47,7 @@ export function relabelWorksheetFormulas() {
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { isCalculatedColumnKey, queryScopeHash } from "./paging.js";
-import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, resolveRange, resolveReference } from "./formula-refs.js";
+import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, referenceCoordinates, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
 import { wholeColumnLookup, wholeColumnTotals } from "./column-totals.js";
 import { totalsColumns } from "./column-totals-model.js";
@@ -344,6 +344,7 @@ function evaluateFormula(formula, stack = new Set()) {
 	return evaluateFormulaExpression(formula.expression, {
 		name: nameReference,
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
+		isNumber: (reference) => cellHoldsNumber(reference, stack, formula),
 		range: (start, end) => resolveFormulaRange(start, end, stack, formula),
 		rows: (start, end) => resolveFormulaRows(start, end, stack, formula),
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
@@ -466,6 +467,22 @@ export function localFormulaCoordinates(reference) {
 
 export function coordinatesForBinding(binding) {
 	return bindingCoordinates(binding, formulaReferenceContext(), state.page.columns);
+}
+
+// cellHoldsNumber answers ISNUMBER for one cell. The warehouse sends numbers as
+// text ("2593.00"), so a table value counts as a number when its column holds
+// numbers; a typed value or a formula's result is a number only when it is one.
+function cellHoldsNumber(reference, stack, formula) {
+	let value;
+	try {
+		value = resolveFormulaReference(reference, stack, formula);
+	} catch {
+		return false;
+	}
+	if (typeof value === "number") return Number.isFinite(value);
+	if (typeof value !== "string" || value.trim() === "" || !Number.isFinite(Number(value))) return false;
+	const { row, column } = referenceCoordinates(reference, formula, formulaReferenceContext(), state.page.columns);
+	return ["number", "currency", "percent"].includes(state.page.columns[column]?.type) && !overlayForCell(row, column) && !formulaForCell(row, column);
 }
 
 function resolveFormulaReference(reference, stack, formula) {
