@@ -137,6 +137,10 @@ tags.
 
 ### Fixed
 
+- In the demo data, unique rows can be filtered by a source column (Labor %
+  under 22%, say), which picks the rows before they are grouped, and can be
+  counted; before, the filter left the grid in an error and the count was
+  unavailable. The command palette shows Unique rows as On while it is on.
 - A calculated column written with cells by letter, such as `=E2/F2`, reads
   each row's own columns (saved as `=[Net sales]/[Transactions]`); before, the
   check passed and every row showed #REF!.

@@ -597,6 +597,49 @@ func TestUniqueRowsGroupTheDemoTable(t *testing.T) {
 	}
 }
 
+func TestUniqueRowsFilterTheRowsBeforeGrouping(t *testing.T) {
+	// Labor % under 22 and Rows over 1,000: the labor filter picks rows, the
+	// count filter picks groups, as Snowflake's WHERE and HAVING would.
+	filters := []model.Filter{{Column: "labor_pct", Operator: "less_than", Value: "22"}, {Column: model.UniqueRowsColumn, Operator: "greater_than", Value: "1000"}}
+	page, err := Provider{}.Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"region", "status"}, Filters: filters})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Region, status and labor repeat together every lcm(6, 3, 118) = 354 rows.
+	want := map[string]int64{}
+	count := func(limit int64, times int64) {
+		for index := int64(0); index < limit; index++ {
+			row := Row(index)
+			if RowMatchesFilters(row, filters[:1]) {
+				want[fmt.Sprint(row["region"], "/", row["status"])] += times
+			}
+		}
+	}
+	count(354, RowCount/354)
+	count(RowCount%354, 1)
+	if len(page.Rows) == 0 || len(page.Rows) != len(want) {
+		t.Fatalf("groups %d, want %d: %+v", len(page.Rows), len(want), page.Rows)
+	}
+	for _, row := range page.Rows {
+		if key := fmt.Sprint(row["region"], "/", row["status"]); row[model.UniqueRowsColumn].(int64) != want[key] {
+			t.Fatalf("%s stands for %v rows, want %d", key, row[model.UniqueRowsColumn], want[key])
+		}
+	}
+	// The view counts as its groups, and its Rows column totals the rows they stand for.
+	spec := model.QuerySpec{Unique: true, Columns: []string{"region", "status", model.UniqueRowsColumn}, Filters: filters}
+	totals, err := Provider{}.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{model.UniqueRowsColumn}})
+	var sum int64
+	for _, rows := range want {
+		sum += rows
+	}
+	if err != nil || totals.Unavailable || totals.Rows != int64(len(want)) || totals.Sum == nil || *totals.Sum != float64(sum) {
+		t.Fatalf("totals %+v (%v), want %d groups of %d rows", totals, err, len(want), sum)
+	}
+	if _, err := (Provider{}).Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"region"}, Filters: []model.Filter{{Column: "order_id", Operator: "contains", Value: "7"}}}); err == nil || !strings.Contains(err.Error(), "Order ID") {
+		t.Fatalf("an Order ID filter is declined with a reason: %v", err)
+	}
+}
+
 func TestConditionalTotalsMeetEveryCondition(t *testing.T) {
 	request := model.TotalsRequest{Columns: []string{"transactions"}, When: []model.TotalsCondition{{Column: "region", Criterion: "West"}, {Column: "transactions", Criterion: ">2000"}}}
 	totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, request)

@@ -76,9 +76,12 @@ func loadCycles() {
 // Totals is the summary of whole demo columns. Every generated cell is
 // filled, and a number column's totals come from its cycle. A searched or
 // filtered view, and a calculated column, are summed from one cycle of rows.
-func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+func (Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
 	if spec.Unique {
-		return model.Totals{Unavailable: true}, nil
+		if request.Rows != nil || len(request.When) > 0 {
+			return model.Totals{Unavailable: true}, nil
+		}
+		return uniqueTotals(ctx, spec, request.Columns)
 	}
 	if request.Rows != nil {
 		// Which rows a stretch covers depends on the order, which the demo
