@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scanConfirmation } from "./scan-rules.js";
+import { scanApprovalKey, scanApprovedFor, scanConfirmation, warehouseNote } from "./scan-rules.js";
 
 test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.equal(scanConfirmation({ rows: 5_000_000, what: "Column statistics", approved: false }), null);
@@ -10,4 +10,27 @@ test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.match(big.text, /^Column statistics reads about 1\.2 billion rows/);
 	assert.match(scanConfirmation({ rows: 250_000_000, what: "Totalling a column", approved: false }).text, /about 250 million rows/);
 	assert.equal(big.confirm, "Continue");
+});
+
+test("agreeing to one kind of read covers only that kind, unless every read was agreed to", () => {
+	const approved = new Set([scanApprovalKey("DB.S.T", "Column statistics")]);
+	assert.equal(scanApprovedFor(approved, "DB.S.T", "Column statistics"), true);
+	assert.equal(scanApprovedFor(approved, "DB.S.T", "Totalling whole columns"), false, "a whole-column formula still asks");
+	assert.equal(scanApprovedFor(approved, "DB.S.T", "Totalling the selection"), true, "a selected column's statistics and its summary are one kind");
+	approved.add(scanApprovalKey("DB.S.T", "Totalling whole columns"));
+	assert.equal(scanApprovedFor(approved, "DB.S.T", "Looking values up across the table"), true, "whole-column formulas are one kind");
+	assert.equal(scanApprovedFor(approved, "DB.S.T", "Ranking whole columns"), false);
+	assert.equal(scanApprovedFor(approved, "DB.S.OTHER", "Column statistics"), false, "another table still asks");
+	approved.add(scanApprovalKey("DB.S.T", "", true));
+	assert.equal(scanApprovedFor(approved, "DB.S.T", "Showing unique rows"), true, "don't ask again covers every read of the table");
+	assert.equal(scanApprovedFor(undefined, "DB.S.T", "x"), false);
+});
+
+test("the question names the warehouse and its credit rate when known", () => {
+	assert.equal(warehouseNote("ANALYTICS_WH", { warehouseSize: "X-Small", creditsPerHour: 1 }), " It runs on ANALYTICS_WH (X-Small, 1 credit an hour while it runs).");
+	assert.equal(warehouseNote("BIG_WH", { warehouseSize: "Large", creditsPerHour: 8 }), " It runs on BIG_WH (Large, 8 credits an hour while it runs).");
+	assert.equal(warehouseNote("", null), "");
+	const big = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false, warehouse: "DEMO_WH", info: { warehouseSize: "X-Small", creditsPerHour: 1 } });
+	assert.match(big.text, /uses warehouse credits\. It runs on DEMO_WH \(X-Small, 1 credit an hour while it runs\)\. A filter/);
+	assert.equal(big.what, "Column statistics");
 });

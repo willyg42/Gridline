@@ -172,9 +172,14 @@ selection.
   in your filters and search: SUM, AVERAGE, MIN, MAX and COUNT take `F:F` or
   `F:H`, and Snowflake adds them up (the cell shows `#BUSY!` for a moment).
   Values you typed over in the grid are not included. On a table of more than
-  100 million rows the formula asks once before the first whole-table read
-  (**Read the whole table?**). Cancel and it shows `#BLOCKED!` rather than a
-  total of only the loaded rows; type the formula in again to be asked again.
+  100 million rows the formula asks before the first whole-table read
+  (**Read the whole table?**), naming the warehouse it runs on and its credits
+  an hour. Cancel and it shows `#BLOCKED!` rather than a total of only the
+  loaded rows; type the formula in again to be asked again. Agreeing covers
+  that kind of read of that table for the session: whole-column formulas, a
+  selected column (its statistics, Total all rows and the selection's summary),
+  colour rules that rank, or Unique rows each ask on their own. Tick **Don't ask
+  again for this table in this session** to agree to all of them at once.
   For a calculated column worked out in the browser, `F:F` covers the loaded
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
 - A range that runs past the loaded rows, such as `=SUM(F2:F5000000)`, is

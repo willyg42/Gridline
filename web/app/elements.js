@@ -329,6 +329,7 @@ export const elements = {
 	scanDialogTitle: document.querySelector("#scanDialogTitle"),
 	scanDialogText: document.querySelector("#scanDialogText"),
 	scanDialogConfirm: document.querySelector("#scanDialogConfirm"),
+	scanDialogAll: document.querySelector("#scanDialogAll"),
 	pivotValueFunction: document.querySelector("#pivotValueFunction"),
 	pivotValueName: document.querySelector("#pivotValueName"),
 	pivotValueColumn: document.querySelector("#pivotValueColumn"),
