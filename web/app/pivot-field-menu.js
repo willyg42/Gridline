@@ -14,13 +14,14 @@ export function closePivotFieldMenu(refocus = false) {
 }
 
 // openPivotFieldMenu shows entries beside the button, and calls run(id) for the
-// chosen one. Escape closes only the menu and returns to the button.
-export function openPivotFieldMenu(button, label, entries, run) {
+// chosen one. Escape closes only the menu and returns to the button. The menu
+// is named "Move <label>" unless menuName says otherwise.
+export function openPivotFieldMenu(button, label, entries, run, menuName = `Move ${label}`) {
 	closePivotFieldMenu();
 	const list = document.createElement("div");
 	list.className = "file-menu-list context-menu";
 	list.setAttribute("role", "menu");
-	list.setAttribute("aria-label", `Move ${label}`);
+	list.setAttribute("aria-label", menuName);
 	for (const entry of entries) {
 		const item = document.createElement("button");
 		item.type = "button";

@@ -443,6 +443,11 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- On a bar chart, ⤓ › Copy as picture, then paste into a document: the
+  title, legend, bars and axis labels appear in their colours on white.
+  Download PNG and Download SVG save files named after the chart's title,
+  and the SVG opens on its own in a browser. A KPI card's ⤓ is unavailable
+  and says why.
 - Pivot creates a worksheet, runs in Snowflake, and refreshes when its data
   worksheet's filters change (or says it is no longer following).
 - A value of Count distinct of Restaurant by Region gives each region's number

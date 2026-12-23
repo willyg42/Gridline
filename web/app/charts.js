@@ -2,6 +2,8 @@
 // their width with the pointer, and the dialog to create, edit and delete one.
 // Sizes and decisions are in chart-view.js and the drawing inside a card is in
 // chart-render.js; this file reads and writes the live state and the DOM.
+import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
+import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { buildPivotMatrix, buildChartData, normalizeChartObject } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -97,6 +99,39 @@ function startChartResize(event, chart, card) {
 
 // renderCharts redraws the chart cards for the open worksheet. Charts belong to
 // the pivot, so the dock is shown only while the pivot is showing; the charts are
+// openPictureMenu offers the chart as a picture: copied for pasting into a
+// slide or an email, or saved as a PNG or an SVG file.
+function openPictureMenu(button, card) {
+	const entries = [
+		{ id: "copy", label: "Copy as picture" },
+		{ id: "png", label: "Download PNG" },
+		{ id: "svg", label: "Download SVG" },
+	];
+	openPivotFieldMenu(button, "", entries, (choice) => savePicture(choice, card).catch((error) => actions.showToast(error.message || "The chart could not be copied")), "Chart picture");
+}
+
+async function savePicture(choice, card) {
+	const image = cardImage(card);
+	if (!image) throw new Error("This chart has no picture to copy");
+	const title = card.querySelector(".chart-card-header strong")?.textContent || "";
+	if (choice === "svg") return downloadBlob(new Blob([image.text], { type: "image/svg+xml" }), chartImageFileName(title, "svg"));
+	if (choice === "png") return downloadBlob(await pngBlob(image), chartImageFileName(title, "png"));
+	if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("This browser cannot copy pictures; use Download PNG instead");
+	// The picture is made inside the write, so the copy keeps the click's permission.
+	await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob(image) })]);
+	actions.showToast("Copied the chart as a picture");
+}
+
+function downloadBlob(blob, fileName) {
+	const link = document.createElement("a");
+	link.href = URL.createObjectURL(blob);
+	link.download = fileName;
+	document.body.append(link);
+	link.click();
+	link.remove();
+	setTimeout(() => URL.revokeObjectURL(link.href), 0);
+}
+
 // kept in the workbook and come back when the pivot does.
 export function renderCharts() {
 	const allCharts = activeCharts();
@@ -154,10 +189,21 @@ export function renderCharts() {
 			renderCharts();
 			elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(chart.id)}"] .chart-table-button`)?.focus();
 		});
-		header.append(title, edit, asTable, close);
+		const picture = document.createElement("button");
+		picture.type = "button";
+		picture.className = "chart-image-button";
+		picture.textContent = "⤓";
+		picture.setAttribute("aria-label", `Copy or download ${title.textContent} as a picture`);
+		picture.setAttribute("aria-haspopup", "menu");
+		header.append(title, edit, picture, asTable, close);
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
+		// A KPI and the table view have no plot to make a picture of.
+		const drawable = Boolean(body.querySelector("svg"));
+		setUnavailable(picture, drawable ? "" : showing ? "Switch back to the chart to copy it as a picture" : "A KPI card has no picture to copy");
+		if (drawable) picture.title = "Copy or download as a picture";
+		picture.addEventListener("click", () => openPictureMenu(picture, card));
 		const resize = document.createElement("div");
 		resize.className = "chart-resize-handle";
 		resize.setAttribute("aria-label", "Resize chart width");
