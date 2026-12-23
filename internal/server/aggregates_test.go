@@ -144,3 +144,52 @@ func TestDemoAggregateReturnsBoundedGroups(t *testing.T) {
 		t.Fatal("sum measure missing from aggregate row")
 	}
 }
+
+func TestPivotEndpointWorksOutTheSubtotalsOfOuterRowFields(t *testing.T) {
+	app := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil)), aggregates: newAggregateResultCache()}
+	pivot := func(body string) model.PivotResult {
+		t.Helper()
+		recorder := httptest.NewRecorder()
+		app.routes().ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/pivot", bytes.NewBufferString(body)))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var result model.PivotResult
+		if err := json.NewDecoder(recorder.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	// Status by business date has far more rows than the pivot shows, so
+	// adding up the rows shown would be wrong; the statuses' own counts come
+	// from the warehouse.
+	result := pivot(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["status","business_date"],"columns":["region"],"measures":[{"function":"count"},{"function":"average","column":"labor_pct"},{"function":"sum","column":"net_sales","timeRule":"last","timeColumn":"business_date"}],"limit":50}`)
+	if !result.Leaf.Truncated {
+		t.Fatal("the pivot is cut short")
+	}
+	if len(result.LevelTotals) != 1 || result.LevelTotals[0].Depth != 1 {
+		t.Fatalf("one outer level: %+v", result.LevelTotals)
+	}
+	level := result.LevelTotals[0]
+	var count float64
+	for _, row := range level.Rows.Rows {
+		count += row["__aggregate__count__rows"].(float64)
+		if _, found := row["__aggregate__average__labor_pct"]; !found {
+			t.Fatalf("an average has a subtotal: %v", row)
+		}
+		if _, found := row["__aggregate__sum__net_sales__over__last__business_date"]; found {
+			t.Fatal("a balance at its last date is not subtotalled")
+		}
+	}
+	if len(level.Rows.Rows) != 3 || count != float64(demo.RowCount) {
+		t.Fatalf("three statuses of every row: %d rows, %v counted", len(level.Rows.Rows), count)
+	}
+	if len(level.Cells.Rows) != 6 || level.Cells.Rows[0]["region"] == nil {
+		t.Fatalf("each status by each region: %+v", level.Cells.Rows)
+	}
+	// A ranking within each status changes what a status adds up to: left to the browser.
+	ranked := pivot(`{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","rows":["status","region"],"measures":[{"function":"count"}],"rowRule":{"measureIndex":0,"direction":"desc","limit":1,"field":"region"},"limit":50}`)
+	if len(ranked.LevelTotals) != 0 {
+		t.Fatalf("no warehouse subtotals under an inner ranking: %+v", ranked.LevelTotals)
+	}
+}

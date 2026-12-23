@@ -137,6 +137,10 @@ tags.
 
 ### Fixed
 
+- A pivot's subtotal rows show their values when the pivot is too big to show
+  whole (Restaurant by Business date, say), and averages, medians and distinct
+  counts have subtotals: Snowflake works each outer row field's subtotals out.
+  Before, they showed "—".
 - A calculated column written with cells by letter, such as `=E2/F2`, reads
   each row's own columns (saved as `=[Net sales]/[Transactions]`); before, the
   check passed and every row showed #REF!.
