@@ -511,11 +511,12 @@ starts it again.
   table is read as it is now even when the worksheet is pinned to an earlier time.
   A lookup table is meant to be a reference table of up to ten million rows. Lookups
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
-- **Time calculations.** With a date field grouped by month, quarter, year or a
-  fiscal period last in Rows (or in Columns), a value's **Show values as** can be
-  **Running total** (every period of the pivot up to this one), **Year to
-  date**, **Quarter to date**, **Trailing 12 months**, **Moving average** over 3,
-  6 or 12 periods, **Same period last year**, or the difference or % difference
+- **Time calculations.** With a date field grouped by day, week, month, quarter,
+  year or a fiscal period last in Rows (or in Columns), a value's **Show values
+  as** can be **Running total** (every period of the pivot up to this one),
+  **Year to date**, **Quarter to date**, **Trailing 12 months**, **Moving
+  average** over 3, 4, 6, 7, 12 or 13 periods, **Same period last year**, or
+  the difference or % difference
   from it (marked F or U like other variances). Year and quarter follow the
   fiscal year start. They are worked out in the browser from the pivot's exact
   totals, separately for each combination of the other fields. Running totals
@@ -526,7 +527,10 @@ starts it again.
   its title, rather than showing a total that is too small. With the periods
   across the columns, subtotal rows and the grand total row show them too, from
   their own totals; with the periods down the rows, subtotals and totals are not
-  shown for these.
+  shown for these. Along days or weeks, last year is 52 weeks back, so a week
+  is compared with the same week and a day with the same weekday; a week
+  belongs to the year it starts in, and a 4- or 13-week moving average reads
+  four or thirteen weeks.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl

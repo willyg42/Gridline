@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Running totals, to-date totals, moving averages and last year's figures
+  work along a date grouped by day or week, as well as by month, quarter or
+  year. Last year is 52 weeks back, so a week compares with the same week.
+  Moving averages can also cover 4, 7 or 13 periods.
 - A chart can be copied as a picture, or downloaded as a PNG or an SVG, from
   the ⤓ button on its card: title, legend and plot, ready to paste into a
   slide or an email.
