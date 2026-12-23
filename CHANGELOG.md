@@ -144,6 +144,8 @@ tags.
 
 ### Fixed
 
+- A new calculated column that returns labels is typed as Text (and
+  left-aligned) until you choose a Type, rather than always starting as Number.
 - Each pivot value's × button is named for screen readers by the value it
   removes ("Remove Average of Labor %"), not "Remove value".
 - Agreeing to read a very large table for one thing no longer agrees to every
