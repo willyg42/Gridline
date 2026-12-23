@@ -411,11 +411,21 @@
 	}
 
 	// roundTo rounds a number to digits places: "up" away from zero, "down" toward it.
-	// The scaled number is first cut to 15 significant digits, so 0.1 + 0.2 counts as 0.3.
+	// A scaled number within a few units of float error of a whole number counts as that
+	// number, so 1.1 * 100 (110.00000000000001) rounds up to 110 and 0.1 + 0.2 counts as 0.3.
 	function roundTo(number, digits, direction) {
-		const factor = 10 ** digits;
-		const scaled = Number((Math.abs(number) * factor).toPrecision(15));
-		return Math.sign(number) * (direction === "up" ? Math.ceil(scaled) : Math.floor(scaled)) / factor;
+		if (digits < -308) throw new Error("#NUM!");
+		const places = Math.min(308, digits);
+		const scale = (value) => (places >= 0 ? value * 10 ** places : value / 10 ** -places);
+		const unscale = (value) => (places >= 0 ? value / 10 ** places : value * 10 ** -places);
+		let scaled = scale(Math.abs(number));
+		// Past 2^53 a double holds no digits at that place: the number is already rounded there.
+		if (scaled >= Number.MAX_SAFE_INTEGER) return number;
+		const nearest = Math.round(scaled);
+		if (nearest !== 0 && Math.abs(scaled - nearest) <= 4 * Number.EPSILON * scaled) scaled = nearest;
+		const result = Math.sign(number) * unscale(direction === "up" ? Math.ceil(scaled) : Math.floor(scaled));
+		if (!Number.isFinite(result)) throw new Error("#NUM!");
+		return result;
 	}
 
 	// weekdaysBefore counts the Mondays to Fridays from Monday 1970-01-05 up to a day (not counting it).
@@ -436,12 +446,15 @@
 			const start = Math.trunc(toNumber(args[1]));
 			const count = Math.trunc(toNumber(args[2]));
 			if (start < 1 || count < 0) throw new Error("#VALUE!");
-			return String(args[0] ?? "").slice(start - 1, start - 1 + count);
+			return Array.from(String(args[0] ?? "")).slice(start - 1, start - 1 + count).join("");
 		}
 		if (name === "PROPER") {
 			if (args.length !== 1) throw new Error("#FORMULA!");
 			// A letter after anything that is not a letter starts a word.
-			return String(args[0] ?? "").toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase());
+			return String(args[0] ?? "").toLowerCase().replace(/(^|[^\p{L}\p{M}])(\p{L})/gu, (_, before, letter) => {
+				const capital = letter.toUpperCase();
+				return before + ([...capital].length === 1 ? capital : letter);
+			});
 		}
 		if (name === "ROUNDUP" || name === "ROUNDDOWN") {
 			if (args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
@@ -478,7 +491,8 @@
 		if (name === "SUMPRODUCT") {
 			if (!args.length) throw new Error("#FORMULA!");
 			const lists = args.map((arg) => [arg].flat(Infinity));
-			if (lists.some((list) => list.length !== lists[0].length)) throw new Error("#VALUE!");
+			const width = (arg) => (Array.isArray(arg) ? arg.width ?? 1 : 1);
+			if (lists.some((list, index) => list.length !== lists[0].length || width(args[index]) !== width(args[0]))) throw new Error("#VALUE!");
 			let total = 0;
 			for (let index = 0; index < lists[0].length; index += 1) {
 				let product = 1;
@@ -775,7 +789,7 @@
 						spliceName();
 						const start = position;
 						const plain = (count) => position + count === tokens.length || (tokens[position + count].type === "punctuation" && [",", ")"].includes(tokens[position + count].value));
-						if (current()?.type === "columns" && plain(1)) position += 1;
+						if ((current()?.type === "columns" || current()?.type === "cell") && plain(1)) position += 1;
 						else if (current()?.type === "cell" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ":" && tokens[position + 2]?.type === "cell" && plain(3)) position += 3;
 						if (position > start) scope.set(word, { tokens: tokens.slice(start, position) });
 						else {
@@ -877,10 +891,18 @@
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
 				// ISNUMBER of one cell asks the grid, which knows the columns that hold numbers.
-				if (name === "ISNUMBER" && resolvers.isNumber && current()?.type === "cell" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ")") {
-					const reference = consume("cell").value;
-					consume("punctuation", ")");
-					return resolvers.isNumber(reference);
+				// A LET name for one cell, and brackets around the cell, are looked through.
+				if (name === "ISNUMBER" && resolvers.isNumber) {
+					spliceName();
+					const isPunctuation = (token, value) => token?.type === "punctuation" && token.value === value;
+					let depth = 0;
+					while (isPunctuation(tokens[position + depth], "(")) depth += 1;
+					const cell = tokens[position + depth];
+					const closing = tokens.slice(position + depth + 1, position + 2 * depth + 2);
+					if (cell?.type === "cell" && closing.length === depth + 1 && closing.every((token) => isPunctuation(token, ")"))) {
+						position += 2 * depth + 2;
+						return resolvers.isNumber(cell.value);
+					}
 				}
 				const args = [];
 				if (!at(")")) {
@@ -898,7 +920,7 @@
 							// The five aggregates may total a range past the loaded rows where the data lives.
 							const values = resolvers.rows && ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"].includes(name) ? resolvers.rows(start, end) : resolvers.range(start, end);
 							// Lookups read a table row by row, so they keep its width.
-							if (lookupFunctions.includes(name) && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
+							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
 							args.push(values);
 						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
 						else args.push(parseExpression());

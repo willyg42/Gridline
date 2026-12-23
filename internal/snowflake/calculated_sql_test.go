@@ -133,8 +133,9 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=TEXT([D], "mmm yyyy")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MON YYYY')`, nil},
 		{`=MID([T], 2, 3)`, `IFF(? >= 1 AND ? >= 0, SUBSTR(TO_VARCHAR("T"), TRUNC(?), TRUNC(?)), NULL)`, []any{float64(2), float64(3), float64(2), float64(3)}},
 		{`=PROPER([T])`, `INITCAP(TO_VARCHAR("T"), ?)`, []any{properDelimiters}},
-		{`=ROUNDUP([A], 2)`, `(SIGN("A") * CEIL(ABS("A") * POW(10, TRUNC(?))) / POW(10, TRUNC(?)))`, []any{float64(2), float64(2)}},
-		{`=ROUNDDOWN([A])`, `TRUNC("A", 0)`, nil},
+		{`=ROUNDUP([A], 2)`, `(SIGN(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12)) * CEIL(ABS(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12)), TRUNC(?)::INTEGER))`, []any{float64(2)}},
+		{`=ROUNDUP(1.1, 2)`, `(SIGN(TRY_TO_DECIMAL(TO_VARCHAR(?), 38, 12)) * CEIL(ABS(TRY_TO_DECIMAL(TO_VARCHAR(?), 38, 12)), TRUNC(?)::INTEGER))`, []any{1.1, 1.1, float64(2)}},
+		{`=ROUNDDOWN([A])`, `TRUNC(TRY_TO_DECIMAL(TO_VARCHAR("A"), 38, 12), 0)`, nil},
 		{`=INT([A])`, `FLOOR("A")`, nil},
 		{`=ISNUMBER([A])`, `COALESCE(TYPEOF(TO_VARIANT("A")) IN ('INTEGER', 'DECIMAL', 'DOUBLE'), FALSE)`, nil},
 		{`=CHOOSE([A], "x", "", [T])`, `CASE TRUNC("A") WHEN 1 THEN ? WHEN 2 THEN NULL WHEN 3 THEN "T" END`, []any{"x"}},
@@ -217,6 +218,9 @@ func TestNetworkDaysCountsWeekdaysBothWays(t *testing.T) {
 	}
 	if !strings.HasPrefix(got.SQL, `IFF(TRY_TO_DATE(TO_VARCHAR(?)) >= TRY_TO_DATE(TO_VARCHAR("D")), `) {
 		t.Fatalf("unexpected SQL %s", got.SQL)
+	}
+	if !strings.Contains(got.SQL, `(5 * FLOOR(DATEDIFF('day', '1970-01-05'::DATE, TRY_TO_DATE(TO_VARCHAR(?)) + 1) / 7) + LEAST(DATEDIFF('day', '1970-01-05'::DATE, TRY_TO_DATE(TO_VARCHAR(?)) + 1) - 7 * FLOOR(DATEDIFF('day', '1970-01-05'::DATE, TRY_TO_DATE(TO_VARCHAR(?)) + 1) / 7), 5))`) {
+		t.Fatalf("the weekday count of the day after the end is not written as expected: %s", got.SQL)
 	}
 	// The end date is bound once for the test and three times in each of its two counts.
 	if strings.Count(got.SQL, "?") != len(got.Args) || len(got.Args) != 7 {

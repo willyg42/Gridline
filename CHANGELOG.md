@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Formula functions: `SUMPRODUCT`, `MEDIAN`, `TEXTJOIN`, `MID`, `PROPER`,
+  `ROUNDUP`, `ROUNDDOWN`, `INT`, `ISNUMBER`, `CHOOSE`, `TODAY` and
+  `NETWORKDAYS`. All but `SUMPRODUCT` and `MEDIAN` also work in calculated
+  columns, computed in Snowflake.
 - Data validation on a column (Data validation… in its header menu): a list
   of allowed values, a whole or decimal number, a date, or a text length, with
   limits. An entry that breaks the rule is refused, or kept and circled in

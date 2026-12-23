@@ -623,16 +623,23 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		// A letter after anything that is not a letter starts a word, digits and apostrophes included.
 		return sqlExpression{SQL: "INITCAP(TO_VARCHAR(" + sqlArguments[0] + "), ?)", Args: append(reorderedArgs(arguments, 0), properDelimiters)}, nil
 	case "ROUNDUP", "ROUNDDOWN":
+		// A number typed in the formula reaches Snowflake as a FLOAT, where 1.1 is a little
+		// over 1.1 and 1.15 a little under. Read through its shortest text as an exact
+		// decimal it is 1.1 again, so ROUNDUP(1.1, 2) is 1.1 as in a cell. (A float fallback
+		// cannot be offered beside it: COALESCE would turn both back into floats.) A value
+		// of 26 or more whole digits does not fit and is blank.
 		digits, digitArgs := "0", []any{}
 		if len(arguments) == 2 {
-			digits, digitArgs = "TRUNC("+sqlArguments[1]+")", arguments[1].Args
+			// A whole-number type: a FLOAT scale would turn the rounding back into float arithmetic.
+			digits, digitArgs = "TRUNC("+sqlArguments[1]+")::INTEGER", arguments[1].Args
 		}
+		exact := "TRY_TO_DECIMAL(TO_VARCHAR(" + sqlArguments[0] + "), 38, 12)"
+		args := append(append(append([]any{}, arguments[0].Args...), arguments[0].Args...), digitArgs...)
 		if name == "ROUNDDOWN" {
-			return sqlExpression{SQL: "TRUNC(" + sqlArguments[0] + ", " + digits + ")", Args: append(reorderedArgs(arguments, 0), digitArgs...)}, nil
+			return sqlExpression{SQL: "TRUNC(" + exact + ", " + digits + ")", Args: append(append([]any{}, arguments[0].Args...), digitArgs...)}, nil
 		}
-		// Away from zero: the size is rounded up and the sign put back.
-		args := append(append(reorderedArgs(arguments, 0, 0), digitArgs...), digitArgs...)
-		return sqlExpression{SQL: "(SIGN(" + sqlArguments[0] + ") * CEIL(ABS(" + sqlArguments[0] + ") * POW(10, " + digits + ")) / POW(10, " + digits + "))", Args: args}, nil
+		// Away from zero: the size is rounded up at that scale and the sign put back.
+		return sqlExpression{SQL: "(SIGN(" + exact + ") * CEIL(ABS(" + exact + "), " + digits + "))", Args: args}, nil
 	case "INT":
 		return sqlExpression{SQL: "FLOOR(" + sqlArguments[0] + ")", Args: allArgs}, nil
 	case "ISNUMBER":
@@ -688,8 +695,11 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 }
 
 // properDelimiters are the characters after which PROPER starts a word: every
-// ASCII character that is not a letter.
-const properDelimiters = " \t\n\r\f\v!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~"
+// ASCII character that is not a letter, and the common spaces, dashes, quotes
+// and punctuation beyond ASCII.
+const properDelimiters = " \t\n\r\f\v!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~" +
+	"\u00a0\u2000\u2001\u2002\u2003\u2009\u200a\u202f\u3000" + // spaces
+	"\u2010\u2011\u2012\u2013\u2014\u2015\u2018\u2019\u201a\u201c\u201d\u201e\u2026\u00ab\u00bb\u00b7\u2022\u00bf\u00a1" // dashes, quotes and other punctuation
 
 // networkDaysSQL counts the Mondays to Fridays from start to end, both
 // included, negative when the end is first. weekdays(d) counts them from
