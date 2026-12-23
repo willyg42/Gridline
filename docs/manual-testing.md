@@ -443,6 +443,9 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Business date by Week in Rows, Count of Rows shown as Moving average (4
+  periods): the first three weeks show "—" saying there are fewer than 4
+  periods, and each later week is the mean of it and the three before.
 - On a bar chart, ⤓ › Copy as picture, then paste into a document: the
   title, legend, bars and axis labels appear in their colours on white.
   Download PNG and Download SVG save files named after the chart's title,

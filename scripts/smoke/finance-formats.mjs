@@ -301,6 +301,36 @@ export async function run(page, baseUrl) {
 		await page.eval("$('clearPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("along weeks in Rows, a 4-week moving average is worked out from the weeks", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = field.querySelector('select'); bucket.value = 'week'; fire(bucket, 'change');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			await wait(100); $('pivotGrandTotalColumn').checked = false; fire($('pivotGrandTotalColumn'), 'change'); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridBody').textContent.includes('Week of') && document.querySelectorAll('#gridBody tr').length > 6", "rows by week");
+		const read = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('.pivot-label').textContent.replace(/[▶▼↗]/g, '').trim(), row.querySelector('td.pivot-value').textContent, row.querySelector('td.pivot-value').title])");
+		const plain = (await read()).map(([label, text]) => [label, Number(text.replace(/,/g, ""))]);
+		assert(plain.length >= 6 && plain.every(([label, value]) => label.startsWith("Week of") && Number.isFinite(value)), `weekly counts: ${JSON.stringify(plain.slice(0, 3))}`);
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueShowAs').value = 'movingAverage4'; fire($('pivotValueShowAs'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("$('gridHead').textContent.includes('Moving average (4 periods)')", "the heading to say a 4-period moving average");
+		const moving = await read();
+		assert(moving.slice(0, 3).every(([, text, title]) => text === "—" && /fewer than 4 periods/.test(title)), `the first three weeks say why they have no average: ${JSON.stringify(moving.slice(0, 3))}`);
+		for (let index = 3; index < Math.min(moving.length, plain.length); index++) {
+			const expected = plain.slice(index - 3, index + 1).reduce((sum, [, value]) => sum + value, 0) / 4;
+			const shown = Number(moving[index][1].replace(/,/g, ""));
+			assert(Math.abs(shown - expected) <= 0.5, `${moving[index][0]}: ${moving[index][1]} should be ${expected}, rounded as the count is`);
+		}
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -140,12 +140,16 @@
 	// timeKinds are the "show values as" choices worked out along a time field: year to date,
 	// quarter to date and the trailing twelve months (running totals), the same period a
 	// year earlier, and the change from it (a variance kind, see above).
-	const timeKinds = ["runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage6", "movingAverage12", "priorYear", "diffFromPriorYear", "percentDiffFromPriorYear"];
+	const timeKinds = ["runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear", "diffFromPriorYear", "percentDiffFromPriorYear"];
 
-	// timeItem places the value of a date field, grouped by month, quarter, year or a fiscal
-	// year, quarter or period, on a month line: where it starts (months since year 0), how many
-	// months it spans, and the fiscal year and quarter it falls in for a year starting in
-	// fiscalStart. It returns null for a value that is not such a period.
+	// timeItem places the value of a date field on a line of months or of days. A month,
+	// quarter, year or fiscal year, quarter or period goes on the month line: where it starts
+	// (months since year 0) and how many months it spans. A day or a week (its first day) goes
+	// on the day line: days since 1970, spanning 1 or 7. Either way it carries the start of
+	// the fiscal year and quarter it falls in for a year starting in fiscalStart, and a year
+	// earlier is lastYear back: 12 months, or 364 days (52 weeks, so a week is compared with
+	// the same week, and a day with the same weekday). It returns null for a value that is
+	// not such a period.
 	function timeItem(dimension, value, fiscalStart) {
 		const position = String(dimension).lastIndexOf("@");
 		const bucket = position > 0 ? String(dimension).slice(position + 1) : "";
@@ -153,7 +157,22 @@
 		let start;
 		let span;
 		let startMonth = fiscalStart || 1;
-		const date = /^(\d{4})-(\d{2})-\d{2}/.exec(text);
+		const date = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+		if ((bucket === "day" || bucket === "week") && date) {
+			const [year, month, day] = [Number(date[1]), Number(date[2]), Number(date[3])];
+			const dayNumber = (y, m, d) => Date.UTC(y, m, d) / 86400000;
+			const fiscalYear = month < startMonth ? year - 1 : year;
+			const monthsIn = (year * 12 + month - 1) - (fiscalYear * 12 + startMonth - 1);
+			return {
+				unit: "day",
+				start: dayNumber(year, month - 1, day),
+				span: bucket === "week" ? 7 : 1,
+				yearStart: dayNumber(fiscalYear, startMonth - 1, 1),
+				quarterStart: dayNumber(fiscalYear, startMonth - 1 + Math.floor(monthsIn / 3) * 3, 1),
+				lastYear: 364,
+				twelveMonths: 364,
+			};
+		}
 		if (["month", "quarter", "year"].includes(bucket) && date) {
 			start = Number(date[1]) * 12 + Number(date[2]) - 1;
 			span = { month: 1, quarter: 3, year: 12 }[bucket];
@@ -169,11 +188,11 @@
 			else return null;
 		}
 		const yearStart = Math.floor((start - (startMonth - 1)) / 12) * 12 + (startMonth - 1);
-		return { start, span, yearStart, quarterStart: yearStart + Math.floor((start - yearStart) / 3) * 3 };
+		return { unit: "month", start, span, yearStart, quarterStart: yearStart + Math.floor((start - yearStart) / 3) * 3, lastYear: 12, twelveMonths: 12 };
 	}
 
 	// buildTimeSeries finds the time field of a pivot (the last row field, else the last column
-	// field, when it is grouped by month, quarter, year or a fiscal period) and returns
+	// field, when it is grouped by day, week, month, quarter, year or a fiscal period) and returns
 	// compute(kind, rowNode, column, key) for the cells along it. A running total is the sum
 	// of the periods of the same year (or quarter, or the twelve months) up to this one, per
 	// combination of the other fields; it is left empty, with the reason, when the pivot does not
@@ -182,9 +201,10 @@
 	function buildTimeSeries(matrix, fiscalStart) {
 		const rowField = matrix.rowFields.at(-1);
 		const columnField = matrix.columnFields.at(-1);
-		const isTime = (field) => /@(month|quarter|year|f[yqp](1[0-2]|[1-9]))$/.test(String(field || ""));
+		const isTime = (field) => /@(day|week|month|quarter|year|f[yqp](1[0-2]|[1-9]))$/.test(String(field || ""));
 		const axis = isTime(rowField) ? "rows" : isTime(columnField) ? "columns" : null;
-		if (!axis) return { axis: null, problem: "Put a date field grouped by month, quarter, year or a fiscal period last in Rows or Columns.", compute: () => ({ reason: "Put a date field grouped by month, quarter, year or a fiscal period last in Rows or Columns." }) };
+		const needsTime = "Put a date field grouped by day, week, month, quarter, year or a fiscal period last in Rows or Columns.";
+		if (!axis) return { axis: null, problem: needsTime, compute: () => ({ reason: needsTime }) };
 		const field = axis === "rows" ? rowField : columnField;
 		const leaves = (nodes) => nodes.flatMap((node) => (node.children.length ? leaves(node.children) : [node]));
 		const lines = axis === "rows" ? leaves(matrix.rows).filter((node) => node.leaf) : matrix.columns;
@@ -220,8 +240,8 @@
 			const series = seriesFor(line, other);
 			const total = (from, to) => series.filter((entry) => entry.item.start >= from && entry.item.start <= to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0);
 			if (kind === "priorYear" || kind === "diffFromPriorYear" || kind === "percentDiffFromPriorYear") {
-				const covered = earliest <= item.start - 12;
-				const before = series.find((entry) => entry.item.start === item.start - 12 && entry.item.span === item.span);
+				const covered = earliest <= item.start - item.lastYear;
+				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span);
 				const prior = before ? valueAt(before.line, other, aggKey) : covered ? 0 : null;
 				if (prior === null) return { reason: "The pivot does not go back a year" };
 				return kind === "priorYear" ? { value: prior } : { value: valueAt(line, other, aggKey), base: prior };
@@ -245,8 +265,11 @@
 			let from;
 			if (kind === "yearToDate") from = item.yearStart;
 			else if (kind === "quarterToDate") from = item.quarterStart;
-			else from = item.start + item.span - 12;
-			if (earliest > from) return { reason: kind === "trailingTwelveMonths" ? "The pivot has less than twelve months before this period" : "The pivot does not reach back to the start of the period" };
+			else from = item.start + item.span - item.twelveMonths;
+			// A week counts in the year it starts in, so the first week of a year may
+			// start a few days after the year does.
+			const reaches = item.unit === "day" ? earliest < from + item.span : earliest <= from;
+			if (!reaches) return { reason: kind === "trailingTwelveMonths" ? "The pivot has less than twelve months before this period" : "The pivot does not reach back to the start of the period" };
 			return { value: total(from, item.start) };
 		};
 		return { axis, problem: "", compute };
