@@ -112,6 +112,8 @@ export const state = {
 	locationForward: [],
 	pivotResult: null,
 	pivotController: null,
+	// While a pivot has no result: "building", "cancelled", or why it failed.
+	pivotStatus: "",
 	pivotDraft: null,
 	pivotCollapsed: new Set(),
 	// This session's runs per connected table (definitions only; not saved).

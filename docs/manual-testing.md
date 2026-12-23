@@ -441,6 +441,10 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Refresh a pivot worksheet on a real account: the grid goes straight from
+  the old pivot to *Building the pivot table in Snowflake…* to the new one,
+  never the table's rows. Escape during the build leaves *The pivot table was
+  not built* with **Build it**, which builds it.
 - Pivot creates a worksheet, runs in Snowflake, and refreshes when its data
   worksheet's filters change (or says it is no longer following).
 - A value of Count distinct of Restaurant by Region gives each region's number

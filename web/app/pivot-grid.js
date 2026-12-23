@@ -179,6 +179,40 @@ function labelCellFor(label, index, node, tabular, depth) {
 	return cell;
 }
 
+// pivotPendingText is what a pivot worksheet says while it has no pivot to show.
+export function pivotPendingText(status) {
+	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
+	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
+	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
+}
+
+// renderPivotPending fills the grid while a pivot builds, or after it was
+// cancelled or failed, with a way to build it again.
+export function renderPivotPending() {
+	const { text, action } = pivotPendingText(state.pivotStatus);
+	elements.head.replaceChildren();
+	const row = document.createElement("tr");
+	const cell = document.createElement("td");
+	cell.className = "pivot-pending";
+	const message = document.createElement("span");
+	message.textContent = text;
+	cell.append(message);
+	if (action) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "button";
+		button.textContent = action;
+		button.addEventListener("click", () => actions.loadPivot());
+		cell.append(button);
+	}
+	row.append(cell);
+	elements.body.replaceChildren(row);
+	describeGrid({ rows: 0, columns: 1, readOnly: true });
+	elements.pivotBannerText.textContent = state.pivotStatus === "building" || !state.pivotStatus ? "Pivot: building…" : "Pivot: not built";
+	elements.visibleRows.textContent = state.pivotStatus === "building" || !state.pivotStatus ? "Building pivot…" : "";
+	elements.pivotButton.classList.add("active");
+}
+
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));

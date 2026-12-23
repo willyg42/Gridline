@@ -1,5 +1,6 @@
 // Drawing the grid: the virtualized header and body rows, spacers for the rows
 // and columns that are not rendered, and how one cell's value is shown.
+import { isPivotActive } from "./worksheet-state.js";
 import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
@@ -31,7 +32,8 @@ function gutterWidth() {
 }
 
 export function renderVirtualRows(force = false) {
-	if (!state.page || state.pivotResult) return;
+	// A pivot worksheet never shows its source rows, even while the pivot builds.
+	if (!state.page || state.pivotResult || isPivotActive(state.pivot)) return;
 	elements.grid.style.setProperty?.("--row-number-width", `${gutterWidth()}px`);
 	// Frozen columns stay at the left, so a cell scrolled into view clears them.
 	elements.grid.style.setProperty?.("--frozen-width", `${state.page.columns.filter((column) => column.pinned).reduce((total, column) => total + Number(column.width || 0), 0)}px`);
