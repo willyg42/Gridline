@@ -112,6 +112,12 @@ tags.
 
 ### Fixed
 
+- Unique rows that cannot be shown leave the grid as it was, with a message
+  saying why (such as "Every Order ID is different"), instead of turning it
+  into "These rows could not be loaded" with a Try again button that kept
+  failing.
+- A worked-out number in a text or date column shows at most 15 significant
+  digits, as a number column does: `0.3`, not `0.30000000000000004`.
 - Pivot charts draw a value as the pivot shows it: a share of a total or a %
   difference is plotted as that percentage, not as the underlying sum. A line
   chart shows up to 100 points, so a year of weeks fits instead of the first
