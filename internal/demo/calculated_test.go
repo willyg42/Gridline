@@ -208,3 +208,16 @@ func TestADemoCalculationThatReadsTheOrderIDIsSummarizedLikeTheOrderID(t *testin
 		t.Fatalf("totals of a column read from the order ID need every row: %+v, %v", totals, err)
 	}
 }
+
+func TestADemoPageSortsACalculatedNumberAsANumber(t *testing.T) {
+	// Sorted as text, $9.97 would come before $45.32.
+	page, err := Provider{}.QueryAt(context.Background(), model.QuerySpec{Limit: 200, Sort: "__calculated__ticket", Direction: "desc", CalculatedColumns: ticketSpecs}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := 1; index < len(page.Rows); index++ {
+		if page.Rows[index-1]["__calculated__ticket"].(float64) < page.Rows[index]["__calculated__ticket"].(float64) {
+			t.Fatalf("row %d (%v) sorts above a larger ticket (%v)", index-1, page.Rows[index-1]["__calculated__ticket"], page.Rows[index]["__calculated__ticket"])
+		}
+	}
+}

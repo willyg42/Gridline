@@ -574,7 +574,7 @@ starts it again.
   (for example Actual against Budget, added as two values), from the previous
   column (for example this year against last), or from the previous row (each
   month against the one before when the months are in Rows; the first row of
-  each group has none). A percentage change shows one decimal unless the value's
+  each group has none, and subtotals of outer row fields are left blank). A percentage change shows one decimal unless the value's
   format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower

@@ -11,7 +11,9 @@ export async function run(page, baseUrl) {
 		// Escape on a new sheet's picker takes it away again and goes back.
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden && !$('cancelNewWorksheetButton').hidden && $('sheetTabs').children.length === 2", "a new worksheet that can be cancelled");
-		await page.eval("$('sourceSearchInput').focus(); $('sourceSearchInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); true");
+		// Focus moves to the table search, and a real Escape key straight away cancels.
+		assert(await page.eval("document.activeElement === $('sourceSearchInput')"), "the new worksheet's table search has focus");
+		await page.press("Escape");
 		await page.until("$('sourceSetup').hidden && $('sheetTabs').children.length === 1 && cellText(1, 3) === 'Edited'", "Escape to remove the new worksheet and show Worksheet 1 again");
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden", "the new worksheet's source picker");

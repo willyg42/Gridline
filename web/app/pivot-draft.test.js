@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	decimalsFromInput, draftFromPivot, draftProblem, limitMessage, measureFormat, measureLabel, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
+	decimalsFromInput, draftFromPivot, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 
@@ -112,9 +112,11 @@ test("decimals are blank for automatic, otherwise 0 to 6", () => {
 test("a value's cell format is only what it asks for", () => {
 	assert.equal(measureFormat(undefined), null);
 	assert.equal(measureFormat({ format: "automatic" }), null);
-	// Known quirk, kept as it was: a blank (automatic) decimals setting is stored as null, and
-	// Number(null) is 0, so such a value is formatted with no decimals.
-	assert.deepEqual(measureFormat({ format: "automatic", decimals: null }), { decimals: 0 });
+	// A blank (automatic) decimals setting is stored as null: no decimals are imposed, so an
+	// average ticket of $16.84 keeps its cents rather than reading $17.
+	assert.equal(measureFormat({ format: "automatic", decimals: null }), null);
+	assert.deepEqual(measureFormat({ format: "currency", decimals: "" }), { numberFormat: "currency" });
+	assert.equal(percentDecimals({ format: "percent", decimals: null }), 1);
 	assert.deepEqual(measureFormat({ format: "currency", decimals: 0 }), { numberFormat: "currency", decimals: 0 });
 	assert.deepEqual(measureFormat({ format: "percent" }), { numberFormat: "percent" });
 	assert.deepEqual(measureFormat({ format: "automatic", decimals: 2 }), { decimals: 2 });
