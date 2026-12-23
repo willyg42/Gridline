@@ -490,9 +490,7 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
   its own format and Show as setting (% of grand, row or column total).
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field.
-  Snowflake works both out for every row, total and grand total; subtotals of
-  nested rows are left blank for them, as for an average, because they cannot
-  be added up from the rows beneath.
+  Snowflake works both out for every row, subtotal, total and grand total.
 - **Lookup columns.** A calculated column can bring in a column of another table
   by an exact match on a key:
   `=LOOKUP([Region], "FINANCE.REF.REGIONS", "REGION_CODE", "MANAGER")`. The table is
@@ -570,8 +568,8 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
   and coloured; set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
-  pivot's exact totals, so they never query again, and a value that is blank or
-  an average in a subtotal row stays blank.
+  pivot's exact totals, so they never query again, and a value that is blank in
+  a subtotal row stays blank.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
   other field a Count of its non-blank values. A field dragged from Rows or
   Columns moves.
