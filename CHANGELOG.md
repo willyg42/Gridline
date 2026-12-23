@@ -128,6 +128,8 @@ tags.
 
 ### Fixed
 
+- Typing, F2, Delete or Backspace on a selected pivot cell says why nothing
+  changes, instead of doing nothing.
 - The status bar's Sum, Average, Min and Max read like the selected cells: a
   currency column sums as "$22.56" rather than "22.560976", a percent column
   as a percent, and a column in millions in millions.
