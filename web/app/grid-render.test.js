@@ -84,6 +84,13 @@ test("numbers, currency and percentages follow the column type", () => {
 	assert.equal(cellOf("percent", 0.256).textContent, "25.6%");
 });
 
+test("a worked-out number shows at most 15 significant digits, whatever the column", () => {
+	assert.equal(cellOf("text", 0.1 + 0.2).textContent, "0.3");
+	assert.equal(cellOf("date", 1658372.4000000001).textContent, "1658372.4");
+	assert.equal(cellOf("number", 12.5, "plain").textContent, "12.5");
+	assert.equal(cellOf("text", "0.30000000000000004").textContent, "0.30000000000000004", "text from the warehouse is shown as it is");
+});
+
 test("a value that is not a number is shown as is", () => {
 	assert.equal(cellOf("number", "n/a").textContent, "n/a");
 });
