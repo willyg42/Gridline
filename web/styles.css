@@ -1161,6 +1161,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .sheet-tabs, #sheetTabs { align-self: stretch; display: flex; align-items: center; }
 .sheet-tab { align-self: stretch; padding: 0 var(--space-4); border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--blue-text); font-size: 11px; font-weight: 700; box-shadow: inset 0 2px var(--blue); }
 .sheet-tab:not(.active) { color: var(--text-muted); background: var(--grey-98); box-shadow: none; }
+.sheet-tab.protected::before { content: "🔒\FE0E" / ""; margin-right: var(--space-1); font-size: 10px; }
+.protect-dialog { width: min(520px, calc(100vw - 32px)); }
 .sheet-name-input { width: 180px; height: 30px; margin: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--blue-72); border-radius: 6px; outline: 0; box-shadow: 0 0 0 3px var(--focus-ring); font-size: 11px; font-weight: 600; }
 .rename-sheet, .delete-sheet { border: 0; background: transparent; color: var(--text-muted); padding: var(--space-2) var(--space-1); font-size: 13px; }
 .rename-sheet:hover { color: var(--blue-text); }

@@ -603,6 +603,16 @@ desktop app, after **File › Save**, it autosaves to that file.
   **Trash** in the same dialog lists deleted workbooks, and **Restore** brings one
   back, with its history and sharing. Workbooks are removed for good 30 days
   after they were deleted.
+- **Protect a sheet.** Right-click a worksheet tab and choose **Protect
+  sheet…** to stop changes to its cells, notes and data validation: typing,
+  pasting, filling, clearing and undoing are refused with a note saying how to
+  unprotect. Tick *Allow formatting* or *Allow adding and changing calculated
+  columns* to leave those open. Selecting, copying, sorting, filtering,
+  searching, column widths, pivots, charts and exports still work. The tab
+  shows a lock. **Unprotect sheet** in the same menu (or the command palette)
+  lifts it, and a duplicated worksheet stays protected. Protection has no password: it guards against accidents, and
+  anyone with the workbook can lift it. Snowflake data is never changed either
+  way.
 - **Print and PDF.** **File › Print…** (Ctrl+P) sets up the page: paper,
   orientation (Automatic turns a table wider than a portrait page to
   landscape), *Fit all columns on one page* or *Actual size*, column headings

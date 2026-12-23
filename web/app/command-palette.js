@@ -20,6 +20,7 @@ import { state } from "./state.js";
 import { setZoom, zoomIn, zoomOut } from "./zoom.js";
 import { openFillByExample } from "./fill-by-example.js";
 import { clearColumnGroups, collapseActiveGroup, expandActiveGroup, groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
+import { activeProtection, openProtectDialog, unprotectActiveWorksheet } from "./protection.js";
 
 const recentKey = "gridline:recent-commands";
 
@@ -38,6 +39,7 @@ const runners = {
 	dataValidation: () => openValidationDialog(),
 	circleInvalid: () => toggleInvalidCircles(true),
 	fillExamples: () => openFillByExample(),
+	protectSheet: () => (activeProtection() ? unprotectActiveWorksheet() : openProtectDialog()),
 	zoomIn: () => { if (!zoomIn()) showToast("The grid is at its largest zoom"); },
 	zoomOut: () => { if (!zoomOut()) showToast("The grid is at its smallest zoom"); },
 	zoomReset: () => { if (!setZoom(100)) showToast("The grid is already at 100%"); },

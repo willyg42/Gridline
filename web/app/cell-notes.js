@@ -10,6 +10,7 @@ import { formulaCellKey, noteForCell } from "./cell-values.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { currentSelectionReference } from "./grid-selection.js";
 import { cleanNote, noteLimit, notePreview } from "./cell-notes-model.js";
+import { refuseEdit } from "./protection.js";
 
 // The cell whose note the editor is open on.
 let editing = null;
@@ -29,6 +30,7 @@ export function openNoteEditor() {
 		showToast("Notes go on the cells of a connected table");
 		return;
 	}
+	if (refuseEdit("note")) return;
 	const { row, column } = activeFormulaTarget();
 	editing = { row, column };
 	const note = noteForCell(row, column);

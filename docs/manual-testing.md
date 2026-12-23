@@ -463,6 +463,13 @@ happen. Anything else is a finding.
 ### 4.8 Export
 
 - **Export view as CSV** exports the loaded page and says how many rows.
+- Right-click a worksheet tab › **Protect sheet…** › Protect: the tab shows a
+  lock and the formula bar is read-only. Typing, Delete, paste, fill, Ctrl+Z, a
+  note, data validation, conditional formatting and a calculated column are
+  each refused with "… is protected … Right-click its tab and choose Unprotect
+  sheet". Sorting, filtering, copying, resizing columns and a pivot still work.
+  With *Allow formatting* ticked, bold and number formats work. Protection
+  survives a reload and a saved file; **Unprotect sheet** lifts it.
 - **File › Print…** and Ctrl+P open Print. With one cell selected it prints the
   loaded rows; with a block selected it offers Selection. Print opens the
   browser's dialog: the preview shows only the table, with the title, "Rows 1–250

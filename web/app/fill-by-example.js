@@ -8,6 +8,7 @@ import { showToast } from "./toast.js";
 import { setUnavailable } from "./availability.js";
 import { addCalculatedColumns } from "./calculated-columns.js";
 import { fill, maximumFormulaLength, maximumSourceColumns, synthesize } from "./fill-by-example-model.js";
+import { refuseEdit } from "./protection.js";
 
 const exampleRows = 8;
 const textTypes = ["text", "status"];
@@ -90,6 +91,7 @@ export function openFillByExample(clicked = null) {
 		showToast(state.pivotResult ? "Fill from examples works on a table's rows, not on a pivot" : "Open a worksheet with rows to fill from examples");
 		return;
 	}
+	if (refuseEdit("calculated")) return;
 	const columns = sourceColumns(clicked);
 	if (!columns.length) {
 		showToast("Fill from examples reads text columns: select one or more text columns first");

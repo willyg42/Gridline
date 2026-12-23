@@ -6,6 +6,7 @@ import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { addCalculatedColumns } from "./calculated-columns.js";
 import { maximumSplitColumns, separators, splitColumnNames, splitFormulas, splitValue, suggestedCount } from "./text-to-columns-model.js";
+import { refuseEdit } from "./protection.js";
 
 const previewRows = 5;
 
@@ -62,6 +63,7 @@ export function openTextToColumns(column) {
 		showToast("Open a worksheet and pick a text column to split");
 		return;
 	}
+	if (refuseEdit("calculated")) return;
 	splitting = column;
 	elements.splitIntro.textContent = `Split ${column.label} at each separator into new calculated columns. Every row of the table is split in the warehouse; ${column.label} itself stays as it is.`;
 	if (!elements.splitSeparator.options.length) {

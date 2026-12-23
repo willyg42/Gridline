@@ -28,6 +28,7 @@ import { getCellValue } from "./cell-values.js";
 import { goToReference } from "./navigation.js";
 import { autosumSelection } from "./autosum.js";
 import { insertToday, toggleShowFormulas } from "./cell-shortcuts.js";
+import { editRefusal } from "./protection.js";
 
 const arrowMoves = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
 
@@ -402,6 +403,12 @@ export function onGridCut(event) {
 	event.preventDefault();
 	if (refuseSeparateCells("Cut")) return;
 	const cells = writeSelectionToClipboard(event);
+	// A protected sheet still copies, but keeps its cells.
+	const refusal = editRefusal("content");
+	if (refusal) {
+		showToast(`${number.format(cells)} cells copied, not cut. ${refusal}`);
+		return;
+	}
 	const cleared = clearSelectionOverlays("Cut range");
 	showToast(cleared ? `${number.format(cells)} cells cut` : `${number.format(cells)} source cells copied · source unchanged`);
 }

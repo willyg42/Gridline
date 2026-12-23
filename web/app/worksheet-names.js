@@ -117,10 +117,11 @@ export function movedWorksheets(sheets, index, delta) {
 }
 
 // worksheetMenuItems is what the tab's right-click menu offers.
-export function worksheetMenuItems(index, count) {
+export function worksheetMenuItems(index, count, isProtected = false) {
 	return [
 		{ id: "rename", label: "Rename" },
 		{ id: "duplicate", label: "Duplicate" },
+		isProtected ? { id: "unprotect", label: "Unprotect sheet" } : { id: "protect", label: "Protect sheet…" },
 		{ id: "move-left", label: "Move left", disabled: index <= 0, reason: "This is the first worksheet" },
 		{ id: "move-right", label: "Move right", disabled: index >= count - 1, reason: "This is the last worksheet" },
 		{ id: "delete", label: "Delete…", disabled: count <= 1, reason: "A workbook must contain at least one worksheet" },

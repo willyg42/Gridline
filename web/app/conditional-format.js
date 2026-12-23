@@ -14,6 +14,7 @@ import { closeOtherPanels, registerPanel } from "./panels.js";
 import { getCellValue } from "./cell-values.js";
 import { rankColumns } from "./page-loading.js";
 import { largeScanQuestion } from "./scan-guard.js";
+import { refuseEdit } from "./protection.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
@@ -136,10 +137,13 @@ function paintIcon(cell, icon) {
 }
 
 function saveRules(rules) {
+	// The panel stays open beside the grid, so the sheet may be protected after it opened.
+	if (refuseEdit("format")) return false;
 	state.conditionalFormats = rules;
 	actions.persistWorkbook();
 	actions.renderVirtualRows(true);
 	renderRuleList();
+	return true;
 }
 
 function option(value, label) {
@@ -154,6 +158,7 @@ export function openConditionalFormatPanel() {
 		actions.showToast(state.pivotResult ? "Conditional formatting applies to the data view, not a pivot" : "Open a table first");
 		return;
 	}
+	if (refuseEdit("format")) return;
 	closeOtherPanels("conditional-format");
 	elements.conditionalFormatPanel.hidden = false;
 	elements.conditionalFormatButton.classList.add("active");
@@ -256,7 +261,8 @@ export function submitRule() {
 		elements.conditionalHint.textContent = `A worksheet can have up to ${maximumRules} rules.`;
 		return false;
 	} else rules.push(rule);
-	saveRules(rules);
+	// A refused save keeps the draft, so it can be saved after unprotecting.
+	if (saveRules(rules) === false) return false;
 	resetForm();
 	return true;
 }
@@ -344,7 +350,6 @@ export function registerConditionalFormatEvents() {
 	});
 	elements.cancelConditionalEdit.addEventListener("click", () => { resetForm(); renderRuleList(); });
 	elements.clearConditionalRules.addEventListener("click", () => {
-		resetForm();
-		saveRules([]);
+		if (saveRules([]) !== false) resetForm();
 	});
 }

@@ -13,6 +13,7 @@ import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, rend
 import { calculatedFormulaHint } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
 import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { editRefusal, refuseEdit } from "./protection.js";
 
 const engine = { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata };
 
@@ -43,6 +44,7 @@ function validateCalculatedFormulaDraft() {
 }
 
 export function openCalculatedColumnDialog(column = null) {
+	if (refuseEdit("calculated")) return;
 	state.editingCalculatedColumnId = column?.id || column?.calculatedColumnId || "";
 	const texts = calculatedColumnTexts(Boolean(column));
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
@@ -106,6 +108,7 @@ function saveCalculatedColumn(event) {
 // move the letters that formulas such as =SUM(F:F) refer to), and shows the
 // first. It throws, adding nothing, if any of them cannot be made.
 export function addCalculatedColumns(drafts) {
+	if (refuseEdit("calculated")) return [];
 	const added = [];
 	for (const draft of drafts) {
 		added.push(buildCalculatedColumn({ id: crypto.randomUUID(), ...draft }, {
@@ -125,9 +128,17 @@ export function addCalculatedColumns(drafts) {
 function deleteCalculatedColumn() {
 	const index = state.calculatedColumns.findIndex((column) => column.id === state.editingCalculatedColumnId);
 	if (index < 0) return;
+	// Deleting the column also deletes what was typed, formatted or noted in it,
+	// which a protected sheet keeps even when calculated columns are allowed.
+	const removed = collectOverlays(overlayKeysOfColumn, state.calculatedColumns[index].key);
+	const kindOf = { formulas: "content", values: "content", notes: "note", formats: "format" };
+	const refused = Object.keys(kindOf).filter((name) => Object.keys(removed[name] || {}).length).map((name) => kindOf[name]).find((kind) => editRefusal(kind));
+	if (refused) {
+		refuseEdit(refused);
+		return;
+	}
 	const before = calculatedState();
 	const [column] = state.calculatedColumns.splice(index, 1);
-	const removed = collectOverlays(overlayKeysOfColumn, column.key);
 	Object.assign(state.columnLayout, columnLayoutWithout(state.columnLayout, column.key));
 	for (const overlay of [state.formulas, state.values, state.formats, state.notes]) {
 		for (const key of overlayKeysOfColumn(overlay, column.key)) delete overlay[key];

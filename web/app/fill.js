@@ -10,6 +10,7 @@ import { sourceCoordinateForFill } from "./selection.js";
 import { formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
 import { commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, renderSelection, renderSelectionSummary, selectionBounds } from "./grid-selection.js";
+import { refuseEdit } from "./protection.js";
 
 function seriesForFill(sourceBounds, direction, row, column, cache) {
 	const cacheKey = direction === "up" || direction === "down" ? `column:${column}` : `row:${row}`;
@@ -60,6 +61,10 @@ export function prepareFillChanges(plan) {
 }
 
 export function applyFillPlan(plan, label = "Fill range") {
+	if (refuseEdit("content")) {
+		renderSelection(false);
+		return false;
+	}
 	let changes;
 	try {
 		changes = prepareFillChanges(plan);

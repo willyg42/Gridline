@@ -27,6 +27,7 @@ import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manag
 import { registerTextToColumns } from "./text-to-columns.js";
 import { registerFillByExample } from "./fill-by-example.js";
 import { registerPrint } from "./print.js";
+import { registerProtection } from "./protection.js";
 import { registerCellNotes } from "./cell-notes.js";
 import { registerPasteSpecial } from "./paste-special.js";
 import { registerValidation } from "./validation.js";
@@ -240,6 +241,7 @@ export function registerToolbarEvents() {
 	registerTextToColumns();
 	registerFillByExample();
 	registerPrint();
+	registerProtection();
 	registerCellNotes();
 	registerPasteSpecial();
 	registerValidation();

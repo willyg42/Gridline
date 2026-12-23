@@ -14,6 +14,25 @@ import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
 import { forgetTrace } from "./trace.js";
+import { editRefusal, refuseEdit } from "./protection.js";
+
+// protectedKind is what a recorded action changes, as sheet protection asks;
+// sorting, filtering and column layout are not protected.
+const protectedKind = (domain) => ({ content: "content", format: "format", note: "note", calculated: "calculated" })[domain] || "";
+
+// refusesAction tells the person when undoing or redoing `action` is refused.
+// Taking a calculated column away or back also takes away or brings back what
+// was typed, formatted or noted in it, so those count too.
+function refusesAction(action) {
+	const kind = protectedKind(action.domain);
+	if (!kind) return false;
+	if (refuseEdit(kind)) return true;
+	if (action.domain !== "calculated" || !action.removed) return false;
+	const kindOf = { formulas: "content", values: "content", notes: "note", formats: "format" };
+	const touched = Object.entries(action.removed).filter(([, part]) => part && typeof part === "object" && Object.keys(part).length).map(([name]) => kindOf[name]).filter(Boolean);
+	const refused = touched.find((touchedKind) => editRefusal(touchedKind));
+	return refused ? refuseEdit(refused) : false;
+}
 
 export function activeFormulaTarget() {
 	return { row: clampRow(state.selection.focusRow), column: clampColumn(state.selection.focusColumn) };
@@ -24,6 +43,10 @@ export function activeFormulaTarget() {
 // bar, focused, with the caret where the problem is, so it can be corrected.
 export function commitFormulaInput({ keepOnError = false } = {}) {
 	if (!state.page?.rows.length) return;
+	if (refuseEdit("content")) {
+		state.formulaEditing = false;
+		return;
+	}
 	const { row, column } = activeFormulaTarget();
 	const key = formulaCellKey(row, column);
 	const next = elements.formula.value.trim();
@@ -63,7 +86,7 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 // selected cell, a block or separate cells, as one undoable change. A
 // formula's relative references move with each cell, as when it is filled.
 export function commitFormulaToSelection() {
-	if (!state.page?.rows.length) return false;
+	if (!state.page?.rows.length || refuseEdit("content")) return false;
 	const cells = selectedCells();
 	if (cells.length > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");
@@ -123,6 +146,9 @@ function applyOverlay(key, overlay) {
 // A content action may also carry format changes (a paste that brings formats),
 // so one undo takes back both.
 export function commitEditAction(label, changes, domain = "content", formatChanges = []) {
+	// Every change to cells, formats and notes comes through here, so this is
+	// where a protected worksheet refuses them.
+	if (refuseEdit(protectedKind(domain))) return false;
 	const effective = effectiveChanges(changes);
 	const formats = domain === "content" ? effectiveChanges(formatChanges) : [];
 	if (!effective.length && !formats.length) return false;
@@ -147,11 +173,13 @@ function applyEditAction(action, property) {
 }
 
 export function undoEdit() {
-	const action = state.editUndo.pop();
+	const action = state.editUndo.at(-1);
 	if (!action) {
 		actions.showToast("Nothing to undo");
 		return;
 	}
+	if (refusesAction(action)) return;
+	state.editUndo.pop();
 	state.editRedo.push(action);
 	actions.showToast(`${action.label} undone`);
 	if (action.domain === "query") {
@@ -172,11 +200,13 @@ export function undoEdit() {
 }
 
 export function redoEdit() {
-	const action = state.editRedo.pop();
+	const action = state.editRedo.at(-1);
 	if (!action) {
 		actions.showToast("Nothing to redo");
 		return;
 	}
+	if (refusesAction(action)) return;
+	state.editRedo.pop();
 	state.editUndo.push(action);
 	actions.showToast(`${action.label} restored`);
 	if (action.domain === "query") {
@@ -197,7 +227,7 @@ export function redoEdit() {
 }
 
 export function clearSelectionOverlays(label = "Clear range") {
-	if (!state.page?.rows.length) return;
+	if (!state.page?.rows.length || refuseEdit("content")) return;
 	const cells = selectedCells();
 	if (cells.length > 10000) {
 		actions.showToast("Range edits are limited to 10,000 cells at a time");
@@ -215,7 +245,7 @@ export function clearSelectionOverlays(label = "Clear range") {
 }
 
 export function focusFormulaBar() {
-	if (!state.page?.rows.length) return;
+	if (!state.page?.rows.length || refuseEdit("content")) return;
 	state.formulaEditing = true;
 	elements.formula.focus();
 	elements.formula.select();
@@ -224,7 +254,7 @@ export function focusFormulaBar() {
 // startTypingInCell replaces the active cell's contents with text typed on the
 // grid and leaves the caret after it, so typing continues in the formula bar.
 export function startTypingInCell(text) {
-	if (!state.page?.rows.length) return;
+	if (!state.page?.rows.length || refuseEdit("content")) return;
 	elements.formula.value = text;
 	state.formulaEditing = true;
 	elements.formula.focus();

@@ -8,6 +8,7 @@ import { showToast } from "./toast.js";
 import { lastCopied, lastCopiedPayload, readPayload, requestPaste } from "./clipboard-actions.js";
 import { refuseSeparateCells } from "./grid-selection.js";
 import { pasteModes } from "./paste-special-model.js";
+import { editRefusal, refuseEdit } from "./protection.js";
 
 // What the dialog will paste: the clipboard text and, when it was copied in
 // Gridline, the block with its formulas and formats.
@@ -38,6 +39,8 @@ async function showPasteSpecial() {
 		return;
 	}
 	if (refuseSeparateCells("Paste Special")) return;
+	// Formats alone may be allowed on a protected sheet; anything else is refused when pasted.
+	if (editRefusal("content") && refuseEdit("format")) return;
 	source = await readSource();
 	if (!source || !source.text) {
 		showToast("Nothing to paste. Copy some cells first.");

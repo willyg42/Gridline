@@ -7,6 +7,13 @@ tags.
 
 ### Added
 
+- Protect a sheet: right-click a worksheet tab › Protect sheet… stops changes
+  to its cells, notes and data validation (typing, paste, fill, clear, undo),
+  optionally leaving formatting or calculated columns open. Selecting, copying,
+  sorting, filtering, pivots and exports still work; a refused change says how
+  to unprotect. The tab shows a lock and the protection is saved with the
+  workbook. It guards against accidents, not people: anyone with the workbook
+  can unprotect it, and there is no password.
 - Print (File › Print…, Ctrl+P): choose the paper (Letter, A4, Legal),
   orientation (automatic turns a wide table landscape), fit all columns on one
   page or actual size, headings repeated on every page, gridlines, row numbers

@@ -90,6 +90,24 @@ export async function run(page, baseUrl) {
 		await page.until("$('filterChips').hidden && cellText(0, 0) === 'ORD-0000000001' && cellText(1, 0) === 'ORD-0000000002' && cellText(1, 3) === 'Edited'", "the default view, with its edit, to return");
 	});
 
+	await step("protects a worksheet from changes from its tab, and unprotects it", async () => {
+		const tabMenu = (label) => `(() => { const tab = [...$('sheetTabs').children].find((t) => t.classList.contains('active')); const box = tab.getBoundingClientRect(); tab.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 5, clientY: box.top + 5 })); const item = [...document.querySelectorAll('.context-menu .menu-item')].find((b) => b.textContent === ${JSON.stringify(label)}); item?.click(); return Boolean(item); })()`;
+		assert(await page.eval(tabMenu("Protect sheet…")), "the tab's menu offers Protect sheet");
+		await page.until("$('protectDialog').open", "the protect dialog");
+		await page.eval("$('protectSubmitButton').click(); true");
+		await page.until("!$('protectDialog').open && [...$('sheetTabs').children].find((t) => t.classList.contains('active')).classList.contains('protected') && $('formulaValue').readOnly", "a locked tab and a read-only formula bar");
+		const before = await page.eval("cellText(2, 3)");
+		await page.eval("smokePick(2, 3); document.activeElement?.blur(); $('gridWrap').focus(); $('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })); true");
+		await page.until("/is protected, so its cells can't be changed/.test($('toast')?.textContent || document.querySelector('.toast')?.textContent || '')", "Delete to be refused with how to unprotect");
+		assert(await page.eval("cellText(2, 3)") === before, "the cell keeps its value");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("dataRows().length > 3 && [...$('sheetTabs').children].find((t) => t.classList.contains('active'))?.classList.contains('protected') && $('formulaValue').readOnly", "protection to survive a reload");
+		assert(await page.eval(tabMenu("Unprotect sheet")), "a protected tab's menu offers Unprotect sheet");
+		await page.until("!$('formulaValue').readOnly && ![...$('sheetTabs').children].some((t) => t.classList.contains('protected'))", "the worksheet unprotected");
+	});
+
 	await step("numbers, renames, and deletes worksheets by the rules", async () => {
 		const names = () => page.eval("[...$('sheetTabs').children].map((tab) => tab.textContent.trim())");
 		const activeName = () => page.eval("[...$('sheetTabs').children].find((tab) => tab.classList.contains('active'))?.textContent.trim()");

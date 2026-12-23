@@ -11,6 +11,7 @@ import { formatForCell, formulaCellKey, getCellValue, overlayForCell } from "./c
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
+import { refuseEdit } from "./protection.js";
 
 export const gridRangeClipboardType = "application/x-gridline-range+json";
 
@@ -105,6 +106,8 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 
 export function requestPaste(text, encodedPayload = "", options = {}) {
 	if (refuseSeparateCells("Paste")) return;
+	// Refused before the preview, so nobody confirms a paste that can't happen.
+	if (refuseEdit(validPasteMode(options.mode) === "formats" ? "format" : "content")) return;
 	let prepared;
 	try {
 		prepared = preparePaste(text, encodedPayload, options);
@@ -138,8 +141,12 @@ export function requestPaste(text, encodedPayload = "", options = {}) {
 }
 
 export function applyPreparedPaste(prepared) {
-	const label = prepared?.mode === "formats" ? "Paste formats" : "Paste";
-	if (!prepared || !commitEditAction(label, prepared.changes, "content", prepared.formatChanges)) {
+	const formatsOnly = prepared?.mode === "formats";
+	const label = formatsOnly ? "Paste formats" : "Paste";
+	// Pasting formats alone is a formatting change, which a protected sheet may allow.
+	if (refuseEdit(formatsOnly ? "format" : "content")) return;
+	const committed = prepared && (formatsOnly ? commitEditAction(label, prepared.formatChanges, "format") : commitEditAction(label, prepared.changes, "content", prepared.formatChanges));
+	if (!committed) {
 		showToast("Paste made no changes");
 		return;
 	}
