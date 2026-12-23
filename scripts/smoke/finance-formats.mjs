@@ -263,6 +263,16 @@ export async function run(page, baseUrl) {
 			const before = plain.find(([label]) => label === `${month} ${Number(year) - 1}`);
 			assert(entry.value === (before ? before[1] : 0), `${entry.label}: last year's value ${entry.value}`);
 		}
+		// With the months in Rows, a change is worked out from the month before.
+		await setShowAs("percentDiffFromPreviousRow");
+		await page.until("document.querySelector('#gridHead').textContent.includes('% difference from the previous row')", "the heading to say previous row");
+		const change = await read();
+		assert(change[0][1] === "—", `the first month has nothing before it: ${JSON.stringify(change[0])}`);
+		for (let index = 1; index < Math.min(change.length, plain.length); index++) {
+			const shown = Number(change[index][1].replace(/[+%FU\s,]/g, ""));
+			const expected = ((plain[index][1] - plain[index - 1][1]) / plain[index - 1][1]) * 100;
+			assert(/\.\d%/.test(change[index][1]) && Math.abs(shown - expected) < 0.06, `${change[index][0]}: ${change[index][1]} should be about ${expected.toFixed(1)}%`);
+		}
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

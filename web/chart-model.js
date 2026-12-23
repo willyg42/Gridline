@@ -109,7 +109,11 @@
 				return x === null || y === null ? null : { categoryIndex, seriesIndex, x, y };
 			})).filter(Boolean)
 			: [];
-		const shownMeasure = matrix.shownAsPercent?.(measure) ? { ...measure, format: "percent", decimals: measure.decimals ?? 1 } : measure;
+		// A percentage keeps one decimal unless the value's own format is
+		// Percentage (as percentDecimals in web/app/pivot-draft.js).
+		const ownDecimals = Number(measure.decimals);
+		const percentDecimals = measure.format === "percent" && Number.isInteger(ownDecimals) && ownDecimals >= 0 ? ownDecimals : 1;
+		const shownMeasure = matrix.shownAsPercent?.(measure) ? { ...measure, format: "percent", decimals: percentDecimals } : measure;
 		return {
 			config,
 			measure: shownMeasure,

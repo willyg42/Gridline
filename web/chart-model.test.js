@@ -116,3 +116,19 @@ test("chart categories read grouped dates as periods", () => {
 	const matrix = buildPivotMatrix({ leaf: { rows: [{ "business_date@month": "2025-10-01", [key]: 3 }, { "business_date@month": "2025-11-01", [key]: 4 }] } }, { rows: ["business_date@month"], columns: [], measures });
 	assert.deepEqual(buildChartData(matrix, { type: "line", measureIndex: 0 }).categories.map((category) => category.label), ["Oct 2025", "Nov 2025"]);
 });
+
+test("a value shown as the difference from the previous row compares each month with the one before it", () => {
+	const measures = [{ function: "sum", column: "sales", showAs: "percentDiffFromPreviousRow" }];
+	const key = aggregateKey(measures[0]);
+	const months = [["2026-01-01", 100], ["2026-02-01", 110], ["2026-03-01", 99]];
+	const matrix = buildPivotMatrix({
+		leaf: { rows: months.map(([month, value]) => ({ month, [key]: value })) },
+		rowTotals: { rows: months.map(([month, value]) => ({ month, [key]: value })) },
+		columnTotals: { rows: [] },
+		grandTotal: { rows: [{ [key]: 309 }] },
+	}, { rows: ["month"], columns: [], measures });
+	const data = buildChartData(matrix, { type: "line", measureIndex: 0 });
+	const [first, second, third] = data.series[0].values;
+	assert.equal(first, null, "the first month has nothing before it");
+	assert.ok(Math.abs(second - 0.1) < 1e-9 && Math.abs(third + 0.1) < 1e-9, `${second}, ${third}`);
+});

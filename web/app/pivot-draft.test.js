@@ -267,6 +267,11 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	const { showAsLabel, pivotLayout, nextLabelSort } = await import("./pivot-draft.js");
 	assert.equal(showAsLabel({ showAs: "percentOfRow" }), "% of row total");
 	assert.equal(showAsLabel({ showAs: "normal" }), "");
+	assert.equal(showAsLabel({ showAs: "percentDiffFromPreviousRow" }), "% difference from the previous row");
+	const { percentDecimals } = await import("./pivot-draft.js");
+	assert.equal(percentDecimals({ format: "currency", decimals: 0 }), 1, "a whole-dollar value still shows its % change to one decimal");
+	assert.equal(percentDecimals({ format: "percent", decimals: 2 }), 2);
+	assert.equal(percentDecimals({}), 1);
 	assert.equal(showAsLabel({}), "");
 	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "" });
 	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" });
@@ -366,7 +371,7 @@ test("a value's variance settings are read with safe defaults", async () => {
 	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", flagAbove: null });
 	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
 	assert.equal(varianceChoice(undefined).variance, false);
-	assert.equal(showAsOptions.length, 18, "normal, three shares, four variances, running total, three to-dates, three moving averages and three prior-year choices");
+	assert.equal(showAsOptions.length, 20, "normal, three shares, six variances, running total, three to-dates, three moving averages and three prior-year choices");
 });
 
 test("a value with a condition is named by it and needs a value to compare with", async () => {

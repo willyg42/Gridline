@@ -122,8 +122,20 @@
 	}
 
 	// varianceKinds are the "show values as" choices that compare a value with another one:
-	// with a second value in the same cell, or with the same value in the column before.
-	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPriorYear", "percentDiffFromPriorYear"];
+	// with a second value in the same cell, or with the same value in the column before or
+	// the row before.
+	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear"];
+
+	// previousRows maps each row of the hierarchy to the row before it among its
+	// siblings (the previous region within its year, or the previous month), for
+	// "difference from the previous row". The first of a group has none.
+	function previousRows(nodes, into = new Map()) {
+		(nodes || []).forEach((node, index) => {
+			if (index > 0) into.set(node.key, nodes[index - 1]);
+			previousRows(node.children, into);
+		});
+		return into;
+	}
 
 	// timeKinds are the "show values as" choices worked out along a time field: year to date,
 	// quarter to date and the trailing twelve months (running totals), the same period a
@@ -319,6 +331,7 @@
 		// the previous column. Values worked out along the time field are not
 		// reworked here and come back as they are, as do plain values.
 		const grandTotal = result?.grandTotal?.rows?.[0] || {};
+		const previousRow = previousRows(rows);
 		function shownValue(measure, rowKey, columnKey) {
 			const key = aggregateKey(measure);
 			const cell = cells.get(`${rowKey}\u001f${columnKey}`);
@@ -328,7 +341,10 @@
 			if (varianceKinds.includes(kind)) {
 				let base;
 				if (kind.endsWith("FromValue")) base = cell?.[measure.compareTo];
-				else {
+				else if (kind.endsWith("PreviousRow")) {
+					const before = previousRow.get(rowKey);
+					base = before ? (before.children?.length ? parentCells : cells).get(`${before.key}\u001f${columnKey}`)?.[key] : undefined;
+				} else {
 					const index = columns.findIndex((column) => column.key === columnKey);
 					base = index > 0 ? cells.get(`${rowKey}\u001f${columns[index - 1].key}`)?.[key] : undefined;
 				}
@@ -361,5 +377,5 @@
 		};
 	}
 
-	return { aggregateKey, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });
