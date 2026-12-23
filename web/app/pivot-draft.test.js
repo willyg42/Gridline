@@ -427,3 +427,15 @@ test("a pivot filter's value list covers the rows the pivot does, less its own c
 	const plain = pivotValueRequest({ source: "DB.S.T", search: "", searchColumns: ["status"], filters: [], calculatedColumns: [], pivotFilters: [] }, "region", "");
 	assert.deepEqual([plain.pivotFilters, plain.rowSearch, plain.rowSearchColumns], [undefined, undefined, undefined], "nothing extra is sent");
 });
+
+test("a sort by value made on one set of rows is not carried to new row fields", async () => {
+	const { withoutCarriedSort } = await import("./pivot-draft.js");
+	const sort = { measureIndex: 0, direction: "desc", limit: 0, operator: "", value: 0 };
+	const applied = { rows: ["region"], rowRule: sort };
+	assert.equal(withoutCarriedSort({ rows: ["business_date@week"], rowRule: sort }, applied).rowRule, null, "weeks come back in date order");
+	assert.deepEqual(withoutCarriedSort({ rows: ["region"], rowRule: sort }, applied).rowRule, sort, "the same rows keep their sort");
+	const top = { ...sort, limit: 5 };
+	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: top }, { rows: ["region"], rowRule: top }).rowRule, top, "a Top 5 stays");
+	const chosen = { ...sort, direction: "asc" };
+	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: chosen }, applied).rowRule, chosen, "a sort chosen with the new rows stays");
+});

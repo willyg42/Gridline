@@ -23,7 +23,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
@@ -740,7 +740,7 @@ function applyPivot({ keepOpen = false } = {}) {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
-	adoptPivot(appliedShape(draft));
+	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
 	loadPivot();

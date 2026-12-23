@@ -189,6 +189,46 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("a sort by a total can be turned off, and new row fields come back in their own order", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			field('Net sales').querySelector('input[type=checkbox]').click();
+			await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		const sumHeading = "[...document.querySelectorAll('#gridHead th.pivot-total-cell')].find((th) => th.textContent.includes('Net sales'))";
+		await page.until(`!$('pivotBanner').hidden && Boolean(${sumHeading}) && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 6`, "a Region pivot with Sum of Net sales", 30000);
+		const labels = () => page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label')].map((l) => l.textContent.replace(/[▶▼↗]/g, '').trim()).join(',')");
+		const original = await labels();
+		await page.eval(`${sumHeading}.click(); true`);
+		await page.until(`${sumHeading}.textContent.includes('↓') && !$('pivotBanner').hidden && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 6`, "rows sorted by Net sales", 30000);
+		const sorted = await labels();
+		assert(sorted !== original, `the sort reorders the regions: ${sorted}`);
+		// Default row order in the panel turns it off, and the regions come back as they were.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			$('pivotSortMeasure').value = '-1'; fire($('pivotSortMeasure'), 'change'); await wait(30);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until(`!${sumHeading}.textContent.includes('↓') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 6`, "the sort off", 30000);
+		assert(await labels() === original, `the regions are back in their own order: ${await labels()} (was ${original})`);
+		// Sorted again, then Status put in place of Region: the statuses come in their own order, unsorted.
+		await page.eval(`${sumHeading}.click(); true`);
+		await page.until(`${sumHeading}.textContent.includes('↓')`, "sorted again", 30000);
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			field('Region').querySelector('input[type=checkbox]').click(); await wait(30);
+			[...field('Status').querySelectorAll('button')].find((b) => b.textContent === 'Row').click(); await wait(30);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until(`$('pivotBannerText').textContent.startsWith('Pivot: Status') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 3`, "a Status pivot", 30000);
+		assert(!(await page.eval(`${sumHeading}.textContent`)).includes("↓"), "the sort made on the regions is not carried to the statuses");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("shows values as a share of the total, hides totals, and sorts rows by label", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

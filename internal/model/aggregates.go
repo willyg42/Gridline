@@ -457,7 +457,9 @@ func ApplyPivotRowRule(result *PivotResult, spec PivotSpec, levelTotals []map[st
 	for index, row := range filtered {
 		allowed[pivotRowTuple(row, spec.Rows)] = index
 	}
-	leaves := result.Leaf.Rows[:0]
+	// A new slice: the result's rows may be shared with a cache, which must
+	// keep them in the order the warehouse gave them.
+	leaves := make([]map[string]any, 0, len(result.Leaf.Rows))
 	for _, row := range result.Leaf.Rows {
 		if _, found := allowed[pivotRowTuple(row, spec.Rows)]; found {
 			leaves = append(leaves, row)
