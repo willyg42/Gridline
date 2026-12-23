@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- On Snowflake, calculated columns are pivot fields: group rows or columns by
+  one, sum, average, count or rank by one, filter the pivot by one, and drill
+  into it. Snowflake works them out once, before grouping.
 - Pivot cells can be selected and copied like a sheet's: click, drag or
   Shift+click a block, move with the arrow keys (Shift extends, Ctrl jumps to
   the edge), Ctrl+A for the whole pivot, and Ctrl+C to copy it as shown. The

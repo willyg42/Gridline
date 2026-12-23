@@ -52,12 +52,12 @@ func (windows *measureWindows) from(source, searchSQL, filterSQL string) (string
 // timeMeasureExpression compiles a sum combined across time. A condition's
 // predicate may appear more than once, so its arguments are repeated in the
 // order the text uses them.
-func (provider *Provider) timeMeasureExpression(measure model.AggregateMeasure, predicate string, predicateArgs []any, windows *measureWindows) (string, []any, error) {
-	column, found := provider.resolveColumn(measure.Column)
+func (provider *Provider) timeMeasureExpression(measure model.AggregateMeasure, predicate string, predicateArgs []any, windows *measureWindows, scope columnScope) (string, []any, error) {
+	column, found := provider.resolveIn(scope, measure.Column)
 	if !found {
 		return "", nil, fmt.Errorf("unknown measure column %q", measure.Column)
 	}
-	dateColumn, found := provider.resolveColumn(measure.TimeColumn)
+	dateColumn, found := provider.resolveIn(scope, measure.TimeColumn)
 	if !found {
 		return "", nil, fmt.Errorf("unknown date column %q", measure.TimeColumn)
 	}

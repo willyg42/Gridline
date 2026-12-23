@@ -113,7 +113,11 @@ test("a field dropped on Values becomes a sum or a count, and moves out of its a
 	state.pivotDraft.measures.pop();
 	state.pivotDraggedField = "Margin";
 	elements.pivotValuesZone.fire("drop");
-	assert.match(elements.pivotHint.textContent, /Only table fields/, "a calculated column cannot be summarized");
+	assert.match(elements.pivotHint.textContent, /worked out in the browser/, "without warehouse formulas a calculated column cannot be summarized");
+	state.page = { ...(state.page || {}), supportsWarehouseFormulas: true };
+	elements.pivotValuesZone.fire("drop");
+	assert.deepEqual(picked(), ["sum:Sales", "count:Status", "sum:Margin"], "with them, a calculated number column is summed like any other");
+	state.page = { ...state.page, supportsWarehouseFormulas: false };
 });
 
 test("the remove button takes a field off its axis", () => {

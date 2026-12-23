@@ -57,6 +57,10 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	if err != nil {
 		return pivotQueryPlan{}, err
 	}
+	scope, calculatedSource, err := pivotCalculatedScope(spec, calculationLookup)
+	if err != nil {
+		return pivotQueryPlan{}, err
+	}
 	filterSQL, filterArgs, err := provider.buildFilterPredicatesWithCalculations(spec.Filters, calculationLookup)
 	if err != nil {
 		return pivotQueryPlan{}, err
@@ -70,7 +74,7 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	// date is an expression, so it is given an alias there.
 	dimensionRef := make([]string, len(dimensionKeys))
 	for index, key := range dimensionKeys {
-		column, expression, err := provider.resolveDimension(key)
+		column, expression, err := provider.resolveDimension(key, scope)
 		if err != nil {
 			return pivotQueryPlan{}, err
 		}
@@ -136,7 +140,7 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 	measureColumns := make([]model.Column, len(spec.Measures))
 	var measureArgs []any
 	for index, measure := range spec.Measures {
-		expression, expressionArgs, column, err := provider.aggregateMeasureExpression(measure, calculationLookup, windows)
+		expression, expressionArgs, column, err := provider.aggregateMeasureExpression(measure, calculationLookup, windows, scope)
 		if err != nil {
 			return pivotQueryPlan{}, err
 		}
@@ -147,7 +151,11 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		measureColumns[index] = column
 	}
 
-	fromSQL, whereSearch, whereFilter := windows.from(provider.source, searchSQL, filterSQL)
+	source := provider.source
+	if calculatedSource.SQL != "" {
+		source = calculatedSourceName
+	}
+	fromSQL, whereSearch, whereFilter := windows.from(source, searchSQL, filterSQL)
 	groupingAlias := quoteSnowflakeIdentifier("__grouping_id")
 	innerProjection := make([]string, 0, len(dimensionSQL)+len(measureSQL)+1)
 	for index, expression := range dimensionSQL {
@@ -255,6 +263,12 @@ ORDER BY p.%s, %s`,
 	} else {
 		args = append(args, outputCap)
 	}
+	if calculatedSource.SQL != "" {
+		// The calculated columns come first, in a query of their own, so their
+		// arguments lead too.
+		query = "WITH " + calculatedSourceName + " AS (\n  SELECT *, " + calculatedSource.SQL + "\n  FROM " + provider.source + "\n),\n" + strings.TrimPrefix(query, "WITH ")
+		args = append(append([]any(nil), calculatedSource.Args...), args...)
+	}
 	return pivotQueryPlan{
 		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns,
 		LeafMask: 0, RowTotalMask: columnMask, ColumnTotalMask: rowMask, GrandTotalMask: columnMask | rowMask,
@@ -265,8 +279,8 @@ ORDER BY p.%s, %s`,
 // aggregates only the rows that meet it (CASE WHEN ... THEN value END, which
 // the aggregate functions skip when it is NULL); the returned arguments belong
 // to that condition, and appear in the query where the expression does.
-func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeasure, calculations map[string]compiledCalculation, windows *measureWindows) (string, []any, model.Column, error) {
-	expression, column, err := provider.plainMeasureExpression(measure)
+func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeasure, calculations map[string]compiledCalculation, windows *measureWindows, scope columnScope) (string, []any, model.Column, error) {
+	expression, column, err := provider.plainMeasureExpression(measure, scope)
 	if err != nil {
 		return "", nil, model.Column{}, err
 	}
@@ -278,7 +292,7 @@ func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeas
 		}
 	}
 	if measure.TimeRule != "" {
-		expression, args, err := provider.timeMeasureExpression(measure, predicate, args, windows)
+		expression, args, err := provider.timeMeasureExpression(measure, predicate, args, windows, scope)
 		return expression, args, column, err
 	}
 	if strings.EqualFold(measure.Function, "ratio") {
@@ -304,13 +318,13 @@ func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeas
 	return expression[:open] + "(CASE WHEN " + predicate + " THEN " + inner + " END)", args, column, nil
 }
 
-func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure) (string, model.Column, error) {
+func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure, scope columnScope) (string, model.Column, error) {
 	function := strings.ToLower(measure.Function)
 	expression := "COUNT(*)"
 	metadata := model.Column{Label: "Rows", Type: "number", Width: 150}
 	denominatorLabel := ""
 	if function != "count" || strings.TrimSpace(measure.Column) != "" {
-		column, found := provider.resolveColumn(measure.Column)
+		column, found := provider.resolveIn(scope, measure.Column)
 		if !found {
 			return "", model.Column{}, fmt.Errorf("unknown measure column %q", measure.Column)
 		}
@@ -335,7 +349,7 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure)
 		case "max":
 			expression = "MAX(TO_DOUBLE(" + identifier + "))"
 		case "ratio":
-			denominator, found := provider.resolveColumn(measure.Denominator)
+			denominator, found := provider.resolveIn(scope, measure.Denominator)
 			if !found {
 				return "", model.Column{}, fmt.Errorf("unknown measure column %q", measure.Denominator)
 			}

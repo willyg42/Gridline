@@ -16,7 +16,11 @@ import { activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
-import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, reconcileMeasure, splitDimension, usesAnyField } from "./field-keys.js";
+import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBucket, months, withFiscalStart, dimensionLabel, numericColumns, pivotFieldUsable, reconcileMeasure, splitDimension, usesAnyField } from "./field-keys.js";
+
+// warehouseFormulas says whether Snowflake works out calculated columns here,
+// so a pivot can group by and summarize them.
+const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
@@ -126,8 +130,8 @@ function addValueFromField(key) {
 	if (!draft || !key) return;
 	const { column: columnKey } = splitDimension(key);
 	const column = state.availableColumns.find((candidate) => candidate.key === columnKey);
-	if (!column || column.calculated) {
-		elements.pivotHint.textContent = "Only table fields can be summarized as values.";
+	if (!column || !pivotFieldUsable(column, warehouseFormulas())) {
+		elements.pivotHint.textContent = "A calculated column is worked out in the browser here, so it cannot be summarized as a value.";
 		return;
 	}
 	if (draft.measures.length >= maximumPivotMeasures) {
@@ -135,7 +139,7 @@ function addValueFromField(key) {
 		return;
 	}
 	// The same field may be a value more than once, as Sum and as its % change.
-	const measure = measureForField(columnKey, numericColumns([column]).length > 0);
+	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0);
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures.push(measure);
@@ -227,7 +231,7 @@ function setLayoutOption(field, value) {
 function toggleFieldUse(column, key, checked) {
 	const draft = state.pivotDraft;
 	if (!draft) return;
-	const next = checked ? tickField(draft, column.key, key, numericColumns([column]).length > 0) : untickField(draft, column.key);
+	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0) : untickField(draft, column.key);
 	if (next.refused) {
 		renderPivotPanel();
 		elements.pivotHint.textContent = next.refused;
@@ -243,7 +247,7 @@ let suggestionController = null;
 let filterColumnSignature = "";
 
 function filterColumns() {
-	return state.availableColumns.filter((column) => !column.calculated);
+	return state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 }
 
 function renderPivotFilters(draft) {
@@ -368,7 +372,7 @@ function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	elements.pivotFields.replaceChildren();
-	for (const column of pivotFields(state.availableColumns, elements.pivotFieldSearch.value)) {
+	for (const column of pivotFields(state.availableColumns, elements.pivotFieldSearch.value, warehouseFormulas())) {
 		const field = document.createElement("div");
 		field.className = "pivot-field";
 		field.draggable = true;
@@ -390,7 +394,7 @@ function renderPivotPanel() {
 		tick.type = "checkbox";
 		tick.checked = Boolean(fieldUsage(draft, column.key));
 		tick.setAttribute("aria-label", `Use ${column.label}`);
-		tick.title = numericColumns([column]).length > 0 ? `Show the total of ${column.label}` : `Group rows by ${column.label}`;
+		tick.title = numericColumns([column], warehouseFormulas()).length > 0 ? `Show the total of ${column.label}` : `Group rows by ${column.label}`;
 		tick.addEventListener("change", () => toggleFieldUse(column, pickedKey(), tick.checked));
 		field.append(tick, name);
 		if (column.type === "date") field.append(bucketSelect(column.label, fieldBuckets.get(column.key) || "", (bucket) => fieldBuckets.set(column.key, bucket)));
@@ -494,15 +498,15 @@ function buildPivotMeasureControl(measure, index) {
 // openValueSettings edits one value live: each change is written to the draft
 // value, and the panel is redrawn when the dialog closes.
 function openValueSettings(measure) {
-	const numeric = numericColumns(state.availableColumns);
+	const numeric = numericColumns(state.availableColumns, warehouseFormulas());
 	// A count can count any field's non-blank values; other summaries need numbers.
-	const countable = state.availableColumns.filter((column) => !column.calculated);
+	const countable = state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 	const dialog = elements.pivotValueDialog;
 	const fillColumns = (fn) => elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...(usesAnyField(fn) ? countable : numeric).map((column) => new Option(column.label, column.key)));
 	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
 	fillColumns(measure.function);
 	// A ratio's denominator, and a sum's rule across dates with its date field.
-	const dateColumns = state.availableColumns.filter((column) => column.type === "date" && !column.calculated);
+	const dateColumns = state.availableColumns.filter((column) => column.type === "date" && pivotFieldUsable(column, warehouseFormulas()));
 	elements.pivotValueDenominator.replaceChildren(...numeric.map((column) => new Option(column.label, column.key)));
 	elements.pivotValueDenominator.value = measure.denominator && numeric.some((column) => column.key === measure.denominator) ? measure.denominator : numeric.find((column) => column.key !== measure.column)?.key || numeric[0]?.key || "";
 	elements.pivotValueTimeRule.replaceChildren(...timeRules.map(([value, label]) => new Option(label, value)));
@@ -519,7 +523,7 @@ function openValueSettings(measure) {
 	};
 	fillCompare();
 	// "Only rows where": a condition limiting this value to some rows. Lists of values are not offered.
-	const conditionColumns = state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas);
+	const conditionColumns = state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 	elements.pivotValueWhenColumn.replaceChildren(new Option("All rows", ""), ...conditionColumns.map((column) => new Option(column.label, column.key)));
 	const fillWhenOperators = () => {
 		const field = conditionColumns.find((column) => column.key === elements.pivotValueWhenColumn.value);

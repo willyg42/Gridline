@@ -444,6 +444,11 @@ happen. Anything else is a finding.
 - A value of Count distinct of Restaurant by Region gives each region's number
   of different restaurants (the grand total is the whole table's, not the sum
   of the regions); Median of Transactions sits between its Minimum and Maximum.
+- On Snowflake, add a calculated text column (`=IF([NET_SALES] > 2000, "High", "Low")`)
+  and a number column (`=[NET_SALES] / [TRANSACTIONS]`): both are in the pivot's
+  field list; grouping by the first with the Average of the second gives one row
+  per band whose counts add up to the table, and drilling into a band filters
+  the new sheet by it.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
