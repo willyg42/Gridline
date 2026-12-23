@@ -107,6 +107,10 @@ func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) 
 	if !ok {
 		return model.AggregateResult{}, errors.New("aggregation is not enabled for this data provider")
 	}
+	// Validation tidies the spec's lists in place; copies keep the caller's
+	// lists, which requests running together may share, untouched.
+	spec.Dimensions, spec.Measures, spec.Filters = slices.Clone(spec.Dimensions), slices.Clone(spec.Measures), slices.Clone(spec.Filters)
+	spec.SearchColumns, spec.CalculatedColumns = slices.Clone(spec.SearchColumns), slices.Clone(spec.CalculatedColumns)
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
