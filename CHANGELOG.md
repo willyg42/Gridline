@@ -140,6 +140,10 @@ tags.
 - With months (or other periods) across a pivot's columns, the grand total row
   and subtotal rows show a moving average, running total, year to date or same
   period last year from their own totals; before, they were blank.
+- On a wide pivot scrolled right, the heading above the pinned row labels stays
+  in place instead of being covered by the headings scrolling under it.
+- When a filter or sort change takes the selection back to A1, column A comes
+  into view with it.
 - A pivot's subtotal rows show their values when the pivot is too big to show
   whole (Restaurant by Business date, say), and averages, medians and distinct
   counts have subtotals: Snowflake works each outer row field's subtotals out.
