@@ -81,7 +81,7 @@
 		const allSeries = matrix.columns || [];
 		const categories = allCategories.slice(0, maxCategories).map((node) => ({
 			key: node.key,
-			label: node.path?.map(({ value }) => value === null || value === "" ? "Blank" : String(value)).join(" · ") || node.label,
+			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
 		}));
 		const series = allSeries.slice(0, maxSeries).map((column) => ({
@@ -89,8 +89,9 @@
 			label: column.label,
 			path: (column.path || []).map((part) => ({ ...part })),
 			values: categories.map((category) => {
-				const value = matrix.cells.get(`${category.key}\u001f${column.key}`)?.[measureKey];
-				return Number.isFinite(Number(value)) ? Number(value) : null;
+				// A value shown as a share or a change is drawn as the grid shows it.
+				const value = matrix.shownValue ? matrix.shownValue(measure, category.key, column.key) : matrix.cells.get(`${category.key}\u001f${column.key}`)?.[measureKey];
+				return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 			}),
 		}));
 		const total = matrix.grandTotal?.[measureKey];
@@ -108,9 +109,10 @@
 				return x === null || y === null ? null : { categoryIndex, seriesIndex, x, y };
 			})).filter(Boolean)
 			: [];
+		const shownMeasure = matrix.shownAsPercent?.(measure) ? { ...measure, format: "percent", decimals: measure.decimals ?? 1 } : measure;
 		return {
 			config,
-			measure,
+			measure: shownMeasure,
 			measureKey,
 			yMeasure: yMeasure || null,
 			yMeasureKey,

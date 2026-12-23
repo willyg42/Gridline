@@ -229,7 +229,9 @@ export function renderPivotGrid() {
 		const other = matrix.measures.find((item) => matrix.aggregateKey(item) === measure.compareTo);
 		return other && base.includes("another value") ? base.replace("another value", valueLabel(other, measure.compareTo)) : base;
 	};
-	const heading = (measure, key) => `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`;
+	// A value given its own name is shown by that name alone ("MoM %"); its
+	// settings still say how it is worked out.
+	const heading = (measure, key) => (measureName(measure.name) ? valueLabel(measure, key) : `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`);
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
 	corner.className = "row-number";

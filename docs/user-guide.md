@@ -552,7 +552,10 @@ and calculated columns; the data worksheet is left as it was.
   status); on an outer field it keeps the top members with every row beneath
   them. In Row ranking and filter, Rank chooses the field, or Whole rows to rank
   each full row.
-- Date fields can be grouped by day, week, month, quarter or year.
+- Date fields can be grouped by day, week, month, quarter or year, and read as
+  periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
+  label still runs in date order. A value you rename is headed by its new name
+  alone, such as *Oct 2025 · MoM %*.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts
@@ -560,9 +563,13 @@ and calculated columns; the data worksheet is left as it was.
 **Chart** makes a bar, stacked bar, line, pie, donut, scatter or KPI chart from
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. Titles, legends, labels and widths are saved;
-the numbers are not, so a chart always shows the current pivot. A chart draws at
-most 30 categories and 8 series, and says so when it leaves some out. Click a
-bar, slice, point or KPI to see its rows.
+the numbers are not, so a chart always shows the current pivot. A value shown as
+a share of a total or a difference (its **Show values as**) is drawn that way,
+in percent where the grid shows percent. A line chart draws up to 100
+categories (a year of weeks), other charts 30, and 8 series; a chart says so
+when it leaves some out. Left empty, the title is the value and the row fields,
+such as *Sum of Net sales by Business date (week)*, and the title box shows it.
+Click a bar, slice, point or KPI to see its rows.
 
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that

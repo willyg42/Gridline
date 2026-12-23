@@ -12,6 +12,7 @@ import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
 import { suggestedChart } from "./chart-table.js";
+import { dimensionLabel } from "./field-keys.js";
 import {
 	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
 } from "./chart-view.js";
@@ -20,7 +21,8 @@ import {
 // is saved until Save; closing the panel drops it.
 let preview = null;
 
-const columnLabel = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
+// A field's name as people read it, with its date grouping: "Business date (week)".
+const columnLabel = (key) => dimensionLabel(state.availableColumns, key);
 
 // chartDock is the open worksheet's dock settings, saved with the workbook.
 function chartDock() {
@@ -226,6 +228,9 @@ function updateChartDialogOptions() {
 	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
+	// The title box shows the title the chart gets when it is left empty.
+	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
+	elements.chartTitle.placeholder = measure ? chartTitleText({}, pivotMeasureLabel(measure), state.pivot.rows.map(columnLabel)) : "Chart title";
 }
 
 // chartFromForm is the chart the settings describe.
@@ -298,6 +303,7 @@ export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
+	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
 	elements.chartForm.addEventListener("input", previewChart);
 	elements.chartForm.addEventListener("change", previewChart);
 	elements.chartDialog.addEventListener("close", () => {
