@@ -280,6 +280,27 @@ export async function run(page, baseUrl) {
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
+
+	await step("with months across the columns, the grand total row shows its moving average", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			const date = field('Business date'); const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			field('Net sales').querySelector('input[type=checkbox]').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueShowAs').value = 'movingAverage3'; fire($('pivotValueShowAs'), 'change'); await wait(30);
+			$('pivotValueDialog').close(); await wait(30);
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody tr.pivot-total-row') && document.querySelectorAll('#gridHead th').length > 5", "a Region by month pivot of the moving average", 30000);
+		const totals = await page.eval("[...document.querySelectorAll('#gridBody tr.pivot-total-row td.pivot-value:not(.pivot-total-cell)')].map((td) => td.textContent)");
+		// The first two months have no three-month window; from the third the average is shown.
+		assert(totals.length >= 3 && totals[0] === "—" && totals[1] === "—" && totals.slice(2).every((text) => /\d/.test(text)), `the grand total row averages its own totals: ${JSON.stringify(totals.slice(0, 5))}`);
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });
