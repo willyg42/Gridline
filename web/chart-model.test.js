@@ -116,3 +116,20 @@ test("chart categories read grouped dates as periods", () => {
 	const matrix = buildPivotMatrix({ leaf: { rows: [{ "business_date@month": "2025-10-01", [key]: 3 }, { "business_date@month": "2025-11-01", [key]: 4 }] } }, { rows: ["business_date@month"], columns: [], measures });
 	assert.deepEqual(buildChartData(matrix, { type: "line", measureIndex: 0 }).categories.map((category) => category.label), ["Oct 2025", "Nov 2025"]);
 });
+
+test("a pie of values shown as a share draws each row's share, not its raw total", () => {
+	const measures = [{ function: "sum", column: "sales", showAs: "percentOfGrand" }];
+	const key = aggregateKey(measures[0]);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "Central", [key]: 30 }, { region: "West", [key]: 10 }] },
+		rowTotals: { rows: [{ region: "Central", [key]: 30 }, { region: "West", [key]: 10 }] },
+		columnTotals: { rows: [] },
+		grandTotal: { rows: [{ [key]: 40 }] },
+	}, { rows: ["region"], columns: [], measures });
+	const data = buildChartData(matrix, { type: "pie", measureIndex: 0 });
+	assert.deepEqual(data.totals, [0.75, 0.25]);
+	const [central, west] = data.categories.map((category) => category.key);
+	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "percentOfRow" }, central), 1, "a row is all of its own total");
+	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "diffFromPreviousColumn" }, central), null);
+	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "normal" }, west), 10);
+});

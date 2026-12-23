@@ -6,6 +6,7 @@
 import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
+import { aggregateKey as measureKeyOf } from "./globals.js";
 
 export const maximumPivotRows = 4;
 export const maximumPivotColumns = 3;
@@ -45,6 +46,22 @@ export function varianceChoice(measure) {
 
 // showAsLabel is the short note added to a value's heading, or "" for normal.
 export const showAsLabel = (measure) => showAsOptions.find(([value]) => value === measure?.showAs && value !== "normal")?.[1] || "";
+
+// shownMeasureLabel names a value wherever values are listed (the Values
+// chips, the chart's value lists, the sort list), as its heading does: a
+// custom name alone, or else the default name and how it is shown, naming the
+// value it is compared with, as in "Sum of Net sales (Difference from Budget)".
+// Two values of one field shown differently can then be told apart.
+export function shownMeasureLabel(measure, measures, columns) {
+	if (measureName(measure.name)) return measureName(measure.name);
+	const base = defaultMeasureLabel(measure, columns);
+	let shown = showAsLabel(measure);
+	if (shown.includes("another value")) {
+		const other = (measures || []).find((item) => item !== measure && measureKeyOf(item) === measure.compareTo);
+		if (other) shown = shown.replace("another value", measureLabel(other, columns));
+	}
+	return shown ? `${base} (${shown})` : base;
+}
 
 // pivotLayout reads how the pivot is laid out: the total and subtotal switches
 // (each on unless saved off), compact or tabular, and where subtotals sit.
