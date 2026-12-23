@@ -41,7 +41,7 @@ func (t table) cycleTotals(spec model.QuerySpec, request model.TotalsRequest) (m
 			return model.Totals{Unavailable: true}, nil
 		}
 	}
-	if dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, involved...) {
+	if t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, involved...) {
 		return model.Totals{Unavailable: true}, nil
 	}
 	criteria := make([]model.Criterion, len(request.When))

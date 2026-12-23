@@ -16,12 +16,12 @@ func (Provider) DataEdge(_ context.Context, spec model.QuerySpec, request model.
 	}
 	rows := RowCount
 	if spec.Search != "" || len(spec.Filters) > 0 {
-		if dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
-			return model.DataEdgeResult{}, model.ErrDataEdgeUnsupported
-		}
 		t, err := tableFor(spec.CalculatedColumns)
 		if err != nil {
 			return model.DataEdgeResult{}, err
+		}
+		if t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+			return model.DataEdgeResult{}, model.ErrDataEdgeUnsupported
 		}
 		rows = t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters).rows
 	}

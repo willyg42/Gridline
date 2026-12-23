@@ -87,7 +87,6 @@ func TestDemoCalculatedColumnsReadEachOtherAndRefuseWhatCannotWork(t *testing.T)
 		t.Fatalf("column = %#v", column)
 	}
 	for expression, message := range map[string]string{
-		`=LEFT([Order ID], 3)`:        "order ID",
 		`=[Missing] + 1`:              "unknown column",
 		`=LOOKUP("a", "b", "c", "d")`: "only one",
 		`=TEXT([Net sales], "0.0x")`:  "does not support",
@@ -180,5 +179,32 @@ func TestDemoCalculatedColumnsFilterSumAndGroupTheWholeTable(t *testing.T) {
 	values, err := Provider{}.DistinctValues(ctx, model.DistinctValueSpec{Column: "__calculated__band", CalculatedColumns: ticketSpecs})
 	if err != nil || len(values.Values) != 2 {
 		t.Fatalf("distinct values = %+v, %v", values, err)
+	}
+}
+
+func TestADemoCalculationThatReadsTheOrderIDIsSummarizedLikeTheOrderID(t *testing.T) {
+	ctx := context.Background()
+	specs := []model.CalculatedColumnSpec{
+		{Key: "__calculated__number", Name: "Number", Expression: `=VALUE(TEXTAFTER([Order ID], "-"))`, Type: "number"},
+		{Key: "__calculated__even", Name: "Even", Expression: `=IF(MOD([Number], 2) = 0, "Even", "Odd")`, Type: "text"},
+	}
+	table, err := tableFor(specs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := table.row(41); row["__calculated__number"] != 42.0 || row["__calculated__even"] != "Even" {
+		t.Fatalf("row 41 = %#v", row)
+	}
+	if !table.readsOrderID("__calculated__even") || table.readsOrderID("region") {
+		t.Fatal("a calculation reading one that reads the order ID depends on it too")
+	}
+	filters := []model.Filter{{Column: "__calculated__even", Operator: "equals", Value: "Even"}}
+	page, err := Provider{}.QueryAt(ctx, model.QuerySpec{Limit: 10, Filters: filters, CalculatedColumns: specs}, 0)
+	if err != nil || len(page.Rows) != 10 || page.Rows[0]["__calculated__even"] != "Even" {
+		t.Fatalf("page = %#v, %v", page.Rows, err)
+	}
+	totals, err := Provider{}.Totals(ctx, model.QuerySpec{CalculatedColumns: specs}, model.TotalsRequest{Columns: []string{"__calculated__number"}})
+	if err != nil || !totals.Unavailable {
+		t.Fatalf("totals of a column read from the order ID need every row: %+v, %v", totals, err)
 	}
 }

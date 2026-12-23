@@ -98,7 +98,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	for index, key := range involved {
 		involved[index], _ = model.SplitDimension(key)
 	}
-	byOrderID := dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
+	byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
 	err = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			return nil

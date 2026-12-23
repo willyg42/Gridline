@@ -43,16 +43,16 @@ func (t table) visitCycle(byOrderID bool, visit func(index int64, row map[string
 }
 
 // dependsOnOrderID reports whether a view's matching rows or its result
-// depend on the order ID: a filter on it, a search that could match one, or the
-// order ID among the columns summarized.
-func dependsOnOrderID(search string, searchColumns []string, filters []model.Filter, columns ...string) bool {
+// depend on the order ID: a filter on it or on a calculated column that reads
+// it, a search that could match one, or such a column among those summarized.
+func (t table) dependsOnOrderID(search string, searchColumns []string, filters []model.Filter, columns ...string) bool {
 	for _, column := range columns {
-		if column == "order_id" {
+		if t.readsOrderID(column) {
 			return true
 		}
 	}
 	for _, filter := range filters {
-		if filter.Column == "order_id" {
+		if t.readsOrderID(filter.Column) {
 			return true
 		}
 	}

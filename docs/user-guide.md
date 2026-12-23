@@ -474,8 +474,9 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 **Pivot** opens a new worksheet beside your data, with the same table, filters
 and calculated columns; the data worksheet is left as it was. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
-value, filter the pivot by it, and drill into it. (In the demo data a calculated
-column cannot use the order ID, which is different on every row.)
+value, filter the pivot by it, and drill into it. (In the demo data, summaries
+of a calculated column that reads the order ID, which is different on every
+row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
 
 - Tick fields to add them: text fields become rows, numbers become a Sum. Drag
   fields between Rows and Columns, add pivot filters (their suggested values

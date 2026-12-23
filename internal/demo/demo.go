@@ -143,11 +143,11 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 
 func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
 	position := offset
-	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
-		t, err := tableFor(spec.CalculatedColumns)
-		if err != nil {
-			return model.QueryPage{}, err
-		}
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.QueryPage{}, err
+	}
+	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
 		// Row N of a filtered view is the Nth matching row of the table.
 		matches := t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
 		if offset >= matches.rows {

@@ -37,6 +37,9 @@ type calculation struct {
 type table struct {
 	calculations []calculation
 	columns      []model.Column
+	// orderID holds the calculated columns that read the order ID, directly
+	// or through another calculation.
+	orderID map[string]bool
 	// signature tells requests with different calculations apart in caches.
 	signature string
 }
@@ -46,8 +49,10 @@ var plainTable = table{columns: Columns}
 
 // tableFor reads a request's calculated columns. A formula may use the
 // generated columns, by label or key, and other calculated columns, by name or
-// key, but not the order ID: every other column repeats every demoPeriod rows,
-// which is what lets the demo add up all of its rows exactly.
+// key. Every generated column but the order ID repeats every demoPeriod rows,
+// which is what lets the demo add up all of its rows exactly; a calculation
+// that reads the order ID is, like the order ID, summarized over the first
+// cycle only (see dependsOnOrderID).
 func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 	if len(specs) == 0 {
 		return plainTable, nil
@@ -65,7 +70,7 @@ func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 			names[normalized] = index
 		}
 	}
-	result := table{columns: append([]model.Column{}, Columns...)}
+	result := table{columns: append([]model.Column{}, Columns...), orderID: map[string]bool{}}
 	done := make([]bool, len(specs))
 	visiting := make([]bool, len(specs))
 	var add func(index int) error
@@ -80,7 +85,7 @@ func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 		evaluate, err := compileFormula(specs[index], func(reference string) (evaluator, error) {
 			if column, found := sourceColumnNamed(reference); found {
 				if column.Key == "order_id" {
-					return nil, errors.New("in the demo data a calculated column cannot use the order ID")
+					result.orderID[specs[index].Key] = true
 				}
 				return readColumn(column), nil
 			}
@@ -92,6 +97,9 @@ func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 				return nil, err
 			}
 			key := specs[dependency].Key
+			if result.orderID[key] {
+				result.orderID[specs[index].Key] = true
+			}
 			dependencyType := specs[dependency].Type
 			return func(row map[string]any) any { return fromStored(row[key], dependencyType) }, nil
 		})
@@ -131,6 +139,12 @@ func (t table) column(key string) (model.Column, bool) {
 		}
 	}
 	return model.Column{}, false
+}
+
+// readsOrderID says whether a column is the order ID or a calculation that
+// reads it.
+func (t table) readsOrderID(key string) bool {
+	return key == "order_id" || t.orderID[key]
 }
 
 // has says whether the table has a column with the key.

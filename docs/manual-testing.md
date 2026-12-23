@@ -447,8 +447,8 @@ happen. Anything else is a finding.
 - On the demo data, add `=IF([Net sales] / [Transactions] > 20, "Big", "Small")`
   as a text column: it is in the pivot's field list, grouping by it gives two
   rows that add up to every row, filtering the sheet by "Big" keeps only Big
-  rows, and selecting its heading counts the whole table. A formula that uses
-  `[Order ID]` is refused with a message.
+  rows, and selecting its heading counts the whole table. Text to columns on
+  Order ID still makes two columns.
 - On Snowflake, add a calculated text column (`=IF([NET_SALES] > 2000, "High", "Low")`)
   and a number column (`=[NET_SALES] / [TRANSACTIONS]`): both are in the pivot's
   field list; grouping by the first with the Average of the second gives one row

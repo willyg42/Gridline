@@ -35,10 +35,10 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 	matches := func(row map[string]any) bool {
 		return (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters)
 	}
-	if spec.Column == "order_id" && !dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+	if spec.Column == "order_id" && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
 		t.orderIDStatistics(&result, matches)
 	} else {
-		byOrderID := dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, spec.Column)
+		byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, spec.Column)
 		counts := make(map[string]int64)
 		textValues := make(map[string]any)
 		numbers := make([]weightedNumber, 0, 1024)
