@@ -482,6 +482,11 @@ value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every
 row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
 
+While Snowflake builds or refreshes a pivot, its worksheet says *Building the
+pivot table in Snowflake…*; it never shows the table's rows in the meantime.
+Escape cancels the build, and **Build it** (or **Try again** after an error)
+starts it again.
+
 - Tick fields to add them: text fields become rows, numbers become a Sum. Drag
   fields between Rows and Columns, add pivot filters (their suggested values
   come from the rows the pivot covers: the worksheet's filters and search and

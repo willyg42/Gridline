@@ -448,6 +448,10 @@ happen. Anything else is a finding.
   Download PNG and Download SVG save files named after the chart's title,
   and the SVG opens on its own in a browser. A KPI card's ⤓ is unavailable
   and says why.
+- Refresh a pivot worksheet on a real account: the grid goes straight from
+  the old pivot to *Building the pivot table in Snowflake…* to the new one,
+  never the table's rows. Escape during the build leaves *The pivot table was
+  not built* with **Build it**, which builds it.
 - Pivot creates a worksheet, runs in Snowflake, and refreshes when its data
   worksheet's filters change (or says it is no longer following).
 - A value of Count distinct of Restaurant by Region gives each region's number
