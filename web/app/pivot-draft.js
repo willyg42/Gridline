@@ -28,7 +28,8 @@ export const showAsOptions = [
 	["diffFromPreviousColumn", "Difference from the previous column"], ["percentDiffFromPreviousColumn", "% difference from the previous column"],
 	["diffFromPreviousRow", "Difference from the previous row"], ["percentDiffFromPreviousRow", "% difference from the previous row"],
 	["runningTotal", "Running total"], ["yearToDate", "Year to date"], ["quarterToDate", "Quarter to date"], ["trailingTwelveMonths", "Trailing 12 months"],
-	["movingAverage3", "Moving average (3 periods)"], ["movingAverage6", "Moving average (6 periods)"], ["movingAverage12", "Moving average (12 periods)"],
+	["movingAverage3", "Moving average (3 periods)"], ["movingAverage4", "Moving average (4 periods)"], ["movingAverage6", "Moving average (6 periods)"],
+	["movingAverage7", "Moving average (7 periods)"], ["movingAverage12", "Moving average (12 periods)"], ["movingAverage13", "Moving average (13 periods)"],
 	["priorYear", "Same period last year"], ["diffFromPriorYear", "Difference from the same period last year"], ["percentDiffFromPriorYear", "% difference from the same period last year"],
 ];
 

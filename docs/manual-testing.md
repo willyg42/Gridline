@@ -443,6 +443,9 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Business date by Week in Rows, Count of Rows shown as Moving average (4
+  periods): the first three weeks show "—" saying there are fewer than 4
+  periods, and each later week is the mean of it and the three before.
 - Refresh a pivot worksheet on a real account: the grid goes straight from
   the old pivot to *Building the pivot table in Snowflake…* to the new one,
   never the table's rows. Escape during the build leaves *The pivot table was

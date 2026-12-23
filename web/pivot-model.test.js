@@ -179,10 +179,10 @@ function monthlyPivot(months, field = "date@month", { fiscalStart = 1 } = {}) {
 const leavesOf = (nodes) => nodes.flatMap((node) => (node.children.length ? leavesOf(node.children) : [node]));
 
 test("places a period on the month line", () => {
-	assert.deepEqual(timeItem("d@month", "2026-04-01", 1), { start: 2026 * 12 + 3, span: 1, yearStart: 2026 * 12, quarterStart: 2026 * 12 + 3 });
+	assert.deepEqual(timeItem("d@month", "2026-04-01", 1), { unit: "month", start: 2026 * 12 + 3, span: 1, yearStart: 2026 * 12, quarterStart: 2026 * 12 + 3, lastYear: 12, twelveMonths: 12 });
 	assert.equal(timeItem("d@month", "2026-04-01", 4).yearStart, 2026 * 12 + 3, "a fiscal year starting in April");
 	assert.equal(timeItem("d@month", "2026-03-01", 4).yearStart, 2025 * 12 + 3);
-	assert.deepEqual(timeItem("d@fq4", "FY2027 Q1", 4), { start: 2026 * 12 + 3, span: 3, yearStart: 2026 * 12 + 3, quarterStart: 2026 * 12 + 3 });
+	assert.deepEqual(timeItem("d@fq4", "FY2027 Q1", 4), { unit: "month", start: 2026 * 12 + 3, span: 3, yearStart: 2026 * 12 + 3, quarterStart: 2026 * 12 + 3, lastYear: 12, twelveMonths: 12 });
 	assert.equal(timeItem("d@fp4", "FY2027 P12", 4).start, 2027 * 12 + 2);
 	assert.equal(timeItem("d@fy1", "FY2026", 1).span, 12);
 	assert.equal(timeItem("d@fq4", "FY2027", 4), null, "the label must fit the grouping");
@@ -318,4 +318,32 @@ test("with months across the columns, the grand total and subtotal rows run and 
 	const east = matrix.rows[0];
 	assert.equal(series.compute("runningTotal", east, march, key).value, 180, "East's subtotal runs too: 30 + 60 + 90");
 	assert.equal(series.compute("movingAverage3", null, matrix.columns[1], key).reason, "The pivot has fewer than 3 periods up to this one");
+});
+
+test("places a day or a week on the day line, a year back being 52 weeks", () => {
+	const day = (text) => Date.parse(`${text}T00:00:00Z`) / 86400000;
+	assert.deepEqual(timeItem("d@week", "2026-05-04", 1), { unit: "day", start: day("2026-05-04"), span: 7, yearStart: day("2026-01-01"), quarterStart: day("2026-04-01"), lastYear: 364, twelveMonths: 364 });
+	assert.equal(timeItem("d@day", "2026-05-04T00:00:00Z", 1).span, 1, "a time on the day is ignored");
+	assert.equal(timeItem("d@day", "2026-03-15", 4).yearStart, day("2025-04-01"), "a fiscal year starting in April");
+	assert.equal(timeItem("d@day", "2026-03-15", 4).quarterStart, day("2026-01-01"));
+});
+
+test("a 4- or 13-week moving average, a running total and last year's week, along weeks", () => {
+	// Sixty weeks from Monday 5 Jan 2026, week n selling n.
+	const weeks = Array.from({ length: 60 }, (_, index) => [new Date(Date.UTC(2026, 0, 5 + index * 7)).toISOString().slice(0, 10), index + 1]);
+	const { matrix, key, series } = monthlyPivot(weeks, "date@week");
+	assert.equal(series.axis, "rows");
+	const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+	const column = matrix.columns[0];
+	const at = (kind, index) => series.compute(kind, east[index], column, key);
+	assert.match(at("movingAverage4", 2).reason, /fewer than 4 periods/);
+	assert.equal(at("movingAverage4", 3).value, (1 + 2 + 3 + 4) / 4);
+	assert.equal(at("movingAverage13", 12).value, 7, "weeks 1 to 13 average 7");
+	assert.equal(at("runningTotal", 3).value, 10);
+	assert.match(at("priorYear", 51).reason, /go back a year/, "week 52 has no week 52 weeks before it");
+	assert.equal(at("priorYear", 52).value, 1, "the same week a year on is compared with week 1");
+	assert.equal(at("percentDiffFromPriorYear", 52).base, 1);
+	assert.equal(at("yearToDate", 0).value, 1, "the first week of 2026 starts on the 5th but still counts from the year's start");
+	assert.equal(at("yearToDate", 51).value, (52 * 53) / 2 - 0, "every 2026 week up to week 52");
+	assert.equal(at("yearToDate", 52).value, 53, "2027's first week starts its year again");
 });

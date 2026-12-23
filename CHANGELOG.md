@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Running totals, to-date totals, moving averages and last year's figures
+  work along a date grouped by day or week, as well as by month, quarter or
+  year. Last year is 52 weeks back, so a week compares with the same week.
+  Moving averages can also cover 4, 7 or 13 periods.
 - Pivot values can be shown as the difference, or % difference, from the
   previous row, such as each month against the one before with months in Rows.
 - The demo data works calculated columns out over the whole table, as Snowflake
