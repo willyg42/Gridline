@@ -3,6 +3,7 @@
 // arrow keys move (Shift extends), Ctrl+A selects the whole pivot, and
 // Ctrl+C copies the block as it is shown, ready to paste into another sheet
 // or a message. The status bar sums the numbers picked.
+import { actions } from "./actions.js";
 import { elements } from "./elements.js";
 import { formatSummaryNumber, number } from "./format.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
@@ -41,9 +42,44 @@ export function blockText(texts) {
 	return texts.map((row) => row.map((text) => (text === "—" ? "" : String(text).replace(/[\t\r\n]+/g, " "))).join("\t")).join("\n");
 }
 
+const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
+
+// blockHtml is a block as a plain HTML table, for pasting where a table is kept.
+export function blockHtml(texts) {
+	const rows = texts.map((row) => `<tr>${row.map((text) => `<td>${escapeHtml(text === "—" ? "" : text)}</td>`).join("")}</tr>`).join("");
+	return `<table>${rows}</table>`;
+}
+
 // summaryParts describes the picked values for the status bar: how many
 // cells have something in them and, for those holding a number, their sum,
 // average, minimum and maximum.
+// sharedFormat is the one way every picked number is shown, or null when
+// they differ (or none was formatted).
+export function sharedFormat(values) {
+	const formats = new Set(values.filter((value) => Number.isFinite(value.number)).map((value) => value.format || ""));
+	if (formats.size !== 1) return null;
+	const [only] = formats;
+	if (!only) return null;
+	try {
+		const [type, cellFormat] = JSON.parse(only);
+		return { type, cellFormat };
+	} catch {
+		return null;
+	}
+}
+
+// shownLike formats a sum the way the picked cells show numbers, as in a
+// sheet's status bar; plain automatic numbers keep the summary's decimals.
+function shownLike(values) {
+	const shared = sharedFormat(values);
+	if (!shared || (!shared.cellFormat && shared.type === "number")) return formatSummaryNumber;
+	return (value) => {
+		const scratch = document.createElement("span");
+		actions.setCellContent(scratch, value, shared.type, "", shared.cellFormat);
+		return scratch.textContent || formatSummaryNumber(value);
+	};
+}
+
 export function summaryParts(values, formatCount = (value) => number.format(value), formatNumber = formatSummaryNumber) {
 	const filled = values.filter((value) => value.text !== "" && value.text !== "—");
 	const numbers = filled.map((value) => value.number).filter((value) => Number.isFinite(value));
@@ -134,14 +170,14 @@ export function renderPivotSelection() {
 			if (row === block.bottom) cell.classList.add("range-bottom");
 			if (column === block.left) cell.classList.add("range-left");
 			if (column === block.right) cell.classList.add("range-right");
-			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value) });
+			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value), format: cell.dataset.format });
 		}
 	}
 	const active = cells[selection.focus.row]?.[selection.focus.column];
 	active?.classList.add("active-cell");
 	pointAtActiveCell(active || null);
 	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	elements.selectionSummary.textContent = summaryParts(values).join("  ·  ");
+	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values)).join("  ·  ");
 }
 
 function select(anchor, focus = anchor) {
@@ -229,6 +265,8 @@ function onCopy(event) {
 		texts.push(line);
 	}
 	event.clipboardData.setData("text/plain", blockText(texts));
+	// A table too, so a paste into a message or slides keeps its rows and columns.
+	event.clipboardData.setData("text/html", blockHtml(texts));
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
 	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot`);
 }

@@ -375,3 +375,11 @@ test("the status bar shows a sum the way its cells show numbers", () => {
 	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: { numberFormat: "custom", code: '#,##0.0,,"M"' } })(2_450_000), "2.5M");
 	assert.equal(sel.summaryFormatter({ column: { type: "text" }, cellFormat: null })(3), "3");
 });
+
+test("a summary that arrives after the page has gone does nothing", () => {
+	setUp();
+	const before = elements.selectionSummary.textContent;
+	state.page = null;
+	assert.doesNotThrow(() => sel.renderSelectionSummary());
+	assert.equal(elements.selectionSummary.textContent, before);
+});

@@ -513,8 +513,8 @@ and calculated columns; the data worksheet is left as it was.
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
   goes to the edge). The status bar shows the Count, Sum, Average, Min and Max
-  of what is picked, and Ctrl+C copies it as shown, ready to paste into another
-  sheet. Enter on a value, like a double-click, opens the rows behind it. The
+  of what is picked, in the value's format, and Ctrl+C copies it as shown (as
+  text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts

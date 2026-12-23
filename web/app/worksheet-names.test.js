@@ -41,6 +41,7 @@ test("a long taken name is shortened so the suffix still fits in 60 characters",
 test("a drill path names its worksheet after the values, joined by a dot", () => {
 	assert.equal(drillDetailName([{ value: "Central" }, { value: "Strong" }]), "Central · Strong");
 	assert.equal(drillDetailName([{ value: 42 }]), "42");
+	assert.equal(drillDetailName([{ value: "West" }, { value: "2025-11-01", label: "Nov 2025" }]), "West · Nov 2025", "a period is named as the pivot shows it");
 });
 
 test("blank values in a drill path read as Blank, and an empty path as All detail", () => {

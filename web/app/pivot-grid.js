@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, buildTimeSeries, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
+import { buildPivotMatrix, buildTimeSeries, periodText, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -44,9 +44,13 @@ export function sortPivotLabels() {
 // grand, row or column total when the value is shown as a percentage.
 // show fills a value cell and keeps the number behind it, so a selection can
 // add up what it shows.
-function show(cell, value, ...rest) {
-	actions.setCellContent(cell, value, ...rest);
-	if (Number.isFinite(Number(value)) && value !== null && value !== "") cell.dataset.value = String(Number(value));
+function show(cell, value, type, format, cellFormat) {
+	actions.setCellContent(cell, value, type, format, cellFormat);
+	if (Number.isFinite(Number(value)) && value !== null && value !== "") {
+		cell.dataset.value = String(Number(value));
+		// How the number is shown, so a selection's sum can be shown alike.
+		cell.dataset.format = JSON.stringify([type, cellFormat || null]);
+	}
 }
 
 function fillValue(cell, measure, key, value, totals, type, context = {}) {
@@ -122,7 +126,9 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
 export function drillThroughPivot(path) {
-	actions.drillThroughPath(path || [], { truncated: state.pivotResult?.leaf?.truncated });
+	// A period is named as the pivot shows it ("Nov 2025"), not by its first day.
+	const named = (path || []).map((step) => ({ ...step, label: periodText(step.value, step.dimension) || undefined }));
+	actions.drillThroughPath(named, { truncated: state.pivotResult?.leaf?.truncated });
 }
 
 // labelCellFor draws one row label: its indent (compact), the button that

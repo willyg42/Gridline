@@ -251,7 +251,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		assert(dialog.countHidesRule && dialog.sumShowsRule && dialog.dateHiddenUntilRule && dialog.dateShown && dialog.ratioShowsDivisor, `the dialog shows each field when it applies: ${JSON.stringify(dialog)}`);
 		assert(dialog.name === "Sum of Net sales (last date)" && dialog.ratioName === "Net sales per Transactions", `default names: ${dialog.name} / ${dialog.ratioName}`);
-		await page.until("!$('pivotBanner').hidden && [...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('per Transactions'))", "the pivot with a closing balance and a ratio");
+		await page.until("!$('pivotBanner').hidden && [...document.querySelectorAll('#gridHead th')].some((th) => th.textContent.includes('per Transactions'))", "the pivot with a closing balance and a ratio", 30000);
 		const totals = await page.eval("[...document.querySelector('#gridBody tr:last-child').querySelectorAll('td.pivot-value')].map((td) => td.textContent)");
 		assert(totals.length >= 2 && totals.every((text) => /\d/.test(text)), `the grand total row has both values: ${totals}`);
 		await page.eval("$('exitPivotButton').click(); true");

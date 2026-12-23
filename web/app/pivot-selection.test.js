@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockOf, blockText, cellGrid, cellText, moved, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ blockHtml, blockOf, blockText, cellGrid, cellText, moved, sharedFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -50,4 +50,17 @@ test("typing a character, F2, Delete or Backspace counts as typing into a cell; 
 	assert.equal(typesIntoCell({ key: "é", ctrlKey: true, altKey: true }), true, "AltGr types");
 	assert.equal(typesIntoCell({ key: "ArrowDown" }), false);
 	assert.equal(typesIntoCell({ key: "a", metaKey: true }), false);
+});
+
+test("a selection's numbers share a format only when every one is shown alike", () => {
+	const currency = JSON.stringify(["currency", null]);
+	const millions = JSON.stringify(["number", { numberFormat: "custom", code: "#,##0.0,," }]);
+	assert.deepEqual(sharedFormat([{ number: 1, format: currency }, { number: 2, format: currency }, { number: Number.NaN, format: undefined }]), { type: "currency", cellFormat: null }, "labels do not count");
+	assert.equal(sharedFormat([{ number: 1, format: currency }, { number: 2, format: millions }]), null);
+	assert.equal(sharedFormat([{ number: 1, format: undefined }]), null);
+	assert.equal(sharedFormat([{ number: 1, format: "not json" }]), null);
+});
+
+test("a copied block is also an HTML table, with its text escaped", () => {
+	assert.equal(blockHtml([["Region", "Sum"], ["<West>", "—"]]), "<table><tr><td>Region</td><td>Sum</td></tr><tr><td>&lt;West&gt;</td><td></td></tr></table>");
 });
