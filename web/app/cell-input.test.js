@@ -40,3 +40,9 @@ test("blank input is an empty value, or no change when blanks should be skipped"
 	assert.equal(valueOverlayFromText("", text, false), null);
 	assert.deepEqual(valueOverlayFromText("x", text, false), { kind: "value", value: "x" });
 });
+
+test("a blank sheet's general column keeps numbers as numbers and text as text", () => {
+	const general = { key: "A", label: "A", type: "general" };
+	assert.deepEqual(valueOverlayFromText("$1,250", general), { kind: "value", value: 1250 });
+	assert.deepEqual(valueOverlayFromText("Central", general), { kind: "value", value: "Central" });
+});

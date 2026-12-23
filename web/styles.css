@@ -1509,3 +1509,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
   html, body { background: var(--print-paper) !important; }
   #printView { display: block; }
 }
+
+/* A blank sheet: no table behind it, so no query status, paging, add-column
+   header, column filter buttons or edited-cell marks. */
+body.blank-sheet #datasetMetrics, body.blank-sheet #connectedTableRefreshState, body.blank-sheet .pagination > :not(#visibleRows), body.blank-sheet .calculated-add-header, body.blank-sheet .column-filter-button { display: none; }
+body.blank-sheet .data-grid td.overlay-cell::before { content: none; }
+.source-blank { margin: var(--space-2) 0 0; }

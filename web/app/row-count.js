@@ -3,6 +3,7 @@
 // showing where the viewport is within the result. The decisions live in
 // count.js; this file does the fetching and the DOM updates.
 import { api } from "./globals.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
@@ -210,7 +211,8 @@ export function renderPagination() {
 		// With every row loaded, the loaded rows are the count.
 		matchingRows: currentMatching().status === "ready" ? currentMatching().rows : size?.exact ? size.rows : null,
 	});
-	elements.visibleRows.textContent = rowRangeText(rowStart, rowEnd, status);
+	// A blank sheet is all on one page: its rows are named, not paged.
+	elements.visibleRows.textContent = isBlankSheetSource(state.source) ? `Rows ${number.format(rowStart)}–${number.format(rowEnd)} of ${number.format(rowCount)}` : rowRangeText(rowStart, rowEnd, status);
 	const lastSegment = state.pageSegments.at(-1);
 	setUnavailable(elements.previous, state.pageIndex <= 1 ? "This is the first page" : "");
 	setUnavailable(elements.next, !lastSegment ? "No rows are loaded yet" : state.pageIndex >= lastSegment.pageIndex && !lastSegment.page.nextCursor ? "This is the last page" : "");

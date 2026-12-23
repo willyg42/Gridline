@@ -12,6 +12,7 @@ import { renderWorksheetName } from "./worksheets.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { connectionChoices, openConnections } from "./connection-scope.js";
 import { newCursorHistory } from "./paging.js";
+import { blankSheetPage, blankSheetSource } from "./blank-sheet-model.js";
 import {
 	addRecentSource, columnMatchesQuery, favoritesThenRecents, isFavoriteSource, readFavoriteSources, toggleFavoriteSource, writeFavoriteSources, columnsSummary, connectedTableNameFor, databaseChoices, keptSelection, readRecentSources,
 	schemaChoices, searchSummary, selectionToggle, matchedColumnsText, sourceChangeState, sourceHint, tableChoices, writeRecentSources,
@@ -352,6 +353,20 @@ function renderSetupColumnSummary() {
 	elements.toggleSourceColumns.textContent = summary.toggleLabel;
 }
 
+// openBlankSheet makes this worksheet a blank sheet to type into: nothing is
+// read from the warehouse, and what is typed is kept with the workbook.
+function openBlankSheet() {
+	actions.invalidateAsyncRequests();
+	const page = blankSheetPage();
+	Object.assign(state, sourceChangeState({ source: blankSheetSource, columns: page.columns, selectedKeys: new Set(page.columns.map((column) => column.key)) }), { search: "", searchColumns: [], filters: [] });
+	state.calculatedColumnCache.clear();
+	const table = activeConnectedTable();
+	table.name = "Blank sheet";
+	actions.persistWorkbook();
+	elements.sourceSetup.hidden = true;
+	actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });
+}
+
 // openSelectedSource applies the choice to the worksheet: the new source and
 // column layout replace everything that belonged to the previous data, then the
 // first page is loaded.
@@ -378,6 +393,7 @@ function openSelectedSource() {
 }
 
 export function registerSourceSetupEvents() {
+	elements.blankSheetButton.addEventListener("click", openBlankSheet);
 	elements.sourceConnection.addEventListener("change", () => chooseConnection(elements.sourceConnection.value));
 	elements.sourceDatabase.addEventListener("change", async () => {
 		try {

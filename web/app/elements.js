@@ -473,6 +473,7 @@ export const elements = {
 	sourceColumnsSummary: document.querySelector("#sourceColumnsSummary"),
 	toggleSourceColumns: document.querySelector("#toggleSourceColumns"),
 	openWorksheet: document.querySelector("#openWorksheetButton"),
+	blankSheetButton: document.querySelector("#blankSheetButton"),
 	cancelNewWorksheet: document.querySelector("#cancelNewWorksheetButton"),
 	sourceSetupStatus: document.querySelector("#sourceSetupStatus"),
 	sourceRefresh: document.querySelector("#sourceRefreshButton"),

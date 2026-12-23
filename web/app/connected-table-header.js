@@ -1,5 +1,6 @@
 // The strip above the grid: the connected table's name, source and refresh status.
 import { elements } from "./elements.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { state } from "./state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isOpen } from "./connection-scope.js";
@@ -54,8 +55,10 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableName.readOnly = !chosen;
 	elements.connectedTableName.placeholder = "No table chosen";
 	if (document.activeElement !== elements.connectedTableName) elements.connectedTableName.value = chosen ? table.name : "";
-	elements.connectedTableSource.textContent = table.source || "";
-	elements.connectedTableSource.title = table.source || "";
+	// A blank sheet's source is a marker, not a table name; say what it is.
+	const sourceText = isBlankSheetSource(table.source) ? "Typed in, kept with this workbook" : table.source || "";
+	elements.connectedTableSource.textContent = sourceText;
+	elements.connectedTableSource.title = sourceText;
 	elements.connectedTableSource.hidden = !chosen;
 	const badge = connectionBadge(chosen ? table.connection : "", isOpen(table.connection));
 	elements.connectedTableConnection.hidden = badge.hidden;

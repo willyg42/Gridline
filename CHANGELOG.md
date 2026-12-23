@@ -7,6 +7,12 @@ tags.
 
 ### Added
 
+- **Blank sheet**: a new worksheet can be a sheet of empty cells (A to Z, 1,000
+  rows) instead of a table, for quotas, budgets or a summary laid out by hand.
+  Type text, numbers and formulas there as on any worksheet; numbers are
+  right-aligned and add up in the status bar. It is kept with the workbook and
+  its files and never reads from or writes to Snowflake, so filters, pivots,
+  charts, search and refresh are unavailable on it and say why.
 - Bar, stacked bar and line charts can plot up to three more of the pivot's
   values (**Also plot**), each its own series, and a bar chart can draw them as
   lines over the bars: a combo chart of actual and its moving average, or this

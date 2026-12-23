@@ -1,6 +1,7 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { elements } from "./elements.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { keepListPickerAt, renderListButton } from "./validation.js";
 import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -296,7 +297,8 @@ export function renderSelectionSummary(bounds) {
 	bounds ??= selectionBounds();
 	if (state.selection.span && renderSpanSummary(bounds)) return;
 	const picked = pickedCells();
-	const partial = !picked && (coversLoadedRowsOnly(bounds) || Boolean(state.selection.span));
+	// A blank sheet's rows are all loaded, so there is nothing more to total.
+	const partial = !picked && !isBlankSheetSource(state.source) && (coversLoadedRowsOnly(bounds) || Boolean(state.selection.span));
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
@@ -313,7 +315,9 @@ export function renderSelectionSummary(bounds) {
 		const value = getCellValue(row, column);
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
-		if (value !== null && value !== undefined && value !== "" && ["number", "currency", "percent"].includes(type)) {
+		// A blank sheet's general cells add up when they hold a number.
+		const numericCell = ["number", "currency", "percent"].includes(type) || (type === "general" && typeof value === "number");
+		if (value !== null && value !== undefined && value !== "" && numericCell) {
 			const numeric = typeof value === "number" ? value : Number(value);
 			if (Number.isFinite(numeric)) {
 				numericValues.push(numeric);
