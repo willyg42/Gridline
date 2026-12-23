@@ -22,6 +22,9 @@ export async function run(page, baseUrl) {
 		})()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 3", "a Region by month pivot", 30000);
 		assert(await page.eval("$('pivotSparkline').ariaDisabled !== 'true' && !$('pivotSparkline').disabled"), "Trend is offered once there is a column field");
+		// Scrolled right, the heading of the pinned labels stays on top of the headings scrolling under it.
+		const covered = await page.eval("(async () => { $('gridWrap').scrollLeft = 900; await wait(100); const th = document.querySelector('#gridHead th.pivot-row-label'); const box = th.getBoundingClientRect(); const top = document.elementFromPoint(box.left + 30, box.top + box.height / 2); const result = th.contains(top) ? '' : top?.textContent; $('gridWrap').scrollLeft = 0; return result; })()");
+		assert(covered === "", `the label heading is not covered by a scrolled heading: ${covered}`);
 		await page.eval("$('pivotSparkline').value = 'line'; fire($('pivotSparkline'), 'change'); true");
 		await page.until("[...document.querySelectorAll('#gridHead th.pivot-trend-cell')].some((th) => th.textContent.startsWith('Trend · ')) && document.querySelectorAll('#gridBody td.pivot-trend-cell svg polyline').length >= document.querySelectorAll('#gridBody tr').length - 1", "a line in every row, without asking Snowflake again");
 		const described = await page.eval("document.querySelector('#gridBody td.pivot-trend-cell').ariaLabel");

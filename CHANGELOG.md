@@ -137,6 +137,10 @@ tags.
 
 ### Fixed
 
+- On a wide pivot scrolled right, the heading above the pinned row labels stays
+  in place instead of being covered by the headings scrolling under it.
+- When a filter or sort change takes the selection back to A1, column A comes
+  into view with it.
 - In the demo data, unique rows can be filtered by a source column (Labor %
   under 22%, say), which picks the rows before they are grouped, and can be
   counted; before, the filter left the grid in an error and the count was

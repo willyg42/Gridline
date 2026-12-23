@@ -89,6 +89,9 @@ export async function loadPage(cursor = "", options = {}) {
 	} else {
 		elements.grid.scrollTop = 1;
 	}
+	// The selection went back to A1, so column A is brought into view with it,
+	// unless the caller lands on a column of its own (below).
+	if (!Number.isInteger(options.focusColumn)) elements.grid.scrollLeft = 0;
 	state.lastGridScrollTop = elements.grid.scrollTop;
 	renderVirtualRows(true);
 	updateVisiblePageFromViewport();

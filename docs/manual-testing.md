@@ -462,6 +462,9 @@ happen. Anything else is a finding.
 - Add Sum of Net sales twice and show the second as a Running total: the Values
   chips, the chart's value list and its title read "Sum of Net sales" and
   "Sum of Net sales (Running total)".
+- Pivot Region by month with two values and scroll right: the Region heading
+  stays above the pinned region names. In the grid, scroll right, add and
+  clear a filter: the name box says A1 and column A is in view.
 - Sort a Region pivot by clicking its Net sales total, then choose Default row
   order and Update: the regions return to their own order. Sort again and put
   Status in place of Region: the statuses are not sorted by value.
