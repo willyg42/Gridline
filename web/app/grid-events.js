@@ -18,6 +18,7 @@ import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
+import { openListPicker } from "./validation.js";
 import { removeTrace, selectTrace } from "./trace.js";
 import { applySelectionFormat } from "./format-toolbar.js";
 import { dataEdge, navigationTarget, screenRowCount } from "./grid-navigation.js";
@@ -74,6 +75,11 @@ export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
 	const shortcutKey = event.key.toLowerCase();
 	const modifier = event.ctrlKey || event.metaKey;
+	// Alt+Down opens the list of allowed values in a column that has one.
+	if (event.altKey && !modifier && !event.shiftKey && event.key === "ArrowDown" && openListPicker()) {
+		event.preventDefault();
+		return;
+	}
 	// Ctrl+[ selects the cells the formula reads, Ctrl+] the formulas that read the cell.
 	// The character is read, not the key's place: on some layouts that key types + or ü.
 	if (modifier && !event.altKey && !event.shiftKey && (event.key === "[" || event.key === "]")) {

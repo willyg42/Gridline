@@ -21,6 +21,7 @@ import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calcul
 import { openTextToColumns } from "./text-to-columns.js";
 import { deleteActiveNote, openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
+import { openValidationDialog, validationFor } from "./validation.js";
 
 const maximumFilters = 24;
 let menu = null;
@@ -72,6 +73,7 @@ function contextFor(target) {
 		blank: value === null || value === undefined || value === "",
 		edited: target.kind === "cell" && Boolean(overlayForCell(target.row, target.column)),
 		note: target.kind === "cell" ? noteForCell(target.row, target.column) : "",
+		validated: Boolean(validationFor(column.key)),
 		formula: target.kind === "cell" && Boolean(formulaForCell(target.row, target.column)),
 		tracing: tracing(),
 		sort: state.sort,
@@ -166,6 +168,7 @@ const runners = {
 	},
 	"calculated-add": () => openCalculatedColumnDialog(),
 	split: ({ column }) => openTextToColumns(column),
+	validation: ({ index }) => openValidationDialog(index),
 	"paste-special": () => openPasteSpecial(),
 	"trace-precedents": () => showTrace("precedents"),
 	"trace-dependents": () => showTrace("dependents"),

@@ -347,6 +347,12 @@ happen. Anything else is a finding.
   few thousand rows down, sorted and unsorted). A text with no match says "No
   matches in the whole table"; a match more than 100,000 rows away needs more
   presses, each saying how far it looked.
+- Data validation: Data validation… on Region, a list of the six regions,
+  Refuse it. Typing North is refused with a message and stays in the formula
+  bar; typing west becomes West. The ▾ on the active cell and Alt+Down open
+  the list; arrows and Enter choose. Switch to Keep it and mark it: North is
+  kept and circled, its tooltip says why. Circle invalid data counts the
+  loaded values that break a rule. The rule is kept after a reload.
 - Tracing: put `=SUM(G3:G5)+G7` in a cell; Ctrl+[ selects G3:G5 and G7 and
   says "reads 4 cells"; Trace precedents outlines them in blue until Escape.
   On G4, Ctrl+] selects the formula; Trace dependents outlines it in green.

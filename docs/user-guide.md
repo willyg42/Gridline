@@ -267,6 +267,38 @@ answers, and on a table of more than 100 million rows until you have agreed
 once to read the whole table, they rank the loaded rows. Rules do not apply to
 pivots.
 
+### Data validation
+
+**Data validation…** in a column's header menu, or in the command palette,
+sets what may be typed into that column:
+
+- **List of values**: one of the values you list, such as Open, Pending,
+  Closed, one per line (so a value may contain a comma) or separated by
+  commas on one line. Case does not matter, and the entry takes the list's
+  own spelling. The active cell shows a ▾ that opens the list; Alt+Down opens
+  it from the keyboard. The arrow keys, Home, End, Page Up and Page Down move,
+  typing a letter jumps to a value, Enter chooses, and Escape or Alt+Up
+  closes it.
+- **Whole number** or **Decimal number**, optionally from a lowest to a
+  highest value. In a percent column the limits are typed as percents: 0 to
+  100 allows 0% to 100%.
+- **Date**, typed as YYYY-MM-DD, optionally between two dates.
+- **Text length**, optionally from a fewest to a most characters.
+
+Choose what happens to an entry that breaks the rule: **Refuse it** keeps it
+in the formula bar to correct after Enter or Tab, with a message saying what
+the column allows (clicking another cell instead drops the entry);
+**Keep it and mark it** keeps it and circles it in red, and pointing at it
+says why. Ctrl+Enter over a selection and Ctrl+; are checked the same way. A
+blank entry is always allowed, and formulas are not checked. Paste and fill
+are not checked either, but **Circle invalid data**, in the command palette,
+circles every loaded value that breaks a rule, whether typed or from the
+table, and **Clear validation circles** takes the circles away; the circles
+are not saved and go when you switch worksheets. Calculated columns have no
+rules, since nothing is typed into them.
+Rules are saved with the workbook; the table in Snowflake is not changed.
+**Remove rule** in the dialog takes a rule away.
+
 ### Tracing formulas
 
 To see where a number comes from, select its cell and press **Ctrl+[**: the

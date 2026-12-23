@@ -46,6 +46,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "C"], label: "Copy", handler: "clipboard" },
 			{ keys: ["Ctrl", "X"], label: "Cut", handler: "clipboard" },
 			{ keys: ["Ctrl", "V"], label: "Paste", handler: "clipboard" },
+			{ keys: ["Alt", "↓"], label: "Open the list of allowed values in a validated column", handler: "list" },
 			{ keys: ["Ctrl", "["], label: "Select the cells the formula reads", handler: "grid", combos: ["Ctrl+["] },
 			{ keys: ["Ctrl", "]"], label: "Select the formulas that read the cell", handler: "grid", combos: ["Ctrl+]"] },
 			{ keys: ["Ctrl", "Alt", "V"], label: "Paste Special: values, formulas or formats only, or turned", handler: "grid", combos: ["Ctrl+Alt+V"] },

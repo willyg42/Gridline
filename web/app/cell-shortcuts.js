@@ -1,6 +1,7 @@
 // Small cell shortcuts: today's date (Ctrl+;) and showing formulas instead of their values
 // (Ctrl+`). Autosum (Alt+=) is in autosum.js.
 import { actions } from "./actions.js";
+import { validateEntry } from "./validation.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { commitEditAction, overlayFromInput } from "./cell-edits.js";
@@ -18,8 +19,9 @@ export function insertToday(now = new Date()) {
 	const row = clampRow(state.selection.focusRow);
 	const column = clampColumn(state.selection.focusColumn);
 	let next;
+	let warning = "";
 	try {
-		next = overlayFromInput(todayText(now), state.page.columns[column], true);
+		({ overlay: next, warning } = validateEntry(state.page.columns[column], overlayFromInput(todayText(now), state.page.columns[column], true)));
 	} catch (error) {
 		showToast(error.message);
 		return false;
@@ -27,6 +29,7 @@ export function insertToday(now = new Date()) {
 	if (!commitEditAction("Insert today's date", [{ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next }])) return false;
 	actions.persistWorkbook();
 	actions.render();
+	if (warning) showToast(warning);
 	return true;
 }
 
