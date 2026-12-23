@@ -4,6 +4,7 @@
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
 import { loadedMark, railLabel, thumbAt } from "./scroll-rail-model.js";
+import { validZoom } from "./zoom-model.js";
 
 const narrowestRail = 14;
 
@@ -16,12 +17,14 @@ function layOut(shown) {
 	grid.classList.toggle("has-scroll-rail", shown);
 	if (!shown) return;
 	// Some systems draw scrollbars over the content and give them no width, so
-	// the grid gives up the room itself there.
-	const own = grid.offsetWidth - grid.clientWidth;
+	// the grid gives up the room itself there. The grid measures itself in its
+	// own (zoomed) pixels and the rail, beside it, is in the page's.
+	const scale = validZoom(state.zoom) / 100;
+	const own = (grid.offsetWidth - grid.clientWidth) * scale;
 	const width = Math.max(narrowestRail, own);
-	grid.style.setProperty?.("--rail-gap", `${width - own}px`);
+	grid.style.setProperty?.("--rail-gap", `${(width - own) / scale}px`);
 	elements.scrollRail.style.width = `${width}px`;
-	elements.scrollRail.style.bottom = `${grid.offsetHeight - grid.clientHeight}px`;
+	elements.scrollRail.style.bottom = `${(grid.offsetHeight - grid.clientHeight) * scale}px`;
 }
 
 function place(element, { top, height }) {

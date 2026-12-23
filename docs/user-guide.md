@@ -655,6 +655,15 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Row density.** The ☰ button beside the format controls steps the grid
   through Standard (the default), Comfortable and Compact rows. The header and
   the text size step with the rows, and your choice is kept in this browser.
+- **Zoom.** The − and + at the foot of the window, beside the worksheet
+  tabs, step the grid through 50% to 200%, or pick a level from the list
+  between them; Ctrl with the mouse wheel over the grid does the same, and the
+  command palette has Zoom in, Zoom out and Zoom to 100%. Only the grid
+  changes size (the toolbars and panels stay as they are), so at 75% or 50%
+  more rows and columns fit on screen, and the row at the top stays there.
+  Each worksheet keeps its own zoom, saved with the workbook; new worksheets,
+  detail worksheets and pivots open at 100%. Ctrl with + and − still zooms
+  the whole page in the browser.
 - **Greyed-out controls** say why they are unavailable: hover it, or click it and the
   reason appears at the foot of the window (for example "This is the first
   page"). It stays in the Tab order, so the keyboard reaches it too.

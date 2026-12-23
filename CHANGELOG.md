@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Zoom: the − and + beside the worksheet tabs, the zoom list, or Ctrl with the
+  mouse wheel over the grid draws the grid from 50% to 200%; at a smaller zoom
+  more rows and columns fit on screen. Each worksheet keeps its own zoom.
 - Column groups: select columns and press Alt+Shift+→ (or Group columns on a
   heading) to group them under a bracket whose − collapses them and + expands
   them again. Groups nest up to four levels, with level buttons in the corner,

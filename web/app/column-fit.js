@@ -6,6 +6,7 @@
 // fitted widths are not saved: they belong to this window's view of the table,
 // like the page itself.
 import { state } from "./state.js";
+import { gridScale } from "./zoom.js";
 
 export const maximumFittedWidth = 360;
 // Room for the sort arrow, so sorting a fitted column does not cut its name.
@@ -52,7 +53,8 @@ function measureGrid(grid, keys) {
 		if (handle) range.setEndBefore(handle);
 		const icon = element.querySelector(".cf-icon");
 		if (icon && (!handle || icon.compareDocumentPosition(handle) & Node.DOCUMENT_POSITION_FOLLOWING)) range.setEndBefore(icon);
-		return range.getBoundingClientRect().width;
+		// Measured on screen, so divided by the zoom for the grid's own pixels.
+		return range.getBoundingClientRect().width / gridScale();
 	};
 	for (const header of grid.querySelectorAll("thead th[data-column-key]")) {
 		const label = header.querySelector(".column-label");
