@@ -10,7 +10,8 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
-import { describeGrid, labelGridRoles, pointAtActiveCell } from "./grid-a11y.js";
+import { describeGrid, labelGridRoles } from "./grid-a11y.js";
+import { renderPivotSelection } from "./pivot-selection.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
@@ -41,6 +42,13 @@ export function sortPivotLabels() {
 
 // fillValue writes one value into a cell: its own number, or a share of the
 // grand, row or column total when the value is shown as a percentage.
+// show fills a value cell and keeps the number behind it, so a selection can
+// add up what it shows.
+function show(cell, value, ...rest) {
+	actions.setCellContent(cell, value, ...rest);
+	if (Number.isFinite(Number(value)) && value !== null && value !== "") cell.dataset.value = String(Number(value));
+}
+
 function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (timeKinds.includes(measure.showAs)) {
 		fillTime(cell, measure, key, type, context);
@@ -59,12 +67,12 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
 		if (fraction === null) cell.textContent = "—";
-		else actions.setCellContent(cell, fraction, "percent", "", { numberFormat: "percent", ...(format?.decimals !== undefined ? { decimals: format.decimals } : {}) });
+		else show(cell, fraction, "percent", "", { numberFormat: "percent", ...(format?.decimals !== undefined ? { decimals: format.decimals } : {}) });
 		return;
 	}
 	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
 	const shown = automatic ? Math.round(Number(value) * 1e6) / 1e6 : value;
-	actions.setCellContent(cell, shown, type, "", format);
+	show(cell, shown, type, "", format);
 }
 
 // fillTime shows a value worked out along the pivot's time field: a running total (year to date,
@@ -83,7 +91,7 @@ function fillTime(cell, measure, key, type, context) {
 		fillVariance(cell, measure, key, result.value, { base: result.base }, type, format, choice);
 		return;
 	}
-	actions.setCellContent(cell, result.value, type, "", format);
+	show(cell, result.value, type, "", format);
 }
 
 // fillVariance shows how a value differs from another value in the same cell, or from the
@@ -102,8 +110,8 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
 		return;
 	}
-	if (measure.showAs.startsWith("percent")) actions.setCellContent(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: format?.decimals ?? 1 });
-	else actions.setCellContent(cell, result.amount, type, "", format);
+	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: format?.decimals ?? 1 });
+	else show(cell, result.amount, type, "", format);
 	const sign = result.amount > 0 ? "+" : "";
 	const mark = result.favourable === null ? "" : result.favourable ? " F" : " U";
 	cell.textContent = `${sign}${cell.textContent}${mark}`;
@@ -379,7 +387,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
 	labelGridRoles();
 	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
-	pointAtActiveCell(null);
+	renderPivotSelection();
 	elements.pivotBanner.hidden = false;
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
