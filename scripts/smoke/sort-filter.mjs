@@ -97,13 +97,13 @@ export async function run(page, baseUrl) {
 		assert(list.type === "search" && /Tick/.test(list.hint) && !list.valueRequired, `a list condition asks for ticks, with a search box: ${list.type} ${list.hint}`);
 		const money = await describe("net_sales");
 		for (const operator of ["greater_than", "less_than_or_equal", "between", "not_between", "is_blank"]) assert(money.operators.includes(operator), `currency columns should offer ${operator}: ${money.operators}`);
-		assert(!money.operators.includes("contains") && money.type === "number", "a currency column uses number input and no text operators");
+		assert(!money.operators.includes("contains") && money.type === "text", "a currency column takes typed amounts (1,250 or $5) and no text operators");
 		const between = await describe("net_sales", "between");
-		assert(!between.toHidden && between.toRequired && between.toType === "number", "between shows a required second number input");
+		assert(!between.toHidden && between.toRequired && between.toType === "text", "between shows a required second amount input");
 		const blank = await describe("net_sales", "is_blank");
 		assert(blank.valueHidden && !blank.valueRequired && blank.toHidden, "is_blank asks for no value");
 		const percent = await describe("labor_pct");
-		assert(/0\.205/.test(percent.hint), `a percent column explains the decimal value: ${percent.hint}`);
+		assert(/20\.5%/.test(percent.hint), `a percent column says a percentage can be typed: ${percent.hint}`);
 		const date = await describe("business_date");
 		for (const operator of ["equals", "after", "between", "today", "this_week", "last_n_days"]) assert(date.operators.includes(operator), `date columns should offer ${operator}: ${date.operators}`);
 		assert(date.type === "date" && date.labels[date.operators.indexOf("equals")] === "On", `a date column says On rather than Equals: ${date.labels}`);

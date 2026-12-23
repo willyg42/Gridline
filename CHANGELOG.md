@@ -108,6 +108,11 @@ tags.
 
 ### Fixed
 
+- A filter on a percentage column reads `30%` as 0.3, as a cell does, instead
+  of quietly filtering for 30. Amount filters also take `1,250`, `$1,250.50`
+  and `(40)`; chips show percentages as percentages; and a value that isn't a
+  number is refused with a note instead of being saved.
+
 - PROPER starts a word only after a space, punctuation or digit, as Snowflake
   does, so a calculated column and its preview agree (`5€off` stays `5€off`).
 - IFERROR catches an error from a function inside another function's
