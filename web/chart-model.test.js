@@ -200,3 +200,20 @@ test("more values can be plotted beside the first, one series each, and on bars 
 	const byStatus = buildChartData(sampleMatrix(), { type: "bar", alsoMeasures: [] });
 	assert.equal(byStatus.series[0].label, "Open");
 });
+
+test("a line of two row fields draws a line per outer value across the inner one", () => {
+	const measures = [{ function: "sum", column: "sales" }];
+	const key = aggregateKey(measures[0]);
+	const rows = [
+		{ region: "East", week: "W1", [key]: 1 }, { region: "East", week: "W2", [key]: 2 },
+		{ region: "West", week: "W1", [key]: 3 }, { region: "West", week: "W2", [key]: 4 },
+	];
+	const matrix = buildPivotMatrix({ leaf: { rows }, rowTotals: { rows }, columnTotals: { rows: [{ [key]: 10 }] }, grandTotal: { rows: [{ [key]: 10 }] } }, { rows: ["region", "week"], columns: [], measures });
+	const line = buildChartData(matrix, { type: "line" });
+	assert.deepEqual(line.categories.map((category) => category.label), ["W1", "W2"]);
+	assert.deepEqual(line.series.map((series) => [series.label, series.values]), [["East", [1, 2]], ["West", [3, 4]]]);
+	// A drill from a point goes to both its week and its region.
+	assert.deepEqual([...line.categories[1].path, ...line.series[1].path].map((part) => part.value), ["W2", "West"]);
+	// Bars keep a bar per row, labelled by both.
+	assert.equal(buildChartData(matrix, { type: "bar" }).categories.length, 4);
+});
