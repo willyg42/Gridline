@@ -12,6 +12,7 @@ import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
+import { closeOtherPanels } from "./panels.js";
 import { commitFormulaInput, commitFormulaToSelection } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
@@ -163,7 +164,7 @@ export function onFormulaBlur() {
 // closePanelsOnEscape closes the open side panels. When keyboard focus was inside
 // one, it goes back to the button that opened it (or the grid), not to a control
 // that is no longer on screen.
-function closePanelsOnEscape() {
+function closePanelsOnEscape(event) {
 	const panels = [
 		[elements.filterPanel, closeFilterPanel, elements.filterButton],
 		[elements.columnsPanel, closeColumnsPanel, elements.columnsButton],
@@ -175,6 +176,16 @@ function closePanelsOnEscape() {
 		if (panel?.hidden !== false) continue;
 		if (panel.contains?.(document.activeElement)) refocus = opener;
 		close();
+	}
+	// The pivot panel and the docked panels (Query history and the like) close
+	// too, wherever focus is, unless something inside used Escape first (a menu,
+	// the formula suggestions) or a dialog that blocks the page is open.
+	const blocked = event?.defaultPrevented || document.querySelector?.("dialog:modal");
+	const openDocked = [...(document.querySelectorAll?.("dialog[open]") || [])].filter((dialog) => !dialog.matches?.(":modal"));
+	const pivotOpen = elements.pivotPanel?.hidden === false;
+	if (!blocked && (pivotOpen || openDocked.length)) {
+		if (elements.pivotPanel?.contains?.(document.activeElement) || openDocked.some((dialog) => dialog.contains?.(document.activeElement))) refocus = elements.grid;
+		closeOtherPanels("");
 	}
 	refocus?.focus({ preventScroll: true });
 }
@@ -199,7 +210,7 @@ export async function onRefreshClick({
 }
 
 export function onDocumentKeydown(event) {
-	if (event.key === "Escape") closePanelsOnEscape();
+	if (event.key === "Escape") closePanelsOnEscape(event);
 	const plainChord = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
 	if (plainChord && event.key.toLowerCase() === "k") {
 		event.preventDefault();

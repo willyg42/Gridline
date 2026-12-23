@@ -131,6 +131,16 @@ tags.
 
 ### Fixed
 
+- A whole-column total that finishes after switching to a pivot or another
+  worksheet no longer raises an error.
+- Selected pivot cells are summed in the status bar in the value's own format
+  ("Sum $570,721,243,025"), not as plain decimals.
+- A sheet opened from a pivot period is named as the pivot shows it
+  ("Central · Nov 2025"), not by the period's first day.
+- Copying pivot cells also copies an HTML table, so a paste into a message or
+  slides keeps the rows and columns.
+- Escape closes the Pivot panel even from its field search, and closes Query
+  history and other side panels while the grid has focus.
 - Typing, F2, Delete or Backspace on a selected pivot cell says why nothing
   changes, instead of doing nothing.
 - The status bar's Sum, Average, Min and Max read like the selected cells: a

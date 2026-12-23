@@ -28,7 +28,7 @@ const isBlank = (value) => value === null || value === undefined || value === ""
 // drillDetailName names the worksheet opened by drilling into a summary cell
 // after the path of values that led to it.
 export function drillDetailName(path) {
-	return path.map(({ value }) => (isBlank(value) ? "Blank" : String(value))).join(" · ").slice(0, maximumNameLength) || "All detail";
+	return path.map(({ value, label }) => (isBlank(value) ? "Blank" : String(label || value))).join(" · ").slice(0, maximumNameLength) || "All detail";
 }
 
 // drillDetailFilters turns a drill path into the filters that select its rows.
