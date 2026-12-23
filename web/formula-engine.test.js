@@ -393,3 +393,28 @@ test("TODAY and NETWORKDAYS", () => {
 	assert.equal(run('=NETWORKDAYS("1969-12-29", "1970-01-09")'), 10, "across the counting start");
 	assert.equal(run('=NETWORKDAYS("soon", "2027-01-01")'), "#VALUE!");
 });
+
+test("reads cells and ranges on another worksheet, quoted when the name has spaces", () => {
+	const sheets = { quotas: { B2: 120000, B3: 95000, A2: "Avery", A3: "Blake" }, "q4 targets": { A1: 7 } };
+	const read = (sheet, reference) => sheets[sheet.toLowerCase()]?.[reference.replaceAll("$", "")] ?? "#REF!";
+	const resolvers = {
+		reference: () => 0,
+		range: () => [],
+		sheetReference: read,
+		sheetRange: (sheet, start, end) => {
+			const from = parseCellReference(start); const to = parseCellReference(end);
+			const values = [];
+			for (let row = from.globalRow; row <= to.globalRow; row += 1) for (let column = from.column; column <= to.column; column += 1) values.push(read(sheet, `${String.fromCharCode(65 + column)}${row}`));
+			return values;
+		},
+	};
+	assert.equal(evaluateFormulaExpression("=Quotas!B2*2", resolvers), 240000);
+	assert.equal(evaluateFormulaExpression("=SUM(Quotas!B2:B3)", resolvers), 215000);
+	assert.equal(evaluateFormulaExpression("='Q4 targets'!A1+1", resolvers), 8);
+	assert.equal(evaluateFormulaExpression("=Quotas!$B$3", resolvers), 95000);
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("Blake", Quotas!A2:A3, Quotas!B2:B3)', resolvers), 95000);
+	assert.equal(evaluateFormulaExpression("=Missing!A1", resolvers), "#REF!");
+	assert.equal(evaluateFormulaExpression("=Quotas!B2", { reference: () => 0 }), "#REF!", "no sheets to read");
+	assert.equal(evaluateFormulaExpression("=Quotas!B2:B3", resolvers), "#VALUE!", "a range alone is not a value");
+	assert.deepEqual(tokenizeFormula("'It''s'!A1").map((token) => [token.type, token.sheet]), [["sheetcell", "It's"]]);
+});

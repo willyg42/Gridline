@@ -77,3 +77,9 @@ test("cycleReference leaves text, function names and other places alone", () => 
 	assert.equal(cycleReference("=B2+1", 0), null, "the caret is not in a reference");
 	assert.equal(cycleReference('="A1"&B2', 8).text, '="A1"&$B$2');
 });
+
+test("a filled formula moves references on other sheets but keeps the sheets' names", () => {
+	assert.equal(translateFormula("=Quotas!B2*2", 1, 0), "=Quotas!B3*2");
+	assert.equal(translateFormula("=SUM('Q4 targets'!A1:A3)", 1, 1), "=SUM('Q4 targets'!B2:B4)");
+	assert.equal(translateFormula("=Q4!A1+'It''s A1'!$B$2", 2, 0), "=Q4!A3+'It''s A1'!$B$2");
+});

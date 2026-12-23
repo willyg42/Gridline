@@ -72,6 +72,13 @@
 				index += 1;
 				continue;
 			}
+			if (!quoted && character === "'") {
+				// A quoted sheet name ('Q4 targets'!A1) is kept as written.
+				const name = formula.slice(index).match(/^'(?:[^']|'')*'/)?.[0] || character;
+				result += name;
+				index += name.length;
+				continue;
+			}
 			if (!quoted) {
 				// A whole-column reference (F:F) moves sideways only.
 				const columns = formula.slice(index).match(/^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_])/);
@@ -88,7 +95,8 @@
 				const match = formula.slice(index).match(/^\$?[A-Za-z]+\$?\d+/)?.[0];
 				const before = formula[index - 1] || "";
 				const after = match ? formula[index + match.length] || "" : "";
-				if (match && !/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_]/.test(after)) {
+				// A sheet's name that looks like a cell (Q4!A1) is a name, not a reference.
+				if (match && !/[A-Za-z0-9_]/.test(before) && !/[A-Za-z0-9_!]/.test(after)) {
 					result += translateReference(match, rowDelta, columnDelta);
 					index += match.length;
 					continue;
