@@ -202,6 +202,25 @@ export async function run(page, baseUrl) {
 		await page.eval("$('saveConditionalRuleButton').click(); true");
 		await page.until(`document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 2 && ${cells("transactions")}.every((td) => td.style.backgroundColor)`, "every transactions cell shaded");
 
+		// Data bars on Net sales, measured from zero, and arrows on Transactions.
+		await setField("conditionalColumn", "net_sales");
+		await setField("conditionalCondition", "data_bar");
+		await page.until("!$('conditionalBarLabel').hidden && $('conditionalStyleLabel').hidden && $('conditionalIconsLabel').hidden", "the bar color in place of a format");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		await page.until(`${cells("net_sales")}.filter((td) => ${amount}(td) > 0).every((td) => td.classList.contains('cf-bar') && /linear-gradient/.test(td.style.getPropertyValue('--cf-bar')) && /linear-gradient/.test(getComputedStyle(td).backgroundImage))`, "a bar in every net sales cell");
+		const barWidth = (test) => `(() => { const td = ${cells("net_sales")}.find((cell) => ${test}); const [, from, to] = td.style.getPropertyValue('--cf-bar').match(/ ([\\d.]+)%, [^%]+ ([\\d.]+)%, transparent/) || []; return Number(to) - Number(from); })()`;
+		assert(await page.eval(`${barWidth(`${amount}(cell) > 30000`)} > ${barWidth(`${amount}(cell) < 20000 && ${amount}(cell) > 0`)}`), "a larger value has a longer bar");
+		await setField("conditionalColumn", "region");
+		await setField("conditionalCondition", "data_bar");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		await page.until("$('conditionalHint').textContent === 'Data bars need a number column.'", "a hint for data bars on a text column");
+		await setField("conditionalColumn", "transactions");
+		await setField("conditionalCondition", "icon_set");
+		await page.until("!$('conditionalIconsLabel').hidden && !$('conditionalReverseLabel').hidden && $('conditionalBarLabel').hidden", "the icon choice");
+		await page.eval("$('saveConditionalRuleButton').click(); true");
+		await page.until(`document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 4 && ${cells("transactions")}.every((td) => /^[▲▶▼]$/.test(td.querySelector('.cf-icon')?.textContent || ''))`, "an arrow in every transactions cell");
+		assert(await page.eval(`${cells("transactions")}.every((td) => td.style.backgroundColor)`), "the color scale still shades the cells with arrows");
+
 		// Rules are saved with the worksheet.
 		await page.reload();
 		await page.eval(helpers);
@@ -209,9 +228,10 @@ export async function run(page, baseUrl) {
 
 		// Deleting the rules removes the colors.
 		await page.eval("$('conditionalFormatButton').click(); true");
-		await page.until("document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 2", "both rules listed after the reload");
+		await page.until(`${cells("transactions")}.every((td) => td.querySelector('.cf-icon')) && ${cells("net_sales")}.some((td) => td.classList.contains('cf-bar'))`, "the bars and arrows after a reload");
+		await page.until("document.querySelectorAll('#conditionalRuleList .conditional-rule').length === 4", "every rule listed after the reload");
 		await page.eval("$('clearConditionalRulesButton').click(); true");
-		await page.until("document.querySelectorAll('#gridBody td.conditional-format').length === 0 && /No rules yet/.test($('conditionalRuleList').textContent)", "the colors to go");
+		await page.until("document.querySelectorAll('#gridBody td.conditional-format, #gridBody .cf-icon').length === 0 && /No rules yet/.test($('conditionalRuleList').textContent)", "the colors, bars and arrows to go");
 
 		// Top N ranks the loaded rows until the person agrees to read the whole
 		// table; then Snowflake's cutoff covers every row. The demo's top 1,000

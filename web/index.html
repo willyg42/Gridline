@@ -259,6 +259,9 @@
 			</div>
 			<label id="conditionalStyleLabel">Format with<select id="conditionalStyle"></select></label>
 			<label id="conditionalScaleLabel" hidden>Colors<select id="conditionalScale"></select></label>
+			<label id="conditionalBarLabel" hidden>Bar color<select id="conditionalBar"></select></label>
+			<label id="conditionalIconsLabel" hidden>Icons, top third to bottom third<select id="conditionalIcons"></select></label>
+			<label class="conditional-reverse" id="conditionalReverseLabel" hidden><input id="conditionalReverse" type="checkbox"><span>Reverse the order, so low values get the first icon</span></label>
 			<div class="conditional-rule-actions">
 			  <small id="conditionalHint" aria-live="polite"></small>
 			  <button class="button ghost" id="cancelConditionalEditButton" type="button" hidden>Cancel edit</button>
@@ -266,7 +269,7 @@
 			</div>
 		  </form>
 		  <div class="columns-panel-footer">
-			<span>Top N and color scales rank the whole table</span>
+			<span>Top N, color scales, data bars and icons rank the whole table</span>
 			<button class="button ghost" id="clearConditionalRulesButton" type="button">Clear all rules</button>
 		  </div>
 		</div>

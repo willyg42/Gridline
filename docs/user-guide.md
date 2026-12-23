@@ -257,10 +257,27 @@ see and is not saved. The sums cover loaded rows only, like any cell formula.
 
 **Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than, less
 than, between, equal to, text contains, blank or not blank, top or bottom N
-values, or a color scale from the lowest value to the highest. Rules apply to a
-column, are saved with the worksheet (up to 20), and the first rule that
-matches a cell colors it; use ↑ to move a rule earlier. Click a rule to edit
-it. Top N, bottom N and color scales rank the whole table, in your filters and
+values, a color scale from the lowest value to the highest, data bars, or an
+icon set. Rules apply to a column, are saved with the worksheet (up to 20), and
+the first rule that matches a cell colors it; use ↑ to move a rule earlier.
+Click a rule to edit it.
+
+**Data bars** draw a bar behind each number, measured from zero: its length is
+in proportion to the span from zero (or the lowest negative value) to the
+column's largest value. With negative values a thin
+line inside the cell marks zero and negative bars, in red, grow the other way.
+Choose the bar's color. **Icon sets** put an icon before each number: arrows,
+shapes, symbols or circles, the first for values in the top third of the range
+(67% of the way from the lowest to the highest and above), the second for the
+middle third and the last for the bottom third; when every value is the same,
+each gets the first icon. Point at an icon to see its band. **Reverse the
+order** gives low values the first icon, for a column where lower is better.
+Data bars and icon sets need a number column. A data bar and an icon set show
+together with a highlight rule's fill on the same column; a column shows only
+its first data bar and its first icon set, so a later one of the same kind has
+no effect.
+
+Top N, bottom N, color scales, data bars and icon sets rank the whole table, in your filters and
 search: Snowflake works out the cutoff, or the lowest and highest value, and
 each cell is colored against it, so "top 10" means the table's top 10. Until it
 answers, and on a table of more than 100 million rows until you have agreed

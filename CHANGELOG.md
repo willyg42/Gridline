@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Data bars and icon sets in conditional formatting: a bar behind each number,
+  from zero, with negative values growing the other way in red; or arrows,
+  shapes, symbols or circles by thirds of the range, optionally
+  reversed. Both rank the whole table, as color scales do.
 - Formula functions: `SUMPRODUCT`, `MEDIAN`, `TEXTJOIN`, `MID`, `PROPER`,
   `ROUNDUP`, `ROUNDDOWN`, `INT`, `ISNUMBER`, `CHOOSE`, `TODAY` and
   `NETWORKDAYS`. All but `SUMPRODUCT` and `MEDIAN` also work in calculated

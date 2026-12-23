@@ -17,7 +17,34 @@ export const conditions = [
 	{ value: "top", label: "Top N values", inputs: "count" },
 	{ value: "bottom", label: "Bottom N values", inputs: "count" },
 	{ value: "color_scale", label: "Color scale", inputs: "scale" },
+	{ value: "data_bar", label: "Data bar", inputs: "bar" },
+	{ value: "icon_set", label: "Icon set", inputs: "icons" },
 ];
+
+// Data bars: a bar in the cell, as long as the value is large. Bars start at
+// zero, so with negative values the axis sits inside the cell and negative
+// bars, in red, grow the other way.
+export const barColors = [
+	{ value: "blue", label: "Blue", color: "rgba(99, 142, 198, 0.55)" },
+	{ value: "green", label: "Green", color: "rgba(99, 190, 123, 0.55)" },
+	{ value: "red", label: "Red", color: "rgba(248, 105, 107, 0.55)" },
+	{ value: "orange", label: "Orange", color: "rgba(255, 182, 40, 0.6)" },
+	{ value: "purple", label: "Purple", color: "rgba(150, 110, 200, 0.5)" },
+];
+export const negativeBarColor = "rgba(230, 80, 80, 0.55)";
+
+// Icon sets: one of three icons by where the value falls between the lowest
+// and highest value: the top third (67% of the way up and above), the middle,
+// or the bottom third. Every set's icons differ in shape as well as color, and
+// each color is a theme variable, lighter on a dark page.
+const tone = (name) => `var(--cf-icon-${name})`;
+export const iconSets = [
+	{ value: "arrows", label: "Arrows (up, side, down)", icons: [{ glyph: "▲", color: tone("good"), name: "Up arrow" }, { glyph: "▶", color: tone("middle"), name: "Side arrow" }, { glyph: "▼", color: tone("bad"), name: "Down arrow" }] },
+	{ value: "shapes", label: "Shapes (circle, triangle, diamond)", icons: [{ glyph: "●", color: tone("good"), name: "Green circle", scale: 1.4 }, { glyph: "▲", color: tone("middle"), name: "Amber triangle" }, { glyph: "◆", color: tone("bad"), name: "Red diamond" }] },
+	{ value: "symbols", label: "Symbols (check, mark, cross)", icons: [{ glyph: "✔", color: tone("good"), name: "Check" }, { glyph: "!", color: tone("middle"), name: "Exclamation mark" }, { glyph: "✖", color: tone("bad"), name: "Cross" }] },
+	{ value: "circles", label: "Circles (full, half, empty)", icons: [{ glyph: "●", color: tone("neutral"), name: "Full circle", scale: 1.4 }, { glyph: "◐", color: tone("neutral"), name: "Half circle" }, { glyph: "○", color: tone("neutral"), name: "Empty circle" }] },
+];
+export const iconBands = ["high", "middle", "low"];
 
 export const styles = [
 	{ value: "light-red", label: "Light red fill with dark red text", fill: "#ffc7ce", text: "#9c0006" },
@@ -38,6 +65,10 @@ export const scales = [
 const conditionByValue = new Map(conditions.map((condition) => [condition.value, condition]));
 const styleByValue = new Map(styles.map((style) => [style.value, style]));
 const scaleByValue = new Map(scales.map((scale) => [scale.value, scale]));
+const barByValue = new Map(barColors.map((bar) => [bar.value, bar]));
+const iconSetByValue = new Map(iconSets.map((set) => [set.value, set]));
+// The rules that need the lowest and highest value of their column.
+const rangeConditions = ["color_scale", "data_bar", "icon_set"];
 
 export const conditionInputs = (condition) => conditionByValue.get(condition)?.inputs ?? 0;
 
@@ -78,6 +109,15 @@ export function normalizeRule(input, columnType = "text") {
 	if (condition.inputs === "scale") {
 		if (!scaleByValue.has(input.scale)) return null;
 		rule.scale = input.scale;
+		return rule;
+	}
+	if (condition.inputs === "bar") {
+		rule.bar = barByValue.has(input.bar) ? input.bar : barColors[0].value;
+		return rule;
+	}
+	if (condition.inputs === "icons") {
+		rule.icons = iconSetByValue.has(input.icons) ? input.icons : iconSets[0].value;
+		if (input.reverse === true) rule.reverse = true;
 		return rule;
 	}
 	if (!styleByValue.has(input.style)) return null;
@@ -126,6 +166,8 @@ export function describeRule(rule, columnLabel = rule.column) {
 		case "top": return `Top ${rule.count} of ${columnLabel}`;
 		case "bottom": return `Bottom ${rule.count} of ${columnLabel}`;
 		case "color_scale": return `Color scale on ${columnLabel}`;
+		case "data_bar": return `Data bars on ${columnLabel}`;
+		case "icon_set": return `${iconSetByValue.get(rule.icons)?.label.replace(/ \(.*\)$/, "") || "Icons"} on ${columnLabel}${rule.reverse ? ", reversed" : ""}`;
 		default: return columnLabel;
 	}
 }
@@ -133,11 +175,19 @@ export function describeRule(rule, columnLabel = rule.column) {
 // ruleSwatch is the colors that show what a rule does, for the list.
 export function ruleSwatch(rule) {
 	if (rule.condition === "color_scale") return { scale: scaleByValue.get(rule.scale).stops };
+	if (rule.condition === "data_bar") return { bar: barByValue.get(rule.bar).color };
+	if (rule.condition === "icon_set") return { icons: orderedIcons(rule) };
 	const style = styleByValue.get(rule.style);
 	return { fill: style.fill, text: style.text };
 }
 
-const rankKinds = { color_scale: "range", top: "top", bottom: "bottom" };
+const rankKinds = { color_scale: "range", data_bar: "range", icon_set: "range", top: "top", bottom: "bottom" };
+
+// orderedIcons is the rule's icons from the high band to the low one.
+function orderedIcons(rule) {
+	const icons = iconSetByValue.get(rule.icons)?.icons || iconSets[0].icons;
+	return rule.reverse ? [...icons].reverse() : icons;
+}
 
 // rankRequests is what to ask Snowflake for the ranking rules among `rules`:
 // [{ rule, request }], skipping columns `rankable` says it cannot read.
@@ -157,7 +207,7 @@ export function withWholeTableRanks(context, asked, answers, typeFor) {
 		const type = typeFor(rule.column);
 		const low = comparable(answer.low, type);
 		const high = comparable(answer.high, type);
-		if (rule.condition === "color_scale" && low !== null && high !== null) ranked.set(rule.id, { min: low, max: high });
+		if (rangeConditions.includes(rule.condition) && low !== null && high !== null) ranked.set(rule.id, { min: low, max: high });
 		else if (rule.condition === "top" && low !== null) ranked.set(rule.id, { threshold: low });
 		else if (rule.condition === "bottom" && high !== null) ranked.set(rule.id, { threshold: high });
 	});
@@ -170,12 +220,12 @@ export function withWholeTableRanks(context, asked, answers, typeFor) {
 export function buildRuleContext(rules, valuesFor, typeFor) {
 	const context = new Map();
 	for (const rule of rules) {
-		if (!["top", "bottom", "color_scale"].includes(rule.condition)) continue;
+		if (!["top", "bottom", ...rangeConditions].includes(rule.condition)) continue;
 		const type = typeFor(rule.column);
 		const numbers = (valuesFor(rule.column) || []).map((value) => comparable(value, type)).filter((value) => value !== null);
 		if (!numbers.length) continue;
 		numbers.sort((left, right) => left - right);
-		if (rule.condition === "color_scale") context.set(rule.id, { min: numbers[0], max: numbers.at(-1) });
+		if (rangeConditions.includes(rule.condition)) context.set(rule.id, { min: numbers[0], max: numbers.at(-1) });
 		else if (rule.condition === "top") context.set(rule.id, { threshold: numbers[Math.max(0, numbers.length - rule.count)] });
 		else context.set(rule.id, { threshold: numbers[Math.min(numbers.length - 1, rule.count - 1)] });
 	}
@@ -226,24 +276,67 @@ export function scaleColor(stops, position) {
 	return `#${from.map((channel, at) => Math.round(channel + (to[at] - channel) * mix).toString(16).padStart(2, "0")).join("")}`;
 }
 
-// cellStyle is the colors for one cell: the first matching highlight rule for
-// its column, in list order; otherwise its column's first color scale; or null.
+// dataBar is where a value's bar sits in its cell, as fractions of the cell's
+// width: { start, width, negative }. Bars are measured from zero: the scale runs
+// from the lower of 0 and the lowest value to the higher of 0 and the highest.
+export function dataBar(value, min, max) {
+	const low = Math.min(0, min);
+	const high = Math.max(0, max);
+	const span = high - low;
+	if (!(span > 0)) return null;
+	const axis = low === 0 ? 0 : -low / span;
+	const length = Math.min(1, Math.abs(value) / span);
+	return value < 0 ? { start: Math.max(0, axis - length), width: Math.min(length, axis), negative: true, axis } : { start: axis, width: Math.min(length, 1 - axis), negative: false, axis };
+}
+
+// iconBand is "high", "middle" or "low": where a value falls between the
+// lowest and highest, at 67% and 33% of the way up. A value exactly on a
+// threshold, allowing for rounding, takes the higher band; when every value is
+// the same, each is at the top.
+export function iconBand(value, min, max) {
+	if (max === min) return "high";
+	const span = max - min;
+	const slack = Math.abs(span) * 1e-9;
+	return value >= min + 0.67 * span - slack ? "high" : value >= min + 0.33 * span - slack ? "middle" : "low";
+}
+
+// Data bars and icon sets are for numbers.
+export const measurableTypes = ["number", "currency", "percent"];
+
+// cellStyle is how one cell is formatted: the fill and text of the first
+// matching highlight rule for its column, in list order, or otherwise of its
+// column's first color scale; and its column's first data bar and first icon
+// set, which show with a fill. Null when nothing applies.
 export function cellStyle(rules, context, column, value) {
 	let scaleRule = null;
+	let barRule = null;
+	let iconRule = null;
+	let style = null;
 	for (const rule of rules) {
 		if (rule.column !== column.key) continue;
-		if (rule.condition === "color_scale") {
-			scaleRule ||= rule;
-			continue;
-		}
-		if (matches(rule, value, column.type, context)) {
-			const style = styleByValue.get(rule.style);
-			return { fill: style.fill, text: style.text };
+		if (rule.condition === "color_scale") scaleRule ||= rule;
+		else if (rule.condition === "data_bar") barRule ||= rule;
+		else if (rule.condition === "icon_set") iconRule ||= rule;
+		else if (!style && matches(rule, value, column.type, context)) {
+			const chosen = styleByValue.get(rule.style);
+			style = { fill: chosen.fill, text: chosen.text };
 		}
 	}
-	if (!scaleRule || !context.has(scaleRule.id)) return null;
 	const cell = comparable(value, column.type);
-	if (cell === null) return null;
-	const { min, max } = context.get(scaleRule.id);
-	return { fill: scaleColor(scaleByValue.get(scaleRule.scale).stops, max === min ? 0.5 : (cell - min) / (max - min)), text: "" };
+	const range = (rule) => (rule && cell !== null && context.has(rule.id) ? context.get(rule.id) : null);
+	if (!measurableTypes.includes(column.type)) barRule = iconRule = null;
+	const scaleRange = range(scaleRule);
+	if (!style && scaleRange) {
+		const { min, max } = scaleRange;
+		style = { fill: scaleColor(scaleByValue.get(scaleRule.scale).stops, max === min ? 0.5 : (cell - min) / (max - min)), text: "" };
+	}
+	const barRange = range(barRule);
+	const bar = barRange ? dataBar(cell, barRange.min, barRange.max) : null;
+	if (bar) style = { fill: "", text: "", ...style, bar: { ...bar, color: bar.negative ? negativeBarColor : barByValue.get(barRule.bar).color } };
+	const iconRange = range(iconRule);
+	if (iconRange) {
+		const band = iconBand(cell, iconRange.min, iconRange.max);
+		style = { fill: "", text: "", ...style, icon: { ...orderedIcons(iconRule)[iconBands.indexOf(band)], band } };
+	}
+	return style;
 }

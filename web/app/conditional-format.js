@@ -1,7 +1,7 @@
 // Conditional formatting: the panel that lists, adds, edits, reorders and
 // deletes a worksheet's rules, and the painter the grid uses to color cells.
 // Rules are saved with the worksheet. Most colors are worked out from the rows
-// loaded in the browser. Top N and color scales rank the whole result: when the
+// loaded in the browser. Top N, color scales, data bars and icon sets rank the whole result: when the
 // table has more rows than the browser holds, Snowflake answers what they need
 // (the lowest and highest value, or the Nth), once per query and rules, and
 // the loaded rows stand in until it does. A very large table waits until the
@@ -15,7 +15,7 @@ import { getCellValue } from "./cell-values.js";
 import { rankColumns } from "./page-loading.js";
 import { largeScanQuestion } from "./scan-guard.js";
 import {
-	buildRuleContext, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
+	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
 
 let editingRuleId = "";
@@ -96,7 +96,43 @@ export function conditionalPainter() {
 		if (style.text) cell.style.color = themedText(style.text);
 		// A pale fill needs dark text, whichever theme the page is in.
 		else if (style.fill) cell.classList.add("on-pale-fill");
+		if (style.bar) paintBar(cell, style.bar);
+		if (style.icon) paintIcon(cell, style.icon);
 	};
+}
+
+// paintBar draws a data bar behind the value. The bar is a custom property the
+// stylesheet draws as a background image, set as important, so hovering,
+// selecting and the active cell, which change only the background color, keep
+// it, and a data-validation circle is layered over it. With negative values a
+// thin line marks zero.
+function paintBar(cell, bar) {
+	const from = (bar.start * 100).toFixed(2);
+	const to = ((bar.start + bar.width) * 100).toFixed(2);
+	const fill = `linear-gradient(90deg, transparent ${from}%, ${bar.color} ${from}%, ${bar.color} ${to}%, transparent ${to}%)`;
+	const at = (bar.axis * 100).toFixed(2);
+	// Always two layers, the axis (clear when every value is on one side of
+	// zero) and the bar, so the stylesheet can size each one.
+	const axis = bar.axis > 0 && bar.axis < 1
+		? `linear-gradient(90deg, transparent calc(${at}% - 0.5px), var(--cf-axis) calc(${at}% - 0.5px), var(--cf-axis) calc(${at}% + 0.5px), transparent calc(${at}% + 0.5px)), `
+		: "linear-gradient(transparent, transparent), ";
+	cell.classList.add("cf-bar");
+	cell.style.setProperty("--cf-bar", `${axis}${fill}`);
+}
+
+// paintIcon puts the icon at the start of the cell; a screen reader hears its name.
+function paintIcon(cell, icon) {
+	const mark = document.createElement("span");
+	mark.className = "cf-icon";
+	mark.textContent = icon.glyph;
+	mark.style.color = icon.color;
+	// A full circle draws smaller than the other icons in most fonts.
+	if (icon.scale) mark.style.fontSize = `calc(13px * ${icon.scale})`;
+	mark.setAttribute("role", "img");
+	mark.setAttribute("aria-label", `${icon.name} (${icon.band})`);
+	mark.title = `${icon.name}: in the ${icon.band === "middle" ? "middle third" : icon.band === "high" ? "top third" : "bottom third"} of the range`;
+	cell.classList.add("cf-icon-cell");
+	cell.append(mark);
 }
 
 function saveRules(rules) {
@@ -124,6 +160,8 @@ export function openConditionalFormatPanel() {
 	elements.conditionalCondition.replaceChildren(...conditions.map((condition) => option(condition.value, condition.label)));
 	elements.conditionalStyle.replaceChildren(...styles.map((style) => option(style.value, style.label)));
 	elements.conditionalScale.replaceChildren(...scales.map((scale) => option(scale.value, scale.label)));
+	elements.conditionalBar.replaceChildren(...barColors.map((bar) => option(bar.value, bar.label)));
+	elements.conditionalIcons.replaceChildren(...iconSets.map((set) => option(set.value, set.label)));
 	resetForm();
 	renderRuleList();
 }
@@ -150,6 +188,9 @@ function resetForm() {
 	elements.conditionalCount.value = "10";
 	elements.conditionalStyle.value = styles[0].value;
 	elements.conditionalScale.value = scales[0].value;
+	elements.conditionalBar.value = barColors[0].value;
+	elements.conditionalIcons.value = iconSets[0].value;
+	elements.conditionalReverse.checked = false;
 	elements.saveConditionalRule.textContent = "Add rule";
 	elements.cancelConditionalEdit.hidden = true;
 	elements.conditionalHint.textContent = "";
@@ -161,8 +202,11 @@ export function renderFormInputs() {
 	elements.conditionalValueLabel.hidden = !(inputs === 1 || inputs === 2);
 	elements.conditionalValueToLabel.hidden = inputs !== 2;
 	elements.conditionalCountLabel.hidden = inputs !== "count";
-	elements.conditionalStyleLabel.hidden = inputs === "scale";
+	elements.conditionalStyleLabel.hidden = ["scale", "bar", "icons"].includes(inputs);
 	elements.conditionalScaleLabel.hidden = inputs !== "scale";
+	elements.conditionalBarLabel.hidden = inputs !== "bar";
+	elements.conditionalIconsLabel.hidden = inputs !== "icons";
+	elements.conditionalReverseLabel.hidden = inputs !== "icons";
 }
 
 function editRule(rule) {
@@ -176,6 +220,9 @@ function editRule(rule) {
 	elements.conditionalCount.value = String(rule.count || 10);
 	elements.conditionalStyle.value = rule.style || styles[0].value;
 	elements.conditionalScale.value = rule.scale || scales[0].value;
+	elements.conditionalBar.value = rule.bar || barColors[0].value;
+	elements.conditionalIcons.value = rule.icons || iconSets[0].value;
+	elements.conditionalReverse.checked = rule.reverse === true;
 	elements.saveConditionalRule.textContent = "Save rule";
 	elements.cancelConditionalEdit.hidden = false;
 	elements.conditionalHint.textContent = "";
@@ -184,12 +231,17 @@ function editRule(rule) {
 
 export function submitRule() {
 	const column = elements.conditionalColumn.value;
+	const type = columnTypes()[column];
+	if (["data_bar", "icon_set"].includes(elements.conditionalCondition.value) && !measurableTypes.includes(type)) {
+		elements.conditionalHint.textContent = `${elements.conditionalCondition.value === "data_bar" ? "Data bars" : "Icon sets"} need a number column.`;
+		return false;
+	}
 	const draft = {
 		id: editingRuleId || undefined, column, condition: elements.conditionalCondition.value,
 		value: elements.conditionalValue.value, valueTo: elements.conditionalValueTo.value, count: elements.conditionalCount.value,
 		style: elements.conditionalStyle.value, scale: elements.conditionalScale.value,
+		bar: elements.conditionalBar.value, icons: elements.conditionalIcons.value, reverse: elements.conditionalReverse.checked,
 	};
-	const type = columnTypes()[column];
 	const rule = normalizeRule(draft, type);
 	if (!rule) {
 		const inputs = conditionInputs(draft.condition);
@@ -215,7 +267,18 @@ function swatch(rule) {
 	element.textContent = "Aa";
 	const colors = ruleSwatch(rule);
 	if (colors.scale) element.style.background = `linear-gradient(90deg, ${colors.scale.join(", ")})`;
-	else {
+	else if (colors.bar) {
+		element.textContent = "";
+		element.style.background = `linear-gradient(90deg, ${colors.bar} 70%, transparent 70%)`;
+	} else if (colors.icons) {
+		element.textContent = "";
+		for (const icon of colors.icons) {
+			const glyph = document.createElement("span");
+			glyph.textContent = icon.glyph;
+			glyph.style.color = icon.color;
+			element.append(glyph);
+		}
+	} else {
 		if (colors.fill) element.style.background = colors.fill;
 		if (colors.text) element.style.color = colors.text;
 	}

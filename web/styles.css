@@ -15,6 +15,7 @@
   --format-red: #b3261e; --format-green: #1b6e3c; --format-blue: #1a5fb4; --format-cyan: #0b6e7a; --format-magenta: #9c2a8a; --format-yellow: #8a6500;
   color-scheme: light;
   --conditional-red-text: #c00000;
+  --cf-icon-good: #1e7a44; --cf-icon-middle: #b07800; --cf-icon-bad: #c62828; --cf-icon-neutral: #4a5568; --cf-axis: rgba(0, 0, 0, 0.45);
   /* Every color below is themed: light here, dark in the two blocks that follow. */
   --ink: #172033;
   --muted: #5a6579;
@@ -161,6 +162,7 @@
   color-scheme: dark;
   --format-red: #ff8a80; --format-green: #7fd99a; --format-blue: #8ab4f8; --format-cyan: #6fd6e3; --format-magenta: #f0a0e4; --format-yellow: #f2c94c;
   --conditional-red-text: #ff8c8c;
+  --cf-icon-good: #6fd08f; --cf-icon-middle: #f2c94c; --cf-icon-bad: #ff8a80; --cf-icon-neutral: #b9c4db; --cf-axis: rgba(255, 255, 255, 0.5);
   --ink: #b9c4db;
   --muted: #9aa5b8;
   --line: #1d2532;
@@ -300,6 +302,7 @@
     color-scheme: dark;
     --format-red: #ff8a80; --format-green: #7fd99a; --format-blue: #8ab4f8; --format-cyan: #6fd6e3; --format-magenta: #f0a0e4; --format-yellow: #f2c94c;
     --conditional-red-text: #ff8c8c;
+    --cf-icon-good: #6fd08f; --cf-icon-middle: #f2c94c; --cf-icon-bad: #ff8a80; --cf-icon-neutral: #b9c4db; --cf-axis: rgba(255, 255, 255, 0.5);
     --ink: #b9c4db;
     --muted: #9aa5b8;
     --line: #1d2532;
@@ -1402,3 +1405,14 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .run-history-tools a { font-size: 12px; }
 .run-history-current { color: var(--blue-text); background: var(--blue-soft); border-radius: 999px; padding: var(--space-half) var(--space-2); font-size: 12px; }
 .run-history-empty { color: var(--muted); }
+
+/* Data bars and icon sets. The bar's image is set inline as important; these keep its size and place when hover, selection or the active cell change the background. */
+.data-grid td.cf-bar.cf-bar { background-image: var(--cf-bar) !important; background-size: 100% calc(100% - 8px) !important; background-position: center !important; background-repeat: no-repeat !important; }
+.data-grid td.cf-bar.invalid-value.invalid-value { background-image: radial-gradient(ellipse closest-side at center, transparent 88%, var(--negative) 90%, var(--negative) 98%, transparent 100%), var(--cf-bar) !important; background-size: calc(100% - 4px) calc(100% - 4px), 100% calc(100% - 8px), 100% calc(100% - 8px) !important; }
+.data-grid td.cf-icon-cell { padding-left: var(--space-5); }
+.data-grid td.cf-icon-cell:not(.pinned-column) { position: relative; }
+.cf-icon { position: absolute; top: 50%; left: var(--space-1); transform: translateY(-50%); font-family: system-ui, sans-serif; font-size: 13px; font-weight: 700; line-height: 1; cursor: default; }
+.conditional-rule-swatch span { margin: 0 var(--space-half); }
+.conditional-rule-form label.conditional-reverse { display: flex; align-items: center; gap: var(--space-1); font-weight: 500; }
+.conditional-rule-form label.conditional-reverse[hidden] { display: none; }
+.conditional-rule-form .conditional-reverse input { height: auto; }
