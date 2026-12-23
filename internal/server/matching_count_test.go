@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/willyg42/gridline/internal/demo"
-	"github.com/willyg42/gridline/internal/model"
 )
 
 const demoSource = "DEMO.PUBLIC.RESTAURANT_PERFORMANCE"
@@ -22,15 +21,10 @@ func matchingCount(t *testing.T, handler http.Handler, person, body string) (int
 
 func TestMatchingCountEqualsTheRowsTheFilterSelects(t *testing.T) {
 	handler := identityApp().routes()
-	filters := []model.Filter{{Column: "region", Operator: "equals", Value: "West"}}
-	var want int64
-	for index := int64(0); index < 100_000; index++ {
-		if demo.RowMatchesFilters(demo.Row(index), filters) {
-			want++
-		}
-	}
-	if want == 0 {
-		t.Fatal("the fixture should select some rows")
+	// West is every sixth demo row, from the sixth, across the whole table.
+	want := demo.RowCount / 6
+	if demo.RowCount%6 > 5 {
+		want++
 	}
 	code, response, body := matchingCount(t, handler, "ana", `{"source":"`+demoSource+`","filters":[{"column":"region","operator":"equals","value":"West"}]}`)
 	if code != http.StatusOK || response.Rows != want || !response.Exact {

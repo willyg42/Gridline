@@ -37,7 +37,7 @@ func TestColumnStatisticsEndpointSummarizesTheFilteredRows(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 	code, result = columnStatistics(t, `{"column":"transactions"}`)
-	if code != http.StatusOK || result.Kind != "number" || result.Rows != 100_000 || len(result.Histogram) != model.ColumnStatisticsBuckets {
+	if code != http.StatusOK || result.Kind != "number" || result.Rows != demo.RowCount || len(result.Histogram) != model.ColumnStatisticsBuckets {
 		t.Fatalf("status = %d result = %+v", code, result)
 	}
 	var total int64

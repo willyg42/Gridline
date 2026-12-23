@@ -116,7 +116,7 @@ export async function run(page, baseUrl) {
 			assert(lines[0] === "Business date,Status,Count of Rows", `one column per field and value: ${lines[0]}`);
 			assert(lines.length === 1096, `every one of the 1,095 cells, got ${lines.length - 1}`);
 			const total = lines.slice(1).reduce((sum, line) => sum + Number(line.split(",")[2]), 0);
-			assert(total === 100000, `the cells add up to every demo row: ${total}`);
+			assert(total === 1248395172, `the cells add up to every demo row: ${total}`);
 		} finally {
 			await page.eval("$('exitPivotButton').click(); true");
 			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");

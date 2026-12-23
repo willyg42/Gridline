@@ -14,26 +14,38 @@ import (
 
 const demoSource = "DEMO.PUBLIC.RESTAURANT_PERFORMANCE"
 
-// scanLimit mirrors the bounded scan the demo statistics, distinct values and
-// groups run over.
-const scanLimit = 100_000
+// rowsFor is how many of the table's rows the cycle row at index stands for,
+// worked out here apart from the provider: the cycle fits RowCount/demoPeriod
+// times, and the first RowCount%demoPeriod rows once more.
+func rowsFor(index int64) int64 {
+	if index < RowCount%demoPeriod {
+		return RowCount/demoPeriod + 1
+	}
+	return RowCount / demoPeriod
+}
+
+// near is whether two large sums agree to within rounding.
+func near(got, want float64) bool {
+	return math.Abs(got-want) <= 0.01+1e-9*math.Abs(want)
+}
 
 func regionFilter(value string) []model.Filter {
 	return []model.Filter{{Column: "region", Operator: "equals", Value: value}}
 }
 
-// tally is an independent count and sum over the generated rows, to check the
-// provider's answers against.
+// tally is an independent count and sum over every row of the table, to check
+// the provider's answers against.
 func tally(match func(map[string]any) bool, key string) (rows int64, sum, low, high float64) {
 	low, high = math.Inf(1), math.Inf(-1)
-	for index := int64(0); index < scanLimit; index++ {
+	for index := int64(0); index < demoPeriod; index++ {
 		row := Row(index)
 		if !match(row) {
 			continue
 		}
-		rows++
+		weight := rowsFor(index)
+		rows += weight
 		if number, ok := row[key].(float64); ok {
-			sum += number
+			sum += number * float64(weight)
 			low, high = math.Min(low, number), math.Max(high, number)
 		}
 	}
@@ -134,7 +146,7 @@ func TestColumnStatisticsMatchAnIndependentCount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text.Kind != "text" || text.Rows != scanLimit || text.Distinct != 6 || text.Blank != 0 || len(text.TopValues) != 6 {
+	if text.Kind != "text" || text.Rows != RowCount || text.Distinct != 6 || text.Blank != 0 || len(text.TopValues) != 6 {
 		t.Fatalf("region statistics = %+v", text)
 	}
 	var total int64
@@ -144,7 +156,7 @@ func TestColumnStatisticsMatchAnIndependentCount(t *testing.T) {
 			t.Fatalf("top values should run from most to least common: %+v", text.TopValues)
 		}
 	}
-	if total != scanLimit {
+	if total != RowCount {
 		t.Fatalf("the counts should add up to every row: %d", total)
 	}
 
@@ -199,7 +211,7 @@ func TestDistinctValuesCountSortAndTruncate(t *testing.T) {
 	for _, value := range all.Values {
 		total += value.Count
 	}
-	if len(all.Values) != 6 || total != scanLimit || all.Truncated {
+	if len(all.Values) != 6 || total != RowCount || all.Truncated {
 		t.Fatalf("regions = %+v truncated %v total %d", all.Values, all.Truncated, total)
 	}
 	searched, err := provider.DistinctValues(ctx, model.DistinctValueSpec{Source: demoSource, Column: "region", Search: "north", Limit: 50})
@@ -249,7 +261,7 @@ func TestAggregateMatchesAnIndependentGrouping(t *testing.T) {
 			t.Fatalf("no %s value in %v", function, row)
 			return 0
 		}
-		if got("count", "") != float64(rows) || math.Abs(got("sum", "net_sales")-sum) > 0.01 || math.Abs(got("average", "net_sales")-sum/float64(rows)) > 0.001 || got("min", "net_sales") != low || got("max", "net_sales") != high {
+		if got("count", "") != float64(rows) || !near(got("sum", "net_sales"), sum) || !near(got("average", "net_sales"), sum/float64(rows)) || got("min", "net_sales") != low || got("max", "net_sales") != high {
 			t.Errorf("%v: %v differs from rows %d sum %.2f min %v max %v", region, row, rows, sum, low, high)
 		}
 	}
@@ -273,7 +285,7 @@ func TestAggregateGroupsByMonthFiltersAndTruncates(t *testing.T) {
 			}
 		}
 	}
-	if len(months.Rows) < 12 || total != scanLimit {
+	if len(months.Rows) < 12 || total != RowCount {
 		t.Fatalf("a year of dates should make twelve or thirteen month groups holding every row: %d groups, %d rows", len(months.Rows), total)
 	}
 	cut, err := provider.Aggregate(ctx, model.AggregateSpec{Source: demoSource, Dimensions: []string{"restaurant"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 10})
@@ -388,14 +400,16 @@ func TestAggregateCombinesBalancesAcrossTimeAndRatiosFromTotals(t *testing.T) {
 		var latest, earliest string
 		var latestSum, earliestSum, sales, transactions float64
 		dates := map[string]bool{}
-		for index := int64(0); index < scanLimit; index++ {
+		for index := int64(0); index < demoPeriod; index++ {
 			r := Row(index)
 			if r["region"] != region {
 				continue
 			}
+			weight := float64(rowsFor(index))
 			date := fmt.Sprint(r["business_date"])[:10]
 			value, _ := strconv.ParseFloat(fmt.Sprint(r["net_sales"]), 64)
 			count, _ := strconv.ParseFloat(fmt.Sprint(r["transactions"]), 64)
+			value, count = value*weight, count*weight
 			sales += value
 			transactions += count
 			dates[date] = true
@@ -414,7 +428,7 @@ func TestAggregateCombinesBalancesAcrossTimeAndRatiosFromTotals(t *testing.T) {
 		}
 		check := func(measure model.AggregateMeasure, want float64) {
 			got, _ := row[model.AggregateColumnKey(measure)].(float64)
-			if math.Abs(got-want) > 0.01 {
+			if !near(got, want) {
 				t.Errorf("%v %s %s: got %v, want %v", region, measure.Function, measure.TimeRule, got, want)
 			}
 		}
@@ -658,5 +672,68 @@ func TestTotalsOverAStretchOfDemoRows(t *testing.T) {
 	sorted, _ := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "net_sales"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 1, To: 9}})
 	if !sorted.Unavailable {
 		t.Fatal("a sorted stretch stays with the loaded rows")
+	}
+}
+
+func TestTheTableRepeatsEveryCycleButTheOrderID(t *testing.T) {
+	for _, index := range []int64{0, 1, 7, 99_999, demoPeriod - 1} {
+		first, later := Row(index), Row(index+3*demoPeriod)
+		for key, value := range first {
+			if key == "order_id" {
+				if later[key] == value {
+					t.Fatalf("order IDs must not repeat: %v", value)
+				}
+				continue
+			}
+			if later[key] != value {
+				t.Fatalf("row %d %s = %v, but %v a few cycles on", index, key, value, later[key])
+			}
+		}
+	}
+	for column, cycle := range demoPeriods {
+		if demoPeriod%cycle != 0 {
+			t.Fatalf("%s repeats every %d rows, which does not divide the table's cycle", column, cycle)
+		}
+	}
+}
+
+func TestEveryCountAgreesWithTheRowCount(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	total, err := provider.Aggregate(ctx, model.AggregateSpec{Source: demoSource, Limit: 1, Measures: []model.AggregateMeasure{{Function: "count"}}})
+	if err != nil || total.Rows[0][model.AggregateColumnKey(model.AggregateMeasure{Function: "count"})] != RowCount {
+		t.Fatalf("counting every row = %v (%v), want %d", total.Rows, err, RowCount)
+	}
+	stats, err := provider.ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: demoSource, Column: "order_id"})
+	if err != nil || stats.Rows != RowCount || stats.Distinct != RowCount || stats.Maximum != fmt.Sprintf("ORD-%010d", RowCount) {
+		t.Fatalf("order ID statistics = %+v (%v): every row has its own order ID", stats, err)
+	}
+	west, _, _, _ := tally(func(row map[string]any) bool { return row["region"] == "West" }, "net_sales")
+	filtered, err := provider.ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: demoSource, Column: "net_sales", Filters: regionFilter("West")})
+	if err != nil || filtered.Rows != west {
+		t.Fatalf("filtered statistics count %d rows (%v), want %d", filtered.Rows, err, west)
+	}
+}
+
+func TestAFilteredViewPagesThroughEveryMatchingRow(t *testing.T) {
+	provider := Provider{}
+	ctx := context.Background()
+	filters := regionFilter("West")
+	west, _, _, _ := tally(func(row map[string]any) bool { return row["region"] == "West" }, "net_sales")
+	last, err := provider.QueryAt(ctx, model.QuerySpec{Limit: 25, Direction: "asc", Filters: filters}, west+1000)
+	if err != nil || last.StartRow != west-25+1 || len(last.Rows) != 25 {
+		t.Fatalf("the last page of West starts at %d with %d rows (%v), want %d", last.StartRow, len(last.Rows), err, west-25+1)
+	}
+	if got := last.Rows[24]["order_id"]; got != Row(matchingRowsInCycle("", nil, filters).tablePosition(west - 1))["order_id"] {
+		t.Fatalf("the last West row is %v", got)
+	}
+	for _, row := range last.Rows {
+		if row["region"] != "West" {
+			t.Fatalf("a filtered page holds %v", row)
+		}
+	}
+	edge, err := provider.DataEdge(ctx, model.QuerySpec{Filters: filters}, model.DataEdgeRequest{Column: "net_sales", Row: 1, Direction: "down"})
+	if err != nil || edge.Row != west {
+		t.Fatalf("Ctrl+Down in the West view lands on %d (%v), want %d", edge.Row, err, west)
 	}
 }
