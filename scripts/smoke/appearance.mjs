@@ -69,10 +69,22 @@ export async function run(page, baseUrl) {
 
 	await step("zooms the grid from the footer and Ctrl+wheel, per worksheet, through a reload", async () => {
 		// Start from the top of the table, not the row the step before jumped to.
-		await page.eval("pressKey('g', { ctrlKey: true }); true");
-		await page.until("$('goToDialog').open", "Go to to open");
-		await page.eval("$('goToInput').value = 'A1'; $('goToInput').form.requestSubmit(); true");
-		await page.until("!$('goToDialog').open && $('cellReference').value === 'A1' && dataRows().length > 3 && dataRows()[0].querySelector('.row-number')?.textContent === '1'", "the jump back to row 1");
+		// The step before refreshed the table, and a refresh still settling puts
+		// its kept row (4,321) back, so the jump is tried again until it holds.
+		const atTop = "!$('goToDialog').open && $('cellReference').value === 'A1' && dataRows().length > 3 && dataRows()[0].querySelector('.row-number')?.textContent === '1'";
+		for (let attempt = 1; ; attempt++) {
+			await page.eval("[...document.querySelectorAll('dialog')].forEach((d) => d.open && d.close()); pressKey('g', { ctrlKey: true }); true");
+			await page.until("$('goToDialog').open", "Go to to open");
+			await page.eval("$('goToInput').value = 'A1'; $('goToInput').form.requestSubmit(); true");
+			try {
+				await page.until(atTop, "the jump back to row 1", 8000);
+				await new Promise((resolve) => setTimeout(resolve, 500));
+				if (await page.eval(atTop)) break;
+			} catch (error) {
+				if (attempt >= 3) throw error;
+			}
+			if (attempt >= 3) await page.until(atTop, "the jump back to row 1");
+		}
 		const rowsAt100 = await page.eval("dataRows().length");
 		// The row at the top stays at the top through a zoom.
 		const topRow = "(() => { const head = $('gridHead').getBoundingClientRect(); return dataRows().find((row) => row.getBoundingClientRect().bottom > head.bottom + 1)?.querySelector('.row-number')?.textContent; })()";

@@ -140,6 +140,9 @@ tags.
 - A calculated column written with cells by letter, such as `=E2/F2`, reads
   each row's own columns (saved as `=[Net sales]/[Transactions]`); before, the
   check passed and every row showed #REF!.
+- Turning a pivot's sort by value off (Default row order) puts the rows back
+  in their own order; before, a remembered result kept the sorted order. A sort
+  made on some row fields no longer carries over when the row fields change.
 - A % change or share in a pivot shows one decimal instead of taking a
   whole-dollar value's none, so a small change no longer reads "-0%".
 - Values chips, the chart's value lists and chart titles say how a value is

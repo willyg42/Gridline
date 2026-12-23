@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -65,6 +66,9 @@ func (cache *aggregateResultCache) get(key [32]byte, now time.Time) (model.Aggre
 		return model.AggregateResult{}, false
 	}
 	result := entry.result
+	// Callers reorder and filter rows (a pivot's ranking), so each gets its own
+	// list; the cached one keeps the warehouse's order.
+	result.Rows = slices.Clone(result.Rows)
 	result.Cached = true
 	return result, true
 }
