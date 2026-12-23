@@ -74,12 +74,19 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		dates       map[string]map[string]bool
 	}
 	groups := make(map[string]*accumulator)
-	// The demo generator is intentionally bounded; production providers execute
-	// the same aggregate definition over the complete governed source.
-	for rowIndex := int64(0); rowIndex < 100_000; rowIndex++ {
-		row := Row(rowIndex)
+	// One cycle of the demo table, each row counted as the rows it stands for,
+	// covers all of it (see cycle.go).
+	involved := append([]string(nil), spec.Dimensions...)
+	for _, measure := range spec.Measures {
+		involved = append(involved, measure.Column, measure.Denominator, measure.TimeColumn)
+	}
+	for index, key := range involved {
+		involved[index], _ = model.SplitDimension(key)
+	}
+	byOrderID := dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
+	err := visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
-			continue
+			return nil
 		}
 		parts := make([]string, len(dimensions))
 		values := make(map[string]any, len(dimensions)+len(spec.Measures))
@@ -106,21 +113,23 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				continue
 			}
 			measureKey := model.AggregateColumnKey(measure)
-			group.count[measureKey]++
+			first := group.count[measureKey] == 0
+			group.count[measureKey] += weight
 			if strings.ToLower(measure.Function) == "count" {
 				continue
 			}
 			numeric, err := strconv.ParseFloat(fmt.Sprint(row[measure.Column]), 64)
 			if err != nil {
-				return model.AggregateResult{}, fmt.Errorf("measure column %q must be numeric", measure.Column)
+				return fmt.Errorf("measure column %q must be numeric", measure.Column)
 			}
-			group.sum[measureKey] += numeric
+			weighted := numeric * float64(weight)
+			group.sum[measureKey] += weighted
 			if measure.Denominator != "" {
 				divisor, err := strconv.ParseFloat(fmt.Sprint(row[measure.Denominator]), 64)
 				if err != nil {
-					return model.AggregateResult{}, fmt.Errorf("measure column %q must be numeric", measure.Denominator)
+					return fmt.Errorf("measure column %q must be numeric", measure.Denominator)
 				}
-				group.denominator[measureKey] += divisor
+				group.denominator[measureKey] += divisor * float64(weight)
 			}
 			if measure.TimeColumn != "" {
 				date := fmt.Sprint(row[measure.TimeColumn])
@@ -132,25 +141,29 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				}
 				group.dates[measureKey][date] = true
 				switch latest := group.lastDate[measureKey]; {
-				case group.count[measureKey] == 1 || date > latest:
-					group.lastDate[measureKey], group.lastSum[measureKey] = date, numeric
+				case first || date > latest:
+					group.lastDate[measureKey], group.lastSum[measureKey] = date, weighted
 				case date == latest:
-					group.lastSum[measureKey] += numeric
+					group.lastSum[measureKey] += weighted
 				}
 				switch earliest := group.firstDate[measureKey]; {
-				case group.count[measureKey] == 1 || date < earliest:
-					group.firstDate[measureKey], group.firstSum[measureKey] = date, numeric
+				case first || date < earliest:
+					group.firstDate[measureKey], group.firstSum[measureKey] = date, weighted
 				case date == earliest:
-					group.firstSum[measureKey] += numeric
+					group.firstSum[measureKey] += weighted
 				}
 			}
-			if group.count[measureKey] == 1 || numeric < group.min[measureKey] {
+			if first || numeric < group.min[measureKey] {
 				group.min[measureKey] = numeric
 			}
-			if group.count[measureKey] == 1 || numeric > group.max[measureKey] {
+			if first || numeric > group.max[measureKey] {
 				group.max[measureKey] = numeric
 			}
 		}
+		return nil
+	})
+	if err != nil {
+		return model.AggregateResult{}, err
 	}
 	keys := make([]string, 0, len(groups))
 	for key := range groups {

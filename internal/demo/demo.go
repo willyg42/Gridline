@@ -138,10 +138,22 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 }
 
 func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
-	if offset >= RowCount {
+	position := offset
+	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+		// Row N of a filtered view is the Nth matching row of the table.
+		matches := matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
+		if offset >= matches.rows {
+			offset = max(int64(0), matches.rows-int64(spec.Limit))
+		}
+		position = 0
+		if matches.rows > 0 {
+			position = matches.tablePosition(offset)
+		}
+	} else if offset >= RowCount {
 		offset = max(int64(0), RowCount-int64(spec.Limit))
+		position = offset
 	}
-	spec.Cursor = encodeCursor(offset)
+	spec.Cursor = encodeCursor(position)
 	page, err := provider.Query(ctx, spec)
 	if err != nil {
 		return model.QueryPage{}, err
@@ -337,22 +349,25 @@ func compareFilterValues(value any, target string) int {
 	return strings.Compare(fmt.Sprint(value), target)
 }
 
+// Row is the demo table's row at index. Every column but the order ID repeats
+// every demoPeriod rows (see cycle.go).
 func Row(index int64) map[string]any {
 	regions := []string{"Central", "Midwest", "Northeast", "Southeast", "Southwest", "West"}
 	statuses := []string{"On plan", "Watch", "Strong"}
-	date := time.Date(2026, time.October, 27, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -int(index%365))
-	sales := 18500 + float64((index*7919)%220000)/10
-	transactions := 820 + (index*97)%2400
-	labor := 0.205 + float64((index*31)%118)/1000
+	cycle := index % demoPeriod
+	date := time.Date(2026, time.October, 27, 0, 0, 0, 0, time.UTC).AddDate(0, 0, -int(cycle%365))
+	sales := 18500 + float64((cycle*7919)%220000)/10
+	transactions := 820 + (cycle*97)%2400
+	labor := 0.205 + float64((cycle*31)%118)/1000
 	return map[string]any{
 		"order_id":      fmt.Sprintf("ORD-%010d", index+1),
 		"business_date": date.Format("2006-01-02"),
-		"region":        regions[index%int64(len(regions))],
-		"restaurant":    fmt.Sprintf("R%04d", 1001+(index*37)%9300),
+		"region":        regions[cycle%int64(len(regions))],
+		"restaurant":    fmt.Sprintf("R%04d", 1001+(cycle*37)%9300),
 		"net_sales":     math.Round(sales*100) / 100,
 		"transactions":  transactions,
 		"labor_pct":     math.Round(labor*1000) / 1000,
-		"status":        statuses[index%int64(len(statuses))],
+		"status":        statuses[cycle%int64(len(statuses))],
 	}
 }
 

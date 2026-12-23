@@ -13,7 +13,7 @@ import (
 // The demo's number columns repeat: net sales every 220,000 rows, transactions
 // every 2,400 and labour every 118. So their totals over all the rows come
 // from one cycle each, worked out once.
-var demoCycles = map[string]int64{"net_sales": 220_000, "transactions": 2_400, "labor_pct": 118}
+var demoCycles = map[string]int64{"net_sales": demoPeriod, "transactions": 2_400, "labor_pct": 118}
 
 type demoCycle struct {
 	sum, minimum, maximum float64
@@ -155,8 +155,9 @@ func nthValue(counted []countedValue, n int, highest bool) float64 {
 	return counted[len(counted)-1].value
 }
 
-// Every demo column but the order ID repeats; these are its cycles.
-var demoPeriods = map[string]int64{"business_date": 365, "region": 6, "restaurant": 9300, "net_sales": 220_000, "transactions": 2_400, "labor_pct": 118, "status": 3}
+// Every demo column but the order ID repeats; these are its cycles, each a
+// divisor of demoPeriod.
+var demoPeriods = map[string]int64{"business_date": demoPeriod, "region": 6, "restaurant": demoPeriod, "net_sales": demoPeriod, "transactions": 2_400, "labor_pct": 118, "status": 3}
 
 const maximumJointPeriod = 700_000
 

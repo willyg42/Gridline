@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/willyg42/gridline/internal/demo"
@@ -65,10 +66,16 @@ func TestDataEdgeJumpsToTheEndsOfTheWholeResult(t *testing.T) {
 
 func TestDataEdgeSaysWhenAViewCannotJumpPastTheLoadedRows(t *testing.T) {
 	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
-	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"filters":[{"column":"region","operator":"equals","value":"West"}]}`)
+	// The demo counts views from its repeating rows, but not one that picks
+	// rows by their order ID, which differs on every row.
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"filters":[{"column":"order_id","operator":"starts_with","value":"ORD-00000001"}]}`)
 	recorder := askDataEdge(handler, id, `{"column":"region","row":1,"direction":"down"}`)
 	if recorder.Code != http.StatusNotImplemented {
-		t.Fatalf("a filtered demo view: %d %s", recorder.Code, recorder.Body.String())
+		t.Fatalf("a demo view filtered by order ID: %d %s", recorder.Code, recorder.Body.String())
+	}
+	west := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250,"filters":[{"column":"region","operator":"equals","value":"West"}]}`)
+	if recorder := askDataEdge(handler, west, `{"column":"region","row":1,"direction":"down"}`); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"exact":true`) {
+		t.Fatalf("a demo view filtered by region jumps to its last row: %d %s", recorder.Code, recorder.Body.String())
 	}
 }
 
