@@ -194,9 +194,15 @@
 		const groups = new Map();
 		const groupKey = (line, other) => `${line.path.slice(0, -1).map(({ value }) => value).join("\u001e")}\u001f${other}`;
 		const additive = (aggKey) => /^__aggregate__(sum|count)__/.test(aggKey);
+		// With the periods across the columns, a subtotal row reads its own
+		// subtotals and the grand total row (rowNode null) the column totals.
+		const grandRow = "\u001egrand";
 		const valueAt = (line, other, aggKey) => {
-			const key = axis === "rows" ? `${line.key}\u001f${other}` : `${other}\u001f${line.key}`;
-			const value = Number(matrix.cells.get(key)?.[aggKey]);
+			let source;
+			if (axis === "rows") source = matrix.cells.get(`${line.key}\u001f${other}`);
+			else if (other === grandRow) source = matrix.columnTotals.get(line.key);
+			else source = matrix.cells.get(`${other}\u001f${line.key}`) ?? matrix.parentCells?.get(`${other}\u001f${line.key}`);
+			const value = Number(source?.[aggKey]);
 			return Number.isFinite(value) ? value : null;
 		};
 		const seriesFor = (line, other) => {
@@ -206,9 +212,9 @@
 		};
 		const compute = (kind, rowNode, column, aggKey) => {
 			const line = axis === "rows" ? rowNode : column;
-			const other = axis === "rows" ? column.key : rowNode.key;
+			if (!line) return { reason: "Not a period" };
+			const other = axis === "rows" ? column.key : rowNode ? rowNode.key : grandRow;
 			if (axis === "rows" && !rowNode.leaf) return { reason: "Not shown for subtotals" };
-			if (axis === "columns" && !rowNode.leaf) return { reason: "Not shown for subtotals" };
 			const item = itemOf(line);
 			if (!item) return { reason: "Not a period" };
 			const series = seriesFor(line, other);

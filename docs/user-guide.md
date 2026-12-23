@@ -515,8 +515,10 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
   period counts as nothing for a sum or count and is skipped otherwise). A period whose year (or
   quarter, or twelve months) is not fully inside the pivot, for example because a
   filter starts mid-year or the row cap cut it, is left as "—" with the reason in
-  its title, rather than showing a total that is too small. Subtotals and totals
-  are not shown for these.
+  its title, rather than showing a total that is too small. With the periods
+  across the columns, subtotal rows and the grand total row show them too, from
+  their own totals; with the periods down the rows, subtotals and totals are not
+  shown for these.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl

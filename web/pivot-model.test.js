@@ -269,3 +269,30 @@ test("grouped dates read as periods, and still sort by date", () => {
 	const byColumn = buildPivotMatrix({ leaf: { rows: [{ region: "West", "business_date@quarter": "2025-10-01", __aggregate__count__rows: 3 }] } }, { rows: ["region"], columns: ["business_date@quarter"], measures: [{ function: "count", column: "" }] });
 	assert.equal(byColumn.columns[0].label, "Q4 2025");
 });
+
+test("with months across the columns, the grand total and subtotal rows run and average their own totals", () => {
+	const measure = { function: "sum", column: "sales" };
+	const key = aggregateKey(measure);
+	const months = [["2026-01-01", 10], ["2026-02-01", 20], ["2026-03-01", 30]];
+	const leaf = [];
+	for (const [region, market, scale] of [["East", "A", 1], ["East", "B", 2], ["West", "C", 10]]) {
+		for (const [month, value] of months) leaf.push({ region, market, "date@month": month, [key]: value * scale });
+	}
+	const sum = (rows) => rows.reduce((total, row) => total + row[key], 0);
+	const result = {
+		leaf: { rows: leaf },
+		rowTotals: { rows: [] },
+		columnTotals: { rows: months.map(([month]) => ({ "date@month": month, [key]: sum(leaf.filter((row) => row["date@month"] === month)) })) },
+		grandTotal: { rows: [{ [key]: sum(leaf) }] },
+	};
+	const matrix = buildPivotMatrix(result, { rows: ["region", "market"], columns: ["date@month"], measures: [measure] });
+	const series = buildTimeSeries(matrix, 1);
+	assert.equal(series.axis, "columns");
+	const march = matrix.columns[2];
+	// Each month's total is 13 times the East A figure: 130, 260, 390.
+	assert.equal(series.compute("movingAverage3", null, march, key).value, 260, "the grand total row's three-month average");
+	assert.equal(series.compute("runningTotal", null, march, key).value, 780);
+	const east = matrix.rows[0];
+	assert.equal(series.compute("runningTotal", east, march, key).value, 180, "East's subtotal runs too: 30 + 60 + 90");
+	assert.equal(series.compute("movingAverage3", null, matrix.columns[1], key).reason, "The pivot has fewer than 3 periods up to this one");
+});

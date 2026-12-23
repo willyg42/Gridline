@@ -137,6 +137,9 @@ tags.
 
 ### Fixed
 
+- With months (or other periods) across a pivot's columns, the grand total row
+  and subtotal rows show a moving average, running total, year to date or same
+  period last year from their own totals; before, they were blank.
 - In the demo data, unique rows can be filtered by a source column (Labor %
   under 22%, say), which picks the rows before they are grouped, and can be
   counted; before, the filter left the grid in an error and the count was
