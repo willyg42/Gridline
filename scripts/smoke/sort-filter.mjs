@@ -175,7 +175,7 @@ export async function run(page, baseUrl) {
 		await page.until(`document.querySelectorAll('#filterChips .filter-group-chip').length === 1 && document.querySelectorAll('#filterChips .filter-chip').length === 1`, "group 2 to be cleared");
 		// Range conditions show both ends in the chip.
 		await submit("net_sales", "between", "100", { group: "group-1", valueTo: "200" });
-		await page.until("$('filterChips').textContent.includes('Net sales Between 100 and 200')", "a range chip");
+		await page.until("$('filterChips').textContent.includes('Net sales Between $100 and $200')", "a range chip");
 		await page.eval("$('clearAllFiltersButton').click(); true");
 		await page.until("$('filterChips').textContent.trim() === '' && $('filterChips').hidden && dataRows().length > 5", "all filters to clear");
 	});

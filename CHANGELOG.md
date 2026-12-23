@@ -140,6 +140,10 @@ tags.
 - A pivot worksheet no longer shows the table's rows while its pivot builds
   or refreshes. It says it is building, and after a cancel or an error it
   offers **Build it** or **Try again**.
+- A worksheet added with + can be cancelled: Cancel or Escape on its table
+  picker removes it and goes back to the worksheet you were on.
+- Filter chips show amounts as their column does: *Net sales Greater than
+  $35,000*, not *35000*.
 - A chart of a value shown as a running total, moving average, year to date or
   change from last year plots those figures, not the plain sum, and a value on
   Automatic format is labelled in its column's currency ($3.1T, not 3.1T).
