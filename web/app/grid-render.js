@@ -438,6 +438,9 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	const numberFormat = cellFormat?.numberFormat || (format === "plain" ? "text" : type);
 	if (value === null || value === undefined || value === "") cell.textContent = "";
 	else if (typeof value === "string" && value.startsWith("#")) cell.textContent = value;
+	// A worked-out number shows at most 15 significant digits, as in any
+	// spreadsheet, so 0.1 + 0.2 reads 0.3 in a text or date column too.
+	else if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value) && !cellFormat?.numberFormat && !["currency", "number", "percent"].includes(numberFormat)) cell.textContent = String(Number(value.toPrecision(15)));
 	else if (numberFormat === "text") cell.textContent = String(value);
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
 	else if (cellFormat?.numberFormat === "custom") setCustomContent(cell, value, cellFormat.code);

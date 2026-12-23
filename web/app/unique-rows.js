@@ -14,9 +14,19 @@ export async function toggleUniqueRows() {
 		if (question && !(await askLargeScan(question))) return renderUniqueRowsButton();
 	}
 	const visibleKeys = (state.page?.columns || []).map((column) => column.key);
-	Object.assign(state, uniqueRowsChange({ unique: state.unique, sort: state.sort, direction: state.direction, thenBy: state.thenBy, filters: state.filters, visibleKeys }));
+	const before = { unique: state.unique, sort: state.sort, direction: state.direction, thenBy: state.thenBy, filters: state.filters };
+	Object.assign(state, uniqueRowsChange({ ...before, visibleKeys }));
 	renderUniqueRowsButton();
 	await actions.resetPaging(state.unique ? "Showing unique rows" : "Showing every row");
+	// When unique rows cannot be shown (each row is already unique, say), the
+	// view goes back to every row and says why, rather than stopping at an error.
+	if (state.unique && state.connectedTableError) {
+		const reason = state.connectedTableError;
+		Object.assign(state, before);
+		renderUniqueRowsButton();
+		await actions.resetPaging("Showing every row", { recordHistory: false });
+		actions.showToast(`Unique rows not shown: ${reason}`);
+	}
 }
 
 // renderUniqueRowsButton shows the state in the Columns panel's checkbox, and
