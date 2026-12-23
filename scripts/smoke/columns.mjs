@@ -277,6 +277,20 @@ export async function run(page, baseUrl) {
 		await page.until("dataRows().length === 6 && dataRows().every((tr) => tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '') === '208065862')", "six combinations of 208,065,862 rows", 15000);
 		const shown = await page.eval("({ pressed: String($('uniqueRowsToggle').checked && $('columnsButton').classList.contains('unique-rows')), heads: [...document.querySelectorAll('#gridHead th[data-column-key]')].map((th) => th.dataset.columnKey), tile: $('matchingLabel').textContent })");
 		assert(shown.pressed === "true" && shown.heads.join() === "region,status,GRIDLINE_ROWS" && shown.tile === "Unique rows", `the toggle, columns and tile: ${JSON.stringify(shown)}`);
+		// The unique rows can be counted: how many combinations there are.
+		await page.eval("$('matchingCountButton').click(); true");
+		await page.until("$('matchingCount').textContent === '6'", "six unique rows counted", 30000);
+		// A filter on a source column picks the rows before they are grouped.
+		await page.eval(`(async () => {
+			$('filterButton').click(); await wait(200);
+			$('filterColumn').value = 'labor_pct'; fire($('filterColumn'), 'change'); await wait(200);
+			$('filterOperator').value = 'less_than'; fire($('filterOperator'), 'change');
+			$('filterValue').value = '22%'; fire($('filterValue'), 'input');
+			$('applyFilterButton').click(); await wait(50); $('closeFilterButton').click(); return true;
+		})()`);
+		await page.until("$('filterChips').textContent.includes('Labor') && document.querySelector('#loadError').hidden && dataRows().length > 0 && dataRows().every((tr) => Number(tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '')) < 208065862)", "fewer rows in each combination, and no error", 15000);
+		await page.eval("$('clearAllFiltersButton').click(); true");
+		await page.until("!$('filterChips').textContent.includes('Labor') && dataRows().length === 6 && dataRows().every((tr) => tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent.replace(/,/g, '') === '208065862')", "the six combinations again");
 		await page.eval("$('uniqueRowsToggle').click(); true");
 		await page.until("!$('uniqueRowsToggle').checked && dataRows().length > 6 && !document.querySelector('#gridHead th[data-column-key=GRIDLINE_ROWS]')", "every row again");
 		await page.eval("$('resetColumnsButton').click(); $('closeColumnsButton').click(); true");

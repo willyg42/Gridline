@@ -133,6 +133,13 @@ function render() {
 		const group = document.createElement("span");
 		group.className = "command-group";
 		group.textContent = command.group;
+		// A command that ticks a box (Unique rows, say) says whether it is on,
+		// as a menu's checked item does.
+		const toggle = targetOf(command);
+		if (toggle?.matches?.("input[type=checkbox]")) {
+			item.setAttribute("aria-checked", String(toggle.checked));
+			if (toggle.checked) group.textContent = `${command.group} · On`;
+		}
 		item.append(name);
 		if (command.shortcut) {
 			const keys = document.createElement("kbd");
