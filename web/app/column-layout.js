@@ -2,8 +2,10 @@
 // pinned ("frozen") to the left, and their widths. Pure functions over plain
 // data, so every rule can be tested without a browser.
 //
-// A layout is { order: [key], hidden: [key], pinned: [key], widths: { key: px } }.
+// A layout is { order: [key], hidden: [key], pinned: [key], widths: { key: px } },
+// with `groups` (see column-groups.js) when columns are grouped.
 // Functions return new values and never modify their arguments.
+import { normalizeGroups } from "./column-groups.js";
 
 export const minimumColumnWidth = 80;
 export const maximumColumnWidth = 600;
@@ -36,7 +38,10 @@ export function normalizeLayout(layout, availableKeys, maximumPinned) {
 	const order = [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
 	let hidden = layout.hidden.filter((key) => available.has(key));
 	if (hidden.length >= availableKeys.length) hidden = hidden.slice(0, -1);
-	const hiddenSet = new Set(hidden);
+	// A frozen column hidden by a collapsed group stays frozen, to be frozen
+	// again when the group opens.
+	const folded = new Set((layout.groups || []).filter((group) => group.collapsed).flatMap((group) => group.keys));
+	const hiddenSet = new Set(hidden.filter((key) => !folded.has(key)));
 	const pinned = layout.pinned
 		.filter((key, index, keys) => available.has(key) && !hiddenSet.has(key) && keys.indexOf(key) === index)
 		.slice(0, maximumPinned);
@@ -44,7 +49,8 @@ export function normalizeLayout(layout, availableKeys, maximumPinned) {
 	for (const [key, width] of Object.entries(layout.widths)) {
 		if (available.has(key) && Number.isFinite(Number(width))) widths[key] = clampColumnWidth(width);
 	}
-	return { order, hidden, pinned, widths };
+	const groups = normalizeGroups(layout.groups || [], order);
+	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}) };
 }
 
 // moveColumn puts `sourceKey` where `targetKey` is. It returns the new order, or

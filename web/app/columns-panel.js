@@ -18,14 +18,22 @@ import {
 } from "./column-layout.js";
 
 import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
+import { groupColumns, hiddenAfter, inLayoutOrder, levelsOf, outlineMarks, ungroupColumns, withCollapsed, withLevel, withMovedColumn, withShown } from "./column-groups.js";
 import { relabelWorksheetFormulas } from "./cell-values.js";
 
 const availableKeys = () => state.availableColumns.map((column) => column.key);
 
+// assignLayout puts a whole layout in place, groups included: a layout without
+// groups leaves none behind.
+function assignLayout(layout) {
+	Object.assign(state.columnLayout, layout);
+	if (!layout.groups) delete state.columnLayout.groups;
+}
+
 // normalizeColumnLayout reconciles the saved layout with the columns the source
 // reports now. It updates the layout in place, so other references stay valid.
 export function normalizeColumnLayout() {
-	Object.assign(state.columnLayout, normalizeLayout(state.columnLayout, availableKeys(), maximumPinnedColumns));
+	assignLayout(normalizeLayout(state.columnLayout, availableKeys(), maximumPinnedColumns));
 	state.layoutReady = true;
 	actions.persistWorkbook();
 }
@@ -48,6 +56,7 @@ export function applyColumnLayoutToPage() {
 // applyLocalColumnLayout is for changes that need no new data from the server
 // (reordering, pinning): save, rebuild the columns, and redraw.
 function applyLocalColumnLayout() {
+	if (state.columnLayout.groups) state.columnLayout.groups = inLayoutOrder(state.columnLayout.groups, state.columnLayout.order);
 	actions.persistWorkbook();
 	applyColumnLayoutToPage();
 	actions.render();
@@ -197,12 +206,14 @@ function moveColumn(sourceKey, targetKey) {
 	if (!order) return;
 	const before = layoutSnapshot(state.columnLayout);
 	state.columnLayout.order = order;
+	if (state.columnLayout.groups) setGroups(withMovedColumn(state.columnLayout.groups, order, sourceKey));
 	recordLayoutChange(before);
 	applyLocalColumnLayout();
 }
 
 function toggleColumnVisibility(key, visible) {
 	const change = withVisibility(state.columnLayout, key, visible);
+	if (change && visible && state.columnLayout.groups) change.groups = withShown(state.columnLayout.groups, [key]);
 	if (!change) {
 		actions.showToast("At least one column must remain visible");
 		renderColumnPanel();
@@ -233,6 +244,8 @@ function toggleColumnPin(key) {
 	}
 	const before = layoutSnapshot(state.columnLayout);
 	Object.assign(state.columnLayout, change);
+	// Freezing moves the column to the front, as a drag would.
+	if (state.columnLayout.groups) setGroups(withMovedColumn(state.columnLayout.groups, state.columnLayout.order, key));
 	recordLayoutChange(before);
 	applyLocalColumnLayout();
 }
@@ -261,6 +274,7 @@ export function showColumns(keys) {
 	let layout = { ...state.columnLayout };
 	for (const key of keys) layout = { ...layout, ...withVisibility(layout, key, true) };
 	Object.assign(state.columnLayout, { hidden: layout.hidden, pinned: layout.pinned });
+	if (state.columnLayout.groups) setGroups(withShown(state.columnLayout.groups, keys));
 	recordLayoutChange(before);
 	actions.persistWorkbook();
 	renderColumnPanel();
@@ -270,6 +284,136 @@ export function showColumns(keys) {
 export function hideColumn(key) {
 	toggleColumnVisibility(key, false);
 }
+
+// The selected columns as layout keys, with any hidden columns between them in
+// the layout's order, as grouping a range of columns takes them too. Row and
+// whole-sheet selections have no columns of their own to group (null).
+function selectedColumnKeys() {
+	const columns = state.page?.columns || [];
+	if (!columns.length) return [];
+	const { anchorColumn, focusColumn, mode } = state.selection;
+	if (mode === "rows" || mode === "all") return null;
+	const order = state.columnLayout.order;
+	const from = order.indexOf(columns[clampIndex(Math.min(anchorColumn, focusColumn), columns.length)].key);
+	const to = order.indexOf(columns[clampIndex(Math.max(anchorColumn, focusColumn), columns.length)].key);
+	return from < 0 || to < 0 ? [] : order.slice(Math.min(from, to), Math.max(from, to) + 1);
+}
+
+const onlyColumns = "Only columns can be grouped; select cells or headings in the columns";
+
+// setGroups puts the outline in place: a layout with no groups keeps none.
+function setGroups(groups) {
+	if (groups.length) state.columnLayout.groups = groups;
+	else delete state.columnLayout.groups;
+}
+
+// applyGroups puts new column groups in place. With `states`, collapsing and
+// expanding hide or show the columns of the groups that changed, reading from
+// Snowflake again only when that changes what the query reads (columns
+// worked out in the browser need no read). Grouping, ungrouping and clearing
+// leave every column as it was. Frozen columns stay frozen while hidden, so
+// they are frozen again when their group opens.
+function applyGroups(groups, message, { states = false } = {}) {
+	const layout = state.columnLayout;
+	const hiddenBefore = [...layout.hidden];
+	const hidden = states ? hiddenAfter(layout.groups || [], groups, layout.hidden, layout.order) : hiddenBefore;
+	if (!hidden) {
+		actions.showToast("At least one column must remain visible");
+		return false;
+	}
+	const before = layoutSnapshot(layout);
+	layout.hidden = hidden;
+	setGroups(groups);
+	recordLayoutChange(before);
+	actions.persistWorkbook();
+	renderColumnPanel();
+	const changed = [...hidden.filter((key) => !hiddenBefore.includes(key)), ...hiddenBefore.filter((key) => !hidden.includes(key))];
+	const local = changed.every((key) => isCalculatedColumnKey(key)) && !state.page?.supportsWarehouseFormulas;
+	if (changed.length && !local) actions.resetPaging(message);
+	else {
+		applyColumnLayoutToPage();
+		actions.render();
+	}
+	return true;
+}
+
+export function groupSelectedColumns() {
+	if (!state.page?.columns.length || state.pivotResult) return false;
+	const keys = selectedColumnKeys();
+	const result = keys ? groupColumns(state.columnLayout.groups || [], keys, state.columnLayout.order) : { error: onlyColumns };
+	if (result.error) {
+		actions.showToast(result.error);
+		return false;
+	}
+	return applyGroups(result.groups);
+}
+
+export function ungroupSelectedColumns() {
+	if (!state.page?.columns.length || state.pivotResult) return false;
+	const keys = selectedColumnKeys();
+	const result = keys ? ungroupColumns(state.columnLayout.groups || [], keys, state.columnLayout.order) : { error: onlyColumns };
+	if (result.error) {
+		actions.showToast(result.error);
+		return false;
+	}
+	return applyGroups(result.groups);
+}
+
+export function toggleColumnGroup(id) {
+	const groups = state.columnLayout.groups || [];
+	const group = groups.find((candidate) => candidate.id === id);
+	if (!group) return false;
+	return applyGroups(withCollapsed(groups, id, !group.collapsed), group.collapsed ? "Expanding the group…" : "Collapsing the group…", { states: true });
+}
+
+// showOutlineLevel is the outline's level buttons: 1 collapses every group,
+// one more than the deepest level expands them all.
+export function showOutlineLevel(level) {
+	const groups = state.columnLayout.groups || [];
+	if (!groups.length) return false;
+	return applyGroups(withLevel(groups, level), "Showing the outline level…", { states: true });
+}
+
+export function clearColumnGroups() {
+	if (!state.columnLayout.groups?.length) return false;
+	return applyGroups([]);
+}
+
+// The groups whose − or + the active column's heading carries, for the
+// keyboard: collapse the innermost open group holding the column, or expand a
+// collapsed group whose + is on its heading.
+function activeColumnKey() {
+	const columns = state.page?.columns || [];
+	return columns[clampIndex(state.selection.focusColumn, columns.length)]?.key;
+}
+
+export function collapseActiveGroup() {
+	const key = activeColumnKey();
+	const groups = state.columnLayout.groups || [];
+	const levels = levelsOf(groups);
+	const open = groups.filter((group) => !group.collapsed && group.keys.includes(key)).sort((left, right) => levels.get(right.id) - levels.get(left.id));
+	if (!open.length) {
+		actions.showToast("The active column is not in an open group");
+		return false;
+	}
+	return toggleColumnGroup(open[0].id);
+}
+
+export function expandActiveGroup() {
+	const key = activeColumnKey();
+	const marks = outlineMarks(state.columnLayout.groups || [], (state.page?.columns || []).map((column) => column.key), state.columnLayout.order);
+	const closed = (marks.get(key)?.buttons || []).filter((button) => button.collapsed);
+	if (!closed.length) {
+		actions.showToast("No collapsed group is next to the active column");
+		return false;
+	}
+	return toggleColumnGroup(closed[0].id);
+}
+
+export const selectionIsGrouped = () => {
+	const keys = new Set(selectedColumnKeys() || []);
+	return (state.columnLayout.groups || []).some((group) => group.keys.some((key) => keys.has(key)));
+};
 
 function freezeFirstColumn() {
 	if (!state.page?.columns.length) return;
@@ -295,7 +439,7 @@ export function restoreColumnLayout(snapshot) {
 	const hiddenBefore = JSON.stringify([...state.columnLayout.hidden].sort());
 	const restored = normalizeLayout(layoutSnapshot(snapshot), availableKeys(), maximumPinnedColumns);
 	const reload = JSON.stringify([...restored.hidden].sort()) !== hiddenBefore;
-	Object.assign(state.columnLayout, restored);
+	assignLayout(restored);
 	if (reload) {
 		actions.persistWorkbook();
 		renderColumnPanel();

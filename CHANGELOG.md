@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Column groups: select columns and press Alt+Shift+→ (or Group columns on a
+  heading) to group them under a bracket whose − collapses them and + expands
+  them again. Groups nest up to four levels, with level buttons in the corner,
+  and are saved with the worksheet.
 - Data bars and icon sets in conditional formatting: a bar behind each number,
   from zero, with negative values growing the other way in red; or arrows,
   shapes, symbols or circles by thirds of the range, optionally

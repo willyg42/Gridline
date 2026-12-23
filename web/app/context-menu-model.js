@@ -59,6 +59,7 @@ export function contextMenuItems(context) {
 		sortItems(context),
 		filtering,
 		[hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
+		[item("group", "Group columns"), ...(context.grouped ? [item("ungroup", "Ungroup columns")] : [])],
 		[item("statistics", context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
 		[
 			...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []),

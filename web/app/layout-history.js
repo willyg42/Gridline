@@ -1,5 +1,5 @@
 // Undo and redo for the column layout: which columns are hidden, their order,
-// the frozen ones and the widths set by hand. They share the stack of cell
+// the frozen ones, the widths set by hand and the column groups. They share the stack of cell
 // edits and of sorts and filters. An action is
 // { label: "Column layout", domain: "layout", previous, next }.
 import { state } from "./state.js";
@@ -10,6 +10,7 @@ export function layoutSnapshot(layout) {
 	return {
 		order: [...(layout?.order || [])], hidden: [...(layout?.hidden || [])], pinned: [...(layout?.pinned || [])],
 		widths: { ...(layout?.widths || {}) },
+		...(layout?.groups?.length ? { groups: layout.groups.map((group) => ({ ...group, keys: [...group.keys] })) } : {}),
 	};
 }
 

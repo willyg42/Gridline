@@ -1,6 +1,7 @@
 // Pointer, keyboard and clipboard input on the data grid: scrolling through
 // rolling pages, moving and extending the selection, copy/cut/paste, and
 // dragging the fill handle.
+import { groupSelectedColumns, ungroupSelectedColumns } from "./columns-panel.js";
 import { edgeNavigation, calculateFillTarget, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, virtualHeaderHeight, virtualRowHeight } from "./state.js";
@@ -73,6 +74,9 @@ function startsTyping(event) {
 
 export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
+	// A focused button in the grid (an outline −, + or level, a hidden-columns
+	// marker, a heading's filter) takes Enter and Space itself.
+	if (event.target?.closest?.("button") && ["Enter", " ", "Spacebar"].includes(event.key)) return;
 	const shortcutKey = event.key.toLowerCase();
 	const modifier = event.ctrlKey || event.metaKey;
 	// Alt+Down opens the list of allowed values in a column that has one.
@@ -105,6 +109,13 @@ export function onGridKeydown(event) {
 	if (event.key === "F2") {
 		event.preventDefault();
 		focusFormulaBar();
+		return;
+	}
+	// Alt+Shift+Right groups the selected columns and Alt+Shift+Left ungroups them.
+	if (event.altKey && event.shiftKey && !modifier && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
+		event.preventDefault();
+		if (event.key === "ArrowRight") groupSelectedColumns();
+		else ungroupSelectedColumns();
 		return;
 	}
 	// Alt+= adds up the numbers next to the cell, Ctrl+; enters today's date, and Ctrl+` shows

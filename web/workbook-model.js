@@ -123,6 +123,12 @@
 			hidden: Array.isArray(source.hidden) ? [...source.hidden] : [],
 			pinned: Array.isArray(source.pinned) ? [...source.pinned] : [],
 			widths: source.widths && typeof source.widths === "object" ? { ...source.widths } : {},
+			// Column groups (the outline), kept only when there are some.
+			...(Array.isArray(source.groups) && source.groups.length ? {
+				groups: source.groups.filter((group) => group && Array.isArray(group.keys)).slice(0, 100).map((group) => ({
+					id: typeof group.id === "string" ? group.id : "", keys: group.keys.filter((key) => typeof key === "string"), collapsed: group.collapsed === true,
+				})),
+			} : {}),
 		};
 	}
 

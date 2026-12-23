@@ -1,5 +1,6 @@
 // Whole-page render: the connected table header, the grid in its detail
 // or pivot form, the row count, query stats and side panels.
+import { applyOutlineDepth } from "./row-density.js";
 import { elements } from "./elements.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
@@ -74,6 +75,8 @@ export function render() {
 	elements.pivotBanner.hidden = !state.pivotResult;
 	renderNoRows();
 	if (state.pivotResult) {
+		// A pivot has no column outline above its headings.
+		applyOutlineDepth(0);
 		renderPivotSummary();
 		return;
 	}

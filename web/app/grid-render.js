@@ -13,7 +13,9 @@ import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
-import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, startColumnResize } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
+import { outlineDepth, outlineMarks } from "./column-groups.js";
+import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -53,7 +55,10 @@ export function renderVirtualRows(force = false) {
 	if (!force && !rowsChanged && !columnsChanged) return;
 	state.virtualWindow = nextRowWindow;
 	state.virtualColumnWindow = nextColumnWindow;
-	if (force || columnsChanged) elements.head.replaceChildren(buildHeader(nextColumnWindow));
+	if (force || columnsChanged) {
+		elements.head.replaceChildren(buildHeader(nextColumnWindow));
+		restoreOutlineFocus();
+	}
 	if (force || columnsChanged) renderColumnStatus();
 	const fragment = document.createDocumentFragment();
 	const paint = conditionalPainter();
@@ -107,6 +112,85 @@ function appendVirtualizedColumns(row, window, tagName, createCell) {
 	if (window.rightSpacer > 0) row.append(buildVirtualColumnSpacer(tagName, window.rightSpacer));
 }
 
+// Which outline button to focus when the header is drawn again after it was
+// pressed, so a keyboard user keeps their place. The header is drawn again
+// once more when the rows arrive, so for a few seconds each new header puts
+// the focus back, as long as it has not gone somewhere else meanwhile.
+let outlineFocus = null;
+function keepOutlineFocus(selector) {
+	outlineFocus = { selector, until: Date.now() + 5000 };
+}
+function restoreOutlineFocus() {
+	if (!outlineFocus) return;
+	if (Date.now() > outlineFocus.until) {
+		outlineFocus = null;
+		return;
+	}
+	const active = document.activeElement;
+	if (active && active !== document.body && active.isConnected) return;
+	elements.head.querySelector(outlineFocus.selector)?.focus({ preventScroll: true });
+}
+
+// outlineLevelButtons are the corner's 1, 2, … buttons: 1 collapses every
+// column group, the last expands them all.
+function outlineLevelButtons(depth) {
+	const levels = document.createElement("div");
+	levels.className = "outline-levels";
+	for (let level = 1; level <= depth + 1; level += 1) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "outline-level-button";
+		button.textContent = String(level);
+		const meaning = level === 1 ? "collapse every column group" : level === depth + 1 ? "expand every column group" : `show groups down to level ${level}`;
+		button.title = `Outline level ${level}: ${meaning}`;
+		button.setAttribute("aria-label", `Outline level ${level}, ${meaning}`);
+		button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+		button.dataset.level = String(level);
+		button.addEventListener("click", (event) => {
+			event.stopPropagation();
+			keepOutlineFocus(`.outline-level-button[data-level="${level}"]`);
+			showOutlineLevel(level);
+		});
+		levels.append(button);
+	}
+	return levels;
+}
+
+// outlineMarksElement draws one heading's share of the outline: a line for each
+// group the column is in, by level, and the − or + that collapses or expands one.
+function outlineMarksElement({ bars, buttons }) {
+	const outline = document.createElement("div");
+	outline.className = "column-outline";
+	for (const bar of bars) {
+		const line = document.createElement("span");
+		line.className = `column-outline-bar${bar.start ? " start" : ""}${bar.end ? " end" : ""}`;
+		line.style.top = `${((bar.level - 1) * outlineRowHeight) + 8}px`;
+		outline.append(line);
+	}
+	for (const toggle of buttons) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = `column-outline-toggle side-${toggle.side}`;
+		button.textContent = toggle.collapsed ? "+" : "−";
+		button.style.top = `${((toggle.level - 1) * outlineRowHeight) + 1}px`;
+		// A second button at the same place sits beside the first.
+		if (toggle.slot) button.style.setProperty("--outline-slot", String(toggle.slot));
+		button.title = toggle.label;
+		button.setAttribute("aria-label", toggle.label);
+		button.setAttribute("aria-expanded", String(!toggle.collapsed));
+		button.dataset.groupId = toggle.id;
+		button.addEventListener("mousedown", (event) => { event.preventDefault(); event.stopPropagation(); });
+		button.addEventListener("click", (event) => {
+			event.stopPropagation();
+			// The − becomes a + elsewhere (and back); focus follows the group.
+			keepOutlineFocus(`.column-outline-toggle[data-group-id="${toggle.id}"]`);
+			toggleColumnGroup(toggle.id);
+		});
+		outline.append(button);
+	}
+	return outline;
+}
+
 function buildHeader(window) {
 	const columns = state.page.columns;
   const row = document.createElement("tr");
@@ -123,8 +207,18 @@ function buildHeader(window) {
 	});
   row.append(corner);
   const pinnedOffsets = columnPinnedOffsets(columns, gutterWidth());
-	const runs = hiddenRuns(state.columnLayout, columns.map((column) => column.key));
-	const labelOf = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
+	const labels = new Map(state.availableColumns.map((column) => [column.key, column.label]));
+	const labelOf = (key) => labels.get(key) || key;
+	// Column groups: the outline above the headings, and its level buttons in
+	// the corner. A collapsed group's columns show its + rather than the hidden
+	// marker.
+	const groups = state.columnLayout.groups || [];
+	const depth = outlineDepth(groups);
+	applyOutlineDepth(depth);
+	if (depth) corner.append(outlineLevelButtons(depth));
+	const marks = outlineMarks(groups, columns.map((column) => column.key), state.columnLayout.order, labelOf);
+	const collapsedKeys = new Set(groups.filter((group) => group.collapsed).flatMap((group) => group.keys));
+	const runs = hiddenRuns({ ...state.columnLayout, hidden: state.columnLayout.hidden.filter((key) => !collapsedKeys.has(key)) }, columns.map((column) => column.key));
   const createCell = (columnIndex) => {
 	const column = columns[columnIndex];
     const cell = document.createElement("th");
@@ -144,6 +238,8 @@ function buildHeader(window) {
 		});
 		cell.append(marker);
 	}
+		const outline = marks.get(column.key);
+		if (outline && (outline.bars.length || outline.buttons.length)) cell.append(outlineMarksElement(outline));
     cell.style.width = `${column.width}px`;
 	cell.style.minWidth = `${column.width}px`;
 	cell.style.maxWidth = `${column.width}px`;
