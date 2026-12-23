@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Pivot cells can be selected and copied like a sheet's: click, drag or
+  Shift+click a block, move with the arrow keys (Shift extends, Ctrl jumps to
+  the edge), Ctrl+A for the whole pivot, and Ctrl+C to copy it as shown. The
+  status bar counts and adds up the selection, and Enter on a value opens its
+  detail rows.
 - Pivot values can be a **Count distinct** of any field (how many different
   restaurants, customers or statuses) or the **Median** of a number field,
   worked out in Snowflake with COUNT(DISTINCT …) and MEDIAN, including with a

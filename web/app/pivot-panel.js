@@ -23,6 +23,7 @@ import {
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
+import { clearPivotSelection } from "./pivot-selection.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
 
@@ -749,6 +750,7 @@ function clearPivot() {
 	state.pivotResult = null;
 	state.pivotDraft = null;
 	state.pivotCollapsed = new Set();
+	clearPivotSelection();
 	actions.persistWorkbook();
 	closePivotPanel();
 	actions.render();

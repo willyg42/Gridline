@@ -1,0 +1,228 @@
+// Pivot selection: a pivot is read-only, but its cells can still be picked
+// like a sheet's. A click selects a cell, Shift+click or a drag a block,
+// arrow keys move (Shift extends), Ctrl+A selects the whole pivot, and
+// Ctrl+C copies the block as it is shown, ready to paste into another sheet
+// or a message. The status bar sums the numbers picked.
+import { elements } from "./elements.js";
+import { formatSummaryNumber, number } from "./format.js";
+import { pointAtActiveCell } from "./grid-a11y.js";
+import { state } from "./state.js";
+import { showToast } from "./toast.js";
+
+// cellGrid lists the pivot's body cells row by row, without the row
+// numbers, so a selection can be described by row and column index.
+export function cellGrid(rows) {
+	return rows.map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")));
+}
+
+// blockOf is the rectangle between two picked positions.
+export function blockOf(anchor, focus) {
+	return {
+		top: Math.min(anchor.row, focus.row),
+		bottom: Math.max(anchor.row, focus.row),
+		left: Math.min(anchor.column, focus.column),
+		right: Math.max(anchor.column, focus.column),
+	};
+}
+
+// moved is a position stepped by a key, kept inside the grid.
+export function moved(position, key, size) {
+	const step = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[key];
+	if (!step) return null;
+	return {
+		row: Math.min(size.rows - 1, Math.max(0, position.row + step[0])),
+		column: Math.min(size.columns - 1, Math.max(0, position.column + step[1])),
+	};
+}
+
+// blockText is a block as tab-separated lines, the way sheets paste it. A
+// value shown as "—" (nothing to show) is copied as an empty cell.
+export function blockText(texts) {
+	return texts.map((row) => row.map((text) => (text === "—" ? "" : String(text).replace(/[\t\r\n]+/g, " "))).join("\t")).join("\n");
+}
+
+// summaryParts describes the picked values for the status bar: how many
+// cells have something in them and, for those holding a number, their sum,
+// average, minimum and maximum.
+export function summaryParts(values, formatCount = (value) => number.format(value), formatNumber = formatSummaryNumber) {
+	const filled = values.filter((value) => value.text !== "" && value.text !== "—");
+	const numbers = filled.map((value) => value.number).filter((value) => Number.isFinite(value));
+	const parts = [`Count ${formatCount(filled.length)}`];
+	if (numbers.length) {
+		const sum = numbers.reduce((total, value) => total + value, 0);
+		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(Math.min(...numbers))}`, `Max ${formatNumber(Math.max(...numbers))}`);
+	}
+	return parts;
+}
+
+// cellText is what a cell shows: a row label without its open and close
+// buttons, otherwise its text.
+export function cellText(cell) {
+	if (!cell) return "";
+	if (cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")) return cell.getAttribute("aria-label") || "";
+	return cell.textContent.trim();
+}
+
+export const idleSummary = "Pivot table · select cells to copy them, double-click a value for detail rows";
+
+// The sheet's own selection look: a shaded block with an edge, and the active cell.
+const markClasses = ["range-selected", "range-top", "range-bottom", "range-left", "range-right", "active-cell"];
+
+let selection = null;
+let dragging = false;
+
+function pivotShown() {
+	return Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
+}
+
+function currentGrid() {
+	return cellGrid([...elements.body.querySelectorAll("tr")]);
+}
+
+function positionOf(target, cells) {
+	const cell = target?.closest?.("td");
+	if (!cell || !elements.body.contains(cell)) return null;
+	const row = cells.findIndex((line) => line.includes(cell));
+	if (row < 0) return cell.classList.contains("row-number") ? { row: cells.findIndex((line) => line[0]?.parentElement === cell.parentElement), column: 0, wholeRow: true } : null;
+	return { row, column: cells[row].indexOf(cell) };
+}
+
+function sizeOf(cells) {
+	return { rows: cells.length, columns: Math.max(0, ...cells.map((line) => line.length)) };
+}
+
+function clamp(position, size) {
+	return { row: Math.min(size.rows - 1, Math.max(0, position.row)), column: Math.min(size.columns - 1, Math.max(0, position.column)) };
+}
+
+// renderPivotSelection marks the picked block and describes it in the status
+// bar. It runs after every pivot render, so a selection survives a refresh
+// (kept inside the pivot if it shrank).
+export function renderPivotSelection() {
+	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) cell.classList.remove(...markClasses);
+	if (!pivotShown()) {
+		selection = null;
+		return;
+	}
+	const cells = currentGrid();
+	const size = sizeOf(cells);
+	if (!selection || !size.rows || !size.columns) {
+		selection = null;
+		pointAtActiveCell(null);
+		elements.selectionSummary.textContent = idleSummary;
+		return;
+	}
+	selection = { anchor: clamp(selection.anchor, size), focus: clamp(selection.focus, size) };
+	const block = blockOf(selection.anchor, selection.focus);
+	const values = [];
+	for (let row = block.top; row <= block.bottom; row += 1) {
+		for (let column = block.left; column <= block.right; column += 1) {
+			const cell = cells[row]?.[column];
+			if (!cell) continue;
+			cell.classList.add("range-selected");
+			if (row === block.top) cell.classList.add("range-top");
+			if (row === block.bottom) cell.classList.add("range-bottom");
+			if (column === block.left) cell.classList.add("range-left");
+			if (column === block.right) cell.classList.add("range-right");
+			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value) });
+		}
+	}
+	const active = cells[selection.focus.row]?.[selection.focus.column];
+	active?.classList.add("active-cell");
+	pointAtActiveCell(active || null);
+	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	elements.selectionSummary.textContent = summaryParts(values).join("  ·  ");
+}
+
+function select(anchor, focus = anchor) {
+	selection = { anchor, focus };
+	renderPivotSelection();
+}
+
+export function clearPivotSelection() {
+	selection = null;
+}
+
+function onMouseDown(event) {
+	if (event.button !== 0 || !pivotShown() || event.target.closest("button")) return;
+	const cells = currentGrid();
+	const position = positionOf(event.target, cells);
+	if (!position || position.row < 0) return;
+	elements.grid.focus({ preventScroll: true });
+	if (position.wholeRow) {
+		const last = { row: position.row, column: sizeOf(cells).columns - 1 };
+		if (event.shiftKey && selection) select({ row: selection.anchor.row, column: 0 }, last);
+		else select({ row: position.row, column: 0 }, last);
+		return;
+	}
+	if (event.shiftKey && selection) select(selection.anchor, position);
+	else select(position);
+	dragging = true;
+}
+
+function onMouseOver(event) {
+	if (!dragging || !selection || !pivotShown()) return;
+	const position = positionOf(event.target, currentGrid());
+	if (!position || position.wholeRow || (position.row === selection.focus.row && position.column === selection.focus.column)) return;
+	select(selection.anchor, position);
+}
+
+function onKeyDown(event) {
+	if (!pivotShown() || event.target?.closest?.("button, input, select, textarea")) return;
+	const modifier = event.ctrlKey || event.metaKey;
+	const cells = currentGrid();
+	const size = sizeOf(cells);
+	if (!size.rows) return;
+	if (modifier && !event.altKey && event.key.toLowerCase() === "a") {
+		event.preventDefault();
+		select({ row: 0, column: 0 }, { row: size.rows - 1, column: size.columns - 1 });
+		return;
+	}
+	if (event.key === "Escape" && selection) {
+		selection = null;
+		renderPivotSelection();
+		return;
+	}
+	if (event.key === "Enter" && selection) {
+		// Enter shows the rows behind a value, as a double-click does.
+		event.preventDefault();
+		cells[selection.focus.row]?.[selection.focus.column]?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		return;
+	}
+	if (!event.key.startsWith("Arrow") || event.altKey) return;
+	event.preventDefault();
+	const from = selection ? selection.focus : { row: 0, column: 0 };
+	let to = selection ? moved(from, event.key, size) : from;
+	// Ctrl+arrow goes to the pivot's edge.
+	if (modifier && selection) {
+		to = { ArrowUp: { row: 0, column: from.column }, ArrowDown: { row: size.rows - 1, column: from.column }, ArrowLeft: { row: from.row, column: 0 }, ArrowRight: { row: from.row, column: size.columns - 1 } }[event.key];
+	}
+	if (event.shiftKey && selection) select(selection.anchor, to);
+	else select(to);
+}
+
+function onCopy(event) {
+	if (!pivotShown() || !selection || !event.clipboardData) return;
+	event.preventDefault();
+	const cells = currentGrid();
+	const block = blockOf(selection.anchor, selection.focus);
+	const texts = [];
+	for (let row = block.top; row <= block.bottom; row += 1) {
+		const line = [];
+		for (let column = block.left; column <= block.right; column += 1) line.push(cellText(cells[row]?.[column]));
+		texts.push(line);
+	}
+	event.clipboardData.setData("text/plain", blockText(texts));
+	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
+	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot`);
+}
+
+export function registerPivotSelection() {
+	elements.body.addEventListener("mousedown", onMouseDown);
+	elements.body.addEventListener("mouseover", onMouseOver);
+	document.addEventListener("mouseup", () => {
+		dragging = false;
+	});
+	elements.grid.addEventListener("keydown", onKeyDown);
+	elements.grid.addEventListener("copy", onCopy);
+}

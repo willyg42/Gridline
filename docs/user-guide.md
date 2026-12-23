@@ -509,6 +509,13 @@ and calculated columns; the data worksheet is left as it was.
   filter starts mid-year or the row cap cut it, is left as "—" with the reason in
   its title, rather than showing a total that is too small. Subtotals and totals
   are not shown for these.
+- **Selecting and copying.** Pivot cells are picked like a sheet's: click a
+  cell, drag or Shift+click for a block, click a row number for the whole row,
+  or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
+  goes to the edge). The status bar shows the Count, Sum, Average, Min and Max
+  of what is picked, and Ctrl+C copies it as shown, ready to paste into another
+  sheet. Enter on a value, like a double-click, opens the rows behind it. The
+  pivot itself stays read-only.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
   in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
   **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year

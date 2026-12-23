@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadBrowserModules } from "./test-env.js";
+
+const [{ blockOf, blockText, cellGrid, cellText, moved, summaryParts }] = await loadBrowserModules(["./pivot-selection.js"]);
+
+const cell = (className, text, attributes = {}) => ({
+	classList: { contains: (name) => className.split(" ").includes(name) },
+	textContent: text,
+	getAttribute: (name) => attributes[name] ?? null,
+});
+
+test("a block is the rectangle between the two picked cells, whichever way it was dragged", () => {
+	assert.deepEqual(blockOf({ row: 3, column: 1 }, { row: 1, column: 4 }), { top: 1, bottom: 3, left: 1, right: 4 });
+	assert.deepEqual(blockOf({ row: 2, column: 2 }, { row: 2, column: 2 }), { top: 2, bottom: 2, left: 2, right: 2 });
+});
+
+test("arrow keys move one cell and stop at the pivot's edge", () => {
+	const size = { rows: 3, columns: 2 };
+	assert.deepEqual(moved({ row: 0, column: 0 }, "ArrowDown", size), { row: 1, column: 0 });
+	assert.deepEqual(moved({ row: 0, column: 0 }, "ArrowUp", size), { row: 0, column: 0 });
+	assert.deepEqual(moved({ row: 2, column: 1 }, "ArrowRight", size), { row: 2, column: 1 });
+	assert.equal(moved({ row: 0, column: 0 }, "Home", size), null);
+});
+
+test("a copied block is tab-separated lines, with nothing for a dash", () => {
+	assert.equal(blockText([["Region", "Sum of Net sales"], ["West", "$1,234"], ["East", "—"]]), "Region\tSum of Net sales\nWest\t$1,234\nEast\t");
+	assert.equal(blockText([["a\tb", "c\nd"]]), "a b\tc d", "tabs and line breaks inside a cell do not break the block");
+});
+
+test("the status bar counts what is filled and adds up the numbers behind the cells", () => {
+	const format = (value) => String(value);
+	assert.deepEqual(summaryParts([{ text: "West", number: Number.NaN }, { text: "$1,000", number: 1000 }, { text: "$3,000", number: 3000 }, { text: "—", number: Number.NaN }], format, format), ["Count 3", "Sum 4000", "Average 2000", "Min 1000", "Max 3000"]);
+	assert.deepEqual(summaryParts([{ text: "West", number: Number.NaN }], format, format), ["Count 1"]);
+});
+
+test("row numbers are left out of the grid, and labels are read without their buttons", () => {
+	const label = cell("pivot-row-label", "▼West", { "aria-label": "West" });
+	const value = cell("pivot-value", " $1,234 ");
+	const rows = [{ children: [cell("row-number", "1"), label, value] }];
+	assert.deepEqual(cellGrid(rows), [[label, value]]);
+	assert.equal(cellText(label), "West");
+	assert.equal(cellText(value), "$1,234");
+	assert.equal(cellText(undefined), "");
+});
