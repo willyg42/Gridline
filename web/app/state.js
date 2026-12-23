@@ -74,6 +74,8 @@ export const state = {
 	setupColumns: [],
 	setupSamples: {},
 	scanApproved: new Set(),
+	// Sources whose whole-table read a formula asked about and was refused.
+	scanDeclined: new Set(),
 	setupSelectedColumns: new Set(),
 	formulas: initialConnectedTable.formulas,
 	values: initialConnectedTable.values || {},

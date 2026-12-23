@@ -373,6 +373,7 @@ function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	const question = { column: page.columns[indexes[0]].key, value: number ?? String(value ?? ""), returns: indexes.slice(1).map((index) => page.columns[index].key) };
 	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
 	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return whole.totals;
 	return loaded();
 }
@@ -398,6 +399,7 @@ function resolveConditionalColumns({ conditions, sum }, stack, formula) {
 	const when = conditions.map((condition, position) => ({ column: page.columns[indexes[position]].key, criterion: condition.criterion }));
 	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when });
 	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return whole.totals;
 	return loaded();
 }
@@ -424,6 +426,7 @@ function resolveFormulaRows(startReference, endReference, stack, formula) {
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to } }) : null;
 	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return { totals: whole.totals };
 	throw new Error("#REF!");
 }
@@ -442,6 +445,7 @@ function resolveWholeColumns(startLetters, endLetters, stack, formula) {
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false }) : null;
 	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
 	if (whole?.status === "ready") return { totals: whole.totals };
 	return loaded();
 }

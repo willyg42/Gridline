@@ -3,6 +3,17 @@
 
 export const maximumTotalsColumns = 50;
 
+// scanStep is what a whole-column question does while reading the whole table
+// still needs the person's agreement: the selection summary keeps to the
+// loaded rows ("loaded", and says so); a formula asks ("ask") unless the
+// question is already open ("wait") or was declined ("blocked"). A formula
+// never quietly totals only the loaded rows of a table that has more.
+export function scanStep({ summary, declined, asking }) {
+	if (summary) return "loaded";
+	if (declined) return "blocked";
+	return asking ? "wait" : "ask";
+}
+
 // totalsColumns is the keys of the selected whole columns that Snowflake can
 // total, or null when the selection is not whole columns or any of them is a
 // calculated column worked out only in the browser.

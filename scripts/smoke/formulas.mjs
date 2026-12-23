@@ -226,21 +226,20 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("whole-column formulas such as =SUM(F:F), =COUNTIF(C:C, \"West\"), COUNTIFS and XLOOKUP cover every row of the table", async () => {
-		const loadedSum = await page.eval("[...Array(dataRows().length).keys()].reduce((total, row) => total + Number(cellText(row, 5).replace(/,/g, '') || 0), 0)");
 		await typeFormula(2, 1, "=SUM(F:F)");
 		await page.eval("pressKey('Enter'); true");
-		// The demo has over a billion rows: until the person agrees to read them
-		// all, the formula covers the loaded rows, as a range does.
-		await page.until("/^[0-9,]+$/.test(cellText(2, 1))", "a sum in the cell");
-		const first = Number((await page.eval("cellText(2, 1)")).replace(/,/g, ""));
-		assert(first < 1e9, `before agreeing, the loaded rows only: ${first} (loaded rows add to about ${loadedSum})`);
-		await page.eval("document.querySelector('#gridHead th[data-column-key=\"transactions\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
-		await page.until("!$('columnStatsButton').hidden", "the statistics button for the column");
-		await page.eval("$('columnStatsButton').click(); true");
-		await page.until("$('scanDialog').open || !$('columnStatsPanel').hidden", "the question, or the panel if already agreed");
-		if (await page.eval("$('scanDialog').open")) await page.eval("$('scanDialogConfirm').click(); true");
-		await page.until("!$('columnStatsPanel').hidden", "the statistics panel");
-		await page.eval("$('closeColumnStatsButton').click(); true");
+		// The demo has over a billion rows: the formula asks before reading them
+		// all, and never quietly adds up only the loaded rows.
+		await page.until("$('scanDialog').open", "the question before reading the whole table");
+		assert(await page.eval("cellText(2, 1)") === "#BUSY!", "the cell waits behind the question");
+		await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
+		await page.until("cellText(2, 1) === '#BLOCKED!'", "a declined read to say so in the cell");
+		assert(/Type the formula in again/.test(await page.eval("cell(2, 1).title")), "the cell says how to be asked again");
+		// Typing it in again asks again.
+		await typeFormula(2, 1, "=SUM(F:F)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("$('scanDialog').open", "the question again");
+		await page.eval("$('scanDialogConfirm').click(); true");
 		// Every row of Transactions, worked out on the server: 1,248,395,172 rows.
 		await page.until("cellText(2, 1).replace(/,/g, '') === '2521134042822'", "the sum over every row", 20000);
 		// COUNTIF and SUMIF over whole columns count and add up the matching rows
