@@ -322,7 +322,7 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = "pivot-value";
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, time: timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				if (source && node.leaf) {
 					cell.title = "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -369,7 +369,8 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value";
-			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { source: columnTotal, previous: previousTotal });
+			// Along periods in the columns, the grand total row runs and averages its own totals.
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key) : undefined });
 			cell.addEventListener("dblclick", () => drillThroughPivot(column.path));
 			totalRow.append(cell);
 		}
