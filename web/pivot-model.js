@@ -314,11 +314,12 @@
 		// their children, unless the result was cut short and would add up wrong.
 		// The warehouse's own subtotals of an outer level (levelTotals) are right
 		// whatever was cut short, and cover averages and distinct counts too;
-		// they take the place of the rolled-up values where they came back.
+		// they take the place of the rolled-up values where they came back. Each
+		// group that came back is whole, even when the list of groups was cut
+		// short, so they are used wherever they are found.
 		const complete = !result?.leaf?.truncated && !result?.rowTotals?.truncated;
 		const levels = new Map();
 		for (const level of result?.levelTotals || []) {
-			if (level?.rows?.truncated || level?.cells?.truncated) continue;
 			const fields = rowFields.slice(0, level.depth);
 			const keyOf = (row) => tupleKey(fields.map((field) => row[field] ?? null));
 			levels.set(level.depth, {

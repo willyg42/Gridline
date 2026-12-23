@@ -100,8 +100,8 @@ test("outer rows take the warehouse's subtotals, even when the result was cut sh
 	const totals = matrix.parentTotals.get(east.key);
 	assert.deepEqual([totals[count], totals[average]], [9, 6.5], "the whole region, average included");
 	assert.equal(matrix.parentCells.get(`${east.key}\u001f${matrix.columns[0].key}`)[count], 9);
-	const cutShort = buildPivotMatrix({ ...result, levelTotals: [{ ...result.levelTotals[0], rows: { rows: [], truncated: true } }] }, { rows: ["region", "market"], columns: ["status"], measures });
-	assert.equal(cutShort.parentTotals.size, 0, "subtotals that were themselves cut short are not used");
+	const missing = buildPivotMatrix({ ...result, levelTotals: [{ ...result.levelTotals[0], rows: { rows: [], truncated: true } }] }, { rows: ["region", "market"], columns: ["status"], measures });
+	assert.deepEqual(missing.parentTotals.get(east.key), {}, "a region the warehouse did not send back is left blank, not added up from part of it");
 });
 
 test("a value can be shown as a share of the grand, row or column total", () => {
