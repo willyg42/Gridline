@@ -7,6 +7,13 @@ tags.
 
 ### Added
 
+- Pivot trends: *Trend* in the Pivot panel's layout adds a column with a small
+  line or column chart in each row, of every value across the pivot's one
+  column field (months, say). It charts what the value cells show (totals, or
+  percents of a total), from numbers Snowflake already returned, so turning it
+  on or changing it asks nothing again. The high is a solid green mark and the
+  low a hollow red one (green and red columns), and each trend is described in
+  words for screen readers and as its tooltip.
 - Fill from examples (Ctrl+E): select one or more text columns, type what a
   new column should show for a row or two, and Gridline finds a formula that
   gives it (parts between separators, first or last characters, initials,

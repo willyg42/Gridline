@@ -26,10 +26,11 @@ function cellText(cell) {
 // collectView returns the headers and rows of whatever the grid is showing.
 function collectView() {
 	if (state.pivotResult) {
-		// The pivot is laid out from several levels of totals, so export it as shown.
+		// The pivot is laid out from several levels of totals, so export it as shown,
+		// leaving out the trend charts, which are drawings of the numbers beside them.
 		return {
-			headers: [...elements.head.querySelectorAll("th")].slice(1).map((cell) => cell.textContent),
-			rows: [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td")].slice(1).map(cellText)),
+			headers: [...elements.head.querySelectorAll("th:not(.pivot-trend-cell)")].slice(1).map((cell) => cell.textContent),
+			rows: [...elements.body.querySelectorAll("tr")].map((row) => [...row.querySelectorAll("td:not(.pivot-trend-cell)")].slice(1).map(cellText)),
 		};
 	}
 	const { columns, rows } = state.page;

@@ -11,6 +11,7 @@ import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles, pointAtActiveCell } from "./grid-a11y.js";
+import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -178,6 +179,47 @@ export function renderPivotGrid() {
 	const columnsOnly = !matrix.rowFields.length;
 	const valueColumns = rowsOnly ? [] : matrix.columns;
 	const showTotalColumn = rowsOnly || layout.grandTotalColumn;
+	// A trend runs across the columns of one column field, left to right, and
+	// charts what the value cells show: the totals Snowflake summarized, or their
+	// shares when a value is shown as a percent. With one column there is nothing
+	// to run across, so the trend column says so rather than vanishing.
+	const trend = matrix.columnFields.length === 1 ? layout.sparkline : "";
+	const trendShort = valueColumns.length < 2 ? "A trend needs two or more columns to run across" : "";
+	const trendLabels = valueColumns.map((column) => column.label);
+	const trendSkip = (measure) => (timeKinds.includes(measure.showAs) || varianceChoice(measure).variance ? "Trends chart totals and percents of totals, not running totals or comparisons" : "");
+	const trendCells = (row, rowTotal, sourcesFor) => {
+		for (const measure of matrix.measures) {
+			const key = matrix.aggregateKey(measure);
+			const cell = document.createElement("td");
+			cell.className = "pivot-trend-cell";
+			row.append(cell);
+			const reason = trendShort || trendSkip(measure);
+			if (reason) {
+				fillSparklineNote(cell, reason);
+				continue;
+			}
+			const sources = sourcesFor();
+			if (!sources) {
+				fillSparklineNote(cell, "No values");
+				continue;
+			}
+			const share = measure.showAs && measure.showAs !== "normal";
+			const format = measureFormat(measure);
+			const values = sources.map(({ source, column }) => {
+				const value = source?.[key];
+				if (!share || value === undefined || value === null) return value;
+				return showAsFraction(measure.showAs, value, { grand: grand?.[key], row: rowTotal?.[key], column: column?.[key] });
+			});
+			// The description writes each number as its value cells show it.
+			const written = (value) => {
+				const scratch = document.createElement("td");
+				if (share) actions.setCellContent(scratch, value, "percent", "", { numberFormat: "percent", ...(format?.decimals !== undefined ? { decimals: format.decimals } : {}) });
+				else actions.setCellContent(scratch, value, typeOf(key), "", format);
+				return scratch.textContent;
+			};
+			fillSparkline(cell, values, trendLabels, trend, written);
+		}
+	};
 	// A custom value name is kept in the browser, so renaming never re-queries.
 	// A value limited to some rows is named by its condition, as the field list shows it.
 	const valueLabel = (measure, key) => measureName(measure.name) || (measure.when ? measureLabel(measure, state.availableColumns) : measureMetadata.get(key)?.label) || key;
@@ -224,6 +266,16 @@ export function renderPivotGrid() {
 			header.append(cell);
 		}
 	}
+	if (trend) {
+		for (const measure of matrix.measures) {
+			const cell = document.createElement("th");
+			cell.className = "pivot-trend-cell";
+			const name = heading(measure, matrix.aggregateKey(measure));
+			cell.textContent = `Trend · ${name}`;
+			cell.title = trendShort || trendSkip(measure) || `Each row's ${name} across the columns, from ${trendLabels[0]} to ${trendLabels.at(-1)}`;
+			header.append(cell);
+		}
+	}
 	elements.head.replaceChildren(header);
 	const fragment = document.createDocumentFragment();
 	const grand = matrix.grandTotal;
@@ -265,6 +317,7 @@ export function renderPivotGrid() {
 				row.append(cell);
 			}
 		}
+		if (trend) trendCells(row, total, () => (showValues ? valueColumns.map((column) => ({ source: sourceFor(column), column: matrix.columnTotals.get(column.key) })) : null));
 		fragment.append(row);
 	}
 	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header, visibleIndex, matrix);
@@ -308,6 +361,7 @@ export function renderPivotGrid() {
 			totalRow.append(cell);
 		}
 	}
+	if (trend) trendCells(totalRow, grand, () => valueColumns.map((column) => ({ source: matrix.columnTotals.get(column.key), column: matrix.columnTotals.get(column.key) })));
 	fragment.append(totalRow);
 	finishPivotGrid(fragment, header, visibleIndex + 1, matrix);
 }

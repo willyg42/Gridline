@@ -11,6 +11,29 @@ export async function run(page, baseUrl) {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
 	});
 
+	await step("draws a trend in each row across the pivot's columns, as a line or columns", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			${pivotUi.field("Region", "Row")};
+			await wait(100); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 3", "a Region by month pivot");
+		assert(await page.eval("$('pivotSparkline').ariaDisabled !== 'true' && !$('pivotSparkline').disabled"), "Trend is offered once there is a column field");
+		await page.eval("$('pivotSparkline').value = 'line'; fire($('pivotSparkline'), 'change'); true");
+		await page.until("[...document.querySelectorAll('#gridHead th.pivot-trend-cell')].some((th) => th.textContent.startsWith('Trend · ')) && document.querySelectorAll('#gridBody td.pivot-trend-cell svg polyline').length >= document.querySelectorAll('#gridBody tr').length - 1", "a line in every row, without asking Snowflake again");
+		const described = await page.eval("document.querySelector('#gridBody td.pivot-trend-cell').ariaLabel");
+		assert(/^From .+ to .+; high .+, low .+/.test(described), `each trend is described in words: ${described}`);
+		await page.eval("$('pivotSparkline').value = 'column'; fire($('pivotSparkline'), 'change'); true");
+		await page.until("document.querySelectorAll('#gridBody td.pivot-trend-cell svg rect').length > 3 && !document.querySelector('#gridBody td.pivot-trend-cell polyline')", "columns instead of lines");
+		await page.eval("$('pivotSparkline').value = ''; fire($('pivotSparkline'), 'change'); true");
+		await page.until("!document.querySelector('#gridHead th.pivot-trend-cell')", "no trend column when it is off");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("rolls a two-level rows-only pivot up into subtotals, collapses, drills through and reopens", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

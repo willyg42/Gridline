@@ -451,6 +451,8 @@ function renderPivotPanel() {
 	elements.pivotSubtotals.checked = layout.subtotals;
 	elements.pivotLayoutForm.value = layout.layout;
 	elements.pivotSubtotalsAt.value = layout.subtotalsAt;
+	elements.pivotSparkline.value = layout.sparkline;
+	setUnavailable(elements.pivotSparkline, draft.columns.length === 1 ? "" : draft.columns.length ? "A trend runs across one column field; keep just one in Columns" : "Add a column field first, such as a date by month; the trend runs across its columns");
 	setUnavailable(elements.pivotSubtotalsAt, layout.subtotals ? "" : "Turn on Subtotals first");
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
@@ -787,6 +789,7 @@ export function registerPivotEvents() {
 	}
 	elements.pivotLayoutForm.addEventListener("change", () => setLayoutOption("layout", elements.pivotLayoutForm.value === "tabular" ? "tabular" : undefined));
 	elements.pivotSubtotalsAt.addEventListener("change", () => setLayoutOption("subtotalsAt", elements.pivotSubtotalsAt.value === "bottom" ? "bottom" : undefined));
+	elements.pivotSparkline.addEventListener("change", () => setLayoutOption("sparkline", elements.pivotSparkline.value || undefined));
 	elements.pivotFiscalStart.replaceChildren(...months.map((name, index) => new Option(name, String(index + 1))));
 	elements.pivotFiscalStart.addEventListener("change", () => {
 		const draft = state.pivotDraft;

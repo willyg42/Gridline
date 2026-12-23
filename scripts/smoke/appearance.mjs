@@ -76,11 +76,14 @@ export async function run(page, baseUrl) {
 		const first = await page.eval(topRow);
 		await page.eval("$('gridWrap').scrollTop = 600; true");
 		await page.until(`${topRow} !== ${JSON.stringify(first)}`, "the grid to scroll down a little");
-		const before = await page.eval(topRow);
+		// On a busy machine rows are still being drawn for a moment after a scroll
+		// or zoom, so read the top row once it has held for a few frames.
+		const settled = () => page.eval(`(async () => { let last = ${topRow}; for (let held = 0, tries = 0; held < 4 && tries < 60; tries += 1) { await wait(100); const now = ${topRow}; held = now === last ? held + 1 : 0; last = now; } return last; })()`);
+		const before = await settled();
 		await page.eval("$('zoomLevel').value = '50'; $('zoomLevel').dispatchEvent(new Event('change', { bubbles: true })); true");
 		await page.until("$('gridWrap').style.zoom === '0.5' && $('zoomOutButton').ariaDisabled === 'true' && /smallest/.test($('zoomOutButton').title)", "the grid at 50% with zoom out at its end, saying why");
 		await page.until(`dataRows().length > ${rowsAt100}`, "more rows drawn at 50%");
-		const after = await page.eval(topRow);
+		const after = await settled();
 		assert(after === before, `row ${before} should stay at the top through a zoom, not ${after}`);
 		// The whole-table scrollbar, where shown, sits over the grid's own, in the page's pixels.
 		const railFits = "(() => { const rail = $('scrollRail'); if (!rail || rail.hidden) return false; const grid = $('gridWrap').getBoundingClientRect(); const box = rail.getBoundingClientRect(); const bar = ($('gridWrap').offsetWidth - $('gridWrap').clientWidth) * 0.5; return Math.abs(box.left - (grid.right - bar)) < 2 && Math.abs(box.width - Math.max(14, bar)) < 2; })()";

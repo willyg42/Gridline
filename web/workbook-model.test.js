@@ -213,6 +213,8 @@ test("pivot display options are kept only when they differ from the default", ()
 	const laidOut = load({ ...base, layout: "tabular", subtotalsAt: "bottom" });
 	assert.deepEqual([laidOut.layout, laidOut.subtotalsAt], ["tabular", "bottom"]);
 	assert.deepEqual(load({ ...base, layout: "compact", subtotalsAt: "top" }), base);
+	assert.equal(load({ ...base, sparkline: "column" }).sparkline, "column", "a pivot keeps its trend");
+	assert.deepEqual(load({ ...base, sparkline: "pie" }), base, "an unknown trend is dropped");
 });
 
 test("a workbook survives a round trip through a file", () => {
