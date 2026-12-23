@@ -27,6 +27,7 @@ import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 import { loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
 import { recordRun } from "./run-history.js";
+import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -39,6 +40,10 @@ export function rememberCursor(pageIndex, cursor) {
 export async function loadPage(cursor = "", options = {}) {
 	if (!state.source) {
 		showSourceSetup();
+		return;
+	}
+	if (isBlankSheetSource(state.source)) {
+		showBlankSheet();
 		return;
 	}
   if (state.requestController) state.requestController.abort();
@@ -131,6 +136,34 @@ export async function loadPage(cursor = "", options = {}) {
 	// Cancelled before anything was loaded: say so, and offer to start again.
 	if (controller.cancelledByUser && !state.page) showLoadFailure("Loading was cancelled. Nothing was read.", requestContext.query, () => loadPage("", { pageIndex: 1, history: newCursorHistory(), force: true }));
   }
+}
+
+// showBlankSheet draws a blank sheet from the page made in the browser: no
+// query, count, prefetch or run is made, as there is no table behind it.
+function showBlankSheet() {
+	if (state.requestController) state.requestController.abort();
+	state.connectedTableError = "";
+	hideLoadFailure();
+	const page = blankSheetPage();
+	state.page = page;
+	state.availableColumns = page.columns;
+	normalizeColumnLayout();
+	applyColumnLayoutToPage();
+	state.pageSegments = [{ cursor: "", pageIndex: 1, page: state.page }];
+	state.pageRowNumbers = state.page.rows.map((_, rowIndex) => rowIndex + 1);
+	state.cursor = "";
+	state.pageIndex = 1;
+	state.cursorHistory = newCursorHistory();
+	state.exactCount = page.rows.length;
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 0, focusColumn: 0 };
+	state.pivotResult = null;
+	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
+	actions.render();
+	elements.grid.scrollTop = 1;
+	elements.grid.scrollLeft = 0;
+	state.lastGridScrollTop = elements.grid.scrollTop;
+	renderVirtualRows(true);
+	updateVisiblePageFromViewport();
 }
 
 export function createQuerySnapshot() {

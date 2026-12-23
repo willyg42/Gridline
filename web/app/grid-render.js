@@ -444,6 +444,12 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
 	// spreadsheet, so 0.1 + 0.2 reads 0.3 in a text or date column too.
 	else if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value) && !cellFormat?.numberFormat && !["currency", "number", "percent"].includes(numberFormat)) cell.textContent = String(Number(value.toPrecision(15)));
 	else if (numberFormat === "text") cell.textContent = String(value);
+	// A blank sheet's cell shows a number as a number, right-aligned, and text as typed.
+	else if (numberFormat === "general") {
+		const numeric = typeof value === "number" && Number.isFinite(value);
+		cell.classList.toggle("number", numeric);
+		cell.textContent = numeric ? formatNumericValue(value, "number", undefined) : String(value);
+	}
 	else if (cellFormat?.numberFormat === "date") cell.textContent = formatDateValue(value) || String(value);
 	else if (cellFormat?.numberFormat === "custom") setCustomContent(cell, value, cellFormat.code);
 	else if (["currency", "number", "percent"].includes(numberFormat) && Number.isFinite(Number(value))) cell.textContent = formatNumericValue(typeof value === "string" && plainDecimal.test(value) ? value : Number(value), numberFormat, numberDecimals(numberFormat, cellFormat), calculated);

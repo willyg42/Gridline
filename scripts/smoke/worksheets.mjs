@@ -115,6 +115,39 @@ export async function run(page, baseUrl) {
 		await page.until("!$('formulaValue').readOnly && ![...$('sheetTabs').children].some((t) => t.classList.contains('protected'))", "the worksheet unprotected");
 	});
 
+	await step("starts a blank sheet to type into, kept with the workbook", async () => {
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker with Blank sheet");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && $('connectedTableName').value === 'Blank sheet' && document.querySelectorAll('#gridHead th .column-label').length > 5", "a blank sheet's letter columns");
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(80);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(80); return true;
+		})()`);
+		await enter(0, 0, "Rep");
+		await enter(0, 1, "Quota");
+		await enter(1, 0, "Avery");
+		await enter(1, 1, "$120,000");
+		await enter(2, 1, "95000");
+		await enter(3, 1, "=SUM(B2:B3)");
+		await page.until("cellText(0, 0) === 'Rep' && cellText(1, 1) === '120,000' && cellText(3, 1) === '215,000'", "typed text, typed numbers and their SUM");
+		const shown = JSON.parse(await page.eval("JSON.stringify({ right: cell(1, 1).classList.contains('number'), left: !cell(1, 0).classList.contains('number'), pivot: isOff($('pivotButton')), filter: isOff($('filterButton')), strip: getComputedStyle($('datasetMetrics')).display, rows: $('visibleRows').textContent })"));
+		assert(shown.right && shown.left, `numbers right-aligned and text left: ${JSON.stringify(shown)}`);
+		assert(shown.pivot && shown.filter && shown.strip === "none" && /of 1,000$/.test(shown.rows), `the warehouse controls are unavailable and the rows are not paged: ${JSON.stringify(shown)}`);
+		// The whole column adds up here, with nothing asked of Snowflake.
+		await page.eval("document.querySelector('#gridHead th[data-column-key=\"B\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
+		await page.until("/^Count 4  ·  Sum 430,000/.test($('selectionSummary').textContent)", "the whole column's count and sum");
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("$('connectedTableName').value === 'Blank sheet' && cellText(3, 1) === '215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
+		await page.eval("$('deleteSheetButton').click(); true");
+		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
+		await page.eval("$('confirmDeleteWorksheetButton').click(); true");
+		await page.until("$('sheetTabs').children.length === 1 && dataRows().length > 5", "back to worksheet 1");
+	});
+
 	await step("numbers, renames, and deletes worksheets by the rules", async () => {
 		const names = () => page.eval("[...$('sheetTabs').children].map((tab) => tab.textContent.trim())");
 		const activeName = () => page.eval("[...$('sheetTabs').children].find((tab) => tab.classList.contains('active'))?.textContent.trim()");

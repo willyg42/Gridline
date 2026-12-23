@@ -4,6 +4,7 @@
 // warehouse is shared, billed per second with a one-minute minimum when it
 // resumes, and exact per-query figures arrive hours later with extra privileges.
 import { api, apiHooks } from "./globals.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { agoText, number } from "./format.js";
@@ -275,7 +276,8 @@ export function renderFreshness() {
 export async function loadSourceInfo(force = false) {
 	const source = state.source;
 	const recent = state.sourceInfo?.source === source && state.sourceInfo.info && Date.now() - state.sourceInfo.fetchedAt < 120_000;
-	if (!source || (!force && recent)) return;
+	// A blank sheet has no table to ask about.
+	if (!source || isBlankSheetSource(source) || (!force && recent)) return;
 	state.sourceInfoController?.abort();
 	const controller = new AbortController();
 	state.sourceInfoController = controller;

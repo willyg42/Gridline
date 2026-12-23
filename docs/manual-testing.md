@@ -522,6 +522,11 @@ happen. Anything else is a finding.
   original. Delete asks first and the last worksheet cannot be deleted.
 - Click **+**, then press Escape (or Cancel) before choosing a table: the new
   tab goes and the worksheet you were on comes back as it was.
+- Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
+  Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are
+  right-aligned, the sum is 215,000, and selecting column B shows Count and Sum
+  with nothing asked of Snowflake. Filter, Pivot, Chart and search say why they
+  are unavailable. Reload: the cells return.
 - Reload the page: worksheets, order, names, edits, filters, sorts and layout
   return. The "Saved in this browser" label is accurate.
 - File › Save downloads a `.gridline` file named after the renamed first

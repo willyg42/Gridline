@@ -661,6 +661,12 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **+** beside the worksheet tabs adds a worksheet and asks which table to
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
   goes back to the one you were on.
+- **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
+  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
+  laid out by hand. Type text, numbers (1,250, $1,250, (40) and 30% are read as
+  numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
+  workbook and its files, not in Snowflake, so filters, pivots, charts, search
+  and refresh are unavailable there.
 - Workbook files end in `.gridline`. They hold definitions only, never query
   results or credentials. Drop one on the window to open it; on Windows,
   double-click it.
