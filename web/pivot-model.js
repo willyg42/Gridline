@@ -336,6 +336,19 @@
 			}
 			return showAsFraction(kind, value, { grand: grandTotal[key], row: rowTotals.get(rowKey)?.[key], column: columnTotals.get(columnKey)?.[key] });
 		}
+		// shownRowTotal is a row's total as its "show values as" setting shows
+		// it, as the row-total column does: a share of the grand total (a row's
+		// own total is all of its row), or a difference from another value.
+		// A difference from the previous column has none, so it is blank.
+		function shownRowTotal(measure, rowKey) {
+			const key = aggregateKey(measure);
+			const total = rowTotals.get(rowKey);
+			const value = total?.[key];
+			const kind = measure?.showAs;
+			if (!kind || kind === "normal" || timeKinds.includes(kind)) return value;
+			if (varianceKinds.includes(kind)) return kind.endsWith("FromValue") ? (varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null) : null;
+			return showAsFraction(kind, value, { grand: grandTotal[key], row: value, column: grandTotal[key] });
+		}
 		// shownAsPercent is whether shownValue gives a fraction to show as a percentage.
 		const shownAsPercent = (measure) => {
 			const kind = measure?.showAs;
@@ -357,6 +370,7 @@
 			aggregateKey,
 			labelFor,
 			shownValue,
+			shownRowTotal,
 			shownAsPercent,
 		};
 	}

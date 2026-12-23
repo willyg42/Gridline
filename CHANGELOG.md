@@ -131,6 +131,9 @@ tags.
 
 ### Fixed
 
+- Values chips, the chart's value lists and chart titles say how a value is
+  shown, as in "Sum of Net sales (Running total)", so two values of one field
+  can be told apart. A pie of values shown as a share draws each row's share.
 - A whole-column total that finishes after switching to a pivot or another
   worksheet no longer raises an error.
 - Selected pivot cells are summed in the status bar in the value's own format

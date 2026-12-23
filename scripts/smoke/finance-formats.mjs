@@ -253,6 +253,10 @@ export async function run(page, baseUrl) {
 		const cumulative = (await read()).map(([, text]) => Number(text.replace(/,/g, "")));
 		let sum = 0;
 		cumulative.forEach((value, index) => { sum += plain[index][1]; assert(value === sum, `running total at month ${index + 1}: ${value} should be ${sum}`); });
+		// The Values chip names how the value is shown, as its heading does.
+		const chip = await page.eval("($('pivotButton').click(), [...$('pivotMeasures').querySelectorAll('.pivot-measure-name, .pivot-chip-label, span')].map((item) => item.textContent).join(' | '))");
+		assert(/\(Running total\)/.test(chip), `the value chip says running total: ${chip}`);
+		await page.eval("$('closePivotButton').click(); true");
 		await setShowAs("priorYear");
 		await page.until("document.querySelector('#gridHead').textContent.includes('Same period last year')", "the heading to say same period last year");
 		const prior = await read();
