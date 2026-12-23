@@ -184,9 +184,11 @@ test("a negative bar's label goes under it, a positive one's above", () => {
 	assert.ok(up.label.y < up.y);
 });
 
+const lineData = (overrides = {}) => data({ config: { type: "line", showLegend: true, showLabels: false }, ...overrides });
+
 test("a line joins the present values and breaks nothing for a gap", () => {
-	const scale = cartesianScale(size, data());
-	const [first, second] = linePoints(data(), scale);
+	const scale = cartesianScale(size, lineData());
+	const [first, second] = linePoints(lineData(), scale);
 	assert.equal(first.points.length, 1);
 	assert.match(first.path, /^M /);
 	assert.equal(second.points.length, 2);
@@ -194,15 +196,27 @@ test("a line joins the present values and breaks nothing for a gap", () => {
 });
 
 test("line points sit in the middle of their category", () => {
-	const scale = cartesianScale(size, data());
-	const [, second] = linePoints(data(), scale);
+	const scale = cartesianScale(size, lineData());
+	const [, second] = linePoints(lineData(), scale);
 	assert.equal(second.points[0].x, scale.plot.left + scale.categoryWidth * .5);
 	assert.equal(second.points[1].x, scale.plot.left + scale.categoryWidth * 1.5);
 });
 
 test("a series with no values has no path", () => {
-	const empty = data({ series: [{ label: "x", path: [], values: [null, null] }] });
+	const empty = lineData({ series: [{ label: "x", path: [], values: [null, null] }] });
 	assert.equal(linePoints(empty, cartesianScale(size, empty))[0].path, "");
+});
+
+test("a combo chart draws its line series over the bars, which close up to make room", () => {
+	const combo = data({ series: [{ label: "Sales", path: [], values: [10, 20] }, { label: "Average", path: [], values: [12, 18], line: true }] });
+	const scale = cartesianScale(size, combo);
+	const bars = barMarks(combo, scale);
+	assert.deepEqual(bars.map((bar) => bar.seriesIndex), [0, 0], "only the bar series has bars");
+	assert.equal(bars[0].width, Math.min(scale.categoryWidth * .76, 60) - 1, "one bar fills the group");
+	const lines = linePoints(combo, scale);
+	assert.deepEqual(lines.map((line) => line.seriesIndex), [1], "the line keeps its own colour");
+	assert.equal(lines[0].points.length, 2);
+	assert.equal(legendItems(combo)[1].line, true, "the legend marks it as a line");
 });
 
 test("line labels sit above their points", () => {
@@ -367,4 +381,11 @@ test("a line or area shows a year of weeks; bars stay readable at thirty", () =>
 	assert.ok(categoryLimitFor("line") >= 53 && categoryLimitFor("area") >= 53);
 	assert.equal(categoryLimitFor("bar"), maximumChartCategories);
 	assert.equal(categoryLimitFor(undefined), maximumChartCategories);
+});
+
+test("a legend that wraps pushes the plot down a line per row", () => {
+	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
+	const scale = cartesianScale(size, many);
+	assert.equal(scale.plot.top, 14 + 18 * 3, "eight long names wrap to three rows");
+	assert.equal(cartesianScale(size, data()).plot.top, 32, "one row as before");
 });

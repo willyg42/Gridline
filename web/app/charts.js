@@ -4,7 +4,7 @@
 // chart-render.js; this file reads and writes the live state and the DOM.
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildPivotMatrix, buildChartData, normalizeChartObject } from "./globals.js";
+import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, normalizeChartObject } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -167,7 +167,7 @@ export function renderCharts() {
 		const header = document.createElement("header");
 		header.className = "chart-card-header";
 		const title = document.createElement("strong");
-		const data = buildChartData(matrix, chart.config);
+		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
 		title.textContent = data ? chartTitleText(chart, pivotMeasureLabel(data.measure), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
 		const edit = document.createElement("button");
 		edit.type = "button";
@@ -260,6 +260,8 @@ function openChartDialog(chart = null) {
 	elements.chartYMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartYMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
 	elements.chartYMeasure.value = String(clampedMeasureIndex(chart?.config?.yMeasureIndex ?? 1, state.pivot.measures.length));
+	renderAlsoValues(chart?.config?.alsoMeasures || []);
+	elements.chartAlsoAs.value = chart?.config?.alsoAs === "line" ? "line" : "same";
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartCategories.textContent = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
@@ -273,8 +275,39 @@ function openChartDialog(chart = null) {
 	elements.chartTitle.focus();
 }
 
+// renderAlsoValues lists the pivot's other values as boxes to tick, keeping
+// those ticked; the value chosen above is not offered again.
+function renderAlsoValues(ticked = checkedAlsoValues()) {
+	const chosen = Number(elements.chartMeasure.value);
+	const keep = new Set(ticked.map(Number));
+	elements.chartAlsoList.replaceChildren(...state.pivot.measures.flatMap((measure, index) => {
+		if (index === chosen) return [];
+		const label = document.createElement("label");
+		const box = document.createElement("input");
+		box.type = "checkbox";
+		box.value = String(index);
+		box.checked = keep.has(index);
+		label.append(box, ` ${pivotMeasureLabel(measure)}`);
+		return [label];
+	}));
+	limitAlsoValues();
+}
+
+const checkedAlsoValues = () => [...elements.chartAlsoList.querySelectorAll("input:checked")].map((box) => Number(box.value));
+
+// limitAlsoValues leaves the unticked boxes unavailable once three are ticked.
+function limitAlsoValues() {
+	const full = checkedAlsoValues().length >= maximumAlsoMeasures;
+	for (const box of elements.chartAlsoList.querySelectorAll("input")) box.disabled = full && !box.checked;
+}
+
 function updateChartDialogOptions() {
 	const options = dialogOptions(elements.chartType.value);
+	// Bars and lines draw more than one value; a pie, scatter or KPI shows one.
+	const several = ["bar", "stacked_bar", "line"].includes(elements.chartType.value) && state.pivot.measures.length > 1;
+	elements.chartAlso.hidden = !several;
+	elements.chartAlsoAsLabel.hidden = elements.chartType.value !== "bar";
+	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
 	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
@@ -298,6 +331,8 @@ function chartFromForm(existing, id) {
 			type: elements.chartType.value,
 			measureIndex: Number(elements.chartMeasure.value),
 			yMeasureIndex: Number(elements.chartYMeasure.value),
+			alsoMeasures: elements.chartAlso.hidden ? [] : checkedAlsoValues(),
+			alsoAs: elements.chartAlsoAs.value,
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 			sort: elements.chartSort.value,
@@ -356,6 +391,7 @@ export function registerChartEvents() {
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
+	elements.chartAlsoList.addEventListener("change", limitAlsoValues);
 	elements.chartForm.addEventListener("input", previewChart);
 	elements.chartForm.addEventListener("change", previewChart);
 	elements.chartDialog.addEventListener("close", () => {

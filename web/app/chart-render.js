@@ -22,9 +22,10 @@ function appendChartLegend(body, data) {
 	if (!legendVisible(data)) return;
 	const legend = document.createElement("div");
 	legend.className = "chart-legend";
-	legendItems(data).forEach(({ label: text, color }) => {
+	legendItems(data).forEach(({ label: text, color, line }) => {
 		const item = document.createElement("span");
 		const swatch = document.createElement("i");
+		if (line) swatch.className = "chart-legend-line";
 		swatch.style.background = color;
 		const label = document.createElement("b");
 		label.textContent = text;
@@ -73,14 +74,14 @@ function renderCartesianChart(body, chart, data, title) {
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data);
 		}
-	} else {
-		for (const line of linePoints(data, scale)) {
-			if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
-			for (const point of line.points) {
-				const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: "chart-mark", tabindex: 0 });
-				appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
-				if (point.label) appendDataLabel(svg, point.label, point.value, data);
-			}
+	}
+	// A line chart's lines, or the values a bar chart draws as lines over its bars.
+	for (const line of linePoints(data, scale)) {
+		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
+		for (const point of line.points) {
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: "chart-mark", tabindex: 0 });
+			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
+			if (point.label) appendDataLabel(svg, point.label, point.value, data);
 		}
 	}
 	for (const label of categoryLabels(data, scale)) {
@@ -188,7 +189,7 @@ function renderChartTable(body, data, title) {
 // (null when there is no pivot). `title` is the chart's accessible name.
 export function renderChartBody(body, chart, matrix, title) {
 	body.replaceChildren();
-	const data = matrix ? buildChartData(matrix, chart.config, { maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries }) : null;
+	const data = matrix ? buildChartData(matrix, chart.config, { maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
 	const view = chartBodyState(matrix, data);
 	if (view.kind === "empty") {
 		const empty = document.createElement("div");
