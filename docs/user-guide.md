@@ -553,8 +553,11 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
   total, so these pivots cost more warehouse time than a plain sum.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, or a percentage difference, from another value of the same pivot
-  (for example Actual against Budget, added as two values) or from the previous
-  column (for example this year against last). The same field can be a value
+  (for example Actual against Budget, added as two values), from the previous
+  column (for example this year against last), or from the previous row (each
+  month against the one before when the months are in Rows; the first row of
+  each group has none). A percentage change shows one decimal unless the value's
+  format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**

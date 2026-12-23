@@ -26,6 +26,7 @@ export const showAsOptions = [
 	["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"],
 	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"],
 	["diffFromPreviousColumn", "Difference from the previous column"], ["percentDiffFromPreviousColumn", "% difference from the previous column"],
+	["diffFromPreviousRow", "Difference from the previous row"], ["percentDiffFromPreviousRow", "% difference from the previous row"],
 	["runningTotal", "Running total"], ["yearToDate", "Year to date"], ["quarterToDate", "Quarter to date"], ["trailingTwelveMonths", "Trailing 12 months"],
 	["movingAverage3", "Moving average (3 periods)"], ["movingAverage6", "Moving average (6 periods)"], ["movingAverage12", "Moving average (12 periods)"],
 	["priorYear", "Same period last year"], ["diffFromPriorYear", "Difference from the same period last year"], ["percentDiffFromPriorYear", "% difference from the same period last year"],
@@ -182,6 +183,15 @@ export function measureFormat(measure) {
 	if (format && format !== "automatic") result.numberFormat = format;
 	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) result.decimals = decimals;
 	return Object.keys(result).length ? result : null;
+}
+
+// percentDecimals is how many decimals a value shown as a percentage (a share
+// or a % change) has: the value's own when its format is Percentage, else one.
+// The decimals of an amount, often none for money, would turn a change of
+// 0.4% into "0%".
+export function percentDecimals(measure) {
+	const decimals = Number(measure?.decimals);
+	return measure?.format === "percent" && Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals ? decimals : 1;
 }
 
 // defaultMeasureLabel names a value by what it summarizes, such as

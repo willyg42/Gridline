@@ -122,8 +122,20 @@
 	}
 
 	// varianceKinds are the "show values as" choices that compare a value with another one:
-	// with a second value in the same cell, or with the same value in the column before.
-	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPriorYear", "percentDiffFromPriorYear"];
+	// with a second value in the same cell, or with the same value in the column before or
+	// the row before.
+	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear"];
+
+	// previousRows maps each row of the hierarchy to the row before it among its
+	// siblings (the previous region within its year, or the previous month), for
+	// "difference from the previous row". The first of a group has none.
+	function previousRows(nodes, into = new Map()) {
+		(nodes || []).forEach((node, index) => {
+			if (index > 0) into.set(node.key, nodes[index - 1]);
+			previousRows(node.children, into);
+		});
+		return into;
+	}
 
 	// timeKinds are the "show values as" choices worked out along a time field: year to date,
 	// quarter to date and the trailing twelve months (running totals), the same period a
@@ -319,6 +331,7 @@
 		// the previous column. Values worked out along the time field are not
 		// reworked here and come back as they are, as do plain values.
 		const grandTotal = result?.grandTotal?.rows?.[0] || {};
+		const previousRow = previousRows(rows);
 		function shownValue(measure, rowKey, columnKey) {
 			const key = aggregateKey(measure);
 			const cell = cells.get(`${rowKey}\u001f${columnKey}`);
@@ -328,7 +341,10 @@
 			if (varianceKinds.includes(kind)) {
 				let base;
 				if (kind.endsWith("FromValue")) base = cell?.[measure.compareTo];
-				else {
+				else if (kind.endsWith("PreviousRow")) {
+					const before = previousRow.get(rowKey);
+					base = before ? (before.children?.length ? parentCells : cells).get(`${before.key}\u001f${columnKey}`)?.[key] : undefined;
+				} else {
 					const index = columns.findIndex((column) => column.key === columnKey);
 					base = index > 0 ? cells.get(`${rowKey}\u001f${columns[index - 1].key}`)?.[key] : undefined;
 				}
@@ -338,15 +354,20 @@
 		}
 		// shownRowTotal is a row's total as its "show values as" setting shows
 		// it, as the row-total column does: a share of the grand total (a row's
-		// own total is all of its row), or a difference from another value.
-		// A difference from the previous column has none, so it is blank.
+		// own total is all of its row), or a difference from another value or
+		// from the row before. A difference from the previous column has none,
+		// so it is blank.
 		function shownRowTotal(measure, rowKey) {
 			const key = aggregateKey(measure);
 			const total = rowTotals.get(rowKey);
 			const value = total?.[key];
 			const kind = measure?.showAs;
 			if (!kind || kind === "normal" || timeKinds.includes(kind)) return value;
-			if (varianceKinds.includes(kind)) return kind.endsWith("FromValue") ? (varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null) : null;
+			if (varianceKinds.includes(kind)) {
+				if (kind.endsWith("FromValue")) return varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null;
+				const before = kind.endsWith("PreviousRow") ? previousRow.get(rowKey) : null;
+				return before ? (varianceOf(kind, value, (before.children?.length ? parentTotals : rowTotals).get(before.key)?.[key])?.amount ?? null) : null;
+			}
 			return showAsFraction(kind, value, { grand: grandTotal[key], row: value, column: grandTotal[key] });
 		}
 		// shownAsPercent is whether shownValue gives a fraction to show as a percentage.
@@ -375,5 +396,5 @@
 		};
 	}
 
-	return { aggregateKey, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Pivot values can be shown as the difference, or % difference, from the
+  previous row, such as each month against the one before with months in Rows.
 - The demo data works calculated columns out over the whole table, as Snowflake
   does: sort, filter, total, find, export and pivot by them.
 - In the demo data, the totals of a searched or filtered view cover every
@@ -138,6 +140,8 @@ tags.
 - Turning a pivot's sort by value off (Default row order) puts the rows back
   in their own order; before, a remembered result kept the sorted order. A sort
   made on some row fields no longer carries over when the row fields change.
+- A % change or share in a pivot shows one decimal instead of taking a
+  whole-dollar value's none, so a small change no longer reads "-0%".
 - Values chips, the chart's value lists and chart titles say how a value is
   shown, as in "Sum of Net sales (Running total)", so two values of one field
   can be told apart. A pie of values shown as a share draws each row's share.
