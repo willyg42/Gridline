@@ -97,7 +97,7 @@
 		const total = matrix.grandTotal?.[measureKey];
 		const numberOrNull = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null);
 		// Each category's own total (the pivot's row total), for one-slice-per-row charts.
-		const totals = categories.map((category) => numberOrNull(matrix.rowTotals?.get?.(category.key)?.[measureKey]));
+		const totals = categories.map((category) => numberOrNull(matrix.shownRowTotal ? matrix.shownRowTotal(measure, category.key) : matrix.rowTotals?.get?.(category.key)?.[measureKey]));
 		const yMeasure = matrix.measures[config.yMeasureIndex];
 		const yMeasureKey = yMeasure ? matrix.aggregateKey(yMeasure) : "";
 		// Scatter points pair the two values of the same pivot cell.

@@ -23,7 +23,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
@@ -48,8 +48,9 @@ function bucketSelect(label, value, onChange) {
 	return select;
 }
 
-// pivotMeasureLabel names a value of the applied (or drafted) pivot, such as "Sum of Net sales".
-export const pivotMeasureLabel = (measure) => measureLabel(measure, state.availableColumns);
+// pivotMeasureLabel names a value of the applied (or drafted) pivot, such as
+// "Sum of Net sales" or "Sum of Net sales (Running total)", with how it is shown.
+export const pivotMeasureLabel = (measure, measures = state.pivotDraft?.measures?.includes(measure) ? state.pivotDraft.measures : state.pivot?.measures) => shownMeasureLabel(measure, measures, state.availableColumns);
 
 // pivotMeasureFormat is the cell format a value asks for, or null for automatic.
 const pivotMeasureFormat = measureFormat;

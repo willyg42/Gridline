@@ -553,8 +553,11 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
   total, so these pivots cost more warehouse time than a plain sum.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, or a percentage difference, from another value of the same pivot
-  (for example Actual against Budget, added as two values) or from the previous
-  column (for example this year against last). The same field can be a value
+  (for example Actual against Budget, added as two values), from the previous
+  column (for example this year against last), or from the previous row (each
+  month against the one before when the months are in Rows; the first row of
+  each group has none). A percentage change shows one decimal unless the value's
+  format is Percentage with its own. The same field can be a value
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
@@ -594,7 +597,9 @@ the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A value shown as
 a share of a total or a difference (its **Show values as**) is drawn that way,
-in percent where the grid shows percent. A line chart draws up to 100
+in percent where the grid shows percent, and is named that way in the chart's
+value lists and title, as on its Values chip: *Sum of Net sales (Running
+total)*. A line chart draws up to 100
 categories (a year of weeks), other charts 30, and 8 series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.

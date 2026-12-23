@@ -273,6 +273,18 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.equal(percentDecimals({ format: "percent", decimals: 2 }), 2);
 	assert.equal(percentDecimals({}), 1);
 	assert.equal(showAsLabel({}), "");
+	const { shownMeasureLabel } = await import("./pivot-draft.js");
+	const fields = [{ key: "net_sales", label: "Net sales" }];
+	const sum = { function: "sum", column: "net_sales", showAs: "normal" };
+	const running = { function: "sum", column: "net_sales", showAs: "runningTotal" };
+	const budget = { function: "sum", column: "net_sales", showAs: "normal", name: "Budget" };
+	const versus = { function: "sum", column: "net_sales", showAs: "diffFromValue", compareTo: "__aggregate__sum__net_sales" };
+	const measures = [sum, running, budget, versus];
+	assert.equal(shownMeasureLabel(sum, measures, fields), "Sum of Net sales");
+	assert.equal(shownMeasureLabel(running, measures, fields), "Sum of Net sales (Running total)", "two values of one field are told apart");
+	assert.equal(shownMeasureLabel(budget, measures, fields), "Budget", "a custom name stands alone");
+	assert.equal(shownMeasureLabel(versus, [budget, versus], fields), "Sum of Net sales (Difference from Budget)", "a comparison names the value it compares with");
+	assert.equal(shownMeasureLabel({ ...versus, compareTo: "missing" }, measures, fields), "Sum of Net sales (Difference from another value)");
 	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "" });
 	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" });
 	assert.equal(pivotLayout({ sparkline: "pie" }).sparkline, "", "only line and column trends");

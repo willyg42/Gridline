@@ -454,6 +454,12 @@ happen. Anything else is a finding.
   field list; grouping by the first with the Average of the second gives one row
   per band whose counts add up to the table, and drilling into a band filters
   the new sheet by it.
+- Put Business date (month) in Rows and show a value as % difference from the
+  previous row: the first month is "—" and each later month is its change from
+  the month before, to one decimal (also for a whole-dollar value).
+- Add Sum of Net sales twice and show the second as a Running total: the Values
+  chips, the chart's value list and its title read "Sum of Net sales" and
+  "Sum of Net sales (Running total)".
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status

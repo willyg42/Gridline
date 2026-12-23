@@ -131,4 +131,22 @@ test("a value shown as the difference from the previous row compares each month 
 	const [first, second, third] = data.series[0].values;
 	assert.equal(first, null, "the first month has nothing before it");
 	assert.ok(Math.abs(second - 0.1) < 1e-9 && Math.abs(third + 0.1) < 1e-9, `${second}, ${third}`);
+	assert.deepEqual(buildChartData(matrix, { type: "pie", measureIndex: 0 }).totals.map((value) => (value === null ? null : Math.round(value * 1000) / 1000)), [null, 0.1, -0.1], "a pie reads the row totals the same way");
+});
+
+test("a pie of values shown as a share draws each row's share, not its raw total", () => {
+	const measures = [{ function: "sum", column: "sales", showAs: "percentOfGrand" }];
+	const key = aggregateKey(measures[0]);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "Central", [key]: 30 }, { region: "West", [key]: 10 }] },
+		rowTotals: { rows: [{ region: "Central", [key]: 30 }, { region: "West", [key]: 10 }] },
+		columnTotals: { rows: [] },
+		grandTotal: { rows: [{ [key]: 40 }] },
+	}, { rows: ["region"], columns: [], measures });
+	const data = buildChartData(matrix, { type: "pie", measureIndex: 0 });
+	assert.deepEqual(data.totals, [0.75, 0.25]);
+	const [central, west] = data.categories.map((category) => category.key);
+	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "percentOfRow" }, central), 1, "a row is all of its own total");
+	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "diffFromPreviousColumn" }, central), null);
+	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "normal" }, west), 10);
 });
