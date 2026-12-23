@@ -137,6 +137,10 @@ tags.
 
 ### Fixed
 
+- A worksheet added with + can be cancelled: Cancel or Escape on its table
+  picker removes it and goes back to the worksheet you were on.
+- Filter chips show amounts as their column does: *Net sales Greater than
+  $35,000*, not *35000*.
 - With months (or other periods) across a pivot's columns, the grand total row
   and subtotal rows show a moving average, running total, year to date or same
   period last year from their own totals; before, they were blank.

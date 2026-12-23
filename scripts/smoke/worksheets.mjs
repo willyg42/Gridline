@@ -8,6 +8,11 @@ export async function run(page, baseUrl) {
 	await fresh(page, baseUrl, { edits: true });
 
 	await step("manages worksheets: add, rename, switch, delete", async () => {
+		// Escape on a new sheet's picker takes it away again and goes back.
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('cancelNewWorksheetButton').hidden && $('sheetTabs').children.length === 2", "a new worksheet that can be cancelled");
+		await page.eval("$('sourceSearchInput').focus(); $('sourceSearchInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); true");
+		await page.until("$('sourceSetup').hidden && $('sheetTabs').children.length === 1 && cellText(1, 3) === 'Edited'", "Escape to remove the new worksheet and show Worksheet 1 again");
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden", "the new worksheet's source picker");
 		// With no table chosen nothing pretends there is one: no made-up name, no
