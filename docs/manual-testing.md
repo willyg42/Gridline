@@ -266,7 +266,10 @@ happen. Anything else is a finding.
 - `=` starts a formula with a function list that explains each function.
   Cell formulas read loaded rows only and say so, except whole-column
   references: `=SUM(F:F)` and `=COUNT(F:F)` match Column statistics for the
-  column, change with a filter, and show `#BUSY!` only briefly.
+  column, change with a filter, and show `#BUSY!` only briefly. On a table of
+  over 100 million rows, before any whole-table read is agreed, the formula
+  asks **Read the whole table?**; Cancel shows `#BLOCKED!`, and typing it in
+  again asks again.
   `=COUNTIF(C:C, "West")` and `=SUMIF(C:C, "West", E:E)` match the row count
   and Net sales sum with a Region = West filter.
   `=COUNTIFS(C:C, "West", H:H, "Open")` and `=SUMIFS(E:E, C:C, "West", H:H, "Open")`

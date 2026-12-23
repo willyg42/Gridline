@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { totalsColumns, totalsParts } from "./column-totals-model.js";
+import { scanStep, totalsColumns, totalsParts } from "./column-totals-model.js";
 
 const columns = [{ key: "region" }, { key: "net_sales" }, { key: "__calculated__x", calculated: true }];
 
@@ -25,4 +25,11 @@ test("totals over a selected stretch lead with the rows they cover", async () =>
 	const { totalsParts: parts } = await import("./column-totals-model.js");
 	const text = parts({ rows: 9, count: 9, sum: 90, average: 10, minimum: 1, maximum: 19 }, String, String, { from: 2, to: 10 });
 	assert.deepEqual(text.slice(0, 3), ["Rows 2–10", "Count 9", "Sum 90"]);
+});
+
+test("a formula asks before reading a whole very large table, and never quietly totals the loaded rows", () => {
+	assert.equal(scanStep({ summary: true, declined: false, asking: false }), "loaded", "the selection summary keeps to the loaded rows and says so");
+	assert.equal(scanStep({ summary: false, declined: false, asking: false }), "ask");
+	assert.equal(scanStep({ summary: false, declined: false, asking: true }), "wait", "one question at a time");
+	assert.equal(scanStep({ summary: false, declined: true, asking: false }), "blocked");
 });

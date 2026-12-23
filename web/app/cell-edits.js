@@ -14,6 +14,7 @@ import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
 import { forgetTrace } from "./trace.js";
+import { allowScanQuestion } from "./column-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
@@ -131,6 +132,8 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 		// A name not defined yet is allowed: the cell shows #NAME? until it is.
 		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }) });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
+		// A formula typed in may ask about reading the whole table again.
+		allowScanQuestion(() => actions.renderVirtualRows(true));
 		return { kind: "formula", value: createFormulaRecord(text) };
 	}
 	return valueOverlayFromText(text, column, blankAsValue);

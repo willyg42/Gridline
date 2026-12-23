@@ -112,6 +112,11 @@ tags.
 
 ### Fixed
 
+- A whole-column formula such as `=SUMIFS(E:E, B:B, ">=2026-09-01")` on a
+  table of more than 100 million rows no longer quietly adds up only the
+  loaded rows until a whole-table read has been agreed to elsewhere. It asks
+  (**Read the whole table?**) and shows `#BUSY!` meanwhile; declined, it shows
+  `#BLOCKED!` and says how to be asked again.
 - Pivot charts draw a value as the pivot shows it: a share of a total or a %
   difference is plotted as that percentage, not as the underlying sum. A line
   chart shows up to 100 points, so a year of weeks fits instead of the first

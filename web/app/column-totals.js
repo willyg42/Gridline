@@ -3,10 +3,12 @@
 // count, sum, average, minimum and maximum over every row, in the filters and
 // search on screen. On a very large table this waits until the person has
 // agreed to read the whole table once (the same question as other whole-table
-// actions); until then the summary covers the loaded rows and says so.
+// actions); until then the summary covers the loaded rows and says so. A
+// formula asks that question itself, and shows #BLOCKED! if it is declined.
 import { state } from "./state.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
-import { largeScanQuestion } from "./scan-guard.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { scanStep } from "./column-totals-model.js";
 
 const settleMs = 200;
 const maximumPending = 8;
@@ -14,6 +16,8 @@ const remembered = new Map();
 // Requests on their way, by key; the selection summary keeps only its latest.
 const pending = new Map();
 let summaryKey = null;
+// Whether the whole-table question is open for a formula.
+let asking = false;
 
 const keyFor = (columns, when) => JSON.stringify([state.requestEpoch, state.source, columns, when || null]);
 
@@ -37,7 +41,8 @@ export function wholeColumnLookup(question, rerender) {
 function askWhole(key, ask, rerender, summary, action = "Totalling whole columns") {
 	const known = remembered.get(key);
 	if (known) return known.status === "unsupported" ? null : known;
-	if (largeScanQuestion(action)) return null;
+	const question = largeScanQuestion(action);
+	if (question) return scanAnswer(question, rerender, summary);
 	if (pending.has(key)) return { status: "loading" };
 	if (summary) {
 		if (summaryKey && summaryKey !== key) pending.get(summaryKey)?.cancel();
@@ -63,6 +68,32 @@ function askWhole(key, ask, rerender, summary, action = "Totalling whole columns
 	}, settleMs);
 	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
 	return { status: "loading" };
+}
+
+// scanAnswer is a whole-column answer while reading the whole table needs agreeing to.
+function scanAnswer(question, rerender, summary) {
+	state.scanDeclined ||= new Set();
+	const step = scanStep({ summary, declined: state.scanDeclined.has(state.source), asking });
+	if (step === "loaded") return null;
+	if (step === "blocked") return { status: "blocked" };
+	if (step === "ask") {
+		asking = true;
+		const source = state.source;
+		// Asked after this render, so the cell shows #BUSY! behind the question.
+		queueMicrotask(() => askLargeScan(question)
+			.then((agreed) => { if (!agreed) state.scanDeclined.add(source); })
+			.finally(() => { asking = false; state.formulaValueCache?.clear(); rerender(); }));
+	}
+	return { status: "loading" };
+}
+
+// allowScanQuestion lets formulas ask about reading the whole table again
+// after it was declined, as when a formula is typed in again.
+export function allowScanQuestion(rerender) {
+	if (!state.scanDeclined?.delete(state.source)) return;
+	// The same formula typed in again changes nothing, so its #BLOCKED! is dropped here.
+	state.formulaValueCache?.clear();
+	queueMicrotask(rerender);
 }
 
 function remember(key, answer) {
