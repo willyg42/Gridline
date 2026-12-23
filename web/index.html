@@ -589,6 +589,11 @@
 		  <label>Order<select id="chartSort"><option value="pivot">As in the pivot</option><option value="value">Largest first</option></select></label>
 		  <label id="chartYMeasureLabel" hidden>Vertical value<select id="chartYMeasure"></select></label>
 		</div>
+		<fieldset class="chart-also" id="chartAlso" hidden>
+		  <legend>Also plot</legend>
+		  <div class="chart-also-list" id="chartAlsoList"></div>
+		  <label id="chartAlsoAsLabel">Draw them as<select id="chartAlsoAs"><option value="same">Bars</option><option value="line">Lines (combo chart)</option></select></label>
+		</fieldset>
 		<div class="chart-field-summary"><span>Categories</span><strong id="chartCategories">Pivot rows</strong><span>Series</span><strong id="chartSeries">Pivot columns</strong></div>
 		<div class="chart-options">
 		  <label><input id="chartShowLegend" type="checkbox" checked> Show legend</label>

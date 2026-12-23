@@ -628,6 +628,15 @@ when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
 Click a bar, slice, point or KPI to see its rows.
 
+Bar, stacked bar and line charts can draw more than one value: tick up to three
+more under **Also plot**, such as Sum of Net sales beside the same sum as a
+moving average. Each value is a series of its own, named for it, or for its
+column and the value when the pivot has column fields. On a bar chart, **Draw
+them as** Lines makes a combo chart: the first value as bars, the others as
+lines over them. All values share one axis, in the first value's format. Axes
+tick at round values, and a line whose values sit far from zero does not start
+at zero.
+
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the
@@ -756,8 +765,8 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   lists every move: to Rows, Columns, Values or Filters, up or down, or off the
   pivot. Arrow keys and Enter choose; Escape closes the menu.
 - **View as table.** The ▦ button on a chart switches between the chart and its
-  numbers. A new chart starts as a line for dates, a scatter for two values, or
-  bars with the largest first; *Order* in the chart's settings changes that.
+  numbers. A new chart starts as a line for dates, or bars with the largest
+  first; *Order* in the chart's settings changes that.
 - **A chart as a picture.** The ⤓ button on a chart has **Copy as picture**,
   for pasting into a slide, document or email, and **Download PNG** and
   **Download SVG**. The picture has the chart's title, legend and plot on a

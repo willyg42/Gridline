@@ -181,3 +181,22 @@ test("a value left on Automatic is charted in its column's currency", () => {
 	const chosen = buildPivotMatrix({ leaf: { rows: [], columns: [{ key, type: "currency" }] } }, { rows: ["region"], columns: [], measures: [{ ...measure, format: "number" }] });
 	assert.equal(chosen.valueType(key), "currency");
 });
+
+test("more values can be plotted beside the first, one series each, and on bars drawn as lines", () => {
+	const measures = [{ function: "sum", column: "sales", label: "Sales" }, { function: "sum", column: "target", label: "Target" }, { function: "sum", column: "cost", label: "Cost" }];
+	const [sales, target] = measures.map(aggregateKey);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "East", [sales]: 5, [target]: 6 }, { region: "West", [sales]: 7, [target]: 4 }] },
+		rowTotals: { rows: [{ region: "East", [sales]: 5, [target]: 6 }, { region: "West", [sales]: 7, [target]: 4 }] },
+		columnTotals: { rows: [{ [sales]: 12, [target]: 10 }] }, grandTotal: { rows: [{ [sales]: 12, [target]: 10 }] },
+	}, { rows: ["region"], columns: [], measures });
+	const combo = buildChartData(matrix, { type: "bar", measureIndex: 0, alsoMeasures: [1, 0, 9], alsoAs: "line" });
+	assert.deepEqual(combo.config.alsoMeasures, [1], "the first value and unknown ones are dropped");
+	assert.deepEqual(combo.series.map((series) => [series.label, series.values, Boolean(series.line)]), [["Sales", [5, 7], false], ["Target", [6, 4], true]]);
+	// A pie keeps to one value; a line draws every value as a line.
+	assert.equal(buildChartData(matrix, { type: "pie", alsoMeasures: [1] }).series.length, 1);
+	assert.ok(buildChartData(matrix, { type: "line", alsoMeasures: [1], alsoAs: "line" }).series.every((series) => !series.line));
+	// With column fields each column carries each value, named by both.
+	const byStatus = buildChartData(sampleMatrix(), { type: "bar", alsoMeasures: [] });
+	assert.equal(byStatus.series[0].label, "Open");
+});

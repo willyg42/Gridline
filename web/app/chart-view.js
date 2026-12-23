@@ -65,7 +65,7 @@ export function legendVisible(data) {
 // legendItems are the names and colors the legend lists.
 export function legendItems(data) {
 	const items = isPie(data.config.type) ? data.categories : data.series;
-	return items.map((item, index) => ({ label: item.label, color: paletteColor(index) }));
+	return items.map((item, index) => ({ label: item.label, color: paletteColor(index), ...(item.line ? { line: true } : {}) }));
 }
 
 // truncationText says how much of a large pivot is charted, or "" if all of it is.
@@ -99,11 +99,30 @@ export function chartBodyState(matrix, data) {
 	return { kind: "plot" };
 }
 
+// legendRows is how many lines the legend wraps to across the top of a card
+// (at most 68% of its width, labels up to 120px of 8px text), so the plot
+// starts below it rather than under it.
+export function legendRows(data, width) {
+	if (!legendVisible(data)) return 1;
+	const room = width * .68;
+	let rows = 1;
+	let used = 0;
+	for (const item of data.series) {
+		const itemWidth = 11 + Math.min(120, String(item.label).length * 4.4) + 8;
+		if (used && used + itemWidth > room) {
+			rows += 1;
+			used = 0;
+		}
+		used += itemWidth;
+	}
+	return rows;
+}
+
 // cartesianScale lays out the plot area and maps values to heights.
 export function cartesianScale(size, data) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const plot = { left: 48, top: data.config.showLegend ? 32 : 14, right: 12, bottom: 42 };
+	const plot = { left: 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: 12, bottom: 42 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const values = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.flatMap((series) => series.values).filter((value) => value !== null);
@@ -126,6 +145,12 @@ function stackedExtents(data) {
 		for (const series of data.series) {
 			const value = series.values[categoryIndex];
 			if (value === null) continue;
+			if (series.line) {
+				// A line over stacked bars is drawn at its own height, not stacked.
+				up = Math.max(up, value);
+				down = Math.min(down, value);
+				continue;
+			}
 			if (value >= 0) up += value;
 			else down += value;
 		}
@@ -144,15 +169,17 @@ export function axisTicks(scale) {
 const showsLabel = (data, scale) => Boolean(data.config.showLabels) && scale.categoryWidth >= 34;
 
 // barMarks places every bar: grouped by category, one per series, down from zero for negatives.
+// A series drawn as a line over the bars (a combo chart) takes no bar's room.
 export function barMarks(data, scale) {
+	const bars = data.series.map((series, seriesIndex) => ({ series, seriesIndex })).filter(({ series }) => !series.line);
 	const groupWidth = Math.min(scale.categoryWidth * .76, 60);
-	const barWidth = Math.max(1, groupWidth / Math.max(1, data.series.length));
+	const barWidth = Math.max(1, groupWidth / Math.max(1, bars.length));
 	const marks = [];
 	data.categories.forEach((category, categoryIndex) => {
-		data.series.forEach((series, seriesIndex) => {
+		bars.forEach(({ series, seriesIndex }, slot) => {
 			const value = series.values[categoryIndex];
 			if (value === null) return;
-			const x = scale.plot.left + scale.categoryWidth * categoryIndex + (scale.categoryWidth - groupWidth) / 2 + barWidth * seriesIndex;
+			const x = scale.plot.left + scale.categoryWidth * categoryIndex + (scale.categoryWidth - groupWidth) / 2 + barWidth * slot;
 			const y = value >= 0 ? scale.yFor(value) : scale.baseline;
 			const height = Math.max(1, Math.abs(scale.yFor(value) - scale.baseline));
 			marks.push({
@@ -176,7 +203,7 @@ export function stackedBarMarks(data, scale) {
 		const x = scale.plot.left + scale.categoryWidth * categoryIndex + (scale.categoryWidth - barWidth) / 2;
 		data.series.forEach((series, seriesIndex) => {
 			const value = series.values[categoryIndex];
-			if (value === null || value === 0) return;
+			if (series.line || value === null || value === 0) return;
 			const from = value >= 0 ? up : down;
 			const to = from + value;
 			if (value >= 0) up = to;
@@ -303,9 +330,10 @@ export function scatterLayout(data, size) {
 	};
 }
 
-// linePoints places each series' line and its points.
+// linePoints places each series' line and its points: every series of a line
+// chart, and on a bar chart the series drawn as lines over the bars.
 export function linePoints(data, scale) {
-	return data.series.map((series, seriesIndex) => {
+	return data.series.map((series, seriesIndex) => ({ series, seriesIndex })).filter(({ series }) => data.config.type === "line" || series.line).map(({ series, seriesIndex }) => {
 		let path = "";
 		const points = [];
 		series.values.forEach((value, categoryIndex) => {
@@ -335,7 +363,7 @@ export function categoryLabels(data, scale) {
 }
 
 // markTitle is the hover text of a bar or point.
-export const markTitle = (data, categoryIndex, seriesIndex, value) => `${data.categories[categoryIndex].label} · ${data.series[seriesIndex].label}: ${chartValueText(value, data.measure)}`;
+export const markTitle = (data, categoryIndex, seriesIndex, value) => `${data.categories[categoryIndex].label} · ${data.series[seriesIndex].label}: ${chartValueText(value, data.series[seriesIndex].measure || data.measure)}`;
 
 // sliceTitle is the hover text of a pie slice: its value and share.
 export const sliceTitle = (data, slice) => `${data.categories[slice.categoryIndex].label}: ${chartValueText(slice.value, data.measure)} (${Math.round(slice.share * 1000) / 10}%)`;

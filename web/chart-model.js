@@ -6,6 +6,9 @@
 	"use strict";
 
 	const chartTypes = new Set(["bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"]);
+	// Charts that draw more than one value as series of their own.
+	const multipleValueTypes = new Set(["bar", "stacked_bar", "line"]);
+	const maximumAlsoMeasures = 3;
 
 	function clamp(value, minimum, maximum, fallback) {
 		const number = Number(value);
@@ -18,10 +21,16 @@
 		const measureIndex = Math.floor(clamp(source.measureIndex, 0, lastMeasure, 0));
 		// A scatter chart plots a second value up the vertical axis.
 		const yMeasureIndex = Math.floor(clamp(source.yMeasureIndex, 0, lastMeasure, Math.min(1, lastMeasure)));
+		// Up to three more values drawn beside the first (actual and its moving
+		// average), each its own series; on a bar chart they may be drawn as lines.
+		const alsoMeasures = [...new Set((Array.isArray(source.alsoMeasures) ? source.alsoMeasures : [])
+			.map(Number).filter((index) => Number.isInteger(index) && index >= 0 && index <= lastMeasure && index !== measureIndex))].slice(0, maximumAlsoMeasures);
 		return {
 			type: chartTypes.has(source.type) ? source.type : "bar",
 			measureIndex,
 			yMeasureIndex,
+			...(alsoMeasures.length ? { alsoMeasures } : {}),
+			...(alsoMeasures.length && source.alsoAs === "line" ? { alsoAs: "line" } : {}),
 			showLegend: source.showLegend !== false,
 			showLabels: source.showLabels === true,
 			// "value" orders bars and slices largest first; otherwise the pivot's order.
@@ -68,6 +77,17 @@
 		const measure = matrix?.measures?.[config.measureIndex];
 		if (!matrix || !measure) return null;
 		const measureKey = matrix.aggregateKey(measure);
+		// shownMeasureOf is a value's format as the chart shows it. A percentage keeps
+		// one decimal unless the value's own format is Percentage (as percentDecimals
+		// in web/app/pivot-draft.js; a blank decimals setting is null, not 0).
+		const shownMeasureOf = (item, key) => {
+			const own = item.decimals === null || item.decimals === undefined || item.decimals === "" ? NaN : Number(item.decimals);
+			const percentDecimals = item.format === "percent" && Number.isInteger(own) && own >= 0 ? own : 1;
+			// A value left on Automatic takes its column's currency, as the pivot's cells do.
+			const automatic = !item.format || item.format === "automatic";
+			const plain = automatic && matrix.valueType?.(key) === "currency" ? { ...item, format: "currency" } : item;
+			return matrix.shownAsPercent?.(item) ? { ...item, format: "percent", decimals: percentDecimals } : plain;
+		};
 		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 100, 30));
 		const maxSeries = Math.floor(clamp(limits.maxSeries, 1, 30, 12));
 		const leaves = leafNodes(matrix.rows);
@@ -84,16 +104,28 @@
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
 		}));
-		const series = allSeries.slice(0, maxSeries).map((column) => ({
-			key: column.key,
-			label: column.label,
-			path: (column.path || []).map((part) => ({ ...part })),
-			values: categories.map((category) => {
-				// A value shown as a share or a change is drawn as the grid shows it.
-				const value = matrix.shownValue ? matrix.shownValue(measure, category.key, column.key) : matrix.cells.get(`${category.key}\u001f${column.key}`)?.[measureKey];
-				return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-			}),
-		}));
+		const plotted = [config.measureIndex, ...(multipleValueTypes.has(config.type) ? config.alsoMeasures || [] : [])];
+		const measureLabel = (item) => (limits.measureLabel ? limits.measureLabel(item) : item.label || item.column || "Value");
+		// Without column fields the pivot has one column, so each value is a series named for it.
+		const onlyTotal = allSeries.length === 1 && !(allSeries[0].path || []).length;
+		const allPlotted = allSeries.flatMap((column) => plotted.map((index) => [column, index]));
+		const series = allPlotted.slice(0, maxSeries).map(([column, index]) => {
+			const item = matrix.measures[index];
+			const key = matrix.aggregateKey(item);
+			return {
+				key: plotted.length > 1 ? `${column.key}\u001e${index}` : column.key,
+				label: plotted.length === 1 ? column.label : onlyTotal ? measureLabel(item) : `${column.label} · ${measureLabel(item)}`,
+				path: (column.path || []).map((part) => ({ ...part })),
+				measureIndex: index,
+				measure: shownMeasureOf(item, key),
+				...(index !== config.measureIndex && config.alsoAs === "line" && config.type === "bar" ? { line: true } : {}),
+				values: categories.map((category) => {
+					// A value shown as a share or a change is drawn as the grid shows it.
+					const value = matrix.shownValue ? matrix.shownValue(item, category.key, column.key) : matrix.cells.get(`${category.key}\u001f${column.key}`)?.[key];
+					return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+				}),
+			};
+		});
 		const total = matrix.grandTotal?.[measureKey];
 		const numberOrNull = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null);
 		// Each category's own total (the pivot's row total), for one-slice-per-row charts.
@@ -109,14 +141,7 @@
 				return x === null || y === null ? null : { categoryIndex, seriesIndex, x, y };
 			})).filter(Boolean)
 			: [];
-		// A percentage keeps one decimal unless the value's own format is
-		// Percentage (as percentDecimals in web/app/pivot-draft.js).
-		const ownDecimals = Number(measure.decimals);
-		const percentDecimals = measure.format === "percent" && Number.isInteger(ownDecimals) && ownDecimals >= 0 ? ownDecimals : 1;
-		// A value left on Automatic takes its column's currency, as the pivot's cells do.
-		const automatic = !measure.format || measure.format === "automatic";
-		const plainMeasure = automatic && matrix.valueType?.(measureKey) === "currency" ? { ...measure, format: "currency" } : measure;
-		const shownMeasure = matrix.shownAsPercent?.(measure) ? { ...measure, format: "percent", decimals: percentDecimals } : plainMeasure;
+		const shownMeasure = shownMeasureOf(measure, measureKey);
 		return {
 			config,
 			measure: shownMeasure,
@@ -129,9 +154,9 @@
 			points,
 			total: Number.isFinite(Number(total)) ? Number(total) : null,
 			truncatedCategories: allCategories.length > categories.length,
-			truncatedSeries: allSeries.length > series.length,
+			truncatedSeries: allPlotted.length > series.length,
 		};
 	}
 
-	return { buildChartData, normalizeChartConfig, normalizeChartObject };
+	return { buildChartData, maximumAlsoMeasures, normalizeChartConfig, normalizeChartObject };
 });
