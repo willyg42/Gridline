@@ -405,7 +405,110 @@
 		return position + 1;
 	}
 
+	// numbersOf is the numbers among values, ranges included; blanks and text are left out.
+	function numbersOf(args) {
+		return args.flat(Infinity).filter((value) => value !== null && value !== "" && typeof value !== "boolean" && Number.isFinite(Number(value))).map(Number);
+	}
+
+	// roundTo rounds a number to digits places: "up" away from zero, "down" toward it.
+	// The scaled number is first cut to 15 significant digits, so 0.1 + 0.2 counts as 0.3.
+	function roundTo(number, digits, direction) {
+		const factor = 10 ** digits;
+		const scaled = Number((Math.abs(number) * factor).toPrecision(15));
+		return Math.sign(number) * (direction === "up" ? Math.ceil(scaled) : Math.floor(scaled)) / factor;
+	}
+
+	// weekdaysBefore counts the Mondays to Fridays from Monday 1970-01-05 up to a day (not counting it).
+	function weekdaysBefore(stamp) {
+		const days = Math.round((stamp - Date.UTC(1970, 0, 5)) / 86400000);
+		const weeks = Math.floor(days / 7);
+		return weeks * 5 + Math.min(days - weeks * 7, 5);
+	}
+
 	function formulaFunction(name, args) {
+		if (name === "TODAY") {
+			if (args.length) throw new Error("#FORMULA!");
+			const now = new Date();
+			return formatISODate(now.getFullYear(), now.getMonth() + 1, now.getDate());
+		}
+		if (name === "MID") {
+			if (args.length !== 3) throw new Error("#FORMULA!");
+			const start = Math.trunc(toNumber(args[1]));
+			const count = Math.trunc(toNumber(args[2]));
+			if (start < 1 || count < 0) throw new Error("#VALUE!");
+			return String(args[0] ?? "").slice(start - 1, start - 1 + count);
+		}
+		if (name === "PROPER") {
+			if (args.length !== 1) throw new Error("#FORMULA!");
+			// A letter after anything that is not a letter starts a word.
+			return String(args[0] ?? "").toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase());
+		}
+		if (name === "ROUNDUP" || name === "ROUNDDOWN") {
+			if (args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
+			return roundTo(toNumber(args[0]), args.length === 2 ? Math.trunc(toNumber(args[1])) : 0, name === "ROUNDUP" ? "up" : "down");
+		}
+		if (name === "INT") {
+			if (args.length !== 1) throw new Error("#FORMULA!");
+			return Math.floor(toNumber(args[0]));
+		}
+		if (name === "ISNUMBER") {
+			if (args.length !== 1) throw new Error("#FORMULA!");
+			return typeof args[0] === "number" && Number.isFinite(args[0]);
+		}
+		if (name === "CHOOSE") {
+			if (args.length < 2) throw new Error("#FORMULA!");
+			const index = Math.trunc(toNumber(args[0]));
+			if (index < 1 || index >= args.length) throw new Error("#VALUE!");
+			return args[index];
+		}
+		if (name === "TEXTJOIN") {
+			if (args.length < 3) throw new Error("#FORMULA!");
+			const delimiter = String(args[0] ?? "");
+			const skipEmpty = Boolean(args[1]) && String(args[1]).toUpperCase() !== "FALSE";
+			const pieces = args.slice(2).flat(Infinity).map((value) => String(value ?? ""));
+			return (skipEmpty ? pieces.filter((piece) => piece !== "") : pieces).join(delimiter);
+		}
+		if (name === "MEDIAN") {
+			if (!args.length) throw new Error("#FORMULA!");
+			const numbers = numbersOf(args).sort((a, b) => a - b);
+			if (!numbers.length) throw new Error("#NUM!");
+			const middle = Math.floor(numbers.length / 2);
+			return numbers.length % 2 ? numbers[middle] : (numbers[middle - 1] + numbers[middle]) / 2;
+		}
+		if (name === "SUMPRODUCT") {
+			if (!args.length) throw new Error("#FORMULA!");
+			const lists = args.map((arg) => [arg].flat(Infinity));
+			if (lists.some((list) => list.length !== lists[0].length)) throw new Error("#VALUE!");
+			let total = 0;
+			for (let index = 0; index < lists[0].length; index += 1) {
+				let product = 1;
+				for (const list of lists) {
+					const value = list[index];
+					if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+					// Text and blanks count as zero.
+					product *= typeof value === "number" ? value : typeof value === "boolean" || value === null || value === "" || !Number.isFinite(Number(value)) ? 0 : Number(value);
+				}
+				total += product;
+			}
+			return total;
+		}
+		if (name === "NETWORKDAYS") {
+			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
+			const stamp = (value) => { const { year, month, day } = isoDate(value); return Date.UTC(year, month - 1, day); };
+			const start = stamp(args[0]);
+			const end = stamp(args[1]);
+			const [from, to, sign] = end >= start ? [start, end, 1] : [end, start, -1];
+			let count = weekdaysBefore(to + 86400000) - weekdaysBefore(from);
+			const holidays = new Set();
+			for (const holiday of args.length === 3 ? [args[2]].flat(Infinity) : []) {
+				if (isBlank(holiday)) continue;
+				const day = stamp(holiday);
+				const weekday = new Date(day).getUTCDay();
+				if (day >= from && day <= to && weekday !== 0 && weekday !== 6) holidays.add(day);
+			}
+			count -= holidays.size;
+			return sign * count;
+		}
 		if (name === "SWITCH") {
 			if (args.length < 3) throw new Error("#FORMULA!");
 			for (let index = 1; index + 1 < args.length; index += 2) if (compare(args[0], args[index], "=")) return args[index + 1];
@@ -773,6 +876,12 @@
 				const name = consume("identifier").value.toUpperCase();
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
+				// ISNUMBER of one cell asks the grid, which knows the columns that hold numbers.
+				if (name === "ISNUMBER" && resolvers.isNumber && current()?.type === "cell" && tokens[position + 1]?.type === "punctuation" && tokens[position + 1].value === ")") {
+					const reference = consume("cell").value;
+					consume("punctuation", ")");
+					return resolvers.isNumber(reference);
+				}
 				const args = [];
 				if (!at(")")) {
 					while (true) {
@@ -791,7 +900,7 @@
 							// Lookups read a table row by row, so they keep its width.
 							if (lookupFunctions.includes(name) && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
 							args.push(values);
-						} else if (name === "IFERROR") args.push(parseGuarded());
+						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
 						else args.push(parseExpression());
 						if (!at(",")) break;
 						consume("punctuation", ",");

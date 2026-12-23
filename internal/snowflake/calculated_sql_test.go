@@ -131,6 +131,16 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 		{`=TEXT([A], "#,##0.00")`, `TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")), 'FM999,999,999,999,990.00')`, nil},
 		{`=TEXT([A], "0%")`, `(TO_VARCHAR(TRY_TO_DOUBLE(TO_VARCHAR("A")) * 100, 'FM999999999999990') || '%')`, nil},
 		{`=TEXT([D], "mmm yyyy")`, `TO_VARCHAR(TRY_TO_DATE(TO_VARCHAR("D")), 'MON YYYY')`, nil},
+		{`=MID([T], 2, 3)`, `IFF(? >= 1 AND ? >= 0, SUBSTR(TO_VARCHAR("T"), TRUNC(?), TRUNC(?)), NULL)`, []any{float64(2), float64(3), float64(2), float64(3)}},
+		{`=PROPER([T])`, `INITCAP(TO_VARCHAR("T"), ?)`, []any{properDelimiters}},
+		{`=ROUNDUP([A], 2)`, `(SIGN("A") * CEIL(ABS("A") * POW(10, TRUNC(?))) / POW(10, TRUNC(?)))`, []any{float64(2), float64(2)}},
+		{`=ROUNDDOWN([A])`, `TRUNC("A", 0)`, nil},
+		{`=INT([A])`, `FLOOR("A")`, nil},
+		{`=ISNUMBER([A])`, `COALESCE(TYPEOF(TO_VARIANT("A")) IN ('INTEGER', 'DECIMAL', 'DOUBLE'), FALSE)`, nil},
+		{`=CHOOSE([A], "x", "", [T])`, `CASE TRUNC("A") WHEN 1 THEN ? WHEN 2 THEN NULL WHEN 3 THEN "T" END`, []any{"x"}},
+		{`=TODAY()`, `CURRENT_DATE()`, nil},
+		{`=TEXTJOIN("-", TRUE, [T], "x")`, `ARRAY_TO_STRING(ARRAY_CONSTRUCT_COMPACT(NULLIF(TO_VARCHAR("T"), ''), NULLIF(TO_VARCHAR(?), '')), COALESCE(TO_VARCHAR(?), ''))`, []any{"x", "-"}},
+		{`=TEXTJOIN(",", FALSE, [T])`, `ARRAY_TO_STRING(ARRAY_CONSTRUCT_COMPACT(COALESCE(TO_VARCHAR("T"), '')), COALESCE(TO_VARCHAR(?), ''))`, []any{","}},
 		{`=TEXTBEFORE([T], "-")`, `CASE WHEN (1) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) > (1) THEN ARRAY_TO_STRING(ARRAY_SLICE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), 0, 1), TO_VARCHAR(?)) END`, []any{"-", "-", "-"}},
 		{`=TEXTAFTER([T], "-", 2)`, `CASE WHEN (?) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) > (?) THEN ARRAY_TO_STRING(ARRAY_SLICE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), ?, ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)))), TO_VARCHAR(?)) END`, []any{float64(2), "-", float64(2), "-", float64(2), "-", "-"}},
 		{`=TEXTBEFORE([T], "-", 1, 0, 1)`, `CASE WHEN (?) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) > (?) THEN ARRAY_TO_STRING(ARRAY_SLICE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?)), 0, ?), TO_VARCHAR(?)) WHEN (?) >= 1 AND ARRAY_SIZE(SPLIT(TO_VARCHAR("T"), TO_VARCHAR(?))) = (?) THEN TO_VARCHAR("T") END`, []any{float64(1), "-", float64(1), "-", float64(1), "-", float64(1), "-", float64(1)}},
@@ -144,7 +154,7 @@ func TestCompileCalculatedFormulaFinanceFunctions(t *testing.T) {
 			t.Fatalf("%s\n got  %q %#v\n want %q %#v", test.formula, got.SQL, got.Args, test.sql, test.args)
 		}
 	}
-	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "dddd")`, `=FIND("a")`, `=DATE(1, 2)`, `=TEXTBEFORE([T])`, `=TEXTBEFORE([T], "-", 1, 1)`, `=TEXTAFTER([T], "-", 1, 0, 2)`, `=TEXTAFTER([T], "-", 1, 0, [A])`} {
+	for _, bad := range []string{`=IFS([A])`, `=IFS([A], 1, [A])`, `=MOD([A])`, `=EDATE([A])`, `=SUBSTITUTE([A], "x")`, `=SWITCH([A], 1)`, `=WEEKDAY([D], 5)`, `=WEEKDAY([D], [A])`, `=DATEDIF([D], [E], "Q")`, `=DATEDIF([D], [E], [A])`, `=TEXT([A], [A])`, `=TEXT([A], "0.0000000")`, `=TEXT([A], "dddd")`, `=FIND("a")`, `=DATE(1, 2)`, `=TEXTBEFORE([T])`, `=TEXTBEFORE([T], "-", 1, 1)`, `=TEXTAFTER([T], "-", 1, 0, 2)`, `=TEXTAFTER([T], "-", 1, 0, [A])`, `=MID([T], 1)`, `=TODAY(1)`, `=CHOOSE(1)`, `=NETWORKDAYS([D], [E], [F])`, `=TEXTJOIN(",", [A], [T])`, `=PROPER()`} {
 		if _, err := compileCalculatedFormula(bad, resolve); err == nil {
 			t.Fatalf("%s should be refused", bad)
 		}
@@ -194,5 +204,22 @@ func TestCompileCalculatedFormulaWritesOutLet(t *testing.T) {
 	long += ", a20)"
 	if _, err := compileCalculatedFormula(long, resolve); err == nil || !strings.Contains(err.Error(), "too long") {
 		t.Errorf("a doubling LET: got %v", err)
+	}
+}
+
+func TestNetworkDaysCountsWeekdaysBothWays(t *testing.T) {
+	resolve := func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: `"` + strings.ToUpper(reference) + `"`}, nil
+	}
+	got, err := compileCalculatedFormula(`=NETWORKDAYS([D], "2026-12-31")`, resolve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got.SQL, `IFF(TRY_TO_DATE(TO_VARCHAR(?)) >= TRY_TO_DATE(TO_VARCHAR("D")), `) {
+		t.Fatalf("unexpected SQL %s", got.SQL)
+	}
+	// The end date is bound once for the test and three times in each of its two counts.
+	if strings.Count(got.SQL, "?") != len(got.Args) || len(got.Args) != 7 {
+		t.Fatalf("placeholders and values differ: %d ? for %#v", strings.Count(got.SQL, "?"), got.Args)
 	}
 }

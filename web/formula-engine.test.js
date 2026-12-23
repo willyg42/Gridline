@@ -328,3 +328,46 @@ test("LET names values for the calculation that ends it", () => {
 	assert.equal(value("=LET(x, 1, y)"), "#NAME?");
 	assert.equal(value("=LET(x, 1, x)+x"), "#NAME?", "a name holds only inside its LET");
 });
+
+test("everyday functions: text, rounding, choosing and checking", () => {
+	const values = { A1: 2, A2: 3, A3: "x", A4: "", B1: 4, B2: 5, B3: 6, B4: 7 };
+	const resolvers = {
+		reference: (reference) => values[reference],
+		range: (start, end) => {
+			const column = start[0];
+			const from = Number(start.slice(1));
+			const to = Number(end.slice(1));
+			return Array.from({ length: to - from + 1 }, (_, index) => values[`${column}${from + index}`]);
+		},
+	};
+	const run = (formula) => evaluateFormulaExpression(formula, resolvers);
+	assert.equal(run('=MID("ORD-12345", 5, 3)'), "123");
+	assert.equal(run('=MID("abc", 5, 2)'), "");
+	assert.equal(run('=MID("abc", 0, 2)'), "#VALUE!");
+	assert.equal(run('=PROPER("hello WORLD-wide it\'s 2nd")'), "Hello World-Wide It'S 2Nd");
+	assert.deepEqual(["=ROUNDUP(2.01, 1)", "=ROUNDUP(-2.01, 1)", "=ROUNDDOWN(2.99)", "=ROUNDDOWN(-2.99, 1)", "=ROUNDUP(0.1+0.2, 1)", "=ROUNDUP(1234, -2)"].map(run), [2.1, -2.1, 2, -2.9, 0.3, 1300]);
+	assert.deepEqual(["=INT(1.9)", "=INT(-1.2)"].map(run), [1, -2]);
+	assert.deepEqual(["=ISNUMBER(A1)", "=ISNUMBER(A3)", '=ISNUMBER("5")', "=ISNUMBER(A4)", "=ISNUMBER(1/0)"].map(run), [true, false, false, false, false]);
+	assert.equal(evaluateFormulaExpression("=ISNUMBER(C7)", { ...resolvers, isNumber: (reference) => reference === "C7" }), true, "the grid answers for one cell");
+	assert.deepEqual(['=CHOOSE(2, "a", "b", "c")', '=CHOOSE(2.9, "a", "b")', '=CHOOSE(4, "a", "b")'].map(run), ["b", "b", "#VALUE!"]);
+	assert.equal(run('=TEXTJOIN(", ", TRUE, A1:A4, "end")'), "2, 3, x, end");
+	assert.equal(run('=TEXTJOIN("-", FALSE, A3:A4)'), "x-");
+	assert.deepEqual(["=MEDIAN(A1:A4, B1)", "=MEDIAN(B1:B4)", "=MEDIAN(A3:A4)"].map(run), [3, 5.5, "#NUM!"]);
+	assert.deepEqual(["=SUMPRODUCT(A1:A4, B1:B4)", "=SUMPRODUCT(B1:B4)", "=SUMPRODUCT(A1:A2, B1:B3)"].map(run), [2 * 4 + 3 * 5, 22, "#VALUE!"]);
+	assert.equal(run("=SUMPRODUCT(E:E)"), "#VALUE!", "a whole column is not read into the browser");
+});
+
+test("TODAY and NETWORKDAYS", () => {
+	const resolvers = { reference: () => "", range: () => ["2026-12-25", "", "2026-12-26"] };
+	const run = (formula) => evaluateFormulaExpression(formula, resolvers);
+	const now = new Date();
+	assert.equal(run("=TODAY()"), `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`);
+	assert.equal(run("=TODAY(1)"), "#FORMULA!");
+	// Monday 2026-12-21 to Friday 2027-01-01: ten weekdays.
+	assert.equal(run('=NETWORKDAYS("2026-12-21", "2027-01-01")'), 10);
+	assert.equal(run('=NETWORKDAYS("2027-01-01", "2026-12-21")'), -10);
+	assert.equal(run('=NETWORKDAYS("2026-12-26", "2026-12-27")'), 0, "a weekend");
+	assert.equal(run('=NETWORKDAYS("2026-12-21", "2027-01-01", H1:H3)'), 9, "Christmas falls on a Friday; the Saturday holiday was not a working day");
+	assert.equal(run('=NETWORKDAYS("1969-12-29", "1970-01-09")'), 10, "across the counting start");
+	assert.equal(run('=NETWORKDAYS("soon", "2027-01-01")'), "#VALUE!");
+});
