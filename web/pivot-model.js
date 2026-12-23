@@ -126,7 +126,7 @@
 	// timeKinds are the "show values as" choices worked out along a time field: year to date,
 	// quarter to date and the trailing twelve months (running totals), the same period a
 	// year earlier, and the change from it (a variance kind, see above).
-	const timeKinds = ["yearToDate", "quarterToDate", "trailingTwelveMonths", "priorYear", "diffFromPriorYear", "percentDiffFromPriorYear"];
+	const timeKinds = ["runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage6", "movingAverage12", "priorYear", "diffFromPriorYear", "percentDiffFromPriorYear"];
 
 	// timeItem places the value of a date field, grouped by month, quarter, year or a fiscal
 	// year, quarter or period, on a month line: where it starts (months since year 0), how many
@@ -206,7 +206,22 @@
 				if (prior === null) return { reason: "The pivot does not go back a year" };
 				return kind === "priorYear" ? { value: prior } : { value: valueAt(line, other, aggKey), base: prior };
 			}
+			// A moving average is the mean of this period and the ones before it, of
+			// the same length. A period missing from the pivot had no rows, so it adds
+			// nothing to a sum or count and is left out of other averages.
+			const moving = /^movingAverage(\d+)$/.exec(kind);
+			if (moving) {
+				const periods = Number(moving[1]);
+				const from = item.start - (periods - 1) * item.span;
+				if (earliest > from) return { reason: `The pivot has fewer than ${periods} periods up to this one` };
+				const values = series.filter((entry) => entry.item.span === item.span && entry.item.start >= from && entry.item.start <= item.start).map((entry) => valueAt(entry.line, other, aggKey)).filter((value) => value !== null);
+				const count = additive(aggKey) ? periods : values.length;
+				if (!count) return { reason: "No values in these periods" };
+				return { value: values.reduce((sum, value) => sum + value, 0) / count };
+			}
 			if (!additive(aggKey)) return { reason: "Running totals need a Sum or Count value" };
+			// A running total adds up every period of the pivot up to this one.
+			if (kind === "runningTotal") return { value: total(earliest, item.start) };
 			let from;
 			if (kind === "yearToDate") from = item.yearStart;
 			else if (kind === "quarterToDate") from = item.quarterStart;
