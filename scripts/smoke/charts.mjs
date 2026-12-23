@@ -217,6 +217,13 @@ export async function run(page, baseUrl) {
 		assert(donut.slices === 3 && donut.total === "$36.8T", `a ring with the total of the ticked sum in the middle, in its column's currency: ${JSON.stringify(donut)}`);
 		await remove(card);
 
+		// Combo: bars of the first value with the second ticked under Also plot, drawn as lines.
+		card = await create("bar", "[...$('chartAlsoList').querySelectorAll('input')][0].checked = true; $('chartAlsoAs').value = 'line';");
+		const combo = await page.eval(`({ bars: ${card}.querySelectorAll('rect.chart-mark').length, lines: ${card}.querySelectorAll('path[stroke]').length, legend: [...${card}.querySelectorAll('.chart-legend span')].map((item) => [item.textContent, Boolean(item.querySelector('.chart-legend-line'))]) })`);
+		// Each region carries both values (eight series at most), named by both.
+		assert(combo.bars > 0 && combo.lines > 0 && combo.legend.length === 8 && combo.legend.every(([text, line]) => line === /· Sum of Transactions$/.test(text) && /· Sum of (Net sales|Transactions)$/.test(text)), `bars of net sales with transactions as lines: ${JSON.stringify(combo)}`);
+		await remove(card);
+
 		// Scatter: the dialog asks for a second value; one point per pivot cell.
 		await page.eval("$('chartButton').click(); true");
 		await page.until("$('chartDialog').open", "the dialog");

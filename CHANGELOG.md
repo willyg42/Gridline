@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Bar, stacked bar and line charts can plot up to three more of the pivot's
+  values (**Also plot**), each its own series, and a bar chart can draw them as
+  lines over the bars: a combo chart of actual and its moving average, or this
+  year and last.
 - Running totals, to-date totals, moving averages and last year's figures
   work along a date grouped by day or week, as well as by month, quarter or
   year. Last year is 52 weeks back, so a week compares with the same week.
@@ -144,6 +148,10 @@ tags.
 
 ### Fixed
 
+- A chart's legend that wraps to several lines no longer covers the top of the
+  plot.
+- A chart of a Percentage value on automatic decimals shows one decimal, not
+  none.
 - A new calculated column that returns labels is typed as Text (and
   left-aligned) until you choose a Type, rather than always starting as Number.
 - A pivot value on automatic decimals keeps its decimals: an average ticket
