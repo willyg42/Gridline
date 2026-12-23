@@ -268,6 +268,19 @@ export function nextHeaderRule(rule, measureIndex) {
 	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
 }
 
+// withoutCarriedSort drops a sort by value that the new layout only carried
+// over: the rows were sorted (by a click on a total's heading, say), then the
+// row fields changed. As in a spreadsheet's pivot, a sort belongs to the rows
+// it was made on, so weeks put in place of regions come back in date order. A
+// Top or Bottom N, a value filter, or a sort chosen in this same draft stays.
+export function withoutCarriedSort(shape, applied) {
+	const rule = shape.rowRule;
+	if (!rule || rule.limit > 0 || rule.operator) return shape;
+	const sameRows = JSON.stringify(shape.rows || []) === JSON.stringify(applied?.rows || []);
+	const carried = JSON.stringify(rule) === JSON.stringify(applied?.rowRule || null);
+	return !sameRows && carried ? { ...shape, rowRule: null } : shape;
+}
+
 // rowRuleForControls is the rule the controls should show, or null if none applies.
 export function rowRuleForControls(draft) {
 	return draft.rowRule && draft.measures[draft.rowRule.measureIndex] ? draft.rowRule : null;

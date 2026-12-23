@@ -196,3 +196,21 @@ func TestAggregateColumnKeysAndLabels(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestAPivotRowRuleLeavesTheRowsItWasGivenInTheirOrder(t *testing.T) {
+	result, spec := regionPivot()
+	// The rows may be shared with the aggregate cache, which a later pivot
+	// without the ranking reads in the warehouse's order.
+	cachedLeaves, cachedTotals := result.Leaf.Rows, result.RowTotals.Rows
+	spec.RowRule = &PivotRowRule{Direction: "desc"}
+	ApplyPivotRowRule(result, spec, nil)
+	if got := regionNames(result.Leaf.Rows); !reflect.DeepEqual(got, []string{"B", "B", "C", "C", "A", "A", "D", "D"}) {
+		t.Fatalf("ranked leaves: %v", got)
+	}
+	if got := regionNames(cachedLeaves); !reflect.DeepEqual(got, []string{"A", "A", "B", "B", "C", "C", "D", "D"}) {
+		t.Fatalf("the shared leaf rows were reordered: %v", got)
+	}
+	if got := regionNames(cachedTotals); !reflect.DeepEqual(got, []string{"A", "B", "C", "D"}) {
+		t.Fatalf("the shared row totals were reordered: %v", got)
+	}
+}

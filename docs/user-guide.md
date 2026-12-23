@@ -575,7 +575,10 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
 - Pivots update as you change fields; turn that off with Update automatically.
   Very large tables start with it off.
 - Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
-  click, and filter rows by a threshold.
+  click, and filter rows by a threshold. Clicking a total's heading sorts
+  largest first, then smallest first, then not at all; **Default row order**
+  in Row ranking turns a sort off too. A sort belongs to the row fields it was
+  made on: change them and the new rows come in their own order.
 - Top 10 works on any row field. On an inner field it keeps the top members
   within each member of the field above (the ten largest months in each
   status); on an outer field it keeps the top members with every row beneath

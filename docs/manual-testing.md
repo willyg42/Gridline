@@ -457,6 +457,9 @@ happen. Anything else is a finding.
 - Add Sum of Net sales twice and show the second as a Running total: the Values
   chips, the chart's value list and its title read "Sum of Net sales" and
   "Sum of Net sales (Running total)".
+- Sort a Region pivot by clicking its Net sales total, then choose Default row
+  order and Update: the regions return to their own order. Sort again and put
+  Status in place of Region: the statuses are not sorted by value.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
