@@ -13,12 +13,77 @@ import (
 // uniqueQuery serves a unique-rows page. The demo's columns repeat together
 // every lcm of their cycles, so the combinations of one such stretch, counted
 // as many times as it fits plus the rows left over, are every combination.
-// Order IDs never repeat, and the demo groups only the whole table, so a
-// search, a filter on a source column or a stretch over maximumJointPeriod
-// rows is declined with a hint.
+// Order IDs never repeat. As in Snowflake, a filter on the Rows count applies
+// to the groups, and any other filter to the rows before they are grouped: a
+// row's columns decide whether it passes, so the stretch spans the filtered
+// columns' cycles too. A search, or a stretch over maximumJointPeriod rows, is
+// declined with a hint.
 func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
+	rows, columns, err := uniqueGroups(ctx, spec)
+	if err != nil {
+		return model.QueryPage{}, err
+	}
+	start, err := decodeCursor(spec.Cursor)
+	if err != nil {
+		return model.QueryPage{}, err
+	}
+	start = min(start, int64(len(rows)))
+	end := min(int64(len(rows)), start+int64(spec.Limit))
+	page := model.QueryPage{
+		Columns: columns, AvailableColumns: Columns, Rows: rows[start:end], RowIDs: make([]string, end-start),
+		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
+		QueryID: fmt.Sprintf("demo-unique-%x", start), ElapsedMS: 42, Warehouse: "DEMO_WH", CountMode: "exact",
+	}
+	for index := range page.RowIDs {
+		page.RowIDs[index] = fmt.Sprintf("group-%d", start+int64(index))
+	}
+	if end < int64(len(rows)) {
+		page.NextCursor = encodeCursor(end)
+	}
+	if start > 0 {
+		page.PreviousCursor = encodeCursor(max(0, start-int64(spec.Limit)))
+	}
+	return page, nil
+}
+
+// uniqueTotals totals columns over every group of a unique-rows view, which
+// is how the view is counted: Rows is the number of groups.
+func uniqueTotals(ctx context.Context, spec model.QuerySpec, keys []string) (model.Totals, error) {
+	rows, _, err := uniqueGroups(ctx, spec)
+	if err != nil {
+		return model.Totals{}, err
+	}
+	columns := make([]model.ColumnTotals, len(keys))
+	for position, key := range keys {
+		column := &columns[position]
+		for _, row := range rows {
+			value, found := row[key]
+			if !found || value == nil || value == "" {
+				continue
+			}
+			column.Count++
+			number, ok := demoNumberOK(value)
+			if !ok {
+				continue
+			}
+			column.Numbers++
+			if column.Sum == nil {
+				column.Sum, column.Minimum, column.Maximum = new(float64), new(float64), new(float64)
+				*column.Minimum, *column.Maximum = number, number
+			}
+			*column.Sum += number
+			*column.Minimum = min(*column.Minimum, number)
+			*column.Maximum = max(*column.Maximum, number)
+		}
+	}
+	return model.CombineTotals(int64(len(rows)), columns), nil
+}
+
+// uniqueGroups is every group of a unique-rows view, filtered and sorted, and
+// the view's columns.
+func uniqueGroups(ctx context.Context, spec model.QuerySpec) ([]map[string]any, []model.Column, error) {
 	if spec.Search != "" {
-		return model.QueryPage{}, errors.New("The demo shows unique rows of the whole table; clear the search first")
+		return nil, nil, errors.New("The demo shows unique rows of the whole table; clear the search first")
 	}
 	var keys []string
 	for _, key := range spec.Columns {
@@ -33,26 +98,41 @@ func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, er
 	}
 	selected, err := plainTable.selectColumns(keys)
 	if err != nil {
-		return model.QueryPage{}, err
+		return nil, nil, err
+	}
+	rowsColumn := model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 110, Sortable: true}
+	var groupFilters, rowFilters []model.Filter
+	var filtered []model.Column
+	for _, filter := range spec.Filters {
+		if filter.Column == model.UniqueRowsColumn {
+			if err := model.ValidateFilter(rowsColumn, filter); err != nil {
+				return nil, nil, err
+			}
+			groupFilters = append(groupFilters, filter)
+			continue
+		}
+		column, found := plainTable.column(filter.Column)
+		if !found {
+			return nil, nil, fmt.Errorf("unknown filter column %q", filter.Column)
+		}
+		if err := model.ValidateFilter(column, filter); err != nil {
+			return nil, nil, err
+		}
+		rowFilters = append(rowFilters, filter)
+		filtered = append(filtered, column)
 	}
 	period := int64(1)
-	for _, column := range selected {
+	for position, column := range append(append([]model.Column{}, selected...), filtered...) {
 		cycle, repeats := demoPeriods[column.Key]
+		if !repeats && position < len(selected) {
+			return nil, nil, fmt.Errorf("Every %s is different, so each row is already unique; hide that column to see unique rows", column.Label)
+		}
 		if !repeats {
-			return model.QueryPage{}, fmt.Errorf("Every %s is different, so each row is already unique; hide that column to see unique rows", column.Label)
+			return nil, nil, fmt.Errorf("The demo cannot filter unique rows by %s, as every %s is different; filter another column", column.Label, column.Label)
 		}
 		period = period / greatestDivisor(period, cycle) * cycle
 		if period > maximumJointPeriod {
-			return model.QueryPage{}, errors.New("The demo can show unique rows of a few columns at a time, such as Region and Status; hide some columns")
-		}
-	}
-	rowsColumn := model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 110, Sortable: true}
-	for _, filter := range spec.Filters {
-		if filter.Column != model.UniqueRowsColumn {
-			return model.QueryPage{}, errors.New("The demo shows unique rows of the whole table; filter the Rows column, or clear other filters first")
-		}
-		if err := model.ValidateFilter(rowsColumn, filter); err != nil {
-			return model.QueryPage{}, err
+			return nil, nil, errors.New("The demo can show unique rows of a few columns at a time, such as Region and Status; hide some columns or clear a filter")
 		}
 	}
 	type group struct {
@@ -64,9 +144,12 @@ func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, er
 	remainder, repeats := RowCount%period, RowCount/period
 	for index := int64(0); index < period; index++ {
 		if index%4096 == 0 && ctx.Err() != nil {
-			return model.QueryPage{}, ctx.Err()
+			return nil, nil, ctx.Err()
 		}
 		row := Row(index)
+		if !RowMatchesFilters(row, rowFilters) {
+			continue
+		}
 		parts := make([]string, len(selected))
 		for position, column := range selected {
 			parts[position] = fmt.Sprint(row[column.Key])
@@ -91,7 +174,7 @@ func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, er
 	for _, key := range order {
 		row := groups[key].row
 		row[model.UniqueRowsColumn] = groups[key].count
-		if RowMatchesFilters(row, spec.Filters) {
+		if RowMatchesFilters(row, groupFilters) {
 			rows = append(rows, row)
 		}
 	}
@@ -109,28 +192,7 @@ func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, er
 		}
 		return false
 	})
-	start, err := decodeCursor(spec.Cursor)
-	if err != nil {
-		return model.QueryPage{}, err
-	}
-	start = min(start, int64(len(rows)))
-	end := min(int64(len(rows)), start+int64(spec.Limit))
-	columns := append(append([]model.Column{}, selected...), rowsColumn)
-	page := model.QueryPage{
-		Columns: columns, AvailableColumns: Columns, Rows: rows[start:end], RowIDs: make([]string, end-start),
-		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
-		QueryID: fmt.Sprintf("demo-unique-%x", start), ElapsedMS: 42, Warehouse: "DEMO_WH", CountMode: "exact",
-	}
-	for index := range page.RowIDs {
-		page.RowIDs[index] = fmt.Sprintf("group-%d", start+int64(index))
-	}
-	if end < int64(len(rows)) {
-		page.NextCursor = encodeCursor(end)
-	}
-	if start > 0 {
-		page.PreviousCursor = encodeCursor(max(0, start-int64(spec.Limit)))
-	}
-	return page, nil
+	return rows, append(append([]model.Column{}, selected...), rowsColumn), nil
 }
 
 func compareValues(left, right any) int {

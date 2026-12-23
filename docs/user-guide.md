@@ -100,7 +100,8 @@ the source table.
   charts and column statistics still read every row. The tile beside the table's
   row count counts the combinations. On a table of more than 100 million rows it
   asks first, as other whole-table reads do. While it is on, the Columns button
-  is underlined; untick it to show every row.
+  is underlined, and the command palette lists Unique rows as On; untick it to
+  show every row.
 - The ◐ button at the top right switches between the system's light or dark
   setting, light and dark. Chart and conditional-format colors are chosen to read
   on either.
