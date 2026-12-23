@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	describeFilter, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
-	hasSameFilter, inputTypeFor, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
+	hasSameFilter, inputTypeFor, parseFilterNumber, filterValueText, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 
 const values = (type) => operatorsFor(type).map(([value]) => value);
@@ -89,7 +89,7 @@ test("a group matches any condition only if its first condition says so", () => 
 });
 
 test("numbers and percentages use number inputs, dates use date inputs, everything else text", () => {
-	for (const type of ["number", "currency", "percent"]) assert.equal(inputTypeFor(type, "equals"), "number", type);
+	for (const type of ["number", "currency", "percent"]) assert.equal(inputTypeFor(type, "equals"), "text", `${type}: typed as text so 30% and 1,250 work`);
 	assert.equal(inputTypeFor("date", "after"), "date");
 	assert.equal(inputTypeFor("text", "contains"), "text");
 	assert.equal(inputTypeFor("status", "equals"), "text");
@@ -167,4 +167,24 @@ test("the same condition in the same group counts as already applied", () => {
 	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "equals", value: "East", group: "group-1" }), false);
 	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "equals", value: "West", group: "group-2" }), false);
 	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "in_list", values: ["West"], group: "group-1" }), false);
+});
+
+test("typed amounts and percentages are read as a spreadsheet reads them", () => {
+	assert.equal(parseFilterNumber("30%"), "0.3");
+	assert.equal(parseFilterNumber("20.5 %"), "0.205");
+	assert.equal(parseFilterNumber("0.3"), "0.3");
+	assert.equal(parseFilterNumber("1,250"), "1250");
+	assert.equal(parseFilterNumber("$1,250.50"), "1250.5");
+	assert.equal(parseFilterNumber("(40)"), "-40");
+	assert.equal(parseFilterNumber("-7"), "-7");
+	assert.equal(parseFilterNumber("1e3"), "1000");
+	for (const bad of ["", "abc", "1.2.3", "%", "12a"]) assert.equal(parseFilterNumber(bad), null, bad);
+});
+
+test("a percent condition reads in percent in its chip and box", () => {
+	assert.equal(filterValueText("0.3", "percent"), "30%");
+	assert.equal(filterValueText("0.205", "percent"), "20.5%");
+	assert.equal(filterValueText("1250", "currency"), "1250");
+	assert.equal(describeFilter({ column: "labor_pct", operator: "greater_than", value: "0.3" }, { key: "labor_pct", label: "Labor %", type: "percent" }), "Labor % Greater than 30%");
+	assert.equal(describeFilter({ column: "labor_pct", operator: "between", value: "0.2", valueTo: "0.25" }, { key: "labor_pct", label: "Labor %", type: "percent" }), "Labor % Between 20% and 25%");
 });

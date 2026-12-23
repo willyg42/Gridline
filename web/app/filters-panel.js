@@ -12,7 +12,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
-	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor,
+	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
@@ -86,8 +86,9 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	if (editing) {
 		elements.filterOperator.value = editing.operator;
 		updateSecondFilterValue();
-		elements.filterValue.value = editing.operator === "in_list" ? "" : editing.value || "";
-		elements.filterValueTo.value = editing.valueTo || "";
+		const columnType = knownColumns().find((item) => item.key === editing.column)?.type;
+		elements.filterValue.value = editing.operator === "in_list" ? "" : filterValueText(editing.value || "", columnType);
+		elements.filterValueTo.value = filterValueText(editing.valueTo || "", columnType);
 	}
 	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
 	elements.cancelFilterEdit.hidden = !editing;
@@ -167,6 +168,12 @@ function updateFilterOperators() {
 	elements.filterValue.type = inputType;
 	elements.filterValueTo.type = inputType;
 	elements.filterValue.step = inputType === "number" ? "any" : "";
+	// Amounts are typed as text (for 30% and 1,250) but still bring up a number keyboard.
+	const amount = !picking() && ["number", "currency", "percent"].includes(column.type) && inputType === "text";
+	for (const input of [elements.filterValue, elements.filterValueTo]) {
+		if (amount) input.inputMode = "decimal";
+		else input.removeAttribute("inputmode");
+	}
 	elements.filterValueTo.step = inputType === "number" ? "any" : "";
 	updateSecondFilterValue();
 	elements.filterHint.textContent = hintFor(column.type);
@@ -374,6 +381,18 @@ export function registerFilterEvents() {
 			groupLogic: elements.filterGroupLogic.value,
 		};
 		if (filterUsesRangeInput(filter.operator)) filter.valueTo = elements.filterValueTo.value.trim();
+		const columnType = chosenColumn()?.type;
+		if (["number", "currency", "percent"].includes(columnType) && filter.operator !== "in_list" && filterNeedsValue(filter.operator)) {
+			for (const field of filterUsesRangeInput(filter.operator) ? ["value", "valueTo"] : ["value"]) {
+				const parsed = parseFilterNumber(filter[field]);
+				if (parsed === null) {
+					elements.filterValueStatus.textContent = `"${filter[field]}" is not a number. Type a number such as 1250, 1,250 or 30%.`;
+					(field === "value" ? elements.filterValue : elements.filterValueTo).focus();
+					return;
+				}
+				filter[field] = parsed;
+			}
+		}
 		if (filter.operator === "in_list") {
 			filter.value = "";
 			filter.values = pickedValues();

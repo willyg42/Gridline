@@ -88,11 +88,36 @@ export function groupLogic(filters, group) {
 	return existing?.groupLogic === "or" ? "or" : "and";
 }
 
-// inputTypeFor is the HTML input type that suits a condition's value.
+// inputTypeFor is the HTML input type that suits a condition's value. Amounts
+// and percentages are typed as text so "30%", "1,250" and "$5" can be entered,
+// then read with parseFilterNumber.
 export function inputTypeFor(columnType, operator) {
 	const list = operator === "in_list";
-	if (operator === "last_n_days" || (numericTypes.includes(columnType) && !list)) return "number";
+	if (operator === "last_n_days") return "number";
 	return columnType === "date" && !list ? "date" : "text";
+}
+
+// parseFilterNumber reads a typed amount as a spreadsheet would: separators,
+// currency signs and spaces are ignored, a trailing % divides by 100, and
+// brackets mean a negative. It returns the number as text for the query, or
+// null when the text is not a number.
+export function parseFilterNumber(text) {
+	let value = String(text ?? "").trim().replace(/[\s,$€£¥]/g, "");
+	let negative = false;
+	if (/^\(.*\)$/.test(value)) { negative = true; value = value.slice(1, -1); }
+	const percent = value.endsWith("%");
+	if (percent) value = value.slice(0, -1);
+	if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(value)) return null;
+	let number = Number(value) * (negative ? -1 : 1);
+	if (percent) number = Number((number / 100).toPrecision(15));
+	return String(number);
+}
+
+// filterValueText is how a stored value reads in its box and chip: in the
+// column's own format, so a percent condition shows 30%, not 0.3.
+export function filterValueText(value, columnType) {
+	if (columnType === "percent" && value !== "" && Number.isFinite(Number(value))) return `${Number((Number(value) * 100).toPrecision(15))}%`;
+	return value;
 }
 
 export function valueLabelFor(operator) {
@@ -100,14 +125,15 @@ export function valueLabelFor(operator) {
 }
 
 export function filterHint(columnType, operator) {
-	if (columnType === "percent") return "Use the stored decimal value, such as 0.205 for 20.5%.";
+	if (columnType === "percent") return "Type a percentage such as 20.5%, or its decimal, 0.205.";
 	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
 }
 
 // describeFilter is the text of a condition's chip, such as "Region Equals Central".
 // The column is optional: a column that no longer exists is shown by its key.
 export function describeFilter(filter, column) {
-	let value = filterUsesRangeInput(filter.operator) ? `${filter.value} and ${filter.valueTo}` : filterNeedsValue(filter.operator) ? filter.value : "";
+	const shown = (entry) => (numericTypes.includes(column?.type) ? filterValueText(entry, column.type) : entry);
+	let value = filterUsesRangeInput(filter.operator) ? `${shown(filter.value)} and ${shown(filter.valueTo)}` : filterNeedsValue(filter.operator) ? shown(filter.value) : "";
 	if (filter.operator === "in_list") {
 		const values = listValues(filter).map((entry) => valueText(entry, column?.type));
 		value = values.length > 3 ? `${values.length} values` : values.join(", ");
