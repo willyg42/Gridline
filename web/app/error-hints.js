@@ -41,6 +41,11 @@ const explanations = {
 		summary: "is being worked out in Snowflake.",
 		detail: "A whole-column reference such as F:F covers every row of the table, so Snowflake adds it up. The cell fills in when it answers.",
 	},
+	"#BLOCKED!": {
+		summary: "needs to read the whole table, which was not agreed to.",
+		detail: "A whole-column reference such as F:F covers every row, and on a table this large Snowflake reads them all, which uses warehouse credits. A filter or search narrows it.",
+		action: "Type the formula in again (or press F2 and Enter) to be asked again.",
+	},
 	"#FORMULA!": {
 		summary: "could not be read.",
 		detail: "A function may have the wrong number of arguments, or a bracket or operator is out of place. Edit the cell to see where.",

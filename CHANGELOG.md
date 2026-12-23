@@ -108,6 +108,11 @@ tags.
 
 ### Fixed
 
+- A whole-column formula such as `=SUMIFS(E:E, B:B, ">=2026-09-01")` on a
+  table of more than 100 million rows no longer quietly adds up only the
+  loaded rows until a whole-table read has been agreed to elsewhere. It asks
+  (**Read the whole table?**) and shows `#BUSY!` meanwhile; declined, it shows
+  `#BLOCKED!` and says how to be asked again.
 - The demo data's numbers agree with each other. Pivots, matching-row counts,
   column statistics and filter value lists counted only its first 100,000 rows
   while the header showed 1,248,395,172, so a pivot total, a column summary and
