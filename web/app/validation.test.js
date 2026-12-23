@@ -34,5 +34,6 @@ test("typed values that break a rule are marked; table values only while circlin
 	assert.match(validation.invalidMark(qty, 50, true), /Breaks the rule: Qty allows a whole number of at most 10/);
 	assert.equal(validation.invalidMark(qty, 50, false), "");
 	assert.equal(validation.invalidMark(qty, "#DIV/0!", true), "", "an error is its own mark");
+	assert.match(validation.invalidMark(qty, "#123", true), /Breaks the rule/, "typed text starting with # is still checked");
 	assert.equal(validation.invalidMark(status, "anything", true), "");
 });

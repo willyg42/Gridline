@@ -2,8 +2,29 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkValue, describeValidation, listItems, listValue, normalizeValidation, normalizeValidations } from "./validation-model.js";
 
-test("list text splits on commas and lines, without blanks or repeats", () => {
-	assert.deepEqual(listItems("Open, Closed\n open ,,Pending\n"), ["Open", "Closed", "Pending"]);
+test("list text splits one per line, or on commas when it is one line, without blanks or repeats", () => {
+	assert.deepEqual(listItems("Open, Closed, open ,,Pending"), ["Open", "Closed", "Pending"]);
+	assert.deepEqual(listItems("Washington, D.C.\nBoston\n\nboston\n"), ["Washington, D.C.", "Boston"]);
+	assert.deepEqual(normalizeValidation({ column: "city", kind: "list", items: ["Smith, John", "Lee"] }).items, ["Smith, John", "Lee"], "a saved list is not split again");
+	assert.deepEqual(listItems("Washington, D.C.\n"), ["Washington, D.C."], "one value shown back in the dialog, ending in a new line, stays whole");
+});
+
+test("dates must be real days, and numbers plain ones", () => {
+	assert.equal(checkValue({ kind: "date" }, "2026-02-31"), false);
+	assert.equal(checkValue({ kind: "date" }, "2028-02-29"), true);
+	assert.throws(() => normalizeValidation({ column: "day", kind: "date", max: "2026-02-31" }), /YYYY-MM-DD/);
+	assert.deepEqual(["0x10", "1e3", "Infinity", "-12", "1,234", "+.5"].map((text) => checkValue({ kind: "decimal" }, text)), [false, false, false, true, true, true]);
+});
+
+test("a percent rule reads and checks as percents", () => {
+	const rule = normalizeValidation({ column: "labor", kind: "whole", min: 0, max: 1, percent: true });
+	assert.equal(describeValidation(rule), "a percent from 0% to 100%");
+	assert.deepEqual([checkValue(rule, 0.5), checkValue(rule, 1.5), checkValue(rule, 0.505)], [true, false, false]);
+	const tens = normalizeValidation({ column: "labor", kind: "whole", min: 0.1, max: 0.5, percent: true });
+	assert.equal(describeValidation(tens), "a percent from 10% to 50%");
+	assert.throws(() => normalizeValidation({ column: "labor", kind: "whole", min: 0.105, percent: true }), /whole number/);
+	assert.equal(describeValidation({ kind: "decimal", max: 0.0001 }), "a number of at most 0.0001");
+	assert.equal(describeValidation({ kind: "date", min: "2026-01-01" }), "a date (YYYY-MM-DD) of at least 2026-01-01");
 });
 
 test("a rule is checked as typed, and a bad one says what to fix", () => {

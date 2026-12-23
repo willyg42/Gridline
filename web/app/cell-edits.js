@@ -70,6 +70,7 @@ export function commitFormulaToSelection() {
 	const { row: activeRow, column: activeColumn } = activeFormulaTarget();
 	const text = elements.formula.value.trim();
 	const changes = [];
+	const warnings = new Set();
 	try {
 		for (const { row, column } of cells) {
 			// The active cell showing its own table value keeps it as it is.
@@ -77,7 +78,8 @@ export function commitFormulaToSelection() {
 			const input = text.startsWith("=")
 				? translateFormula(text, actions.globalRowNumber(row) - actions.globalRowNumber(activeRow), column - activeColumn)
 				: text;
-			const { overlay: next } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true));
+			const { overlay: next, warning } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true));
+			if (warning) warnings.add(warning);
 			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
 		}
 	} catch (error) {
@@ -89,7 +91,9 @@ export function commitFormulaToSelection() {
 		actions.persistWorkbook();
 		actions.render();
 	}
-	if (cells.length > 1) actions.showToast(`${number.format(cells.length)} cells filled`);
+	const warned = [...warnings][0];
+	if (cells.length > 1) actions.showToast(`${number.format(cells.length)} cells filled${warned ? `. ${warned}` : ""}`);
+	else if (warned) actions.showToast(warned);
 	return true;
 }
 

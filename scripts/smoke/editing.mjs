@@ -310,7 +310,7 @@ export async function run(page, baseUrl) {
 		await page.until(`${region} === 'West'`, "the list's own spelling");
 		await page.eval(`smokePick(20, ${at}); $('gridWrap').focus(); pressKey('ArrowDown', { altKey: true }); true`);
 		await page.until("document.querySelectorAll('.validation-list li').length === 6 && document.activeElement.classList.contains('validation-list')", "the list of values");
-		await page.eval("const list = document.activeElement; list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); list.querySelector('li').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
+		await page.eval("const list = document.activeElement; list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })); list.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");
 		await page.until(`cell(20, ${at}).firstChild?.textContent === 'Central' && !document.querySelector('.validation-list')`, "Central chosen from the list");
 		// The rule is kept after a reload.
 		await page.reload();

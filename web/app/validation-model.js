@@ -21,13 +21,30 @@ export const validationKinds = [
 export const maximumListItems = 500;
 const kindIds = new Set(validationKinds.map((kind) => kind.id));
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const numberPattern = /^[-+]?(\d+(\.\d*)?|\.\d+)$/;
 
-// listItems splits typed list text on commas or new lines, trimmed, without
-// blanks or repeats.
+// realDate says whether YYYY-MM-DD names a day of the calendar (not 2026-02-31).
+function realDate(day) {
+	if (!datePattern.test(day)) return false;
+	const date = new Date(`${day}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+// plainNumber reads typed number text: digits with an optional sign, point
+// and thousands commas; not hexadecimal, exponents or Infinity.
+function plainNumber(text) {
+	const bare = String(text).trim().replace(/,(?=\d{3}(\D|$))/g, "");
+	return numberPattern.test(bare) ? Number(bare) : NaN;
+}
+
+// listItems splits typed list text into values, trimmed, without blanks or
+// repeats: one per line when there is more than one line, so a value may hold
+// a comma ("Washington, D.C."), and otherwise separated by commas.
 export function listItems(text) {
 	const seen = new Set();
 	const items = [];
-	for (const raw of String(text ?? "").split(/[,\n]/)) {
+	const source = Array.isArray(text) ? text.map(String) : String(text ?? "").split(/\r?\n/).length > 1 ? String(text).split(/\r?\n/) : String(text ?? "").split(",");
+	for (const raw of source) {
 		const item = raw.trim();
 		if (!item || seen.has(item.toLowerCase())) continue;
 		seen.add(item.toLowerCase());
@@ -36,13 +53,15 @@ export function listItems(text) {
 	return items.slice(0, maximumListItems);
 }
 
-function bound(kind, value) {
+function bound(kind, value, percent = false) {
 	if (value === undefined || value === null || String(value).trim() === "") return undefined;
 	const text = String(value).trim();
-	if (kind === "date") return datePattern.test(text) && !Number.isNaN(Date.parse(text)) ? text : null;
-	const number = Number(text);
+	if (kind === "date") return realDate(text) ? text : null;
+	const number = typeof value === "number" ? value : plainNumber(text);
 	if (!Number.isFinite(number)) return null;
-	if ((kind === "whole" || kind === "length") && !Number.isInteger(number)) return null;
+	// A whole percent is kept as a fraction: 10% is 0.1.
+	const whole = percent ? Number.isInteger(Math.round(number * 100 * 1e8) / 1e8) : Number.isInteger(number);
+	if ((kind === "whole" || kind === "length") && !whole) return null;
 	if (kind === "length" && number < 0) return null;
 	return number;
 }
@@ -54,16 +73,17 @@ export function normalizeValidation(rule) {
 	if (!kindIds.has(rule.kind)) throw new Error("Choose what the column allows");
 	const onInvalid = rule.onInvalid === "warn" ? "warn" : "reject";
 	if (rule.kind === "list") {
-		const items = Array.isArray(rule.items) ? listItems(rule.items.join("\n")) : listItems(rule.items);
+		const items = listItems(rule.items);
 		if (!items.length) throw new Error("Type the allowed values, separated by commas");
 		return { column: rule.column, kind: "list", items, onInvalid };
 	}
-	const min = bound(rule.kind, rule.min);
-	const max = bound(rule.kind, rule.max);
+	const percent = rule.percent === true && (rule.kind === "whole" || rule.kind === "decimal");
+	const min = bound(rule.kind, rule.min, percent);
+	const max = bound(rule.kind, rule.max, percent);
 	const expected = rule.kind === "date" ? "a date as YYYY-MM-DD" : rule.kind === "decimal" ? "a number" : "a whole number";
 	if (min === null || max === null) throw new Error(`Type the limits as ${expected}`);
 	if (min !== undefined && max !== undefined && min > max) throw new Error("The lowest value must not be above the highest");
-	return { column: rule.column, kind: rule.kind, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}), onInvalid };
+	return { column: rule.column, kind: rule.kind, ...(min !== undefined ? { min } : {}), ...(max !== undefined ? { max } : {}), ...(percent ? { percent } : {}), onInvalid };
 }
 
 // normalizeValidations keeps the loadable rules, one per column.
@@ -90,9 +110,10 @@ export function describeValidation(rule) {
 		const shown = rule.items.slice(0, 6).join(", ");
 		return `one of ${shown}${rule.items.length > 6 ? ` and ${rule.items.length - 6} more` : ""}`;
 	}
-	const noun = { whole: "a whole number", decimal: "a number", date: "a date", length: "text" }[rule.kind];
+	const noun = rule.percent ? "a percent" : { whole: "a whole number", decimal: "a number", date: "a date (YYYY-MM-DD)", length: "text" }[rule.kind];
 	const unit = rule.kind === "length" ? " characters" : "";
-	const amount = (value) => (typeof value === "number" ? value.toLocaleString("en-US") : value);
+	// A percent column keeps 50% as 0.5, so its limits are shown as percents.
+	const amount = (value) => (typeof value !== "number" ? value : rule.percent ? `${(value * 100).toLocaleString("en-US", { maximumFractionDigits: 8 })}%` : value.toLocaleString("en-US", { maximumFractionDigits: 10 }));
 	if (rule.kind === "length") {
 		if (rule.min !== undefined && rule.max !== undefined) return `text of ${amount(rule.min)} to ${amount(rule.max)}${unit}`;
 		if (rule.min !== undefined) return `text of at least ${amount(rule.min)}${unit}`;
@@ -113,10 +134,11 @@ export function checkValue(rule, value) {
 	if (rule.kind === "length") return inRange(rule, text.length);
 	if (rule.kind === "date") {
 		const day = text.slice(0, 10);
-		return datePattern.test(day) && !Number.isNaN(Date.parse(day)) && inRange(rule, day);
+		return realDate(day) && inRange(rule, day);
 	}
-	const number = typeof value === "number" ? value : Number(text.replace(/,/g, ""));
-	if (!Number.isFinite(number) || (rule.kind === "whole" && !Number.isInteger(number))) return false;
+	const number = typeof value === "number" ? value : plainNumber(text);
+	const whole = rule.percent ? Math.abs(number * 100 - Math.round(number * 100)) < 1e-9 : Number.isInteger(number);
+	if (!Number.isFinite(number) || (rule.kind === "whole" && !whole)) return false;
 	return inRange(rule, number);
 }
 

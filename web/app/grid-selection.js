@@ -1,7 +1,7 @@
 // Selecting cells, rows and columns: moving the selection, painting it onto the
 // rendered grid, and the count/sum/average summary under the grid.
 import { elements } from "./elements.js";
-import { closeListPicker, renderListButton } from "./validation.js";
+import { keepListPickerAt, renderListButton } from "./validation.js";
 import { errorExplanation } from "./error-hints.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight, gridReservedWidth } from "./state.js";
@@ -199,7 +199,12 @@ export function renderSelection(scroll = false, options = {}) {
 	const activeCell = elements.body.querySelector(`td[data-row="${activeRow}"][data-column="${activeColumn}"]`);
 	activeCell?.classList.add("active-cell");
 	elements.body.querySelectorAll?.(".validation-list-button").forEach((button) => button.remove());
-	closeListPicker();
+	elements.body.querySelectorAll?.(".has-list-button").forEach((cell) => {
+		cell.classList.remove("has-list-button");
+		cell.removeAttribute("aria-haspopup");
+		cell.removeAttribute("aria-keyshortcuts");
+	});
+	keepListPickerAt(activeRow, activeColumn);
 	renderListButton(activeCell, activeRow, activeColumn);
 	// Screen readers follow the active cell; the selected cells say so.
 	elements.body.querySelectorAll?.('[aria-selected="true"]').forEach((cell) => cell.setAttribute("aria-selected", "false"));

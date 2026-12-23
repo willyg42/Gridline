@@ -886,11 +886,15 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .validation-range { display: flex; gap: var(--space-3); border: 0; margin: 0; padding: 0; }
 .validation-range legend { margin-bottom: var(--space-1); padding: 0; color: var(--blue-41); font-size: 10px; font-weight: 700; }
 .validation-range label { flex: 1; }
-.data-grid td.invalid-value { background-image: radial-gradient(ellipse at center, transparent 62%, var(--negative) 64%, var(--negative) 70%, transparent 72%); background-repeat: no-repeat; }
+/* The circle is a background image that hover, selection and the active cell keep: their own background is a colour only. */
+.data-grid td.invalid-value.invalid-value { background-image: radial-gradient(ellipse closest-side at center, transparent 88%, var(--negative) 90%, var(--negative) 98%, transparent 100%) !important; background-repeat: no-repeat !important; background-size: calc(100% - 4px) calc(100% - 4px) !important; background-position: center !important; }
+.data-grid td.invalid-value:not(.has-list-button) { padding-right: var(--space-4); }
+.data-grid td.has-list-button { padding-right: var(--space-6); }
 .validation-list-button { position: absolute; top: 50%; right: 2px; transform: translateY(-50%); display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface); color: var(--text); font-size: 10px; line-height: 1; cursor: pointer; z-index: 2; }
 .validation-list { position: fixed; z-index: 70; max-height: 240px; overflow: auto; margin: 0; padding: var(--space-1) 0; list-style: none; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px var(--shadow); font-size: 12px; }
 .validation-list:focus { outline: 0; }
-.validation-list li { padding: var(--space-1) var(--space-3); cursor: pointer; white-space: nowrap; }
+.validation-list { max-width: min(480px, calc(100vw - 16px)); }
+.validation-list li { padding: var(--space-1) var(--space-3); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .validation-list li[aria-selected="true"], .validation-list li:hover { background: var(--blue-92); }
 .paste-special-dialog .go-to-special-kinds input:disabled ~ span { color: var(--text-muted); }
 
