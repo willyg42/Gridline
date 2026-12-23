@@ -184,7 +184,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('scanDialogConfirm').click(); true");
 		await page.until("!$('columnStatsPanel').hidden && $('columnStatsTitle').textContent === 'Region' && document.querySelectorAll('#columnStatsBars .column-stats-bar').length === 6", "the six regions as most common values");
 		const regions = await page.eval(summary);
-		assert(regions.Rows === "100,000" && regions.Blank === "0 (0%)" && regions["Distinct values"] === "6" && regions.Minimum === "Central" && regions.Maximum === "West", `region statistics: ${JSON.stringify(regions)}`);
+		assert(regions.Rows === "1,248,395,172" && regions.Blank === "0 (0%)" && regions["Distinct values"] === "6" && regions.Minimum === "Central" && regions.Maximum === "West", `region statistics: ${JSON.stringify(regions)}`);
 
 		// A number column gets a ten-bar histogram, and Escape closes the panel.
 		await pickColumn("transactions");

@@ -90,7 +90,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); $('chartTitle').value = 'Total rows'; $('chartForm').requestSubmit(); true");
 		await page.until("document.querySelectorAll('#chartDock .chart-card').length === 2 && document.querySelectorAll('#chartDock .chart-kpi').length === 1", "the number tile");
 		const kpi = await page.eval("({ value: document.querySelector('#chartDock .chart-kpi strong').textContent, label: document.querySelector('#chartDock .chart-kpi span').textContent })");
-		assert(kpi.value === "100,000" && kpi.label === "Count of Rows", `the tile shows the grand total: ${JSON.stringify(kpi)}`);
+		assert(kpi.value === "1,248,395,172" && kpi.label === "Count of Rows", `the tile shows the grand total: ${JSON.stringify(kpi)}`);
 		// Charts sit side by side in a dock under the pivot, never on top of it.
 		const layout = await page.eval("(() => { const cards = [...document.querySelectorAll('#chartDock .chart-card')].map((c) => c.getBoundingClientRect()); const dock = $('chartDock').getBoundingClientRect(); const grid = $('gridWrap').getBoundingClientRect(); return { dockVisible: !$('chartDock').hidden, firstRight: cards[0].right, secondLeft: cards[1].left, sameRow: Math.abs(cards[0].top - cards[1].top) < 1, gridBottom: grid.bottom, dockTop: dock.top }; })()");
 		assert(layout.dockVisible && layout.sameRow && layout.secondLeft >= layout.firstRight, `charts sit side by side in the dock: ${JSON.stringify(layout)}`);
@@ -200,7 +200,7 @@ export async function run(page, baseUrl) {
 		// Donut: the same slices around the total.
 		card = await create("donut");
 		const donut = await page.eval(`({ slices: ${card}.querySelectorAll('path.chart-mark').length, total: ${card}.querySelector('.chart-donut-total')?.textContent })`);
-		assert(donut.slices === 3 && donut.total === "2.9B", `a ring with the total of the ticked sum in the middle: ${JSON.stringify(donut)}`);
+		assert(donut.slices === 3 && donut.total === "36.8T", `a ring with the total of the ticked sum in the middle: ${JSON.stringify(donut)}`);
 		await remove(card);
 
 		// Scatter: the dialog asks for a second value; one point per pivot cell.

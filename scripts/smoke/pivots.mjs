@@ -45,7 +45,7 @@ export async function run(page, baseUrl) {
 		const sum = (selector) => page.eval(`[...document.querySelectorAll('${selector}')].reduce((total, td) => total + Number(td.textContent.replace(/[^0-9]/g, '')), 0)`);
 		const parentTotal = await sum("#gridBody tr.pivot-parent-row td.pivot-total-cell");
 		const leafTotal = await sum("#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row) td.pivot-total-cell");
-		assert(parentTotal === 100000 && leafTotal === 100000, `subtotals and leaves both add up to the demo rows: ${parentTotal} / ${leafTotal}`);
+		assert(parentTotal === 1248395172 && leafTotal === 1248395172, `subtotals and leaves both add up to the demo rows: ${parentTotal} / ${leafTotal}`);
 		// Collapse and expand the first status.
 		const leafCount = await page.eval("document.querySelectorAll('#gridBody tr:not(.pivot-parent-row):not(.pivot-total-row)').length");
 		assert(leafCount > 3, `region rows under the statuses: ${leafCount}`);
@@ -414,7 +414,7 @@ export async function run(page, baseUrl) {
 		const rowsOnlyHeaders = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
 		assert(rowsOnlyHeaders.length === 3 && !rowsOnlyHeaders.some((text) => text.startsWith('Total')), `one value column, no Total block: ${rowsOnlyHeaders}`);
 		const grand = await page.eval("[...document.querySelectorAll('#gridBody tr:last-child td')].map((td) => td.textContent.replace(/[^0-9]/g, ''))");
-		assert(grand[2] === '100000', `the grand total covers the demo rows: ${grand}`);
+		assert(grand[2] === '1248395172', `the grand total covers the demo rows: ${grand}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		await build("Column");
@@ -533,7 +533,7 @@ export async function run(page, baseUrl) {
 		assert(bodyValue.some((text) => text.includes("$") && /[.][0-9]$/.test(text)) && bodyValue.some((text) => !text.includes("$")), `each value uses its own format: ${bodyValue}`);
 		await page.until("$('loadingState').classList.contains('hidden') && GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"rows\":[\"region\"]'))", "the loading state to end and the pivot to be saved");
 		const grandCount = await page.eval("Number(document.querySelector('#gridBody tr.pivot-total-row td.pivot-total-cell').textContent.replace(/[^0-9]/g, ''))");
-		assert(grandCount === 100000, `the grand total covers every row, not only the five shown: ${grandCount}`);
+		assert(grandCount === 1248395172, `the grand total covers every row, not only the five shown: ${grandCount}`);
 		// Drill-through: a value cell, a row's button, a row total, and the grand total.
 		const regionStatus = await page.eval("(() => { const tr = document.querySelector('#gridBody tr:not(.pivot-total-row)'); return { region: tr.querySelector('.pivot-label > span:not(:first-child):not(.pivot-drill)')?.textContent || tr.querySelector('.pivot-label').textContent.replace(/[▶▼↗]/g, '').trim() }; })()");
 		const cellChips = await sheetsAfter("(() => { const td = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell)')].find((td) => td.textContent !== '—'); td.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); })()", "a value cell");
@@ -556,7 +556,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel again");
 		// A value filter that nothing passes leaves only the totals.
-		await page.eval("$('pivotValueOperator').value = 'greater_than'; $('pivotValueThreshold').value = '1000000000000'; fire($('pivotValueOperator'), 'change'); fire($('pivotValueThreshold'), 'change'); $('applyPivotButton').click(); true");
+		await page.eval("$('pivotValueOperator').value = 'greater_than'; $('pivotValueThreshold').value = '1000000000000000'; fire($('pivotValueOperator'), 'change'); fire($('pivotValueThreshold'), 'change'); $('applyPivotButton').click(); true");
 		await page.until("$('pivotBannerText').textContent.includes('no rows matched') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 0", "an empty filtered pivot");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6 && !$('pivotButton').classList.contains('active')", "the detail grid to return");

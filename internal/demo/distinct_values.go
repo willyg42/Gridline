@@ -25,19 +25,22 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	counts := make(map[string]int64)
 	values := make(map[string]any)
 	search := strings.ToLower(strings.TrimSpace(spec.Search))
-	for rowIndex := int64(0); rowIndex < 100_000; rowIndex++ {
-		row := Row(rowIndex)
+	// One cycle, each row counted as the rows it stands for, covers the table.
+	// Order IDs are each on one row, so a list of them counts each once.
+	byOrderID := dependsOnOrderID(spec.RowSearch, spec.RowSearchColumns, spec.Filters, spec.Column)
+	_ = visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 		if (spec.RowSearch != "" && !rowMatches(row, spec.RowSearch, spec.RowSearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
-			continue
+			return nil
 		}
 		value := row[spec.Column]
 		text := fmt.Sprint(value)
 		if search != "" && !strings.Contains(strings.ToLower(text), search) {
-			continue
+			return nil
 		}
-		counts[text]++
+		counts[text] += weight
 		values[text] = value
-	}
+		return nil
+	})
 	keys := make([]string, 0, len(counts))
 	for key := range counts {
 		keys = append(keys, key)

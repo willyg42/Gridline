@@ -263,7 +263,7 @@ export async function run(page, baseUrl) {
 		// loaded ones: order ORD-1000000000 is the billionth row.
 		await typeFormula(7, 1, '=XLOOKUP("ORD-1000000000", A:A, D:D)');
 		await page.eval("pressKey('Enter'); true");
-		await page.until("cellText(7, 1) === 'R6764'", "the billionth order's restaurant", 20000);
+		await page.until("cellText(7, 1) === 'R7964'", "the billionth order's restaurant", 20000);
 		await typeFormula(8, 1, '=VLOOKUP("ORD-9999999999", A:H, 4, FALSE)');
 		await page.eval("pressKey('Enter'); true");
 		await page.until("cellText(8, 1) === '#N/A'", "no such order", 20000);
