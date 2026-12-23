@@ -118,7 +118,13 @@ async function savePicture(choice, card) {
 	if (choice === "png") return downloadBlob(await pngBlob(image), chartImageFileName(title, "png"));
 	if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("This browser cannot copy pictures; use Download PNG instead");
 	// The picture is made inside the write, so the copy keeps the click's permission.
-	await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob(image) })]);
+	try {
+		await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob(image) })]);
+	} catch (error) {
+		// The browser may refuse pictures on the clipboard; the file still works.
+		if (error?.name === "NotAllowedError" || /permission/i.test(error?.message || "")) throw new Error("This browser did not allow a picture on the clipboard. Use Download PNG instead.");
+		throw error;
+	}
 	actions.showToast("Copied the chart as a picture");
 }
 

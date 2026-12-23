@@ -166,6 +166,10 @@ export function normalizeMeasure(measure) {
 	return measure;
 }
 
+// chosenDecimals is a value's decimals, or NaN on automatic: null and "" are
+// automatic, though Number() reads them as 0.
+const chosenDecimals = (measure) => (measure?.decimals === null || measure?.decimals === undefined || measure?.decimals === "" ? NaN : Number(measure.decimals));
+
 // decimalsFromInput turns the decimals box into null (automatic) or 0 to 6.
 export function decimalsFromInput(text) {
 	return text === "" ? null : Math.max(0, Math.min(maximumDecimals, Number(text)));
@@ -174,7 +178,7 @@ export function decimalsFromInput(text) {
 // measureFormat is the cell format a value asks for, or null for automatic.
 export function measureFormat(measure) {
 	const format = measure?.format;
-	const decimals = Number(measure?.decimals);
+	const decimals = chosenDecimals(measure);
 	const result = {};
 	if (presetCodes[format]) {
 		// A named code carries its own decimals, so the box edits the code.
@@ -191,7 +195,7 @@ export function measureFormat(measure) {
 // The decimals of an amount, often none for money, would turn a change of
 // 0.4% into "0%".
 export function percentDecimals(measure) {
-	const decimals = Number(measure?.decimals);
+	const decimals = chosenDecimals(measure);
 	return measure?.format === "percent" && Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals ? decimals : 1;
 }
 

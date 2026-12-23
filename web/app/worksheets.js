@@ -228,6 +228,8 @@ function addWorksheet() {
 	addedWorksheet = { id: sheet.id, returnTo: state.activeWorksheetId };
 	state.worksheets.push(sheet);
 	showWorksheet(sheet);
+	// Ready to search for the table, as a new file dialog is.
+	elements.sourceSearchInput?.focus({ preventScroll: true });
 }
 
 function cancelTarget() {
@@ -317,10 +319,13 @@ export function registerWorksheetEvents() {
 	elements.confirmDeleteWorksheet.addEventListener("click", confirmDeleteWorksheet);
 	elements.addSheet.addEventListener("click", addWorksheet);
 	elements.cancelNewWorksheet.addEventListener("click", cancelNewWorksheet);
-	elements.sourceSetup.addEventListener("keydown", (event) => {
-		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal")) return;
+	// On the page, not the picker: right after clicking +, focus is still on it.
+	document.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape" || event.defaultPrevented || elements.sourceSetup.hidden || document.querySelector("dialog:modal")) return;
 		// A search box with text clears it first, as it does anywhere.
 		if (event.target?.type === "search" && event.target.value) return;
+		// Escape in another field (renaming the tab) belongs to that field.
+		if (event.target?.closest?.("input, textarea, select, [contenteditable]") && !elements.sourceSetup.contains(event.target)) return;
 		if (cancelNewWorksheet()) event.preventDefault();
 	});
 	elements.pivotRelink?.addEventListener("click", relinkPivot);

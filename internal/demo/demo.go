@@ -101,15 +101,13 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if spec.Sort != "order_id" || spec.Direction == "desc" || len(spec.ThenBy) > 0 {
 		keys := append([]model.SortKey{{Column: spec.Sort, Direction: spec.Direction}}, spec.ThenBy...)
 		sort.SliceStable(rows, func(i, j int) bool {
+			// Numbers compare as numbers (a calculated $9.97 is below $45.32), anything else as text.
 			for _, key := range keys {
-				left, right := fmt.Sprint(rows[i][key.Column]), fmt.Sprint(rows[j][key.Column])
-				if left == right {
+				order := compareValues(rows[i][key.Column], rows[j][key.Column])
+				if order == 0 {
 					continue
 				}
-				if key.Direction == "desc" {
-					return left > right
-				}
-				return left < right
+				return (order < 0) == (key.Direction != "desc")
 			}
 			return false
 		})

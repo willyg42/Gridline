@@ -235,7 +235,8 @@ function onKeyDown(event) {
 		cells[selection.focus.row]?.[selection.focus.column]?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 		return;
 	}
-	if (selection && typesIntoCell(event)) {
+	// Typing says why nothing is typed whether or not a cell is selected yet.
+	if (typesIntoCell(event)) {
 		// Say why nothing is typed, as a protected sheet does.
 		event.preventDefault();
 		showToast(readOnlyMessage);

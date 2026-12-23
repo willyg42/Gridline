@@ -5,6 +5,7 @@ import { workbookStorageKey, state } from "./state.js";
 import { showToast } from "./toast.js";
 import { pivotFiltersForRequest } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { uniqueRowsChange } from "./unique-rows-model.js";
 import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
 import { noteBrowserStore, scheduleAutosave } from "./workbook-autosave.js";
@@ -71,6 +72,9 @@ export function drillThroughPath(path, options = {}) {
 // edited (see pivot-follow.js). The current worksheet is left as it was.
 export function insertPivotWorksheet() {
 	const names = state.worksheets.map((worksheet) => worksheet.name);
+	// A pivot reads every row, so a unique-rows sheet's sort or filter on its
+	// row count (a column the pivot's table does not have) stays behind.
+	const { sort, direction, thenBy, filters } = state.unique ? uniqueRowsChange({ ...state, unique: true }) : state;
 	const sheet = createDetailWorksheet({
 		index: nextWorksheetNumber(state.worksheets),
 		name: uniqueWorksheetName("Pivot", names),
@@ -80,7 +84,7 @@ export function insertPivotWorksheet() {
 		asOf: activeConnectedTable()?.asOf || "",
 		autoRefreshMinutes: activeConnectedTable()?.autoRefreshMinutes || 0,
 		columnLayout: state.columnLayout,
-		view: { ...defaultWorksheetView(), sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), pageSize: state.pageSize },
+		view: { ...defaultWorksheetView(), sort, direction, thenBy: structuredClone(thenBy), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(filters), pageSize: state.pageSize },
 		calculatedColumns: state.calculatedColumns,
 		followsWorksheetId: state.activeWorksheetId,
 	});
