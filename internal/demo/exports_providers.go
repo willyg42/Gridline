@@ -14,6 +14,7 @@ import (
 const ExportCap = 5000
 
 type demoExport struct {
+	table     table
 	columns   []model.Column
 	spec      model.QuerySpec
 	limit     int64
@@ -39,8 +40,12 @@ func (Provider) openDemoExport(spec model.QuerySpec, limit int64) (*demoExport, 
 	if spec.Unique {
 		return nil, errors.New("The demo exports source rows only; unique rows export from Snowflake tables")
 	}
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return nil, err
+	}
 	for _, filter := range spec.Filters {
-		column, ok := demoColumn(filter.Column)
+		column, ok := t.column(filter.Column)
 		if !ok {
 			return nil, fmt.Errorf("unknown filter column %q", filter.Column)
 		}
@@ -48,19 +53,23 @@ func (Provider) openDemoExport(spec model.QuerySpec, limit int64) (*demoExport, 
 			return nil, err
 		}
 	}
-	selected, err := selectDemoColumns(spec.Columns)
+	selected, err := t.selectColumns(spec.Columns)
 	if err != nil {
 		return nil, err
 	}
 	// The demo exports in order-id order; other sort orders apply to the live
 	// provider.
-	return &demoExport{columns: selected, spec: spec, limit: limit}, nil
+	return &demoExport{table: t, columns: selected, spec: spec, limit: limit}, nil
 }
 
 func (export *demoExport) Columns() []model.ExportColumn {
 	columns := make([]model.ExportColumn, len(export.columns))
 	for index, column := range export.columns {
-		columns[index] = model.ExportColumn{Header: column.Key, Type: column.Type}
+		header := column.Key
+		if column.Calculated {
+			header = column.Label
+		}
+		columns[index] = model.ExportColumn{Header: header, Type: column.Type}
 	}
 	return columns
 }
@@ -70,7 +79,7 @@ func (export *demoExport) Next() ([]any, bool, error) {
 		return nil, false, nil
 	}
 	for export.scan < RowCount {
-		row := Row(export.scan)
+		row := export.table.row(export.scan)
 		export.scan++
 		if (export.spec.Search != "" && !rowMatches(row, export.spec.Search, export.spec.SearchColumns)) || !RowMatchesFilters(row, export.spec.Filters) {
 			continue

@@ -483,8 +483,12 @@ func TestTotalsCoverEveryDemoRowFromOneCycle(t *testing.T) {
 	if got := float64(5_000/2_400)*cycle.sum + cycle.prefix[5_000%2_400]; got != direct {
 		t.Fatalf("cycle sum %v, direct %v", got, direct)
 	}
-	if searched, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "x"}, model.TotalsRequest{Columns: []string{"region"}}); err != nil || !searched.Unavailable {
-		t.Fatalf("a searched view: %+v %v", searched, err)
+	searched, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "west"}, model.TotalsRequest{Columns: []string{"region", "transactions"}})
+	if want := plainTable.matchingRowsInCycle("west", nil, nil).rows; err != nil || searched.Unavailable || searched.Rows != want || searched.Count != 2*want || searched.Numbers != want {
+		t.Fatalf("a searched view covers its matching rows (%d): %+v %v", want, searched, err)
+	}
+	if byID, err := (Provider{}).Totals(context.Background(), model.QuerySpec{Search: "ORD-0001"}, model.TotalsRequest{Columns: []string{"region"}}); err != nil || !byID.Unavailable {
+		t.Fatalf("a view picked by order ID needs every row read: %+v %v", byID, err)
 	}
 }
 
@@ -731,7 +735,7 @@ func TestADistinctCountAndAMedianAgreeWithTheRows(t *testing.T) {
 	}
 	// Transactions over one cycle, each standing for its rows, sorted: the middle one.
 	var numbers []weightedNumber
-	visitCycle(false, func(_ int64, cycleRow map[string]any, weight int64) error {
+	plainTable.visitCycle(false, func(_ int64, cycleRow map[string]any, weight int64) error {
 		numbers = append(numbers, weightedNumber{value: float64(cycleRow["transactions"].(int64)), rows: weight})
 		return nil
 	})
@@ -752,7 +756,7 @@ func TestAFilteredViewPagesThroughEveryMatchingRow(t *testing.T) {
 	if err != nil || last.StartRow != west-25+1 || len(last.Rows) != 25 {
 		t.Fatalf("the last page of West starts at %d with %d rows (%v), want %d", last.StartRow, len(last.Rows), err, west-25+1)
 	}
-	if got := last.Rows[24]["order_id"]; got != Row(matchingRowsInCycle("", nil, filters).tablePosition(west - 1))["order_id"] {
+	if got := last.Rows[24]["order_id"]; got != Row(plainTable.matchingRowsInCycle("", nil, filters).tablePosition(west - 1))["order_id"] {
 		t.Fatalf("the last West row is %v", got)
 	}
 	for _, row := range last.Rows {

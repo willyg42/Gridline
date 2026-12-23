@@ -16,9 +16,13 @@ func (Provider) FindNext(ctx context.Context, spec model.QuerySpec, request mode
 	if sorted || spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
 		return model.FindResult{}, model.ErrDataEdgeUnsupported
 	}
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.FindResult{}, err
+	}
 	columns := make([]string, 0, len(request.Columns))
 	for _, column := range request.Columns {
-		if validDemoColumn(column) {
+		if t.has(column) {
 			columns = append(columns, column)
 		}
 	}
@@ -28,7 +32,7 @@ func (Provider) FindNext(ctx context.Context, spec model.QuerySpec, request mode
 	needle := strings.ToLower(request.Text)
 	offset, length := model.FindWindow(request, RowCount)
 	matched := func(index int) bool {
-		row := Row(offset + int64(index))
+		row := t.row(offset + int64(index))
 		for _, column := range columns {
 			if strings.Contains(strings.ToLower(fmt.Sprint(row[column])), needle) {
 				return true

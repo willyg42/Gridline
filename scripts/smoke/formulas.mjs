@@ -96,10 +96,10 @@ export async function run(page, baseUrl) {
 		// The column can be hidden from the Columns panel like any other.
 		assert(/Double transactions/.test(await page.eval("$('columnList').textContent || (($('columnsButton').click(), $('columnList').textContent))")), "the Columns panel lists the calculated column");
 		await page.eval("if (!$('columnsPanel').hidden) $('closeColumnsButton').click(); true");
-		// A calculated column is not offered as a pivot field.
+		// A calculated column is a pivot field like any other.
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel");
-		assert(!(await page.eval("$('pivotFields').textContent")).includes("Double transactions") && (await page.eval("$('pivotFields').textContent")).includes("Region"), "calculated columns cannot be pivoted");
+		assert((await page.eval("$('pivotFields').textContent")).includes("Double transactions") && (await page.eval("$('pivotFields').textContent")).includes("Region"), "calculated columns are offered as pivot fields");
 		await page.eval("$('closePivotButton').click(); dropExtraSheets()");
 		// Give the column an edited cell and a pin, so deleting has something to forget.
 		const columnIndex = await page.eval("Number(document.querySelector('#gridBody td[data-column-key=\"' + document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey + '\"]').dataset.column)");
