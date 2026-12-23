@@ -460,6 +460,8 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		"SWITCH": {3, 41}, "MIN": {1, 20}, "MAX": {1, 20}, "DATE": {3, 3}, "WEEKDAY": {1, 2},
 		"DAYS": {2, 2}, "DATEDIF": {3, 3}, "FIND": {2, 3}, "TEXT": {2, 2},
 		"TEXTBEFORE": {2, 5}, "TEXTAFTER": {2, 5},
+		"MID": {3, 3}, "PROPER": {1, 1}, "ROUNDUP": {1, 2}, "ROUNDDOWN": {1, 2}, "INT": {1, 1},
+		"ISNUMBER": {1, 1}, "CHOOSE": {2, 41}, "TODAY": {0, 0}, "NETWORKDAYS": {2, 2}, "TEXTJOIN": {3, 21},
 	}
 	if name == "LOOKUP" {
 		return sqlExpression{}, errors.New(lookupUsage)
@@ -614,6 +616,65 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 		return sqlExpression{SQL: "NULLIF(POSITION(TO_VARCHAR(" + sqlArguments[0] + "), TO_VARCHAR(" + sqlArguments[1] + "), " + position + "), 0)", Args: allArgs}, nil
 	case "TEXTBEFORE", "TEXTAFTER":
 		return textSplitSQL(name, nodes, arguments)
+	case "MID":
+		// Counting from 1; a start before 1 or a negative count is blank, as an error would be.
+		return sqlExpression{SQL: "IFF(" + sqlArguments[1] + " >= 1 AND " + sqlArguments[2] + " >= 0, SUBSTR(TO_VARCHAR(" + sqlArguments[0] + "), TRUNC(" + sqlArguments[1] + "), TRUNC(" + sqlArguments[2] + ")), NULL)", Args: reorderedArgs(arguments, 1, 2, 0, 1, 2)}, nil
+	case "PROPER":
+		// A letter after anything that is not a letter starts a word, digits and apostrophes included.
+		return sqlExpression{SQL: "INITCAP(TO_VARCHAR(" + sqlArguments[0] + "), ?)", Args: append(reorderedArgs(arguments, 0), properDelimiters)}, nil
+	case "ROUNDUP", "ROUNDDOWN":
+		// A number typed in the formula reaches Snowflake as a FLOAT, where 1.1 is a little
+		// over 1.1 and 1.15 a little under. Read through its shortest text as an exact
+		// decimal it is 1.1 again, so ROUNDUP(1.1, 2) is 1.1 as in a cell. (A float fallback
+		// cannot be offered beside it: COALESCE would turn both back into floats.) A value
+		// of 26 or more whole digits does not fit and is blank.
+		digits, digitArgs := "0", []any{}
+		if len(arguments) == 2 {
+			// A whole-number type: a FLOAT scale would turn the rounding back into float arithmetic.
+			digits, digitArgs = "TRUNC("+sqlArguments[1]+")::INTEGER", arguments[1].Args
+		}
+		exact := "TRY_TO_DECIMAL(TO_VARCHAR(" + sqlArguments[0] + "), 38, 12)"
+		args := append(append(append([]any{}, arguments[0].Args...), arguments[0].Args...), digitArgs...)
+		if name == "ROUNDDOWN" {
+			return sqlExpression{SQL: "TRUNC(" + exact + ", " + digits + ")", Args: append(append([]any{}, arguments[0].Args...), digitArgs...)}, nil
+		}
+		// Away from zero: the size is rounded up at that scale and the sign put back.
+		return sqlExpression{SQL: "(SIGN(" + exact + ") * CEIL(ABS(" + exact + "), " + digits + "))", Args: args}, nil
+	case "INT":
+		return sqlExpression{SQL: "FLOOR(" + sqlArguments[0] + ")", Args: allArgs}, nil
+	case "ISNUMBER":
+		return sqlExpression{SQL: "COALESCE(TYPEOF(TO_VARIANT(" + sqlArguments[0] + ")) IN ('INTEGER', 'DECIMAL', 'DOUBLE'), FALSE)", Args: allArgs}, nil
+	case "CHOOSE":
+		// The value at a position counted from 1; any other position is blank.
+		var builder strings.Builder
+		builder.WriteString("CASE TRUNC(" + sqlArguments[0] + ")")
+		for index := 1; index < len(sqlArguments); index++ {
+			builder.WriteString(fmt.Sprintf(" WHEN %d THEN %s", index, sqlArguments[index]))
+		}
+		builder.WriteString(" END")
+		return sqlExpression{SQL: builder.String(), Args: allArgs}, nil
+	case "TODAY":
+		return sqlExpression{SQL: "CURRENT_DATE()"}, nil
+	case "NETWORKDAYS":
+		return networkDaysSQL(arguments[0], arguments[1]), nil
+	case "TEXTJOIN":
+		// TEXTJOIN(delimiter, ignore_empty, text, ...): ignore_empty is written TRUE or FALSE.
+		if nodes[1].kind != "boolean" {
+			return sqlExpression{}, errors.New("function TEXTJOIN expects TRUE or FALSE, written as such, for whether to skip empty values")
+		}
+		pieces := make([]string, 0, len(sqlArguments)-2)
+		for _, piece := range sqlArguments[2:] {
+			if nodes[1].value == "TRUE" {
+				pieces = append(pieces, "NULLIF(TO_VARCHAR("+piece+"), '')")
+			} else {
+				pieces = append(pieces, "COALESCE(TO_VARCHAR("+piece+"), '')")
+			}
+		}
+		order := []int{}
+		for index := 2; index < len(arguments); index++ {
+			order = append(order, index)
+		}
+		return sqlExpression{SQL: "ARRAY_TO_STRING(ARRAY_CONSTRUCT_COMPACT(" + strings.Join(pieces, ", ") + "), COALESCE(TO_VARCHAR(" + sqlArguments[0] + "), ''))", Args: append(reorderedArgs(arguments, order...), arguments[0].Args...)}, nil
 	case "TEXT":
 		if nodes[1].kind != "string" {
 			return sqlExpression{}, errors.New("function TEXT expects its format as text, such as \"#,##0.00\" or \"yyyy-mm-dd\"")
@@ -631,6 +692,57 @@ func compileFormulaFunction(name string, nodes []*formulaNode, resolveReference 
 	default:
 		return sqlExpression{SQL: name + "(" + strings.Join(sqlArguments, ", ") + ")", Args: allArgs}, nil
 	}
+}
+
+// properDelimiters are the characters after which PROPER starts a word: every
+// ASCII character that is not a letter, and the common spaces, dashes, quotes
+// and punctuation beyond ASCII.
+const properDelimiters = " \t\n\r\f\v!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~" +
+	"\u00a0\u2000\u2001\u2002\u2003\u2009\u200a\u202f\u3000" + // spaces
+	"\u2010\u2011\u2012\u2013\u2014\u2015\u2018\u2019\u201a\u201c\u201d\u201e\u2026\u00ab\u00bb\u00b7\u2022\u00bf\u00a1" // dashes, quotes and other punctuation
+
+// networkDaysSQL counts the Mondays to Fridays from start to end, both
+// included, negative when the end is first. weekdays(d) counts them from
+// Monday 1970-01-05 up to d, so the count is weekdays(last + 1) - weekdays(first).
+func networkDaysSQL(start, end sqlExpression) sqlExpression {
+	var builder strings.Builder
+	args := make([]any, 0)
+	write := func(text string) { builder.WriteString(text) }
+	date := func(expression sqlExpression) {
+		write("TRY_TO_DATE(TO_VARCHAR(" + expression.SQL + "))")
+		args = append(args, expression.Args...)
+	}
+	weekdays := func(expression sqlExpression, plusOne bool) {
+		days := func() {
+			write("DATEDIFF('day', '1970-01-05'::DATE, ")
+			date(expression)
+			if plusOne {
+				write(" + 1")
+			}
+			write(")")
+		}
+		write("(5 * FLOOR(")
+		days()
+		write(" / 7) + LEAST(")
+		days()
+		write(" - 7 * FLOOR(")
+		days()
+		write(" / 7), 5))")
+	}
+	write("IFF(")
+	date(end)
+	write(" >= ")
+	date(start)
+	write(", ")
+	weekdays(end, true)
+	write(" - ")
+	weekdays(start, false)
+	write(", ")
+	weekdays(end, false)
+	write(" - ")
+	weekdays(start, true)
+	write(")")
+	return sqlExpression{SQL: builder.String(), Args: args}
 }
 
 // reorderedArgs joins the bound values of arguments in the order their SQL appears.
@@ -763,6 +875,10 @@ func resultPositions(name string, count int) []int {
 		positions = []int{0, 1}
 	case "IFS":
 		for index := 1; index < count; index += 2 {
+			positions = append(positions, index)
+		}
+	case "CHOOSE":
+		for index := 1; index < count; index++ {
 			positions = append(positions, index)
 		}
 	case "SWITCH":

@@ -389,6 +389,19 @@ formats `yyyy-mm-dd`, `dd/mm/yyyy`, `mm/dd/yyyy`, `dd-mmm-yyyy`, `mmm yyyy`,
 rather than guessed. When `DATEDIF` has an end before the start, or `FIND` does not
 find the text, a cell formula shows an error and a calculated column is blank.
 
+Cells and calculated columns also have `MID(text, start, count)`; `PROPER(text)`,
+which capitalizes each word; `ROUNDUP` and `ROUNDDOWN(number, [digits])`, away
+from and toward zero; `INT(number)`, rounding down; `ISNUMBER(value)`;
+`CHOOSE(index, value1, value2, …)`, such as
+`=CHOOSE(QUARTER([Business date]), "Q1", "Q2", "Q3", "Q4")`; `TODAY()`;
+`NETWORKDAYS(start, end, [holidays])`, counting Monday to Friday with both
+dates included, and less any holidays given as a range of dates in a cell (a
+calculated column takes no holidays); and `TEXTJOIN(delimiter, ignore_empty,
+text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
+`SUMPRODUCT(range1, range2, …)` and `MEDIAN(number, …)` work in cells over
+loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
+`TODAY()` is the computer's date in a cell and the warehouse's in a column.
+
 ## Pivots
 
 **Pivot** opens a new worksheet beside your data, with the same table, filters

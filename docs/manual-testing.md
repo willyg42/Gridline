@@ -277,6 +277,12 @@ happen. Anything else is a finding.
   region; an ID that does not exist shows `#N/A`, or XLOOKUP's fourth argument.
   `=MAXIFS(E:E, C:C, "West")` matches the largest Net sales with a Region = West
   filter, sorted descending; `=INDEX(E2:E10, 3)` is E4.
+- Everyday functions: in a cell `=TEXTJOIN(", ", TRUE, PROPER("north west"),
+  MID("ORD-123", 5, 3))` gives `North West, 123`; `=NETWORKDAYS("2026-12-21",
+  "2027-01-01")` gives 10; `=MEDIAN(E2:E6)` and `=SUMPRODUCT(E2:E4, E2:E4)`
+  read the loaded cells; `=ISNUMBER(E2)` is TRUE on a number column. In a
+  calculated column `=CHOOSE(QUARTER([Business date]), "Q1", "Q2", "Q3", "Q4")`
+  and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - `=LET(t, F1, half, t/2, t + half)` is 1.5 times F1; a calculated column

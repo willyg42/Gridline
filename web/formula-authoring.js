@@ -64,6 +64,18 @@
 		["TEXTAFTER", "TEXTAFTER(text, delimiter, [instance], [match_mode], [match_end])", "Returns the text after a delimiter, the first one or the instance-th, respecting case. Blank in the warehouse, #N/A in a cell, when it is not found.", "=TEXTAFTER([Account], \"-\")", ["cell", "calculated"]],
 		["TEXT", "TEXT(value, format)", "Writes a value as text in one format: 0, 0.00, #,##0, #,##0.00 (with % to show a percentage), or a date such as yyyy-mm-dd, mmm yyyy, mmmm yyyy.", "=TEXT([Net Sales], \"#,##0.00\")", ["cell", "calculated"]],
 		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\")", "Returns a column of another table for the row whose key equals the value (an exact match). The key must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
+		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
+		["MEDIAN", "MEDIAN(number, …)", "Returns the middle number, or the average of the two middle numbers.", "=MEDIAN(D2:D10)", ["cell"]],
+		["TEXTJOIN", "TEXTJOIN(delimiter, ignore_empty, text, …)", "Joins values with a delimiter between them, skipping empty ones when ignore_empty is TRUE.", "=TEXTJOIN(\", \", TRUE, [City], [Region])", ["cell", "calculated"]],
+		["MID", "MID(text, start, count)", "Returns count characters of text from a starting position, counting from 1.", "=MID([Account], 4, 3)", ["cell", "calculated"]],
+		["PROPER", "PROPER(text)", "Capitalizes the first letter of each word and lowers the rest.", "=PROPER([Customer])", ["cell", "calculated"]],
+		["ROUNDUP", "ROUNDUP(number, [digits])", "Rounds a number away from zero to the requested decimal places.", "=ROUNDUP([Net Sales] / [Guests], 2)", ["cell", "calculated"]],
+		["ROUNDDOWN", "ROUNDDOWN(number, [digits])", "Rounds a number toward zero to the requested decimal places.", "=ROUNDDOWN([Net Sales] / [Guests], 2)", ["cell", "calculated"]],
+		["INT", "INT(number)", "Rounds down to the whole number below.", "=INT([Net Sales])", ["cell", "calculated"]],
+		["ISNUMBER", "ISNUMBER(value)", "Returns true when the value is a number.", "=ISNUMBER([Guests])", ["cell", "calculated"]],
+		["CHOOSE", "CHOOSE(index, value1, [value2], …)", "Returns the value at a position in the list, counting from 1.", "=CHOOSE(QUARTER([Business Date]), \"Q1\", \"Q2\", \"Q3\", \"Q4\")", ["cell", "calculated"]],
+		["TODAY", "TODAY()", "Returns today's date.", "=DAYS(TODAY(), [Invoice Date])", ["cell", "calculated"]],
+		["NETWORKDAYS", "NETWORKDAYS(start_date, end_date, [holidays])", "Counts the weekdays (Monday to Friday) from the start date to the end date, both included, less any holidays.", "=NETWORKDAYS([Invoice Date], [Paid Date])", ["cell", "calculated"]],
 		["SUBSTITUTE", "SUBSTITUTE(text, old, new)", "Replaces every occurrence of one piece of text with another.", "=SUBSTITUTE([Account], \"-\", \"\")", ["cell", "calculated"]],
 	].map(([name, signature, description, example, modes]) => ({ kind: "function", name, label: name, signature, description, example, modes }));
 

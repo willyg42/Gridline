@@ -42,11 +42,16 @@ function readCell(context, row, column, stack) {
 	return value;
 }
 
-export function resolveReference(reference, stack, formula, context, columns) {
+// referenceCoordinates is the loaded row and column a reference points at.
+export function referenceCoordinates(reference, formula, context, columns) {
 	const normalized = normalizeReference(reference);
-	const coordinates = formula.bindings?.[normalized]
+	return formula.bindings?.[normalized]
 		? coordinatesForBinding(formula.bindings[normalized], context, columns)
 		: localCoordinates(reference, context);
+}
+
+export function resolveReference(reference, stack, formula, context, columns) {
+	const coordinates = referenceCoordinates(reference, formula, context, columns);
 	return readCell(context, coordinates.row, coordinates.column, stack);
 }
 
