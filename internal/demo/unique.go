@@ -31,7 +31,7 @@ func uniqueQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, er
 			keys = append(keys, column.Key)
 		}
 	}
-	selected, err := selectDemoColumns(keys)
+	selected, err := plainTable.selectColumns(keys)
 	if err != nil {
 		return model.QueryPage{}, err
 	}

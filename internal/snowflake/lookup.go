@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/willyg42/gridline/internal/formula"
 	"strings"
 	"sync"
 	"time"
@@ -203,40 +204,40 @@ func lookupSQL(info lookupInfo, local sqlExpression) sqlExpression {
 
 // rewriteLookups replaces each LOOKUP call in a parsed formula with its compiled
 // subquery, so the rest of the compiler sees an ordinary expression.
-func (provider *Provider) rewriteLookups(node *formulaNode, resolveReference func(string) (sqlExpression, error)) error {
-	for _, child := range node.children {
+func (provider *Provider) rewriteLookups(node *formula.Node, resolveReference func(string) (sqlExpression, error)) error {
+	for _, child := range node.Children {
 		if err := provider.rewriteLookups(child, resolveReference); err != nil {
 			return err
 		}
 	}
-	if node.kind != "function" || node.value != "LOOKUP" {
+	if node.Kind != "function" || node.Value != "LOOKUP" {
 		return nil
 	}
-	if len(node.children) != 4 {
+	if len(node.Children) != 4 {
 		return errors.New(lookupUsage)
 	}
-	for _, argument := range node.children[1:] {
-		if argument.kind != "string" || strings.TrimSpace(argument.value) == "" {
+	for _, argument := range node.Children[1:] {
+		if argument.Kind != "string" || strings.TrimSpace(argument.Value) == "" {
 			return errors.New(lookupUsage)
 		}
 	}
-	local, err := compileFormulaNode(node.children[0], resolveReference)
+	local, err := compileFormulaNode(node.Children[0], resolveReference)
 	if err != nil {
 		return err
 	}
-	info, err := provider.lookupDetails(node.children[1].value, node.children[2].value, node.children[3].value)
+	info, err := provider.lookupDetails(node.Children[1].Value, node.Children[2].Value, node.Children[3].Value)
 	if err != nil {
 		return err
 	}
 	compiled := lookupSQL(info, local)
-	*node = formulaNode{kind: "raw", raw: &compiled}
+	*node = formula.Node{Kind: "raw", Raw: &compiled}
 	return nil
 }
 
 // compileFormulaWithLookups compiles a calculated column's formula, resolving
 // any lookups it contains first.
 func (provider *Provider) compileFormulaWithLookups(expression string, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
-	node, err := parseCalculatedFormula(expression)
+	node, err := formula.Parse(expression)
 	if err != nil {
 		return sqlExpression{}, err
 	}

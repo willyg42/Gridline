@@ -444,6 +444,11 @@ happen. Anything else is a finding.
 - A value of Count distinct of Restaurant by Region gives each region's number
   of different restaurants (the grand total is the whole table's, not the sum
   of the regions); Median of Transactions sits between its Minimum and Maximum.
+- On the demo data, add `=IF([Net sales] / [Transactions] > 20, "Big", "Small")`
+  as a text column: it is in the pivot's field list, grouping by it gives two
+  rows that add up to every row, filtering the sheet by "Big" keeps only Big
+  rows, and selecting its heading counts the whole table. A formula that uses
+  `[Order ID]` is refused with a message.
 - On Snowflake, add a calculated text column (`=IF([NET_SALES] > 2000, "High", "Low")`)
   and a number column (`=[NET_SALES] / [TRANSACTIONS]`): both are in the pivot's
   field list; grouping by the first with the Average of the second gives one row

@@ -73,20 +73,27 @@ func loadCycles() {
 	}
 }
 
-// Totals is the summary of whole demo columns. Every demo cell is filled. A
-// filtered or searched view would need every row read, so it stays with the
-// loaded rows, and so do calculated columns, worked out in the browser.
+// Totals is the summary of whole demo columns. Every generated cell is
+// filled, and a number column's totals come from its cycle. A searched or
+// filtered view, and a calculated column, are summed from one cycle of rows.
 func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {
+	if spec.Unique {
 		return model.Totals{Unavailable: true}, nil
 	}
 	if request.Rows != nil {
 		// Which rows a stretch covers depends on the order, which the demo
-		// only knows unsorted.
-		if len(request.When) > 0 || spec.Sort != "" {
+		// only knows unsorted and unfiltered.
+		if len(request.When) > 0 || spec.Sort != "" || spec.Search != "" || len(spec.Filters) > 0 {
 			return model.Totals{Unavailable: true}, nil
 		}
 		return rangeTotals(request.Columns, *request.Rows)
+	}
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.Totals{}, err
+	}
+	if t.needsCycleTotals(spec, request) {
+		return t.cycleTotals(spec, request)
 	}
 	if len(request.When) > 0 {
 		return conditionalTotals(request)
@@ -94,7 +101,7 @@ func (Provider) Totals(_ context.Context, spec model.QuerySpec, request model.To
 	cyclesOnce.Do(loadCycles)
 	columns := make([]model.ColumnTotals, 0, len(request.Columns))
 	for _, key := range request.Columns {
-		if !validDemoColumn(key) {
+		if _, generated := demoColumn(key); !generated {
 			return model.Totals{Unavailable: true}, nil
 		}
 		totals := model.ColumnTotals{Count: RowCount}
@@ -269,7 +276,7 @@ func rangeTotals(keys []string, rows model.RowRange) (model.Totals, error) {
 	count := to - rows.From + 1
 	columns := make([]model.ColumnTotals, 0, len(keys))
 	for _, key := range keys {
-		if !validDemoColumn(key) {
+		if _, generated := demoColumn(key); !generated {
 			return model.Totals{Unavailable: true}, nil
 		}
 		totals := model.ColumnTotals{Count: count}

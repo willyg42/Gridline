@@ -472,11 +472,10 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 ## Pivots
 
 **Pivot** opens a new worksheet beside your data, with the same table, filters
-and calculated columns; the data worksheet is left as it was. On Snowflake a
-calculated column is a pivot field like any other: group rows or columns by
-it, summarize it as a value, filter the pivot by it, and drill into it. (The
-demo data works calculated columns out in the browser, for the loaded rows, so
-there they are not offered as pivot fields yet.)
+and calculated columns; the data worksheet is left as it was. A calculated column
+is a pivot field like any other: group rows or columns by it, summarize it as a
+value, filter the pivot by it, and drill into it. (In the demo data a calculated
+column cannot use the order ID, which is different on every row.)
 
 - Tick fields to add them: text fields become rows, numbers become a Sum. Drag
   fields between Rows and Columns, add pivot filters (their suggested values

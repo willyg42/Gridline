@@ -18,10 +18,14 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return model.AggregateResult{}, errors.New("unknown demo source")
 	}
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.AggregateResult{}, err
+	}
 	dimensions := make([]model.Column, len(spec.Dimensions))
 	for index, key := range spec.Dimensions {
 		baseKey, bucket := model.SplitDimension(key)
-		column, ok := demoColumn(baseKey)
+		column, ok := t.column(baseKey)
 		if !ok {
 			return model.AggregateResult{}, fmt.Errorf("unknown group column %q", key)
 		}
@@ -36,12 +40,12 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	conditions := append([]model.Filter(nil), spec.Filters...)
 	for _, measure := range spec.Measures {
 		if measure.Denominator != "" {
-			if _, ok := demoColumn(measure.Denominator); !ok {
+			if _, ok := t.column(measure.Denominator); !ok {
 				return model.AggregateResult{}, fmt.Errorf("unknown measure column %q", measure.Denominator)
 			}
 		}
 		if measure.TimeColumn != "" {
-			if column, ok := demoColumn(measure.TimeColumn); !ok || column.Type != "date" {
+			if column, ok := t.column(measure.TimeColumn); !ok || column.Type != "date" {
 				return model.AggregateResult{}, fmt.Errorf("column %q is not a date", measure.TimeColumn)
 			}
 		}
@@ -50,7 +54,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		}
 	}
 	for _, filter := range conditions {
-		column, ok := demoColumn(filter.Column)
+		column, ok := t.column(filter.Column)
 		if !ok {
 			return model.AggregateResult{}, fmt.Errorf("unknown filter column %q", filter.Column)
 		}
@@ -95,7 +99,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		involved[index], _ = model.SplitDimension(key)
 	}
 	byOrderID := dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
-	err := visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
+	err = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			return nil
 		}
@@ -250,13 +254,13 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	for _, measure := range spec.Measures {
 		column := model.Column{Label: "Rows", Type: "number"}
 		if measure.Column != "" {
-			column, _ = demoColumn(measure.Column)
+			column, _ = t.column(measure.Column)
 		}
 		resultType := column.Type
 		if strings.EqualFold(measure.Function, "count") || strings.EqualFold(measure.Function, "distinct") || strings.EqualFold(measure.Function, "ratio") {
 			resultType = "number"
 		}
-		denominator, _ := demoColumn(measure.Denominator)
+		denominator, _ := t.column(measure.Denominator)
 		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
 	}
 	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil

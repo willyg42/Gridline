@@ -29,13 +29,13 @@ func cycleWeight(index int64) int64 {
 // When the rows looked at depend on the order ID, which differs on every row,
 // a cycle stands only for itself, so each row counts once; summaries of such
 // views cover the first cycle of the table rather than all of it.
-func visitCycle(byOrderID bool, visit func(index int64, row map[string]any, weight int64) error) error {
+func (t table) visitCycle(byOrderID bool, visit func(index int64, row map[string]any, weight int64) error) error {
 	for index := int64(0); index < demoPeriod; index++ {
 		weight := int64(1)
 		if !byOrderID {
 			weight = cycleWeight(index)
 		}
-		if err := visit(index, Row(index), weight); err != nil {
+		if err := visit(index, t.row(index), weight); err != nil {
 			return err
 		}
 	}
@@ -96,8 +96,8 @@ const matchesCacheSize = 8
 // matchingRowsInCycle finds the matching rows of a view that does not depend
 // on the order ID. Row k of the filtered table (from 0) is then the cycle row
 // indexes[k%len] in cycle k/len.
-func matchingRowsInCycle(search string, searchColumns []string, filters []model.Filter) cycleMatches {
-	key := fmt.Sprintf("%q|%q|%#v", search, searchColumns, filters)
+func (t table) matchingRowsInCycle(search string, searchColumns []string, filters []model.Filter) cycleMatches {
+	key := fmt.Sprintf("%q|%q|%#v|%s", search, searchColumns, filters, t.signature)
 	matchesMutex.Lock()
 	cached, found := matchesCache[key]
 	matchesMutex.Unlock()
@@ -106,7 +106,7 @@ func matchingRowsInCycle(search string, searchColumns []string, filters []model.
 	}
 	var result cycleMatches
 	for index := int64(0); index < demoPeriod; index++ {
-		row := Row(index)
+		row := t.row(index)
 		if (search == "" || rowMatches(row, search, searchColumns)) && RowMatchesFilters(row, filters) {
 			result.indexes = append(result.indexes, index)
 			result.rows += cycleWeight(index)

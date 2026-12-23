@@ -23,7 +23,7 @@ func TestRelativeDateAndListFilters(t *testing.T) {
 }
 
 func TestDemoProjectionIgnoresWarehouseCalculatedKeys(t *testing.T) {
-	selected, err := selectDemoColumns([]string{"region", "__calculated__margin"})
+	selected, err := plainTable.selectColumns([]string{"region", "__calculated__margin"})
 	if err != nil {
 		t.Fatal(err)
 	}

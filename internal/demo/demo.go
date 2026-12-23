@@ -42,22 +42,26 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return model.QueryPage{}, errors.New("unknown demo source")
 	}
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.QueryPage{}, err
+	}
 	if spec.Unique {
 		return uniqueQuery(ctx, spec)
 	}
 	if spec.Sort == "" {
 		spec.Sort = "order_id"
 	}
-	if !validDemoColumn(spec.Sort) {
+	if !t.has(spec.Sort) {
 		return model.QueryPage{}, errors.New("unknown sort column")
 	}
 	for _, key := range spec.ThenBy {
-		if !validDemoColumn(key.Column) {
+		if !t.has(key.Column) {
 			return model.QueryPage{}, errors.New("unknown sort column")
 		}
 	}
 	for _, filter := range spec.Filters {
-		column, ok := demoColumn(filter.Column)
+		column, ok := t.column(filter.Column)
 		if !ok {
 			return model.QueryPage{}, fmt.Errorf("unknown filter column %q", filter.Column)
 		}
@@ -65,7 +69,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 			return model.QueryPage{}, err
 		}
 	}
-	selectedColumns, err := selectDemoColumns(spec.Columns)
+	selectedColumns, err := t.selectColumns(spec.Columns)
 	if err != nil {
 		return model.QueryPage{}, err
 	}
@@ -87,7 +91,7 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		if scan%4096 == 0 && ctx.Err() != nil {
 			return model.QueryPage{}, ctx.Err()
 		}
-		row := Row(scan)
+		row := t.row(scan)
 		scan++
 		if (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters) {
 			rows = append(rows, row)
@@ -123,16 +127,16 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 
 	next := scan
 	page := model.QueryPage{
-		Columns: selectedColumns, AvailableColumns: Columns, Rows: projectedRows, RowIDs: rowIDs, ApproximateRows: RowCount,
+		Columns: selectedColumns, AvailableColumns: t.columns, Rows: projectedRows, RowIDs: rowIDs, ApproximateRows: RowCount,
 		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
 		QueryID: fmt.Sprintf("demo-%x", start+int64(spec.Limit)), ElapsedMS: 42,
-		Warehouse: "DEMO_WH", CountMode: "exact",
+		Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
 	}
 	if next < end || (next < RowCount && len(rows) == spec.Limit) {
 		page.NextCursor = encodeCursor(next)
 	}
 	if start > 0 {
-		page.PreviousCursor = encodeCursor(previousPageStart(start, spec.Limit, spec.Search, spec.SearchColumns, spec.Filters))
+		page.PreviousCursor = encodeCursor(t.previousPageStart(start, spec.Limit, spec.Search, spec.SearchColumns, spec.Filters))
 	}
 	return page, nil
 }
@@ -140,8 +144,12 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
 	position := offset
 	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+		t, err := tableFor(spec.CalculatedColumns)
+		if err != nil {
+			return model.QueryPage{}, err
+		}
 		// Row N of a filtered view is the Nth matching row of the table.
-		matches := matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
+		matches := t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
 		if offset >= matches.rows {
 			offset = max(int64(0), matches.rows-int64(spec.Limit))
 		}
@@ -163,17 +171,18 @@ func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offs
 	return page, nil
 }
 
-func selectDemoColumns(requested []string) ([]model.Column, error) {
+func (t table) selectColumns(requested []string) ([]model.Column, error) {
 	if len(requested) == 0 {
-		return Columns, nil
+		return t.columns, nil
 	}
 	selected := make([]model.Column, 0, len(requested))
 	seen := make(map[string]bool, len(requested))
 	for _, key := range requested {
-		if strings.HasPrefix(key, "__calculated__") {
+		column, ok := t.column(key)
+		if !ok && strings.HasPrefix(key, "__calculated__") {
+			// A calculated column the request does not define is left out.
 			continue
 		}
-		column, ok := demoColumn(key)
 		if !ok {
 			return nil, fmt.Errorf("unknown projected column %q", key)
 		}
@@ -216,13 +225,13 @@ func (Provider) SourceColumns(_ context.Context, source string) ([]model.Column,
 	return Columns, nil
 }
 
-func previousPageStart(start int64, limit int, search string, searchColumns []string, filters []model.Filter) int64 {
+func (t table) previousPageStart(start int64, limit int, search string, searchColumns []string, filters []model.Filter) int64 {
 	if search == "" && len(filters) == 0 {
 		return max(0, start-int64(limit))
 	}
 	matches := 0
 	for index := start - 1; index >= max(0, start-maximumFilterScan); index-- {
-		row := Row(index)
+		row := t.row(index)
 		if (search == "" || rowMatches(row, search, searchColumns)) && RowMatchesFilters(row, filters) {
 			matches++
 			if matches == limit {
@@ -405,16 +414,7 @@ func decodeCursor(cursor string) (int64, error) {
 	return offset, nil
 }
 
-func validDemoColumn(key string) bool {
-	_, ok := demoColumn(key)
-	return ok
-}
-
+// demoColumn finds a generated column by key.
 func demoColumn(key string) (model.Column, bool) {
-	for _, column := range Columns {
-		if column.Key == key {
-			return column, true
-		}
-	}
-	return model.Column{}, false
+	return plainTable.column(key)
 }

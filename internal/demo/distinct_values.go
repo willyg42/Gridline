@@ -18,7 +18,11 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return model.DistinctValueResult{}, errors.New("unknown demo source")
 	}
-	if _, found := demoColumn(spec.Column); !found {
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.DistinctValueResult{}, err
+	}
+	if _, found := t.column(spec.Column); !found {
 		return model.DistinctValueResult{}, fmt.Errorf("unknown distinct-value column %q", spec.Column)
 	}
 	started := time.Now()
@@ -28,7 +32,7 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	// One cycle, each row counted as the rows it stands for, covers the table.
 	// Order IDs are each on one row, so a list of them counts each once.
 	byOrderID := dependsOnOrderID(spec.RowSearch, spec.RowSearchColumns, spec.Filters, spec.Column)
-	_ = visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
+	_ = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 		if (spec.RowSearch != "" && !rowMatches(row, spec.RowSearch, spec.RowSearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			return nil
 		}
