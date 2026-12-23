@@ -123,7 +123,11 @@ test("a chip reads column, condition, and value", () => {
 
 test("a range chip shows both ends and a valueless one shows none", () => {
 	const column = { label: "Net sales", type: "currency" };
-	assert.equal(describeFilter({ column: "n", operator: "between", value: "100", valueTo: "200" }, column), "Net sales Between 100 and 200");
+	assert.equal(describeFilter({ column: "n", operator: "between", value: "100", valueTo: "200" }, column), "Net sales Between $100 and $200");
+	assert.equal(describeFilter({ column: "n", operator: "greater_than", value: "35000" }, column), "Net sales Greater than $35,000", "an amount reads as one");
+	assert.equal(describeFilter({ column: "n", operator: "less_than", value: "12.5" }, column), "Net sales Less than $12.50");
+	assert.equal(describeFilter({ column: "t", operator: "greater_than", value: "1000" }, { label: "Transactions", type: "number" }), "Transactions Greater than 1,000");
+	assert.equal(describeFilter({ column: "t", operator: "equals", value: "2.125" }, { label: "Transactions", type: "number" }), "Transactions Equals 2.125");
 	assert.equal(describeFilter({ column: "n", operator: "is_blank", value: "stale" }, column), "Net sales Is blank");
 });
 

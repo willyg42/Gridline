@@ -20,7 +20,7 @@ import { renderFilterControls } from "./filters-panel.js";
 import { loadAsyncExactCount } from "./row-count.js";
 import { newCursorHistory } from "./paging.js";
 import { freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
-import { duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
+import { cancelledWorksheetTarget, duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 import { openSheetTabMenu } from "./sheet-tab-menu.js";
 import { normalizeNames } from "./defined-names.js";
 import { renderNameOptions } from "./name-manager.js";
@@ -192,6 +192,7 @@ function showWorksheet(sheet) {
 		// Nothing to draw yet: clear the previous worksheet's banners and filter chips.
 		elements.pivotBanner.hidden = true;
 		renderFilterControls();
+		elements.cancelNewWorksheet.hidden = !cancelTarget();
 		actions.showSourceSetup();
 	}
 }
@@ -216,12 +217,34 @@ export function switchWorksheet(id) {
 	showWorksheet(state.worksheets.find((sheet) => sheet.id === id));
 }
 
+// The sheet last added with +, and the sheet it was added from, so choosing
+// no table (Cancel or Escape) goes back.
+let addedWorksheet = null;
+
 function addWorksheet() {
 	actions.invalidateAsyncRequests();
 	captureActiveRuntime();
 	const sheet = createWorksheet(nextWorksheetNumber(state.worksheets));
+	addedWorksheet = { id: sheet.id, returnTo: state.activeWorksheetId };
 	state.worksheets.push(sheet);
 	showWorksheet(sheet);
+}
+
+function cancelTarget() {
+	return cancelledWorksheetTarget(state.worksheets, addedWorksheet, state.activeWorksheetId, Boolean(state.source));
+}
+
+// cancelNewWorksheet removes a sheet just added with + that has no table yet
+// and shows the sheet it was added from. It reports whether it did.
+export function cancelNewWorksheet() {
+	const target = cancelTarget();
+	if (!target) return false;
+	actions.invalidateAsyncRequests();
+	state.worksheets = state.worksheets.filter((sheet) => sheet.id !== addedWorksheet.id);
+	addedWorksheet = null;
+	state.activeWorksheetId = "";
+	switchWorksheet(target);
+	return true;
 }
 
 // openSheetMenu makes the sheet active (every action below works on the active
@@ -293,6 +316,13 @@ export function registerWorksheetEvents() {
 	elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());
 	elements.confirmDeleteWorksheet.addEventListener("click", confirmDeleteWorksheet);
 	elements.addSheet.addEventListener("click", addWorksheet);
+	elements.cancelNewWorksheet.addEventListener("click", cancelNewWorksheet);
+	elements.sourceSetup.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal")) return;
+		// A search box with text clears it first, as it does anywhere.
+		if (event.target?.type === "search" && event.target.value) return;
+		if (cancelNewWorksheet()) event.preventDefault();
+	});
 	elements.pivotRelink?.addEventListener("click", relinkPivot);
 	elements.sheetNameInput.addEventListener("blur", () => finishWorksheetRename(true));
 	elements.sheetNameInput.addEventListener("keydown", (event) => {

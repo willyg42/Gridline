@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	drillDetailFilters, drillDetailName, nextWorksheetNumber, renamedWorksheetName, uniqueWorksheetName, worksheetAfterDelete,
+	cancelledWorksheetTarget, drillDetailFilters, drillDetailName, nextWorksheetNumber, renamedWorksheetName, uniqueWorksheetName, worksheetAfterDelete,
 } from "./worksheet-names.js";
 
 const sheets = (...names) => names.map((name) => ({ name }));
@@ -134,4 +134,15 @@ test("drilling into a fiscal year, quarter or period selects the dates it covers
 	assert.equal(bucketRange("2026-04-01", "fq4"), null);
 	const filters = drillDetailFilters([{ dimension: "business_date@fq4", value: "FY2027 Q2" }]);
 	assert.deepEqual(filters, [{ column: "business_date", operator: "between", value: "2026-07-01", valueTo: "2026-09-30" }]);
+});
+
+test("a sheet just added can be cancelled back to the sheet it was added from", () => {
+	const sheets = [{ id: "a" }, { id: "b" }];
+	const added = { id: "b", returnTo: "a" };
+	assert.equal(cancelledWorksheetTarget(sheets, added, "b", false), "a");
+	assert.equal(cancelledWorksheetTarget(sheets, added, "b", true), null, "not once it has a table");
+	assert.equal(cancelledWorksheetTarget(sheets, added, "a", false), null, "not while another sheet is showing");
+	assert.equal(cancelledWorksheetTarget([{ id: "b" }], added, "b", false), null, "not the only sheet");
+	assert.equal(cancelledWorksheetTarget([{ id: "b" }, { id: "c" }], added, "b", false), null, "not when the sheet it came from has gone");
+	assert.equal(cancelledWorksheetTarget(sheets, null, "b", false), null);
 });

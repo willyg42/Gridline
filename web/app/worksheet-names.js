@@ -91,6 +91,16 @@ export function worksheetAfterDelete(remaining, deletedIndex) {
 	return remaining[Math.min(deletedIndex, remaining.length - 1)];
 }
 
+// cancelledWorksheetTarget is the sheet to go back to when a sheet just added
+// with + is cancelled before it has any data: the sheet that was open before,
+// or null when there is nothing to cancel (another sheet is showing, the sheet
+// it came from has gone, or the new sheet is the only one).
+export function cancelledWorksheetTarget(worksheets, added, activeId, hasData) {
+	if (!added || added.id !== activeId || hasData || worksheets.length < 2) return null;
+	if (!worksheets.some((sheet) => sheet.id === added.id)) return null;
+	return worksheets.some((sheet) => sheet.id === added.returnTo) ? added.returnTo : null;
+}
+
 // duplicatedWorksheet is a copy of a worksheet with new ids, named "<name> copy"
 // (numbered if that is taken). Every id inside it, including ones other objects
 // point at, is replaced, so the copy shares nothing with the original.

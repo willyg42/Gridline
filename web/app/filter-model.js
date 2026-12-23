@@ -124,6 +124,19 @@ export function filterValueText(value, columnType) {
 	return value;
 }
 
+// chipNumberText is an amount as a chip shows it: with thousands separators, a
+// currency sign for a currency column, and cents only where there are some
+// ($35,000, $12.50, 1,250). A percent reads as in its box.
+function chipNumberText(value, columnType) {
+	if (columnType === "percent" || value === "" || !Number.isFinite(Number(value))) return filterValueText(value, columnType);
+	const number = Number(value);
+	if (columnType === "currency") {
+		const cents = !Number.isInteger(number);
+		return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 4 : 0 }).format(number);
+	}
+	return new Intl.NumberFormat("en-US", { maximumFractionDigits: 10 }).format(number);
+}
+
 export function valueLabelFor(operator) {
 	return operator === "last_n_days" ? "Days" : "Value";
 }
@@ -136,7 +149,7 @@ export function filterHint(columnType, operator) {
 // describeFilter is the text of a condition's chip, such as "Region Equals Central".
 // The column is optional: a column that no longer exists is shown by its key.
 export function describeFilter(filter, column) {
-	const shown = (entry) => (numericTypes.includes(column?.type) ? filterValueText(entry, column.type) : entry);
+	const shown = (entry) => (numericTypes.includes(column?.type) ? chipNumberText(entry, column.type) : entry);
 	let value = filterUsesRangeInput(filter.operator) ? `${shown(filter.value)} and ${shown(filter.valueTo)}` : filterNeedsValue(filter.operator) ? shown(filter.value) : "";
 	if (filter.operator === "in_list") {
 		const values = listValues(filter).map((entry) => valueText(entry, column?.type));

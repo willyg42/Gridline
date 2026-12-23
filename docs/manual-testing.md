@@ -374,6 +374,8 @@ happen. Anything else is a finding.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such.
+  A Net sales greater than 35000 condition reads *Net sales Greater than
+  $35,000* on its chip.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
   the searched columns, and the search-column picker explains its scope and
   cost.
@@ -497,6 +499,8 @@ happen. Anything else is a finding.
 - Add, rename (double-click or the menu), duplicate, move and delete worksheets
   from the tab strip and its right-click menu. A duplicate is independent of its
   original. Delete asks first and the last worksheet cannot be deleted.
+- Click **+**, then press Escape (or Cancel) before choosing a table: the new
+  tab goes and the worksheet you were on comes back as it was.
 - Reload the page: worksheets, order, names, edits, filters, sorts and layout
   return. The "Saved in this browser" label is accurate.
 - File › Save downloads a `.gridline` file named after the renamed first
