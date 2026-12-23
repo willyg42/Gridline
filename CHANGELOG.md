@@ -112,6 +112,12 @@ tags.
 
 ### Fixed
 
+- Unique rows that cannot be shown leave the grid as it was, with a message
+  saying why (such as "Every Order ID is different"), instead of turning it
+  into "These rows could not be loaded" with a Try again button that kept
+  failing.
+- A worked-out number in a text or date column shows at most 15 significant
+  digits, as a number column does: `0.3`, not `0.30000000000000004`.
 - A whole-column formula such as `=SUMIFS(E:E, B:B, ">=2026-09-01")` on a
   table of more than 100 million rows no longer quietly adds up only the
   loaded rows until a whole-table read has been agreed to elsewhere. It asks
