@@ -92,6 +92,8 @@ export async function run(page, baseUrl) {
 		await page.until("$('zoomLevel').value === '100' && $('gridWrap').style.zoom === ''", "the + button to step up to 100%");
 		await page.eval("$('zoomInButton').click(); $('zoomInButton').click(); $('zoomInButton').click(); true");
 		await page.until("$('zoomLevel').value === '150' && $('gridWrap').style.zoom === '1.5'", "150%");
+		// The workbook is written to browser storage in the background.
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
 		await page.reload();
 		await page.eval(helpers);
 		await page.until("dataRows().length > 3 && $('zoomLevel').value === '150' && $('gridWrap').style.zoom === '1.5'", "the zoom to survive a reload");
