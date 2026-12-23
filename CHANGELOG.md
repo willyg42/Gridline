@@ -124,6 +124,10 @@ tags.
   a SUMIFS on the same rows disagreed. They now all count every row. A filtered
   view also pages and jumps (Ctrl+Down) through every matching row, ending at
   the matching-row count.
+- A pivot can show the same field as a value twice, such as Sum of Net sales
+  beside the same sum as a % difference from the previous column. Adding it a
+  second time was refused, and a pivot that had it failed with "aggregate
+  measures must be unique" while the old result stayed on screen.
 - A filter on a percentage column reads `30%` as 0.3, as a cell does, instead
   of quietly filtering for 30. Amount filters also take `1,250`, `$1,250.50`
   and `(40)`; chips show percentages as percentages; and a value that isn't a
