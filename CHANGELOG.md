@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Pivot values can be a **Count distinct** of any field (how many different
+  restaurants, customers or statuses) or the **Median** of a number field,
+  worked out in Snowflake with COUNT(DISTINCT …) and MEDIAN, including with a
+  value's condition.
 - Pivot dates grouped by week, month, quarter or year read as periods (*Oct
   2025*, *Q4 2025*, *Week of Oct 27, 2025*) instead of the period's first day,
   in the grid and in charts, and still sort by date. A renamed value is headed

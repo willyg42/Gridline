@@ -473,8 +473,13 @@ and calculated columns; the data worksheet is left as it was.
   fields between Rows and Columns, add pivot filters (their suggested values
   come from the rows the pivot covers: the worksheet's filters and search and
   the pivot's filters on other columns), and use up to eight
-  values (Count, Sum, Average, Min or Max), each with its own format and Show
-  as setting (% of grand, row or column total).
+  values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
+  its own format and Show as setting (% of grand, row or column total).
+  Count distinct counts the different values of any field, such as how many
+  restaurants sold in a region; Median is the middle value of a number field.
+  Snowflake works both out for every row, total and grand total; subtotals of
+  nested rows are left blank for them, as for an average, because they cannot
+  be added up from the rows beneath.
 - **Lookup columns.** A calculated column can bring in a column of another table
   by an exact match on a key:
   `=LOOKUP([Region], "FINANCE.REF.REGIONS", "REGION_CODE", "MANAGER")`. The table is

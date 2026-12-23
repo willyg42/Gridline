@@ -221,7 +221,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	seenMeasures := make(map[string]bool, len(spec.Measures))
 	for index, measure := range spec.Measures {
 		function := strings.ToLower(strings.TrimSpace(measure.Function))
-		if function != "count" && function != "sum" && function != "average" && function != "min" && function != "max" && function != "ratio" {
+		if function != "count" && function != "distinct" && function != "sum" && function != "average" && function != "median" && function != "min" && function != "max" && function != "ratio" {
 			return fmt.Errorf("unsupported aggregate function %q", measure.Function)
 		}
 		column := strings.TrimSpace(measure.Column)
@@ -589,9 +589,12 @@ func AggregateColumnLabel(measure AggregateMeasure, column Column, denominatorLa
 		}
 		return label
 	}
-	if function == "average" {
+	switch function {
+	case "average":
 		function = "Average"
-	} else {
+	case "distinct":
+		function = "Distinct count"
+	default:
 		function = strings.ToUpper(function[:1]) + function[1:]
 	}
 	label := function + " of " + name

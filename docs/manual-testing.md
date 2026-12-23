@@ -435,6 +435,9 @@ happen. Anything else is a finding.
 
 - Pivot creates a worksheet, runs in Snowflake, and refreshes when its data
   worksheet's filters change (or says it is no longer following).
+- A value of Count distinct of Restaurant by Region gives each region's number
+  of different restaurants (the grand total is the whole table's, not the sum
+  of the regions); Median of Transactions sits between its Minimum and Maximum.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
 - With Region in Rows, Business date by month in Columns and Sum of Net sales,

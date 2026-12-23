@@ -347,6 +347,31 @@ func TestOffsetQueryExecutionMapsRowsAndBoundedCursors(t *testing.T) {
 	}
 }
 
+func TestPivotDistinctCountAndMedian(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	spec := model.PivotSpec{
+		Rows: []string{"region"}, Limit: 100,
+		Measures: []model.AggregateMeasure{
+			{Function: "distinct", Column: "status"},
+			{Function: "median", Column: "net_sales"},
+			{Function: "distinct", Column: "status", When: &model.Filter{Column: "net_sales", Operator: "greater_than", Value: "100"}},
+		},
+	}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		`COUNT(DISTINCT "STATUS") AS "__measure_0"`,
+		`MEDIAN(TO_DOUBLE("NET_SALES")) AS "__measure_1"`,
+		`COUNT(DISTINCT CASE WHEN "NET_SALES" > TO_DOUBLE(?) THEN "STATUS" END) AS "__measure_2"`,
+	} {
+		if !strings.Contains(plan.SQL, expected) {
+			t.Fatalf("pivot query missing %q:\n%s", expected, plan.SQL)
+		}
+	}
+}
+
 func TestPivotMeasureConditionIsAnAggregateOfACaseExpression(t *testing.T) {
 	provider := pivotTestProvider(nil)
 	spec := model.PivotSpec{

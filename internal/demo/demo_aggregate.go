@@ -72,13 +72,24 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		firstDate   map[string]string
 		firstSum    map[string]float64
 		dates       map[string]map[string]bool
+		// For a distinct count, the values seen (by order ID, how many rows met
+		// the conditions, since every ID is its own); for a median, each value
+		// with the rows it stands for.
+		distinct map[string]map[string]bool
+		weighted map[string][]weightedNumber
 	}
 	groups := make(map[string]*accumulator)
 	// One cycle of the demo table, each row counted as the rows it stands for,
 	// covers all of it (see cycle.go).
 	involved := append([]string(nil), spec.Dimensions...)
 	for _, measure := range spec.Measures {
-		involved = append(involved, measure.Column, measure.Denominator, measure.TimeColumn)
+		column := measure.Column
+		// Every row has its own order ID, so counting distinct ones counts the
+		// matching rows, which the repeating rows answer for.
+		if strings.EqualFold(measure.Function, "distinct") && column == "order_id" {
+			column = ""
+		}
+		involved = append(involved, column, measure.Denominator, measure.TimeColumn)
 	}
 	for index, key := range involved {
 		involved[index], _ = model.SplitDimension(key)
@@ -105,7 +116,8 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		group := groups[key]
 		if group == nil {
 			group = &accumulator{values: values, count: map[string]int64{}, sum: map[string]float64{}, min: map[string]float64{}, max: map[string]float64{},
-				denominator: map[string]float64{}, lastDate: map[string]string{}, lastSum: map[string]float64{}, firstDate: map[string]string{}, firstSum: map[string]float64{}, dates: map[string]map[string]bool{}}
+				denominator: map[string]float64{}, lastDate: map[string]string{}, lastSum: map[string]float64{}, firstDate: map[string]string{}, firstSum: map[string]float64{}, dates: map[string]map[string]bool{},
+				distinct: map[string]map[string]bool{}, weighted: map[string][]weightedNumber{}}
 			groups[key] = group
 		}
 		for _, measure := range spec.Measures {
@@ -115,7 +127,16 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			measureKey := model.AggregateColumnKey(measure)
 			first := group.count[measureKey] == 0
 			group.count[measureKey] += weight
-			if strings.ToLower(measure.Function) == "count" {
+			switch strings.ToLower(measure.Function) {
+			case "count":
+				continue
+			case "distinct":
+				if measure.Column != "order_id" {
+					if group.distinct[measureKey] == nil {
+						group.distinct[measureKey] = map[string]bool{}
+					}
+					group.distinct[measureKey][fmt.Sprint(row[measure.Column])] = true
+				}
 				continue
 			}
 			numeric, err := strconv.ParseFloat(fmt.Sprint(row[measure.Column]), 64)
@@ -124,6 +145,9 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			}
 			weighted := numeric * float64(weight)
 			group.sum[measureKey] += weighted
+			if strings.EqualFold(measure.Function, "median") {
+				group.weighted[measureKey] = append(group.weighted[measureKey], weightedNumber{value: numeric, rows: weight})
+			}
 			if measure.Denominator != "" {
 				divisor, err := strconv.ParseFloat(fmt.Sprint(row[measure.Denominator]), 64)
 				if err != nil {
@@ -206,6 +230,14 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				}
 			case "average":
 				group.values[measureKey] = group.sum[measureKey] / float64(group.count[measureKey])
+			case "distinct":
+				if measure.Column == "order_id" {
+					group.values[measureKey] = group.count[measureKey]
+				} else {
+					group.values[measureKey] = int64(len(group.distinct[measureKey]))
+				}
+			case "median":
+				group.values[measureKey] = weightedMedian(group.weighted[measureKey])
 			case "min":
 				group.values[measureKey] = group.min[measureKey]
 			case "max":
@@ -221,11 +253,40 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			column, _ = demoColumn(measure.Column)
 		}
 		resultType := column.Type
-		if strings.EqualFold(measure.Function, "count") || strings.EqualFold(measure.Function, "ratio") {
+		if strings.EqualFold(measure.Function, "count") || strings.EqualFold(measure.Function, "distinct") || strings.EqualFold(measure.Function, "ratio") {
 			resultType = "number"
 		}
 		denominator, _ := demoColumn(measure.Denominator)
 		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
 	}
 	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
+}
+
+// weightedMedian is the middle value of numbers that each stand for several
+// rows, as MEDIAN would give over those rows: the mean of the two middle rows
+// when the count is even. It is nil when there are none.
+func weightedMedian(numbers []weightedNumber) any {
+	var total int64
+	for _, number := range numbers {
+		total += number.rows
+	}
+	if total == 0 {
+		return nil
+	}
+	sorted := append([]weightedNumber(nil), numbers...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].value < sorted[j].value })
+	// at is the value of the row in that place (counting from 0) in sorted order.
+	at := func(place int64) float64 {
+		for _, number := range sorted {
+			if place < number.rows {
+				return number.value
+			}
+			place -= number.rows
+		}
+		return sorted[len(sorted)-1].value
+	}
+	if total%2 == 1 {
+		return at(total / 2)
+	}
+	return (at(total/2-1) + at(total/2)) / 2
 }
