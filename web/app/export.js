@@ -15,6 +15,7 @@ import { exportRows } from "./large-export-client.js";
 import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits } from "./edits-export.js";
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -160,6 +161,11 @@ function exportLabel() {
 
 async function exportAll(format = "csv") {
 	if (!state.page || elements.exportAllItems.some((item) => isUnavailable(item))) return;
+	// A blank sheet has no table to read every row of; Export view as CSV has all of it.
+	if (isBlankSheetSource(state.source)) {
+		actions.showToast("A blank sheet has no Snowflake table to export. Use Export view as CSV, which has every cell.");
+		return;
+	}
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {
