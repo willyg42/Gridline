@@ -99,7 +99,7 @@
 		const sorted = config.sort === "value" && ["bar", "stacked_bar", "pie", "donut"].includes(config.type);
 		const allCategories = sorted ? leaves.map((node) => [node, orderOf(node)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([node]) => node) : leaves;
 		const allSeries = matrix.columns || [];
-		const categories = allCategories.slice(0, maxCategories).map((node) => ({
+		let categories = allCategories.slice(0, maxCategories).map((node) => ({
 			key: node.key,
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
@@ -109,7 +109,7 @@
 		// Without column fields the pivot has one column, so each value is a series named for it.
 		const onlyTotal = allSeries.length === 1 && !(allSeries[0].path || []).length;
 		const allPlotted = allSeries.flatMap((column) => plotted.map((index) => [column, index]));
-		const series = allPlotted.slice(0, maxSeries).map(([column, index]) => {
+		let series = allPlotted.slice(0, maxSeries).map(([column, index]) => {
 			const item = matrix.measures[index];
 			const key = matrix.aggregateKey(item);
 			return {
@@ -126,6 +126,46 @@
 				}),
 			};
 		});
+		let truncatedCategories = allCategories.length > categories.length;
+		let truncatedSeries = allPlotted.length > series.length;
+		// A line of Region then Week, with no column fields, is a line per region
+		// across the weeks, not one line running through every region in turn.
+		if (config.type === "line" && plotted.length === 1 && onlyTotal && leaves.some((node) => (node.path || []).length >= 2)) {
+			const column = allSeries[0];
+			const partKey = (parts) => JSON.stringify(parts.map((part) => [part.dimension, part.value]));
+			const label = (parts) => (matrix.labelFor ? matrix.labelFor(parts) : parts.map((part) => part.value).join(" · "));
+			const innerParts = new Map();
+			const outerParts = new Map();
+			const leafAt = new Map();
+			for (const node of leaves) {
+				const path = node.path || [];
+				const inner = path.slice(-1);
+				const outer = path.slice(0, -1);
+				const innerKey = partKey(inner);
+				const outerKey = partKey(outer);
+				if (!innerParts.has(innerKey)) innerParts.set(innerKey, inner);
+				if (!outerParts.has(outerKey)) outerParts.set(outerKey, outer);
+				leafAt.set(`${outerKey}\u001f${innerKey}`, node);
+			}
+			const innerList = [...innerParts.entries()];
+			const outerList = [...outerParts.entries()];
+			categories = innerList.slice(0, maxCategories).map(([key, parts]) => ({ key, label: label(parts), path: parts.map((part) => ({ ...part })) }));
+			series = outerList.slice(0, maxSeries).map(([outerKey, parts]) => ({
+				key: outerKey,
+				label: label(parts),
+				path: parts.map((part) => ({ ...part })),
+				measureIndex: config.measureIndex,
+				measure: shownMeasureOf(measure, measureKey),
+				values: categories.map((category) => {
+					const node = leafAt.get(`${outerKey}\u001f${category.key}`);
+					if (!node) return null;
+					const value = matrix.shownValue ? matrix.shownValue(measure, node.key, column.key) : matrix.cells.get(`${node.key}\u001f${column.key}`)?.[measureKey];
+					return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+				}),
+			}));
+			truncatedCategories = innerList.length > categories.length;
+			truncatedSeries = outerList.length > series.length;
+		}
 		const total = matrix.grandTotal?.[measureKey];
 		const numberOrNull = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null);
 		// Each category's own total (the pivot's row total), for one-slice-per-row charts.
@@ -153,8 +193,8 @@
 			totals,
 			points,
 			total: Number.isFinite(Number(total)) ? Number(total) : null,
-			truncatedCategories: allCategories.length > categories.length,
-			truncatedSeries: allPlotted.length > series.length,
+			truncatedCategories,
+			truncatedSeries,
 		};
 	}
 

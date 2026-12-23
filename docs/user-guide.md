@@ -618,7 +618,9 @@ starts it again.
 
 **Chart** makes a bar, stacked bar, line, pie, donut, scatter or KPI chart from
 the pivot on the current worksheet. Rows become categories, columns become
-series, and you choose the value. Titles, legends, labels and widths are saved;
+series, and you choose the value. A line chart of two row fields and no column
+fields, such as Region then Business date by week, draws a line per region
+across the weeks. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A value shown as
 a share of a total, a difference, a running total, a moving average or the
 change from last year (its **Show values as**) is drawn that way, in percent

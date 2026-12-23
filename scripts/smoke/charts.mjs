@@ -267,6 +267,27 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("charts Region then month as a line per region", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "a Region then month pivot");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartTitle').value = 'By region'; $('chartForm').requestSubmit(); true");
+		const card = "[...document.querySelectorAll('#chartDock .chart-card')].find((item) => item.querySelector('header strong').textContent === 'By region')";
+		await page.until(`Boolean(${card}?.querySelector('path[stroke]'))`, "the lines");
+		const lines = await page.eval(`({ lines: ${card}.querySelectorAll('path[stroke]').length, legend: [...${card}.querySelectorAll('.chart-legend b')].map((b) => b.textContent), first: ${card}.querySelector('.chart-axis-label:last-of-type')?.textContent })`);
+		assert(lines.lines === 6 && lines.legend.includes("Central") && lines.legend.includes("West"), `a line per region: ${JSON.stringify(lines)}`);
+		await page.eval(`${card}.querySelector('.chart-card-header button:last-child').click(); $('exitPivotButton').click(); true`);
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("resizes and collapses the chart dock, and keeps both in the workbook", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

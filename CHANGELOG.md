@@ -13,6 +13,8 @@ tags.
   right-aligned and add up in the status bar. It is kept with the workbook and
   its files and never reads from or writes to Snowflake, so filters, pivots,
   charts, search and refresh are unavailable on it and say why.
+- A line chart of two row fields (Region, then week) draws a line per region
+  across the weeks, instead of one line running through every region in turn.
 - Bar, stacked bar and line charts can plot up to three more of the pivot's
   values (**Also plot**), each its own series, and a bar chart can draw them as
   lines over the bars: a combo chart of actual and its moving average, or this
