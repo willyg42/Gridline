@@ -146,6 +146,22 @@ tags.
 
 - A new calculated column that returns labels is typed as Text (and
   left-aligned) until you choose a Type, rather than always starting as Number.
+- A pivot value on automatic decimals keeps its decimals: an average ticket
+  reads $16.84, not $17, and a selection of such cells sums to what they show.
+- In the demo data, a calculated number column sorts by number, not as text
+  ($45.32 above $9.97).
+- Pivot from a Unique rows sheet works: the new pivot worksheet keeps the
+  filters but not the sort or filters on the row count.
+- "Difference from the previous row" compares rows along the innermost row
+  field and leaves outer subtotals blank, rather than comparing one region with
+  the next. Its tooltip shows formatted amounts.
+- Moving averages and other worked-out pivot values on automatic format show
+  two decimals, the same before and after a reload.
+- Escape cancels a new worksheet straight after clicking +, and the table search
+  has focus.
+- Typing on a pivot explains why nothing changed even before a cell is selected.
+- Copy as picture says to use Download PNG when the browser refuses a picture
+  on the clipboard.
 - Each pivot value's × button is named for screen readers by the value it
   removes ("Remove Average of Labor %"), not "Remove value".
 - Agreeing to read a very large table for one thing no longer agrees to every

@@ -86,7 +86,7 @@ function fillTime(cell, measure, key, type, context) {
 	const result = context.time?.();
 	if (!result || result.reason || result.value === undefined || result.value === null) {
 		cell.textContent = "—";
-		cell.title = result?.reason || "Shown for the periods of a month, quarter, year or fiscal period field, not for totals";
+		cell.title = result?.reason || "Shown for each period of a day, week, month, quarter, year or fiscal period field, not for its totals";
 		return;
 	}
 	const format = measureFormat(measure);
@@ -95,7 +95,11 @@ function fillTime(cell, measure, key, type, context) {
 		fillVariance(cell, measure, key, result.value, { base: result.base }, type, format, choice);
 		return;
 	}
-	show(cell, result.value, type, "", format);
+	// An average over periods is rarely whole: on Automatic it keeps two decimals
+	// rather than every digit, the same before and after a reload.
+	const fractional = !Number.isInteger(Number(result.value));
+	const shown = format || !fractional || type !== "number" ? format : { decimals: 2 };
+	show(cell, result.value, type, "", shown);
 }
 
 // fillVariance shows how a value differs from another value in the same cell, or from the
@@ -108,6 +112,13 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		return;
 	}
 	const fromRow = measure.showAs.endsWith("PreviousRow");
+	if (fromRow && context.outerRow) {
+		// Compared row by row along the innermost field (month after month), as a spreadsheet
+		// pivot does; an outer subtotal (one region against the next) is left blank.
+		cell.textContent = "";
+		cell.title = "Compared along the innermost row field; subtotals of outer fields are left blank";
+		return;
+	}
 	const base = context.base !== undefined ? context.base : choice.needsValue ? context.source?.[measure.compareTo] : (fromRow ? context.previousRow : context.previous)?.[key];
 	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove });
 	if (!result) {
@@ -122,7 +133,12 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	cell.textContent = `${sign}${cell.textContent}${mark}`;
 	if (result.favourable !== null) cell.classList.add(result.favourable ? "variance-favourable" : "variance-unfavourable");
 	if (result.flagged) cell.classList.add("variance-flag");
-	cell.title = `${result.favourable === null ? "No change" : result.favourable ? "Favourable" : "Unfavourable"}${result.flagged ? ", at or over the flag threshold" : ""}: ${value} compared with ${base}`;
+	const shown = (amount) => {
+		const scratch = document.createElement("td");
+		actions.setCellContent(scratch, Number(amount), type, "", format);
+		return scratch.textContent;
+	};
+	cell.title = `${result.favourable === null ? "No change" : result.favourable ? "Favourable" : "Unfavourable"}${result.flagged ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -356,7 +372,7 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = "pivot-value";
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				if (source && node.leaf) {
 					cell.title = "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -369,7 +385,7 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
 				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 				row.append(cell);
 			}
