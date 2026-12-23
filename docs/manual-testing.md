@@ -441,6 +441,9 @@ happen. Anything else is a finding.
   worksheet's filters change (or says it is no longer following).
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
+- Clicking a pivot value and pressing Shift+Down selects two cells; the status
+  bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
+  lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
 - With Region in Rows, Business date by month in Columns and Sum of Net sales,
   Trend › Line adds "Trend · Sum of Net sales" with a line in every row and the
   grand total, without a new query; hovering one reads "From … to …; high …,

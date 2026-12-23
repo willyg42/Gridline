@@ -17,6 +17,7 @@ import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows } from "./grid-render.js";
 import { renderFreshness } from "./freshness.js";
 import { renderNoRows } from "./no-rows.js";
+import { renderPivotSelection } from "./pivot-selection.js";
 import { renderUniqueRowsButton } from "./unique-rows.js";
 
 function disableFormattingForSummary() {
@@ -36,7 +37,7 @@ function renderPivotSummary() {
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
 	elements.visibleRows.textContent = `${number.format(state.pivotResult.leaf.rows.length)} leaf cells${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
-	elements.selectionSummary.textContent = "Pivot table · double-click a value for detail rows";
+	renderPivotSelection();
 	disableFormattingForSummary();
 	renderFilterControls();
 }

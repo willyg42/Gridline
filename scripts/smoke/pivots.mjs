@@ -258,6 +258,35 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("selects pivot cells, adds them up in the status bar and copies them", async () => {
+		await page.eval(`(async () => {
+			$('clearPivotButton').click(); await wait(50);
+			$('pivotButton').click(); await pivotReady();
+			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "a Region pivot");
+		const seen = await page.eval(`(() => {
+			const values = [...document.querySelectorAll('#gridBody td.pivot-value')];
+			values[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+			document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+			$('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true, cancelable: true }));
+			const picked = document.querySelectorAll('#gridBody td.range-selected').length;
+			const summary = $('selectionSummary').textContent;
+			const data = new DataTransfer();
+			const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data });
+			$('gridWrap').dispatchEvent(copy);
+			const first = Number(values[0].dataset.value), second = Number(values[1].dataset.value);
+			return { picked, summary, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], sum: first + second };
+		})()`);
+		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
+		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
+		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
+		await page.eval("$('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("updates the pivot by itself while fields change, until that is turned off", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'on'); true");
 		await page.eval(`(async () => {
