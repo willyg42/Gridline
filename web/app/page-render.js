@@ -9,7 +9,8 @@ import { currentResultSize, renderMatchingCount, renderPagination } from "./row-
 import { describeGrid } from "./grid-a11y.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
-import { renderPivotGrid } from "./pivot-grid.js";
+import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
+import { isPivotActive } from "./worksheet-state.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
 import { setFormattingControlsDisabled } from "./format-toolbar.js";
@@ -75,9 +76,18 @@ export function render() {
 	elements.grid.setAttribute?.("aria-label", elements.connectedTableName?.value || "Data grid");
 	renderMatchingCount();
 	renderUniqueRowsButton();
-	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult));
-	elements.pivotBanner.hidden = !state.pivotResult;
+	const pivotPending = !state.pivotResult && isPivotActive(state.pivot);
+	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult) || pivotPending);
+	elements.pivotBanner.hidden = !state.pivotResult && !pivotPending;
 	renderNoRows();
+	// The rows behind a pivot are not what a pivot worksheet shows, so until the
+	// pivot arrives the grid says it is building rather than showing them.
+	if (pivotPending) {
+		applyOutlineDepth(0);
+		renderPivotPending();
+		disableFormattingForSummary();
+		return;
+	}
 	if (state.pivotResult) {
 		// A pivot has no column outline above its headings.
 		applyOutlineDepth(0);

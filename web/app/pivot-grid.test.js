@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { sortPivotRows }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { pivotPendingText, sortPivotRows }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -35,4 +35,13 @@ test("a header with no value to rank is ignored", () => {
 	sortPivotRows(-1);
 	assert.equal(state.pivot.rowRule, undefined);
 	assert.deepEqual(calls, []);
+});
+
+test("a pivot with no result says it is building, or why it is not there, with a way to build it", () => {
+	assert.deepEqual(pivotPendingText("building"), { text: "Building the pivot table in Snowflake…", action: "" });
+	assert.deepEqual(pivotPendingText(""), pivotPendingText("building"));
+	assert.equal(pivotPendingText("cancelled").action, "Build it");
+	const failed = pivotPendingText("Warehouse is suspended");
+	assert.match(failed.text, /could not be built: Warehouse is suspended/);
+	assert.equal(failed.action, "Try again");
 });

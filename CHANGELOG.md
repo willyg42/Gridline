@@ -137,6 +137,9 @@ tags.
 
 ### Fixed
 
+- A pivot worksheet no longer shows the table's rows while its pivot builds
+  or refreshes. It says it is building, and after a cancel or an error it
+  offers **Build it** or **Try again**.
 - A worksheet added with + can be cancelled: Cancel or Escape on its table
   picker removes it and goes back to the worksheet you were on.
 - Filter chips show amounts as their column does: *Net sales Greater than

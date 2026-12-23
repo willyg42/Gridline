@@ -707,6 +707,8 @@ export async function loadPivot() {
 	const controller = new AbortController();
 	state.pivotController = controller;
 	const epoch = state.requestEpoch;
+	state.pivotStatus = "building";
+	if (state.page && !state.pivotResult) actions.render();
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => controller.abort());
 	try {
 		const result = await api("/api/v1/pivot", {
@@ -717,17 +719,21 @@ export async function loadPivot() {
 			fallbackMessage: "Pivot table failed",
 		});
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
+		state.pivotStatus = "";
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
 		actions.render();
 		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
+		// Only this request's own outcome: a newer request has its own status.
+		if (state.pivotController === controller) state.pivotStatus = error.name === "AbortError" ? "cancelled" : error.message;
 		if (error.name !== "AbortError") actions.showToast(error.message);
 	} finally {
 		if (state.pivotController === controller) {
 			state.pivotController = null;
 			actions.setLoading(false);
+			if (!state.pivotResult && state.page && epoch === state.requestEpoch) actions.render();
 		}
 	}
 }
