@@ -21,7 +21,10 @@ the source table.
   others, and your ticks stay while you search. Up to 500 can be ticked.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
-  by ticking. Click a filter chip to edit it. Amounts can be typed as you would
+  by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
+  start on Monday), month, quarter or year, Year to date, and Last N days,
+  counted from the warehouse's current date, so a saved filter moves on with
+  the calendar. Click a filter chip to edit it. Amounts can be typed as you would
   in a cell: `30%`, `1,250`, `$1,250.50` or `(40)`; a percentage condition
   shows as a percentage on its chip, and text that isn't a number is refused
   with a note.
@@ -492,11 +495,14 @@ and calculated columns; the data worksheet is left as it was.
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
 - **Time calculations.** With a date field grouped by month, quarter, year or a
   fiscal period last in Rows (or in Columns), a value's **Show values as** can be
-  **Year to date**, **Quarter to date**, **Trailing 12 months**, **Same period last
-  year**, or the difference or % difference from it (marked F or U like other
-  variances). Year and quarter follow the fiscal year start. They are added up
-  in the browser from the pivot's exact totals, separately for each combination
-  of the other fields, and need a Sum or Count value. A period whose year (or
+  **Running total** (every period of the pivot up to this one), **Year to
+  date**, **Quarter to date**, **Trailing 12 months**, **Moving average** over 3,
+  6 or 12 periods, **Same period last year**, or the difference or % difference
+  from it (marked F or U like other variances). Year and quarter follow the
+  fiscal year start. They are worked out in the browser from the pivot's exact
+  totals, separately for each combination of the other fields. Running totals
+  need a Sum or Count value; a moving average works for any summary (a missing
+  period counts as nothing for a sum or count and is skipped otherwise). A period whose year (or
   quarter, or twelve months) is not fully inside the pivot, for example because a
   filter starts mid-year or the row cap cut it, is left as "—" with the reason in
   its title, rather than showing a total that is too small. Subtotals and totals

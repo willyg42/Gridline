@@ -138,6 +138,7 @@ test("a value limited to some rows has its own key, the same one the server make
 	assert.equal(aggregateKey({ ...plain, when: { column: "status", operator: "equals", value: "Open" } }), "__aggregate__sum__net_sales__if__status__equals__Open");
 	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "net_sales", operator: "between", value: "1", valueTo: "9" } }), "__aggregate__count__rows__if__net_sales__between__1__9");
 	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "status", operator: "is_blank", value: "ignored" } }), "__aggregate__count__rows__if__status__is_blank");
+	assert.equal(aggregateKey({ function: "count", column: "", when: { column: "business_date", operator: "last_month", value: "ignored" } }), "__aggregate__count__rows__if__business_date__last_month", "a span from today takes no value, as on the server");
 });
 
 // monthly builds a pivot of two regions by month with a sum, rows grouped as given.
@@ -213,6 +214,23 @@ test("the same period a year earlier, and the change from it", () => {
 	assert.match(series.compute("priorYear", east[3], column, key).reason, /go back a year/);
 	assert.equal(series.compute("priorYear", east[12], column, key).value, 100);
 	assert.deepEqual(series.compute("percentDiffFromPriorYear", east[13], column, key), { value: 1400, base: 200 });
+});
+
+test("a running total adds every period up to this one; a moving average is the mean of the last few", () => {
+	const months = [["2025-11-01", 1], ["2025-12-01", 2], ["2026-01-01", 3], ["2026-02-01", 6]];
+	const { matrix, key, series } = monthlyPivot(months);
+	const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+	const column = matrix.columns[0];
+	assert.deepEqual(east.map((node) => series.compute("runningTotal", node, column, key).value), [1, 3, 6, 12], "across the year end");
+	const moving = east.map((node) => series.compute("movingAverage3", node, column, key));
+	assert.match(moving[1].reason, /fewer than 3 periods/);
+	assert.deepEqual(moving.slice(2).map((entry) => entry.value), [2, 11 / 3]);
+	const west = leavesOf(matrix.rows).filter((node) => node.path[0].value === "West");
+	assert.deepEqual(west.map((node) => series.compute("runningTotal", node, column, key).value), [10, 30, 60, 120], "each region runs on its own");
+	// A moving average of an average works; a running total of one does not.
+	const average = aggregateKey({ function: "average", column: "sales" });
+	assert.equal(series.compute("movingAverage3", east[2], column, average).reason, "No values in these periods", "this pivot has no averages to move over");
+	assert.match(series.compute("runningTotal", east[2], column, average).reason, /Sum or Count/);
 });
 
 test("running totals need sums or counts, and a time field", () => {

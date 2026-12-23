@@ -247,6 +247,12 @@ export async function run(page, baseUrl) {
 		}
 		const blanks = running.filter(([, text]) => text === "—");
 		assert(blanks.every(([, , title]) => /reach back/.test(title)), `an incomplete year says why: ${JSON.stringify(blanks.slice(0, 2))}`);
+		// A running total adds every month of the pivot so far, across year ends.
+		await setShowAs("runningTotal");
+		await page.until("document.querySelector('#gridHead').textContent.includes('Running total')", "the heading to say running total");
+		const cumulative = (await read()).map(([, text]) => Number(text.replace(/,/g, "")));
+		let sum = 0;
+		cumulative.forEach((value, index) => { sum += plain[index][1]; assert(value === sum, `running total at month ${index + 1}: ${value} should be ${sum}`); });
 		await setShowAs("priorYear");
 		await page.until("document.querySelector('#gridHead').textContent.includes('Same period last year')", "the heading to say same period last year");
 		const prior = await read();

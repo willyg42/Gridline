@@ -11,6 +11,13 @@ tags.
   restaurants, customers or statuses) or the **Median** of a number field,
   worked out in Snowflake with COUNT(DISTINCT …) and MEDIAN, including with a
   value's condition.
+- Pivot values can show a **Running total** across the pivot's periods, and a
+  **Moving average** over 3, 6 or 12 periods, beside Year to date and Trailing
+  12 months. A period without enough history before it shows "—" and says why.
+- Date filters for Yesterday, Last week, This month, Last month, This
+  quarter, Last quarter, This year, Last year and Year to date, beside Today,
+  This week and Last N days. Snowflake works them out from its current date,
+  and they also limit a pivot value to those days.
 - Pivot dates grouped by week, month, quarter or year read as periods (*Oct
   2025*, *Q4 2025*, *Week of Oct 27, 2025*) instead of the period's first day,
   in the grid and in charts, and still sort by date. A renamed value is headed
