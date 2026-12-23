@@ -121,13 +121,23 @@ test("an all-empty chart does not divide by zero", () => {
 	assert.ok(Number.isFinite(scale.yFor(0)));
 });
 
-test("the axis has five grid lines from the maximum down to the minimum", () => {
+test("the axis has round grid lines from the maximum down to the minimum", () => {
 	const scale = cartesianScale(size, data());
 	const ticks = axisTicks(scale);
 	assert.equal(ticks.length, 5);
 	assert.deepEqual(ticks.map((tick) => tick.value), [40, 30, 20, 10, 0]);
 	assert.equal(ticks[0].y, scale.plot.top);
 	assert.equal(ticks[4].y, scale.plot.top + scale.plotHeight);
+	// Odd totals still get round ticks: 0, 200, 400, 600 rather than quarters of 522.4.
+	const odd = cartesianScale(size, data({ series: [{ label: "x", path: [], values: [522.4, 130.6] }] }));
+	assert.deepEqual(axisTicks(odd).map((tick) => tick.value), [600, 400, 200, 0]);
+});
+
+test("a line whose values sit far from zero is not pinned at zero; bars are", () => {
+	const weekly = { label: "x", path: [], values: [910, 935, 960] };
+	const line = cartesianScale(size, data({ config: { type: "line", showLegend: false }, series: [weekly] }));
+	assert.ok(line.minimum >= 900 && line.maximum <= 1000, `${line.minimum}..${line.maximum}`);
+	assert.equal(cartesianScale(size, data({ series: [weekly] })).minimum, 0);
 });
 
 test("bars are grouped by category with one per series, skipping missing values", () => {
@@ -283,7 +293,7 @@ test("stacked bars stack positives up and negatives down, and the scale fits the
 	const stacked = data({ config: { type: "stacked_bar", showLegend: false, showLabels: true }, series: [{ label: "A", values: [10, -5] }, { label: "B", values: [20, 15] }] });
 	const scale = cartesianScale(size, stacked);
 	assert.equal(scale.maximum, 30, "the tallest stack is 10 + 20");
-	assert.equal(scale.minimum, -5);
+	assert.equal(scale.minimum, -10, "the lowest stack, -5, rounded out to the next tick");
 	const marks = stackedBarMarks(stacked, scale);
 	assert.equal(marks.length, 4);
 	const [first, second] = marks.filter((mark) => mark.categoryIndex === 0);

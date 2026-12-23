@@ -148,6 +148,10 @@ tags.
 
 ### Fixed
 
+- Bar and line chart axes tick at round values ($0, $200B, $400B, $600B)
+  rather than quarters of the largest value. A line whose values sit far from
+  zero no longer starts at zero, so a weekly trend is not drawn flat.
+- A pivot with two values starts its chart as bars, not a scatter chart.
 - A chart's legend that wraps to several lines no longer covers the top of the
   plot.
 - A chart of a Percentage value on automatic decimals shows one decimal, not
