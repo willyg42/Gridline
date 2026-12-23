@@ -64,7 +64,7 @@ export function contextMenuItems(context) {
 		[
 			...(calculated ? [item("calculated-edit", "Edit calculated column…")] : []),
 			item("calculated-add", "Add calculated column…"),
-			...(["text", "status"].includes(column.type) ? [item("split", "Text to columns…")] : []),
+			...(["text", "status"].includes(column.type) ? [item("split", "Text to columns…"), item("fill-examples", "Fill from examples…")] : []),
 			...(calculated ? [] : [item("validation", context.validated ? "Edit data validation…" : "Data validation…")]),
 		],
 	]);

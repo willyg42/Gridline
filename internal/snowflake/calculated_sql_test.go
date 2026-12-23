@@ -227,3 +227,27 @@ func TestNetworkDaysCountsWeekdaysBothWays(t *testing.T) {
 		t.Fatalf("placeholders and values differ: %d ? for %#v", strings.Count(got.SQL, "?"), got.Args)
 	}
 }
+
+// TestCompileCalculatedFormulaTakesFillFromExamplesShapes compiles each kind of
+// part Fill from examples writes (web/app/fill-by-example-model.js), so a
+// change to the translation cannot quietly refuse what it offers.
+func TestCompileCalculatedFormulaTakesFillFromExamplesShapes(t *testing.T) {
+	resolve := func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: `"` + strings.ToUpper(reference) + `"`}, nil
+	}
+	for _, formula := range []string{
+		`=[Name]`,
+		`=TEXTBEFORE([Name], " ", 1, 0, 1)`,
+		`=IFERROR(PROPER(TEXTBEFORE(TEXTAFTER([Name], " ", 1), " ", 1, 0, 1)), "") & ", " & UPPER(LEFT(TEXTBEFORE([Name], " ", 1, 0, 1), 1))`,
+		`=IFERROR(TEXTBEFORE([Name], ".", 2), "") & IFERROR(LOWER(TEXTAFTER([Name], "@", 1)), "")`,
+		`=IFERROR(TEXTAFTER([Name], " ", LEN([Name]) - LEN(SUBSTITUTE([Name], " ", ""))), [Name])`,
+		`=IFERROR(TEXTBEFORE([Name], " ", LEN([Name]) - LEN(SUBSTITUTE([Name], " ", ""))), "")`,
+		`=IFERROR(TEXTBEFORE(TEXTAFTER([Name], "(", 1), ")", 1), "")`,
+		`=LEFT([Name], 3) & "-" & RIGHT([Code], 4) & MID([Code], 2, LEN([Code])) & MID([Code], 2, 3)`,
+		`="same ""text"""`,
+	} {
+		if _, err := compileCalculatedFormula(formula, resolve); err != nil {
+			t.Fatalf("%s: %v", formula, err)
+		}
+	}
+}

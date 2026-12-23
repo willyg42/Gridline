@@ -45,6 +45,10 @@ test("IFERROR catches errors and blanks in its first argument and keeps parsing"
 	assert.equal(evaluateFormulaExpression("=IFERROR(C1, \"none\")", resolvers), "none");
 	assert.equal(evaluateFormulaExpression("=IFERROR(NOPE(1), 0)", resolvers), "#NAME?", "an unknown function is still reported");
 	assert.equal(evaluateFormulaExpression("=IFERROR(1 +, 0)", resolvers), "#FORMULA!", "a malformed formula is still reported");
+	// An error from a call inside a call, with more of the outer call after it.
+	const text = { reference: () => "solo", range: () => [] };
+	assert.equal(evaluateFormulaExpression("=IFERROR(TEXTBEFORE(TEXTAFTER(A1, \" \", 1), \" \", 1, 0, 1), \"none\")", text), "none");
+	assert.equal(evaluateFormulaExpression("=IFERROR(LEFT(MID(A1, 0, 2), 1), \"x\") & \"!\"", text), "x!");
 });
 
 test("evaluates the finance number, date and text functions", () => {

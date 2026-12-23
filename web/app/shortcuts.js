@@ -61,6 +61,7 @@ export const shortcutGroups = [
 			{ keys: ["Shift", "F2"], label: "Write or edit a note on the cell", handler: "grid", combos: ["Shift+F2"] },
 			{ keys: ["Ctrl", "D"], label: "Fill down", handler: "grid", combos: ["Ctrl+D"] },
 			{ keys: ["Ctrl", "R"], label: "Fill right", handler: "grid", combos: ["Ctrl+R"] },
+			{ keys: ["Ctrl", "E"], label: "Fill a new column from examples you type", handler: "grid", combos: ["Ctrl+E"] },
 			{ keys: ["Ctrl", "Shift", "1"], label: "Format as a number with thousands separators and two decimals", handler: "grid", combos: ["Ctrl+Shift+1"] },
 			{ keys: ["Ctrl", "Shift", "3"], label: "Format as a date", handler: "grid", combos: ["Ctrl+Shift+3"] },
 			{ keys: ["Ctrl", "Shift", "4"], label: "Format as currency", handler: "grid", combos: ["Ctrl+Shift+4"] },

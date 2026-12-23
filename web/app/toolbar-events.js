@@ -25,6 +25,7 @@ import {
 } from "./navigation.js";
 import { nameBoxEntry, registerNameManager, showNameManager } from "./name-manager.js";
 import { registerTextToColumns } from "./text-to-columns.js";
+import { registerFillByExample } from "./fill-by-example.js";
 import { registerCellNotes } from "./cell-notes.js";
 import { registerPasteSpecial } from "./paste-special.js";
 import { registerValidation } from "./validation.js";
@@ -236,6 +237,7 @@ export function registerToolbarEvents() {
 	elements.reference.addEventListener("keydown", onReferenceKeydown);
 	registerNameManager();
 	registerTextToColumns();
+	registerFillByExample();
 	registerCellNotes();
 	registerPasteSpecial();
 	registerValidation();

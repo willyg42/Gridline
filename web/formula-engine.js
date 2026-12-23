@@ -450,11 +450,7 @@
 		}
 		if (name === "PROPER") {
 			if (args.length !== 1) throw new Error("#FORMULA!");
-			// A letter after anything that is not a letter starts a word.
-			return String(args[0] ?? "").toLowerCase().replace(/(^|[^\p{L}\p{M}])(\p{L})/gu, (_, before, letter) => {
-				const capital = letter.toUpperCase();
-				return before + ([...capital].length === 1 ? capital : letter);
-			});
+			return properCase(args[0]);
 		}
 		if (name === "ROUNDUP" || name === "ROUNDDOWN") {
 			if (args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
@@ -729,6 +725,28 @@
 		return names;
 	}
 
+	// properDelimiters are the characters after which PROPER starts a word, as
+	// in the warehouse (properDelimiters in internal/snowflake/calculated_sql.go):
+	// every ASCII character that is not a letter, and the common spaces, dashes,
+	// quotes and punctuation beyond ASCII. After anything else, such as an
+	// accent, a symbol or an emoji, the next letter stays small.
+	const properDelimiters = new Set(Array.from(" \t\n\r\f\v!\"#$%&'()*+,-./0123456789:;<=>?@[\\]^_`{|}~" +
+		"\u00a0\u2000\u2001\u2002\u2003\u2009\u200a\u202f\u3000" +
+		"\u2010\u2011\u2012\u2013\u2014\u2015\u2018\u2019\u201a\u201c\u201d\u201e\u2026\u00ab\u00bb\u00b7\u2022\u00bf\u00a1"));
+
+	// properCase is PROPER: small letters, with a capital at the start and after
+	// each of properDelimiters.
+	function properCase(value) {
+		let after = true;
+		return Array.from(String(value ?? "").toLowerCase(), (character) => {
+			const start = after;
+			after = properDelimiters.has(character);
+			if (!start) return character;
+			const capital = character.toUpperCase();
+			return Array.from(capital).length === 1 ? capital : character;
+		}).join("");
+	}
+
 	function evaluateFormulaExpression(expression, resolvers = {}) {
 		try {
 			const tokens = expandNames(tokenizeFormula(expression.startsWith("=") ? expression.slice(1) : expression), resolvers.name);
@@ -878,10 +896,14 @@
 			// parseGuarded evaluates an argument whose errors are the caller's to handle. After an
 			// error it skips the rest of that argument so the next one still parses.
 			const parseGuarded = () => {
+				// The error may come from deep inside a call in the argument, so the
+				// rest of the argument is skipped from its start.
+				const start = position;
 				try {
 					return parseExpression();
 				} catch (error) {
 					if (["#FORMULA!", "#NAME?"].includes(error.message)) throw error;
+					position = start;
 					skipArgument();
 					return errorValue;
 				}
@@ -941,7 +963,7 @@
 		}
 	}
 
-	const api = { tokenizeFormula, expandNames, parseCellReference, evaluateFormulaExpression };
+	const api = { tokenizeFormula, expandNames, parseCellReference, evaluateFormulaExpression, properCase };
 	if (typeof module !== "undefined" && module.exports) module.exports = api;
 	else root.GridlineFormula = api;
 })(globalThis);

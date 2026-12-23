@@ -407,6 +407,26 @@ a row with more pieces. The new columns are added at the right end, as any
 calculated column is, and named after the column (`Order ID 1`, `Order ID 2`).
 Ctrl+Z takes them all away at once.
 
+**Fill from examples** (Ctrl+E, the command palette, or a text column's heading
+menu) makes a new column from examples you type. Select the text columns to
+read from (up to four; the active column alone when one is selected) and press
+Ctrl+E: the dialog lists eight loaded rows with an empty box beside each. Type
+what the new column should show for the first row, for example `CEN-1001` from
+Central and R1001, and Gridline finds a formula that gives it: pieces between
+separators (spaces, commas, hyphens, dots, @ and others), the last piece, the
+text between two different separators (the part in brackets, the domain of an
+email address), the first, last or middle characters, initials, capitals,
+small letters or Proper Case, joined with text you typed. The other rows show
+what the formula gives them, greyed; when one is wrong, type the right value
+over it and the search starts again with both examples. With a single example
+a few letters are taken as typed text (the same in every row, as the hint
+says) rather than guessed from the row; initials such as `A.L.` need a second
+example. The formula is shown under the rows,
+and Add column adds it as a calculated column, so Snowflake fills every row of
+the table and the source columns stay as they are. A row without the
+separator the formula looks for gets a blank part. A formula has at most
+eight parts, and only text columns are read.
+
 The **function reference** (a link under the formula assistant, or `/functions.html`)
 lists every function with its behavior for blanks, text, dates, case and rounding,
 and says whether it works in cells, in calculated columns, or both.

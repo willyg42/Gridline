@@ -7,6 +7,12 @@ tags.
 
 ### Added
 
+- Fill from examples (Ctrl+E): select one or more text columns, type what a
+  new column should show for a row or two, and Gridline finds a formula that
+  gives it (parts between separators, first or last characters, initials,
+  capitals or Proper Case, joined with typed text). It previews the other
+  loaded rows and adds the formula as a calculated column Snowflake fills for
+  every row.
 - Zoom: the − and + beside the worksheet tabs, the zoom list, or Ctrl with the
   mouse wheel over the grid draws the grid from 50% to 200%; at a smaller zoom
   more rows and columns fit on screen. Each worksheet keeps its own zoom.
@@ -81,6 +87,11 @@ tags.
 
 ### Fixed
 
+- PROPER starts a word only after a space, punctuation or digit, as Snowflake
+  does, so a calculated column and its preview agree (`5€off` stays `5€off`).
+- IFERROR catches an error from a function inside another function's
+  argument, such as `IFERROR(TEXTBEFORE(TEXTAFTER(A1, " "), " "), "")`,
+  instead of reporting the formula as malformed.
 - Paste from the right-click menu keeps the formulas of a block of several
   rows copied in Gridline, rather than pasting what they showed.
 - A whole-column COUNTIF or SUMIF that no row meets gives 0 instead of an

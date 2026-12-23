@@ -870,6 +870,12 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .go-to-dialog input:focus { border-color: var(--blue-68); box-shadow: 0 0 0 3px var(--focus-ring); }
 .name-manager-dialog { width: min(560px, calc(100vw - 32px)); }
 .split-preview td:last-child { text-align: left; }
+.fill-example-dialog { width: min(720px, calc(100vw - 32px)); }
+.fill-example-preview td { vertical-align: middle; }
+.fill-example-preview td:last-child { min-width: 180px; padding-top: var(--space-half); padding-bottom: var(--space-half); }
+.fill-example-dialog .fill-example-preview input { width: 100%; height: 28px; }
+.fill-example-preview input::placeholder { color: var(--text-muted); font-style: italic; opacity: .6; }
+.fill-example-scroll { max-width: 100%; overflow-x: auto; }
 .split-options { display: flex; gap: var(--space-3); flex-wrap: wrap; }
 .split-options label { flex: 1 1 120px; }
 .go-to-dialog select { height: 38px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--blue-27); font: inherit; font-size: 12px; }

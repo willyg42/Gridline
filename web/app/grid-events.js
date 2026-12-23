@@ -17,6 +17,7 @@ import { fillViewport, findDataEdge, globalRowNumber, loadRollingPage, setLoadin
 import { currentResultSize } from "./row-count.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { applyFillPlan, fillSelection, renderFillPreview } from "./fill.js";
+import { openFillByExample } from "./fill-by-example.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openListPicker } from "./validation.js";
@@ -182,6 +183,11 @@ export function onGridKeydown(event) {
 	if (plainChord && shortcutKey === "r") {
 		event.preventDefault();
 		fillSelection("right");
+		return;
+	}
+	if (plainChord && shortcutKey === "e") {
+		event.preventDefault();
+		openFillByExample();
 		return;
 	}
 	// Ctrl+Enter on the grid puts the active cell's contents into every

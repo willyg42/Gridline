@@ -71,6 +71,7 @@ export const commands = [
 	{ id: "freeze-first-column", name: "Freeze first column", group: "View", target: "#freezeFirstColumnButton", synonyms: ["pin", "lock"] },
 	{ id: "freeze-to-selection", name: "Freeze through the selected column", group: "View", target: "#freezeToSelectionButton", synonyms: ["pin", "lock"] },
 	{ id: "unfreeze", name: "Unfreeze columns", group: "View", target: "#unfreezeColumnsButton", synonyms: ["unpin", "unlock"] },
+	{ id: "fill-examples", name: "Fill from examples…", group: "Data", runner: "fillExamples", synonyms: ["pattern", "extract", "combine columns", "split names", "first name", "initials"] },
 	{ id: "zoom-in", name: "Zoom in", group: "View", runner: "zoomIn", synonyms: ["bigger", "magnify", "enlarge"] },
 	{ id: "zoom-out", name: "Zoom out", group: "View", runner: "zoomOut", synonyms: ["smaller", "shrink", "see more"] },
 	{ id: "zoom-reset", name: "Zoom to 100%", group: "View", runner: "zoomReset", synonyms: ["actual size", "reset zoom", "normal size"] },

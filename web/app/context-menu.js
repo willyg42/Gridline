@@ -19,6 +19,7 @@ import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { openTextToColumns } from "./text-to-columns.js";
+import { openFillByExample } from "./fill-by-example.js";
 import { deleteActiveNote, openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openValidationDialog, validationFor } from "./validation.js";
@@ -171,6 +172,7 @@ const runners = {
 	},
 	"calculated-add": () => openCalculatedColumnDialog(),
 	split: ({ column }) => openTextToColumns(column),
+	"fill-examples": ({ column }) => openFillByExample(column),
 	validation: ({ index }) => openValidationDialog(index),
 	"paste-special": () => openPasteSpecial(),
 	"trace-precedents": () => showTrace("precedents"),
