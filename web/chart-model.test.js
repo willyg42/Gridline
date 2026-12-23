@@ -150,3 +150,34 @@ test("a pie of values shown as a share draws each row's share, not its raw total
 	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "diffFromPreviousColumn" }, central), null);
 	assert.equal(matrix.shownRowTotal({ ...measures[0], showAs: "normal" }, west), 10);
 });
+
+test("a moving average or a change from last year is charted as the pivot shows it, not as the plain sum", () => {
+	const plain = { function: "sum", column: "sales" };
+	const key = aggregateKey(plain);
+	const months = [["2025-01-01", 100], ["2025-02-01", 200], ["2025-03-01", 300], ["2026-01-01", 150]];
+	const pivot = (measures) => buildPivotMatrix({
+		leaf: { rows: months.map(([month, value]) => ({ "date@month": month, [key]: value })) },
+		rowTotals: { rows: months.map(([month, value]) => ({ "date@month": month, [key]: value })) },
+		columnTotals: { rows: [] },
+		grandTotal: { rows: [{ [key]: 750 }] },
+	}, { rows: ["date@month"], columns: [], measures });
+	// The same field three times: as it is, as a three-month average, and against last year.
+	const matrix = pivot([plain, { ...plain, showAs: "movingAverage3" }, { ...plain, showAs: "percentDiffFromPriorYear" }]);
+	assert.deepEqual(buildChartData(matrix, { type: "line", measureIndex: 0 }).series[0].values, [100, 200, 300, 150]);
+	assert.deepEqual(buildChartData(matrix, { type: "line", measureIndex: 1 }).series[0].values, [null, null, 200, 50], "Jan–Mar 2025 average 200; Nov and Dec 2025 had no rows, so they count as nothing in Jan 2026's three months");
+	const yearOnYear = buildChartData(matrix, { type: "line", measureIndex: 2 }).series[0].values;
+	assert.deepEqual(yearOnYear.slice(0, 3), [null, null, null], "2025 has no year before it in the pivot");
+	assert.equal(yearOnYear[3], 0.5, "Jan 2026 is 50% above Jan 2025");
+});
+
+test("a value left on Automatic is charted in its column's currency", () => {
+	const measure = { function: "sum", column: "net_sales" };
+	const key = aggregateKey(measure);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "East", [key]: 3.1e12 }], columns: [{ key: "region", type: "text" }, { key, type: "currency" }] },
+		rowTotals: { rows: [{ region: "East", [key]: 3.1e12 }] }, columnTotals: { rows: [] }, grandTotal: { rows: [{ [key]: 3.1e12 }] },
+	}, { rows: ["region"], columns: [], measures: [measure] });
+	assert.equal(buildChartData(matrix, { type: "bar", measureIndex: 0 }).measure.format, "currency");
+	const chosen = buildPivotMatrix({ leaf: { rows: [], columns: [{ key, type: "currency" }] } }, { rows: ["region"], columns: [], measures: [{ ...measure, format: "number" }] });
+	assert.equal(chosen.valueType(key), "currency");
+});

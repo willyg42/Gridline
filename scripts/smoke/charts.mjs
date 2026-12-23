@@ -200,7 +200,7 @@ export async function run(page, baseUrl) {
 		// Donut: the same slices around the total.
 		card = await create("donut");
 		const donut = await page.eval(`({ slices: ${card}.querySelectorAll('path.chart-mark').length, total: ${card}.querySelector('.chart-donut-total')?.textContent })`);
-		assert(donut.slices === 3 && donut.total === "36.8T", `a ring with the total of the ticked sum in the middle: ${JSON.stringify(donut)}`);
+		assert(donut.slices === 3 && donut.total === "$36.8T", `a ring with the total of the ticked sum in the middle, in its column's currency: ${JSON.stringify(donut)}`);
 		await remove(card);
 
 		// Scatter: the dialog asks for a second value; one point per pivot cell.

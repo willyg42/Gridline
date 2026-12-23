@@ -351,12 +351,33 @@
 		// reworked here and come back as they are, as do plain values.
 		const grandTotal = result?.grandTotal?.rows?.[0] || {};
 		const previousRow = previousRows(rows);
+		// A value worked out along the time field (a moving average, a running
+		// total, the change from last year) comes from the same series as the
+		// grid's, built when first asked for.
+		let series = null;
+		let nodeByKey = null;
+		function timeValue(measure, rowKey, columnKey) {
+			series ??= buildTimeSeries(matrix, config?.fiscalStart || 1);
+			if (!nodeByKey) {
+				nodeByKey = new Map();
+				const visit = (nodes) => nodes.forEach((node) => { nodeByKey.set(node.key, node); visit(node.children); });
+				visit(rows);
+			}
+			const column = columns.find((candidate) => candidate.key === columnKey);
+			const node = nodeByKey.get(rowKey);
+			if (!column || !node) return null;
+			const shown = series.compute(measure.showAs, node, column, aggregateKey(measure));
+			if (!shown || shown.reason || shown.value === undefined || shown.value === null) return null;
+			if (!measure.showAs.includes("iffFrom")) return shown.value;
+			return varianceOf(measure.showAs, shown.value, shown.base)?.amount ?? null;
+		}
 		function shownValue(measure, rowKey, columnKey) {
 			const key = aggregateKey(measure);
 			const cell = cells.get(`${rowKey}\u001f${columnKey}`);
 			const value = cell?.[key];
 			const kind = measure?.showAs;
-			if (!kind || kind === "normal" || timeKinds.includes(kind)) return value;
+			if (!kind || kind === "normal") return value;
+			if (timeKinds.includes(kind)) return timeValue(measure, rowKey, columnKey);
 			if (varianceKinds.includes(kind)) {
 				let base;
 				if (kind.endsWith("FromValue")) base = cell?.[measure.compareTo];
@@ -381,7 +402,10 @@
 			const total = rowTotals.get(rowKey);
 			const value = total?.[key];
 			const kind = measure?.showAs;
-			if (!kind || kind === "normal" || timeKinds.includes(kind)) return value;
+			if (!kind || kind === "normal") return value;
+			// As in the grid, a time value has a row total only with no column
+			// fields, when the total is the row's one value.
+			if (timeKinds.includes(kind)) return columnFields.length ? null : timeValue(measure, rowKey, columns[0]?.key);
 			if (varianceKinds.includes(kind)) {
 				if (kind.endsWith("FromValue")) return varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null;
 				const before = kind.endsWith("PreviousRow") ? previousRow.get(rowKey) : null;
@@ -392,10 +416,13 @@
 		// shownAsPercent is whether shownValue gives a fraction to show as a percentage.
 		const shownAsPercent = (measure) => {
 			const kind = measure?.showAs;
-			if (!kind || kind === "normal" || timeKinds.includes(kind)) return false;
-			return varianceKinds.includes(kind) ? kind.startsWith("percent") : true;
+			if (!kind || kind === "normal") return false;
+			return varianceKinds.includes(kind) || timeKinds.includes(kind) ? kind.startsWith("percent") : true;
 		};
-		return {
+		const valueTypes = new Map((result?.leaf?.columns || []).map((column) => [column.key, column.type]));
+		const matrix = {
+			// valueType is the type the warehouse gave a value's column, such as currency.
+			valueType: (key) => valueTypes.get(key),
 			rowFields,
 			columnFields,
 			measures,
@@ -413,6 +440,7 @@
 			shownRowTotal,
 			shownAsPercent,
 		};
+		return matrix;
 	}
 
 	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };

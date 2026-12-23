@@ -137,6 +137,9 @@ tags.
 
 ### Fixed
 
+- A chart of a value shown as a running total, moving average, year to date or
+  change from last year plots those figures, not the plain sum, and a value on
+  Automatic format is labelled in its column's currency ($3.1T, not 3.1T).
 - A pivot's subtotal rows show their values when the pivot is too big to show
   whole (Restaurant by Business date, say), and averages, medians and distinct
   counts have subtotals: Snowflake works each outer row field's subtotals out.
