@@ -133,11 +133,8 @@ function addValueFromField(key) {
 		elements.pivotHint.textContent = valueLimitMessage;
 		return;
 	}
+	// The same field may be a value more than once, as Sum and as its % change.
 	const measure = measureForField(columnKey, numericColumns([column]).length > 0);
-	if (draft.measures.some((existing) => existing.function === measure.function && existing.column === measure.column)) {
-		elements.pivotHint.textContent = `${measureLabel(measure, state.availableColumns)} is already a value.`;
-		return;
-	}
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures.push(measure);
@@ -676,8 +673,22 @@ export function pivotRequest() {
 		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
 		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
 		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
-		rows: state.pivot.rows, columns: state.pivot.columns, measures: state.pivot.measures, rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
+		rows: state.pivot.rows, columns: state.pivot.columns, measures: distinctAggregates(state.pivot.measures), rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
 	};
+}
+
+// distinctAggregates is each different summary the values need, once. A value
+// shown twice, such as Sum of Net sales and the same sum as a % difference,
+// reads one result column; how each copy is named, formatted and shown is
+// worked out in the browser.
+export function distinctAggregates(measures) {
+	const seen = new Set();
+	return (measures || []).filter((measure) => {
+		const key = measureKeyOf(measure);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 export async function loadPivot() {
