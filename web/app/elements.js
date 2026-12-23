@@ -343,6 +343,7 @@ export const elements = {
 	pivotSubtotals: document.querySelector("#pivotSubtotals"),
 	pivotLayoutForm: document.querySelector("#pivotLayoutForm"),
 	pivotSubtotalsAt: document.querySelector("#pivotSubtotalsAt"),
+	pivotSparkline: document.querySelector("#pivotSparkline"),
 	pivotFiscalStart: document.querySelector("#pivotFiscalStart"),
 	pivotValueDecimals: document.querySelector("#pivotValueDecimals"),
 	pivotValueForm: document.querySelector("#pivotValueForm"),

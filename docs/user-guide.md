@@ -648,7 +648,16 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Layout.** In the Pivot panel, *Row labels* is Compact (every row field in
   one indented column) or Tabular (a column per field, labels repeated on every
   row, for copying). *Subtotals at* puts each subtotal on the group's own row
-  or on a row after it. Neither asks Snowflake anything again.
+  or on a row after it. *Trend* adds a column with a small line or column chart
+  in each row of every value across the pivot's columns, from the first column
+  to the last (put a date grouped by month in Columns for a trend over time).
+  It charts what the value cells show, so a value shown as a percent of the row
+  total charts the percents; running totals and comparisons show a dash. The
+  highest point is a solid green dot and the lowest a hollow red ring (in
+  columns, the green and red columns); hover a trend to read it in numbers.
+  Trend needs exactly one column field, and the trend column comes after the
+  Total column, so with many columns scroll right to it. None of these asks
+  Snowflake anything again.
 - **Moving fields without dragging.** The ⋯ button on a field, or a right-click,
   lists every move: to Rows, Columns, Values or Filters, up or down, or off the
   pivot. Arrow keys and Enter choose; Escape closes the menu.

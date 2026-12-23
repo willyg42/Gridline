@@ -434,6 +434,14 @@ happen. Anything else is a finding.
   worksheet's filters change (or says it is no longer following).
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
+- With Region in Rows, Business date by month in Columns and Sum of Net sales,
+  Trend › Line adds "Trend · Sum of Net sales" with a line in every row and the
+  grand total, without a new query; hovering one reads "From … to …; high …,
+  low …" in the cells' currency format. A rising row keeps its solid green high
+  dot on the last point. Columns shows bars instead (highest green, lowest red),
+  None removes the column, and the choice survives a reload. Showing the value
+  as % of row total charts percents; a running total shows a dash with a reason.
+  Trend is unavailable with no column field or two of them.
 - Chart on a plain table opens the pivot panel with an explanation; with a
   pivot it creates the chart. Charts show titles, legends, labels and say when
   they are truncated.

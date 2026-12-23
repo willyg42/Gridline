@@ -1032,6 +1032,19 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid .pivot-field-label { min-width: 150px; font-weight: 600; text-align: left; }
 .data-grid th.pivot-field-label { cursor: pointer; }
 .pivot-value { text-align: right; font-variant-numeric: tabular-nums; }
+.pivot-trend-cell { min-width: 112px; text-align: center; }
+.sparkline { display: block; margin: 0 auto; overflow: visible; }
+.sparkline-line { fill: none; stroke: var(--series-1); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.sparkline-point { fill: var(--series-1); }
+.sparkline-marker { stroke: var(--surface); stroke-width: 1; }
+.sparkline-marker.high { fill: var(--positive); }
+.sparkline-marker.low { fill: var(--surface); stroke: var(--negative); stroke-width: 1.5; }
+.sparkline-marker.last { fill: var(--series-1); }
+.sparkline-bar { fill: var(--series-1); }
+.sparkline-bar.negative { fill: var(--negative); opacity: .55; }
+.sparkline-bar.high { fill: var(--positive); }
+.sparkline-bar.low { fill: var(--negative); opacity: 1; }
+.sparkline-axis { stroke: var(--line-strong); stroke-width: 1; }
 .column-heading { display: grid; grid-template-columns: 24px minmax(0, 1fr) 22px; align-items: center; gap: var(--space-1); }
 .column-label { overflow: hidden; text-overflow: ellipsis; }
 .column-select-handle { width: 22px; height: 21px; padding: 0; border: 0; border-radius: 5px; background: var(--line); color: var(--text-muted); font: 9px "DM Sans", sans-serif; font-weight: 800; }

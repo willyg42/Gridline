@@ -53,6 +53,8 @@ export const pivotLayout = (pivot) => ({
 	subtotals: pivot?.subtotals !== false,
 	layout: pivot?.layout === "tabular" ? "tabular" : "compact",
 	subtotalsAt: pivot?.subtotalsAt === "bottom" ? "bottom" : "top",
+	// A trend column of small charts across the pivot's columns: off, line or column.
+	sparkline: ["line", "column"].includes(pivot?.sparkline) ? pivot.sparkline : "",
 });
 
 // nextLabelSort cycles the row label sort: ascending, descending, off.
