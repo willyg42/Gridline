@@ -332,6 +332,13 @@ happen. Anything else is a finding.
   columns are suggested and previewed. Split adds Order ID 1 (`ORD`) and Order
   ID 2 (the number) at the right end; on a Snowflake table they sort and
   filter. Ctrl+Z removes both.
+- Select Region and Restaurant and press Ctrl+E. Beside the first row type its
+  region's first three letters in capitals, a hyphen and the restaurant's
+  number (`CEN-1001` for Central / R1001): the formula `=UPPER(LEFT([Region],
+  3)) & "-" & RIGHT([Restaurant], 4)` is shown and the other rows are greyed
+  with their own codes. Type a value that no pattern fits beside another row:
+  the hint says so and Add column does nothing. Clear it and Add column adds
+  the calculated column, filled the same way for every row.
 
 ### 4.5 Sort, filter, search, find, go to
 

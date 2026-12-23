@@ -477,6 +477,26 @@ export async function run(page, baseUrl) {
 		await page.eval("pressKey('Enter'); true");
 		await page.until("cell(27, 7).firstChild?.textContent === '0'", "TODAY in a formula");
 	});
+
+	await step("fills a new column from one typed example, in the warehouse", async () => {
+		await page.eval(`(async () => {
+			const { state } = await import('/app/state.js');
+			const at = (key) => state.page.columns.findIndex((column) => column.key === key);
+			state.selection = { mode: 'cells', anchorRow: 0, focusRow: 0, anchorColumn: at('region'), focusColumn: at('restaurant') };
+			$('gridWrap').focus();
+			pressKey('e', { ctrlKey: true });
+			return true;
+		})()`);
+		await page.until("$('fillExampleDialog').open && document.activeElement?.closest('#fillExamplePreview')", "Ctrl+E to open Fill from examples with the first box focused");
+		const example = await page.eval("(() => { const row = $('fillExamplePreview').querySelector('tbody tr'); return row.cells[0].textContent.slice(0, 3).toUpperCase() + '-' + row.cells[1].textContent.slice(-4); })()");
+		await page.eval(`(() => { const input = $('fillExamplePreview').querySelector('tbody input'); input.value = ${JSON.stringify(example)}; input.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+		await page.until("/^Formula =/.test($('fillExampleHint').textContent)", "a formula found from one example");
+		const suggested = await page.eval("(() => { const row = $('fillExamplePreview').querySelectorAll('tbody tr')[1]; return [row.cells[0].textContent, row.cells[1].textContent, row.querySelector('input').placeholder]; })()");
+		assert(suggested[2] === suggested[0].slice(0, 3).toUpperCase() + '-' + suggested[1].slice(-4), `the second row should be suggested from its own values, got ${suggested.join(' / ')}`);
+		await page.eval("$('fillExampleName').value = 'Region code'; $('fillExampleSaveButton').click(); true");
+		await page.until("!$('fillExampleDialog').open && [...document.querySelectorAll('#gridHead th')].some((th) => /Region code/.test(th.textContent))", "the new calculated column");
+		await page.until(`(async () => { const { state } = await import('/app/state.js'); const key = state.page.columns.find((column) => column.label === 'Region code')?.key; return [...document.querySelectorAll('#gridBody td[data-column-key="' + key + '"]')].some((td) => td.textContent === ${JSON.stringify(example)}); })()`, "the warehouse to fill the example's row the same way");
+	});
 }
 
 runFeature(import.meta.url, { name, run });
