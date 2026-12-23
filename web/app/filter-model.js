@@ -11,7 +11,7 @@ export const filterOperators = {
 	number: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	currency: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 	percent: [["equals", "Equals"], ["not_equals", "Does not equal"], ["greater_than", "Greater than"], ["greater_than_or_equal", "Greater than or equal"], ["less_than", "Less than"], ["less_than_or_equal", "Less than or equal"], ["between", "Between"], ["not_between", "Not between"], ["in_list", "Is one of"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
-	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["this_week", "This week"], ["last_n_days", "Last N days"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
+	date: [["equals", "On"], ["not_equals", "Not on"], ["after", "After"], ["on_or_after", "On or after"], ["before", "Before"], ["on_or_before", "On or before"], ["between", "Between"], ["not_between", "Not between"], ["today", "Today"], ["yesterday", "Yesterday"], ["this_week", "This week"], ["last_week", "Last week"], ["this_month", "This month"], ["last_month", "Last month"], ["this_quarter", "This quarter"], ["last_quarter", "Last quarter"], ["this_year", "This year"], ["last_year", "Last year"], ["year_to_date", "Year to date"], ["last_n_days", "Last N days"], ["is_blank", "Is blank"], ["is_not_blank", "Is not blank"]],
 };
 
 const numericTypes = ["number", "currency", "percent"];
@@ -60,8 +60,12 @@ export function picksValues(columnType) {
 	return operatorsFor(columnType).some(([operator]) => operator === "in_list");
 }
 
+// relativeDateOperators are spans of days counted from today, worked out in
+// the warehouse from its current date; they take no value. Weeks start on Monday.
+export const relativeDateOperators = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date"];
+
 export function filterNeedsValue(operator) {
-	return !["is_blank", "is_not_blank", "today", "this_week"].includes(operator);
+	return !["is_blank", "is_not_blank", ...relativeDateOperators].includes(operator);
 }
 
 export function filterUsesRangeInput(operator) {

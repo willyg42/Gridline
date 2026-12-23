@@ -345,6 +345,10 @@ happen. Anything else is a finding.
 
 ### 4.5 Sort, filter, search, find, go to
 
+- Filter › Business date › Last month (and Yesterday, Last week, This
+  quarter, Year to date) keeps only those days, counted from today; the
+  matching-row count changes, and on a real table the SQL view shows
+  `DATE_TRUNC` with `CURRENT_DATE()`, never a typed date.
 - Header click selects the column (Shift extends, dragging selects several)
   and does not sort. The ⌁ panel's sort buttons are named for the type and
   show which is pressed; Shift+click adds a second sort, up to four.

@@ -310,7 +310,7 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 		return compareFilterValues(value, filter.Value) >= 0 && compareFilterValues(value, filter.ValueTo) <= 0
 	case "not_between":
 		return compareFilterValues(value, filter.Value) < 0 || compareFilterValues(value, filter.ValueTo) > 0
-	case "today", "this_week", "last_n_days":
+	case "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date", "last_n_days":
 		date, err := time.Parse("2006-01-02", left)
 		if err != nil {
 			return false
@@ -318,13 +318,8 @@ func matchesDemoFilter(value any, filter model.Filter) bool {
 		now := time.Now()
 		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		date = time.Date(date.Year(), date.Month(), date.Day(), 0, 0, 0, 0, now.Location())
-		if filter.Operator == "today" {
-			return date.Equal(today)
-		}
-		if filter.Operator == "this_week" {
-			weekday := (int(today.Weekday()) + 6) % 7
-			start := today.AddDate(0, 0, -weekday)
-			return !date.Before(start) && date.Before(start.AddDate(0, 0, 7))
+		if first, last, ok := model.RelativeDateSpan(filter.Operator, today); ok {
+			return !date.Before(first) && !date.After(last)
 		}
 		days, _ := strconv.Atoi(filter.Value)
 		return !date.Before(today.AddDate(0, 0, -days)) && !date.After(today)

@@ -104,6 +104,9 @@ func TestPivotMeasureConditions(t *testing.T) {
 	if got := AggregateColumnKey(AggregateMeasure{Function: "count", When: &Filter{Column: "status", Operator: "is_blank"}}); got != "__aggregate__count__rows__if__status__is_blank" {
 		t.Fatalf("blank key = %q", got)
 	}
+	if got := AggregateColumnKey(AggregateMeasure{Function: "count", When: &Filter{Column: "business_date", Operator: "last_month", Value: "ignored"}}); got != "__aggregate__count__rows__if__business_date__last_month" {
+		t.Fatalf("a span from today takes no value in its key, as in the browser: %q", got)
+	}
 
 	duplicate := PivotSpec{Rows: []string{"region"}, Measures: []AggregateMeasure{{Function: "sum", Column: "net_sales", When: open}, {Function: "sum", Column: "net_sales", When: &Filter{Column: "status", Operator: "equals", Value: "Open"}}}}
 	if err := ValidatePivotSpec(&duplicate); err == nil {

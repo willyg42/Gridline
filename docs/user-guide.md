@@ -21,7 +21,10 @@ the source table.
   others, and your ticks stay while you search. Up to 500 can be ticked.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
-  by ticking. Click a filter chip to edit it. Amounts can be typed as you would
+  by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
+  start on Monday), month, quarter or year, Year to date, and Last N days,
+  counted from the warehouse's current date, so a saved filter moves on with
+  the calendar. Click a filter chip to edit it. Amounts can be typed as you would
   in a cell: `30%`, `1,250`, `$1,250.50` or `(40)`; a percentage condition
   shows as a percentage on its chip, and text that isn't a number is refused
   with a note.

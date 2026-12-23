@@ -13,7 +13,7 @@ test("each column type offers conditions that fit it", () => {
 		for (const operator of ["greater_than", "between", "not_between", "in_list", "is_blank"]) assert.ok(values(type).includes(operator), `${type} ${operator}`);
 		assert.ok(!values(type).includes("contains"), `${type} has no text conditions`);
 	}
-	for (const operator of ["after", "on_or_before", "between", "today", "this_week", "last_n_days"]) assert.ok(values("date").includes(operator), `date ${operator}`);
+	for (const operator of ["after", "on_or_before", "between", "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date", "last_n_days"]) assert.ok(values("date").includes(operator), `date ${operator}`);
 	assert.ok(!values("date").includes("contains"));
 });
 
@@ -54,7 +54,8 @@ test("normalizing does not modify its input", () => {
 });
 
 test("only blank checks and relative dates take no value", () => {
-	for (const operator of ["is_blank", "is_not_blank", "today", "this_week"]) assert.equal(filterNeedsValue(operator), false, operator);
+	for (const operator of ["is_blank", "is_not_blank", "today", "this_week", "yesterday", "last_month", "this_quarter", "year_to_date"]) assert.equal(filterNeedsValue(operator), false, operator);
+	assert.equal(filterNeedsValue("last_n_days"), true, "a number of days is typed");
 	for (const operator of ["equals", "between", "last_n_days", "in_list", "contains"]) assert.equal(filterNeedsValue(operator), true, operator);
 });
 
