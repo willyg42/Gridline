@@ -113,7 +113,10 @@
 		// Percentage (as percentDecimals in web/app/pivot-draft.js).
 		const ownDecimals = Number(measure.decimals);
 		const percentDecimals = measure.format === "percent" && Number.isInteger(ownDecimals) && ownDecimals >= 0 ? ownDecimals : 1;
-		const shownMeasure = matrix.shownAsPercent?.(measure) ? { ...measure, format: "percent", decimals: percentDecimals } : measure;
+		// A value left on Automatic takes its column's currency, as the pivot's cells do.
+		const automatic = !measure.format || measure.format === "automatic";
+		const plainMeasure = automatic && matrix.valueType?.(measureKey) === "currency" ? { ...measure, format: "currency" } : measure;
+		const shownMeasure = matrix.shownAsPercent?.(measure) ? { ...measure, format: "percent", decimals: percentDecimals } : plainMeasure;
 		return {
 			config,
 			measure: shownMeasure,

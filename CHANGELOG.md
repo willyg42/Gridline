@@ -137,6 +137,9 @@ tags.
 
 ### Fixed
 
+- A chart of a value shown as a running total, moving average, year to date or
+  change from last year plots those figures, not the plain sum, and a value on
+  Automatic format is labelled in its column's currency ($3.1T, not 3.1T).
 - With months (or other periods) across a pivot's columns, the grand total row
   and subtotal rows show a moving average, running total, year to date or same
   period last year from their own totals; before, they were blank.

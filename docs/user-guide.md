@@ -603,10 +603,12 @@ row, cover the first 141,600 rows, as summaries filtered by the order ID do.)
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A value shown as
-a share of a total or a difference (its **Show values as**) is drawn that way,
-in percent where the grid shows percent, and is named that way in the chart's
-value lists and title, as on its Values chip: *Sum of Net sales (Running
-total)*. A line chart draws up to 100
+a share of a total, a difference, a running total, a moving average or the
+change from last year (its **Show values as**) is drawn that way, in percent
+where the grid shows percent, and is named that way in the chart's value lists
+and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
+on Automatic format takes its column's currency, so the axis reads $3.1T.
+A line chart draws up to 100
 categories (a year of weeks), other charts 30, and 8 series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
