@@ -56,6 +56,27 @@ export async function run(page, baseUrl) {
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
 		}
 	});
+
+	await step("prints the loaded rows or the selection as the grid shows them, from Ctrl+P", async () => {
+		// The browser's own print dialog would stop the test, so the page is read where it would print.
+		await page.eval(`(() => { window.__printed = null; window.print = () => { const view = $('printView'); window.__printed = { rows: view.querySelectorAll('tbody tr').length, headings: [...view.querySelectorAll('thead th')].map((th) => th.textContent), subtitle: view.querySelector('.print-subtitle')?.textContent || '', rule: $('printPageRule').textContent, money: view.querySelector('tbody td.currency')?.textContent || '', gridlines: view.classList.contains('print-gridlines') }; }; return true; })()`);
+		await page.eval("$('gridWrap').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true })); true");
+		await page.until("$('printDialog').open && $('printScopeFieldset').hidden && /^Prints the \\d[\\d,]* rows loaded on this page/.test($('printScopeNote').textContent)", "the print dialog, printing the loaded rows");
+		await page.eval("$('printPaper').value = 'a4'; $('printOrientation').value = 'landscape'; $('printSubmitButton').click(); true");
+		const all = await page.until("window.__printed", "the page to print");
+		const loaded = await page.eval("dataRows().length");
+		assert(all.rows >= loaded && all.rows > 10, `every loaded row prints: ${all.rows}`);
+		assert(all.headings.includes("Net sales") && /^\$[\d,]+\.\d\d$/.test(all.money) && all.gridlines, `headings and formatted values print: ${all.headings.slice(0, 3)} ${all.money}`);
+		assert(/size: A4 landscape/.test(all.rule) && /^Rows 1–/.test(all.subtitle), `the page setup and what was printed: ${all.rule} / ${all.subtitle}`);
+		// A selected block prints on its own, and the page setup is kept.
+		await page.eval("window.dispatchEvent(new Event('afterprint')); window.__printed = null; (async () => { const { state } = await import('/app/state.js'); state.selection = { mode: 'cells', anchorRow: 0, anchorColumn: 0, focusRow: 4, focusColumn: 2 }; $('printButton').click(); return true; })()");
+		await page.until("$('printDialog').open && !$('printScopeFieldset').hidden && $('printScopeSelection').checked && $('printPaper').value === 'a4'", "the selection offered, with the paper kept");
+		await page.eval("$('printSubmitButton').click(); true");
+		const block = await page.until("window.__printed", "the selection to print");
+		assert(block.rows === 5 && block.headings.length === 3, `5 rows and 3 columns print: ${block.rows} × ${block.headings.length}`);
+		await page.eval("window.dispatchEvent(new Event('afterprint')); true");
+		await page.until("!$('printView')", "the print-only copy to be removed after printing");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

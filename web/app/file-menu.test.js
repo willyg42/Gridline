@@ -10,6 +10,8 @@ test("the usual file shortcuts map to File menu commands", () => {
 	assert.equal(menu.fileShortcut(press("o", { ctrlKey: true })), "open");
 	assert.equal(menu.fileShortcut(press("s", { ctrlKey: true })), "save");
 	assert.equal(menu.fileShortcut(press("S", { ctrlKey: true, shiftKey: true })), "saveAs");
+	assert.equal(menu.fileShortcut(press("p", { ctrlKey: true })), "print");
+	assert.equal(menu.fileShortcut(press("P", { ctrlKey: true, shiftKey: true })), "", "Ctrl+Shift+P is the command palette, not print");
 	assert.equal(menu.fileShortcut(press("s", { metaKey: true })), "save", "Command works on Apple keyboards");
 	assert.equal(menu.fileShortcut(press("s")), "", "a plain s is typing");
 	assert.equal(menu.fileShortcut(press("o", { ctrlKey: true, shiftKey: true })), "");

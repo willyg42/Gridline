@@ -4,6 +4,7 @@
 // new workbook is stored where the app loads it from and the page reloads, which
 // is also what clears every cache and in-flight request from the old one.
 import { workbookFromFileText, normalizeWorkbook, serializeWorkbook, workbookStore } from "./globals.js";
+import { printFromShortcut } from "./print.js";
 import { registerFileMenu } from "./file-menu.js";
 import { workbookWritten } from "./workbook-persistence.js";
 import { elements } from "./elements.js";
@@ -184,7 +185,7 @@ export function workbookIsBlank() {
 export function registerWorkbookFileEvents() {
 	const saveAs = () => saveWorkbookFile({ chooseFile: true });
 	registerAutosave((name, text) => adoptWorkbookText(name, text, { bindOpened: true }), workbookWritten);
-	registerFileMenu({ open: openWorkbookFile, save: () => saveWorkbookFile(), saveAs });
+	registerFileMenu({ open: openWorkbookFile, save: () => saveWorkbookFile(), saveAs, print: printFromShortcut });
 	elements.newWorkbook.addEventListener("click", newWorkbook);
 	elements.saveWorkbook.addEventListener("click", () => saveWorkbookFile());
 	elements.saveAsWorkbook.addEventListener("click", saveAs);

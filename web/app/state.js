@@ -37,6 +37,7 @@ export const state = {
 	pivot: initialConnectedTable.view.pivot || { rows: [], columns: [], measures: [] },
 	pageSize: initialConnectedTable.view.pageSize,
 	zoom: initialConnectedTable.view.zoom || 100,
+	print: initialConnectedTable.view.print || null,
 	exactCount: null,
 	countState: "idle",
 	// The count of rows the current search and filters select. Runtime only: it

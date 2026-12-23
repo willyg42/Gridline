@@ -44,6 +44,7 @@
               <button class="menu-item" id="serverHistoryButton" type="button" role="menuitem" hidden>Version history…</button>
               <button class="menu-item" id="showInFolderButton" type="button" role="menuitem" hidden>Show in folder</button>
               <div class="menu-separator" role="separator"></div>
+              <button class="menu-item" id="printButton" type="button" role="menuitem">Print…<kbd data-shortcut="P"></kbd></button>
               <button class="menu-item" id="exportButton" type="button" role="menuitem">Export view as CSV</button>
               <div class="menu-heading" id="exportAllHeading">Export all rows</div>
               <button class="menu-item indented" type="button" role="menuitem" data-export-format="csv">CSV</button>
@@ -896,6 +897,39 @@
 		<div class="go-to-actions">
 		  <button class="button ghost" id="fillExampleCancelButton" type="button">Cancel</button>
 		  <button class="button primary" id="fillExampleSaveButton" type="submit">Add column</button>
+		</div>
+	  </form>
+	</dialog>
+	<dialog class="go-to-dialog print-dialog" id="printDialog" aria-labelledby="printDialogTitle" aria-describedby="printScopeNote">
+	  <form id="printForm">
+		<h2 id="printDialogTitle">Print</h2>
+		<fieldset class="print-scope" id="printScopeFieldset" hidden>
+		  <legend>Print what</legend>
+		  <label><input type="radio" name="printScope" id="printScopeSelection" value="selection"> Selection</label>
+		  <label><input type="radio" name="printScope" id="printScopeLoaded" value="loaded"> Loaded rows</label>
+		</fieldset>
+		<p class="go-to-hint" id="printScopeNote"></p>
+		<div class="print-settings">
+		  <label>Paper
+			<select id="printPaper"><option value="letter">Letter</option><option value="a4">A4</option><option value="legal">Legal</option></select>
+		  </label>
+		  <label>Orientation
+			<select id="printOrientation"><option value="auto">Automatic</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
+		  </label>
+		  <label>Scaling
+			<select id="printFit"><option value="width">Fit all columns on one page</option><option value="actual">Actual size</option></select>
+		  </label>
+		</div>
+		<div class="print-options">
+		  <label><input type="checkbox" id="printHeadings" checked> Repeat column headings on every page</label>
+		  <label><input type="checkbox" id="printGridlines" checked> Gridlines</label>
+		  <label id="printRowNumbersLabel"><input type="checkbox" id="printRowNumbers"> Row numbers</label>
+		  <label><input type="checkbox" id="printTitle" checked> Title, rows and filters at the top</label>
+		</div>
+		<p class="go-to-hint">The browser's print dialog comes next: choose a printer, or Save as PDF.</p>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="printCancelButton" type="button">Cancel</button>
+		  <button class="button primary" id="printSubmitButton" type="submit">Print…</button>
 		</div>
 	  </form>
 	</dialog>

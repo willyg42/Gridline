@@ -17,6 +17,7 @@ export const commands = [
 	{ id: "share-workbook", name: "Share workbook…", group: "File", target: "#shareServerWorkbookButton", synonyms: ["permissions", "access"] },
 	{ id: "version-history", name: "Version history…", group: "File", target: "#serverHistoryButton", synonyms: ["restore", "versions", "undo"] },
 	{ id: "show-in-folder", name: "Show the workbook in its folder", group: "File", target: "#showInFolderButton", synonyms: ["explorer", "finder", "file"] },
+	{ id: "print", name: "Print…", group: "File", target: "#printButton", shortcut: "Ctrl+P", synonyms: ["pdf", "save as pdf", "page setup", "paper"] },
 	{ id: "export-view", name: "Export view as CSV", group: "File", target: "#exportButton", synonyms: ["download", "csv", "save rows"] },
 	{ id: "export-edits", name: "Export edits as CSV", group: "File", target: "#exportEditsButton", synonyms: ["download", "changes"] },
 	{ id: "export-record", name: "Save export record…", group: "File", target: "#exportRecordButton", synonyms: ["audit", "provenance"] },

@@ -74,6 +74,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "O"], label: "Open a workbook", handler: "file", combos: ["Ctrl+O"] },
 			{ keys: ["Ctrl", "S"], label: "Save", handler: "file", combos: ["Ctrl+S"] },
 			{ keys: ["Ctrl", "Shift", "S"], label: "Save as", handler: "file", combos: ["Ctrl+Shift+S"] },
+			{ keys: ["Ctrl", "P"], label: "Print or save as PDF", handler: "file", combos: ["Ctrl+P"] },
 		],
 	},
 	{

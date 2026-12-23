@@ -441,3 +441,11 @@ test("a saved zoom is kept when it is a whole percentage from 50 to 200, otherwi
 	assert.equal(zoomOf("150"), 150);
 	for (const bad of ["x", 20, 400, null, undefined]) assert.equal(zoomOf(bad), 100, String(bad));
 });
+
+test("a worksheet keeps its page setup, only what differs from the defaults", () => {
+	const { normalizeWorkbook } = require("./workbook-model.js");
+	const workbook = (print) => ({ version: 3, worksheets: [{ id: "w1", name: "Sheet", objects: [{ id: "t1", type: "connectedTable", source: "DB.S.T", view: { print } }] }], activeWorksheetId: "w1" });
+	const viewOf = (result) => result.worksheets[0].objects[0].view;
+	assert.deepEqual(viewOf(normalizeWorkbook(workbook({ paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true, fit: "width" }))).print, { paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true });
+	assert.equal("print" in viewOf(normalizeWorkbook(workbook({ paper: "tabloid", fit: "width" }))), false, "nothing kept when nothing differs");
+});
