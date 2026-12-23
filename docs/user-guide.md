@@ -753,6 +753,11 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **View as table.** The ▦ button on a chart switches between the chart and its
   numbers. A new chart starts as a line for dates, a scatter for two values, or
   bars with the largest first; *Order* in the chart's settings changes that.
+- **A chart as a picture.** The ⤓ button on a chart has **Copy as picture**,
+  for pasting into a slide, document or email, and **Download PNG** and
+  **Download SVG**. The picture has the chart's title, legend and plot on a
+  white background, drawn at twice screen size so it stays sharp. A KPI card,
+  or a chart shown as a table, has no picture.
 
 ## Knowing what you are looking at
 

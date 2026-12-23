@@ -11,6 +11,9 @@ tags.
   work along a date grouped by day or week, as well as by month, quarter or
   year. Last year is 52 weeks back, so a week compares with the same week.
   Moving averages can also cover 4, 7 or 13 periods.
+- A chart can be copied as a picture, or downloaded as a PNG or an SVG, from
+  the ⤓ button on its card: title, legend and plot, ready to paste into a
+  slide or an email.
 - Pivot values can be shown as the difference, or % difference, from the
   previous row, such as each month against the one before with months in Rows.
 - The demo data works calculated columns out over the whole table, as Snowflake

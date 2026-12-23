@@ -446,6 +446,11 @@ happen. Anything else is a finding.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
   periods, and each later week is the mean of it and the three before.
+- On a bar chart, ⤓ › Copy as picture, then paste into a document: the
+  title, legend, bars and axis labels appear in their colours on white.
+  Download PNG and Download SVG save files named after the chart's title,
+  and the SVG opens on its own in a browser. A KPI card's ⤓ is unavailable
+  and says why.
 - Refresh a pivot worksheet on a real account: the grid goes straight from
   the old pivot to *Building the pivot table in Snowflake…* to the new one,
   never the table's rows. Escape during the build leaves *The pivot table was
