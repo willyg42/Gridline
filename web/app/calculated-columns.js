@@ -2,7 +2,7 @@
 // by a formula. The rules are in calculated-column-model.js and the formula
 // assistant is in formula-assistant.js; this file reads and writes the live
 // state and the DOM.
-import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn } from "./globals.js";
+import { calculatedColumnMetadata, compileCalculatedExpression, createCalculatedColumn, evaluateCalculatedExpression } from "./globals.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
 import { refreshFormulaHighlight } from "./formula-highlight.js";
@@ -12,11 +12,25 @@ import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
-import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 
 const engine = { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata };
+
+// typeChosen is whether the Type box was set by hand (or the column is being
+// edited); until then a new column's type follows what its formula returns.
+let typeChosen = false;
+
+// sampleResults works the formula out on the first loaded rows, for its type.
+function sampleResults(expression) {
+	try {
+		const compiled = compileCalculatedExpression(expression, authoringColumns());
+		return (state.page?.rows || []).slice(0, 25).map((row) => evaluateCalculatedExpression(compiled, (key) => row[key]));
+	} catch {
+		return [];
+	}
+}
 
 // calculatedColumnDefinition finds a saved column by its key or id.
 export function calculatedColumnDefinition(identifier) {
@@ -64,6 +78,7 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
 	elements.calculatedColumnFormula.value = column?.expression || "";
 	elements.calculatedColumnType.value = column?.type || "number";
+	typeChosen = Boolean(column);
 	elements.deleteCalculatedColumn.hidden = !column;
 	elements.calculatedColumnHint.className = "calculated-column-hint";
 	elements.calculatedColumnHint.textContent = texts.hint;
@@ -197,6 +212,12 @@ export function registerCalculatedColumnEvents() {
 	elements.deleteCalculatedColumn.addEventListener("click", deleteCalculatedColumn);
 	elements.calculatedColumnDialog.addEventListener("close", refreshFormulaHighlight);
 	elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
+	// Only typing moves the type; saving re-checks the formula but keeps the type shown.
+	elements.calculatedColumnFormula.addEventListener("input", () => {
+		if (typeChosen || state.pivotResult || elements.calculatedColumnHint.classList.contains("error")) return;
+		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(rowCells().expression));
+	});
+	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);
 	elements.calculatedColumnFormula.addEventListener("keydown", (event) => handleFormulaAssistantKey(event, elements.calculatedColumnFormula));
 	elements.calculatedColumnFormula.addEventListener("blur", () => { setTimeout(() => { elements.calculatedFormulaAssistant.hidden = true; }, 80); });

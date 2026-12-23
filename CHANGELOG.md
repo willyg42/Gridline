@@ -152,6 +152,8 @@ tags.
   plot.
 - A chart of a Percentage value on automatic decimals shows one decimal, not
   none.
+- A new calculated column that returns labels is typed as Text (and
+  left-aligned) until you choose a Type, rather than always starting as Number.
 - A pivot value on automatic decimals keeps its decimals: an average ticket
   reads $16.84, not $17, and a selection of such cells sums to what they show.
 - In the demo data, a calculated number column sorts by number, not as text
