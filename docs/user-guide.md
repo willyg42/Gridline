@@ -525,7 +525,9 @@ and calculated columns; the data worksheet is left as it was.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, or a percentage difference, from another value of the same pivot
   (for example Actual against Budget, added as two values) or from the previous
-  column (for example this year against last). Say whether a higher or a lower
+  column (for example this year against last). The same field can be a value
+  more than once, so Sum of Net sales can sit beside the same sum shown as a %
+  difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured; set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
