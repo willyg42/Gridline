@@ -289,10 +289,8 @@ func (provider *Provider) compileFilterPredicate(filter model.Filter, calculatio
 	case "date":
 		dateSQL := fmt.Sprintf("TO_DATE(%s)", identifier)
 		switch filter.Operator {
-		case "today":
-			return dateSQL + " = CURRENT_DATE()", args, nil
-		case "this_week":
-			return dateSQL + " BETWEEN DATE_TRUNC('WEEK', CURRENT_DATE()) AND DATEADD('DAY', 6, DATE_TRUNC('WEEK', CURRENT_DATE()))", args, nil
+		case "today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date":
+			return dateSQL + relativeDateSQL(filter.Operator), args, nil
 		case "last_n_days":
 			return dateSQL + " BETWEEN DATEADD('DAY', -TO_NUMBER(?), CURRENT_DATE()) AND CURRENT_DATE()", append(args, filter.Value), nil
 		case "equals":
@@ -330,4 +328,42 @@ func (provider *Provider) compileFilterPredicate(filter model.Filter, calculatio
 		}
 	}
 	return "", nil, fmt.Errorf("unsupported filter operator %q", filter.Operator)
+}
+
+// relativeDateSQL is the condition, after a date expression, for a span of days
+// counted from the warehouse's current date: the same spans as
+// model.RelativeDateSpan, written so Snowflake can prune by date.
+func relativeDateSQL(operator string) string {
+	const today = "CURRENT_DATE()"
+	this := func(unit string) string {
+		return fmt.Sprintf(" BETWEEN DATE_TRUNC('%s', %s) AND LAST_DAY(%s, '%s')", unit, today, today, unit)
+	}
+	last := func(unit string) string {
+		start := fmt.Sprintf("DATE_TRUNC('%s', %s)", unit, today)
+		return fmt.Sprintf(" BETWEEN DATEADD('%s', -1, %s) AND DATEADD('DAY', -1, %s)", unit, start, start)
+	}
+	switch operator {
+	case "today":
+		return " = " + today
+	case "yesterday":
+		return " = DATEADD('DAY', -1, " + today + ")"
+	case "this_week":
+		return fmt.Sprintf(" BETWEEN DATE_TRUNC('WEEK', %s) AND DATEADD('DAY', 6, DATE_TRUNC('WEEK', %s))", today, today)
+	case "last_week":
+		return last("WEEK")
+	case "this_month":
+		return this("MONTH")
+	case "last_month":
+		return last("MONTH")
+	case "this_quarter":
+		return this("QUARTER")
+	case "last_quarter":
+		return last("QUARTER")
+	case "this_year":
+		return this("YEAR")
+	case "last_year":
+		return last("YEAR")
+	}
+	// year_to_date
+	return fmt.Sprintf(" BETWEEN DATE_TRUNC('YEAR', %s) AND %s", today, today)
 }

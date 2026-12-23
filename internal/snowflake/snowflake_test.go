@@ -361,6 +361,26 @@ func TestSnowflakeFilterGroupsAndAdvancedOperators(t *testing.T) {
 	}
 }
 
+func TestRelativeDateFiltersAreSpansOfWholeDaysFromTheWarehouseDate(t *testing.T) {
+	provider := &Provider{columns: []snowflakeColumn{{name: "BusinessDate", ui: model.Column{Key: "BusinessDate", Type: "date"}}}}
+	want := map[string]string{
+		"yesterday":    `TO_DATE("BusinessDate") = DATEADD('DAY', -1, CURRENT_DATE())`,
+		"last_week":    `TO_DATE("BusinessDate") BETWEEN DATEADD('WEEK', -1, DATE_TRUNC('WEEK', CURRENT_DATE())) AND DATEADD('DAY', -1, DATE_TRUNC('WEEK', CURRENT_DATE()))`,
+		"this_month":   `TO_DATE("BusinessDate") BETWEEN DATE_TRUNC('MONTH', CURRENT_DATE()) AND LAST_DAY(CURRENT_DATE(), 'MONTH')`,
+		"last_quarter": `TO_DATE("BusinessDate") BETWEEN DATEADD('QUARTER', -1, DATE_TRUNC('QUARTER', CURRENT_DATE())) AND DATEADD('DAY', -1, DATE_TRUNC('QUARTER', CURRENT_DATE()))`,
+		"year_to_date": `TO_DATE("BusinessDate") BETWEEN DATE_TRUNC('YEAR', CURRENT_DATE()) AND CURRENT_DATE()`,
+	}
+	for operator, sql := range want {
+		predicate, args, err := provider.buildFilterPredicates([]model.Filter{{Column: "BusinessDate", Operator: operator}})
+		if err != nil {
+			t.Fatalf("%s: %v", operator, err)
+		}
+		if !strings.Contains(predicate, sql) || len(args) != 0 {
+			t.Errorf("%s = %s %v, want it to contain %s and no arguments", operator, predicate, args, sql)
+		}
+	}
+}
+
 func TestSnowflakeColumnProjectionPreservesOrderAndRejectsUnknownColumns(t *testing.T) {
 	provider := &Provider{columns: []snowflakeColumn{
 		{name: "OrderId", ui: model.Column{Key: "OrderId"}},
