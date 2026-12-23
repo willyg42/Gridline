@@ -515,7 +515,8 @@ and calculated columns; the data worksheet is left as it was.
   goes to the edge). The status bar shows the Count, Sum, Average, Min and Max
   of what is picked, and Ctrl+C copies it as shown, ready to paste into another
   sheet. Enter on a value, like a double-click, opens the rows behind it. The
-  pivot itself stays read-only.
+  pivot itself stays read-only: typing into a cell says so, and points to the
+  Pivot panel or copying the cells into a worksheet.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
   in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
   **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year

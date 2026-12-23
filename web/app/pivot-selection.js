@@ -63,6 +63,16 @@ export function cellText(cell) {
 	return cell.textContent.trim();
 }
 
+export const readOnlyMessage = "A pivot is worked out from its table, so its cells can't be typed in. Change its fields in the Pivot panel, or copy the cells (Ctrl+C) into a worksheet.";
+
+// typesIntoCell says whether a key press would type into a sheet's cell:
+// a printable character, F2, Delete or Backspace. AltGr arrives as Ctrl+Alt.
+export function typesIntoCell(event) {
+	if (["F2", "Delete", "Backspace"].includes(event.key)) return true;
+	if (event.key.length !== 1 || event.metaKey || event.isComposing) return false;
+	return event.ctrlKey === event.altKey;
+}
+
 export const idleSummary = "Pivot table · select cells to copy them, double-click a value for detail rows";
 
 // The sheet's own selection look: a shaded block with an edge, and the active cell.
@@ -187,6 +197,12 @@ function onKeyDown(event) {
 		// Enter shows the rows behind a value, as a double-click does.
 		event.preventDefault();
 		cells[selection.focus.row]?.[selection.focus.column]?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		return;
+	}
+	if (selection && typesIntoCell(event)) {
+		// Say why nothing is typed, as a protected sheet does.
+		event.preventDefault();
+		showToast(readOnlyMessage);
 		return;
 	}
 	if (!event.key.startsWith("Arrow") || event.altKey) return;

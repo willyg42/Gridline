@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockOf, blockText, cellGrid, cellText, moved, summaryParts }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ blockOf, blockText, cellGrid, cellText, moved, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -42,4 +42,12 @@ test("row numbers are left out of the grid, and labels are read without their bu
 	assert.equal(cellText(label), "West");
 	assert.equal(cellText(value), "$1,234");
 	assert.equal(cellText(undefined), "");
+});
+
+test("typing a character, F2, Delete or Backspace counts as typing into a cell; shortcuts do not", () => {
+	for (const key of ["a", "5", "=", "F2", "Delete", "Backspace"]) assert.equal(typesIntoCell({ key }), true, key);
+	assert.equal(typesIntoCell({ key: "c", ctrlKey: true }), false, "Ctrl+C copies");
+	assert.equal(typesIntoCell({ key: "é", ctrlKey: true, altKey: true }), true, "AltGr types");
+	assert.equal(typesIntoCell({ key: "ArrowDown" }), false);
+	assert.equal(typesIntoCell({ key: "a", metaKey: true }), false);
 });

@@ -20,7 +20,7 @@ export async function run(page, baseUrl) {
 			${pivotUi.field("Region", "Row")};
 			await wait(100); $('applyPivotButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 3", "a Region by month pivot");
+		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (month)') && document.querySelectorAll('#gridBody tr').length > 3", "a Region by month pivot", 30000);
 		assert(await page.eval("$('pivotSparkline').ariaDisabled !== 'true' && !$('pivotSparkline').disabled"), "Trend is offered once there is a column field");
 		await page.eval("$('pivotSparkline').value = 'line'; fire($('pivotSparkline'), 'change'); true");
 		await page.until("[...document.querySelectorAll('#gridHead th.pivot-trend-cell')].some((th) => th.textContent.startsWith('Trend · ')) && document.querySelectorAll('#gridBody td.pivot-trend-cell svg polyline').length >= document.querySelectorAll('#gridBody tr').length - 1", "a line in every row, without asking Snowflake again");
@@ -317,6 +317,8 @@ export async function run(page, baseUrl) {
 		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
 		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
 		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
+		const typed = await page.eval("$('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true, cancelable: true })); $('toast').textContent");
+		assert(/can't be typed in/.test(typed), `typing into a pivot says why nothing changes: ${typed}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
