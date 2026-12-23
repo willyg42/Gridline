@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Pivot values can show a **Running total** across the pivot's periods, and a
+  **Moving average** over 3, 6 or 12 periods, beside Year to date and Trailing
+  12 months. A period without enough history before it shows "—" and says why.
 - Date filters for Yesterday, Last week, This month, Last month, This
   quarter, Last quarter, This year, Last year and Year to date, beside Today,
   This week and Last N days. Snowflake works them out from its current date,
