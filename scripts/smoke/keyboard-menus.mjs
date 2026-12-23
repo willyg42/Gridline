@@ -162,6 +162,19 @@ export async function run(page, baseUrl) {
 		await page.press("Home", { ctrl: true });
 		await page.until(`${at} === 'A1'`, "back at A1", 20000);
 	});
+
+	await step("Escape closes the pivot panel from its search box, and Query history with the grid focused", async () => {
+		const seen = await page.eval(`(async () => {
+			const escape = (target) => target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			$('pivotButton').click(); await wait(200);
+			$('pivotFieldSearch').focus(); escape($('pivotFieldSearch')); await wait(50);
+			const pivot = { closed: $('pivotPanel').hidden, focus: document.activeElement.id };
+			$('runHistoryButton').click(); await wait(200);
+			$('gridWrap').focus(); escape($('gridWrap')); await wait(50);
+			return { pivot, history: !$('runHistoryDialog').open };
+		})()`);
+		assert(seen.pivot.closed && seen.pivot.focus === "gridWrap" && seen.history, `Escape closes the panels: ${JSON.stringify(seen)}`);
+	});
 }
 
 runFeature(import.meta.url, { name, run });

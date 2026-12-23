@@ -449,6 +449,10 @@ happen. Anything else is a finding.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
+  With Sum of Net sales by month, the status bar sum reads in dollars and the
+  drilled sheet is named like "Central · Nov 2025".
+- Escape closes the Pivot panel from its field search, and Query history while
+  the grid has focus.
 - With Region in Rows, Business date by month in Columns and Sum of Net sales,
   Trend › Line adds "Trend · Sum of Net sales" with a line in every row and the
   grand total, without a new query; hovering one reads "From … to …; high …,
