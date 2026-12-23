@@ -148,6 +148,8 @@ tags.
   rather than quarters of the largest value. A line whose values sit far from
   zero no longer starts at zero, so a weekly trend is not drawn flat.
 - A pivot with two values starts its chart as bars, not a scatter chart.
+- A new calculated column that returns labels is typed as Text (and
+  left-aligned) until you choose a Type, rather than always starting as Number.
 - A pivot value on automatic decimals keeps its decimals: an average ticket
   reads $16.84, not $17, and a selection of such cells sums to what they show.
 - In the demo data, a calculated number column sorts by number, not as text

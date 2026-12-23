@@ -63,6 +63,11 @@ export async function run(page, baseUrl) {
 		await page.until("[...$('calculatedFormulaAssistant').querySelectorAll('.formula-suggestion strong')].some((item) => item.textContent.includes('Transactions'))", "column suggestions for Trans");
 		await page.eval("pressKey('ArrowDown'); pressKey('Enter'); true"); // ArrowDown: see the known selection quirk above
 		await page.until("$('calculatedColumnFormula').value.includes('[Transactions]') && $('calculatedColumnDialog').open", "Enter to complete the reference without submitting");
+		// Until Type is set by hand it follows what the formula returns: text for a label.
+		await fill("Average ticket", '=IF([Labor %] > 0.3, "Over 30%", "OK")');
+		await page.until("$('calculatedColumnType').value === 'text'", "a label formula to be typed as Text");
+		await fill("Average ticket", "=[Net sales] / [Transactions]");
+		await page.until("$('calculatedColumnType').value === 'number'", "a number formula to be typed as Number");
 		// An invalid formula is explained and cannot be saved.
 		await fill("Average ticket", "=[Missing] + 1");
 		assert((await hint()).error, "an unknown column is flagged");

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 
 const require = createRequire(import.meta.url);
 const engine = require("../calculated-column-engine.js");
@@ -85,4 +85,13 @@ test("the dialog wording differs for adding and editing", () => {
 	assert.equal(calculatedColumnTexts(false).title, "Add calculated column");
 	assert.equal(calculatedColumnTexts(true).title, "Edit calculated column");
 	assert.notEqual(calculatedColumnTexts(true).hint, calculatedColumnTexts(false).hint);
+});
+
+test("a new column's type follows what its formula returns", () => {
+	assert.equal(guessedCalculatedType(["Over 30%", "OK", null]), "text");
+	assert.equal(guessedCalculatedType([22.56, 18.4]), "number");
+	assert.equal(guessedCalculatedType(["2026-11-30", "2026-12-31"]), "date");
+	assert.equal(guessedCalculatedType(["12", "OK"]), "number", "a mix stays Number");
+	assert.equal(guessedCalculatedType(["#DIV/0!", ""]), "number", "nothing to go by");
+	assert.equal(guessedCalculatedType([]), "number");
 });
