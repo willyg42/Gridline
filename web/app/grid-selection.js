@@ -7,9 +7,10 @@ import { refreshFormulaHighlight } from "./formula-highlight.js";
 import { state, virtualRowHeight, virtualHeaderHeight, gridReservedWidth } from "./state.js";
 import { actions } from "./actions.js";
 import { columnIndexToLetters } from "./globals.js";
-import { formatSummaryNumber, number } from "./format.js";
+import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
+import { formatWithCode } from "./number-format-code.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { formulaForCell, getCellValue } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
@@ -265,6 +266,29 @@ function renderFormulaError(value) {
 	target.title = explanation?.full || "";
 }
 
+// shownFormatKey names how a cell shows a number, so a selection can tell
+// whether all its numbers look alike.
+function shownFormatKey(column, cellFormat) {
+	return JSON.stringify([column.type, column.format || "", cellFormat?.numberFormat || "", cellFormat?.decimals ?? "", cellFormat?.code || "", Boolean(column.calculated)]);
+}
+
+// summaryFormatter shows a selection's sum, average, minimum and maximum the
+// way its cells show numbers (currency, percent, a chosen number of decimals
+// or a format code) when they all show them alike, as other spreadsheets do.
+// Plain numbers, or a mix, keep the summary's own decimals.
+export function summaryFormatter(sample) {
+	if (!sample) return formatSummaryNumber;
+	const { column, cellFormat } = sample;
+	const plain = column.type === "number" && !cellFormat?.numberFormat && !Number.isInteger(cellFormat?.decimals);
+	if (plain) return formatSummaryNumber;
+	if (cellFormat?.numberFormat === "custom") return (value) => formatWithCode(value, cellFormat.code)?.text ?? formatSummaryNumber(value);
+	const kind = cellFormat?.numberFormat || column.type;
+	if (!["currency", "number", "percent"].includes(kind)) return formatSummaryNumber;
+	// The cell's own rule: chosen decimals, or two for a column set to Number.
+	const decimals = Number.isInteger(cellFormat?.decimals) ? cellFormat.decimals : cellFormat?.numberFormat === "number" ? 2 : undefined;
+	return (value) => formatNumericValue(value, kind, decimals, Boolean(column.calculated));
+}
+
 export function renderSelectionSummary(bounds = selectionBounds()) {
 	if (state.selection.span && renderSpanSummary(bounds)) return;
 	const picked = pickedCells();
@@ -272,29 +296,38 @@ export function renderSelectionSummary(bounds = selectionBounds()) {
 	const columns = partial ? totalsColumns({ mode: state.selection.mode, startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true }) : null;
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
-		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), formatSummaryNumber).join("  ·  ");
+		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
+		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single)).join("  ·  ");
 		renderColumnStatsButton();
 		return;
 	}
 	let count = 0;
 	const numericValues = [];
+	let sample = null;
+	let mixed = false;
 	for (const { row, column } of selectedCells(bounds)) {
 		const value = getCellValue(row, column);
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
 		if (value !== null && value !== undefined && value !== "" && ["number", "currency", "percent"].includes(type)) {
 			const numeric = typeof value === "number" ? value : Number(value);
-			if (Number.isFinite(numeric)) numericValues.push(numeric);
+			if (Number.isFinite(numeric)) {
+				numericValues.push(numeric);
+				const shown = { column: state.page.columns[column], cellFormat: formatForCell(row, column) };
+				if (!sample) sample = shown;
+				else if (!mixed && shownFormatKey(sample.column, sample.cellFormat) !== shownFormatKey(shown.column, shown.cellFormat)) mixed = true;
+			}
 		}
 	}
+	const formatValue = summaryFormatter(mixed ? null : sample);
 	const parts = [`Count ${number.format(count)}`];
 	if (picked) parts.unshift(picked.length === 1 ? "1 cell" : `${number.format(picked.length)} separate cells`);
 	if (numericValues.length) {
 		const sum = numericValues.reduce((total, value) => total + value, 0);
-		parts.push(`Sum ${formatSummaryNumber(sum)}`);
-		parts.push(`Average ${formatSummaryNumber(sum / numericValues.length)}`);
-		parts.push(`Min ${formatSummaryNumber(Math.min(...numericValues))}`);
-		parts.push(`Max ${formatSummaryNumber(Math.max(...numericValues))}`);
+		parts.push(`Sum ${formatValue(sum)}`);
+		parts.push(`Average ${formatValue(sum / numericValues.length)}`);
+		parts.push(`Min ${formatValue(Math.min(...numericValues))}`);
+		parts.push(`Max ${formatValue(Math.max(...numericValues))}`);
 	}
 	if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
@@ -310,7 +343,8 @@ function renderSpanSummary(bounds) {
 	const columns = totalsColumns({ mode: "columns", startColumn: bounds.startColumn, endColumn: bounds.endColumn, columns: state.page.columns, supportsWarehouseFormulas: state.page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
 	if (whole?.status === "ready") {
-		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), formatSummaryNumber, span).join("  ·  ");
+		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
+		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), span).join("  ·  ");
 		renderColumnStatsButton();
 		return true;
 	}

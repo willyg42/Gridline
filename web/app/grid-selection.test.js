@@ -152,7 +152,7 @@ test("rendering pulls an out-of-range selection back onto the page and refreshes
 	assert.equal(elements.reference.value, "C4");
 	assert.equal(elements.formula.value, "1");
 	assert.equal(state.formulaEditing, false);
-	assert.equal(elements.selectionSummary.textContent, "Count 1  ·  Sum 1  ·  Average 1  ·  Min 1  ·  Max 1");
+	assert.equal(elements.selectionSummary.textContent, "Count 1  ·  Sum 100.0%  ·  Average 100.0%  ·  Min 100.0%  ·  Max 100.0%", "a percent column is summed as a percent");
 	assert.equal(calls.filter((call) => call[0] === "renderFormattingToolbar").length, 1);
 });
 
@@ -363,4 +363,15 @@ test("the Freeze through label follows the selection while the columns panel is 
 	elements.columnsPanel.hidden = true;
 	sel.selectCell(1, 1);
 	assert.equal(elements.freezeToSelection.textContent, "Freeze through A", "a closed panel is not touched");
+});
+
+test("the status bar shows a sum the way its cells show numbers", () => {
+	const plain = { type: "number", format: "" };
+	assert.equal(sel.summaryFormatter(null)(22.5609756), "22.560976", "a mix of formats keeps the summary's own decimals");
+	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: null })(22.5609756), "22.560976");
+	assert.equal(sel.summaryFormatter({ column: { type: "currency" }, cellFormat: null })(22.5609756), "$22.56");
+	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: { numberFormat: "currency" } })(1234.5), "$1,234.50");
+	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: { numberFormat: "number", decimals: 1 } })(1234.56), "1,234.6");
+	assert.equal(sel.summaryFormatter({ column: plain, cellFormat: { numberFormat: "custom", code: '#,##0.0,,"M"' } })(2_450_000), "2.5M");
+	assert.equal(sel.summaryFormatter({ column: { type: "text" }, cellFormat: null })(3), "3");
 });
