@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, buildTimeSeries, periodText, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
+import { buildPivotMatrix, buildTimeSeries, periodText, previousRows, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -9,7 +9,7 @@ import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
@@ -71,7 +71,7 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
 		if (fraction === null) cell.textContent = "—";
-		else show(cell, fraction, "percent", "", { numberFormat: "percent", ...(format?.decimals !== undefined ? { decimals: format.decimals } : {}) });
+		else show(cell, fraction, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 		return;
 	}
 	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
@@ -107,14 +107,15 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		cell.title = "Choose a value to compare with in this value's settings";
 		return;
 	}
-	const base = context.base !== undefined ? context.base : choice.needsValue ? context.source?.[measure.compareTo] : context.previous?.[key];
+	const fromRow = measure.showAs.endsWith("PreviousRow");
+	const base = context.base !== undefined ? context.base : choice.needsValue ? context.source?.[measure.compareTo] : (fromRow ? context.previousRow : context.previous)?.[key];
 	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove });
 	if (!result) {
 		cell.textContent = "—";
-		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
+		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? "There is no previous row in this group to compare with" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
 		return;
 	}
-	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: format?.decimals ?? 1 });
+	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
 	const sign = result.amount > 0 ? "+" : "";
 	const mark = result.favourable === null ? "" : result.favourable ? " F" : " U";
@@ -298,7 +299,10 @@ export function renderPivotGrid() {
 	// Running totals and prior-year values are worked out along the pivot's time field.
 	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
 	let visibleIndex = 0;
-	const plan = pivotRowPlan(sortRowNodes(matrix.rows, labelSort), { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: state.pivotCollapsed, depth: matrix.rowFields.length });
+	const sortedRows = sortRowNodes(matrix.rows, labelSort);
+	// "Difference from the previous row" compares with the row before among its siblings, as shown.
+	const previousRow = previousRows(sortedRows);
+	const plan = pivotRowPlan(sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: state.pivotCollapsed, depth: matrix.rowFields.length });
 	for (const { node, kind, values: showValues, labels } of plan) {
 		const row = document.createElement("tr");
 		if (kind !== "leaf") row.className = kind === "subtotal" ? "pivot-parent-row pivot-subtotal-row" : "pivot-parent-row";
@@ -307,7 +311,10 @@ export function renderPivotGrid() {
 		numberCell.textContent = number.format(++visibleIndex);
 		row.append(numberCell, ...labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length)));
 		const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
-		const sourceFor = (column) => (column ? (node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`)) : undefined);
+		const cellsOf = (item, column) => (column && item ? (item.leaf ? matrix.cells.get(`${item.key}\u001f${column.key}`) : matrix.parentCells.get(`${item.key}\u001f${column.key}`)) : undefined);
+		const sourceFor = (column) => cellsOf(node, column);
+		const before = previousRow.get(node.key);
+		const beforeTotal = before ? (before.leaf ? matrix.rowTotals.get(before.key) : matrix.parentTotals.get(before.key)) : undefined;
 		for (const [columnIndex, column] of valueColumns.entries()) {
 			const source = sourceFor(column);
 			const previous = sourceFor(valueColumns[columnIndex - 1]);
@@ -315,7 +322,7 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = "pivot-value";
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, time: timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, time: timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				if (source && node.leaf) {
 					cell.title = "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -328,7 +335,7 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
 				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 				row.append(cell);
 			}
