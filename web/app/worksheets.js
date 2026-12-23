@@ -3,6 +3,8 @@
 // loads the one being entered (see worksheet-state.js for exactly what), then
 // shows its data, or the source picker if it has none yet.
 import { hideLoadFailure } from "./load-error.js";
+import { normalizeValidations } from "./validation-model.js";
+import { forgetValidationView } from "./validation.js";
 import { setUnavailable } from "./availability.js";
 import { connectedTableForWorksheet, createWorksheet, emptyColumnLayout } from "./globals.js";
 import { elements } from "./elements.js";
@@ -87,6 +89,7 @@ export function saveWorksheetTable() {
 		table.formats = state.formats;
 		table.notes = state.notes;
 		table.conditionalFormats = state.conditionalFormats;
+		table.validations = state.validations;
 		table.calculatedColumns = state.calculatedColumns;
 		table.names = state.names;
 	}
@@ -141,6 +144,8 @@ function showWorksheet(sheet) {
 	state.formats = table.formats || {};
 	state.notes = table.notes || {};
 	state.conditionalFormats = table.conditionalFormats || [];
+	state.validations = normalizeValidations(table.validations);
+	forgetValidationView();
 	state.calculatedColumns = table.calculatedColumns || [];
 	state.names = normalizeNames(table.names);
 	renderNameOptions();

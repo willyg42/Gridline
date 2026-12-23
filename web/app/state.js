@@ -1,6 +1,7 @@
 // The coordinator's single mutable state object, the loaded workbook, and the
 // tuning constants the paging and virtual-grid code share.
 import { scopedFetch } from "./connection-scope.js";
+import { normalizeValidations } from "./validation-model.js";
 import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient, workbookStore } from "./globals.js";
 import { normalizeNames } from "./defined-names.js";
 
@@ -77,6 +78,7 @@ export const state = {
 	formats: initialConnectedTable.formats || {},
 	notes: initialConnectedTable.notes || {},
 	conditionalFormats: initialConnectedTable.conditionalFormats || [],
+	validations: normalizeValidations(initialConnectedTable.validations),
 	calculatedColumns: initialConnectedTable.calculatedColumns || [],
 	names: normalizeNames(initialConnectedTable.names),
 	calculatedColumnCache: new Map(),

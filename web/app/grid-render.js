@@ -18,6 +18,7 @@ import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, noteForCell, valueForCell } from "./cell-values.js";
+import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
@@ -298,6 +299,11 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		if (!cell.title) cell.title = "No value (NULL) in Snowflake";
 	}
 	if (state.search && searchesColumn(state.searchColumns, column.key)) highlightCell(cell, state.search, () => document.createElement("mark"));
+	const invalid = invalidMark(column, value, overlay.found && !formula);
+	if (invalid) {
+		cell.classList.add("invalid-value");
+		cell.title = invalid;
+	}
 	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
 	if (hint) {
 		cell.title = formula ? `${hint}\n${formula.expression}` : hint;

@@ -179,6 +179,7 @@
 			formats: {},
 			notes: {},
 			conditionalFormats: [],
+			validations: [],
 			calculatedColumns: [],
 			names: [],
 			lastRefreshedAt: "",
@@ -218,6 +219,7 @@
 		table.formats = {};
 		table.notes = {};
 		table.conditionalFormats = Array.isArray(options.conditionalFormats) ? options.conditionalFormats.map((rule) => ({ ...rule })) : [];
+		table.validations = Array.isArray(options.validations) ? options.validations.map((rule) => structuredClone(rule)) : [];
 		table.calculatedColumns = Array.isArray(options.calculatedColumns) ? options.calculatedColumns.map((column) => ({ ...column })) : [];
 		table.followsWorksheetId = typeof options.followsWorksheetId === "string" ? options.followsWorksheetId : "";
 		return sheet;
@@ -250,6 +252,8 @@
 			// Rules are fully checked where they are used; here only their shape and number.
 			conditionalFormats: Array.isArray(source.conditionalFormats) ? source.conditionalFormats.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 20).map((rule) => ({ ...rule })) : [],
 			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
+			// Validation rules are fully checked where they are used; here only their shape and number.
+			validations: Array.isArray(source.validations) ? source.validations.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule) && typeof rule.column === "string").slice(0, 200).map((rule) => structuredClone(rule)) : [],
 			// Names are fully checked where they are used; here only their shape and number.
 			names: Array.isArray(source.names) ? source.names.filter((entry) => typeof entry?.name === "string" && typeof entry?.reference === "string").slice(0, 200).map((entry) => ({ name: entry.name, reference: entry.reference, ...(entry.columns && typeof entry.columns === "object" ? { columns: { start: entry.columns.start, end: entry.columns.end } } : {}) })) : [],
 			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
@@ -411,6 +415,7 @@
 						formats: { ...(object.formats || {}) },
 						notes: { ...(object.notes || {}) },
 						conditionalFormats: (object.conditionalFormats || []).map((rule) => ({ ...rule })),
+						validations: (object.validations || []).map((rule) => structuredClone(rule)),
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
 						names: (object.names || []).map((entry) => ({ ...entry })),
 						lastRefreshedAt: object.lastRefreshedAt || "",

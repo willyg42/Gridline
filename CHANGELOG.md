@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Data validation on a column (Data validation… in its header menu): a list
+  of allowed values, a whole or decimal number, a date, or a text length, with
+  limits. An entry that breaks the rule is refused, or kept and circled in
+  red. A list column offers its values from a ▾ on the active cell or
+  Alt+Down. Circle invalid data marks loaded values that break a rule.
 - Trace precedents and dependents: Ctrl+[ selects the cells a formula reads
   and Ctrl+] the formulas that read the cell; Trace precedents and Trace
   dependents in the right-click menu outline them until Escape. Whole-column

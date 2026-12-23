@@ -10,6 +10,7 @@ import { showGoToDialog } from "./navigation.js";
 import { showNameManager } from "./name-manager.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
+import { openValidationDialog, toggleInvalidCircles } from "./validation.js";
 import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
@@ -31,6 +32,9 @@ const runners = {
 	nameManager: () => showNameManager(),
 	cellNote: () => openNoteEditor(),
 	pasteSpecial: () => openPasteSpecial(),
+	dataValidation: () => openValidationDialog(),
+	circleInvalid: () => toggleInvalidCircles(true),
+	clearCircles: () => toggleInvalidCircles(false),
 	tracePrecedents: () => showTrace("precedents"),
 	traceDependents: () => showTrace("dependents"),
 	traceRemove: () => { if (!removeTrace()) showToast("No trace is shown"); },

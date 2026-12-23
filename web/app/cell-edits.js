@@ -12,6 +12,7 @@ import { applyQueryDefinition } from "./query-history.js";
 import { clampColumn, clampRow, currentSelectionReference, renderSelection, selectedCells } from "./grid-selection.js";
 import { announce } from "./announce.js";
 import { applyNoteChanges } from "./cell-notes-model.js";
+import { validateEntry } from "./validation.js";
 import { forgetTrace } from "./trace.js";
 
 export function activeFormulaTarget() {
@@ -29,8 +30,9 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	const previous = overlayForCell(row, column);
 	state.formulaEditing = false;
 	let nextOverlay = null;
+	let warning = "";
 	try {
-		nextOverlay = overlayFromInput(next, state.page.columns[column], true);
+		({ overlay: nextOverlay, warning } = validateEntry(state.page.columns[column], overlayFromInput(next, state.page.columns[column], true)));
 	} catch (error) {
 		actions.showToast(error.message);
 		if (keepOnError) {
@@ -48,6 +50,7 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	commitEditAction("Cell edit", [{ key, previous, next: nextOverlay }]);
 	actions.persistWorkbook();
 	actions.render();
+	if (warning) actions.showToast(warning);
 	// The worked-out value, which is not otherwise said.
 	const shown = elements.body.querySelector?.(`td[data-row="${row}"][data-column="${column}"]`)?.textContent;
 	if (nextOverlay?.kind === "formula" && shown !== undefined) announce(`${currentSelectionReference()} is ${shown || "empty"}`);
@@ -67,6 +70,7 @@ export function commitFormulaToSelection() {
 	const { row: activeRow, column: activeColumn } = activeFormulaTarget();
 	const text = elements.formula.value.trim();
 	const changes = [];
+	const warnings = new Set();
 	try {
 		for (const { row, column } of cells) {
 			// The active cell showing its own table value keeps it as it is.
@@ -74,7 +78,9 @@ export function commitFormulaToSelection() {
 			const input = text.startsWith("=")
 				? translateFormula(text, actions.globalRowNumber(row) - actions.globalRowNumber(activeRow), column - activeColumn)
 				: text;
-			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: overlayFromInput(input, state.page.columns[column], true) });
+			const { overlay: next, warning } = validateEntry(state.page.columns[column], overlayFromInput(input, state.page.columns[column], true));
+			if (warning) warnings.add(warning);
+			changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next });
 		}
 	} catch (error) {
 		actions.showToast(error.message);
@@ -85,7 +91,9 @@ export function commitFormulaToSelection() {
 		actions.persistWorkbook();
 		actions.render();
 	}
-	if (cells.length > 1) actions.showToast(`${number.format(cells.length)} cells filled`);
+	const warned = [...warnings][0];
+	if (cells.length > 1) actions.showToast(`${number.format(cells.length)} cells filled${warned ? `. ${warned}` : ""}`);
+	else if (warned) actions.showToast(warned);
 	return true;
 }
 
