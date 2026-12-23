@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex,
+	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, sliceTitle, stackedBarMarks, truncationText,
 } from "./chart-view.js";
@@ -351,4 +351,10 @@ test("a named number format shows in chart values, without the alignment padding
 	assert.equal(chartValueText(1234567, { format: "thousands" }), "1,235");
 	assert.equal(chartValueText(1234567, { format: "millions", decimals: 2 }), "1.23");
 	assert.equal(chartValueText(1234567, { format: "millions" }, true), "1.2M");
+});
+
+test("a line or area shows a year of weeks; bars stay readable at thirty", () => {
+	assert.ok(categoryLimitFor("line") >= 53 && categoryLimitFor("area") >= 53);
+	assert.equal(categoryLimitFor("bar"), maximumChartCategories);
+	assert.equal(categoryLimitFor(undefined), maximumChartCategories);
 });

@@ -30,8 +30,35 @@
 		return fields.map((field) => ({ dimension: field, value: row[field] ?? null }));
 	}
 
+	const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+	// periodText is how a date grouped by month, quarter, year or week reads:
+	// Oct 2025, Q4 2025, 2025, Week of Oct 27, 2025. The warehouse sends the
+	// period's first day; other values, and fiscal periods (already named), are
+	// left as they are (null).
+	function periodText(value, dimension) {
+		const bucket = String(dimension || "").split("@")[1];
+		const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ""));
+		if (!bucket || !match) return null;
+		const [, year, month, day] = match;
+		const name = monthNames[Number(month) - 1];
+		switch (bucket) {
+		case "month": return `${name} ${year}`;
+		case "quarter": return `Q${Math.floor((Number(month) - 1) / 3) + 1} ${year}`;
+		case "year": return year;
+		case "week": return `Week of ${name} ${Number(day)}, ${year}`;
+		default: return null;
+		}
+	}
+
+	// valueText is how one field's value reads in a heading.
+	function valueText(value, dimension) {
+		if (value === null || value === "") return "Blank";
+		return periodText(value, dimension) ?? String(value);
+	}
+
 	function labelFor(path) {
-		return path.map(({ value }) => value === null || value === "" ? "Blank" : String(value)).join(" · ");
+		return path.map(({ value, dimension }) => valueText(value, dimension)).join(" · ");
 	}
 
 	function buildRowTree(rowTuples, fields) {
@@ -46,7 +73,8 @@
 				const key = tupleKey(path.map(({ value }) => value));
 				let node = siblings.find((candidate) => candidate.key === key);
 				if (!node) {
-					node = { key, level, label: tuple[level] === null || tuple[level] === "" ? "Blank" : String(tuple[level]), path: path.map((part) => ({ ...part })), children: [], leaf: level === fields.length - 1 };
+					// sortLabel keeps the value itself, so Oct 2025 still sorts before Apr 2026.
+					node = { key, level, label: valueText(tuple[level], fields[level]), sortLabel: tuple[level] === null || tuple[level] === "" ? "Blank" : String(tuple[level]), path: path.map((part) => ({ ...part })), children: [], leaf: level === fields.length - 1 };
 					siblings.push(node);
 				}
 				siblings = node.children;
@@ -220,7 +248,7 @@
 		const blank = (node) => node.label === "Blank";
 		return [...nodes].sort((a, b) => {
 			if (blank(a) !== blank(b)) return blank(a) ? 1 : -1;
-			return sign * a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" });
+			return sign * (a.sortLabel ?? a.label).localeCompare(b.sortLabel ?? b.label, undefined, { numeric: true, sensitivity: "base" });
 		}).map((node) => (node.children.length ? { ...node, children: sortRowNodes(node.children, direction) } : node));
 	}
 
@@ -269,6 +297,34 @@
 			}
 		};
 		summarize(rows);
+		// shownValue is a value as its "show values as" setting shows it in the
+		// grid: a share of a total, or a difference from another value or from
+		// the previous column. Values worked out along the time field are not
+		// reworked here and come back as they are, as do plain values.
+		const grandTotal = result?.grandTotal?.rows?.[0] || {};
+		function shownValue(measure, rowKey, columnKey) {
+			const key = aggregateKey(measure);
+			const cell = cells.get(`${rowKey}\u001f${columnKey}`);
+			const value = cell?.[key];
+			const kind = measure?.showAs;
+			if (!kind || kind === "normal" || timeKinds.includes(kind)) return value;
+			if (varianceKinds.includes(kind)) {
+				let base;
+				if (kind.endsWith("FromValue")) base = cell?.[measure.compareTo];
+				else {
+					const index = columns.findIndex((column) => column.key === columnKey);
+					base = index > 0 ? cells.get(`${rowKey}\u001f${columns[index - 1].key}`)?.[key] : undefined;
+				}
+				return varianceOf(kind, value, base)?.amount ?? null;
+			}
+			return showAsFraction(kind, value, { grand: grandTotal[key], row: rowTotals.get(rowKey)?.[key], column: columnTotals.get(columnKey)?.[key] });
+		}
+		// shownAsPercent is whether shownValue gives a fraction to show as a percentage.
+		const shownAsPercent = (measure) => {
+			const kind = measure?.showAs;
+			if (!kind || kind === "normal" || timeKinds.includes(kind)) return false;
+			return varianceKinds.includes(kind) ? kind.startsWith("percent") : true;
+		};
 		return {
 			rowFields,
 			columnFields,
@@ -282,8 +338,11 @@
 			columnTotals,
 			grandTotal: result?.grandTotal?.rows?.[0] || {},
 			aggregateKey,
+			labelFor,
+			shownValue,
+			shownAsPercent,
 		};
 	}
 
-	return { aggregateKey, buildPivotMatrix, buildTimeSeries, labelFor, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

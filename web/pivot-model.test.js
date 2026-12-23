@@ -233,3 +233,21 @@ test("a ratio and a balance across dates have the server's keys and are not roll
 	assert.equal(aggregateKey(closing), "__aggregate__sum__balance__over__last__day");
 	assert.notEqual(aggregateKey(closing), aggregateKey({ function: "sum", column: "balance" }));
 });
+
+test("grouped dates read as periods, and still sort by date", () => {
+	const { buildPivotMatrix, periodText, sortRowNodes } = require("./pivot-model.js");
+	assert.equal(periodText("2025-10-01", "business_date@month"), "Oct 2025");
+	assert.equal(periodText("2025-10-01", "business_date@quarter"), "Q4 2025");
+	assert.equal(periodText("2026-01-01", "business_date@year"), "2026");
+	assert.equal(periodText("2025-10-27", "business_date@week"), "Week of Oct 27, 2025");
+	assert.equal(periodText("2025-10-27", "business_date"), null, "a day keeps its date");
+	assert.equal(periodText("FY2026 Q1", "business_date@fq4"), null, "fiscal periods are already named");
+	const result = { leaf: { rows: [
+		{ "business_date@month": "2026-04-01", __aggregate__count__rows: 1 },
+		{ "business_date@month": "2025-10-01", __aggregate__count__rows: 2 },
+	] } };
+	const matrix = buildPivotMatrix(result, { rows: ["business_date@month"], columns: [], measures: [{ function: "count", column: "" }] });
+	assert.deepEqual(sortRowNodes(matrix.rows, "asc").map((node) => node.label), ["Oct 2025", "Apr 2026"]);
+	const byColumn = buildPivotMatrix({ leaf: { rows: [{ region: "West", "business_date@quarter": "2025-10-01", __aggregate__count__rows: 3 }] } }, { rows: ["region"], columns: ["business_date@quarter"], measures: [{ function: "count", column: "" }] });
+	assert.equal(byColumn.columns[0].label, "Q4 2025");
+});

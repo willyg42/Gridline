@@ -109,8 +109,8 @@ test("a field dropped on Values becomes a sum or a count, and moves out of its a
 	assert.deepEqual(state.pivotDraft.rows, ["Region"], "a row field dropped on Values leaves the rows");
 	state.pivotDraggedField = "Sales";
 	elements.pivotValuesZone.fire("drop");
-	assert.equal(state.pivotDraft.measures.length, 2, "the same value is not added twice");
-	assert.match(elements.pivotHint.textContent, /already a value/);
+	assert.deepEqual(picked(), ["sum:Sales", "count:Status", "sum:Sales"], "the same field can be a value twice, as a sum and as its % change");
+	state.pivotDraft.measures.pop();
 	state.pivotDraggedField = "Margin";
 	elements.pivotValuesZone.fire("drop");
 	assert.match(elements.pivotHint.textContent, /Only table fields/, "a calculated column cannot be summarized");
@@ -133,4 +133,16 @@ test("choosing Is one of tells the person to separate the values with commas", (
 	elements.pivotFilterOperator.value = "equals";
 	elements.pivotFilterOperator.fire("change");
 	assert.equal(elements.pivotFilterValue.placeholder, "Value");
+});
+
+test("a value shown twice asks the warehouse for its summary once", () => {
+	const measures = [
+		{ function: "sum", column: "Sales" },
+		{ function: "sum", column: "Sales", showAs: "difference_percent_previous_column", name: "MoM %" },
+		{ function: "count", column: "" },
+		{ function: "sum", column: "Sales", when: { column: "Region", operator: "equals", value: "West" } },
+	];
+	const sent = panel.distinctAggregates(measures);
+	assert.deepEqual(sent.map((measure) => measure.name || `${measure.function}:${measure.column}${measure.when ? ":West" : ""}`), ["sum:Sales", "count:", "sum:Sales:West"]);
+	assert.deepEqual(panel.distinctAggregates([]), []);
 });
