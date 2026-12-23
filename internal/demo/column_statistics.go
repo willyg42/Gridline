@@ -22,7 +22,11 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
 		return model.ColumnStatistics{}, errors.New("unknown demo source")
 	}
-	column, found := demoColumn(spec.Column)
+	t, err := tableFor(spec.CalculatedColumns)
+	if err != nil {
+		return model.ColumnStatistics{}, err
+	}
+	column, found := t.column(spec.Column)
 	if !found {
 		return model.ColumnStatistics{}, fmt.Errorf("unknown column %q", spec.Column)
 	}
@@ -31,15 +35,15 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 	matches := func(row map[string]any) bool {
 		return (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters)
 	}
-	if spec.Column == "order_id" && !dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
-		orderIDStatistics(&result, matches)
+	if spec.Column == "order_id" && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+		t.orderIDStatistics(&result, matches)
 	} else {
-		byOrderID := dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, spec.Column)
+		byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, spec.Column)
 		counts := make(map[string]int64)
 		textValues := make(map[string]any)
 		numbers := make([]weightedNumber, 0, 1024)
 		var minimum, maximum any
-		_ = visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
+		_ = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 			if !matches(row) {
 				return nil
 			}
@@ -92,10 +96,10 @@ type weightedNumber struct {
 // orderIDStatistics describes the order ID over the rows that match. Each
 // row has its own ID, ORD- and its row number, so the count of distinct IDs is
 // the count of rows, the lowest is the first match and the highest the last.
-func orderIDStatistics(result *model.ColumnStatistics, matches func(map[string]any) bool) {
+func (t table) orderIDStatistics(result *model.ColumnStatistics, matches func(map[string]any) bool) {
 	first, last := int64(-1), int64(-1)
 	for index := int64(0); index < demoPeriod; index++ {
-		if !matches(Row(index)) {
+		if !matches(t.row(index)) {
 			continue
 		}
 		result.Rows += cycleWeight(index)

@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- The demo data works calculated columns out over the whole table, as Snowflake
+  does: sort, filter, total, find, export and pivot by them.
+- In the demo data, the totals of a searched or filtered view cover every
+  matching row instead of only the loaded ones.
 - On Snowflake, calculated columns are pivot fields: group rows or columns by
   one, sum, average, count or rank by one, filter the pivot by one, and drill
   into it. Snowflake works them out once, before grouping.

@@ -19,7 +19,7 @@ func (Provider) Lookup(_ context.Context, spec model.QuerySpec, request model.Lo
 		return model.LookupResult{Unavailable: true}, nil
 	}
 	for _, column := range append([]string{request.Column}, request.Returns...) {
-		if !validDemoColumn(column) {
+		if _, generated := demoColumn(column); !generated {
 			return model.LookupResult{Unavailable: true}, nil
 		}
 	}
