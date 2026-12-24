@@ -9,6 +9,8 @@ tags.
 
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
   fits as bars or a combo chart.
+- Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
+  so a weekly trend around a large figure need not start at zero.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels
@@ -203,6 +205,18 @@ tags.
 
 ### Fixed
 
+- Opening the Pivot panel clears its field search, so the previous search no
+  longer hides fields.
+- A pivot change too small to show at its precision reads as no change, such as
+  `0.0%`, instead of `-0.0% U`.
+- A new calculated column takes Currency or Percentage from the first column
+  its formula names, as a spreadsheet formula does: `[Net sales]/[Transactions]`
+  starts as Currency instead of Number. Counts, tests and text keep their own.
+- A chart keeps its Also plot values when the pivot changes. A sum shown as a
+  moving average or against last year was matched to the plain sum and dropped
+  when a row field was added, leaving the chart with one value per region.
+- A new blank sheet takes the keyboard on A1, so typing starts at once instead
+  of going nowhere until a cell is clicked.
 - Enter after typing across a row with Tab goes to the next row under the cell
   where the Tabs began, instead of straight down from the last cell, so typed
   rows no longer step diagonally.

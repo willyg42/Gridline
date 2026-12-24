@@ -198,16 +198,39 @@ export function cartesianScale(size, data) {
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
 	// leave it out when its values sit far from it, so a weekly trend is not flat.
 	const fromZero = data.config.type !== "line";
-	const axis = values.length ? niceAxis(fromZero ? [0, ...values] : values) : { low: 0, high: 1, ticks: [0, 1] };
+	const automatic = values.length ? niceAxis(fromZero ? [0, ...values] : values) : { low: 0, high: 1, ticks: [0, 1] };
+	const axis = boundedAxis(automatic, data.config.axisMin, data.config.axisMax);
 	const minimum = axis.low;
 	const maximum = axis.high;
 	const span = maximum - minimum || 1;
-	const yFor = (value) => plot.top + (maximum - value) / span * plotHeight;
+	// A value beyond a bound set by hand stops at the edge of the plot.
+	const yFor = (value) => plot.top + (maximum - Math.min(maximum, Math.max(minimum, value))) / span * plotHeight;
 	return {
 		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
 		secondary: rightValues.length ? secondaryScale(rightValues, onRight, data, plot, plotHeight) : null,
 	};
+}
+
+// boundedAxis is an automatic axis with the minimum or maximum set by hand put
+// in its place. Ticks keep a round step and start from the minimum, as a
+// spreadsheet chart's do.
+export function boundedAxis(axis, axisMin, axisMax) {
+	const setMin = Number.isFinite(axisMin);
+	const setMax = Number.isFinite(axisMax);
+	if (!setMin && !setMax) return axis;
+	let low = setMin ? axisMin : axis.low;
+	let high = setMax ? axisMax : axis.high;
+	if (low >= high) {
+		if (setMin) high = low + Math.abs(low || 1);
+		else low = high - Math.abs(high || 1);
+	}
+	const rough = (high - low) / 4;
+	const power = 10 ** Math.floor(Math.log10(rough));
+	const step = [1, 2, 5, 10].map((factor) => factor * power).find((candidate) => candidate >= rough);
+	const ticks = [];
+	for (let value = low; value <= high + step / 1000; value += step) ticks.push(Number(value.toPrecision(12)));
+	return { low, high, span: high - low, ticks };
 }
 
 // secondaryScale is the right-hand axis: round ticks for the values plotted on

@@ -12,7 +12,7 @@ import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
-import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
@@ -251,7 +251,8 @@ export function registerCalculatedColumnEvents() {
 	// Only typing moves the type; saving re-checks the formula but keeps the type shown.
 	elements.calculatedColumnFormula.addEventListener("input", () => {
 		if (typeChosen || state.pivotResult || elements.calculatedColumnHint.classList.contains("error")) return;
-		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(rowCells().expression));
+		const { expression } = rowCells();
+		elements.calculatedColumnType.value = guessedCalculatedType(sampleResults(expression), inheritedCalculatedType(expression, authoringColumns()));
 	});
 	elements.calculatedColumnType.addEventListener("change", () => { typeChosen = true; });
 	elements.calculatedColumnFormula.addEventListener("focus", validateCalculatedFormulaDraft);

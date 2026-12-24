@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
@@ -461,4 +461,20 @@ test("a legend that wraps pushes the plot down a line per row", () => {
 	const scale = cartesianScale(size, many);
 	assert.equal(scale.plot.top, 14 + 18 * 3, "eight long names wrap to three rows");
 	assert.equal(cartesianScale(size, data()).plot.top, 32, "one row as before");
+});
+
+test("a vertical axis set by hand starts and ends where it is told, with round steps", () => {
+	const line = (config) => cartesianScale(size, data({ config: { type: "line", showLegend: false, ...config }, series: [{ label: "TY", path: [], values: [690, 712] }, { label: "LY", path: [], values: [520, 705] }] }));
+	assert.equal(line({}).minimum, 0, "a low line value pulls an automatic axis down to zero");
+	const set = line({ axisMin: 600, axisMax: 750 });
+	assert.deepEqual([set.minimum, set.maximum], [600, 750]);
+	assert.deepEqual(set.ticks, [600, 650, 700, 750]);
+	assert.equal(set.yFor(520), set.yFor(600), "a value below the minimum stops at the bottom of the plot");
+	assert.equal(set.yFor(900), set.plot.top, "and one above the maximum at the top");
+	assert.equal(line({ axisMin: 500 }).maximum, line({}).maximum, "one bound set, the other stays automatic");
+	assert.deepEqual(boundedAxis({ low: 0, high: 800, ticks: [0, 200, 400, 600, 800] }, undefined, undefined).ticks, [0, 200, 400, 600, 800]);
+	assert.deepEqual(boundedAxis({ low: 0, high: 800, ticks: [] }, 900, undefined).low < boundedAxis({ low: 0, high: 800, ticks: [] }, 900, undefined).high, true, "a minimum above the automatic maximum still leaves room");
+	const bars = cartesianScale(size, data({ config: { type: "bar", showLegend: false, axisMin: 15 } }));
+	const marks = barMarks(data({ config: { type: "bar", showLegend: false, axisMin: 15 } }), bars);
+	assert.ok(marks.every((mark) => mark.y + mark.height <= bars.plot.top + bars.plotHeight + 1), "bars stand on the minimum, inside the plot");
 });
