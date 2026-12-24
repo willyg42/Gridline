@@ -4,12 +4,36 @@
 // so the list stays small and returning to a run asks Snowflake again.
 import { describeSort } from "./sort-model.js";
 import { describeFilter } from "./filter-model.js";
+import { uniqueRowsColumn } from "./unique-rows-model.js";
 
 export const runHistoryLimit = 50;
 
-// runKey is what makes two runs the same view.
+// runKey is what makes two runs the same view. A warehouse question (a
+// count, statistics, a whole-column total) is also told apart by what it was.
 export function runKey(run) {
-	return JSON.stringify([run.kind, run.definition, run.pivot || null]);
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? run.question : null]);
+}
+
+// warehouseQuestions name the questions, other than reading rows or building
+// a pivot, that Gridline asks Snowflake about a table.
+const warehouseQuestions = [
+	[/^\/api\/v1\/column-statistics(?:[?]|$)/, "Column statistics"],
+	[/^\/api\/v1\/distinct-values(?:[?]|$)/, "List of values"],
+	[/^\/api\/v1\/matching-count(?:[?]|$)/, "Count of matching rows"],
+	[/^\/api\/v1\/counts?(?:[?]|$)/, "Count of all rows"],
+	[/^\/api\/v1\/row-diff(?:[?]|$)/, "Row comparison"],
+	[/^\/api\/v1\/query-sessions\/[^/]+\/totals(?:[?]|$)/, "Whole-column total"],
+	[/^\/api\/v1\/query-sessions\/[^/]+\/rank(?:[?]|$)/, "Ranking"],
+	[/^\/api\/v1\/query-sessions\/[^/]+\/lookup(?:[?]|$)/, "Lookup"],
+	[/^\/api\/v1\/query-sessions\/[^/]+\/find(?:[?]|$)/, "Find"],
+	[/^\/api\/v1\/query-sessions\/[^/]+\/data-edge(?:[?]|$)/, "Jump to the last row"],
+];
+
+// questionFor names the warehouse question a request asks, or "" for one the
+// history does not list (rows and pivots are listed as views).
+export function questionFor(url) {
+	const path = String(url || "");
+	return warehouseQuestions.find(([pattern]) => pattern.test(path))?.[1] || "";
 }
 
 // withRun puts a run at the top. Running the same view again (a refresh)
@@ -34,18 +58,23 @@ export function withRows(list, key, rows) {
 export function describeRun(run, labelFor, columnFor = () => null) {
 	const { definition = {} } = run;
 	const parts = [];
+	if (run.kind === "question") parts.push(run.question);
+	// Unique rows sort by their count as "Rows", never the internal column.
+	const labelOf = (key) => (key === uniqueRowsColumn ? "Rows" : labelFor(key));
+	if (definition.unique) parts.push("Unique rows");
 	if (run.kind === "pivot") {
-		const rows = (run.pivot?.rows || []).map(labelFor).join(", ");
-		const columns = (run.pivot?.columns || []).map(labelFor).join(", ");
+		const rows = (run.pivot?.rows || []).map(labelOf).join(", ");
+		const columns = (run.pivot?.columns || []).map(labelOf).join(", ");
 		const values = run.pivot?.measures?.length || 0;
 		parts.push(`Pivot${rows ? ` by ${rows}` : ""}${columns ? ` across ${columns}` : ""}${values ? ` · ${values} value${values === 1 ? "" : "s"}` : ""}`);
 		for (const filter of run.pivot?.filters || []) parts.push(describeFilter(filter, columnFor(filter.column)));
 	}
-	const sort = describeSort(definition, labelFor);
-	if (sort && run.kind !== "pivot") parts.push(`Sorted by ${sort}`);
+	const sort = describeSort(definition, labelOf);
+	if (sort && run.kind === "rows") parts.push(`sorted by ${sort}`);
 	for (const filter of definition.filters || []) parts.push(describeFilter(filter, columnFor(filter.column)));
 	if (definition.search) parts.push(`Search "${definition.search}"`);
-	return parts.join(" · ") || "All rows";
+	const text = parts.join(" · ");
+	return text ? text[0].toUpperCase() + text.slice(1) : "All rows";
 }
 
 const clock = (at) => {
@@ -53,11 +82,16 @@ const clock = (at) => {
 	return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 };
 
-// runFacts are the short facts shown under a run's name.
-export function runFacts(run) {
+// runFacts are the short facts shown under a run's name. `credits` turns its
+// warehouse time into an estimate ("" when the warehouse size is unknown).
+export function runFacts(run, credits = () => "") {
 	const facts = [clock(run.at)];
 	if (run.cached) facts.push("from the page cache");
-	else if (Number.isFinite(run.elapsedMs)) facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
+	else if (Number.isFinite(run.elapsedMs)) {
+		facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
+		const estimate = credits(run.elapsedMs);
+		if (estimate) facts.push(`≈${estimate}`);
+	}
 	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} leaf cells` : `${run.rows.toLocaleString("en-US")} rows`);
 	if (run.repeats > 1) facts.push(`run ${run.repeats} times`);
 	return facts.filter(Boolean);

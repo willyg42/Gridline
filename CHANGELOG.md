@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Query history lists every question asked of Snowflake about the table, not
+  only views: counts, column statistics, lists of values, whole-column totals,
+  lookups and finds, each with its query ID and estimated credits. A pivot's
+  time and credits cover all of its queries.
 - A pivot prints with its charts below it, each kept whole on a page; the
   print dialog's **Charts below the pivot** leaves them off.
 - Horizontal bar charts: row names down the left and bars across, so long
@@ -187,6 +191,9 @@ tags.
 
 - **Chart**, clicked while the pivot is still being built, opens the chart
   settings once the pivot is ready, instead of reopening the pivot settings.
+- Query history names a unique-rows view "Unique rows · sorted by Rows", not
+  by an internal column name, and a date field by its bucket, such as
+  "Business date (month)".
 - A chart keeps the values it plots when the pivot's values are reordered or
   added to, instead of drawing whichever value took their place; its Also
   plot values follow too.

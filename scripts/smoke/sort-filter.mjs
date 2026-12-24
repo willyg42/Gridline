@@ -214,7 +214,9 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("query history lists this session's views and returns to an earlier one", async () => {
-		const entries = "[...$('runHistoryList').children].map((item) => item.innerText.replace(/\\n/g, ' | '))";
+		const all = "[...$('runHistoryList').children].map((item) => item.innerText.replace(/\\n/g, ' | '))";
+		// The views, apart from the questions asked between them.
+		const entries = `${all}.filter((text) => /On screen|Return to this/.test(text))`;
 		await page.eval("sortColumn('Net sales')");
 		await page.until("document.querySelector('#filterChips .sort-chip')?.textContent.includes('Net sales')", "the sort");
 		await page.eval("$('runHistoryButton').click(); true");
@@ -222,7 +224,10 @@ export async function run(page, baseUrl) {
 		const [latest, earlier] = await page.eval(entries);
 		assert(/^Sorted by Net sales \| .*ms.* \| On screen/.test(latest), `the latest view, on screen: ${latest}`);
 		assert(/^All rows \| .*1,248,395,172 rows.* \| Return to this/.test(earlier), `the default view, counted, to return to: ${earlier}`);
-		await page.eval("$('runHistoryList').children[1].querySelector('.run-history-return').click(); true");
+		// The count of the whole table is listed too, with its estimated credits.
+		const questions = await page.eval(`${all}.filter((text) => !/On screen|Return to this/.test(text))`);
+		assert(questions.some((text) => /^Count of all rows \| .* ms · ≈.*credits/.test(text)), `the row count, with its credits: ${questions.join(" / ")}`);
+		await page.eval("[...$('runHistoryList').children].find((item) => item.querySelector('.run-history-return'))?.querySelector('.run-history-return').click(); true");
 		await page.until(`!document.querySelector('#filterChips .sort-chip') && cellText(0, 0) === 'ORD-0000000001' && /^All rows .*On screen/.test(${entries}[0])`, "the default order back, on top of the list");
 		await page.eval("$('runHistoryClose').click(); true");
 		await page.until("!$('runHistoryDialog').open", "the panel to close");

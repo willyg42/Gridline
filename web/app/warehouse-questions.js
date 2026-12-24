@@ -1,0 +1,27 @@
+// Every question Gridline asks Snowflake about a table, other than reading
+// rows or building a pivot, passes through observedFetch: a count, column
+// statistics, a whole-column total, a lookup. It times the question and hands
+// what came back (its query ID, its warehouse time) to the Query history. The
+// answer itself is read from a copy, so callers see the response untouched.
+import { questionFor } from "./run-history-model.js";
+
+export const questionHooks = { onQuestion: null };
+
+const now = () => (globalThis.performance?.now ? globalThis.performance.now() : Date.now());
+
+export function observedFetch(fetchImpl, url, init) {
+	const question = questionFor(url);
+	if (!question) return fetchImpl(url, init);
+	const started = now();
+	return Promise.resolve(fetchImpl(url, init)).then((response) => {
+		if (response?.ok && typeof response.clone === "function") {
+			const waited = Math.max(0, Math.round(now() - started));
+			response.clone().json().then((payload) => {
+				// The warehouse's own time where the answer says it, else the wait.
+				const elapsedMs = Number.isFinite(payload?.elapsedMs) ? payload.elapsedMs : waited;
+				questionHooks.onQuestion?.({ question, elapsedMs, queryId: payload?.queryId || "", cached: payload?.cached === true });
+			}, () => {});
+		}
+		return response;
+	});
+}

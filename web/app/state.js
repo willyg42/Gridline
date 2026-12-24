@@ -1,6 +1,7 @@
 // The coordinator's single mutable state object, the loaded workbook, and the
 // tuning constants the paging and virtual-grid code share.
 import { scopedFetch } from "./connection-scope.js";
+import { observedFetch } from "./warehouse-questions.js";
 import { normalizeValidations } from "./validation-model.js";
 import { normalizeWorkbook, connectedTableForWorksheet, createQuerySessionClient, workbookStore } from "./globals.js";
 import { normalizeNames } from "./defined-names.js";
@@ -143,7 +144,7 @@ export const gridReservedWidth = 202;
 export const rollingPageLimit = 5;
 export const maximumPinnedColumns = 12;
 export const querySessionClient = createQuerySessionClient({
-	fetchImpl: (url, init) => scopedFetch(url, init),
+	fetchImpl: (url, init) => observedFetch(scopedFetch, url, init),
 	getSession: () => state.querySession,
 	setSession: (session) => { state.querySession = session; },
 	isCurrent: (epoch) => epoch === state.requestEpoch,
