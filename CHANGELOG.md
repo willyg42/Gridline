@@ -329,6 +329,8 @@ tags.
 
 ### Fixed
 
+- Changing a pivot value's Show values as or Compared with shows at once, with
+  no Update or new query, as a number format does.
 - A scheduled export cut short says how many rows it wrote ("cut short at
   the row limit (5,000 rows)"), not a limit the run never reached.
 - Sorting a pivot from a value under a column (Dec 2025) puts the rows in
