@@ -291,6 +291,7 @@ function openChartDialog(chart = null) {
 	elements.chartYMeasure.value = String(clampedMeasureIndex(saved?.yMeasureIndex ?? 1, state.pivot.measures.length));
 	renderAlsoValues(saved?.alsoMeasures || []);
 	elements.chartAlsoAs.value = chart?.config?.alsoAs === "line" ? "line" : "same";
+	elements.chartSecondaryAxis.checked = chart?.config?.secondaryAxis === true;
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
@@ -337,6 +338,8 @@ function updateChartDialogOptions() {
 	const several = ["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value) && state.pivot.measures.length > 1;
 	elements.chartAlso.hidden = !several;
 	elements.chartAlsoAsLabel.hidden = elements.chartType.value !== "bar";
+	// A second scale suits bars and lines; stacked bars add up on one.
+	elements.chartSecondaryAxisLabel.hidden = !["bar", "line"].includes(elements.chartType.value);
 	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
@@ -380,6 +383,7 @@ function chartFromForm(existing, id) {
 			// The values by what they are, so the chart keeps them as the pivot changes.
 			measureKeys: measureKeysFor(choices, state.pivot.measures),
 			alsoAs: elements.chartAlsoAs.value,
+			secondaryAxis: !elements.chartSecondaryAxisLabel.hidden && elements.chartSecondaryAxis.checked,
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 			sort: elements.chartSort.value,
