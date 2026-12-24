@@ -281,6 +281,10 @@ tags.
 
 ### Fixed
 
+- Asking again right after a Cancel (the pivot question on a very large
+  table, Export all rows, Save changes?) no longer takes the Cancel as the
+  new answer, and a note saved right before the next one is opened no longer
+  stops that one from saving.
 - Numbers worked out for an export (averages, shares) are written to 15
   significant digits, so 0.1 + 0.2 reads 0.3.
 
