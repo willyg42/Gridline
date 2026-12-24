@@ -276,7 +276,10 @@ happen. Anything else is a finding.
   column, change with a filter, and show `#BUSY!` only briefly. On a table of
   over 100 million rows, before whole-column formulas are agreed to, the
   formula asks **Read the whole table?**, naming the warehouse and its
-  credits an hour; Cancel shows `#BLOCKED!`, and typing it in again asks
+  credits an hour (with a search on, and before agreeing, Column statistics
+  asks **Read the matching rows?**, and after **Count** names the matching
+  rows, such as 208 million of 1.2 billion; a Pivot on the demo table says
+  Update reads about 1.2 billion rows); Cancel shows `#BLOCKED!`, and typing it in again asks
   again. Agreeing to Column statistics first does not answer for a formula:
   `=SUM(F:F)` still asks. The question ends "Continue covers whole-column
   formulas on this table until this tab is closed". After Continue, reload:
