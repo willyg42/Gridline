@@ -79,8 +79,20 @@ func loadCycles() {
 // Totals answers as Snowflake would, with a query ID, so the Query history can
 // trace a demo whole-column total like any other question.
 func (provider Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	if small, err := isSmallTable(spec.Source); err != nil || small {
-		return model.Totals{}, smallTableError(err)
+	if small, err := isSmallTable(spec.Source); err != nil {
+		return model.Totals{}, err
+	} else if small {
+		// A small table (the sales targets) is summed from its own rows, so a
+		// total of it in another worksheet's formula is exact.
+		t, err := tableIn(spec.Source, spec.CalculatedColumns)
+		if err != nil {
+			return model.Totals{}, err
+		}
+		totals, err := t.fixedTotals(spec, request)
+		if err == nil && !totals.Unavailable {
+			totals.QueryID = "demo-targets-totals"
+		}
+		return totals, err
 	}
 	totals, err := provider.totals(ctx, spec, request)
 	if err == nil && !totals.Unavailable && totals.QueryID == "" {

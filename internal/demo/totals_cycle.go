@@ -44,6 +44,36 @@ func (t table) cycleTotals(spec model.QuerySpec, request model.TotalsRequest) (m
 	if t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters, involved...) {
 		return model.Totals{Unavailable: true}, nil
 	}
+	return t.rowTotals(spec, request, func(each func(map[string]any, int64)) {
+		_ = t.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
+			each(row, weight)
+			return nil
+		})
+	})
+}
+
+// fixedTotals sums columns over every row of a small table that the view
+// shows and the criteria keep: a handful of rows, read whole, exactly.
+func (t table) fixedTotals(spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	if spec.Unique || request.Rows != nil {
+		return model.Totals{Unavailable: true}, nil
+	}
+	for _, key := range totalsColumns(request) {
+		if !t.has(key) {
+			return model.Totals{Unavailable: true}, nil
+		}
+	}
+	return t.rowTotals(spec, request, func(each func(map[string]any, int64)) {
+		for index := int64(0); index < t.rowCount(); index++ {
+			each(t.row(index), 1)
+		}
+	})
+}
+
+// rowTotals sums the request's columns over the rows `visit` gives, each
+// standing for `weight` rows, that the view's search and filters and the
+// request's criteria keep.
+func (t table) rowTotals(spec model.QuerySpec, request model.TotalsRequest, visit func(func(map[string]any, int64))) (model.Totals, error) {
 	criteria := make([]model.Criterion, len(request.When))
 	for index, when := range request.When {
 		criterion, err := model.ParseCriterion(when.Criterion)
@@ -55,13 +85,13 @@ func (t table) cycleTotals(spec model.QuerySpec, request model.TotalsRequest) (m
 	rows := int64(0)
 	columns := make([]model.ColumnTotals, len(request.Columns))
 	sums := make([]float64, len(request.Columns))
-	_ = t.visitCycle(false, func(_ int64, row map[string]any, weight int64) error {
+	visit(func(row map[string]any, weight int64) {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
-			return nil
+			return
 		}
 		for position, criterion := range criteria {
 			if !criterion.Matches(row[request.When[position].Column]) {
-				return nil
+				return
 			}
 		}
 		rows += weight
@@ -87,7 +117,6 @@ func (t table) cycleTotals(spec model.QuerySpec, request model.TotalsRequest) (m
 				totals.Maximum = &maximum
 			}
 		}
-		return nil
 	})
 	for index := range columns {
 		if columns[index].Numbers > 0 {

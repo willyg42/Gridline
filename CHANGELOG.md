@@ -331,6 +331,13 @@ tags.
 
 ### Fixed
 
+- `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table
+  worksheet's whole column, total that table where it lives instead of showing
+  #REF!.
+- SUMIFS and the other conditional totals over the demo's Sales targets table
+  give its totals instead of #VALUE!.
+- A formula typed in again asks once more about reading another worksheet's
+  large table, after the question was declined, instead of keeping #BLOCKED!.
 - A scheduled Parquet export is written: it failed with "the export stopped
   part way" because the file was closed twice. A failed scheduled run now
   points to File › Download support bundle for the details.
