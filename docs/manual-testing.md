@@ -793,6 +793,9 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- In the Pivot panel click Row for Business date, then choose Month beside it
+  in the field list: the Rows chip says Month too, and Update builds a monthly
+  pivot. Changing the chip to Quarter changes the field list as well.
 - Pivot Region by month of Sum of Net sales shown as Difference from the previous
   column. In its value settings choose Millions: the grid shows 18,653.1M F and
   (1,170.6M) U at once, with no Update and no query.

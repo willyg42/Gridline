@@ -287,6 +287,9 @@ tags.
 
 ### Fixed
 
+- A date's grouping in the Pivot panel's field list and on its Rows or
+  Columns chip no longer disagree: changing either changes both, so a pivot
+  chosen by month is not built by day.
 - Unique rows with Order ID shown, in the demo, shows each row once with a
   Rows count of 1, as Snowflake does, instead of asking to read the table and
   then refusing; a refusal gives one message, without Try again.

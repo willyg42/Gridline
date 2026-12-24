@@ -524,3 +524,22 @@ test("a pivot's file has the value columns the pivot shows, each named and shown
 	const missing = exportValueColumns([{ ...sales, showAs: "diffFromValue", compareTo: "gone" }], [sales], columns);
 	assert.deepEqual(missing.values, [{ measure: 0, name: "Sum of Net sales (values, not difference from another value)" }], "compared with a value not read, it is written as it is");
 });
+
+test("a date field's grouping is one setting in the field list and where it is placed", async () => {
+	const { fieldGrouping, regroupField, regroupPlace } = await import("./pivot-draft.js");
+	const draft = { rows: ["region", "business_date"], columns: [], measures: [], rowRule: { field: "business_date", limit: 3 } };
+	assert.equal(fieldGrouping(draft, "business_date"), "", "placed once, by the exact date");
+	assert.equal(fieldGrouping(draft, "status"), null, "not placed");
+	assert.equal(regroupField(draft, "business_date", "month"), true, "the field list regroups the placed field");
+	assert.deepEqual(draft.rows, ["region", "business_date@month"]);
+	assert.equal(draft.rowRule.field, "business_date@month", "its ranking follows");
+	assert.equal(fieldGrouping(draft, "business_date"), "month", "and the list shows it");
+	assert.equal(regroupField(draft, "business_date", "month"), false, "the same grouping changes nothing");
+	// By year in rows and by month in columns: each place keeps its own grouping.
+	const twice = { rows: ["business_date@year"], columns: ["business_date@month"], measures: [] };
+	assert.equal(fieldGrouping(twice, "business_date"), null);
+	assert.equal(regroupField(twice, "business_date", "quarter"), false, "the list does not pick one of two places");
+	assert.equal(regroupPlace(twice, "columns", 0, "quarter"), true);
+	assert.deepEqual([twice.rows, twice.columns], [["business_date@year"], ["business_date@quarter"]]);
+	assert.equal(regroupPlace({ rows: ["d@year", "d@month"], columns: [] }, "rows", 1, "year"), false, "not the same grouping twice in one box");
+});
