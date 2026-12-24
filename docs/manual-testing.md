@@ -446,6 +446,10 @@ happen. Anything else is a finding.
   The view on screen is marked; Return to this restores an earlier one and
   Ctrl+Z puts back the sort, filters and search. Refreshing the same view updates its entry rather than
   adding one. On a live sign-in, Open in Snowflake opens that query's page.
+  Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
+  build a pivot: each is listed with its time and "≈… credits", the unique
+  view reads "Unique rows · sorted by Rows ↓", and the newest view stays
+  marked On screen with questions listed above it.
 - Unique: with only Region and Status shown, the demo gives 6 combinations of
   208,065,862 rows; ORDERS_BIG gives 12 that add up to 5,000,000, each equal to
   the row count of the matching Region and Status filters. A filter on Rows

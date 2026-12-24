@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeRun, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
+import { describeRun, questionFor, runFacts, runHistoryLimit, runKey, withRows, withRun } from "./run-history-model.js";
 
 const view = (over = {}) => ({ sort: "", direction: "asc", thenBy: [], search: "", searchColumns: [], filters: [], ...over });
 const run = (over = {}) => ({ kind: "rows", definition: view(), at: "2026-12-22T10:15:30Z", elapsedMs: 120, queryId: "q1", ...over });
@@ -45,4 +45,18 @@ test("the facts say when, how long or from the cache, how many and how often", (
 	assert.match(facts[0], /^\d\d:\d\d:\d\d$/);
 	assert.deepEqual(facts.slice(1), ["120 ms", "1,248,395,172 rows", "run 3 times"]);
 	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 14 })).slice(1), ["from the page cache", "14 leaf cells"]);
+	assert.deepEqual(runFacts(run({ repeats: 1 }), (ms) => `${ms / 1000} credits`).slice(1), ["120 ms", "≈0.12 credits"], "with the warehouse size known, an estimate of its credits");
+	assert.deepEqual(runFacts(run({ cached: true }), () => "1 credits").slice(1), ["from the page cache"], "an answer from the cache cost nothing");
+});
+
+test("warehouse questions are named, and unique rows read as such", () => {
+	assert.equal(questionFor("/api/v1/column-statistics"), "Column statistics");
+	assert.equal(questionFor("/api/v1/query-sessions/abc/totals"), "Whole-column total");
+	assert.equal(questionFor("/api/v1/matching-count"), "Count of matching rows");
+	assert.equal(questionFor("/api/v1/count?source=X"), "Count of all rows");
+	assert.equal(questionFor("/api/v1/query-sessions/abc/pages?row=1"), "", "reading rows is a view, not a question");
+	assert.equal(questionFor("/api/v1/pivot"), "", "a pivot is a view");
+	assert.equal(describeRun(run({ definition: view({ unique: true, sort: "GRIDLINE_ROWS", direction: "desc" }) }), label, column), "Unique rows · sorted by Rows ↓");
+	assert.equal(describeRun(run({ kind: "question", question: "Whole-column total", definition: view({ filters: [{ column: "region", operator: "equals", value: "Central" }] }) }), label, column), "Whole-column total · Region Equals Central");
+	assert.notEqual(runKey(run({ kind: "question", question: "Lookup" })), runKey(run({ kind: "question", question: "Find" })));
 });

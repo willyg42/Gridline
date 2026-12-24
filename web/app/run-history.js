@@ -1,6 +1,7 @@
-// The Query history panel: this session's views of the table on screen, newest
-// first, each with when it ran, how long it took, how many rows came back and
-// its Snowflake query ID. Returning to a view asks Snowflake again, and Ctrl+Z
+// The Query history panel: this session's views of the table on screen, and
+// the other questions asked of Snowflake about it (counts, statistics,
+// whole-column totals), newest first, each with when it ran, how long it took,
+// its estimated credits, how many rows came back and its Snowflake query ID. Returning to a view asks Snowflake again, and Ctrl+Z
 // puts back the sort, filters and search. Only definitions are kept, in memory, per connected table; they
 // are not saved with the workbook.
 import { elements } from "./elements.js";
@@ -14,12 +15,16 @@ import { queryHistoryLink } from "./query-info.js";
 import { describeRun, runFacts, runKey, withRows, withRun } from "./run-history-model.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { adoptPivot } from "./pivot-panel.js";
+import { creditsFor, formatCredits } from "./freshness.js";
+import { questionHooks } from "./warehouse-questions.js";
+import { dimensionLabel } from "./field-keys.js";
 
 let account = null;
 
 const tableId = () => activeConnectedTable()?.id || "";
 const listFor = (id = tableId()) => state.runHistory.get(id) || [];
-const labelFor = (key) => state.availableColumns.find((column) => column.key === key)?.label || key;
+// A date field by month reads "Business date (month)", as on the pivot's chips.
+const labelFor = (key) => dimensionLabel(state.availableColumns, key);
 const columnFor = (key) => state.availableColumns.find((column) => column.key === key) || null;
 
 // currentRun is the view on screen, as a run without its results.
@@ -29,19 +34,36 @@ function currentRun() {
 }
 
 // recordRun adds what just came back. result is a page or a pivot's leaf result.
-export function recordRun(kind, result, { cached = false, rows } = {}) {
+export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}) {
 	const id = tableId();
 	if (!id || !result) return;
+	const time = Number.isFinite(elapsedMs) ? elapsedMs : result.elapsedMs;
 	const run = {
 		...(kind === "pivot" ? currentRun() : { kind: "rows", definition: definitionOf(state) }),
 		at: new Date().toISOString(),
-		elapsedMs: Number.isFinite(result.elapsedMs) ? result.elapsedMs : undefined,
+		elapsedMs: Number.isFinite(time) ? time : undefined,
 		queryId: cached ? "" : result.queryId || "",
 		cached,
 		rows,
 	};
 	state.runHistory.set(id, withRun(listFor(id), run));
 	if (elements.runHistoryDialog?.open) renderRunHistory();
+}
+
+// recordQuestion lists a question asked of Snowflake about the table on
+// screen, with the search and filters it was asked under.
+export function recordQuestion({ question, elapsedMs, queryId, cached }) {
+	const id = tableId();
+	if (!id || !question) return;
+	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached };
+	state.runHistory.set(id, withRun(listFor(id), run));
+	if (elements.runHistoryDialog?.open) renderRunHistory();
+}
+
+// creditsText estimates a query's credits from the warehouse size, when known.
+function creditsText(elapsedMs) {
+	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+	return formatCredits(creditsFor(elapsedMs, info?.creditsPerHour || 0));
 }
 
 // noteRunRows adds the row count to the latest run once the count arrives.
@@ -83,10 +105,12 @@ function entryFor(run, current) {
 	name.textContent = describeRun(run, labelFor, columnFor);
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
-	facts.textContent = runFacts(run).join(" · ");
+	facts.textContent = runFacts(run, creditsText).join(" · ");
 	const tools = document.createElement("div");
 	tools.className = "run-history-tools";
-	if (current) {
+	if (run.kind === "question") {
+		// A question is not a view to return to.
+	} else if (current) {
 		const badge = document.createElement("span");
 		badge.className = "run-history-current";
 		badge.textContent = "On screen";
@@ -124,7 +148,10 @@ function entryFor(run, current) {
 export function renderRunHistory() {
 	const list = listFor();
 	const currentKey = runKey(currentRun());
-	elements.runHistoryList.replaceChildren(...list.map((run, index) => entryFor(run, index === 0 && runKey(run) === currentKey)));
+	// The newest view is the one on screen, if it is still what is shown;
+	// questions asked since then do not change that.
+	const newestView = list.findIndex((run) => run.kind !== "question");
+	elements.runHistoryList.replaceChildren(...list.map((run, index) => entryFor(run, index === newestView && runKey(run) === currentKey)));
 	elements.runHistoryEmpty.hidden = list.length > 0;
 }
 
@@ -147,6 +174,7 @@ export function openRunHistory() {
 }
 
 export function registerRunHistoryEvents() {
+	questionHooks.onQuestion = recordQuestion;
 	elements.runHistoryButton.addEventListener("click", () => {
 		if (elements.runHistoryDialog.open) elements.runHistoryDialog.close();
 		else openRunHistory();
