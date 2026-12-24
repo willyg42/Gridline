@@ -587,7 +587,7 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
 		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
 		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
 		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>
@@ -636,7 +636,7 @@
 		  <label>Minimum <input id="chartAxisMin" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		  <label>Maximum <input id="chartAxisMax" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		</fieldset>
-		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 100 categories (30 for horizontal bars, pies and donuts) and 8 series are rendered. The chart below the pivot shows your changes as you make them.</p>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
 		  <span></span>
