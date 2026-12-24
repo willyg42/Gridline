@@ -1001,8 +1001,18 @@
 		<label>Note
 		  <textarea id="noteText" rows="5" spellcheck="true"></textarea>
 		</label>
+		<div class="note-fields">
+		  <label>Owner
+			<input id="noteOwner" autocomplete="off" spellcheck="false" maxlength="60" list="noteOwnerOptions" placeholder="Who follows it up">
+		  </label>
+		  <label>Status
+			<select id="noteStatus"><option value="open">Open</option><option value="done">Done</option></select>
+		  </label>
+		</div>
+		<datalist id="noteOwnerOptions"></datalist>
 		<div class="go-to-hint" id="noteHint" role="status"></div>
 		<div class="go-to-actions">
+		  <button class="button ghost note-list-open" id="noteListOpenButton" type="button">All notes…</button>
 		  <button class="button ghost note-delete" id="noteDeleteButton" type="button">Delete note</button>
 		  <button class="button ghost" id="noteCancelButton" type="button">Cancel</button>
 		  <button class="button primary" type="submit">Save</button>
@@ -1010,6 +1020,30 @@
 	  </form>
 	</dialog>
 	<div class="note-popover" id="notePopover" role="tooltip" hidden></div>
+	<dialog class="go-to-dialog name-manager-dialog note-list-dialog" id="noteListDialog" aria-labelledby="noteListTitle" aria-describedby="noteListSummary">
+	  <form id="noteListForm" method="dialog">
+		<h2 id="noteListTitle">Notes</h2>
+		<p id="noteListSummary"></p>
+		<div class="note-fields">
+		  <label>Status
+			<select id="noteListStatus"><option value="open">Open</option><option value="done">Done</option><option value="all">All</option></select>
+		  </label>
+		  <label>Owner
+			<select id="noteListOwner"></select>
+		  </label>
+		</div>
+		<p class="name-manager-empty" id="noteListEmpty" hidden></p>
+		<div class="note-list-scroll">
+		  <table class="name-manager-table note-list-table" id="noteListTable">
+			<thead><tr><th scope="col">Cell</th><th scope="col">Column</th><th scope="col">Note</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+			<tbody id="noteListRows"></tbody>
+		  </table>
+		</div>
+		<div class="go-to-actions">
+		  <button class="button primary" id="noteListCloseButton" type="submit">Close</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog name-manager-dialog" id="nameManagerDialog" aria-labelledby="nameManagerTitle">
 	  <form id="nameManagerForm">
 		<h2 id="nameManagerTitle">Name Manager</h2>

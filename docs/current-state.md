@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Note owners and status (`web/app/cell-notes.js`, rules in `cell-notes-model.js`): a note is kept as its text, or as { text, owner, status } once it has an owner or is done (`workbook-model.js` checks both shapes). `noteLocation` in `cell-values.js` finds a listed note's cell: a loaded row, a row of the current view by number, or a reason it cannot be reached. The list, owner suggestions and grey corner for done notes are browser-only; nothing is written to Snowflake.
+
 - Named views (`web/app/saved-views.js`, rules in `web/app/saved-views-model.js`): a connected table's `savedViews` ({ id, name, definition }, at most 20, shape-checked in `workbook-model.js`) keep a sort, filters, search and unique-rows setting. Choosing one goes through `showQueryDefinition` in `query-history.js`, so it is recorded like any query change; the view on screen is derived by comparing definitions, and the last chosen is runtime only. Below 1480 px the search box narrows and Clear formatting shortens to keep the toolbar on one row.
 
 - Pivot references (`web/app/pivot-values.js`, `sheetReader` in `web/app/sheet-references.js`): each pivot drawn this session is kept in memory by worksheet id (up to 24, never persisted) as its drawn cells laid out from A1, headings first, captured by `renderPivotSelection`. Cell formulas read them through `sheetReader(worksheets, { pivotValues })`; a pivot sheet not yet drawn is #N/A, cells beside it are empty. Calculated columns pass no `pivotValues`, so they still read only blank sheets. `formulaDiagnostic` blanks quoted sheet names and quoted text before checking brackets and function names.

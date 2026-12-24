@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Note owners and status**: a note can name who follows it up and be marked
+  Open or Done (a done note's corner is grey). **All notes…** lists the table's
+  notes with their cells, filtered by status and owner, to go to or mark done.
 - **Views**: save the sort, filters and search on screen under a name and
   switch between them on one worksheet (up to 20 per table, saved with the
   workbook). Choosing a view can be undone with Ctrl+Z.

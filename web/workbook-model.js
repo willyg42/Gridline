@@ -268,6 +268,24 @@
 		return sheet;
 	}
 
+	function normalizeNoteShapes(notes) {
+		if (!notes || typeof notes !== "object" || Array.isArray(notes)) return {};
+		const kept = {};
+		for (const [key, note] of Object.entries(notes)) {
+			if (typeof note === "string") {
+				if (note.trim()) kept[key] = note.slice(0, 2000);
+				continue;
+			}
+			if (!note || typeof note !== "object" || typeof note.text !== "string" || !note.text.trim()) continue;
+			kept[key] = {
+				text: note.text.slice(0, 2000),
+				owner: typeof note.owner === "string" ? note.owner.slice(0, 60) : "",
+				status: note.status === "done" ? "done" : "open",
+			};
+		}
+		return kept;
+	}
+
 	function normalizeConnectedTable(object, index, idFactory) {
 		const source = object && typeof object === "object" ? object : {};
 		const sourceIdentifier = typeof source.source === "string" ? source.source : "";
@@ -288,10 +306,9 @@
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
 			values: source.values && typeof source.values === "object" && !Array.isArray(source.values) ? { ...source.values } : {},
 			formats: source.formats && typeof source.formats === "object" && !Array.isArray(source.formats) ? { ...source.formats } : {},
-			// Cell notes: text only, at most 2,000 characters each.
-			notes: source.notes && typeof source.notes === "object" && !Array.isArray(source.notes)
-				? Object.fromEntries(Object.entries(source.notes).filter(([, note]) => typeof note === "string" && note.trim()).map(([key, note]) => [key, note.slice(0, 2000)]))
-				: {},
+			// Cell notes: their text (at most 2,000 characters), or { text, owner, status }
+			// for one that names who follows it up or is done.
+			notes: normalizeNoteShapes(source.notes),
 			// Rules are fully checked where they are used; here only their shape and number.
 			conditionalFormats: Array.isArray(source.conditionalFormats) ? source.conditionalFormats.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 20).map((rule) => ({ ...rule })) : [],
 			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
