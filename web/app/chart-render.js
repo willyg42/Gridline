@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
+	axisTicks, secondaryTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -52,9 +52,10 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	svg.append(mark);
 }
 
-function appendDataLabel(svg, position, value, data) {
+function appendDataLabel(svg, position, value, data, seriesIndex) {
 	const label = svgElement("text", { x: position.x, y: position.y, "text-anchor": "middle", class: "chart-data-label" });
-	label.textContent = chartValueText(value, data.measure, true);
+	// Each value is labelled in its own format: a percentage beside dollars stays a percentage.
+	label.textContent = chartValueText(value, data.series[seriesIndex]?.measure || data.measure, true);
 	svg.append(label);
 }
 
@@ -67,12 +68,17 @@ function renderCartesianChart(body, chart, data, title) {
 		label.textContent = chartValueText(tick.value, data.measure, true);
 		svg.append(label);
 	}
+	for (const tick of secondaryTicks(scale)) {
+		const label = svgElement("text", { x: tick.x, y: tick.y + 3, "text-anchor": "start", class: "chart-axis-label chart-axis-secondary" });
+		label.textContent = chartValueText(tick.value, scale.secondary.measure, true);
+		svg.append(label);
+	}
 	if (data.config.type === "bar" || data.config.type === "stacked_bar") {
 		const bars = data.config.type === "bar" ? barMarks(data, scale) : stackedBarMarks(data, scale);
 		for (const bar of bars) {
 			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
-			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data);
+			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data, bar.seriesIndex);
 		}
 	}
 	// A line chart's lines, or the values a bar chart draws as lines over its bars.
@@ -81,7 +87,7 @@ function renderCartesianChart(body, chart, data, title) {
 		for (const point of line.points) {
 			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
-			if (point.label) appendDataLabel(svg, point.label, point.value, data);
+			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}
 	}
 	const target = targetLine(data, scale);

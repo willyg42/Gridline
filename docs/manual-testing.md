@@ -497,7 +497,10 @@ happen. Anything else is a finding.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
   chart, tick Sum of Transactions under Also plot and Draw them as Lines. The
   net sales are bars, the transactions a line over them, and the legend shows
-  the line as a line.
+  the line as a line. Tick Plot them on a secondary axis: the transactions
+  line rises and falls across the plot against plain-number labels at the
+  right, the left labels stay in dollars, and the legend reads "… (right
+  axis)".
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
@@ -552,7 +555,9 @@ happen. Anything else is a finding.
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
   Right-click a value: Copy, Sort largest to smallest, Sort smallest to
-  largest, Show the rows behind this, Value field settings…, Pivot settings….
+  largest, Show the rows behind this, Number format…, Conditional formatting…,
+  Value field settings…, Pivot settings…. Number format… opens the Pivot panel
+  at the value's format list; Conditional formatting… opens the rules panel.
   Sort largest to smallest orders the rows and is then greyed out; right-click
   a label and Sort Z to A orders them by label. A real click on Copy copies
   the cell.

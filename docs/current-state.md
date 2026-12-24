@@ -5,6 +5,9 @@ What works today and where its limits are. Update it in the pull request that ch
 ## Implemented now
 
 - Pivot colour-rule keys (`pivotRuleKey(aggregateKey, measure)` in `web/app/pivot-grid.js`): a value shown as it is keeps `pivot:<aggregate key>`; one shown another way adds `#<hash of its measure identity>`, so values summing the same field each get their own rule column.
+- Secondary axis (`secondaryAxis` in a chart's config, `web/chart-model.js`; `secondaryScale`, `seriesScale` and `secondaryTicks` in `web/app/chart-view.js`): bar and line charts with Also plot values may measure those series on a right-hand axis with round ticks in their own format; the legend adds "(right axis)", and data labels use each series' format.
+
+- Pivot cell menu formatting (`web/app/pivot-context-menu.js`): a value cell's menu adds `number-format` (opens value field settings and focuses `#pivotValueFormat`) and `conditional-format` (opens the conditional formatting panel).
 
 - Whole sheet columns (`Quotas!A:B`): the formula engine reads them as one `sheetrange` token with column letters only; `sheetReader.range` bounds them to the last used row (`boundedColumns`/`lastUsedRow` in `web/app/sheet-references.js`); a calculated column sends them rewritten as `Quotas!A1:B<last row>` (`boundedSheetExpression` in `web/app/calculated-specs.js`), so the server's range checks and 1,000-cell limit are unchanged.
 - Input-method typing (`startsComposing` in `web/app/grid-events.js`): the first key press of an input method (`key` "Process", keyCode 229) on the grid clears the active cell and moves focus to the formula bar without preventing the key, so the composed text lands there and replaces the cell.
