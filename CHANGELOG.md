@@ -305,6 +305,9 @@ tags.
 
 ### Fixed
 
+- Money and percentage columns are written as numbers in Excel, JSON Lines
+  and Parquet exports, so an exported revenue column can be added up. They
+  were written as text.
 - Colour rules on a new pivot's values are kept after the workbook is saved
   and opened again. A value left at its default settings is now the same
   value before and after a reload.
