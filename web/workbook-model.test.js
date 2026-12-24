@@ -469,3 +469,20 @@ test("a worksheet keeps its protection and what it still allows", () => {
 	assert.deepEqual(saved.worksheets[0].protection, { formats: false, calculated: true }, "saving keeps it");
 	assert.deepEqual(normalizeWorkbook(JSON.parse(JSON.stringify(saved))).worksheets[0].protection, { formats: false, calculated: true }, "and loading it back");
 });
+
+test("a table's named views are kept through saving and reading back, shaped and at most twenty", () => {
+	const sheet = createWorksheet(1, sequentialIDs());
+	const table = connectedTableForWorksheet(sheet);
+	assert.deepEqual(table.savedViews, []);
+	table.savedViews = [
+		{ id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } },
+		{ id: "", name: "No id", definition: {} },
+		{ id: "v2", name: "Bad definition", definition: [] },
+		...Array.from({ length: 30 }, (_, index) => ({ id: `x${index}`, name: `Extra ${index}`, definition: {} })),
+	];
+	const saved = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	const views = connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).savedViews;
+	assert.equal(views.length, 20);
+	assert.deepEqual(views[0], { id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } });
+	assert.ok(!views.some((view) => view.name === "No id" || view.name === "Bad definition"));
+});
