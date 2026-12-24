@@ -331,6 +331,14 @@ tags.
 
 ### Fixed
 
+- **Read the whole table?** opens with Cancel focused: an Enter pressed on
+  after typing a formula no longer agrees to read a billion rows.
+- Pivot changes closed without Update are named in the bar above the pivot
+  ("Changes waiting") and in the Pivot panel's heading, after the message
+  about them has gone.
+- `#CYCLE!` explains a cell that only reads a circular one ("is in a
+  circular reference, or reads a cell that is"), and values typed on a
+  blank sheet no longer claim a Snowflake source in their tooltip.
 - An Excel pivot with several values under each month has two heading rows,
   as the pivot shows them: the month merged across its values, then each
   value's name. Other files keep one joined heading row.

@@ -671,6 +671,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-panel-heading { justify-content: space-between; margin-bottom: var(--space-2); }
 .pivot-panel-heading div { display: flex; flex-direction: column; }
 .pivot-panel-heading span, .pivot-panel-actions span, .pivot-wells section > span { color: var(--muted); font-size: 9px; }
+.pivot-panel-heading span.pending { color: var(--text); font-weight: 600; }
 .pivot-wells section > strong + span { margin-left: var(--space-1); }
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
 .pivot-search { display: flex; align-items: center; gap: var(--space-1); height: 32px; margin-bottom: var(--space-2); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; color: var(--muted); }

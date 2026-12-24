@@ -11,7 +11,7 @@ test("a #REF! hint explains whole-result row numbers and names the loaded rows",
 
 test("other errors have short hints and ordinary values have none", () => {
 	assert.match(errorHint("#DIV/0!"), /zero/);
-	assert.match(errorHint("#CYCLE!"), /itself/);
+	assert.match(errorHint("#CYCLE!"), /circular reference/);
 	assert.equal(errorHint("hello"), "");
 	assert.equal(errorHint(42), "");
 	assert.equal(errorHint("#SOMETHING"), "");

@@ -2,6 +2,7 @@
 // and columns that are not rendered, and how one cell's value is shown.
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
@@ -433,7 +434,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.title = formula.expression;
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
-		cell.title = "Worksheet value overlay · Snowflake source unchanged";
+		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
+		if (!isBlankSheetSource(activeConnectedTable()?.source)) cell.title = "Worksheet value overlay · Snowflake source unchanged";
 	}
 	// A formula with no format of its own takes one from what it reads.
 	const cellFormat = shownCellFormat(rowIndex, columnIndex, columns);

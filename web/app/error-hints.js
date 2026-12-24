@@ -22,8 +22,8 @@ const explanations = {
 		detail: "For example text where a number is needed, or a date that is not written year-month-day.",
 	},
 	"#CYCLE!": {
-		summary: "refers back to itself.",
-		detail: "It depends on its own result, directly or through other cells. Point it at different cells.",
+		summary: "is in a circular reference, or reads a cell that is.",
+		detail: "A circular reference is a formula that depends on its own result, directly or through other cells (C5 holding =SUM(C:C)). Point that formula at different cells, and the cells that read it come back.",
 	},
 	"#NUM!": {
 		summary: "was given a number it cannot use.",
