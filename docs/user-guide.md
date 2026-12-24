@@ -1214,8 +1214,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   pie or donut; a scatter, KPI or waterfall stays on screen), so each run's
   chart shows that run's numbers. The chart plots a pivot with one row field:
   its rows (not the Grand total) against each column label of the value, or
-  the row totals for a pie. Provenance names the chart, or says why it was
-  left out. Each sheet is named as its worksheet tab is (*Monday sales*,
+  the row totals for a pie. It keeps the chart's title (its own, or the one
+  shown, such as *Sum of Net sales by Region*), values drawn as lines over the
+  bars (a combo chart), and its target as a dashed line (bar, stacked bar and
+  line charts). It sits beside a pivot up to 12 columns wide, and below a wider
+  one, so it is seen on opening. Its bars follow the sheet's order, even when
+  the chart on screen shows them largest first. Provenance names the chart,
+  its lines and target, or says what was left out. Each sheet is named as its worksheet tab is (*Monday sales*,
   *Worksheet 2*, *Pivot*), as is the sheet of any Excel export. A name the
   pack already has gets a number (*Region (2)*), and the status says so in case
   it was added twice. The list names the sheets in order, and **Remove**

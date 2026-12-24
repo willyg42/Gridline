@@ -74,12 +74,16 @@ type ExportChart struct {
 	Title    string
 	Category int
 	Series   []ExportChartSeries
+	// Target, when set, is drawn as a dashed line across the chart.
+	Target *float64
 }
 
-// ExportChartSeries is one series of a chart: its name and its column.
+// ExportChartSeries is one series of a chart: its name and its column, and
+// whether it is drawn as a line over a bar chart's bars.
 type ExportChartSeries struct {
 	Name   string
 	Column int
+	Line   bool
 }
 
 // ExportChart is the chart drawn from the rows, if any.

@@ -98,7 +98,16 @@ export function exportChart(chart, positions) {
 	const value = positions?.[chart.measureIndex] ?? -1;
 	if (!(value >= 0)) return null;
 	const title = String(chart.title || "").trim().slice(0, 200);
-	return { type: chart.type, value, ...(title ? { title } : {}) };
+	// Lines over the bars, by their written columns; a value not written is left out.
+	const lines = (chart.lineMeasures || []).map((index) => positions?.[index] ?? -1).filter((index) => index >= 0 && index !== value).slice(0, 4);
+	return {
+		type: chart.type,
+		value,
+		...(title ? { title } : {}),
+		...(lines.length ? { lines } : {}),
+		...(Number.isFinite(chart.target) ? { target: chart.target } : {}),
+		...(chart.sorted ? { sorted: true } : {}),
+	};
 }
 
 // exportHeading names the export items: with a pivot showing they export the

@@ -92,7 +92,7 @@ func (sink *xlsxSink) writeChart() error {
 	number := sink.number
 	parts := []struct{ name, body string }{
 		{fmt.Sprintf("xl/worksheets/_rels/sheet%d.xml.rels", number), xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing` + strconv.Itoa(number) + `.xml"/></Relationships>`},
-		{fmt.Sprintf("xl/drawings/drawing%d.xml", number), chartDrawing(len(sink.columns)+1, sink.chart.Title)},
+		{fmt.Sprintf("xl/drawings/drawing%d.xml", number), sink.chartDrawingXML()},
 		{fmt.Sprintf("xl/drawings/_rels/drawing%d.xml.rels", number), xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart` + strconv.Itoa(number) + `.xml"/></Relationships>`},
 		{fmt.Sprintf("xl/charts/chart%d.xml", number), sink.chartXML()},
 	}
@@ -110,15 +110,24 @@ func (sink *xlsxSink) writeChart() error {
 	return nil
 }
 
-// chartDrawing anchors the chart from `column` (0-based), a column clear of
-// the data, across 9 columns and 20 rows.
-func chartDrawing(column int, title string) string {
+// chartDrawingXML places the chart where it is seen on opening: beside a
+// narrow pivot, clear of its columns, or below a wide one, clear of its rows.
+func (sink *xlsxSink) chartDrawingXML() string {
+	if len(sink.columns) > chartBelowColumns {
+		return chartDrawing(0, sink.headerRows+int(sink.rows)+1, sink.chart.Title)
+	}
+	return chartDrawing(len(sink.columns)+1, 1, sink.chart.Title)
+}
+
+// chartDrawing anchors the chart at `column` and `row` (0-based), across 9
+// columns and 20 rows.
+func chartDrawing(column, row int, title string) string {
 	name := "Chart 1"
 	if title != "" {
 		name = title
 	}
 	return xlsxHeader + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor>` +
-		fmt.Sprintf(`<xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>21</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`, column, column+9) +
+		fmt.Sprintf(`<xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`, column, row, column+9, row+20) +
 		`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="` + xmlText(name) + `"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`
 }
 
@@ -130,7 +139,7 @@ func (sink *xlsxSink) sheetReference(column, first, last int) string {
 
 // chartXML is the chart part: one chart of the sheet's plotted cells.
 func (sink *xlsxSink) chartXML() string {
-	chart, rows := sink.chart, sink.chartRows
+	chart := sink.chart
 	var out strings.Builder
 	out.WriteString(xlsxHeader + `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>`)
 	if chart.Title != "" {
@@ -157,51 +166,16 @@ func (sink *xlsxSink) chartXML() string {
 		}
 		out.WriteString(`<c:barChart><c:barDir val="` + direction + `"/><c:grouping val="` + grouping + `"/><c:varyColors val="0"/>`)
 	}
-	category := sink.columns[chart.Category]
+	lines := chart.Target != nil
 	for index, series := range chart.Series {
-		fmt.Fprintf(&out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(series.Name))
-		if chart.Type == "line" {
-			out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
+		if series.Line {
+			lines = true
+			continue
 		}
-		out.WriteString(`<c:cat>`)
-		reference := sink.sheetReference(chart.Category, rows.first, rows.last)
-		if category.Type == "date" {
-			format := category.Format
-			if format == "" {
-				format = "yyyy-mm-dd"
-			}
-			out.WriteString(`<c:numRef><c:f>` + xmlText(reference) + `</c:f><c:numCache><c:formatCode>` + xmlText(format) + `</c:formatCode>`)
-			fmt.Fprintf(&out, `<c:ptCount val="%d"/>`, len(rows.labels))
-			for point, label := range rows.labels {
-				if serial, _, ok := excelDate(label); ok {
-					fmt.Fprintf(&out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, strconv.FormatFloat(serial, 'f', -1, 64))
-				}
-			}
-			out.WriteString(`</c:numCache></c:numRef>`)
-		} else {
-			out.WriteString(`<c:strRef><c:f>` + xmlText(reference) + `</c:f><c:strCache>`)
-			fmt.Fprintf(&out, `<c:ptCount val="%d"/>`, len(rows.labels))
-			for point, label := range rows.labels {
-				fmt.Fprintf(&out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, xmlText(csvValue(label)))
-			}
-			out.WriteString(`</c:strCache></c:strRef>`)
-		}
-		out.WriteString(`</c:cat><c:val><c:numRef><c:f>` + xmlText(sink.sheetReference(series.Column, rows.first, rows.last)) + `</c:f><c:numCache><c:formatCode>General</c:formatCode>`)
-		fmt.Fprintf(&out, `<c:ptCount val="%d"/>`, len(rows.labels))
-		for point, values := range rows.values {
-			value := values[index]
-			if total, ok := value.(totalCell); ok {
-				value = total.value
-			}
-			if number, ok := numericValue(value); ok {
-				fmt.Fprintf(&out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, numberText(value, number, 'g'))
-			}
-		}
-		out.WriteString(`</c:numCache></c:numRef></c:val>`)
-		if chart.Type == "line" {
-			out.WriteString(`<c:smooth val="0"/>`)
-		}
-		out.WriteString(`</c:ser>`)
+		sink.writeSeries(&out, index, series, chart.Type == "line")
+	}
+	if chart.Type == "line" {
+		sink.writeTarget(&out)
 	}
 	switch chart.Type {
 	case "pie":
@@ -216,6 +190,17 @@ func (sink *xlsxSink) chartXML() string {
 			out.WriteString(`<c:overlap val="100"/>`)
 		}
 		out.WriteString(`<c:axId val="1"/><c:axId val="2"/></c:barChart>`)
+		// Lines over the bars (a combo chart) and the target, on the same axes.
+		if lines {
+			out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+			for index, series := range chart.Series {
+				if series.Line {
+					sink.writeSeries(&out, index, series, true)
+				}
+			}
+			sink.writeTarget(&out)
+			out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
+		}
 	}
 	if !pie {
 		categoryAt, valueAt := "b", "l"
@@ -226,11 +211,81 @@ func (sink *xlsxSink) chartXML() string {
 		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
 	}
 	out.WriteString(`</c:plotArea>`)
-	if pie || len(chart.Series) > 1 {
+	if pie || len(chart.Series) > 1 || chart.Target != nil {
 		out.WriteString(`<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>`)
 	}
 	out.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
 	return out.String()
+}
+
+// writeSeries writes one series: its name, the row labels and its column's
+// cells, as a line (no markers) or bars.
+func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.ExportChartSeries, line bool) {
+	chart, rows := sink.chart, sink.chartRows
+	category := sink.columns[chart.Category]
+	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(series.Name))
+	if line {
+		out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
+	}
+	out.WriteString(`<c:cat>`)
+	reference := sink.sheetReference(chart.Category, rows.first, rows.last)
+	if category.Type == "date" {
+		format := category.Format
+		if format == "" {
+			format = "yyyy-mm-dd"
+		}
+		out.WriteString(`<c:numRef><c:f>` + xmlText(reference) + `</c:f><c:numCache><c:formatCode>` + xmlText(format) + `</c:formatCode>`)
+		fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.labels))
+		for point, label := range rows.labels {
+			if serial, _, ok := excelDate(label); ok {
+				fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, strconv.FormatFloat(serial, 'f', -1, 64))
+			}
+		}
+		out.WriteString(`</c:numCache></c:numRef>`)
+	} else {
+		out.WriteString(`<c:strRef><c:f>` + xmlText(reference) + `</c:f><c:strCache>`)
+		fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.labels))
+		for point, label := range rows.labels {
+			fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, xmlText(csvValue(label)))
+		}
+		out.WriteString(`</c:strCache></c:strRef>`)
+	}
+	out.WriteString(`</c:cat><c:val><c:numRef><c:f>` + xmlText(sink.sheetReference(series.Column, rows.first, rows.last)) + `</c:f><c:numCache><c:formatCode>General</c:formatCode>`)
+	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.labels))
+	for point, values := range rows.values {
+		value := values[index]
+		if total, ok := value.(totalCell); ok {
+			value = total.value
+		}
+		if number, ok := numericValue(value); ok {
+			fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, numberText(value, number, 'g'))
+		}
+	}
+	out.WriteString(`</c:numCache></c:numRef></c:val>`)
+	if line {
+		out.WriteString(`<c:smooth val="0"/>`)
+	}
+	out.WriteString(`</c:ser>`)
+}
+
+// writeTarget writes the chart's target as a dashed line series of the same
+// value at every row label, named as the screen names it.
+func (sink *xlsxSink) writeTarget(out *strings.Builder) {
+	chart, rows := sink.chart, sink.chartRows
+	if chart.Target == nil || len(rows.labels) == 0 {
+		return
+	}
+	index := len(chart.Series)
+	name := "Target " + targetText(*chart.Target, sink.columns[chart.Series[0].Column])
+	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(name))
+	out.WriteString(`<c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="595959"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)
+	out.WriteString(`<c:val><c:numLit><c:formatCode>General</c:formatCode>`)
+	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.labels))
+	value := strconv.FormatFloat(*chart.Target, 'g', -1, 64)
+	for point := range rows.labels {
+		fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, value)
+	}
+	out.WriteString(`</c:numLit></c:val><c:smooth val="0"/></c:ser>`)
 }
 
 // valueAxisFormat is how the value axis reads: money and counts in
