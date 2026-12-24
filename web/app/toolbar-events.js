@@ -7,6 +7,8 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { actions } from "./actions.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { persistWorkbook } from "./workbook-persistence.js";
 import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
@@ -86,6 +88,11 @@ export function onConnectedTableRename() {
 	if (!table) return;
 	if (!nextName) {
 		elements.connectedTableName.value = table.name;
+		return;
+	}
+	// A blank sheet's heading is its worksheet's name: renaming one renames both.
+	if (isBlankSheetSource(table.source)) {
+		actions.renameActiveWorksheet(nextName);
 		return;
 	}
 	table.name = nextName;

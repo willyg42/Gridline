@@ -494,7 +494,7 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key) : undefined });
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));

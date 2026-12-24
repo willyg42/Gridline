@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, secondaryTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
+	axisTicks, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -55,7 +55,7 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 function appendDataLabel(svg, position, value, data, seriesIndex) {
 	const label = svgElement("text", { x: position.x, y: position.y, "text-anchor": "middle", class: "chart-data-label" });
 	// Each value is labelled in its own format: a percentage beside dollars stays a percentage.
-	label.textContent = chartValueText(value, data.series[seriesIndex]?.measure || data.measure, true);
+	label.textContent = chartLabelText(value, data.series[seriesIndex]?.measure || data.measure, data.series[seriesIndex]?.values || []);
 	svg.append(label);
 }
 
@@ -126,7 +126,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 		if (bar.label) {
 			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": bar.label.anchor, class: "chart-data-label" });
-			text.textContent = chartValueText(bar.value, data.series[bar.seriesIndex].measure || data.measure, true);
+			text.textContent = chartLabelText(bar.value, data.series[bar.seriesIndex].measure || data.measure, data.series[bar.seriesIndex].values);
 			svg.append(text);
 		}
 	}

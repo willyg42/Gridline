@@ -129,3 +129,15 @@ test("the table count is a separate figure and is not touched", async () => {
 	assert.equal(state.exactCount, 1000);
 	assert.equal(elements.matchingDetail.textContent, "25% of table");
 });
+
+test("the matching count depends on calculated columns only when the filters, search or unique rows read one", () => {
+	const calculatedKeys = ["__calculated__ticket"];
+	const { countReadsCalculated } = rowCount;
+	assert.equal(countReadsCalculated({ filters: [{ column: "region" }], calculatedKeys }), false, "a filter on Region counts the same rows whatever the calculated columns");
+	assert.equal(countReadsCalculated({ filters: [{ column: "__calculated__ticket" }], calculatedKeys }), true);
+	assert.equal(countReadsCalculated({ search: "west", searchColumns: [], calculatedKeys }), true, "a search of every column covers the calculated ones");
+	assert.equal(countReadsCalculated({ search: "west", searchColumns: ["region"], calculatedKeys }), false);
+	assert.equal(countReadsCalculated({ search: "west", searchColumns: ["__calculated__ticket"], calculatedKeys }), true);
+	assert.equal(countReadsCalculated({ unique: true, calculatedKeys }), true);
+	assert.equal(countReadsCalculated({ filters: [{ column: "__calculated__ticket" }], calculatedKeys: [] }), false);
+});

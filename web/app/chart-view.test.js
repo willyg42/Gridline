@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
@@ -445,10 +445,15 @@ test("a named number format shows in chart values, without the alignment padding
 	assert.equal(chartValueText(1234567, { format: "millions" }, true), "1.2M");
 });
 
-test("a line or area shows a year of weeks; bars stay readable at thirty", () => {
-	assert.ok(categoryLimitFor("line") >= 53 && categoryLimitFor("area") >= 53);
-	assert.equal(categoryLimitFor("bar"), maximumChartCategories);
-	assert.equal(categoryLimitFor(undefined), maximumChartCategories);
+test("a line, area or column chart shows a year of weeks; rows and slices stay readable at thirty", () => {
+	for (const type of ["line", "area", "bar", "stacked_bar"]) assert.ok(categoryLimitFor(type) >= 53, type);
+	for (const type of ["horizontal_bar", "pie", "donut", undefined]) assert.equal(categoryLimitFor(type), maximumChartCategories, String(type));
+	const weeks = data({ categories: Array.from({ length: 53 }, (_, index) => ({ label: `Week ${index + 1}`, path: [] })), series: [{ label: "Net sales", path: [], values: Array.from({ length: 53 }, (_, index) => 700 + index) }] });
+	const scale = cartesianScale(size, weeks);
+	const marks = barMarks(weeks, scale);
+	assert.equal(marks.length, 53, "every week has a bar");
+	assert.ok(marks.every((mark) => mark.width >= 1 && mark.x + mark.width <= scale.plot.left + scale.plotWidth + 1), "inside the plot");
+	assert.ok(categoryLabels(weeks, scale).length < 53, "labels thin out so they do not overlap");
 });
 
 test("a legend that wraps pushes the plot down a line per row", () => {
@@ -456,6 +461,17 @@ test("a legend that wraps pushes the plot down a line per row", () => {
 	const scale = cartesianScale(size, many);
 	assert.equal(scale.plot.top, 14 + 18 * 3, "eight long names wrap to three rows");
 	assert.equal(cartesianScale(size, data()).plot.top, 32, "one row as before");
+});
+
+test("data labels read as the pivot's cells do, with the same decimals across a series", () => {
+	const percent = { format: "percent", decimals: null, function: "sum" };
+	assert.deepEqual([1.18, 1.341].map((value) => chartLabelText(value, percent, [1.18, 1.341])), ["118.0%", "134.1%"], "not 118% beside 134.1%");
+	assert.equal(chartLabelText(1.18, { ...percent, decimals: 0 }, [1.18]), "118%", "a value's own decimals win");
+	const money = { format: "currency", decimals: null, function: "sum" };
+	assert.deepEqual([1_234_567, 950_000].map((value) => chartLabelText(value, money, [1_234_567, 950_000])), ["$1.2M", "$950.0K"], "large values stay compact, all with one decimal");
+	assert.deepEqual([9850.5, 120].map((value) => chartLabelText(value, money, [9850.5, 120])), ["$9,850.50", "$120.00"], "short values in full, as cells");
+	assert.deepEqual([1234, 98].map((value) => chartLabelText(value, { format: "automatic", function: "count" }, [1234, 98])), ["1,234", "98"]);
+	assert.equal(chartLabelText(null, money, [1]), "—");
 });
 
 test("a vertical axis set by hand starts and ends where it is told, with round steps", () => {

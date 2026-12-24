@@ -346,6 +346,19 @@ export async function run(page, baseUrl) {
 			const shown = Number(moving[index][1].replace(/,/g, ""));
 			assert(Math.abs(shown - expected) <= 0.5, `${moving[index][0]}: ${moving[index][1]} should be ${expected}, rounded as the count is`);
 		}
+		// With Status across the columns, the Total column has the same weekly average.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(50);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Status');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('pivotGrandTotalColumn').checked = true; fire($('pivotGrandTotalColumn'), 'change'); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-total-cell').length > 6 && document.querySelectorAll('#gridHead th').length > 4", "a Status column per week with a Total column");
+		const totals = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('td.pivot-total-cell').textContent, row.querySelector('td.pivot-total-cell').title])");
+		assert(/fewer than 4 periods/.test(totals[0][1]), `the first week's total says why it has none: ${JSON.stringify(totals[0])}`);
+		for (let index = 3; index < Math.min(totals.length, moving.length); index++) {
+			assert(Math.abs(Number(totals[index][0].replace(/,/g, "")) - Number(moving[index][1].replace(/,/g, ""))) <= 1, `week ${index + 1}'s Total is its moving average: ${totals[index][0]} vs ${moving[index][1]}`);
+		}
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

@@ -81,6 +81,7 @@ function contextFor(target) {
 		direction: state.direction,
 		thenBy: state.thenBy || [],
 		filtered: state.filters.some((filter) => filter.column === column.key),
+		warehouseFormulas: Boolean(state.page.supportsWarehouseFormulas),
 		filtersFull: state.filters.length >= maximumFilters,
 		alreadyFiltered: state.filters.some((filter) => filter.column === column.key && (filter.operator === "is_blank" ? value === null || value === undefined || value === "" : filter.operator === "equals" && filter.value === String(value))),
 		visibleColumns: state.page.columns.length,
