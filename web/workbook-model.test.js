@@ -460,6 +460,7 @@ test("a worksheet keeps its page setup, only what differs from the defaults", ()
 	const viewOf = (result) => result.worksheets[0].objects[0].view;
 	assert.deepEqual(viewOf(normalizeWorkbook(workbook({ paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true, fit: "width" }))).print, { paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true });
 	assert.equal("print" in viewOf(normalizeWorkbook(workbook({ paper: "tabloid", fit: "width" }))), false, "nothing kept when nothing differs");
+	assert.deepEqual(viewOf(normalizeWorkbook(workbook({ fit: "page", charts: false }))).print, { fit: "page", charts: false }, "fit to one page and printing without charts are kept");
 });
 
 test("a worksheet keeps its protection and what it still allows", () => {
@@ -471,4 +472,21 @@ test("a worksheet keeps its protection and what it still allows", () => {
 	const saved = serializeWorkbook(normalizeWorkbook(workbook({ calculated: true })));
 	assert.deepEqual(saved.worksheets[0].protection, { formats: false, calculated: true }, "saving keeps it");
 	assert.deepEqual(normalizeWorkbook(JSON.parse(JSON.stringify(saved))).worksheets[0].protection, { formats: false, calculated: true }, "and loading it back");
+});
+
+test("a table's named views are kept through saving and reading back, shaped and at most twenty", () => {
+	const sheet = createWorksheet(1, sequentialIDs());
+	const table = connectedTableForWorksheet(sheet);
+	assert.deepEqual(table.savedViews, []);
+	table.savedViews = [
+		{ id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } },
+		{ id: "", name: "No id", definition: {} },
+		{ id: "v2", name: "Bad definition", definition: [] },
+		...Array.from({ length: 30 }, (_, index) => ({ id: `x${index}`, name: `Extra ${index}`, definition: {} })),
+	];
+	const saved = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	const views = connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).savedViews;
+	assert.equal(views.length, 20);
+	assert.deepEqual(views[0], { id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } });
+	assert.ok(!views.some((view) => view.name === "No id" || view.name === "Bad definition"));
 });

@@ -188,7 +188,7 @@ export function renderCharts() {
 		header.className = "chart-card-header";
 		const title = document.createElement("strong");
 		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
-		title.textContent = data ? chartTitleText(chart, pivotMeasureLabel(data.measure), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
+		title.textContent = data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
 		const edit = document.createElement("button");
 		edit.type = "button";
 		edit.textContent = "✎";
@@ -350,9 +350,20 @@ function updateChartDialogOptions() {
 	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value);
 	elements.chartAxisBounds.hidden = !["bar", "stacked_bar", "line"].includes(elements.chartType.value);
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
-	// The title box shows the title the chart gets when it is left empty.
+	showDefaultTitle();
+}
+
+// showDefaultTitle puts the title the chart gets when it is left empty in the title box.
+function showDefaultTitle() {
 	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
-	elements.chartTitle.placeholder = measure ? chartTitleText({}, pivotMeasureLabel(measure), state.pivot.rows.map(columnLabel)) : "Chart title";
+	const also = elements.chartAlso.hidden ? [] : checkedAlsoValues();
+	elements.chartTitle.placeholder = measure ? chartTitleText({}, plottedLabels(measure, { alsoMeasures: also }), state.pivot.rows.map(columnLabel)) : "Chart title";
+}
+
+// plottedLabels names the charted value and the values it also plots.
+function plottedLabels(measure, config) {
+	const also = (config?.alsoMeasures || []).map((index) => state.pivot.measures[index]).filter(Boolean);
+	return [measure, ...also].map((item) => pivotMeasureLabel(item));
 }
 
 // A target is typed as an amount is in a cell: $25,000, 1,250 or 30%. For a
@@ -467,7 +478,10 @@ export function registerChartEvents() {
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
-	elements.chartAlsoList.addEventListener("change", limitAlsoValues);
+	elements.chartAlsoList.addEventListener("change", () => {
+		limitAlsoValues();
+		showDefaultTitle();
+	});
 	elements.chartForm.addEventListener("input", previewChart);
 	elements.chartTarget.addEventListener("input", () => elements.chartTarget.setCustomValidity?.(""));
 	for (const input of [elements.chartAxisMin, elements.chartAxisMax]) input.addEventListener("input", () => [elements.chartAxisMin, elements.chartAxisMax].forEach((item) => item.setCustomValidity?.("")));

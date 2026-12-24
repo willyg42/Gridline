@@ -60,3 +60,16 @@ test("warehouse questions are named, and unique rows read as such", () => {
 	assert.equal(describeRun(run({ kind: "question", question: "Whole-column total", definition: view({ filters: [{ column: "region", operator: "equals", value: "Central" }] }) }), label, column), "Whole-column total · Region Equals Central");
 	assert.notEqual(runKey(run({ kind: "question", question: "Lookup" })), runKey(run({ kind: "question", question: "Find" })));
 });
+
+test("the workbook's history lists every worksheet's runs together, newest first, each with its worksheet", async () => {
+	const { workbookRuns } = await import("./run-history-model.js");
+	const histories = new Map([
+		["t1", [{ kind: "question", question: "Whole-column total", at: "2026-12-23T10:05:00Z", queryId: "q2" }, { kind: "rows", at: "2026-12-23T10:00:00Z", queryId: "q1" }]],
+		["t2", [{ kind: "pivot", at: "2026-12-23T10:03:00Z", queryId: "q3" }]],
+		["gone", [{ kind: "rows", at: "2026-12-23T11:00:00Z" }]],
+	]);
+	const runs = workbookRuns(histories, [{ name: "Worksheet 1", tableId: "t1" }, { name: "Pivot", tableId: "t2" }]);
+	assert.deepEqual(runs.map((run) => [run.sheetName, run.queryId]), [["Worksheet 1", "q2"], ["Pivot", "q3"], ["Worksheet 1", "q1"]], "a table no worksheet holds is left out");
+	assert.equal(runs[1].tableId, "t2");
+	assert.deepEqual(workbookRuns(new Map(), []), []);
+});

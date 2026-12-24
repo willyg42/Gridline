@@ -446,3 +446,25 @@ test("a sort by value made on one set of rows is not carried to new row fields",
 	const chosen = { ...sort, direction: "asc" };
 	assert.deepEqual(withoutCarriedSort({ rows: ["restaurant"], rowRule: chosen }, applied).rowRule, chosen, "a sort chosen with the new rows stays");
 });
+
+test("the first value chosen takes the starting Count of Rows' place, however it is added", async () => {
+	const { withAddedMeasure, newPivotDraft } = await import("./pivot-draft.js");
+	const sum = { function: "sum", column: "net" };
+	assert.deepEqual(withAddedMeasure(newPivotDraft().measures, sum), [sum]);
+	assert.deepEqual(withAddedMeasure([sum], { function: "count", column: "" }), [sum, { function: "count", column: "" }], "a count added later stays");
+	assert.deepEqual(withAddedMeasure([{ function: "count", column: "", name: "Orders" }], sum), [{ function: "count", column: "", name: "Orders" }, sum], "a named count was chosen, so it stays");
+	assert.deepEqual(withAddedMeasure([{ function: "count", column: "region" }], sum).length, 2, "a count of a field stays");
+});
+
+test("a starting count with the panel's settings filled in is still the starting count", async () => {
+	const { withAddedMeasure } = await import("./pivot-draft.js");
+	const sum = { function: "sum", column: "net" };
+	assert.deepEqual(withAddedMeasure([{ function: "count", column: "", format: "automatic", showAs: "normal", decimals: null }], sum), [sum]);
+	assert.equal(withAddedMeasure([{ function: "count", column: "", format: "number", showAs: "normal", decimals: null }], sum).length, 2, "a count given a format was chosen");
+	assert.equal(withAddedMeasure([{ function: "count", column: "", showAs: "percentOfTotal" }], sum).length, 2);
+});
+
+test("a starting count given any setting of its own is kept", async () => {
+	const { withAddedMeasure } = await import("./pivot-draft.js");
+	assert.equal(withAddedMeasure([{ function: "count", column: "", timeRule: "last", timeColumn: "business_date" }], { function: "sum", column: "net" }).length, 2);
+});

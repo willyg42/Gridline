@@ -964,6 +964,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-slice { stroke: var(--surface); stroke-width: 1.5; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
 .chart-mark:hover { opacity: .72; }
+.chart-mark-quiet { opacity: 0; }
+.chart-mark-quiet:hover, .chart-mark-quiet:focus-visible { opacity: 1; }
 .chart-card-header button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .chart-table { height: 100%; overflow: auto; }
 .chart-table table { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -971,10 +973,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-table th, .chart-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chart-table th:first-child { text-align: left; }
 .chart-table thead th { position: sticky; top: 0; background: var(--surface); color: var(--text-muted); }
-.chart-legend { position: absolute; right: 11px; top: 8px; display: flex; max-width: 68%; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2); color: var(--blue-47); font-size: 8px; pointer-events: none; }
+.chart-legend { position: absolute; right: 11px; left: 11px; top: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2); color: var(--blue-47); font-size: 8px; pointer-events: none; }
 .chart-legend span { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); }
 .chart-legend i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 2px; }
 .chart-legend i.chart-legend-line { width: 12px; height: 2px; border-radius: 1px; }
+.chart-legend-more { color: var(--text-muted); font-weight: 600; pointer-events: auto; cursor: default; }
 .chart-legend b { overflow: hidden; max-width: 120px; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chart-truncation { position: absolute; left: 12px; bottom: 5px; color: var(--orange-47); font-size: 8px; }
 .chart-kpi { height: 100%; display: grid; place-content: center; gap: var(--space-2); text-align: center; cursor: pointer; }
@@ -1038,7 +1041,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The heading above the pinned labels stays pinned on top of the headings that scroll under it. */
 .data-grid th.pivot-row-label { z-index: 5; background: var(--grey-98); }
 /* A pivot worksheet while its pivot builds, or after it could not be built. */
-.data-grid td.pivot-pending { height: 120px; padding: var(--space-4); border: 0; color: var(--text-muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 13px; text-align: left; vertical-align: top; }
+/* The prompt wraps to the room the grid has, so its button stays in view beside a docked panel. */
+.data-grid:has(td.pivot-pending) { width: 100%; }
+.data-grid td.pivot-pending { height: 120px; padding: var(--space-4); border: 0; color: var(--text-muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 13px; line-height: 1.6; white-space: normal; text-align: left; vertical-align: top; }
 .data-grid td.pivot-pending .button { margin-left: var(--space-2); }
 .pivot-label { display: flex; align-items: center; gap: var(--space-1); }
 .pivot-label button { width: 20px; height: 20px; border: 0; border-radius: 4px; background: var(--grey-95-3); color: var(--blue-41); font-size: 9px; }
@@ -1292,8 +1297,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .connect-status[data-error="true"] { color: var(--red-46); font-weight: 600; }
 [hidden] { display: none !important; }
 
-/* Grouped and pivot results have no cells to edit or format. */
-.connected-table-frame.summary-view .formula-bar,
+/* Grouped and pivot results have no cells to format. Their formula bar stays,
+   read-only, to show the selected cell's full value. */
 .sheet-card:has(.connected-table-frame.summary-view) .format-bar { display: none; }
 
 .sql-dialog { width: min(760px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 13px; color: var(--blue-23); box-shadow: 0 24px 70px var(--shadow-strong); }
@@ -1348,6 +1353,23 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .file-menu[open] summary { background: var(--canvas); }
 .file-menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 240px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line, var(--grey-88)); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); display: grid; }
 .file-menu-list [hidden] { display: none; }
+/* The Views menu opens under its toolbar button, from the left. */
+.views-menu-list { left: 0; right: auto; min-width: 300px; max-height: min(70vh, 520px); overflow-y: auto; }
+.views-menu summary.active { background: var(--blue-soft); color: var(--blue-text); }
+#viewsMenuLabel { display: inline-block; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.menu-item.saved-view-item { display: grid; gap: var(--space-half); white-space: normal; }
+.saved-view-item small { color: var(--muted); font-size: 11px; }
+.saved-view-item[aria-checked="true"] .saved-view-name::before { content: "✓ "; }
+.views-menu-list .menu-note { margin: var(--space-1) var(--space-2); color: var(--muted); font-size: 12px; max-width: 34ch; }
+body.blank-sheet .views-menu { display: none; }
+.views-menu summary.tool-button { display: inline-flex; align-items: center; gap: var(--space-1); }
+/* Room for the Views menu on a laptop-width window: a narrower search box, its
+   shortcut hint left out (Ctrl+K still works). */
+@media (max-width: 1480px) {
+	.search { width: 140px; }
+	#searchShortcut, .clear-formatting .wide-only { display: none; }
+	#viewsMenuLabel { max-width: 12ch; }
+}
 .menu-item { display: flex; justify-content: space-between; gap: var(--space-6); text-align: left; background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: 4px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--canvas); outline: none; }
 .menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--muted); cursor: default; background: none; }
@@ -1477,6 +1499,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .run-history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 190px); overflow: auto; }
 .run-history-entry { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .run-history-entry strong { font-weight: 600; overflow-wrap: anywhere; }
+.run-history-scope { display: flex; gap: var(--space-4); margin-bottom: var(--space-2); font-size: 12px; }
+.run-history-scope label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.run-history-sheet { color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: none; }
 .run-history-facts { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .run-history-tools .button { min-height: 26px; padding: var(--space-half) var(--space-2); font-size: 12px; }

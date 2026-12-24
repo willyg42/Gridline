@@ -7,6 +7,7 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { sheetReader } from "./sheet-references.js";
+import { pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, relabelFormula } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
 
@@ -140,12 +141,39 @@ export function storedNoteForCell(row, column) {
 	return migrateOverlay(state.notes, key, row, column) ? state.notes[key] : null;
 }
 
-export function formatForCell(row, column) {
+// ownFormatForCell is the format set on this one cell, or null. Edits record
+// it as what they replace, so undo puts back exactly what the cell had.
+export function ownFormatForCell(row, column) {
 	const key = formulaCellKey(row, column);
 	if (!migrateOverlay(state.formats, key, row, column)) return null;
 	const format = normalizeCellFormat(state.formats[key]);
 	if (!format) delete state.formats[key];
 	return format;
+}
+
+// A whole column's format is kept beside the cells' under a key no row has,
+// so it covers every row of the table, loaded or not, and is saved, undone
+// and removed with the column like any cell format.
+export const columnFormatKey = (columnKey) => `\u001ecolumn\u001f${columnKey}`;
+export function columnFormatFor(columnKey) {
+	return normalizeCellFormat(state.formats[columnFormatKey(columnKey)]);
+}
+
+// formatForCell is the format a cell is shown in: what the cell sets of its
+// own (number format, decimals, alignment), the rest from its column.
+export function formatForCell(row, column) {
+	return shownCellFormat(columnFormatFor(state.page.columns[column]?.key), ownFormatForCell(row, column));
+}
+
+export function shownCellFormat(columnFormat, ownFormat) {
+	if (!columnFormat) return ownFormat;
+	if (!ownFormat) return columnFormat;
+	const shown = { ...columnFormat, ...ownFormat };
+	if (ownFormat.numberFormat) {
+		if (ownFormat.numberFormat === "custom") shown.code = ownFormat.code;
+		else delete shown.code;
+	}
+	return normalizeCellFormat(shown);
 }
 
 export function overlayForCell(row, column) {
@@ -376,6 +404,11 @@ export function nameReference(name) {
 	return entry?.reference || null;
 }
 
+// A cell formula reads other sheets' blank cells and, as last drawn this
+// session, their pivots. A calculated column runs in Snowflake, so it reads
+// only blank sheets, which are kept in the workbook.
+const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id) });
+
 function evaluateFormula(formula, stack = new Set()) {
 	// A column the formula refers to is not on screen (hidden or removed).
 	if (formula.missing) return "#REF!";
@@ -388,8 +421,8 @@ function evaluateFormula(formula, stack = new Set()) {
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 		conditional: (question) => resolveConditionalColumns(question, stack, formula),
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
-		sheetReference: (sheet, reference) => sheetReader(state.worksheets).reference(sheet, reference),
-		sheetRange: (sheet, start, end) => sheetReader(state.worksheets).range(sheet, start, end),
+		sheetReference: (sheet, reference) => cellSheetReader().reference(sheet, reference),
+		sheetRange: (sheet, start, end) => cellSheetReader().range(sheet, start, end),
 	});
 }
 
