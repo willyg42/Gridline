@@ -195,6 +195,9 @@ tags.
 
 ### Fixed
 
+- Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
+  calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
+  down to the last row used in them, instead of failing as an invalid formula.
 - A filter opened from an amount column's heading starts on Greater than, as
   number filters do in other spreadsheets, instead of a long list of amounts
   to tick.

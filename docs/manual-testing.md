@@ -584,7 +584,8 @@ happen. Anything else is a finding.
   `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000); fill the first down a row and it
   reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
   type Central 500 and West 700 in D1:E2; on the table add a calculated column
-  `=XLOOKUP([Region], Quotas!D1:D2, Quotas!E1:E2, 0)`: Central rows show 500,
+  `=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)` (whole columns, read down
+  to the last used row; `Quotas!D1:D2` works the same): Central rows show 500,
   West 700, the rest 0. Change 500 to 900 on Quotas and go back: the table is
   read again and Central shows 900. `Data!A1:A2` (a table's sheet) and a range
   of more than 1,000 cells are refused in the dialog with a reason.
