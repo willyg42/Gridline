@@ -53,6 +53,11 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			conditions = append(conditions, *measure.When)
 		}
 	}
+	for _, key := range spec.Spans {
+		if column, ok := t.column(key); !ok || column.Type != "date" {
+			return model.AggregateResult{}, fmt.Errorf("column %q is not a date", key)
+		}
+	}
 	for _, filter := range conditions {
 		column, ok := t.column(filter.Column)
 		if !ok {
@@ -95,13 +100,32 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		}
 		involved = append(involved, column, measure.Denominator, measure.TimeColumn)
 	}
+	involved = append(involved, spec.Spans...)
 	for index, key := range involved {
 		involved[index], _ = model.SplitDimension(key)
+	}
+	// The first and last date of each span column among the matching rows.
+	spans := make([]model.DateSpan, len(spec.Spans))
+	for index, key := range spec.Spans {
+		spans[index].Column = key
 	}
 	byOrderID := t.dependsOnOrderID(spec.Search, spec.SearchColumns, conditions, involved...)
 	err = t.visitCycle(byOrderID, func(_ int64, row map[string]any, weight int64) error {
 		if (spec.Search != "" && !rowMatches(row, spec.Search, spec.SearchColumns)) || !RowMatchesFilters(row, spec.Filters) {
 			return nil
+		}
+		for index := range spans {
+			date := fmt.Sprint(row[spans[index].Column])
+			if row[spans[index].Column] == nil || len(date) < 10 {
+				continue
+			}
+			date = date[:10]
+			if spans[index].First == "" || date < spans[index].First {
+				spans[index].First = date
+			}
+			if date > spans[index].Last {
+				spans[index].Last = date
+			}
 		}
 		parts := make([]string, len(dimensions))
 		values := make(map[string]any, len(dimensions)+len(spec.Measures))
@@ -263,7 +287,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		denominator, _ := t.column(measure.Denominator)
 		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
 	}
-	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
+	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
 }
 
 // weightedMedian is the middle value of numbers that each stand for several
@@ -293,4 +317,12 @@ func weightedMedian(numbers []weightedNumber) any {
 		return at(total / 2)
 	}
 	return (at(total/2-1) + at(total/2)) / 2
+}
+
+// nonEmptySpans is nil when no span was asked for, so the result's JSON is unchanged.
+func nonEmptySpans(spans []model.DateSpan) []model.DateSpan {
+	if len(spans) == 0 {
+		return nil
+	}
+	return spans
 }

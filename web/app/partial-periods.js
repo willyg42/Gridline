@@ -1,0 +1,61 @@
+// Partial periods: a pivot by week, month, quarter or year whose first or last
+// period the data covers only in part (a week with three days of sales). The
+// warehouse reports the first and last date of each such field under the
+// pivot's filters (the grand total's spans); a period that starts before the
+// first date or ends after the last is partial, and its comparisons mislead.
+const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const periodNames = { week: "week", month: "month", quarter: "quarter", year: "year" };
+const dayMs = 86_400_000;
+
+const dateOf = (text) => {
+	const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(text ?? ""));
+	return match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+};
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+// periodBounds is the first and last day (YYYY-MM-DD) of the period that
+// starts on `start`: weeks start on Monday, as Snowflake's DATE_TRUNC does.
+export function periodBounds(start, bucket) {
+	const first = dateOf(start);
+	if (first === null || !periodNames[bucket]) return null;
+	const day = new Date(first);
+	const year = day.getUTCFullYear();
+	const month = day.getUTCMonth();
+	let last;
+	if (bucket === "week") last = first + 6 * dayMs;
+	else if (bucket === "month") last = Date.UTC(year, month + 1, 0);
+	else if (bucket === "quarter") last = Date.UTC(year, Math.floor(month / 3) * 3 + 3, 0);
+	else last = Date.UTC(year, 12, 0);
+	return { first: iso(first), last: iso(last) };
+}
+
+const shortDate = (text, withYear) => {
+	const [year, month, day] = text.split("-").map(Number);
+	return `${monthNames[month - 1]} ${day}${withYear ? `, ${year}` : ""}`;
+};
+
+// partialPeriod says whether the value of a bucketed field ("business_date@week")
+// is a period the data covers only in part, given the reported spans:
+// { text, covered, days } or null.
+export function partialPeriod(value, dimension, spans) {
+	const position = String(dimension || "").lastIndexOf("@");
+	if (position <= 0) return null;
+	const column = dimension.slice(0, position);
+	const bucket = dimension.slice(position + 1).toLowerCase();
+	const span = (spans || []).find((item) => item?.column === column);
+	const bounds = periodBounds(value, bucket);
+	if (!span?.first || !span?.last || !bounds) return null;
+	if (span.first <= bounds.first && span.last >= bounds.last) return null;
+	const from = span.first > bounds.first ? span.first : bounds.first;
+	const to = span.last < bounds.last ? span.last : bounds.last;
+	if (from > to) return null;
+	const days = Math.round((dateOf(bounds.last) - dateOf(bounds.first)) / dayMs) + 1;
+	const covered = Math.round((dateOf(to) - dateOf(from)) / dayMs) + 1;
+	const range = from === to ? shortDate(from, true) : `${shortDate(from, from.slice(0, 4) !== to.slice(0, 4))} – ${shortDate(to, true)}`;
+	return { covered, days, text: `Partial ${periodNames[bucket]}: the data covers ${range} only (${covered} of ${days} days), so totals and comparisons for it are not like for like` };
+}
+
+// partialSteps are the partial periods among a pivot path's values.
+export function partialSteps(path, spans) {
+	return (path || []).map((step) => partialPeriod(step.value, step.dimension, spans)).filter(Boolean);
+}

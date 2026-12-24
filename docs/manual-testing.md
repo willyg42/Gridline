@@ -462,6 +462,12 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Rows Business date by Week, Sum of Net sales shown as % difference from the
+  previous row: the first and last weeks (row 1 and the week of Oct 26, 2026
+  on the demo) are tagged partial, their values are in italics, and the tag's
+  tooltip names the days covered. Middle weeks are not tagged. Copying the
+  last week's label copies "Week of Oct 26, 2026" alone. Filter Business date
+  on or after a Monday: the first week is no longer partial.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
   periods, and each later week is the mean of it and the three before.

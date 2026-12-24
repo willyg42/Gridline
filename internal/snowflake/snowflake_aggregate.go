@@ -2,6 +2,7 @@ package snowflake
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -38,6 +39,10 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 	}
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
 		return aggregateQueryPlan{}, model.ErrSearchDisabled
+	}
+	// Spans are reported by the pivot query itself, never by a separate aggregate.
+	if len(spec.Spans) > 0 {
+		return aggregateQueryPlan{}, errors.New("date spans are reported only with a pivot")
 	}
 	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
 	if err != nil {
