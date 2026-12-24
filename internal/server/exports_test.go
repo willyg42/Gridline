@@ -462,3 +462,30 @@ func TestExportLimitsComeFromTheEnvironment(t *testing.T) {
 		t.Error("junk falls back to the default")
 	}
 }
+
+// Money and percentages are numbers too: a spreadsheet can add up an exported
+// revenue column, and a typed file gives them a numeric type.
+func TestCurrencyAndPercentColumnsAreExportedAsNumbers(t *testing.T) {
+	sample := func() *fakeExport {
+		return &fakeExport{
+			columns: []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Margin", Type: "percent"}},
+			rows:    [][]any{{"West", 6137763755186.4, 0.25}, {"East", "1200.50", nil}},
+		}
+	}
+	write := func(format string) []byte {
+		recorder := httptest.NewRecorder()
+		if _, _, err := writeExport(context.Background(), recorder, sample(), exportFormats[format], func() {}); err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		return recorder.Body.Bytes()
+	}
+	sheet := sheetsOf(t, write("xlsx"))["xl/worksheets/sheet1.xml"]
+	for _, cell := range []string{"<c><v>6.1377637551864e+12</v></c>", "<c><v>0.25</v></c>", "<c><v>1200.5</v></c>"} {
+		if !strings.Contains(sheet, cell) {
+			t.Errorf("the Excel sheet holds %s as a number: %s", cell, sheet)
+		}
+	}
+	if lines := strings.Split(strings.TrimSpace(string(write("jsonl"))), "\n"); !strings.Contains(lines[0], `"Sum of Net sales":6137763755186.4`) || !strings.Contains(lines[1], `"Sum of Net sales":1200.50`) {
+		t.Errorf("JSON Lines writes money as a number: %q", lines)
+	}
+}

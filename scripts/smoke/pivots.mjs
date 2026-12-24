@@ -515,7 +515,7 @@ export async function run(page, baseUrl) {
 		})()`);
 		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
 		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
-		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "New note…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
 		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
 		await choose("Copy");
 		// A scripted click carries no user gesture, so the browser may refuse the copy
@@ -544,6 +544,17 @@ export async function run(page, baseUrl) {
 		await choose("Sort Z to A");
 		const descending = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-row-label')].map((c) => c.textContent.replace('↗', '').trim()); return v.length > 3 && v.every((x, i) => !i || v[i - 1].localeCompare(x) >= 0); })()";
 		await page.until(`!$('pivotBanner').hidden && ${descending}`, "rows Z to A");
+		// A note on a value stays on that value when the rows are sorted again.
+		const noted = await page.eval("document.querySelector('#gridBody tr:nth-child(2) td.pivot-row-label').textContent.replace('↗', '').trim()");
+		await menuOn("#gridBody tr:nth-child(2) td.pivot-value");
+		await choose("New note…");
+		await page.until("$('noteDialog').open && /^New note on /.test($('noteTitle').textContent)", "New note… opens the note editor on the value");
+		await page.eval("$('noteText').value = 'Owner follows this up'; $('noteForm').requestSubmit(); true");
+		await page.until("!$('noteDialog').open && document.querySelectorAll('#gridBody td.pivot-value.has-note').length === 1", "the value marked as having a note");
+		await menuOn("#gridBody tr:nth-child(2) td.pivot-row-label");
+		await choose("Sort A to Z");
+		const notedRow = "[...document.querySelectorAll('#gridBody td.pivot-value.has-note')].map((c) => c.parentElement.querySelector('td.pivot-row-label')?.textContent.replace('↗', '').trim())";
+		await page.until(`${notedRow}.length === 1 && ${notedRow}[0] === ${JSON.stringify(noted)} && document.querySelector('#gridBody tr:nth-child(2) td.pivot-row-label').textContent.replace('↗', '').trim() !== ${JSON.stringify(noted)}`, "the note still on its value after the rows are sorted again");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		await page.eval("smokePick(0, 0); true");

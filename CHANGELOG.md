@@ -10,6 +10,12 @@ tags.
 - Scheduled packs: an Excel scheduled export can hold several views and
   pivots, a sheet each (Add this view on the schedule), written into one file
   on each run with a Provenance sheet describing every sheet.
+- Notes on pivot values: Shift+F2 or right-click › New note… on a value. The
+  note stays on its value and field items when the pivot is sorted, filtered or
+  refreshed, and All notes… lists it and goes to it.
+- All notes… can show every worksheet's notes together (Show: All
+  worksheets), each with its worksheet's name. Go to opens that worksheet and
+  goes to the note.
 - Notes can have a due date. An open note past its date reads "Overdue since
   …" when you point at it. The notes list has a Due column, the soonest due
   first, an Overdue filter, and a count of overdue notes.
@@ -302,6 +308,9 @@ tags.
 
 ### Fixed
 
+- Money and percentage columns are written as numbers in Excel, JSON Lines
+  and Parquet exports, so an exported revenue column can be added up. They
+  were written as text.
 - Colour rules on a new pivot's values are kept after the workbook is saved
   and opened again. A value left at its default settings is now the same
   value before and after a reload.

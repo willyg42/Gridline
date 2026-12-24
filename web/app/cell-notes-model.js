@@ -109,6 +109,23 @@ export function storedNote(note) {
 	return { text, owner, status, ...(due ? { due } : {}), ...(about ? { about } : {}), ...(view ? { view: structuredClone(view) } : {}), ...(at ? { at } : {}) };
 }
 
+// A note on a pivot value is kept under a key made of the value (its colour
+// rule key, which tells apart two values of one field) and the field items
+// the cell is for, so it stays on that cell when the pivot is rebuilt,
+// re-sorted or filtered. It starts with \u001e, which no cell key does.
+const pivotNotePrefix = "\u001epivot\u001f";
+
+// pivotNoteKey is the key of the note on a pivot value: `valueKey` names the
+// value, `path` is the cell's field items [{ dimension, value }].
+export function pivotNoteKey(valueKey, path) {
+	return `${pivotNotePrefix}${JSON.stringify([String(valueKey), (path || []).map(({ dimension, value }) => [dimension, value ?? null])])}`;
+}
+
+// isPivotNoteKey is whether a note key is for a pivot value.
+export function isPivotNoteKey(key) {
+	return String(key).startsWith(pivotNotePrefix);
+}
+
 // Column types that measure rather than name a row.
 const measureTypes = new Set(["number", "currency", "percent"]);
 
@@ -188,9 +205,26 @@ export function noteEntries(notes, filter = {}) {
 		if (owner === "none" ? entry.owner : owner && entry.owner.toLowerCase() !== owner) continue;
 		entries.push(entry);
 	}
+	return entries.sort(compareEntries);
+}
+
+// compareEntries orders the notes list: open first, the soonest due first
+// (undated after), then by owner.
+function compareEntries(a, b) {
 	const rank = (entry) => (entry.status === "open" ? 0 : 1);
-	const byDue = (a, b) => (a.status === "open" && (a.due || b.due) ? (a.due || "9999").localeCompare(b.due || "9999") : 0);
-	return entries.sort((a, b) => rank(a) - rank(b) || byDue(a, b) || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" }));
+	const byDue = a.status === "open" && (a.due || b.due) ? (a.due || "9999").localeCompare(b.due || "9999") : 0;
+	return rank(a) - rank(b) || byDue || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" });
+}
+
+// workbookNoteEntries lists the notes of every worksheet together, in the
+// same order, each entry naming its worksheet. `sheets` are { sheetId, name,
+// notes } in tab order; a tie keeps that order.
+export function workbookNoteEntries(sheets, filter = {}) {
+	const entries = [];
+	for (const [order, sheet] of (sheets || []).entries()) {
+		for (const entry of noteEntries(sheet.notes, filter)) entries.push({ ...entry, sheetId: sheet.sheetId, sheetName: sheet.name, order });
+	}
+	return entries.sort((a, b) => compareEntries(a, b) || a.order - b.order);
 }
 
 // noteCounts is how many notes are open and done, for the list's heading.
