@@ -91,12 +91,37 @@ export function chartDrillPath(data, categoryIndex, seriesIndex) {
 export const isPie = (type) => type === "pie" || type === "donut";
 export function legendVisible(data) {
 	if (!data.config.showLegend || data.config.type === "kpi") return false;
-	if (data.steps) return true;
+	// A waterfall's colours and bars coloured by a target need naming, even for one series.
+	if (data.steps || targetColoured(data)) return true;
 	return isPie(data.config.type) ? data.categories.length >= 1 : data.series.length >= 2;
+}
+
+// targetColoured says whether a chart's bars are coloured by its target: asked
+// for, with a target, and one series of bars on the target's axis. With several
+// series the colours tell the series apart, so they keep them.
+export function targetColoured(data) {
+	if (!data.config.targetColors || !Number.isFinite(data.config.target)) return false;
+	const bars = data.series.filter((series) => !series.line);
+	return bars.length === 1 && !bars[0].secondary;
+}
+export const targetColors = { met: "var(--positive)", missed: "var(--negative)" };
+
+// barColor is a bar's fill: its series' colour, or whether it meets the target.
+export function barColor(data, bar) {
+	if (targetColoured(data) && !data.series[bar.seriesIndex].line) return bar.value >= data.config.target ? targetColors.met : targetColors.missed;
+	return paletteColor(bar.seriesIndex);
 }
 
 // legendItems are the names and colors the legend lists.
 export function legendItems(data) {
+	// Bars coloured by the target name what the colours mean, then any lines.
+	if (targetColoured(data)) {
+		const met = new Set(data.series.filter((series) => !series.line).flatMap((series) => series.values).filter((value) => value !== null).map((value) => value >= data.config.target));
+		return [
+			...[[true, "At or above target", targetColors.met], [false, "Below target", targetColors.missed]].filter(([kind]) => met.has(kind)).map(([, label, color]) => ({ label, color })),
+			...data.series.map((series, index) => ({ series, index })).filter(({ series }) => series.line).map(({ series, index }) => ({ label: series.label, color: paletteColor(index), line: true })),
+		];
+	}
 	// A waterfall names what its colours mean, for the kinds of bar it draws.
 	if (data.steps) {
 		const kinds = new Set(data.steps.map((step) => (step.kind === "start" ? "total" : step.kind)));
@@ -642,7 +667,15 @@ export function categoryLabels(data, scale) {
 }
 
 // markTitle is the hover text of a bar or point.
-export const markTitle = (data, categoryIndex, seriesIndex, value) => `${data.categories[categoryIndex].label} · ${data.series[seriesIndex].label}: ${chartValueText(value, data.series[seriesIndex].measure || data.measure)}`;
+// With bars coloured by the target it also says how far above or below it the bar is.
+export function markTitle(data, categoryIndex, seriesIndex, value) {
+	const series = data.series[seriesIndex];
+	const measure = series.measure || data.measure;
+	const text = `${data.categories[categoryIndex].label} · ${series.label}: ${chartValueText(value, measure)}`;
+	if (!targetColoured(data) || series.line || !Number.isFinite(Number(value))) return text;
+	const gap = Number(value) - data.config.target;
+	return `${text} · ${gap === 0 ? "on target" : `${chartValueText(Math.abs(gap), measure)} ${gap > 0 ? "above" : "below"} target`}`;
+}
 
 // sliceTitle is the hover text of a pie slice: its value and share.
 export const sliceTitle = (data, slice) => `${data.categories[slice.categoryIndex].label}: ${chartValueText(slice.value, data.measure)} (${Math.round(slice.share * 1000) / 10}%)`;

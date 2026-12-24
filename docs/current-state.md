@@ -4,6 +4,10 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Bars colored by a chart's target: `targetColors` in `web/chart-model.js` (bar and horizontal bar charts with a target), `targetColoured`, `barColor` and the target legend in `web/app/chart-view.js`, and the hover gap in `markTitle`. It applies with one series of bars on the target's axis.
+
+- Waterfall charts (`waterfallData`, `waterfallMarks`, `waterfallCategoryLabels` in `web/app/chart-view.js`, drawn by `renderWaterfallChart` in `chart-render.js`): steps come from each row's total in the pivot's order, a row with no value is skipped, and a Total bar closes the chart. `waterfallStart` in the chart config makes the first row a starting balance. Rises and falls use the `--positive` and `--negative` colours, with a legend and signed labels so colour is never the only cue.
+
 - Partial periods carried into derived pivot values: `buildTimeSeries` in `web/pivot-model.js` returns `drew`, the other period lines a time value used. `pivot-grid.js` checks those, or the row or column before for a previous-row or previous-column difference, with `drawnPartials` in `partial-periods.js`, and flags the cell (`pivot-partial-drawn`) with a description. Leaving partial periods out of a pivot is not built yet.
 
 - Waterfall charts (`waterfallData`, `waterfallMarks`, `waterfallCategoryLabels` in `web/app/chart-view.js`, drawn by `renderWaterfallChart` in `chart-render.js`): steps come from each row's total in the pivot's order, a row with no value is skipped, and a Total bar closes the chart. `waterfallStart` in the chart config makes the first row a starting balance. Rises and falls use the `--positive` and `--negative` colours, with a legend and signed labels so colour is never the only cue.

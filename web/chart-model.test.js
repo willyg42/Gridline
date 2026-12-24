@@ -281,3 +281,11 @@ test("a waterfall keeps the pivot's order and may start from a balance", () => {
 	const chart = normalizeChartObject({ type: "chart", config: { type: "waterfall", waterfallStart: true } });
 	assert.equal(chart.config.type, "waterfall");
 });
+
+test("bars can be coloured by their target, only with a target and only for bars", () => {
+	assert.equal(normalizeChartObject({ config: { type: "bar", target: 30, targetColors: true } }).config.targetColors, true);
+	assert.equal(normalizeChartObject({ config: { type: "horizontal_bar", target: 30, targetColors: true } }).config.targetColors, true);
+	assert.equal("targetColors" in normalizeChartObject({ config: { type: "bar", targetColors: true } }).config, false, "no target, nothing to colour by");
+	assert.equal("targetColors" in normalizeChartObject({ config: { type: "line", target: 30, targetColors: true } }).config, false, "a line has no bars");
+	assert.equal("targetColors" in normalizeChartObject({ config: { type: "bar", target: 30, targetColors: "yes" } }).config, false);
+});

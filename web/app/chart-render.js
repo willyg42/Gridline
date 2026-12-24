@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor,
+	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
@@ -90,7 +90,7 @@ function renderCartesianChart(body, chart, data, title) {
 	if (data.config.type === "bar" || data.config.type === "stacked_bar") {
 		const bars = data.config.type === "bar" ? barMarks(data, scale) : stackedBarMarks(data, scale);
 		for (const bar of bars) {
-			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
+			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data, bar.seriesIndex);
 		}
@@ -180,7 +180,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		svg.append(label);
 	}
 	for (const bar of layout.bars) {
-		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark", tabindex: 0 });
 		appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 		if (bar.label) {
 			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": bar.label.anchor, class: "chart-data-label" });
