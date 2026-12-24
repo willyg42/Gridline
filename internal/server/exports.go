@@ -510,7 +510,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 		version = app.support.version
 	}
 	recordLines := append(exportRecordLines(ticket, who.ID, version, format, started), notes...)
-	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows) }
+	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) }
 	open := format.Open
 	if format.Name == "xlsx" {
 		edits, sheet := ticket.Edits, ticket.Sheet

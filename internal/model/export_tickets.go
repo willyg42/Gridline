@@ -42,11 +42,21 @@ type ExportTicket struct {
 	FlagFields []string `json:"-"`
 	// Identity is who the warehouse ran the export as, for its record, when
 	// the provider can say. The server fills it; a request never sets it.
-	Identity  *WarehouseIdentity `json:"-"`
-	FileName  string             `json:"fileName"`
-	Format    string             `json:"format"`
-	RowLimit  int64              `json:"rowLimit"`
-	ExpiresAt time.Time          `json:"-"`
+	Identity *WarehouseIdentity `json:"-"`
+	// Compute is the warehouse the export runs on, for its record's credit
+	// estimate, when the provider can say. The server fills it.
+	Compute   *ExportCompute `json:"-"`
+	FileName  string         `json:"fileName"`
+	Format    string         `json:"format"`
+	RowLimit  int64          `json:"rowLimit"`
+	ExpiresAt time.Time      `json:"-"`
+}
+
+// ExportCompute is a warehouse, its size and the size's published rate.
+type ExportCompute struct {
+	Warehouse      string
+	Size           string
+	CreditsPerHour float64
 }
 
 // ExportEdit is one typed cell: where it is and what was typed.

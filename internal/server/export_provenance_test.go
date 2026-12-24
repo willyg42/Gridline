@@ -57,6 +57,7 @@ func TestAnExcelExportCarriesItsProvenance(t *testing.T) {
 		"Filter 1": "Region equals West", "Filter 2": "Net sales greater than 1",
 		"Sort": "Region desc", "Columns": "Order ID, Region", "Calculated column Double": "=[net_sales]*2",
 		"All matching rows included": "stopped at the row limit", "Search": "none",
+		"Warehouse": "DEMO_WH (X-Small)", "Estimated credits": "including writing the file",
 	} {
 		if got := record[item]; !strings.Contains(got, want) {
 			t.Errorf("%s = %q; want it to contain %q", item, got, want)
@@ -210,5 +211,19 @@ func TestTheRecordGivenAtOnceNamesFieldsAsTheFileDoes(t *testing.T) {
 		if line.Item == "Pivot rows" && line.Value != "Region" {
 			t.Errorf("pivot rows = %q", line.Value)
 		}
+	}
+}
+
+func TestTheCreditEstimateFollowsTheSizeAndTheTime(t *testing.T) {
+	compute := &model.ExportCompute{Warehouse: "WH", Size: "Medium", CreditsPerHour: 4}
+	lines := computeLines(compute, 90*time.Second)
+	if len(lines) != 2 || lines[0][1] != "WH (Medium)" || !strings.Contains(lines[1][1], "at most ≈0.100 for 1 min 30 s") {
+		t.Fatalf("lines = %v", lines)
+	}
+	if got := computeLines(&model.ExportCompute{Warehouse: "WH"}, time.Second); len(got) != 1 {
+		t.Fatalf("an unknown size names the warehouse only: %v", got)
+	}
+	if computeLines(nil, time.Second) != nil {
+		t.Fatal("no warehouse, no lines")
 	}
 }

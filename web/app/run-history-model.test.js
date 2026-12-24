@@ -97,7 +97,7 @@ test("scheduled exports of a table are listed with their runs, newest first", as
 	assert.equal(runs[2].queryId, "q2, q3");
 	const facts = runFacts(runs[2], () => "0.01 credits");
 	assert.ok(/^Dec 21 /.test(facts[0]), `a scheduled run gives its date: ${facts[0]}`);
-	assert.deepEqual(facts.slice(1), ["2,400 ms", "Written, 2 sheets", "92 rows"], "no credit estimate: its time includes writing the file");
+	assert.deepEqual(facts.slice(1), ["2,400 ms", "at most ≈0.01 credits", "Written, 2 sheets", "92 rows"], "its time includes writing the file: the estimate is an upper bound");
 	assert.equal(runs[0].failed, "sheet Orders could not start; see the run log");
 	assert.equal(runs[0].rows, undefined, "a failed run gives no row count");
 	assert.deepEqual(scheduledRuns(undefined, ["sales"]), []);
