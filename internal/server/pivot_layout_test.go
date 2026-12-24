@@ -271,3 +271,51 @@ func TestAChartShownWithThePivotIsPlannedFromItsColumns(t *testing.T) {
 		t.Errorf("the record says why: %v", notes)
 	}
 }
+
+func TestAComboChartKeepsItsLinesAndTarget(t *testing.T) {
+	column := func(header, kind string) model.ExportColumn { return model.ExportColumn{Header: header, Type: kind} }
+	leaf := &pivotLines{columns: []model.ExportColumn{column("Region", "text"), column("Sales", "currency"), column("Target", "currency")}, lines: [][]any{
+		{"West", 1.0, 2.0}, {"East", 5.0, 6.0},
+	}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}}}
+	level := func(rows int, columns bool) *pivotLines {
+		if rows == 1 && !columns {
+			return leaf
+		}
+		return nil
+	}
+	target := 4.0
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Value: 0, Lines: []int{1}, Target: &target, Sorted: true}
+	laid := buildLayout(ticket, leaf, level, 2)
+	if laid.Chart == nil || len(laid.Chart.Series) != 2 || laid.Chart.Series[0].Line || !laid.Chart.Series[1].Line || laid.Chart.Series[1].Name != "Target" || laid.Chart.Target == nil || *laid.Chart.Target != 4 {
+		t.Fatalf("Sales as bars, Target as a line, and the target: %+v", laid.Chart)
+	}
+	notes := chartNotes(ticket, laid)
+	if len(notes) != 1 || !strings.Contains(notes[0][1], "with Target as a line, and a dashed target line at $4, beside the pivot") || !strings.Contains(notes[0][1], "largest first on screen") {
+		t.Errorf("the record names the lines, the target and the order: %v", notes)
+	}
+	// A horizontal bar chart in a file cannot draw the target: the record says so.
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "horizontal_bar", Value: 0, Target: &target}
+	laid = buildLayout(ticket, leaf, level, 2)
+	if notes := chartNotes(ticket, laid); laid.Chart.Target != nil || len(notes) != 2 || !strings.Contains(notes[1][1], "Left out: the target line") {
+		t.Errorf("the target is named as left out: %+v %v", laid.Chart, notes)
+	}
+}
+
+func TestATargetIsNamedAsItsAxisReads(t *testing.T) {
+	for _, case_ := range []struct {
+		value  float64
+		column model.ExportColumn
+		want   string
+	}{
+		{6e12, model.ExportColumn{Type: "currency"}, "$6T"},
+		{2.54e6, model.ExportColumn{Type: "number"}, "2.5M"},
+		{-1500, model.ExportColumn{Type: "currency"}, "-$1.5K"},
+		{950, model.ExportColumn{Type: "number"}, "950"},
+		{0.9, model.ExportColumn{Type: "number", Format: "0.0%"}, "90%"},
+	} {
+		if got := targetText(case_.value, case_.column); got != case_.want {
+			t.Errorf("targetText(%v) = %q, want %q", case_.value, got, case_.want)
+		}
+	}
+}

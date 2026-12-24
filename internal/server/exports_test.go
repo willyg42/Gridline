@@ -631,3 +631,59 @@ func TestAnExcelPivotDrawsItsChartBesideIt(t *testing.T) {
 		t.Errorf("a CSV is written as before: %v %s", err, csv.Body.String())
 	}
 }
+
+func TestAComboChartIsDrawnAsBarsAndLinesOnOneAxis(t *testing.T) {
+	target := 3.0
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sales", Type: "currency"}, {Header: "Plan", Type: "currency"}},
+		Rows:   [][]any{{"West", 1.5, 2.0}, {"East", 2.5, 2.0}},
+		Chart:  &model.ExportChart{Type: "bar", Series: []model.ExportChartSeries{{Name: "Sales", Column: 1}, {Name: "Plan", Column: 2, Line: true}}, Target: &target},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	parts := sheetsOf(t, recorder.Body.Bytes())
+	chart := parts["xl/charts/chart1.xml"]
+	bars, lines := strings.Index(chart, "<c:barChart>"), strings.Index(chart, "<c:lineChart>")
+	if bars < 0 || lines < bars || strings.Count(chart, "<c:axId val=\"1\"/><c:axId val=\"2\"/>") != 2 {
+		t.Fatalf("bars, then lines on the same axes:\n%s", chart)
+	}
+	if !strings.Contains(chart[lines:], "<c:v>Plan</c:v>") || strings.Contains(chart[bars:lines], "<c:v>Plan</c:v>") {
+		t.Errorf("Plan is a line, not a bar")
+	}
+	for _, want := range []string{`<c:v>Target $3</c:v>`, `<a:prstDash val="dash"/>`, `<c:numLit>`, `<c:pt idx="1"><c:v>3</c:v></c:pt>`, `<c:legend>`} {
+		if !strings.Contains(chart[lines:], want) {
+			t.Errorf("the dashed target holds %s", want)
+		}
+	}
+	if drawing := parts["xl/drawings/drawing1.xml"]; !strings.Contains(drawing, "<xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row>") {
+		t.Errorf("beside a narrow pivot: %s", drawing)
+	}
+}
+
+func TestAWidePivotHasItsChartBelowIt(t *testing.T) {
+	header := []model.ExportColumn{{Header: "Region", Type: "text"}}
+	row := []any{"West"}
+	for month := 1; month <= 14; month++ {
+		header = append(header, model.ExportColumn{Header: "M" + strconv.Itoa(month), Type: "number"})
+		row = append(row, float64(month))
+	}
+	stream := &model.SliceExportStream{Header: header, Rows: [][]any{row, append([]any{"East"}, row[1:]...)}, Chart: &model.ExportChart{Type: "bar", Series: []model.ExportChartSeries{{Name: "M1", Column: 1}}}}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	// One heading row and two rows, then a blank row: the chart starts on row 5.
+	if drawing := sheetsOf(t, recorder.Body.Bytes())["xl/drawings/drawing1.xml"]; !strings.Contains(drawing, "<xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row>") {
+		t.Errorf("below the pivot, seen on opening: %s", drawing)
+	}
+}
