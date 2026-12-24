@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A pivot compared with a table that lacks one of its inner row fields
+  (targets have no Status) shows that table's values on the subtotals of
+  the fields it has, instead of leaving them all blank.
 - A pivot compared with another table exports that table's values too,
   matched as on screen, so attainment against a target is in the file.
 - A scheduled export's last run shows the warehouse query it read, and
