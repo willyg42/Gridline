@@ -139,9 +139,10 @@ export function runFacts(run, credits = () => "") {
 	else if (run.basis === "background") facts.push(`background count, finished ${clock(run.countedAt)}`);
 	else if (Number.isFinite(run.elapsedMs)) {
 		facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
-		// A scheduled run's time includes writing its file: no credit estimate.
-		const estimate = run.kind === "scheduled" ? "" : credits(run.elapsedMs);
-		if (estimate) facts.push(`≈${estimate}`);
+		// A scheduled run's time includes writing its file, so its estimate is
+		// an upper bound on what the warehouse charged for it.
+		const estimate = credits(run.elapsedMs);
+		if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} leaf cells` : `${run.rows.toLocaleString("en-US")} rows`);
