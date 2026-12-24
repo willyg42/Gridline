@@ -331,6 +331,11 @@ tags.
 
 ### Fixed
 
+- A formula reading another worksheet's columns keeps to them: hiding Order
+  ID there turns `=SUM('Worksheet 1'!E:E)` into `D:D`, still Net sales, instead
+  of silently totalling Transactions, and a column no longer shown there gives
+  `#REF!`. Moving this sheet's columns no longer rewrites another sheet's
+  letters.
 - An export record names its pivot values in its Value columns line ("sum of
   Net sales as % of sum of Target sales from SALES_TARGETS", not "value 1 as %
   of value 2") and a compared table's fields as the grid does ("Month

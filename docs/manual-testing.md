@@ -694,6 +694,9 @@ happen. Anything else is a finding.
 - On a pivot with Difference from a target and On plan within ±1%, a
   region just under target reads with its minus sign and no F or U; at 1400
   pixels the toolbar is one line and shows Number format on the pivot.
+- On a blank sheet type `=SUM('Worksheet 1'!E:E)` (Net sales), then hide Order
+  ID on Worksheet 1 and come back: the formula reads `D:D` and the total is
+  unchanged.
 - Schedule a pivot compared with SALES_TARGETS as Excel, Run now, and read
   its Provenance sheet: Value columns names each value, Sorted by and Flags are
   there, and the time is not 0.0 s. Delete the schedule: Query history still

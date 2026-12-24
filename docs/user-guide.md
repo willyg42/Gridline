@@ -250,7 +250,11 @@ selection.
   the letters in your formulas change to match: `=SUM(F:F)` becomes
   `=SUM(E:E)` when a column before it is hidden. While a formula's own column
   is hidden it shows `#REF!`; show the column again and it comes back as it
-  was.
+  was. References to another worksheet's columns follow that sheet's columns
+  the same way: hide Order ID on Worksheet 1 and `=SUM('Worksheet 1'!E:E)`
+  (Net sales) becomes `=SUM('Worksheet 1'!D:D)`, still Net sales; while the
+  column it totals is hidden there, it shows `#REF!`. A formula learns the other
+  sheet's columns once that sheet has been opened this session.
 - The Name Manager (Ctrl+F3, or Name Manager in the command palette) lists the
   worksheet's names: add one, change what it refers to, rename it (formulas
   that use it follow), go to it, or delete it. A formula using a name that
