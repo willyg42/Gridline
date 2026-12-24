@@ -585,6 +585,12 @@ happen. Anything else is a finding.
   Grouped by Year it says no year is covered in full and shows them as before.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Pivot Region then Business date by month with Sum of Net sales and Sum of
+  Transactions, then a line chart of both with a target of `9,000,000,000,000`:
+  the months run along the axis with a line per region and value ("Central ·
+  Sum of Net sales"), no target line, and a note that Target $9T is above
+  every value. Set Minimum `600,000,000,000`: the note counts the values
+  outside the axis range.
 - Rows Region, Sum of Net sales, a bar chart with a target between the largest
   and smallest region and Color bars by target ticked: the regions at or above
   it are green, the rest red, the legend reads "At or above target" and "Below

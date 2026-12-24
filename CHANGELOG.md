@@ -287,6 +287,11 @@ tags.
 
 ### Fixed
 
+- A line chart of two row fields with several values draws a line per region
+  and value along the inner field, instead of one long axis of every region
+  and week. A target far from every value is not drawn (a note says so)
+  rather than squashing the lines, and values cut off by a Minimum or Maximum
+  set by hand are counted under the chart.
 - Double-clicking a column's edge fits the column again; the header was
   drawn again between the two clicks, so the double-click was lost.
 - Asking again right after a Cancel (the pivot question on a very large

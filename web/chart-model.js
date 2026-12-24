@@ -202,8 +202,10 @@
 		let truncatedCategories = allCategories.length > categories.length;
 		let truncatedSeries = allPlotted.length > series.length;
 		// A line of Region then Week, with no column fields, is a line per region
-		// across the weeks, not one line running through every region in turn.
-		if (config.type === "line" && plotted.length === 1 && onlyTotal && leaves.some((node) => (node.path || []).length >= 2)) {
+		// across the weeks, not one line running through every region in turn;
+		// with several values (sales, its moving average) a line for each value
+		// of each region, named for both.
+		if (config.type === "line" && onlyTotal && leaves.some((node) => (node.path || []).length >= 2)) {
 			const column = allSeries[0];
 			const partKey = (parts) => JSON.stringify(parts.map((part) => [part.dimension, part.value]));
 			const label = (parts) => (matrix.labelFor ? matrix.labelFor(parts) : parts.map((part) => part.value).join(" · "));
@@ -223,21 +225,27 @@
 			const innerList = [...innerParts.entries()];
 			const outerList = [...outerParts.entries()];
 			categories = innerList.slice(0, maxCategories).map(([key, parts]) => ({ key, label: label(parts), path: parts.map((part) => ({ ...part })) }));
-			series = outerList.slice(0, maxSeries).map(([outerKey, parts]) => ({
-				key: outerKey,
-				label: label(parts),
-				path: parts.map((part) => ({ ...part })),
-				measureIndex: config.measureIndex,
-				measure: shownMeasureOf(measure, measureKey),
-				values: categories.map((category) => {
-					const node = leafAt.get(`${outerKey}\u001f${category.key}`);
-					if (!node) return null;
-					const value = matrix.shownValue ? matrix.shownValue(measure, node.key, column.key) : matrix.cells.get(`${node.key}\u001f${column.key}`)?.[measureKey];
-					return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-				}),
-			}));
+			const outerSeries = outerList.flatMap(([outerKey, parts]) => plotted.map((index) => [outerKey, parts, index]));
+			series = outerSeries.slice(0, maxSeries).map(([outerKey, parts, index]) => {
+				const item = matrix.measures[index];
+				const key = matrix.aggregateKey(item);
+				return {
+					key: plotted.length > 1 ? `${outerKey}\u001e${index}` : outerKey,
+					label: plotted.length > 1 ? `${label(parts)} · ${measureLabel(item)}` : label(parts),
+					path: parts.map((part) => ({ ...part })),
+					measureIndex: index,
+					measure: shownMeasureOf(item, key),
+					...(index !== config.measureIndex && config.secondaryAxis ? { secondary: true } : {}),
+					values: categories.map((category) => {
+						const node = leafAt.get(`${outerKey}\u001f${category.key}`);
+						if (!node) return null;
+						const value = matrix.shownValue ? matrix.shownValue(item, node.key, column.key) : matrix.cells.get(`${node.key}\u001f${column.key}`)?.[key];
+						return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+					}),
+				};
+			});
 			truncatedCategories = innerList.length > categories.length;
-			truncatedSeries = outerList.length > series.length;
+			truncatedSeries = outerSeries.length > series.length;
 		}
 		const total = matrix.grandTotal?.[measureKey];
 		const numberOrNull = (value) => (value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null);
