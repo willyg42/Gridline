@@ -11,6 +11,8 @@ tags.
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels
   use each value's own format.
+- The right-click menu on a pivot value offers Number format… and Conditional
+  formatting…, so formatting a pivot no longer needs the command palette.
 - A right-click menu on pivot cells: Copy, sort the rows by the value or the
   label clicked, Show the rows behind this, Value field settings… and Pivot
   settings….
@@ -199,6 +201,9 @@ tags.
 
 ### Fixed
 
+- Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
+  calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
+  down to the last row used in them, instead of failing as an invalid formula.
 - Typing on a selected cell through an input method (Japanese, Chinese or
   Korean text, or an on-screen keyboard) replaces the cell, as typing on the
   keyboard does, instead of being lost or landing in front of the old value.

@@ -574,7 +574,9 @@ starts it again.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
   **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value; on a row label, **Sort A to Z** and **Sort Z to A**;
-  **Show the rows behind this**; **Value field settings…** for the value's
+  **Show the rows behind this**; on a value, **Number format…** (the value's
+  format list) and **Conditional formatting…** (colour rules for the pivot);
+  **Value field settings…** for the value's
   summary, name and format; and **Pivot settings…**. The order the rows are
   already in is greyed out. A total covers many cells, so it has no rows of its
   own to show; double-click a cell inside the pivot instead.
@@ -728,12 +730,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   and refresh are unavailable there.
 - A formula on any worksheet can read a blank sheet's cells by the sheet's
   name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
-  `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Put the name in single quotes
+  `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
+  `=XLOOKUP(A2, Quotas!A:A, Quotas!B:B)`, reading down to the last row used in
+  them. Put the name in single quotes
   when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
   no longer exists, shows #REF!. Cells on a worksheet that shows a table
   cannot be read from another worksheet yet.
 - A calculated column can look up in a blank sheet, so every row of the table
-  gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`.
+  gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
+  or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.
   The match ignores case, the first match wins, and the last argument is what
   a row not on the sheet gets (blank if left out). Each range can have up to
   1,000 cells. The sheet's values are sent with the query, so after changing

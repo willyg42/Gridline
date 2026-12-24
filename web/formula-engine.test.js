@@ -418,3 +418,19 @@ test("reads cells and ranges on another worksheet, quoted when the name has spac
 	assert.equal(evaluateFormulaExpression("=Quotas!B2:B3", resolvers), "#VALUE!", "a range alone is not a value");
 	assert.deepEqual(tokenizeFormula("'It''s'!A1").map((token) => [token.type, token.sheet]), [["sheetcell", "It's"]]);
 });
+
+test("whole columns on another worksheet are read as one range", () => {
+	const asked = [];
+	const resolvers = {
+		reference: () => 0,
+		range: () => [],
+		sheetRange: (sheet, start, end) => {
+			asked.push(`${sheet}!${start}:${end}`);
+			return start === "A" ? ["Region", "East", "West"] : ["Quota", 100, 200];
+		},
+	};
+	assert.equal(evaluateFormulaExpression('=XLOOKUP("West", Quotas!A:A, Quotas!$B:$B)', resolvers), 200);
+	assert.equal(evaluateFormulaExpression("=SUM(Quotas!B:B)", resolvers), 300);
+	assert.deepEqual(asked, ["Quotas!A:A", "Quotas!B:B", "Quotas!B:B"]);
+	assert.deepEqual(tokenizeFormula("'Q4 targets'!A:C").map((token) => [token.type, token.start, token.end]), [["sheetrange", "A", "C"]]);
+});

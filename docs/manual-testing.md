@@ -551,7 +551,9 @@ happen. Anything else is a finding.
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
   Right-click a value: Copy, Sort largest to smallest, Sort smallest to
-  largest, Show the rows behind this, Value field settings…, Pivot settings….
+  largest, Show the rows behind this, Number format…, Conditional formatting…,
+  Value field settings…, Pivot settings…. Number format… opens the Pivot panel
+  at the value's format list; Conditional formatting… opens the rules panel.
   Sort largest to smallest orders the rows and is then greyed out; right-click
   a label and Sort Z to A orders them by label. A real click on Copy copies
   the cell.
@@ -590,7 +592,8 @@ happen. Anything else is a finding.
   `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000); fill the first down a row and it
   reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
   type Central 500 and West 700 in D1:E2; on the table add a calculated column
-  `=XLOOKUP([Region], Quotas!D1:D2, Quotas!E1:E2, 0)`: Central rows show 500,
+  `=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)` (whole columns, read down
+  to the last used row; `Quotas!D1:D2` works the same): Central rows show 500,
   West 700, the rest 0. Change 500 to 900 on Quotas and go back: the table is
   read again and Central shows 900. `Data!A1:A2` (a table's sheet) and a range
   of more than 1,000 cells are refused in the dialog with a reason.

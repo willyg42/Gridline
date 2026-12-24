@@ -1,7 +1,7 @@
 // The right-click menu on a pivot's cells: copy what is selected, sort the rows
 // by the value or the label clicked, show the rows behind it, and open the
-// value's settings or the Pivot panel. It calls what the headings, the
-// double-click and the panel already do.
+// value's settings, its number format, conditional formatting or the Pivot
+// panel. It calls what the headings, the double-click and the panels already do.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
@@ -9,6 +9,7 @@ import { openPivotFieldMenu } from "./pivot-field-menu.js";
 import { pickPivotCell, writePivotSelection } from "./pivot-selection.js";
 import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
 import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
+import { openConditionalFormatPanel } from "./conditional-format.js";
 
 // pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
 // or "other"; measure is the value's index (or -1), drill whether the cell
@@ -28,7 +29,11 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {} }
 		);
 	}
 	if (kind === "value" || kind === "label") entries.push({ id: "drill", label: "Show the rows behind this", disabled: !drill, reason: "A total covers many cells; double-click a cell inside the pivot instead" });
-	if (kind === "value" && measure >= 0) entries.push({ id: "value-settings", label: "Value field settings…" });
+	if (kind === "value" && measure >= 0) {
+		entries.push({ id: "number-format", label: "Number format…" });
+		entries.push({ id: "conditional-format", label: "Conditional formatting…" });
+		entries.push({ id: "value-settings", label: "Value field settings…" });
+	}
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	return entries;
 }
@@ -61,6 +66,11 @@ function run(id, cell, measure) {
 		if (button) button.click();
 		else cell.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 	} else if (id === "value-settings") openPivotValueSettings(measure);
+	else if (id === "number-format") {
+		// The value's format lives in its settings; open them at that list.
+		openPivotValueSettings(measure);
+		elements.pivotValueFormat?.focus();
+	} else if (id === "conditional-format") openConditionalFormatPanel();
 	else if (id === "settings") openPivotSettings();
 }
 
