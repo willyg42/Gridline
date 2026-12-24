@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cadenceText, clockText, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { cadenceText, clockText, pivotFileNote, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -35,4 +35,11 @@ test("the form sends a tidy schedule and says what is missing", () => {
 	assert.equal(scheduleFormProblem({ name: " ", at: "07:00" }), "Name the scheduled export.");
 	assert.equal(scheduleFormProblem({ name: "Pack", at: "" }), "Choose the time it runs.");
 	assert.equal(scheduleFormProblem({ name: "Pack", at: "07:00" }), "");
+});
+
+test("the schedule form says where a pivot's file differs from the pivot", () => {
+	assert.equal(pivotFileNote(), "");
+	assert.equal(pivotFileNote({ wholePeriods: true }), "Partial periods are left out, worked out again on each run.");
+	assert.equal(pivotFileNote({ plain: ["Running total"] }), "Running total is written as plain values; the headings say so.");
+	assert.equal(pivotFileNote({ plain: ["Running total", "% of row total"], compared: true }), "Running total and % of row total are written as plain values; the headings say so. Values from the compared table are not in the file.");
 });

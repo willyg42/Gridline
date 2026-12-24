@@ -66,6 +66,38 @@ export function shownMeasureLabel(measure, measures, columns) {
 	return shown ? `${base} (${shown})` : base;
 }
 
+// exportedShowAs are the ways of showing a value a pivot's file can write:
+// each needs only another value of the same line. Others (running totals,
+// shares of a row) are written as plain values, and their headers say so.
+export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", "percentOfValue"]);
+
+// exportValueColumns are the value columns of a pivot's file, as the pivot
+// shows them: `measures` are the pivot's values and `requested` the distinct
+// summaries the request reads (a value shown twice is read once). Each column
+// names its summary by index, its heading, and how it is shown. Values from a
+// compared table are not in the file. `plain` lists the ways of showing that
+// the file writes as plain values.
+export function exportValueColumns(measures, requested, columns) {
+	const indexOf = (key) => (requested || []).findIndex((measure) => measureKeyOf(measure) === key);
+	const values = [];
+	const plain = [];
+	for (const measure of measures || []) {
+		if (measure.from) continue;
+		const index = indexOf(measureKeyOf(measure));
+		if (index < 0) continue;
+		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
+		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
+		if (other >= 0 && other !== index) {
+			values.push({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other });
+			continue;
+		}
+		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : measureLabel(measure, columns);
+		if (kind) plain.push(showAsLabel(measure));
+		values.push({ measure: index, name: name.slice(0, maximumMeasureNameLength) });
+	}
+	return { values, plain: [...new Set(plain)] };
+}
+
 // pivotLayout reads how the pivot is laid out: the total and subtotal switches
 // (each on unless saved off), compact or tabular, and where subtotals sit.
 export const pivotLayout = (pivot) => ({

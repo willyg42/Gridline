@@ -8,8 +8,9 @@ import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentExportDefinition, exportLabel } from "./export.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { pivotActive } from "./pivot-panel.js";
-import { scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { pivotActive, pivotRequest } from "./pivot-panel.js";
+import { exportValueColumns } from "./pivot-draft.js";
+import { pivotFileNote, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -114,6 +115,12 @@ async function remove(schedule) {
 	setStatus(`Deleted the schedule ${schedule.name}. Files it wrote stay in the folder.`);
 }
 
+// pivotNote says where the pivot's file differs from the pivot on screen.
+function pivotNote() {
+	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns);
+	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, compared: (state.pivot.measures || []).some((measure) => measure.from) });
+}
+
 function syncForm() {
 	elements.scheduleWeekdayField.hidden = elements.scheduleEvery.value !== "week";
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
@@ -122,7 +129,7 @@ function syncForm() {
 	elements.scheduleWhat.textContent = blank
 		? "Open a Snowflake table to schedule its export."
 		: pivotShowing
-			? "Every cell of this pivot, with its layout and filters, one line per row and column. Each run reads the table as it is then."
+			? `Every cell of this pivot, with its layout and filters, one line per row and column. Each run reads the table as it is then. ${pivotNote()}`.trim()
 			: "Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then.";
 	elements.scheduleAdd.disabled = blank;
 }

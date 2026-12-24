@@ -9,7 +9,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
-import { measureName } from "./pivot-draft.js";
+import { exportValueColumns, measureName } from "./pivot-draft.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
 import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits } from "./edits-export.js";
@@ -63,9 +63,14 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 
 // pivotExportDefinition asks for every cell of the pivot instead of the rows.
 // Custom value names travel beside the pivot, as the export's column headers.
-export function pivotExportDefinition(pivot, fileName, format = "csv") {
+// `shown` is the pivot as it is shown ({ measures, wholePeriods }) and
+// `columns` the table's columns: with them the file leaves out the partial
+// periods the pivot does, and has its value columns, named and shown as there.
+export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = []) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
-	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}) };
+	const values = shown ? exportValueColumns(shown.measures, pivot.measures, columns).values : [];
+	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}) };
+	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };
 }
 
 // exportHeading names the export items: with a pivot showing they export the
@@ -166,7 +171,7 @@ export function currentExportDefinition(format = "csv") {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	return pivotShowing
-		? pivotExportDefinition(pivotRequest(), exportLabel(), format)
+		? pivotExportDefinition(pivotRequest(), exportLabel(), format, state.pivot, state.availableColumns)
 		: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
 }
 
@@ -181,7 +186,7 @@ async function exportAll(format = "csv") {
 	setExporting(true);
 	try {
 		const definition = pivotShowing
-			? pivotExportDefinition(pivotRequest(), exportLabel(), format)
+			? pivotExportDefinition(pivotRequest(), exportLabel(), format, state.pivot, state.availableColumns)
 			: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
 		// An Excel file lists the typed cells on a second sheet; other files cannot.
 		const typed = currentEdits();

@@ -775,6 +775,14 @@ happen. Anything else is a finding.
     the months inside each region go in order of the percentage shown.
   - Open a blank sheet, then the pivot sheet: Rows available shows the table's
     count, not 1,000.
+- Pivot files match the pivot: build Sum of Net sales by Business date
+  (month) with **Leave out partial periods** on, add Count of Rows, and add Net
+  sales again shown as **% of another value** of Count of Rows. Export full
+  pivot as Excel (in your own browser): the months are the banner's whole
+  months, the third value column is the share as a fraction, and the
+  Provenance sheet lists the value columns and the whole months kept. Add a
+  running total value: its heading says "values, not running total", and
+  File › Scheduled exports says so under Schedule this pivot.
 - Build a small pivot (Region in Rows), then **File › Scheduled exports…**: the
   form says it schedules this pivot. Name it, choose Every Week, Monday, 06:30,
   and **Schedule**: the list shows "Every Monday at 6:30 AM", the next Monday

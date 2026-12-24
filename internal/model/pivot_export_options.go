@@ -1,0 +1,248 @@
+package model
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// PivotExportOptions make a full pivot export match the pivot as it is shown,
+// not only the cells the warehouse returns: partial periods left out, and the
+// value columns the pivot shows, each named and shown as it is there.
+type PivotExportOptions struct {
+	// WholePeriods leaves out the partial weeks, months, quarters or years at
+	// the ends of the data. They are worked out again each time the file is
+	// written, so a scheduled export follows the data as it grows.
+	WholePeriods bool `json:"wholePeriods,omitempty"`
+	// Values are the value columns to write, in order. A pivot can show one
+	// summary twice (a sum, and the same sum as a % difference), and the
+	// warehouse reads it once. With none, each summary is written as it is.
+	Values []PivotExportValue `json:"values,omitempty"`
+}
+
+// PivotExportValue is one value column of a pivot export: the summary it
+// shows (an index into the pivot's measures), its header, and how it is
+// shown. Kind is "" (as it is) or one of ExportedShowAsKinds, against the
+// summary CompareTo.
+type PivotExportValue struct {
+	Measure   int    `json:"measure"`
+	Name      string `json:"name,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	CompareTo int    `json:"compareTo,omitempty"`
+}
+
+// MaximumPivotExportValues bounds the value columns of one export.
+const MaximumPivotExportValues = 24
+
+// ExportedShowAsKinds are the ways of showing a value that an export can
+// write: each needs only another summary of the same line. Other kinds
+// (running totals, shares of a row) depend on lines around it, so the browser
+// asks for those values as they are and says so in their headers.
+var ExportedShowAsKinds = map[string]string{
+	"diffFromValue":        "difference from",
+	"percentDiffFromValue": "% difference from",
+	"percentOfValue":       "% of",
+}
+
+// ValidatePivotExportOptions checks the options of an export of a pivot with
+// `measures` summaries, and trims the value names.
+func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error {
+	if len(options.Values) > MaximumPivotExportValues {
+		return fmt.Errorf("an export can have at most %d value columns", MaximumPivotExportValues)
+	}
+	for index := range options.Values {
+		value := &options.Values[index]
+		if value.Measure < 0 || value.Measure >= measures {
+			return errors.New("a value column must name a value of the pivot")
+		}
+		value.Name = strings.TrimSpace(value.Name)
+		if utf8.RuneCountInString(value.Name) > 80 {
+			return errors.New("a value name may be at most 80 characters")
+		}
+		if value.Kind == "" {
+			value.CompareTo = 0
+			continue
+		}
+		if _, ok := ExportedShowAsKinds[value.Kind]; !ok {
+			return fmt.Errorf("an export cannot show a value as %q", value.Kind)
+		}
+		if value.CompareTo < 0 || value.CompareTo >= measures || value.CompareTo == value.Measure {
+			return errors.New("a value shown against another value must name another value of the pivot")
+		}
+	}
+	return nil
+}
+
+// ShownValue is a value shown against another (`base`): their difference,
+// the difference as a fraction of the other, or the value as a fraction of
+// it. It is nil when either is blank, or for a fraction of zero.
+func ShownValue(kind string, value, base float64, valueOK, baseOK bool) any {
+	if !valueOK || !baseOK {
+		return nil
+	}
+	switch kind {
+	case "diffFromValue":
+		return value - base
+	case "percentDiffFromValue":
+		if base == 0 {
+			return nil
+		}
+		return (value - base) / abs(base)
+	case "percentOfValue":
+		if base == 0 {
+			return nil
+		}
+		return value / base
+	}
+	return value
+}
+
+func abs(value float64) float64 {
+	if value < 0 {
+		return -value
+	}
+	return value
+}
+
+// WholePeriod is what one date field keeps when partial periods are left
+// out: its dates from the first day of the first whole period to the last
+// day of the last, as YYYY-MM-DD.
+type WholePeriod struct {
+	Column string
+	Period string
+	First  string
+	Last   string
+}
+
+// WholePeriods are the date ranges that leave a pivot's partial periods out.
+// None is set, with the period, when a field has no whole period at all.
+type WholePeriods struct {
+	Kept   []WholePeriod
+	None   bool
+	Period string
+}
+
+var wholePeriodNames = map[string]bool{"week": true, "month": true, "quarter": true, "year": true}
+
+// WholePeriodsOf finds, for each date field grouped by week, month, quarter
+// or year, the dates of its whole periods within the span of the data. A
+// date grouped two ways keeps the days whole in both. Weeks start on Monday,
+// as Snowflake's DATE_TRUNC does. This matches the browser's rule
+// (web/app/partial-periods.js), so an export leaves out what the pivot does.
+func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
+	var kept []WholePeriod
+	for _, field := range fields {
+		column, bucket := SplitDimension(field)
+		bucket = strings.ToLower(bucket)
+		if !wholePeriodNames[bucket] {
+			continue
+		}
+		span, found := spanOf(spans, column)
+		if !found || span.First == "" {
+			continue
+		}
+		first, last, ok := wholePeriodRange(span, bucket)
+		if !ok {
+			return WholePeriods{None: true, Period: bucket}
+		}
+		merged := false
+		for index := range kept {
+			if strings.EqualFold(kept[index].Column, column) {
+				kept[index].First = max(kept[index].First, first)
+				kept[index].Last = min(kept[index].Last, last)
+				merged = true
+			}
+		}
+		if !merged {
+			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last})
+		}
+	}
+	for _, period := range kept {
+		if period.First > period.Last {
+			return WholePeriods{None: true, Period: kept[0].Period}
+		}
+	}
+	return WholePeriods{Kept: kept}
+}
+
+// Filters are the date filters that keep only the whole periods, in one group
+// of their own joined to the rest by AND.
+func (periods WholePeriods) Filters() []Filter {
+	filters := make([]Filter, 0, len(periods.Kept))
+	for _, period := range periods.Kept {
+		filters = append(filters, Filter{Column: period.Column, Operator: "between", Value: period.First, ValueTo: period.Last, Group: "whole-periods", GroupLogic: "and"})
+	}
+	return filters
+}
+
+func spanOf(spans []DateSpan, column string) (DateSpan, bool) {
+	for _, span := range spans {
+		if strings.EqualFold(span.Column, column) {
+			return span, true
+		}
+	}
+	return DateSpan{}, false
+}
+
+const isoDay = "2006-01-02"
+
+// wholePeriodRange is the first and last day of the whole periods within a
+// span: from the first period that starts on or after its first date to the
+// last that ends on or before its last.
+func wholePeriodRange(span DateSpan, bucket string) (string, string, bool) {
+	firstDay, err := time.Parse(isoDay, prefix10(span.First))
+	if err != nil {
+		return "", "", false
+	}
+	lastDay, err := time.Parse(isoDay, prefix10(span.Last))
+	if err != nil {
+		return "", "", false
+	}
+	start := periodStart(firstDay, bucket)
+	if !start.Equal(firstDay) {
+		start = periodEnd(start, bucket).AddDate(0, 0, 1)
+	}
+	lastStart := periodStart(lastDay, bucket)
+	end := periodEnd(lastStart, bucket)
+	if !end.Equal(lastDay) {
+		end = lastStart.AddDate(0, 0, -1)
+	}
+	if start.After(end) {
+		return "", "", false
+	}
+	return start.Format(isoDay), end.Format(isoDay), true
+}
+
+func prefix10(text string) string {
+	if len(text) > 10 {
+		return text[:10]
+	}
+	return text
+}
+
+func periodStart(day time.Time, bucket string) time.Time {
+	year, month, _ := day.Date()
+	switch bucket {
+	case "week":
+		return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+	case "month":
+		return time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
+	case "quarter":
+		return time.Date(year, ((month-1)/3)*3+1, 1, 0, 0, 0, 0, time.UTC)
+	}
+	return time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)
+}
+
+func periodEnd(start time.Time, bucket string) time.Time {
+	switch bucket {
+	case "week":
+		return start.AddDate(0, 0, 6)
+	case "month":
+		return start.AddDate(0, 1, -1)
+	case "quarter":
+		return start.AddDate(0, 3, -1)
+	}
+	return start.AddDate(1, 0, -1)
+}

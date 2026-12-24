@@ -436,17 +436,10 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
-	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, RowLimit: app.exports.limitFor(format)}
-	var stream model.ExportStream
-	if ticket.Pivot != nil {
-		stream, err = app.openPivotExport(ctx, provider, *ticket.Pivot, ticket.RowLimit)
-		if err == nil {
-			stream = withMeasureHeaders(stream, ticket.MeasureNames, len(ticket.Pivot.Measures))
-		}
-	} else if exporter, ok := provider.(model.RowExporter); ok {
-		stream, err = exporter.OpenExport(ctx, ticket.Spec, ticket.RowLimit)
-	} else {
-		err = errors.New("export is not enabled for this data provider")
+	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format)}
+	stream, notes, err := app.openTicketStream(ctx, provider, ticket)
+	if errors.Is(err, errNoWholePeriod) {
+		return "Failed: " + err.Error(), "", 0
 	}
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
@@ -473,7 +466,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	if app.support != nil {
 		version = app.support.version
 	}
-	recordLines := exportRecordLines(ticket, "scheduled export: "+schedule.Name, version, format, started)
+	recordLines := append(exportRecordLines(ticket, "scheduled export: "+schedule.Name, version, format, started), notes...)
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {

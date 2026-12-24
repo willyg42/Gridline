@@ -16,6 +16,9 @@ type aggregateQueryPlan struct {
 	SQL           string
 	Args          []any
 	ResultColumns []model.Column
+	// Spans are the date columns whose first and last dates follow the
+	// result columns, two per column.
+	Spans []string
 }
 
 func (provider *Provider) Aggregate(parent context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
@@ -40,9 +43,10 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 	if spec.Search != "" && len(provider.searchColumns) == 0 {
 		return aggregateQueryPlan{}, model.ErrSearchDisabled
 	}
-	// Spans are reported by the pivot query itself, never by a separate aggregate.
-	if len(spec.Spans) > 0 {
-		return aggregateQueryPlan{}, errors.New("date spans are reported only with a pivot")
+	// Spans come with a total only (no dimensions): one row, so the first
+	// and last dates are those of every row the filters keep.
+	if len(spec.Spans) > 0 && len(spec.Dimensions) > 0 {
+		return aggregateQueryPlan{}, errors.New("date spans are reported only for a total")
 	}
 	_, calculationLookup, err := provider.compileCalculations(spec.CalculatedColumns)
 	if err != nil {
@@ -75,6 +79,18 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		projection = append(projection, expression+" AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__measure_%d", index)))
 		resultColumns = append(resultColumns, measureColumn)
 	}
+	for index, key := range spec.Spans {
+		column, expression, err := provider.resolveDimension(key, nil)
+		if err != nil {
+			return aggregateQueryPlan{}, err
+		}
+		if column.Type != "date" {
+			return aggregateQueryPlan{}, fmt.Errorf("column %q is not a date", key)
+		}
+		projection = append(projection,
+			"TO_CHAR(TO_DATE(MIN("+expression+")), 'YYYY-MM-DD') AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__first_%d", index)),
+			"TO_CHAR(TO_DATE(MAX("+expression+")), 'YYYY-MM-DD') AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__last_%d", index)))
+	}
 	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 	groupClause := ""
 	if len(groupSQL) > 0 {
@@ -86,7 +102,7 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 	args = append(args, searchArgs(spec.Search, len(provider.searchColumnsFor(spec.SearchColumns)))...)
 	args = append(args, filterArgs...)
 	args = append(args, spec.Limit+1)
-	return aggregateQueryPlan{SQL: query, Args: args, ResultColumns: resultColumns}, nil
+	return aggregateQueryPlan{SQL: query, Args: args, ResultColumns: resultColumns, Spans: spec.Spans}, nil
 }
 
 func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec model.AggregateSpec, plan aggregateQueryPlan) (model.AggregateResult, error) {
@@ -101,14 +117,22 @@ func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec
 	}
 	defer rows.Close()
 	resultRows := make([]map[string]any, 0, spec.Limit+1)
+	var spans []model.DateSpan
 	for rows.Next() {
-		values, err := scanRowValues(rows, len(plan.ResultColumns))
+		values, err := scanRowValues(rows, len(plan.ResultColumns)+2*len(plan.Spans))
 		if err != nil {
 			return model.AggregateResult{}, err
 		}
-		row := make(map[string]any, len(values))
-		for index, value := range values {
-			row[plan.ResultColumns[index].Key] = normalizeSnowflakeDimensionValue(value, plan.ResultColumns[index].Format)
+		row := make(map[string]any, len(plan.ResultColumns))
+		for index, column := range plan.ResultColumns {
+			row[column.Key] = normalizeSnowflakeDimensionValue(values[index], column.Format)
+		}
+		if len(plan.Spans) > 0 {
+			offset := len(plan.ResultColumns)
+			spans = make([]model.DateSpan, len(plan.Spans))
+			for index, column := range plan.Spans {
+				spans[index] = model.DateSpan{Column: column, First: spanText(values[offset+2*index]), Last: spanText(values[offset+2*index+1])}
+			}
 		}
 		resultRows = append(resultRows, row)
 	}
@@ -120,5 +144,5 @@ func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec
 		resultRows = resultRows[:spec.Limit]
 	}
 	queryID := receivedQueryID(queryIDs)
-	return model.AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures}, nil
+	return model.AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: spans}, nil
 }

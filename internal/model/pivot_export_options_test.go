@@ -1,0 +1,93 @@
+package model
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// These cases are the browser's (web/app/partial-periods.test.js), so an
+// export leaves out the same partial periods as the pivot on screen.
+func TestWholePeriodsKeepTheWholeWeeksMonthsQuartersOrYearsOfTheData(t *testing.T) {
+	span := DateSpan{Column: "business_date", First: "2025-10-28", Last: "2026-10-27"}
+	ranges := map[string][2]string{
+		"week":  {"2025-11-03", "2026-10-25"}, // Tuesday to Tuesday keeps Monday to Sunday weeks
+		"month": {"2025-11-01", "2026-09-30"},
+	}
+	for bucket, want := range ranges {
+		first, last, ok := wholePeriodRange(span, bucket)
+		if !ok || first != want[0] || last != want[1] {
+			t.Fatalf("%s: %s to %s (%v), want %s to %s", bucket, first, last, ok, want[0], want[1])
+		}
+	}
+	if first, last, ok := wholePeriodRange(DateSpan{First: "2026-01-01", Last: "2026-03-31"}, "quarter"); !ok || first != "2026-01-01" || last != "2026-03-31" {
+		t.Fatalf("an already whole quarter: %s to %s", first, last)
+	}
+	if _, _, ok := wholePeriodRange(span, "year"); ok {
+		t.Fatal("no year is covered in full")
+	}
+
+	months := WholePeriodsOf([]string{"region", "business_date@month"}, []DateSpan{span})
+	want := []Filter{{Column: "business_date", Operator: "between", Value: "2025-11-01", ValueTo: "2026-09-30", Group: "whole-periods", GroupLogic: "and"}}
+	if !reflect.DeepEqual(months.Filters(), want) {
+		t.Fatalf("filters = %#v", months.Filters())
+	}
+	both := WholePeriodsOf([]string{"business_date@week", "business_date@month"}, []DateSpan{span})
+	if len(both.Kept) != 1 || both.Kept[0].First != "2025-11-03" || both.Kept[0].Last != "2026-09-30" {
+		t.Fatalf("grouped two ways, the days are whole in both: %#v", both.Kept)
+	}
+	if none := WholePeriodsOf([]string{"business_date@year"}, []DateSpan{span}); !none.None || none.Period != "year" {
+		t.Fatalf("no whole year: %#v", none)
+	}
+	if days := WholePeriodsOf([]string{"region", "business_date@day"}, []DateSpan{span}); len(days.Filters()) != 0 || days.None {
+		t.Fatalf("a day is always whole: %#v", days)
+	}
+	if fiscal := WholePeriodsOf([]string{"business_date@fq4"}, []DateSpan{span}); len(fiscal.Kept) != 0 {
+		t.Fatalf("fiscal periods are left as they are: %#v", fiscal)
+	}
+}
+
+func TestAnExportShowsAValueAgainstAnotherOfTheSameLine(t *testing.T) {
+	cases := []struct {
+		kind        string
+		value, base float64
+		want        any
+	}{
+		{"diffFromValue", 925, 1000, -75.0},
+		{"percentDiffFromValue", 925, 1000, -0.075},
+		{"percentDiffFromValue", -50, -100, 0.5},
+		{"percentOfValue", 925, 1000, 0.925},
+		{"percentOfValue", 10, 0, nil},
+		{"percentDiffFromValue", 10, 0, nil},
+	}
+	for _, item := range cases {
+		if got := ShownValue(item.kind, item.value, item.base, true, true); got != item.want {
+			t.Fatalf("%s of %v against %v = %#v, want %#v", item.kind, item.value, item.base, got, item.want)
+		}
+	}
+	if got := ShownValue("diffFromValue", 1, 0, true, false); got != nil {
+		t.Fatalf("against a blank value = %#v", got)
+	}
+}
+
+func TestPivotExportOptionsNameValuesOfThePivotAndAKindAnExportCanWrite(t *testing.T) {
+	good := PivotExportOptions{WholePeriods: true, Values: []PivotExportValue{{Measure: 0, Name: "  Sales "}, {Measure: 0, Kind: "percentOfValue", CompareTo: 1}, {Measure: 1, CompareTo: 7}}}
+	if err := ValidatePivotExportOptions(&good, 2); err != nil {
+		t.Fatal(err)
+	}
+	if good.Values[0].Name != "Sales" || good.Values[2].CompareTo != 0 {
+		t.Fatalf("names are trimmed, and a value shown as it is compares with nothing: %#v", good.Values)
+	}
+	for name, options := range map[string]PivotExportOptions{
+		"a running total":   {Values: []PivotExportValue{{Kind: "runningTotal", CompareTo: 1}}},
+		"itself":            {Values: []PivotExportValue{{Kind: "diffFromValue", CompareTo: 0}}},
+		"a value not there": {Values: []PivotExportValue{{Measure: 5}}},
+		"another not there": {Values: []PivotExportValue{{Kind: "diffFromValue", CompareTo: 5}}},
+		"a long name":       {Values: []PivotExportValue{{Name: strings.Repeat("x", 81)}}},
+		"too many columns":  {Values: make([]PivotExportValue, MaximumPivotExportValues+1)},
+	} {
+		if err := ValidatePivotExportOptions(&options, 2); err == nil {
+			t.Fatalf("%s is refused", name)
+		}
+	}
+}

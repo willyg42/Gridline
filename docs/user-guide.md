@@ -978,7 +978,19 @@ desktop app, after **File › Save**, it autosaves to that file.
 - With a pivot showing, the same items read **Export full pivot**: they save
   every cell of the pivot, not only the cells on screen, as a flat table with
   one line per row and column combination and a column for each value. The
-  pivot's filters and ranking apply; totals are left out.
+  pivot's filters and ranking apply; totals are left out. The file matches the
+  pivot as shown: with **Leave out partial periods** on, the same partial weeks
+  or months are left out (worked out again each time the file is written, so a
+  scheduled file follows new data); each value has its own column with the
+  pivot's heading, even one summary shown twice; and a value shown as a
+  difference, a % difference or a % of another value is written that way, a
+  percentage as a fraction (0.925 for 92.5%). Other ways of showing a value,
+  such as a running total or a share of the row, are written as plain values
+  and their headings say so (the Scheduled exports form says so too). Values
+  from a compared table are not in the file yet. Computed numbers are written
+  to 15 significant digits, as a spreadsheet keeps them. An Excel file's
+  Provenance sheet lists the filters, the value columns and the whole periods
+  kept.
 - **Large exports** (only where the administrator turned them on). When more rows
   match than a direct download holds, **Export all rows** asks what to do:
   download the first rows now, or **Prepare in Snowflake**. Snowflake then writes

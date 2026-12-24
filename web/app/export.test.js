@@ -9,6 +9,11 @@ test("with a pivot showing, the export asks for every pivot cell and says so", (
 	assert.deepEqual(pivotExportDefinition(pivot, "Sheet 1", "xlsx"), { fileName: "Sheet 1", format: "xlsx", pivot });
 	const named = { ...pivot, measures: [{ function: "count" }, { function: "sum", column: "sales", name: " Revenue " }] };
 	assert.deepEqual(pivotExportDefinition(named, "S").measureNames, ["", "Revenue"], "custom value names become the export's headers");
+	const shown = { wholePeriods: true, measures: [{ function: "count" }, { function: "count", showAs: "runningTotal" }] };
+	assert.deepEqual(pivotExportDefinition(pivot, "S", "csv", shown, []).pivotOptions, {
+		wholePeriods: true,
+		values: [{ measure: 0, name: "Count of Rows" }, { measure: 0, name: "Count of Rows (values, not running total)" }],
+	}, "the file leaves out partial periods and has the pivot's value columns");
 	assert.equal(exportHeading(true), "Export full pivot");
 	assert.equal(exportHeading(false), "Export all rows");
 	const body = { rowLimit: 1000000, fileName: "Sheet-1.csv" };

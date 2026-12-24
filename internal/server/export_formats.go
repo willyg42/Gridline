@@ -71,6 +71,30 @@ func numericValue(value any) (float64, bool) {
 	return 0, false
 }
 
+// fifteenDigits rounds a computed number (an average, a share) to the 15
+// significant digits a spreadsheet keeps, so 0.1 + 0.2 is written 0.3 rather
+// than 0.30000000000000004. Whole numbers and the warehouse's own decimal
+// text are written exactly as they are.
+func fifteenDigits(number float64) float64 {
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(number, 'g', 15, 64), 64)
+	if err != nil {
+		return number
+	}
+	return rounded
+}
+
+// numberText is a number for a text file: integers exactly, a float to 15
+// significant digits.
+func numberText(value any, number float64, format byte) string {
+	switch typed := value.(type) {
+	case int:
+		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
+	}
+	return strconv.FormatFloat(fifteenDigits(number), format, -1, 64)
+}
+
 // ---- CSV and TSV ---------------------------------------------------------
 
 // delimitedSink writes CSV or TSV. A byte-order mark lets spreadsheet programs
@@ -146,7 +170,7 @@ func (sink *jsonLinesSink) WriteRow(row []any) error {
 					if text, isText := value.(string); isText {
 						encoded = []byte(strings.TrimSpace(text))
 					} else {
-						encoded = []byte(strconv.FormatFloat(number, 'f', -1, 64))
+						encoded = []byte(numberText(value, number, 'f'))
 					}
 				} else {
 					encoded, _ = json.Marshal(csvValue(value))
@@ -400,7 +424,7 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 			sink.out.WriteString("<c/>")
 		case sink.columns[index].Type == "number":
 			if number, ok := numericValue(value); ok {
-				sink.out.WriteString("<c><v>" + strconv.FormatFloat(number, 'g', -1, 64) + "</v></c>")
+				sink.out.WriteString("<c><v>" + numberText(value, number, 'g') + "</v></c>")
 			} else {
 				sink.text(csvValue(value), false)
 			}

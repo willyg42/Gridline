@@ -55,6 +55,8 @@ type exportRequest struct {
 	Pivot *model.PivotSpec `json:"pivot,omitempty"`
 	// MeasureNames are custom names for the pivot's values, used as headers.
 	MeasureNames []string `json:"measureNames,omitempty"`
+	// PivotOptions make the pivot's file match it as shown.
+	PivotOptions model.PivotExportOptions `json:"pivotOptions,omitzero"`
 	// Staged has Snowflake write the file in the background instead of
 	// streaming it (see staged_exports.go).
 	Staged bool `json:"staged,omitempty"`
@@ -112,15 +114,18 @@ var errExportCapacity = errors.New("too many exports are waiting; try again shor
 
 const exportsUnavailable = "exports are unavailable right now; try again shortly"
 
-func (store *exportStore) create(ctx context.Context, owner, connection string, asOf string, spec model.QuerySpec, pivot *model.PivotSpec, names []string, edits []model.ExportEdit, fileName string, format exportFormat) (string, time.Time, error) {
+// create stores a download ticket for what `ticket` describes (who, which
+// connection, the query or pivot, the file name) and gives it an ID, the
+// format's row limit and an expiry.
+func (store *exportStore) create(ctx context.Context, ticket model.ExportTicket, format exportFormat) (string, time.Time, error) {
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return "", time.Time{}, err
 	}
-	ticket := model.ExportTicket{
-		ID: hex.EncodeToString(raw), Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, Pivot: pivot, MeasureNames: names, Edits: edits,
-		FileName: fileName, Format: format.Name, RowLimit: store.limitFor(format), ExpiresAt: store.now().UTC().Add(exportTicketTTL),
-	}
+	ticket.ID = hex.EncodeToString(raw)
+	ticket.Format = format.Name
+	ticket.RowLimit = store.limitFor(format)
+	ticket.ExpiresAt = store.now().UTC().Add(exportTicketTTL)
 	if err := store.repository.Create(ctx, ticket); err != nil {
 		return "", time.Time{}, err
 	}
@@ -341,6 +346,9 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
 		request.MeasureNames = names
+		if err := model.ValidatePivotExportOptions(&request.PivotOptions, len(request.Pivot.Measures)); err != nil {
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+		}
 		if err := validatePivotExport(provider, request.Pivot); err != nil {
 			if errors.Is(err, errPivotExportUnsupported) {
 				return spec, exportFormat{}, refuse(http.StatusNotFound, err.Error())
@@ -348,6 +356,8 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
 	} else {
+		// Options of a pivot's file mean nothing for rows.
+		request.PivotOptions = model.PivotExportOptions{}
 		exporter, ok := provider.(model.RowExporter)
 		if !ok {
 			return spec, exportFormat{}, refuse(http.StatusNotFound, "export is not enabled for this data provider")
@@ -386,7 +396,11 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		app.startStagedExport(w, r, request, spec, format, fileName)
 		return
 	}
-	id, expires, err := app.exports.create(r.Context(), principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, request.Pivot, request.MeasureNames, request.Edits, fileName, format)
+	ticket := model.ExportTicket{
+		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
+		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, FileName: fileName,
+	}
+	id, expires, err := app.exports.create(r.Context(), ticket, format)
 	if err != nil {
 		message := err.Error()
 		if !errors.Is(err, errExportCapacity) {
@@ -400,9 +414,14 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	if app.support != nil {
 		version = app.support.version
 	}
-	ticket := model.ExportTicket{Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, Edits: request.Edits, RowLimit: app.exports.limitFor(format)}
+	ticket.RowLimit = app.exports.limitFor(format)
 	var record []exportRecordLine
-	for _, line := range exportRecordLines(ticket, principalFrom(r.Context()).ID, version, format, time.Now()) {
+	lines := exportRecordLines(ticket, principalFrom(r.Context()).ID, version, format, time.Now())
+	if ticket.Pivot != nil && ticket.PivotOptions.WholePeriods {
+		// The file says which; they are worked out as it is written.
+		lines = append(lines, [2]string{"Partial periods", "left out: the whole periods are worked out when the file is written"})
+	}
+	for _, line := range lines {
 		record = append(record, exportRecordLine{Item: line[0], Value: line[1]})
 	}
 	writeJSON(w, http.StatusCreated, exportResponse{ID: id, RowLimit: app.exports.limitFor(format), Expires: expires, FileName: fileName, Format: format.Name, Record: record})
@@ -459,16 +478,13 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(requestCtx, app.exports.timeout)
 	defer cancel()
 	started := time.Now()
-	var stream model.ExportStream
-	if ticket.Pivot != nil {
-		stream, err = app.openPivotExport(ctx, provider, *ticket.Pivot, ticket.RowLimit)
-		if err == nil {
-			stream = withMeasureHeaders(stream, ticket.MeasureNames, len(ticket.Pivot.Measures))
-		}
-	} else if exporter, ok := provider.(model.RowExporter); ok {
-		stream, err = exporter.OpenExport(ctx, ticket.Spec, ticket.RowLimit)
-	} else {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
+	stream, notes, err := app.openTicketStream(ctx, provider, ticket)
+	if errors.Is(err, errExportUnsupported) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, errNoWholePeriod) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
 	if err != nil {
@@ -482,7 +498,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	if app.support != nil {
 		version = app.support.version
 	}
-	recordLines := exportRecordLines(ticket, who.ID, version, format, started)
+	recordLines := append(exportRecordLines(ticket, who.ID, version, format, started), notes...)
 	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows) }
 	open := format.Open
 	if format.Name == "xlsx" {
@@ -594,7 +610,7 @@ func csvValue(value any) string {
 	case int64:
 		return strconv.FormatInt(typed, 10)
 	case float64:
-		return strconv.FormatFloat(typed, 'f', -1, 64)
+		return strconv.FormatFloat(fifteenDigits(typed), 'f', -1, 64)
 	case float32:
 		return strconv.FormatFloat(float64(typed), 'f', -1, 32)
 	case time.Time:

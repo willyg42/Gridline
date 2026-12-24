@@ -107,3 +107,142 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 	}
 	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID}, nil
 }
+
+var (
+	errExportUnsupported = errors.New("export is not enabled for this data provider")
+	// errNoWholePeriod is an export that leaves partial periods out of data
+	// with no whole period at all.
+	errNoWholePeriod = errors.New("leaving partial periods out leaves nothing")
+)
+
+// openTicketStream opens what a ticket exports: its rows, or its pivot as
+// the pivot is shown. notes are lines for the file's record that are known
+// only now (the whole periods kept).
+func (app application) openTicketStream(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportStream, [][2]string, error) {
+	if ticket.Pivot == nil {
+		exporter, ok := provider.(model.RowExporter)
+		if !ok {
+			return nil, nil, errExportUnsupported
+		}
+		stream, err := exporter.OpenExport(ctx, ticket.Spec, ticket.RowLimit)
+		return stream, nil, err
+	}
+	spec := *ticket.Pivot
+	var notes [][2]string
+	if ticket.PivotOptions.WholePeriods {
+		periods, err := wholePeriodsOf(ctx, provider, spec)
+		if err != nil {
+			return nil, nil, err
+		}
+		if periods.None {
+			return nil, nil, fmt.Errorf("%w: the data covers no whole %s", errNoWholePeriod, periods.Period)
+		}
+		spec.PivotFilters = append(append([]model.Filter(nil), spec.PivotFilters...), periods.Filters()...)
+		if err := model.ValidatePivotSpec(&spec); err != nil {
+			return nil, nil, err
+		}
+		notes = append(notes, [2]string{"Partial periods", wholePeriodsText(periods)})
+	}
+	stream, err := app.openPivotExport(ctx, provider, spec, ticket.RowLimit)
+	if err != nil {
+		return nil, nil, err
+	}
+	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(spec.Measures))
+	return withValueColumns(stream, ticket.PivotOptions.Values, len(spec.Measures)), notes, nil
+}
+
+// wholePeriodsOf works out, from the first and last date of the rows the
+// pivot reads, which of its weeks, months, quarters or years are whole. It
+// asks the warehouse for the dates with a one-row total, as the pivot on
+// screen learns them from its grand total.
+func wholePeriodsOf(ctx context.Context, provider any, spec model.PivotSpec) (model.WholePeriods, error) {
+	spans := model.PivotSpans(spec)
+	if len(spans) == 0 {
+		return model.WholePeriods{}, nil
+	}
+	aggregator, ok := provider.(model.TableAggregator)
+	if !ok {
+		return model.WholePeriods{}, errExportUnsupported
+	}
+	result, err := aggregator.Aggregate(ctx, model.AggregateSpec{
+		Source: spec.Source, Search: spec.Search, SearchColumns: spec.SearchColumns, Filters: spec.Filters, CalculatedColumns: spec.CalculatedColumns,
+		Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 1, Spans: spans,
+	})
+	if err != nil {
+		return model.WholePeriods{}, err
+	}
+	return model.WholePeriodsOf(append(append([]string(nil), spec.Rows...), spec.Columns...), result.Spans), nil
+}
+
+// wholePeriodsText says what an export that leaves partial periods out
+// covers: "left out: whole months only, 2025-11-01 to 2026-09-30".
+func wholePeriodsText(periods model.WholePeriods) string {
+	if len(periods.Kept) == 0 {
+		return "left out (there were none)"
+	}
+	parts := make([]string, 0, len(periods.Kept))
+	for _, period := range periods.Kept {
+		parts = append(parts, fmt.Sprintf("whole %ss only, %s to %s", period.Period, period.First, period.Last))
+	}
+	return "left out: " + strings.Join(parts, "; ")
+}
+
+// valueColumnsExport writes the value columns a pivot shows instead of the
+// summaries the warehouse returns: a summary may appear twice, under its own
+// name, or shown against another summary of the same line (a difference, a
+// % difference, a % of it). The summaries are the last columns of a pivot
+// export.
+type valueColumnsExport struct {
+	model.ExportStream
+	values  []model.PivotExportValue
+	first   int
+	columns []model.ExportColumn
+	row     []any
+}
+
+func withValueColumns(stream model.ExportStream, values []model.PivotExportValue, measures int) model.ExportStream {
+	source := stream.Columns()
+	first := len(source) - measures
+	if first < 0 || len(values) == 0 {
+		return stream
+	}
+	columns := append([]model.ExportColumn(nil), source[:first]...)
+	for _, value := range values {
+		column := source[first+value.Measure]
+		if value.Name != "" {
+			column.Header = value.Name
+		}
+		if value.Kind != "" {
+			column.Type = "number"
+		}
+		columns = append(columns, column)
+	}
+	return &valueColumnsExport{ExportStream: stream, values: values, first: first, columns: columns, row: make([]any, len(columns))}
+}
+
+func (export *valueColumnsExport) Columns() []model.ExportColumn { return export.columns }
+
+func (export *valueColumnsExport) Next() ([]any, bool, error) {
+	source, ok, err := export.ExportStream.Next()
+	if !ok || err != nil {
+		return source, ok, err
+	}
+	if len(source) < export.first+1 {
+		return nil, false, errors.New("a pivot export line is shorter than its columns")
+	}
+	copy(export.row, source[:export.first])
+	summaries := source[export.first:]
+	for index, value := range export.values {
+		if value.Measure >= len(summaries) || value.CompareTo >= len(summaries) {
+			return nil, false, errors.New("a pivot export line is shorter than its columns")
+		}
+		if value.Kind == "" {
+			export.row[export.first+index] = summaries[value.Measure]
+			continue
+		}
+		number, numberOK := numericValue(summaries[value.Measure])
+		other, otherOK := numericValue(summaries[value.CompareTo])
+		export.row[export.first+index] = model.ShownValue(value.Kind, number, other, numberOK, otherOK)
+	}
+	return export.row, true, nil
+}

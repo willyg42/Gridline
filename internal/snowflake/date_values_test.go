@@ -144,3 +144,32 @@ func TestAPivotByWeekReportsItsFirstAndLastDateButAnExportDoesNot(t *testing.T) 
 		t.Fatalf("a day cannot be partial: %v\n%s", err, plan.SQL)
 	}
 }
+
+func TestATotalAggregateReportsTheFirstAndLastDateOfTheRowsItKeeps(t *testing.T) {
+	db, _ := fakesql.New(t, fakesql.Response{
+		Match: "__first_0", Columns: []string{"__measure_0", "__first_0", "__last_0"},
+		Rows: [][]driver.Value{{int64(10), "2026-03-04", "2026-03-28"}},
+	})
+	provider := dateTestProvider(db)
+	spec := model.AggregateSpec{Measures: []model.AggregateMeasure{{Function: "count"}}, Spans: []string{"business_date"}, Limit: 1}
+	result, err := provider.Aggregate(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Spans) != 1 || result.Spans[0] != (model.DateSpan{Column: "business_date", First: "2026-03-04", Last: "2026-03-28"}) {
+		t.Fatalf("spans = %#v", result.Spans)
+	}
+	if result.Rows[0][model.AggregateColumnKey(spec.Measures[0])] != int64(10) {
+		t.Fatalf("the total = %#v", result.Rows[0])
+	}
+	grouped := spec
+	grouped.Dimensions = []string{"status"}
+	if _, err := provider.buildAggregateQueryPlan(grouped); err == nil {
+		t.Fatal("spans come only with a total")
+	}
+	notDate := spec
+	notDate.Spans = []string{"status"}
+	if _, err := provider.buildAggregateQueryPlan(notDate); err == nil || !strings.Contains(err.Error(), "not a date") {
+		t.Fatalf("a span is of a date column: %v", err)
+	}
+}

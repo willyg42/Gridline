@@ -7,6 +7,12 @@ tags.
 
 ### Added
 
+- A pivot's export (downloaded or scheduled) matches the pivot as shown:
+  partial periods left out as the pivot does, worked out again on each run;
+  a column for each value with the pivot's heading; and values shown as a
+  difference, % difference or % of another value written that way. Other ways
+  of showing a value are written as plain values, and the headings and the
+  schedule form say so.
 - **% of another value** in a pivot value's Show values as: attainment such as
   92.5% of target, marked favourable or unfavourable.
 - A formula that reads a pivot cell (`=Pivot!B2`) or uses GETPIVOTDATA shows
@@ -270,6 +276,9 @@ tags.
   whole columns Snowflake works them out across the whole table.
 
 ### Fixed
+
+- Numbers worked out for an export (averages, shares) are written to 15
+  significant digits, so 0.1 + 0.2 reads 0.3.
 
 - A calculated column that looks up whole columns of a blank sheet
   (`Quotas!A:A`, `Quotas!B:B`) no longer fails when one column has a total
