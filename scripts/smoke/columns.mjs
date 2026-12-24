@@ -241,7 +241,10 @@ export async function run(page, baseUrl) {
 			await page.until("!$('controlTotal').hidden && !$('controlTableButton').hidden", "the whole-table button while a search is on");
 			const matchingSum = (await page.eval(summary)).Sum;
 			await page.eval("$('controlTableButton').click(); true");
-			if (await page.eval("$('scanDialog').open")) await page.eval("$('scanDialogConfirm').click(); true");
+			if (await page.eval("$('scanDialog').open")) {
+				assert(await page.eval("$('scanDialogTitle').textContent") === "Read the whole table?", "a whole-table total asks about the whole table, search or not");
+				await page.eval("$('scanDialogConfirm').click(); true");
+			}
 			await page.until("/Whole table sum: /.test($('controlTableTotal').textContent) && $('controlTableButton').hidden", "the whole-table total");
 			const tableSum = (await page.eval("$('controlTableTotal').textContent")).match(/Whole table sum: ([^ ·]+)/)[1];
 			assert(tableSum !== matchingSum, `the whole table (${tableSum}) holds more than the Midwest rows (${matchingSum})`);

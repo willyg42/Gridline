@@ -971,10 +971,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-table th, .chart-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chart-table th:first-child { text-align: left; }
 .chart-table thead th { position: sticky; top: 0; background: var(--surface); color: var(--text-muted); }
-.chart-legend { position: absolute; right: 11px; top: 8px; display: flex; max-width: 68%; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2); color: var(--blue-47); font-size: 8px; pointer-events: none; }
+.chart-legend { position: absolute; right: 11px; left: 11px; top: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2); color: var(--blue-47); font-size: 8px; pointer-events: none; }
 .chart-legend span { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); }
 .chart-legend i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 2px; }
 .chart-legend i.chart-legend-line { width: 12px; height: 2px; border-radius: 1px; }
+.chart-legend-more { color: var(--text-muted); font-weight: 600; pointer-events: auto; cursor: default; }
 .chart-legend b { overflow: hidden; max-width: 120px; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chart-truncation { position: absolute; left: 12px; bottom: 5px; color: var(--orange-47); font-size: 8px; }
 .chart-kpi { height: 100%; display: grid; place-content: center; gap: var(--space-2); text-align: center; cursor: pointer; }
@@ -1038,7 +1039,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The heading above the pinned labels stays pinned on top of the headings that scroll under it. */
 .data-grid th.pivot-row-label { z-index: 5; background: var(--grey-98); }
 /* A pivot worksheet while its pivot builds, or after it could not be built. */
-.data-grid td.pivot-pending { height: 120px; padding: var(--space-4); border: 0; color: var(--text-muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 13px; text-align: left; vertical-align: top; }
+/* The prompt wraps to the room the grid has, so its button stays in view beside a docked panel. */
+.data-grid:has(td.pivot-pending) { width: 100%; }
+.data-grid td.pivot-pending { height: 120px; padding: var(--space-4); border: 0; color: var(--text-muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 13px; line-height: 1.6; white-space: normal; text-align: left; vertical-align: top; }
 .data-grid td.pivot-pending .button { margin-left: var(--space-2); }
 .pivot-label { display: flex; align-items: center; gap: var(--space-1); }
 .pivot-label button { width: 20px; height: 20px; border: 0; border-radius: 4px; background: var(--grey-95-3); color: var(--blue-41); font-size: 9px; }
@@ -1077,6 +1080,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-label { overflow: hidden; text-overflow: ellipsis; }
 .column-select-handle { width: 22px; height: 21px; padding: 0; border: 0; border-radius: 5px; background: var(--line); color: var(--text-muted); font: 9px "DM Sans", sans-serif; font-weight: 800; }
 .column-select-handle:hover { background: var(--blue-91); color: var(--blue-text); }
+/* A blank sheet's columns are named by their letters: one plain, centred letter. */
+.letter-only-heading .column-select-handle { flex: 1 1 auto; width: auto; background: transparent; color: var(--text); font-size: 12px; font-weight: 600; }
+.letter-only-heading .column-label:empty { display: none; }
+.letter-only-heading .column-heading { grid-template-columns: minmax(0, 1fr) auto; }
 .column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
 .data-grid th:hover .column-filter-button, .column-filter-button.active, .column-filter-button:focus-visible { opacity: 1; }
 .column-filter-button:hover, .column-filter-button.active { background: var(--blue-92); color: var(--blue-text); }
@@ -1457,6 +1464,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .run-history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 190px); overflow: auto; }
 .run-history-entry { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .run-history-entry strong { font-weight: 600; overflow-wrap: anywhere; }
+.run-history-scope { display: flex; gap: var(--space-4); margin-bottom: var(--space-2); font-size: 12px; }
+.run-history-scope label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.run-history-sheet { color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: none; }
 .run-history-facts { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .run-history-tools .button { min-height: 26px; padding: var(--space-half) var(--space-2); font-size: 12px; }

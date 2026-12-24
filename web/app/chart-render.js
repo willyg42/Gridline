@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, secondaryTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
+	axisTicks, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -18,11 +18,12 @@ function svgElement(name, attributes = {}) {
 	return element;
 }
 
-function appendChartLegend(body, data) {
+function appendChartLegend(body, data, size) {
 	if (!legendVisible(data)) return;
 	const legend = document.createElement("div");
 	legend.className = "chart-legend";
-	legendItems(data).forEach(({ label: text, color, line }) => {
+	const { shown, hidden } = legendLayout(data, Math.max(280, (size?.width || 0) - 24));
+	shown.forEach(({ label: text, color, line }) => {
 		const item = document.createElement("span");
 		const swatch = document.createElement("i");
 		if (line) swatch.className = "chart-legend-line";
@@ -32,6 +33,13 @@ function appendChartLegend(body, data) {
 		item.append(swatch, label);
 		legend.append(item);
 	});
+	if (hidden.length) {
+		const more = document.createElement("span");
+		more.className = "chart-legend-more";
+		more.textContent = `+${hidden.length} more`;
+		more.title = hidden.map((item) => item.label).join("\n");
+		legend.append(more);
+	}
 	body.append(legend);
 }
 
@@ -55,7 +63,7 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 function appendDataLabel(svg, position, value, data, seriesIndex) {
 	const label = svgElement("text", { x: position.x, y: position.y, "text-anchor": "middle", class: "chart-data-label" });
 	// Each value is labelled in its own format: a percentage beside dollars stays a percentage.
-	label.textContent = chartValueText(value, data.series[seriesIndex]?.measure || data.measure, true);
+	label.textContent = chartLabelText(value, data.series[seriesIndex]?.measure || data.measure, data.series[seriesIndex]?.values || []);
 	svg.append(label);
 }
 
@@ -106,7 +114,7 @@ function renderCartesianChart(body, chart, data, title) {
 		svg.append(text);
 	}
 	body.append(svg);
-	appendChartLegend(body, data);
+	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
 
@@ -126,7 +134,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 		if (bar.label) {
 			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": bar.label.anchor, class: "chart-data-label" });
-			text.textContent = chartValueText(bar.value, data.series[bar.seriesIndex].measure || data.measure, true);
+			text.textContent = chartLabelText(bar.value, data.series[bar.seriesIndex].measure || data.measure, data.series[bar.seriesIndex].values);
 			svg.append(text);
 		}
 	}
@@ -146,7 +154,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		svg.append(line, text);
 	}
 	body.append(svg);
-	appendChartLegend(body, data);
+	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
 
@@ -168,7 +176,7 @@ function renderPieChart(body, chart, data, title) {
 		svg.append(total);
 	}
 	body.append(svg);
-	appendChartLegend(body, data);
+	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
 
@@ -198,7 +206,7 @@ function renderScatterChart(body, chart, data, title) {
 		appendMark(svg, mark, data, point.categoryIndex, point.seriesIndex, point.x, pointTitle(data, point, xLabel, yLabel));
 	}
 	body.append(svg);
-	appendChartLegend(body, data);
+	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
 

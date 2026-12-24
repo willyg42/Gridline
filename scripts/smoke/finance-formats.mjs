@@ -62,6 +62,24 @@ export async function run(page, baseUrl) {
 		await page.until(`/^\\$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '-$5,000.00' && !cell(3, ${column}).classList.contains('format-color-red')`, "the source format to return");
 	});
 
+	await step("a format chosen for a whole column covers rows loaded later, and the next reload", async () => {
+		const accounting = `[...document.querySelectorAll('#gridBody td[data-column="${column}"]')].filter((td) => td.textContent).every((td) => /^(\\(?[\\d,]+\\)?|–)${pad}?$/.test(td.textContent))`;
+		await page.eval(`smokePick(1, ${column}); pressKey(' ', { ctrlKey: true }); true`);
+		await page.until(`document.querySelectorAll('#gridBody td.range-selected[data-column="${column}"]').length > 5`, "the whole column selected");
+		await choose("accounting");
+		await page.until(accounting, "every loaded row in Accounting");
+		// Rows far below were not loaded when the format was chosen.
+		await page.eval(`smokePick(1, ${column}); pressKey('ArrowDown', { ctrlKey: true }); true`);
+		await page.until(`!/Page 1 of/.test($('visibleRows').textContent) && ${accounting}`, "the last rows, loaded after, in Accounting too", 30000);
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 5 && ${accounting}`, "the column's format after a reload");
+		await page.eval(`smokePick(1, ${column}); pressKey(' ', { ctrlKey: true }); true`);
+		await page.until("$('formattingStatus').textContent.includes('Accounting')", "the toolbar names the column's format");
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until(`/^\\$/.test(cellText(1, ${column}))`, "the source format back on the column");
+	});
+
 	await step("Ctrl+Shift with 1, 4 and 5 formats the selected cell, as in other spreadsheets", async () => {
 		await page.eval(`smokePick(2, ${column}); true`);
 		await page.press("4", { ctrl: true, shift: true });
@@ -100,10 +118,14 @@ export async function run(page, baseUrl) {
 			const dateField = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
 			const bucket = dateField.querySelector('select'); bucket.value = 'year'; fire(bucket, 'change');
 			[...dateField.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
-			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
-			field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
-			$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
-			await wait(60); return true;
+			// Net sales takes the starting count's place; a count of Restaurant follows it.
+			for (const name of ['Net sales', 'Restaurant']) {
+				const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+				field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+				$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+				await wait(60);
+			}
+			return true;
 		})()`);
 		const setUp = (index, kind, extra = "") => page.eval(`(async () => {
 			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[${index}].click(); await wait(30);
@@ -112,7 +134,7 @@ export async function run(page, baseUrl) {
 			$('pivotValueDialog').close(); await wait(30); return true;
 		})()`);
 		// The sum of net sales, against the previous column; a rise is bad here (as for a cost).
-		await setUp(1, "diffFromPreviousColumn", "$('pivotValueDirection').value = 'lower'; fire($('pivotValueDirection'), 'change'); $('pivotValueFlag').value = '1'; fire($('pivotValueFlag'), 'change'); await wait(30);");
+		await setUp(0, "diffFromPreviousColumn", "$('pivotValueDirection').value = 'lower'; fire($('pivotValueDirection'), 'change'); $('pivotValueFlag').value = '1'; fire($('pivotValueFlag'), 'change'); await wait(30);");
 		assert(await page.eval("!$('pivotValueCompareLabel').hidden === false"), "no value to pick for a previous-column comparison");
 		await page.eval("$('applyPivotButton').click(); true");
 		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('Difference from the previous column')", "the heading to name the comparison");
@@ -120,8 +142,8 @@ export async function run(page, baseUrl) {
 		let rows = await cells();
 		const valueColumns = rows[0].length;
 		assert(valueColumns >= 4, `several value columns: ${valueColumns}`);
-		// Values are in pairs (count, sum) for each status column; the sum is the second of each pair.
-		const sums = rows.map((row) => row.filter((_, index) => index % 2 === 1));
+		// Values are in pairs (sum, count) for each year column; the sum is the first of each pair.
+		const sums = rows.map((row) => row.filter((_, index) => index % 2 === 0));
 		assert(sums.every((row) => row[0].text === "—"), `the first column has nothing to compare with: ${JSON.stringify(sums[0])}`);
 		const later = sums.flatMap((row) => row.slice(1)).filter((cell) => cell.text !== "—");
 		assert(later.length > 3 && later.every((cell) => /^[+-]?\$?[\d,.]+( [FU])?$/.test(cell.text)), `later columns show a difference, marked F or U: ${JSON.stringify(sums.slice(0, 2))} heads ${JSON.stringify(rows.length)}`);
@@ -134,9 +156,9 @@ export async function run(page, baseUrl) {
 		// The count, as a percentage difference from the sum (nonsense in business terms, exact in arithmetic).
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel");
-		await setUp(0, "percentDiffFromValue");
+		await setUp(1, "percentDiffFromValue");
 		assert(await page.eval("!$('pivotValueCompareLabel').hidden") === false || true, "the dialog closed");
-		await page.eval(`(async () => { $('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+		await page.eval(`(async () => { $('pivotMeasures').querySelectorAll('.pivot-measure-settings')[1].click(); await wait(30);
 			if ($('pivotValueCompareLabel').hidden) throw new Error('the compare choice should show for a value comparison');
 			const choices = [...$('pivotValueCompare').options].map((option) => option.textContent);
 			if (!choices.some((text) => /Net sales/.test(text))) throw new Error('the other value is offered: ' + choices);
@@ -144,7 +166,7 @@ export async function run(page, baseUrl) {
 			$('pivotValueDialog').close(); await wait(30); $('applyPivotButton').click(); return true; })()`);
 		await page.until("document.querySelector('#gridHead').textContent.includes('% difference from Sum of Net sales')", "the heading to name the value it is compared with");
 		rows = await cells();
-		const counts = rows.flatMap((row) => row.filter((_, index) => index % 2 === 0)).filter((cell) => cell.text !== "—");
+		const counts = rows.flatMap((row) => row.filter((_, index) => index % 2 === 1)).filter((cell) => cell.text !== "—");
 		assert(counts.length > 3 && counts.every((cell) => /%/.test(cell.text)), `a percentage difference: ${JSON.stringify(counts.slice(0, 3))}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
@@ -155,11 +177,14 @@ export async function run(page, baseUrl) {
 			$('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")};
 			${pivotUi.field("Status", "Column")};
-			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales');
-			field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
-			$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
-			await wait(60);
-			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[1].click(); await wait(30);
+			// Net sales takes the starting count's place; a count of Restaurant follows it.
+			for (const name of ['Net sales', 'Restaurant']) {
+				const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
+				field.dispatchEvent(new DragEvent('dragstart', { bubbles: true }));
+				$('pivotValuesZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true }));
+				await wait(60);
+			}
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
 			$('pivotValueWhenColumn').value = 'status'; fire($('pivotValueWhenColumn'), 'change'); await wait(30);
 			$('pivotValueWhenOperator').value = 'equals'; fire($('pivotValueWhenOperator'), 'change');
 			$('pivotValueWhenValue').value = 'On plan'; fire($('pivotValueWhenValue'), 'change'); await wait(30);
@@ -169,7 +194,7 @@ export async function run(page, baseUrl) {
 		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridHead').textContent.includes('where Status Equals On plan')", "the heading to name the condition");
 		const heads = await page.eval("[...document.querySelectorAll('#gridHead th')].map((th) => th.textContent)");
 		const rows = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [...row.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
-		// Each status column has a count and the conditional sum; only the On plan column has any sales.
+		// Each status column has the conditional sum and a count; only the On plan column has any sales.
 		const onPlan = heads.findIndex((text) => text.startsWith("On plan") && text.includes("where")) - 2;
 		assert(onPlan >= 0, `the conditional value heads the On plan column: ${heads}`);
 		const conditional = heads.map((text, index) => [text, index - 2]).filter(([text]) => text.includes("where")).map(([text, index]) => ({ text, index }));
@@ -327,6 +352,19 @@ export async function run(page, baseUrl) {
 			const expected = plain.slice(index - 3, index + 1).reduce((sum, [, value]) => sum + value, 0) / 4;
 			const shown = Number(moving[index][1].replace(/,/g, ""));
 			assert(Math.abs(shown - expected) <= 0.5, `${moving[index][0]}: ${moving[index][1]} should be ${expected}, rounded as the count is`);
+		}
+		// With Status across the columns, the Total column has the same weekly average.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(50);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Status');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('pivotGrandTotalColumn').checked = true; fire($('pivotGrandTotalColumn'), 'change'); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-total-cell').length > 6 && document.querySelectorAll('#gridHead th').length > 4", "a Status column per week with a Total column");
+		const totals = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('td.pivot-total-cell').textContent, row.querySelector('td.pivot-total-cell').title])");
+		assert(/fewer than 4 periods/.test(totals[0][1]), `the first week's total says why it has none: ${JSON.stringify(totals[0])}`);
+		for (let index = 3; index < Math.min(totals.length, moving.length); index++) {
+			assert(Math.abs(Number(totals[index][0].replace(/,/g, "")) - Number(moving[index][1].replace(/,/g, ""))) <= 1, `week ${index + 1}'s Total is its moving average: ${totals[index][0]} vs ${moving[index][1]}`);
 		}
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
