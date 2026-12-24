@@ -98,6 +98,26 @@ func (cache *aggregateResultCache) put(key [32]byte, result model.AggregateResul
 	cache.entries[key] = aggregateCacheEntry{result: result, createdAt: now, expiresAt: now.Add(cache.ttl)}
 }
 
+// cachedAggregate is the aggregate this server already holds for spec, if it
+// has one; it never asks the provider to run anything. It answers only while
+// a provider is connected, as aggregate does.
+func (app application) cachedAggregate(ctx context.Context, spec model.AggregateSpec) (model.AggregateResult, bool, error) {
+	if _, err := app.providerFor(ctx); err != nil {
+		return model.AggregateResult{}, false, err
+	}
+	spec.Dimensions, spec.Measures, spec.Filters = slices.Clone(spec.Dimensions), slices.Clone(spec.Measures), slices.Clone(spec.Filters)
+	spec.SearchColumns, spec.CalculatedColumns = slices.Clone(spec.SearchColumns), slices.Clone(spec.CalculatedColumns)
+	if err := model.ValidateAggregateSpec(&spec); err != nil {
+		return model.AggregateResult{}, false, err
+	}
+	key, err := aggregateCacheKey(Principal{ID: ownerFrom(ctx)}, spec)
+	if err != nil {
+		return model.AggregateResult{}, false, err
+	}
+	result, found := app.aggregates.get(key, time.Now())
+	return result, found, nil
+}
+
 func (app application) aggregate(ctx context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
 	provider, err := app.providerFor(ctx)
 	if err != nil {

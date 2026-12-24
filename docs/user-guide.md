@@ -69,7 +69,10 @@ the source table.
   column into the middle of an open group adds it to the group, and dragging it
   away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
-  applies, **Matching rows** counts the rows it selects when you ask.
+  applies, **Matching rows** counts the rows it selects when you ask. A count
+  already made for the same search and filters comes back by itself after a
+  reload, or when you return to that filter, without running again (until the
+  app is restarted).
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
@@ -564,6 +567,13 @@ starts it again.
   text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
+- **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
+  **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
+  largest** by that value; on a row label, **Sort A to Z** and **Sort Z to A**;
+  **Show the rows behind this**; **Value field settings…** for the value's
+  summary, name and format; and **Pivot settings…**. The order the rows are
+  already in is greyed out. A total covers many cells, so it has no rows of its
+  own to show; double-click a cell inside the pivot instead.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
   in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
   **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year

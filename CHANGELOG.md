@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A right-click menu on pivot cells: Copy, sort the rows by the value or the
+  label clicked, Show the rows behind this, Value field settings… and Pivot
+  settings….
 - A pivot by week, month, quarter or year tags a first or last period the
   data covers only in part (**partial**, with the days covered), and sets its
   values in italics, so a short final week's −70% is not taken at face value.
@@ -196,6 +199,9 @@ tags.
   so a reload no longer asks again for every whole-column formula; the
   question says what Continue covers, and an agreed formula that reads the
   whole table again by itself says so instead of spending credits silently.
+- **Matching rows** shows a count already made for the same search and filters
+  after a reload, or on returning to that filter, from the server's cache and
+  without counting again, instead of "—".
 - A new Pivot worksheet asks for its fields until the first are chosen, instead
   of showing the table's rows as if they were the pivot.
 - Chart axes leave out a phrase every category starts with, such as "Week of",

@@ -81,3 +81,23 @@ func TestMatchingCountIsComputedOncePerPerson(t *testing.T) {
 		t.Error("a repeat by the same person should be marked cached")
 	}
 }
+
+func TestACachedOnlyMatchingCountNeverReachesTheWarehouse(t *testing.T) {
+	provider := &countingAggregator{}
+	app := identityApp()
+	app.provider = provider
+	handler := app.routes()
+	definition := `"source":"` + demoSource + `","search":"west"`
+	code, response, body := matchingCount(t, handler, "ana", `{`+definition+`,"cachedOnly":true}`)
+	if code != http.StatusOK || response.Found == nil || *response.Found || response.Rows != 0 || provider.calls != 0 {
+		t.Fatalf("an uncounted definition is not found and not run: %d %s (calls %d)", code, body, provider.calls)
+	}
+	_, counted, _ := matchingCount(t, handler, "ana", `{`+definition+`}`)
+	code, response, body = matchingCount(t, handler, "ana", `{`+definition+`,"cachedOnly":true}`)
+	if code != http.StatusOK || response.Found == nil || !*response.Found || response.Rows != counted.Rows || !response.Cached || provider.calls != 1 {
+		t.Fatalf("a counted definition comes from the cache: %d %s (calls %d)", code, body, provider.calls)
+	}
+	if _, other, _ := matchingCount(t, handler, "ben", `{`+definition+`,"cachedOnly":true}`); other.Found == nil || *other.Found {
+		t.Error("another person's count is not theirs to read")
+	}
+}

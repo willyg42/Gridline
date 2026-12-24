@@ -51,6 +51,7 @@ import { registerGridEvents } from "./app/grid-events.js";
 import { registerPivotSelection } from "./app/pivot-selection.js";
 import { registerScrollRailEvents } from "./app/scroll-rail.js";
 import { registerContextMenuEvents } from "./app/context-menu.js";
+import { registerPivotContextMenu } from "./app/pivot-context-menu.js";
 import { registerToolbarEvents } from "./app/toolbar-events.js";
 import { registerShortcutSheet } from "./app/shortcuts.js";
 
@@ -90,6 +91,7 @@ registerGridEvents();
 registerPivotSelection();
 registerScrollRailEvents();
 registerContextMenuEvents();
+registerPivotContextMenu();
 registerColumnsPanelEvents();
 registerFilterEvents();
 bindUniqueRows();

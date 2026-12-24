@@ -387,7 +387,8 @@ happen. Anything else is a finding.
   cell shows `#NAME?`. Reload and the names are still there.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
-  an exact filtered count, clearly labelled as such.
+  an exact filtered count, clearly labelled as such. Reload the page: the same
+  count is shown again without clicking, and Query history lists no new count.
   A Net sales greater than 35000 condition reads *Net sales Greater than
   $35,000* on its chip.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
@@ -541,6 +542,11 @@ happen. Anything else is a finding.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
+  Right-click a value: Copy, Sort largest to smallest, Sort smallest to
+  largest, Show the rows behind this, Value field settings…, Pivot settings….
+  Sort largest to smallest orders the rows and is then greyed out; right-click
+  a label and Sort Z to A orders them by label. A real click on Copy copies
+  the cell.
   The formula bar shows the active value as a plain number (no float noise) or
   a label's text, and can't be typed into; leaving the pivot makes it typeable
   again, showing the grid's cell.

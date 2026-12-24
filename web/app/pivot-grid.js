@@ -26,6 +26,31 @@ export function sortPivotRows(measureIndex) {
 	actions.loadPivot();
 }
 
+// sortPivotRowsBy puts the rows in order of one value, largest ("desc") or
+// smallest first, as the right-click menu asks; a Top N or value rule keeps
+// its limit.
+export function sortPivotRowsBy(measureIndex, direction) {
+	if (measureIndex < 0) return;
+	const { labelSort, ...rest } = state.pivot;
+	const rule = state.pivot.rowRule;
+	state.pivot = { ...rest, rowRule: { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) } };
+	state.pivotResult = null;
+	actions.persistWorkbook();
+	actions.loadPivot();
+}
+
+// sortPivotLabelsTo puts the rows in order of their labels, A to Z ("asc") or Z to A.
+export function sortPivotLabelsTo(direction) {
+	const { labelSort, ...rest } = state.pivot;
+	const hadRule = Boolean(state.pivot.rowRule);
+	state.pivot = { ...rest, rowRule: null, labelSort: direction };
+	actions.persistWorkbook();
+	if (hadRule) {
+		state.pivotResult = null;
+		actions.loadPivot();
+	} else actions.render();
+}
+
 // sortPivotLabels cycles the row heading's sort (ascending, descending, off).
 // It orders the rows already returned; a ranking is dropped, since the two
 // orders cannot both apply.
@@ -426,7 +451,9 @@ export function renderPivotGrid() {
 				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key);
+				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				if (source && node.leaf) {
+					cell.dataset.drill = "";
 					cell.title = "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 				}
@@ -441,7 +468,11 @@ export function renderPivotGrid() {
 				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key);
-				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
+				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+				if (total && node.leaf) {
+					cell.dataset.drill = "";
+					cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
+				}
 				row.append(cell);
 			}
 		}

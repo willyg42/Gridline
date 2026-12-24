@@ -23,6 +23,10 @@ type matchingCountRequest struct {
 	SearchColumns     []string                     `json:"searchColumns,omitempty"`
 	Filters           []model.Filter               `json:"filters"`
 	CalculatedColumns []model.CalculatedColumnSpec `json:"calculatedColumns,omitempty"`
+	// CachedOnly answers from counts this server already holds and never
+	// reaches the warehouse, so a reopened worksheet can show the count it had
+	// without running it again. Not found is answered with found false.
+	CachedOnly bool `json:"cachedOnly,omitempty"`
 }
 
 type matchingCountResponse struct {
@@ -30,6 +34,8 @@ type matchingCountResponse struct {
 	Exact     bool  `json:"exact"`
 	Cached    bool  `json:"cached,omitempty"`
 	ElapsedMS int64 `json:"elapsedMs"`
+	// Found is false only for a cachedOnly request the cache could not answer.
+	Found *bool `json:"found,omitempty"`
 }
 
 func (app application) handleMatchingCount(w http.ResponseWriter, r *http.Request) {
@@ -47,10 +53,29 @@ func (app application) handleMatchingCount(w http.ResponseWriter, r *http.Reques
 	}
 	started := time.Now()
 	measure := model.AggregateMeasure{Function: "count"}
-	result, err := app.aggregate(r.Context(), model.AggregateSpec{
+	spec := model.AggregateSpec{
 		Source: request.Source, Search: request.Search, SearchColumns: request.SearchColumns, Filters: request.Filters, CalculatedColumns: request.CalculatedColumns,
 		Measures: []model.AggregateMeasure{measure}, Limit: 1,
-	})
+	}
+	if request.CachedOnly {
+		result, found, err := app.cachedAggregate(r.Context(), spec)
+		if err != nil {
+			app.writeProviderError(w, "count matching rows", err)
+			return
+		}
+		if !found {
+			writeJSON(w, http.StatusOK, matchingCountResponse{Found: new(false)})
+			return
+		}
+		rows, err := matchingRowsFrom(result, measure)
+		if err != nil {
+			app.writeProviderError(w, "count matching rows", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, matchingCountResponse{Rows: rows, Exact: true, Cached: true, ElapsedMS: time.Since(started).Milliseconds(), Found: new(true)})
+		return
+	}
+	result, err := app.aggregate(r.Context(), spec)
 	if err != nil {
 		app.writeProviderError(w, "count matching rows", err)
 		return
