@@ -969,7 +969,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   beside the pivot is empty. Calculated columns do not read pivots. A formula
   that reads a pivot cell, or GETPIVOTDATA, is shown in the format the pivot
   shows that value with (currency, Millions, a percentage), unless the cell has
-  a number format of its own.
+  a number format of its own. A formula that starts from such a cell, as
+  `=B2-C2` does from B2, shows B2's format too, a few cells deep.
 - **GETPIVOTDATA** reads a pivot value by what it is rather than where it
   sits, so a summary keeps the right number when the pivot is rearranged,
   sorted or gains rows:

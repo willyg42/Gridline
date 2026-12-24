@@ -324,6 +324,16 @@ export function measureForField(columnKey, isNumber, type = "") {
 	return { function: type === "percent" ? "average" : "sum", column: columnKey };
 }
 
+// summaryForNewField is the summary a value takes when its field changes:
+// the new field's own (Sum of an amount, Average of a percentage) when the
+// value still had the old field's, so a value moved from Labor % to Net sales
+// is a Sum, not an Average; a summary chosen on purpose (Max) stays.
+export function summaryForNewField(fn, from, to, typeOf) {
+	const isDefault = (key) => key && measureForField(key, true, typeOf(key)).function === fn;
+	if (!from || !to || from === to || !isDefault(from)) return fn;
+	return measureForField(to, true, typeOf(to)).function;
+}
+
 // isStartingCount says whether a value is the Count of Rows a new pivot starts
 // with, untouched: every setting blank or at its default.
 const startingCount = { function: "count", format: "automatic", showAs: "normal" };

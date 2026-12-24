@@ -649,6 +649,9 @@ happen. Anything else is a finding.
 - Sort a Region × month pivot from a Dec 2025 value (right-click › Sort
   largest to smallest): the ↓ sits on that Dec 2025 heading, and a scheduled
   Excel export of it lists the regions in the same order.
+- On a blank sheet, type two GETPIVOTDATA formulas in B2 and C2 and `=B2-C2`
+  in D2: D2 shows currency. In a pivot value's settings, change Labor % to
+  Net sales: Summarize with turns from Average to Sum.
 - Filter Status = Watch, then pivot Region against Sum of Net sales compared
   with SALES_TARGETS: only Midwest and Southwest show, and the grand-total
   target is theirs alone (about 92% attained).
