@@ -192,6 +192,9 @@ tags.
 
 ### Fixed
 
+- **Matching rows** shows a count already made for the same search and filters
+  after a reload, or on returning to that filter, from the server's cache and
+  without counting again, instead of "—".
 - A new Pivot worksheet asks for its fields until the first are chosen, instead
   of showing the table's rows as if they were the pivot.
 - Chart axes leave out a phrase every category starts with, such as "Week of",

@@ -46,18 +46,36 @@ const filter = { column: "REGION", operator: "equals", value: "West" };
 
 test("counting sends the structured definition and shows the exact answer", async () => {
 	setUp({ filters: [filter] });
-	const requests = fakeFetch(() => answer({ rows: 42, exact: true, elapsedMs: 9 }));
+	const requests = fakeFetch((request) => answer(request.body.cachedOnly ? { rows: 0, found: false } : { rows: 42, exact: true, elapsedMs: 9 }));
 	rowCount.renderMatchingCount();
 	assert.equal(elements.matchingMetric.hidden, false);
 	assert.equal(elements.matchingCountButton.textContent, "Count matches");
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(requests.length, 1, "showing the tile looks in the server's cache once");
+	assert.equal(requests[0].body.cachedOnly, true);
+	assert.equal(elements.matchingCount.textContent, "—", "nothing found there: still uncounted");
 	await rowCount.loadMatchingCount();
-	assert.equal(requests.length, 1);
-	assert.equal(requests[0].url, "/api/v1/matching-count");
-	assert.deepEqual(requests[0].body.filters, [filter]);
-	assert.equal(requests[0].body.source, "DB.S.T");
-	assert.ok(!JSON.stringify(requests[0].body).toLowerCase().includes("select "), "the browser never sends SQL");
+	assert.equal(requests.length, 2);
+	const count = requests[1];
+	assert.equal(count.url, "/api/v1/matching-count");
+	assert.equal(count.body.cachedOnly, undefined, "Count matches runs the count");
+	assert.deepEqual(count.body.filters, [filter]);
+	assert.equal(count.body.source, "DB.S.T");
+	assert.ok(!JSON.stringify(count.body).toLowerCase().includes("select "), "the browser never sends SQL");
 	assert.equal(elements.matchingCount.textContent, "42");
 	assert.equal(rowCount.currentMatching().rows, 42);
+});
+
+test("a count the server already holds is shown without counting again", async () => {
+	setUp({ filters: [{ ...filter, value: "East" }] });
+	const requests = fakeFetch((request) => answer(request.body.cachedOnly ? { rows: 7, exact: true, cached: true, elapsedMs: 0, found: true } : { rows: 99 }));
+	rowCount.renderMatchingCount();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(elements.matchingCount.textContent, "7");
+	assert.equal(rowCount.currentMatching().cached, true);
+	rowCount.renderMatchingCount();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(requests.length, 1, "asked once, and never as a count");
 });
 
 test("nothing is counted while no search or filter applies, and the tile is hidden", async () => {

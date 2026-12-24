@@ -69,7 +69,10 @@ the source table.
   column into the middle of an open group adds it to the group, and dragging it
   away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
-  applies, **Matching rows** counts the rows it selects when you ask.
+  applies, **Matching rows** counts the rows it selects when you ask. A count
+  already made for the same search and filters comes back by itself after a
+  reload, or when you return to that filter, without running again (until the
+  app is restarted).
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
