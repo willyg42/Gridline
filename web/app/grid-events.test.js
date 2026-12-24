@@ -268,6 +268,22 @@ test("typing a character on a cell starts editing it with that character", () =>
 	}
 });
 
+test("an input method's first key press replaces the cell and lets the composed text through", () => {
+	setUp();
+	elements.formula.value = "Southeast";
+	const press = key("Process", { keyCode: 229 });
+	events.onGridKeydown(press);
+	assert.equal(press.prevented, 0, "the browser still delivers the composition");
+	assert.equal(elements.formula.value, "");
+	assert.equal(elements.formula.focused, 1);
+	assert.equal(state.formulaEditing, true);
+	for (const later of [key("Process", { keyCode: 229, isComposing: true }), key("Process", { keyCode: 229, ctrlKey: true })]) {
+		setUp();
+		events.onGridKeydown(later);
+		assert.equal(state.formulaEditing, false, JSON.stringify(later));
+	}
+});
+
 test("Delete and Backspace clear the selected range", () => {
 	setUp();
 	state.values = {};
