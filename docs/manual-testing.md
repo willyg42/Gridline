@@ -711,6 +711,9 @@ happen. Anything else is a finding.
 - Select a pivot value, focus the Number format menu and press ArrowDown three
   times, then click the value and press Ctrl+Z: the format before the menu
   comes back in one step.
+- With Update automatically off, add a value in the Pivot panel and close it
+  without Update: a message says the changes are kept, reopening shows them,
+  and the message's Update applies them.
 - On a blank sheet named Worksheet 2 type 100, 200 and 50 in A1:A3 and
   `=SUM('Worksheet 2'!A:A)` in A4: A4 shows `#CYCLE!`, and
   `=SUM('Worksheet 2'!A1:A3)` in A5 shows 350.

@@ -137,7 +137,10 @@ export function openPivotValueSettings(index) {
 function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");
-	state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+	// Changes left without Update on this worksheet are still waiting.
+	const kept = pendingDraft?.sheetId === state.activeWorksheetId && pendingDraft.pivot === JSON.stringify(state.pivot) ? pendingDraft.draft : null;
+	pendingDraft = null;
+	state.pivotDraft = kept || draftFromPivot(state.pivot, pivotActive());
 	// The other table compared with is this pivot's own, not the last one's.
 	elements.pivotOtherSource.dataset.chosen = comparedSource(state.pivotDraft) || "";
 	elements.pivotPanel.hidden = false;
@@ -149,8 +152,40 @@ function openPivotPanel() {
 	elements.pivotFieldSearch.focus();
 }
 
+// unappliedDraft says whether a draft holds changes Update would apply: one
+// that can be applied and differs from the pivot shown, or any that can be
+// applied when no pivot is built yet.
+function unappliedDraft(draft) {
+	if (!draft || !state.pivot || draftProblem(draft)) return false;
+	const unbuilt = !state.pivot.rows?.length && !state.pivot.columns?.length;
+	return unbuilt || !draftIsApplied(draft, state.pivot);
+}
+
+// pendingDraft is a draft the panel was closed on before Update: changes are
+// kept for its worksheet, as a field list with updates deferred keeps them,
+// and opening the panel there again shows them still waiting.
+let pendingDraft = null;
+
 function closePivotPanel() {
 	if (elements.pivotValueDialog?.open) elements.pivotValueDialog.close();
+	const draft = state.pivotDraft;
+	const wasOpen = !elements.pivotPanel.hidden;
+	pendingDraft = null;
+	if (wasOpen && unappliedDraft(draft)) {
+		const sheetId = state.activeWorksheetId;
+		// Kept against the pivot as it is: a change made meanwhile (a sort from the
+		// grid, an undo) means the kept changes no longer apply to it.
+		pendingDraft = { sheetId, draft, pivot: JSON.stringify(state.pivot) };
+		actions.showToast("Pivot changes not applied yet: they are kept in the Pivot panel", {
+			label: "Update",
+			run: () => {
+				if (state.activeWorksheetId !== sheetId || pendingDraft?.draft !== draft || pendingDraft.pivot !== JSON.stringify(state.pivot)) return;
+				state.pivotDraft = draft;
+				pendingDraft = null;
+				applyPivot();
+			},
+		});
+	}
 	elements.pivotPanel.hidden = true;
 	undockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.toggle("active", pivotActive());
@@ -586,6 +621,8 @@ function renderPivotPanel() {
 	elements.pivotLeafLimit.value = String(leafCap(draft));
 	renderPivotCost();
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
+	// Changes not applied yet can be thrown away, back to the pivot shown.
+	if (elements.discardPivot) elements.discardPivot.hidden = !unappliedDraft(draft);
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
 	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then click Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
@@ -1156,6 +1193,12 @@ export function registerPivotEvents() {
 		draftChanged();
 	});
 	elements.applyPivot.addEventListener("click", () => applyPivot());
+	elements.discardPivot?.addEventListener("click", () => {
+		clearTimeout(liveTimer);
+		pendingDraft = null;
+		state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+		renderPivotPanel();
+	});
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
 }
