@@ -10,6 +10,9 @@ import { pointAtActiveCell } from "./grid-a11y.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { renderProtection } from "./protection.js";
+import { indexToLetters } from "./formula-columns.js";
+import { pivotGridFromCells, rememberPivotValues } from "./pivot-values.js";
+import { activeWorksheet } from "./workbook-access.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -153,11 +156,13 @@ export function renderPivotSelection() {
 		return;
 	}
 	const cells = currentGrid();
+	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);
 	if (!selection || !size.rows || !size.columns) {
 		selection = null;
 		pointAtActiveCell(null);
 		elements.formula.value = "";
+		if (elements.reference) elements.reference.value = "";
 		elements.selectionSummary.textContent = idleSummary;
 		return;
 	}
@@ -180,8 +185,24 @@ export function renderPivotSelection() {
 	active?.classList.add("active-cell");
 	pointAtActiveCell(active || null);
 	elements.formula.value = formulaBarText(active);
+	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
 	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values)).join("  ·  ");
+}
+
+// pivotCellReference is a pivot cell's address as the name box shows it: the
+// pivot laid out from A1, its heading rows first, as other spreadsheets
+// place a pivot on its own sheet.
+export function pivotCellReference(position, headingRows = 1) {
+	if (!position) return "";
+	return `${indexToLetters(position.column)}${headingRows + position.row + 1}`;
+}
+
+function blockReference(anchor, focus, headingRows) {
+	const block = blockOf(anchor, focus);
+	const first = pivotCellReference({ row: block.top, column: block.left }, headingRows);
+	if (block.top === block.bottom && block.left === block.right) return first;
+	return `${first}:${pivotCellReference({ row: block.bottom, column: block.right }, headingRows)}`;
 }
 
 // formulaBarText is what the formula bar shows for a pivot cell: a value as
@@ -191,6 +212,21 @@ export function formulaBarText(cell) {
 	if (!cell) return "";
 	const number = cell.dataset.value === undefined || cell.dataset.value === "" ? Number.NaN : Number(cell.dataset.value);
 	return Number.isFinite(number) ? String(Number(number.toPrecision(15))) : cellText(cell);
+}
+
+// rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
+// sheets that refer to it (=Pivot!B2).
+function rememberDrawnPivot(cells) {
+	const sheet = activeWorksheet();
+	if (!sheet?.id) return;
+	const valueOf = (cell) => {
+		const raw = cell.dataset?.value;
+		const number = raw === undefined || raw === "" ? Number.NaN : Number(raw);
+		// A row-field heading has no label of its own; its text is the field.
+		return { text: cellText(cell) || cell.textContent.trim(), ...(Number.isFinite(number) ? { value: number } : {}) };
+	};
+	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
+	rememberPivotValues(sheet.id, pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
 }
 
 function select(anchor, focus = anchor) {

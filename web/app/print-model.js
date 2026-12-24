@@ -21,7 +21,7 @@ export function validPrint(source) {
 	return {
 		paper: Object.hasOwn(paperSizes, settings.paper) ? settings.paper : printDefaults.paper,
 		orientation: ["auto", "portrait", "landscape"].includes(settings.orientation) ? settings.orientation : printDefaults.orientation,
-		fit: ["width", "actual"].includes(settings.fit) ? settings.fit : printDefaults.fit,
+		fit: ["width", "page", "actual"].includes(settings.fit) ? settings.fit : printDefaults.fit,
 		headings: settings.headings !== false,
 		gridlines: settings.gridlines !== false,
 		rowNumbers: settings.rowNumbers === true,
@@ -64,6 +64,29 @@ export function fitScale(settings, tableWidth, orientation) {
 	if (tableWidth <= room) return 1;
 	// A couple of pixels spare, for borders drawn at the edge.
 	return Math.max(smallestFitScale, Math.floor((room - 2) / tableWidth * 1000) / 1000);
+}
+
+// printableHeight is the height, in CSS pixels, a page leaves inside its margins.
+export function printableHeight(paper, orientation) {
+	const size = paperSizes[paper] || paperSizes.letter;
+	const down = orientation === "landscape" ? size.width : size.height;
+	return Math.floor((down - printMargin * 2) * cssPixelsPerInch);
+}
+
+// Fit to one page shrinks as far as it must: the person asked for one page.
+export const smallestPageScale = 0.1;
+
+// pageFitScale is how much to shrink the whole printout (title, table and
+// charts, `width` by `height` pixels) so it prints on one page: 1 when it
+// fits already.
+export function pageFitScale(settings, width, height, orientation) {
+	const { paper } = validPrint(settings);
+	if (!(width > 0) || !(height > 0)) return 1;
+	// A couple of pixels spare, for borders drawn at the edge.
+	const across = (printableWidth(paper, orientation) - 2) / width;
+	const down = (printableHeight(paper, orientation) - 2) / height;
+	const scale = Math.min(1, across, down);
+	return scale >= 1 ? 1 : Math.max(smallestPageScale, Math.floor(scale * 1000) / 1000);
 }
 
 // pageRule is the CSS @page rule for the paper and orientation.

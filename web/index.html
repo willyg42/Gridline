@@ -163,6 +163,21 @@
           <div class="toolbar-left">
             <button class="tool-button" id="columnsButton"><span>▤</span> Columns</button>
             <button class="tool-button" id="filterButton"><span>⌁</span> Filter</button>
+            <details class="file-menu views-menu" id="viewsMenu">
+              <summary class="tool-button" id="viewsMenuButton" aria-haspopup="menu" title="Saved views: a sort, filters and search kept by name"><span>☰</span> <span id="viewsMenuLabel">Views</span></summary>
+              <div class="file-menu-list views-menu-list" id="viewsMenuList" role="menu" aria-label="Saved views">
+                <div class="menu-heading">Saved views</div>
+                <div class="saved-views-list" id="savedViewsList"></div>
+                <p class="menu-note" id="savedViewsEmpty">None yet. Save the sort, filters and search on screen to come back to them.</p>
+                <div class="menu-separator" role="separator"></div>
+                <button class="menu-item" id="saveViewButton" type="button" role="menuitem">Save current view…</button>
+                <button class="menu-item" id="updateViewButton" type="button" role="menuitem" hidden>Update view</button>
+                <button class="menu-item" id="renameViewButton" type="button" role="menuitem" hidden>Rename view…</button>
+                <button class="menu-item" id="deleteViewButton" type="button" role="menuitem" hidden>Delete view</button>
+                <div class="menu-separator" role="separator"></div>
+                <button class="menu-item" id="showAllRowsButton" type="button" role="menuitem">Show all rows</button>
+              </div>
+            </details>
 			<button class="tool-button" id="pivotButton"><span>▦</span> Pivot</button>
 			<button class="tool-button" id="chartButton"><span>▥</span> Chart</button>
             <div class="divider"></div>
@@ -207,7 +222,7 @@
             <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
             <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
             <button id="conditionalFormatButton" class="format-icon-button" type="button" title="Conditional formatting: color cells that meet a rule" aria-label="Conditional formatting">◧</button>
-            <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
+            <button id="clearFormattingButton" class="clear-formatting" type="button" aria-label="Clear formatting" title="Clear formatting">Clear<span class="wide-only"> formatting</span></button>
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
           </div>
           <div class="toolbar-right">
@@ -564,7 +579,11 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
+		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
+		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>
+		</div>
 		<ol class="run-history-list" id="runHistoryList"></ol>
 		<p class="run-history-empty" id="runHistoryEmpty" hidden>Nothing has run on this table yet.</p>
 		<div class="value-dialog-actions"><button class="button ghost" id="runHistoryClose" type="button">Close</button></div>
@@ -801,6 +820,20 @@
 	  <div class="shortcut-list" id="shortcutList"></div>
 	</dialog>
 
+	<dialog class="go-to-dialog" id="savedViewDialog" aria-labelledby="savedViewDialogTitle">
+	  <form id="savedViewForm">
+		<h2 id="savedViewDialogTitle">Save view</h2>
+		<p id="savedViewDialogNote">Keeps the sort, filters and search on screen under a name, with this table in the workbook.</p>
+		<label>Name
+		  <input id="savedViewName" autocomplete="off" maxlength="60" required>
+		</label>
+		<div class="go-to-hint" id="savedViewHint" role="alert"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="cancelSavedViewButton" type="button">Cancel</button>
+		  <button class="button primary" id="submitSavedViewButton" type="submit">Save</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog" id="goToDialog" aria-labelledby="goToDialogTitle">
 	  <form id="goToForm">
 		<h2 id="goToDialogTitle">Go to</h2>
@@ -946,7 +979,7 @@
 			<select id="printOrientation"><option value="auto">Automatic</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
 		  </label>
 		  <label>Scaling
-			<select id="printFit"><option value="width">Fit all columns on one page</option><option value="actual">Actual size</option></select>
+			<select id="printFit"><option value="width">Fit all columns on one page</option><option value="page">Fit to one page</option><option value="actual">Actual size</option></select>
 		  </label>
 		</div>
 		<div class="print-options">
@@ -969,8 +1002,18 @@
 		<label>Note
 		  <textarea id="noteText" rows="5" spellcheck="true"></textarea>
 		</label>
+		<div class="note-fields">
+		  <label>Owner
+			<input id="noteOwner" autocomplete="off" spellcheck="false" maxlength="60" list="noteOwnerOptions" placeholder="Who follows it up">
+		  </label>
+		  <label>Status
+			<select id="noteStatus"><option value="open">Open</option><option value="done">Done</option></select>
+		  </label>
+		</div>
+		<datalist id="noteOwnerOptions"></datalist>
 		<div class="go-to-hint" id="noteHint" role="status"></div>
 		<div class="go-to-actions">
+		  <button class="button ghost note-list-open" id="noteListOpenButton" type="button">All notes…</button>
 		  <button class="button ghost note-delete" id="noteDeleteButton" type="button">Delete note</button>
 		  <button class="button ghost" id="noteCancelButton" type="button">Cancel</button>
 		  <button class="button primary" type="submit">Save</button>
@@ -978,6 +1021,30 @@
 	  </form>
 	</dialog>
 	<div class="note-popover" id="notePopover" role="tooltip" hidden></div>
+	<dialog class="go-to-dialog name-manager-dialog note-list-dialog" id="noteListDialog" aria-labelledby="noteListTitle" aria-describedby="noteListSummary">
+	  <form id="noteListForm" method="dialog">
+		<h2 id="noteListTitle">Notes</h2>
+		<p id="noteListSummary"></p>
+		<div class="note-fields">
+		  <label>Status
+			<select id="noteListStatus"><option value="open">Open</option><option value="done">Done</option><option value="all">All</option></select>
+		  </label>
+		  <label>Owner
+			<select id="noteListOwner"></select>
+		  </label>
+		</div>
+		<p class="name-manager-empty" id="noteListEmpty" hidden></p>
+		<div class="note-list-scroll">
+		  <table class="name-manager-table note-list-table" id="noteListTable">
+			<thead><tr><th scope="col">Cell</th><th scope="col">Column</th><th scope="col">Note</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+			<tbody id="noteListRows"></tbody>
+		  </table>
+		</div>
+		<div class="go-to-actions">
+		  <button class="button primary" id="noteListCloseButton" type="submit">Close</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog name-manager-dialog" id="nameManagerDialog" aria-labelledby="nameManagerTitle">
 	  <form id="nameManagerForm">
 		<h2 id="nameManagerTitle">Name Manager</h2>

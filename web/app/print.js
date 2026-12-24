@@ -17,7 +17,7 @@ import { selectionBounds } from "./grid-selection.js";
 import { showsNullMarker } from "./loading-model.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
-import { fitScale, orientationFor, pageRule, printScopeNote, printSubtitle, savedPrint, validPrint } from "./print-model.js";
+import { fitScale, orientationFor, pageFitScale, pageRule, printScopeNote, printSubtitle, savedPrint, validPrint } from "./print-model.js";
 import { showToast } from "./toast.js";
 
 const rowNumberWidth = 48;
@@ -260,7 +260,16 @@ export function buildPrintView(settings, useSelection = false) {
 	document.body.append(view);
 	const width = Math.ceil(built.table.getBoundingClientRect().width);
 	const widest = charts ? Math.max(...[...charts.children].map((card) => Math.ceil(card.getBoundingClientRect().width))) : 0;
+	const height = Math.ceil(view.getBoundingClientRect().height);
 	view.classList.remove("print-measuring");
+	if (settings.fit === "page") {
+		// One page: everything shrinks together, as far across and down as it must.
+		const across = Math.max(width, widest);
+		const orientation = orientationFor(settings, across);
+		const scale = pageFitScale(settings, across, height, orientation);
+		if (scale < 1) view.style.zoom = String(scale);
+		return { view, rule: pageRule(settings.paper, orientation), orientation, scale, width };
+	}
 	const orientation = orientationFor(settings, width);
 	const scale = fitScale(settings, width, orientation);
 	if (scale < 1) holder.style.zoom = String(scale);

@@ -267,3 +267,20 @@ test("on a table without row keys, showing, hiding or moving columns keeps a cel
 	assert.equal(older in state.values, false);
 	assert.equal(values.formulaCellKey(1, 1) in state.values, true);
 });
+
+test("the notes list finds a note's cell, or says why it cannot", () => {
+	setUp();
+	state.notes = { [`b${sep}net`]: { text: "Check", owner: "Sam", status: "open" }, [`a${sep}other`]: "Plain" };
+	assert.equal(values.noteForCell(1, 0), "Check", "the text, whatever the shape");
+	assert.deepEqual(values.storedNoteForCell(1, 0), { text: "Check", owner: "Sam", status: "open" });
+	assert.equal(values.storedNoteForCell(2, 0), null);
+	assert.deepEqual(values.noteLocation(`b${sep}net`), { row: 1, column: 0 }, "a loaded row");
+	assert.deepEqual(values.noteLocation(`b${sep}gone`), { reason: "Its column is not shown" });
+	assert.deepEqual(values.noteLocation(`zz${sep}net`), { reason: "Its row is not loaded" });
+	assert.equal(values.noteColumnLabel(`a${sep}other`), "Other");
+	setUp({ rowIds: undefined });
+	const view = values.rowIdentity(0).split("\u001e")[0];
+	assert.deepEqual(values.noteLocation(`${view}\u001eposition:5000${sep}other`), { globalRow: 5000, column: 1 }, "a row of this view that is not loaded");
+	assert.deepEqual(values.noteLocation(`${view}\u001eoffset:4999${sep}other`), { globalRow: 5000, column: 1 }, "offsets count from zero");
+	assert.deepEqual(values.noteLocation(`view:other\u001eposition:5${sep}net`), { reason: "Written with another sort, filter or search" });
+});
