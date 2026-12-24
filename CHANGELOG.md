@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- Opening the Pivot panel clears its field search, so the previous search no
+  longer hides fields.
 - Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
   calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
   down to the last row used in them, instead of failing as an invalid formula.
