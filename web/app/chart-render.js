@@ -10,6 +10,7 @@ import { state } from "./state.js";
 import {
 	axisTicks, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
+	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
 
 function svgElement(name, attributes = {}) {
@@ -107,6 +108,46 @@ function renderCartesianChart(body, chart, data, title) {
 	}
 	body.append(svg);
 	appendChartLegend(body, data);
+	appendChartTruncation(body, data);
+}
+
+// renderWaterfallChart draws each row as a step up or down from where the
+// last one ended, joined by thin connectors, and a Total bar at the end.
+function renderWaterfallChart(body, chart, data, title) {
+	const waterfall = waterfallData(data);
+	const scale = cartesianScale(chart.size, waterfall);
+	const svg = svgElement("svg", { viewBox: `0 0 ${scale.width} ${scale.height}`, role: "img", "aria-label": title });
+	for (const tick of axisTicks(scale)) {
+		svg.append(svgElement("line", { x1: scale.plot.left, y1: tick.y, x2: scale.width - scale.plot.right, y2: tick.y, class: "chart-grid-line" }));
+		const label = svgElement("text", { x: scale.plot.left - 6, y: tick.y + 3, "text-anchor": "end", class: "chart-axis-label" });
+		label.textContent = chartValueText(tick.value, waterfall.measure, true);
+		svg.append(label);
+	}
+	const { marks, connectors } = waterfallMarks(waterfall, scale);
+	for (const connector of connectors) svg.append(svgElement("line", { x1: connector.x1, y1: connector.y, x2: connector.x2, y2: connector.y, class: "chart-waterfall-connector" }));
+	for (const bar of marks) {
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: bar.color, class: `chart-mark chart-waterfall-${bar.kind}`, tabindex: 0 });
+		const caption = svgElement("title");
+		caption.textContent = waterfallTitle(waterfall, bar);
+		mark.append(caption);
+		// A row's bar opens the rows behind it; the Total, the rows behind them all.
+		const path = bar.kind === "total" ? [] : waterfall.categories[bar.categoryIndex].path || [];
+		mark.addEventListener("click", () => drillThroughPivot(path));
+		svg.append(mark);
+		if (bar.label) {
+			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": "middle", class: "chart-data-label" });
+			text.textContent = waterfallLabelText(bar, waterfall.measure);
+			svg.append(text);
+		}
+	}
+	svg.append(svgElement("line", { x1: scale.plot.left, y1: scale.baseline, x2: scale.width - scale.plot.right, y2: scale.baseline, class: "chart-zero-line" }));
+	for (const label of waterfallCategoryLabels(waterfall, scale)) {
+		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "middle", class: "chart-axis-label" });
+		text.textContent = label.text;
+		svg.append(text);
+	}
+	body.append(svg);
+	appendChartLegend(body, waterfall);
 	appendChartTruncation(body, data);
 }
 
@@ -274,5 +315,6 @@ export function renderChartBody(body, chart, matrix, title) {
 	if (view.kind === "pie") renderPieChart(body, chart, data, title);
 	else if (view.kind === "scatter") renderScatterChart(body, chart, data, title);
 	else if (data.config.type === "horizontal_bar") renderHorizontalBarChart(body, chart, data, title);
+	else if (data.config.type === "waterfall") renderWaterfallChart(body, chart, data, title);
 	else renderCartesianChart(body, chart, data, title);
 }

@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Waterfall charts**: each pivot row's total steps up or down from the last,
+  joined by connectors, to a Total bar, with signed labels. **First value is
+  the starting balance** draws a bridge, such as budget to actual.
 - A format chosen with a whole column selected covers every row of the table,
   including rows loaded later, for source and calculated columns alike.
 - A calculated column's header menu offers **Filter this column…** when

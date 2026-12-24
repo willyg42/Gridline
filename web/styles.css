@@ -954,6 +954,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-card svg { width: 100%; height: 100%; overflow: visible; }
 .chart-grid-line { stroke: var(--grey-95); stroke-width: 1; }
 .chart-zero-line { stroke: var(--blue-54); stroke-width: 1; }
+/* The thin step from the end of one waterfall bar to the start of the next. */
+.chart-waterfall-connector { stroke: var(--grey-76); stroke-width: 1; stroke-dasharray: 2 2; }
 .chart-axis-label { fill: var(--blue-54); font: 9px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }

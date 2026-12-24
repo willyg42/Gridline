@@ -84,11 +84,17 @@ export function chartDrillPath(data, categoryIndex, seriesIndex) {
 export const isPie = (type) => type === "pie" || type === "donut";
 export function legendVisible(data) {
 	if (!data.config.showLegend || data.config.type === "kpi") return false;
+	if (data.steps) return true;
 	return isPie(data.config.type) ? data.categories.length >= 1 : data.series.length >= 2;
 }
 
 // legendItems are the names and colors the legend lists.
 export function legendItems(data) {
+	// A waterfall names what its colours mean, for the kinds of bar it draws.
+	if (data.steps) {
+		const kinds = new Set(data.steps.map((step) => (step.kind === "start" ? "total" : step.kind)));
+		return ["increase", "decrease", "total"].filter((kind) => kinds.has(kind)).map((kind) => ({ label: waterfallKindLabels[kind], color: waterfallColors[kind] }));
+	}
 	const items = isPie(data.config.type) ? data.categories : data.series;
 	// A value measured on the right-hand axis says so, as the scales differ.
 	return items.map((item, index) => ({ label: item.secondary ? `${item.label} (right axis)` : item.label, color: paletteColor(index), ...(item.line ? { line: true } : {}) }));
@@ -215,7 +221,7 @@ export function cartesianScale(size, data) {
 	const plot = { left: 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: 42 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
-	const plotted = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
+	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
 	// A target line is always in view, even above every bar.
 	const values = plotted.length && Number.isFinite(data.config.target) ? [...plotted, data.config.target] : plotted;
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
@@ -355,6 +361,90 @@ export function stackedBarMarks(data, scale) {
 		});
 	});
 	return marks;
+}
+
+// --- Waterfall --------------------------------------------------------------
+
+// The colours of a waterfall's bars: rises and falls in the gain and loss
+// colours numbers use, starting and ending balances in the first series colour.
+export const waterfallColors = { start: "var(--series-1)", increase: "var(--positive)", decrease: "var(--negative)", total: "var(--series-1)" };
+export const waterfallKindLabels = { start: "Start", increase: "Increase", decrease: "Decrease", total: "Total" };
+
+// waterfallData turns a chart's data into a waterfall: each row's total is a
+// step up or down from where the last one ended, and a Total bar at the end
+// stands on zero at the sum. With "First value is the starting balance" the
+// first row is a bar of its own from zero, as in a bridge from budget to actual.
+// A row with no value is left out of the running total.
+export function waterfallData(data) {
+	const fromStart = data.config.waterfallStart === true;
+	let running = 0;
+	const steps = [];
+	data.totals.forEach((value, categoryIndex) => {
+		if (value === null) return;
+		if (fromStart && !steps.length) {
+			running = value;
+			steps.push({ categoryIndex, kind: "start", from: 0, to: value, value });
+			return;
+		}
+		const from = running;
+		running += value;
+		steps.push({ categoryIndex, kind: value >= 0 ? "increase" : "decrease", from, to: running, value });
+	});
+	const totalIndex = data.categories.length;
+	steps.push({ categoryIndex: totalIndex, kind: "total", from: 0, to: running, value: running });
+	return {
+		...data,
+		categories: [...data.categories, { key: "\u001etotal", label: waterfallKindLabels.total, path: [], total: true }],
+		series: [{ key: "waterfall", label: data.series[0]?.label || "", path: [], measure: data.measure, values: [...data.totals, running] }],
+		steps,
+	};
+}
+
+// waterfallMarks places a waterfall's bars, with a thin connector from the end
+// of each bar to the start of the next. A label is the change, signed
+// (+$1.2M, −$0.4M), or the balance on a start or total bar.
+export function waterfallMarks(data, scale) {
+	const barWidth = Math.max(1, Math.min(scale.categoryWidth * .6, 48));
+	const marks = data.steps.map((step) => {
+		const x = scale.plot.left + scale.categoryWidth * step.categoryIndex + (scale.categoryWidth - barWidth) / 2;
+		const top = scale.yFor(Math.max(step.from, step.to));
+		const bottom = scale.yFor(Math.min(step.from, step.to));
+		const height = Math.max(1, bottom - top);
+		// A label sits past the end a bar points to: above a rise, below a fall.
+		const below = step.kind === "increase" || step.kind === "decrease" ? step.to < step.from : step.value < 0;
+		return {
+			...step, x, y: top, width: barWidth, height, color: waterfallColors[step.kind],
+			label: showsLabel(data, scale) ? { x: x + barWidth / 2, y: below ? top + height + 10 : top - 4 } : null,
+		};
+	});
+	const connectors = marks.slice(0, -1).map((mark, index) => ({ x1: mark.x + mark.width, x2: marks[index + 1].x, y: scale.yFor(mark.to) }));
+	return { marks, connectors };
+}
+
+// waterfallCategoryLabels are the names under a waterfall's bars, as any
+// chart's, except that the Total is always named: when names are skipped for
+// room, the one nearest it gives way.
+export function waterfallCategoryLabels(data, scale) {
+	const labels = categoryLabels(data, scale);
+	const total = { x: scale.plot.left + scale.categoryWidth * (data.categories.length - .5), y: scale.height - 19, text: waterfallKindLabels.total };
+	if (labels.at(-1)?.text === total.text && Math.abs(labels.at(-1).x - total.x) < 1) return labels;
+	return [...labels.slice(0, -1).filter((label) => total.x - label.x >= 60), total];
+}
+
+// waterfallLabelText is a bar's label: a change with its sign, or a balance.
+export function waterfallLabelText(step, measure) {
+	if (step.kind === "start" || step.kind === "total") return chartValueText(step.value, measure, true);
+	const text = chartValueText(Math.abs(step.value), measure, true);
+	return step.value < 0 ? `\u2212${text}` : `+${text}`;
+}
+
+// waterfallTitle is a bar's hover text: "West · Increase: $1,234 (running total $5,678)".
+export function waterfallTitle(data, step) {
+	const label = data.categories[step.categoryIndex]?.label ?? "";
+	const value = chartValueText(step.value, data.measure);
+	if (step.kind === "total") return `${label}: ${value}`;
+	if (step.kind === "start") return `${label} · ${waterfallKindLabels.start}: ${value}`;
+	return `${label} · ${waterfallKindLabels[step.kind]}: ${step.value < 0 ? "\u2212" : "+"}${chartValueText(Math.abs(step.value), data.measure)} (running total ${chartValueText(step.to, data.measure)})`;
 }
 
 function arcPoint(cx, cy, radius, angle) {

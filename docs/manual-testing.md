@@ -525,6 +525,13 @@ happen. Anything else is a finding.
   134.1%, as the cells do, not 118% beside 134.1%.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Rows Region, Sum of Net sales, chart type Waterfall with data labels: six
+  green rises joined by dotted connectors, each labelled +$6.1T, then a blue
+  Total of $36.8T level with the top of the last rise; the legend reads
+  Increase, Total. Pointing at a rise says its change and running total. Edit
+  it and tick First value is the starting balance: Central becomes a blue bar
+  from zero. The option is hidden for other chart types. With 13 or more rows
+  in a narrow card, names thin out but Total is always named.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line

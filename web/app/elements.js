@@ -402,6 +402,8 @@ export const elements = {
 	chartAlsoAsLabel: document.querySelector("#chartAlsoAsLabel"),
 	chartSecondaryAxis: document.querySelector("#chartSecondaryAxis"),
 	chartSecondaryAxisLabel: document.querySelector("#chartSecondaryAxisLabel"),
+	chartWaterfallStart: document.querySelector("#chartWaterfallStart"),
+	chartWaterfallStartLabel: document.querySelector("#chartWaterfallStartLabel"),
 	chartYMeasureLabel: document.querySelector("#chartYMeasureLabel"),
 	chartCategories: document.querySelector("#chartCategories"),
 	chartSeries: document.querySelector("#chartSeries"),
