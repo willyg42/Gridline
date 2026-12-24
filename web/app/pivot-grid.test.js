@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { pivotPendingText, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { pivotPendingText, pivotRuleKey, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -54,4 +54,18 @@ test("a change too small to show reads as no change, unmarked", () => {
 	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% U");
 	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% F");
 	assert.equal(varianceText("0.5%", { amount: 0.005, favourable: null }).text, "+0.5%");
+});
+
+test("each pivot value has its own colour-rule key, a plain one keeping the saved key", () => {
+	const key = "__aggregate__sum__net_sales";
+	const plain = { function: "sum", column: "net_sales" };
+	const named = { ...plain, name: "Sales", format: "currency" };
+	const change = { ...plain, showAs: "percent_difference_previous" };
+	const average = { ...plain, showAs: "moving_average", window: 4 };
+	assert.equal(pivotRuleKey(key, plain), `pivot:${key}`);
+	assert.equal(pivotRuleKey(key, named), `pivot:${key}`, "a name or format is not another value");
+	assert.equal(pivotRuleKey(key), `pivot:${key}`);
+	const keys = [plain, change, average].map((measure) => pivotRuleKey(key, measure));
+	assert.equal(new Set(keys).size, 3, JSON.stringify(keys));
+	assert.equal(pivotRuleKey(key, { ...change }), keys[1], "stable");
 });
