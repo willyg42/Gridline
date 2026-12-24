@@ -473,9 +473,10 @@
 		// own total is all of its row), or a difference from another value or
 		// from the row before. A difference from the previous column has none,
 		// so it is blank.
+		// An outer row (a region over its months) uses its subtotal.
 		function shownRowTotal(measure, rowKey) {
 			const key = aggregateKey(measure);
-			const total = rowTotals.get(rowKey);
+			const total = rowTotals.get(rowKey) ?? parentTotals.get(rowKey);
 			const value = total?.[key];
 			const kind = measure?.showAs;
 			if (!kind || kind === "normal") return value;

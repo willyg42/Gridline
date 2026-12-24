@@ -592,6 +592,9 @@ happen. Anything else is a finding.
 - Export a pivot by month with a Millions value and an attainment value as
   Excel: months open as dates, the value as millions and attainment as a
   percentage.
+- Pivot Region and Month with an attainment value (% of another value) and
+  sort it smallest to largest: the regions come in order of their attainment,
+  and the months within each.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

@@ -311,6 +311,9 @@ tags.
 
 ### Fixed
 
+- Sorting a pivot by a value shown as a percentage or difference (such as
+  attainment) now orders the outer groups (regions) by their subtotals too,
+  not only the rows inside each group.
 - Money and percentage columns are written as numbers in Excel, JSON Lines
   and Parquet exports, so an exported revenue column can be added up. They
   were written as text.

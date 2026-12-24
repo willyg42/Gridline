@@ -353,13 +353,14 @@ function ruleType(measure, type) {
 // shownValueOrder puts the rows in order of the value they are ranked by as it
 // is shown, when it is shown as something other than its amount (a %
 // difference from the target, a share of the total): Snowflake ordered them by
-// the amount. Rows within each group are re-ordered; a group whose rows show
-// no value for it keeps Snowflake's order.
+// the amount. The groups are ordered by their subtotals as shown, and the rows
+// within each group by theirs; a level that shows no value for it keeps
+// Snowflake's order.
 export function shownValueOrder(rows, matrix, labelSort) {
 	const rule = state.pivot?.rowRule;
 	const measure = matrix.measures[rule?.measureIndex];
 	if (labelSort || !rule?.direction || !measure?.showAs || measure.showAs === "normal") return rows;
-	return sortRowNodesByValue(rows, (node) => (node.children.length ? null : matrix.shownRowTotal(measure, node.key)), rule.direction);
+	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
 }
 
 export function renderPivotGrid() {
