@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot compared with a targets table, and filtered by a field that table
+  lacks (Status = Watch), keeps the targets to the regions it shows, so its
+  grand-total attainment is right, instead of adding every other region's
+  target.
 - An Excel pivot export, and a pivot's sheet in a scheduled pack, keeps the
   rows in the order the pivot shows them: by the value it is sorted by (under
   the column sorted from, or in total) or by its labels Z to A.

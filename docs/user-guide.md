@@ -753,7 +753,10 @@ starts it again.
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A
   combination only the other table has, such as a target for a month with no
-  sales, gets a row of its own. When a row field has no match (Status in a
+  sales, gets a row of its own, unless this table is filtered or searched by
+  something the other table cannot be (Status = Watch over a targets table
+  without a status): then the other table is kept to the rows this pivot has,
+  so its totals, and a grand total's attainment, cover the same regions. When a row field has no match (Status in a
   targets table) but the row fields above it do (Region, Month), the other
   table's values show on the subtotal rows of those fields and are blank on
   the Status rows, and the banner and panel say so; such a pivot's exports
@@ -763,7 +766,7 @@ starts it again.
   field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
   They cannot be ranked by, or limited with **Only rows where**. Search applies
-  only to this table. One other table at a time; choosing **No other table**
+  only to this table, which keeps the other to its rows as above. One other table at a time; choosing **No other table**
   takes its values off. A partial first or last month is not like for like
   with a whole month's target.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
