@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { pivotPendingText, pivotRuleKey, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -76,4 +76,16 @@ test("each pivot value has its own colour-rule key, a plain one keeping the save
 	const keys = [plain, change, average].map((measure) => pivotRuleKey(key, measure));
 	assert.equal(new Set(keys).size, 3, JSON.stringify(keys));
 	assert.equal(pivotRuleKey(key, { ...change }), keys[1], "stable");
+});
+
+test("rows sorted by one column's values keep the rows with nothing there last", () => {
+	const leaf = (key, value) => ({ key, value, children: [] });
+	const rows = [leaf("a", 5), leaf("b", null), leaf("c", 9), leaf("d", 1)];
+	const order = (direction) => sortByColumnValue(rows, (node) => node.value, direction).map((node) => node.key).join("");
+	assert.equal(order("desc"), "cadb");
+	assert.equal(order("asc"), "dacb", "a blank stays last smallest first too");
+	const groups = [{ key: "g1", value: 2, children: [leaf("x", 1), leaf("y", 3)] }, { key: "g2", value: 7, children: [] }];
+	const sorted = sortByColumnValue(groups, (node) => node.value, "desc");
+	assert.deepEqual(sorted.map((node) => node.key), ["g2", "g1"]);
+	assert.deepEqual(sorted[1].children.map((node) => node.key), ["y", "x"], "the rows in a group are sorted too");
 });

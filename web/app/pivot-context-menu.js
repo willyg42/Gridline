@@ -11,6 +11,7 @@ import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
 import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
 import { openNoteEditor } from "./cell-notes.js";
+import { activeColumnSort } from "./pivot-draft.js";
 
 // pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
 // or "other"; measure is the value's index (or -1), drill whether the cell
@@ -61,7 +62,7 @@ function run(id, cell, measure) {
 		const copied = document.execCommand?.("copy");
 		document.removeEventListener("copy", write, { capture: true });
 		if (!copied) showToast("Press Ctrl+C to copy the selected cells");
-	} else if (id === "sort-desc" || id === "sort-asc") sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc");
+	} else if (id === "sort-desc" || id === "sort-asc") sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc", cell.pivotColumn || null);
 	else if (id === "label-asc" || id === "label-desc") sortPivotLabelsTo(id === "label-asc" ? "asc" : "desc");
 	else if (id === "drill") {
 		const button = cell.querySelector(".pivot-drill, button[aria-label^='Show underlying rows']");
@@ -85,7 +86,9 @@ function onContextMenu(event) {
 	event.preventDefault();
 	const about = describe(cell);
 	const rule = state.pivot.rowRule;
-	const sorted = { measure: rule && !rule.limit && !rule.operator ? rule.measureIndex : -1, direction: rule?.direction, labels: state.pivot.labelSort || "" };
+	// Rows sorted by another column's values are not "in this order" for this one.
+	const sameColumn = (activeColumnSort(state.pivot)?.key || "") === (cell.pivotColumn?.key || "");
+	const sorted = { measure: rule && !rule.limit && !rule.operator && sameColumn ? rule.measureIndex : -1, direction: rule?.direction, labels: state.pivot.labelSort || "" };
 	const rect = cell.getBoundingClientRect();
 	const x = event.clientX || rect.left + 12;
 	const y = event.clientY || rect.bottom;

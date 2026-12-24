@@ -132,10 +132,14 @@ const measureTypes = new Set(["number", "currency", "percent"]);
 // rowAbout names a row by up to three of its columns that say what it is (text
 // and dates, left to right, not amounts): "Order ID ORD-1 · Business date
 // 2026-10-27 · Region Central". `columns` are the shown columns, each
-// { key, label, type }; `values` the row's values by key.
-export function rowAbout(columns, values) {
+// { key, label, type }; `values` the row's values by key; `ownKey` the
+// column of the note's own cell, named first when it says what the row is.
+export function rowAbout(columns, values, ownKey = "") {
 	const parts = [];
-	for (const column of columns || []) {
+	// The note's own cell comes first, so a note on a restaurant names it.
+	const own = (columns || []).find((column) => column.key === ownKey);
+	const ordered = own ? [own, ...columns.filter((column) => column !== own)] : columns || [];
+	for (const column of ordered) {
 		if (parts.length === 3) break;
 		if (measureTypes.has(column.type) || column.calculated) continue;
 		const value = values?.[column.key];
