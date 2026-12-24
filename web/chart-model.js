@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function chartModelFactory() {
 	"use strict";
 
-	const chartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"]);
+	const chartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi", "waterfall"]);
 	// Charts that draw more than one value as series of their own.
 	const multipleValueTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	const maximumAlsoMeasures = 3;
@@ -54,8 +54,12 @@
 			} } : {}),
 			// A target line across the plot at one amount, such as a quota.
 			...(targetTypes.has(source.type) && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { target: Number(source.target) } : {}),
+			// Bars at or above the target in one colour and those below it in another.
+			...(["bar", "horizontal_bar"].includes(source.type) && source.targetColors === true && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { targetColors: true } : {}),
 			// The vertical axis's bounds, when set by hand; otherwise worked out.
 			...axisBounds(source),
+			// A waterfall whose first row is a starting balance, not a change.
+			...(source.type === "waterfall" && source.waterfallStart === true ? { waterfallStart: true } : {}),
 		};
 	}
 
@@ -156,7 +160,7 @@
 			const plain = automatic && matrix.valueType?.(key) === "currency" ? { ...item, format: "currency" } : item;
 			return matrix.shownAsPercent?.(item) ? { ...item, format: "percent", decimals: percentDecimals } : plain;
 		};
-		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 100, 30));
+		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 400, 30));
 		const maxSeries = Math.floor(clamp(limits.maxSeries, 1, 30, 12));
 		const leaves = leafNodes(matrix.rows);
 		// Sorted before the limit is applied, so a long list keeps its largest.

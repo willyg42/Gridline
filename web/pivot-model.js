@@ -249,12 +249,17 @@
 			const cutReason = "The pivot stopped at its cell limit before these periods; raise the limit to see this";
 			const within = (from, to) => series.filter((entry) => entry.item.start >= from && entry.item.start <= to);
 			const total = (from, to) => within(from, to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0);
+			// Each value also names the other periods it drew on (`drew`, their lines),
+			// so a period the data covers only in part can be flagged on the values it
+			// moves, not only its own.
+			const others = (entries) => entries.filter((entry) => entry.line !== line).map((entry) => entry.line);
 			if (kind === "priorYear" || kind === "diffFromPriorYear" || kind === "percentDiffFromPriorYear") {
 				const covered = earliest <= item.start - item.lastYear;
 				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span);
 				const prior = before ? valueAt(before.line, other, aggKey) : covered ? 0 : null;
 				if (prior === null) return { reason: "The pivot does not go back a year" };
-				return kind === "priorYear" ? { value: prior } : { value: valueAt(line, other, aggKey), base: prior };
+				const drew = before ? [before.line] : [];
+				return kind === "priorYear" ? { value: prior, drew } : { value: valueAt(line, other, aggKey), base: prior, drew };
 			}
 			// A moving average is the mean of this period and the ones before it, of
 			// the same length. A period missing from the pivot had no rows, so it adds
@@ -269,11 +274,11 @@
 				const values = window.map((entry) => valueAt(entry.line, other, aggKey)).filter((value) => value !== null);
 				const count = additive(aggKey) ? periods : values.length;
 				if (!count) return { reason: "No values in these periods" };
-				return { value: values.reduce((sum, value) => sum + value, 0) / count };
+				return { value: values.reduce((sum, value) => sum + value, 0) / count, drew: others(window) };
 			}
 			if (!additive(aggKey)) return { reason: "Running totals need a Sum or Count value" };
 			// A running total adds up every period of the pivot up to this one.
-			if (kind === "runningTotal") return unread(within(earliest, item.start)) ? { reason: cutReason } : { value: total(earliest, item.start) };
+			if (kind === "runningTotal") return unread(within(earliest, item.start)) ? { reason: cutReason } : { value: total(earliest, item.start), drew: others(within(earliest, item.start)) };
 			let from;
 			if (kind === "yearToDate") from = item.yearStart;
 			else if (kind === "quarterToDate") from = item.quarterStart;
@@ -283,7 +288,7 @@
 			const reaches = item.unit === "day" ? earliest < from + item.span : earliest <= from;
 			if (!reaches) return { reason: kind === "trailingTwelveMonths" ? "The pivot has less than twelve months before this period" : "The pivot does not reach back to the start of the period" };
 			if (unread(within(from, item.start))) return { reason: cutReason };
-			return { value: total(from, item.start) };
+			return { value: total(from, item.start), drew: others(within(from, item.start)) };
 		};
 		return { axis, problem: "", compute, rowTotalColumn };
 	}

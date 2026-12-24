@@ -10,6 +10,7 @@ export function scanKind(what) {
 	const text = String(what);
 	if (["Column statistics", "Totalling a column", "Totalling the whole table", "Totalling the selection"].includes(text)) return "Columns";
 	if (["Totalling whole columns", "Looking values up across the table"].includes(text)) return "Formulas";
+	if (text === "Building a pivot") return "Pivots";
 	return text;
 }
 
@@ -18,6 +19,7 @@ export function scanScope(what) {
 	const kind = scanKind(what);
 	if (kind === "Columns") return "column statistics and totals";
 	if (kind === "Formulas") return "whole-column formulas";
+	if (kind === "Pivots") return "pivots, and changes to them,";
 	return String(what).toLocaleLowerCase();
 }
 

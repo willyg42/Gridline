@@ -8,8 +8,9 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor,
+	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
+	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
 
 function svgElement(name, attributes = {}) {
@@ -70,30 +71,38 @@ function appendDataLabel(svg, position, value, data, seriesIndex) {
 function renderCartesianChart(body, chart, data, title) {
 	const scale = cartesianScale(chart.size, data);
 	const svg = svgElement("svg", { viewBox: `0 0 ${scale.width} ${scale.height}`, role: "img", "aria-label": title });
-	for (const tick of axisTicks(scale)) {
+	// Tick labels take as many decimals as it needs to tell them apart.
+	const ticks = axisTicks(scale);
+	const tickTexts = axisTickTexts(ticks.map((tick) => tick.value), data.measure);
+	ticks.forEach((tick, index) => {
 		svg.append(svgElement("line", { x1: scale.plot.left, y1: tick.y, x2: scale.width - scale.plot.right, y2: tick.y, class: "chart-grid-line" }));
 		const label = svgElement("text", { x: scale.plot.left - 6, y: tick.y + 3, "text-anchor": "end", class: "chart-axis-label" });
-		label.textContent = chartValueText(tick.value, data.measure, true);
+		label.textContent = tickTexts[index];
 		svg.append(label);
-	}
-	for (const tick of secondaryTicks(scale)) {
+	});
+	const rightTicks = secondaryTicks(scale);
+	const rightTexts = rightTicks.length ? axisTickTexts(rightTicks.map((tick) => tick.value), scale.secondary.measure) : [];
+	rightTicks.forEach((tick, index) => {
 		const label = svgElement("text", { x: tick.x, y: tick.y + 3, "text-anchor": "start", class: "chart-axis-label chart-axis-secondary" });
-		label.textContent = chartValueText(tick.value, scale.secondary.measure, true);
+		label.textContent = rightTexts[index];
 		svg.append(label);
-	}
+	});
 	if (data.config.type === "bar" || data.config.type === "stacked_bar") {
 		const bars = data.config.type === "bar" ? barMarks(data, scale) : stackedBarMarks(data, scale);
 		for (const bar of bars) {
-			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
+			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data, bar.seriesIndex);
 		}
 	}
 	// A line chart's lines, or the values a bar chart draws as lines over its bars.
+	// Points closer than a marker's width draw as the line alone; each keeps an
+	// unseen mark to hover or focus for its value.
+	const dense = denseMarkers(scale, data);
 	for (const line of linePoints(data, scale)) {
 		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
 		for (const point of line.points) {
-			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: "chart-mark", tabindex: 0 });
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: dense ? "chart-mark chart-mark-quiet" : "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
 			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}
@@ -118,19 +127,60 @@ function renderCartesianChart(body, chart, data, title) {
 	appendChartTruncation(body, data);
 }
 
+// renderWaterfallChart draws each row as a step up or down from where the
+// last one ended, joined by thin connectors, and a Total bar at the end.
+function renderWaterfallChart(body, chart, data, title) {
+	const waterfall = waterfallData(data);
+	const scale = cartesianScale(chart.size, waterfall);
+	const svg = svgElement("svg", { viewBox: `0 0 ${scale.width} ${scale.height}`, role: "img", "aria-label": title });
+	for (const tick of axisTicks(scale)) {
+		svg.append(svgElement("line", { x1: scale.plot.left, y1: tick.y, x2: scale.width - scale.plot.right, y2: tick.y, class: "chart-grid-line" }));
+		const label = svgElement("text", { x: scale.plot.left - 6, y: tick.y + 3, "text-anchor": "end", class: "chart-axis-label" });
+		label.textContent = chartValueText(tick.value, waterfall.measure, true);
+		svg.append(label);
+	}
+	const { marks, connectors } = waterfallMarks(waterfall, scale);
+	for (const connector of connectors) svg.append(svgElement("line", { x1: connector.x1, y1: connector.y, x2: connector.x2, y2: connector.y, class: "chart-waterfall-connector" }));
+	for (const bar of marks) {
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: bar.color, class: `chart-mark chart-waterfall-${bar.kind}`, tabindex: 0 });
+		const caption = svgElement("title");
+		caption.textContent = waterfallTitle(waterfall, bar);
+		mark.append(caption);
+		// A row's bar opens the rows behind it; the Total, the rows behind them all.
+		const path = bar.kind === "total" ? [] : waterfall.categories[bar.categoryIndex].path || [];
+		mark.addEventListener("click", () => drillThroughPivot(path));
+		svg.append(mark);
+		if (bar.label) {
+			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": "middle", class: "chart-data-label" });
+			text.textContent = waterfallLabelText(bar, waterfall.measure);
+			svg.append(text);
+		}
+	}
+	svg.append(svgElement("line", { x1: scale.plot.left, y1: scale.baseline, x2: scale.width - scale.plot.right, y2: scale.baseline, class: "chart-zero-line" }));
+	for (const label of waterfallCategoryLabels(waterfall, scale)) {
+		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "middle", class: "chart-axis-label" });
+		text.textContent = label.text;
+		svg.append(text);
+	}
+	body.append(svg);
+	appendChartLegend(body, waterfall);
+	appendChartTruncation(body, data);
+}
+
 // renderHorizontalBarChart draws bars along a value axis at the bottom, with
 // the categories down the left, for long names or a ranking read top down.
 function renderHorizontalBarChart(body, chart, data, title) {
 	const layout = horizontalBarLayout(chart.size, data);
 	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
-	for (const tick of layout.ticks) {
+	const valueTexts = axisTickTexts(layout.ticks.map((tick) => tick.value), data.measure);
+	for (const [index, tick] of layout.ticks.entries()) {
 		svg.append(svgElement("line", { x1: tick.x, y1: layout.plot.top, x2: tick.x, y2: layout.axisY, class: "chart-grid-line" }));
 		const label = svgElement("text", { x: tick.x, y: layout.axisY + 13, "text-anchor": "middle", class: "chart-axis-label" });
-		label.textContent = chartValueText(tick.value, data.measure, true);
+		label.textContent = valueTexts[index];
 		svg.append(label);
 	}
 	for (const bar of layout.bars) {
-		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark", tabindex: 0 });
 		appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 		if (bar.label) {
 			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": bar.label.anchor, class: "chart-data-label" });
@@ -282,5 +332,6 @@ export function renderChartBody(body, chart, matrix, title) {
 	if (view.kind === "pie") renderPieChart(body, chart, data, title);
 	else if (view.kind === "scatter") renderScatterChart(body, chart, data, title);
 	else if (data.config.type === "horizontal_bar") renderHorizontalBarChart(body, chart, data, title);
+	else if (data.config.type === "waterfall") renderWaterfallChart(body, chart, data, title);
 	else renderCartesianChart(body, chart, data, title);
 }

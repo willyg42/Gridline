@@ -236,7 +236,8 @@ test("the same period a year earlier, and the change from it", () => {
 	const column = matrix.columns[0];
 	assert.match(series.compute("priorYear", east[3], column, key).reason, /go back a year/);
 	assert.equal(series.compute("priorYear", east[12], column, key).value, 100);
-	assert.deepEqual(series.compute("percentDiffFromPriorYear", east[13], column, key), { value: 1400, base: 200 });
+	const change = series.compute("percentDiffFromPriorYear", east[13], column, key);
+	assert.deepEqual([change.value, change.base, change.drew.map((line) => line.path.at(-1).value)], [1400, 200, ["2025-02-01"]]);
 });
 
 test("a running total adds every period up to this one; a moving average is the mean of the last few", () => {
@@ -402,4 +403,18 @@ test("a value from another table is keyed apart from the same summary of this ta
 	const own = aggregateKey({ function: "sum", column: "net_sales" });
 	const other = aggregateKey({ function: "sum", column: "net_sales", from: "DEMO.PUBLIC.SALES_TARGETS" });
 	assert.equal(other, `__from__${own}`);
+});
+
+test("a value worked out along the time field names the other periods it drew on", () => {
+	const months = [["2026-01-01", 1], ["2026-02-01", 2], ["2026-03-01", 3], ["2026-04-01", 4]];
+	const { matrix, key, series } = monthlyPivot(months);
+	const column = matrix.columns[0];
+	const east = leavesOf(matrix.rows).filter((node) => node.path[0].value === "East");
+	const drewOn = (kind, node) => (series.compute(kind, node, column, key).drew || []).map((line) => line.path.at(-1).value);
+	assert.deepEqual(drewOn("movingAverage3", east[3]), ["2026-02-01", "2026-03-01"], "the two months before, not April itself");
+	assert.deepEqual(drewOn("yearToDate", east[2]), ["2026-01-01", "2026-02-01"]);
+	assert.deepEqual(drewOn("runningTotal", east[0]), [], "the first month draws on nothing else");
+	const year = monthlyPivot(Array.from({ length: 14 }, (_, index) => [`${2025 + Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}-01`, index + 1]));
+	const yearEast = leavesOf(year.matrix.rows).filter((node) => node.path[0].value === "East");
+	assert.deepEqual((year.series.compute("diffFromPriorYear", yearEast[12], year.matrix.columns[0], year.key).drew || []).map((line) => line.path.at(-1).value), ["2025-01-01"], "the same month last year");
 });

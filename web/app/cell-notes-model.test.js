@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyNoteChanges, cleanNote, noteLimit, notePreview } from "./cell-notes-model.js";
+import { applyNoteChanges, cleanNote, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
 
 test("a note is trimmed, keeps its lines, and is cut at the limit", () => {
 	assert.equal(cleanNote("  Checked with finance \r\n refund pending  "), "Checked with finance \n refund pending");
@@ -21,4 +21,54 @@ test("note changes go either way, and an empty note removes the entry", () => {
 test("a preview is the first line, shortened", () => {
 	assert.equal(notePreview("First line\nsecond"), "First line");
 	assert.equal(notePreview("abcdefghij", 5), "abcd…");
+});
+
+
+test("a note with no owner, still open, is kept as its text alone", () => {
+	assert.equal(storedNote("  Call the store  "), "Call the store");
+	assert.equal(storedNote({ text: "Call the store", owner: " ", status: "open" }), "Call the store");
+	assert.deepEqual(storedNote({ text: "Call the store", owner: "  Priya   Shah ", status: "open" }), { text: "Call the store", owner: "Priya Shah", status: "open" });
+	assert.deepEqual(storedNote({ text: "Call the store", status: "done" }), { text: "Call the store", owner: "", status: "done" });
+	assert.equal(storedNote({ text: "  ", owner: "Priya" }), null, "no text, no note, whoever owns it");
+	assert.equal(storedNote(null), null);
+	assert.equal(cleanOwner("x".repeat(ownerLimit + 5)).length, ownerLimit);
+	assert.equal(noteStatus({ text: "a", status: "closed" }), "open", "an unknown state reads as open");
+});
+
+test("either shape reads the same way, and changes between them undo cleanly", () => {
+	assert.equal(noteText("plain"), "plain");
+	assert.equal(noteText({ text: "kept" }), "kept");
+	assert.equal(noteText(42), "");
+	assert.ok(sameNote("a", { text: "a", owner: "", status: "open" }));
+	assert.ok(!sameNote("a", { text: "a", status: "done" }));
+	const notes = { a: "Check refund" };
+	const changes = [{ key: "a", previous: "Check refund", next: { text: "Check refund", owner: "Sam", status: "done" } }];
+	applyNoteChanges(notes, changes, "next");
+	assert.deepEqual(notes.a, { text: "Check refund", owner: "Sam", status: "done" });
+	applyNoteChanges(notes, changes, "previous");
+	assert.equal(notes.a, "Check refund");
+	assert.equal(notePreview({ text: "First\nsecond", owner: "Sam" }), "First");
+});
+
+test("the owner and state read in a few words", () => {
+	assert.equal(noteMeta("plain"), "");
+	assert.equal(noteMeta({ text: "a", owner: "Priya", status: "open" }), "Priya · Open");
+	assert.equal(noteMeta({ text: "a", owner: "", status: "done" }), "Done");
+});
+
+test("the notes list keeps open notes first and filters by state and owner", () => {
+	const notes = {
+		k1: { text: "Recount stock", owner: "sam", status: "done" },
+		k2: "No owner yet",
+		k3: { text: "Call the DM", owner: "Priya", status: "open" },
+		k4: { text: "Price check", owner: "Sam", status: "open" },
+		k5: "   ",
+	};
+	assert.deepEqual(noteEntries(notes).map((entry) => entry.key), ["k2", "k3", "k4", "k1"]);
+	assert.deepEqual(noteEntries(notes, { status: "open" }).map((entry) => entry.key), ["k2", "k3", "k4"]);
+	assert.deepEqual(noteEntries(notes, { status: "done" }).map((entry) => entry.key), ["k1"]);
+	assert.deepEqual(noteEntries(notes, { owner: "SAM" }).map((entry) => entry.key), ["k4", "k1"], "an owner matches ignoring case");
+	assert.deepEqual(noteEntries(notes, { owner: "none" }).map((entry) => entry.key), ["k2"]);
+	assert.deepEqual(noteOwners(notes), ["Priya", "sam"], "each owner once, as first written");
+	assert.deepEqual(noteCounts(notes), { open: 3, done: 1 });
 });

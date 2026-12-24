@@ -35,7 +35,7 @@ const explanations = {
 	},
 	"#N/A": {
 		summary: "did not find the value it looked up.",
-		detail: "XLOOKUP, VLOOKUP and MATCH found no matching row. With whole columns such as A:A they search every row in the filters and search on screen; with a range, only its cells. XLOOKUP's fourth argument gives a value to show instead.",
+		detail: "XLOOKUP, VLOOKUP and MATCH found no matching row. With whole columns such as A:A they search every row in the filters and search on screen; with a range, only its cells. XLOOKUP's fourth argument gives a value to show instead. A reference to a pivot on another sheet is #N/A until that pivot has been drawn since the workbook opened: open its sheet once.",
 	},
 	"#BUSY!": {
 		summary: "is being worked out in Snowflake.",

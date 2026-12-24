@@ -13,6 +13,7 @@ import { actions } from "./actions.js";
 import { rowsInWords } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -857,7 +858,7 @@ export async function loadPivot() {
 	}
 }
 
-function applyPivot({ keepOpen = false } = {}) {
+async function applyPivot({ keepOpen = false } = {}) {
 	clearTimeout(liveTimer);
 	const draft = state.pivotDraft;
 	const problem = draftProblem(draft);
@@ -865,6 +866,12 @@ function applyPivot({ keepOpen = false } = {}) {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
+	// A pivot groups every row the filters leave, as a whole-column total does,
+	// so on a very large table it asks first, by the same rule. Sorting,
+	// collapsing or refreshing a pivot already agreed to does not ask again.
+	const question = largeScanQuestion("Building a pivot");
+	if (question && !(await askLargeScan(question))) return;
+	if (state.pivotDraft !== draft) return;
 	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();

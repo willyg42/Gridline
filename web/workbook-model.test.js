@@ -226,7 +226,7 @@ test("a workbook survives a round trip through a file", () => {
 		calculatedColumns: [{ key: "__calculated__x", name: "X", expression: "=[a]*2", type: "number" }],
 		conditionalFormats: [{ id: "r1", column: "net", condition: "greater_than", value: "10", style: "green" }, "not a rule", null],
 		validations: [{ column: "status", kind: "list", items: ["Open", "Closed"], onInvalid: "warn" }, "not a rule", { kind: "whole" }],
-		notes: { "row-1\u001fnet": "Checked" },
+		notes: { "row-1\u001fnet": "Checked", "row-2\u001fnet": { text: "Call the DM", owner: "Priya", status: "done", extra: true }, "row-3\u001fnet": { owner: "No text" }, "row-4\u001fnet": { text: "Odd", status: "closed" } },
 	}] }] }, sequentialIDs());
 	const text = workbookToFileText(workbook, new Date("2026-12-05T10:00:00Z"));
 	const file = JSON.parse(text);
@@ -247,6 +247,9 @@ test("a workbook survives a round trip through a file", () => {
 	assert.deepEqual(connectedTableForWorksheet(normalizeWorkbook(null).worksheets[0]).conditionalFormats, [], "a new table has no rules");
 	assert.deepEqual(table.validations, [{ column: "status", kind: "list", items: ["Open", "Closed"], onInvalid: "warn" }], "validation rules are kept and anything that is not one is dropped");
 	assert.equal(table.notes["row-1\u001fnet"], "Checked");
+	assert.deepEqual(table.notes["row-2\u001fnet"], { text: "Call the DM", owner: "Priya", status: "done" }, "an owner and state are kept");
+	assert.equal(table.notes["row-3\u001fnet"], undefined, "a note with no text is dropped");
+	assert.equal(table.notes["row-4\u001fnet"].status, "open", "an unknown state reads as open");
 	assert.deepEqual(connectedTableForWorksheet(normalizeWorkbook(null).worksheets[0]).validations, [], "a new table has no validation rules");
 });
 
@@ -485,4 +488,21 @@ test("a worksheet keeps its protection and what it still allows", () => {
 	const saved = serializeWorkbook(normalizeWorkbook(workbook({ calculated: true })));
 	assert.deepEqual(saved.worksheets[0].protection, { formats: false, calculated: true }, "saving keeps it");
 	assert.deepEqual(normalizeWorkbook(JSON.parse(JSON.stringify(saved))).worksheets[0].protection, { formats: false, calculated: true }, "and loading it back");
+});
+
+test("a table's named views are kept through saving and reading back, shaped and at most twenty", () => {
+	const sheet = createWorksheet(1, sequentialIDs());
+	const table = connectedTableForWorksheet(sheet);
+	assert.deepEqual(table.savedViews, []);
+	table.savedViews = [
+		{ id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } },
+		{ id: "", name: "No id", definition: {} },
+		{ id: "v2", name: "Bad definition", definition: [] },
+		...Array.from({ length: 30 }, (_, index) => ({ id: `x${index}`, name: `Extra ${index}`, definition: {} })),
+	];
+	const saved = serializeWorkbook({ version: WORKBOOK_VERSION, activeWorksheetId: sheet.id, worksheets: [sheet] });
+	const views = connectedTableForWorksheet(normalizeWorkbook(saved).worksheets[0]).savedViews;
+	assert.equal(views.length, 20);
+	assert.deepEqual(views[0], { id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } });
+	assert.ok(!views.some((view) => view.name === "No id" || view.name === "Bad definition"));
 });

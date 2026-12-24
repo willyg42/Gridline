@@ -160,12 +160,16 @@
 		const source = String(text || "");
 		if (!source) return { state: "idle", message: mode === "calculated" ? "Enter = to build a full-dataset calculated column." : "Enter = to create a formula for loaded worksheet cells." };
 		if (!source.startsWith("=")) return { state: "error", position: 0, message: "Formulas must start with =" };
+		// A quoted sheet name ('Pivot (2)'!B2) may hold brackets and words that
+		// are not functions: it is blanked out, keeping every position, before
+		// brackets and function names are checked.
+		const scanned = source.replace(/'(?:[^']|'')*'(?=!)/g, (name) => " ".repeat(name.length));
 		const stack = [];
 		let quoted = false;
-		for (let index = 1; index < source.length; index += 1) {
-			const character = source[index];
+		for (let index = 1; index < scanned.length; index += 1) {
+			const character = scanned[index];
 			if (character === '"') {
-				if (quoted && source[index + 1] === '"') { index += 1; continue; }
+				if (quoted && scanned[index + 1] === '"') { index += 1; continue; }
 				quoted = !quoted;
 				continue;
 			}
@@ -193,7 +197,9 @@
 			}
 		}
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
-		for (const match of source.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
+		// Function names outside quoted text.
+		const unquoted = scanned.replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length));
+		for (const match of unquoted.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
 			const name = match[1].toUpperCase();
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);

@@ -1,6 +1,6 @@
 // Smoke test: sorting, filters and filter groups, and value suggestions.
 // Run on its own with: node scripts/smoke/sort-filter.mjs
-import { assert, fresh, runFeature, step } from "./harness.mjs";
+import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "sort-filter";
 
@@ -257,6 +257,61 @@ export async function run(page, baseUrl) {
 		await page.until("$('cellReference').value === 'A7' && $('findStatus').textContent === 'Row 7'", "an earlier match, going up", 20000);
 		await page.eval("$('findInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
 		await page.until("$('findBar').hidden", "the bar to close");
+	});
+
+	await step("saves the sort and search as a named view, switches back to it, and keeps it", async () => {
+		const search = (text) => page.eval(`$('searchInput').value = ${JSON.stringify(text)}; fire($('searchInput'), 'input'); true`);
+		const openMenu = () => page.eval("$('viewsMenu').open = true; true");
+		await search("Southeast");
+		await page.eval("sortColumn('Net sales')");
+		await page.until("dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Southeast')) && document.querySelector('#filterChips .sort-chip')?.textContent.includes('Net sales')", "Southeast sorted by net sales");
+		await openMenu();
+		await page.until("!$('savedViewsEmpty').hidden", "the empty list");
+		await page.eval("$('saveViewButton').click(); true");
+		await page.until("$('savedViewDialog').open && $('savedViewName').value === 'View 1'", "the name dialog");
+		await page.eval("$('savedViewName').value = 'Southeast DM'; $('savedViewForm').requestSubmit(); true");
+		await page.until("!$('savedViewDialog').open && $('viewsMenuLabel').textContent === 'Southeast DM'", "the view named on its button");
+		// A second view of every row, and a name already used is refused.
+		await search("");
+		await page.until("$('viewsMenuLabel').textContent === 'Views' && dataRows().length > 3 && !dataRows().every((tr) => tr.textContent.includes('Southeast'))", "every region again, and the button back to Views");
+		await page.eval("sortColumn('Net sales')");
+		await page.until("document.querySelector('#filterChips .sort-chip')?.textContent.includes('Net sales') && $('viewsMenuLabel').textContent === 'Views'", "sorted the other way");
+		await openMenu();
+		await page.eval("$('saveViewButton').click(); $('savedViewName').value = 'southeast dm'; $('savedViewForm').requestSubmit(); true");
+		await page.until("$('savedViewDialog').open && /already a view/.test($('savedViewHint').textContent)", "a name already used refused");
+		await page.eval("$('savedViewName').value = 'Everything'; $('savedViewForm').requestSubmit(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Everything'", "the second view");
+		// Choosing the first shows its rows; Ctrl+Z goes back.
+		await openMenu();
+		const listed = await page.eval("[...$('savedViewsList').querySelectorAll('.saved-view-item')].map((item) => [item.querySelector('.saved-view-name').textContent, item.querySelector('small').textContent, item.getAttribute('aria-checked')])");
+		assert(listed.length === 2 && listed[0][0] === "Southeast DM" && /search “Southeast”/.test(listed[0][1]) && /sorted by Net sales/.test(listed[0][1]) && listed[1][2] === "true", `both views listed, the one on screen ticked: ${JSON.stringify(listed)}`);
+		await page.eval("$('savedViewsList').querySelector('.saved-view-item').click(); true");
+		await page.until("$('searchInput').value === 'Southeast' && $('viewsMenuLabel').textContent === 'Southeast DM' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Southeast'))", "the Southeast view's rows");
+		await page.eval("$('gridWrap').focus(); $('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })); true");
+		await page.until("$('searchInput').value === '' && $('viewsMenuLabel').textContent === 'Everything'", "Ctrl+Z back to the rows before");
+		// Kept with the workbook.
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("dataRows().length > 3 && $('viewsMenuLabel').textContent === 'Everything'", "the views after a reload");
+		// Rename, then delete and undo.
+		await openMenu();
+		await page.eval("$('savedViewsList').querySelector('.saved-view-item').click(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Southeast DM' && $('searchInput').value === 'Southeast'", "the Southeast view again");
+		await openMenu();
+		await page.eval("$('renameViewButton').click(); true");
+		await page.until("$('savedViewDialog').open && $('savedViewName').value === 'Southeast DM'", "the rename dialog");
+		await page.eval("$('savedViewName').value = 'Southeast district'; $('savedViewForm').requestSubmit(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Southeast district'", "the renamed view");
+		await openMenu();
+		await page.eval("$('deleteViewButton').click(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Views' && /Deleted view Southeast district/.test($('toast').textContent)", "the view deleted");
+		await page.eval("$('toast').querySelector('button').click(); true");
+		await page.until("$('viewsMenuLabel').textContent === 'Southeast district'", "Undo puts it back");
+		// Show all rows clears the sort, filters and search.
+		await openMenu();
+		await page.eval("$('showAllRowsButton').click(); true");
+		await page.until("$('searchInput').value === '' && !document.querySelector('#filterChips .sort-chip') && cellText(0, 0) === 'ORD-0000000001'", "every row in table order");
 	});
 }
 
