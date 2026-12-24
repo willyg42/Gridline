@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
+  so a weekly trend around a large figure need not start at zero.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels

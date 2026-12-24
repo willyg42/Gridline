@@ -13,6 +13,9 @@
 	const secondaryAxisTypes = new Set(["bar", "line"]);
 	// Charts with a value axis, which a target line can cross.
 	const targetTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
+	// Charts whose value axis runs up the side, which can be given fixed bounds.
+	const axisBoundTypes = new Set(["bar", "stacked_bar", "line"]);
+	const finiteOrNull = (value) => (value !== null && value !== "" && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null);
 
 	function clamp(value, minimum, maximum, fallback) {
 		const number = Number(value);
@@ -51,7 +54,19 @@
 			} } : {}),
 			// A target line across the plot at one amount, such as a quota.
 			...(targetTypes.has(source.type) && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { target: Number(source.target) } : {}),
+			// The vertical axis's bounds, when set by hand; otherwise worked out.
+			...axisBounds(source),
 		};
+	}
+
+	// axisBounds is the minimum and maximum set for a chart's vertical axis.
+	// A pair that leaves no room (a minimum at or above the maximum) is dropped.
+	function axisBounds(source) {
+		if (!axisBoundTypes.has(source.type)) return {};
+		const axisMin = finiteOrNull(source.axisMin);
+		const axisMax = finiteOrNull(source.axisMax);
+		if (axisMin !== null && axisMax !== null && axisMin >= axisMax) return {};
+		return { ...(axisMin !== null ? { axisMin } : {}), ...(axisMax !== null ? { axisMax } : {}) };
 	}
 
 	// measureIdentity names a pivot value by what it works out and how it is

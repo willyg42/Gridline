@@ -602,6 +602,11 @@
 		  <label><input id="chartShowLabels" type="checkbox"> Show data labels</label>
 		</div>
 		<label id="chartTargetLabel">Target line <input id="chartTarget" type="text" inputmode="decimal" autocomplete="off" placeholder="None, or an amount such as 25,000"></label>
+		<fieldset class="chart-axis-bounds" id="chartAxisBounds">
+		  <legend>Vertical axis</legend>
+		  <label>Minimum <input id="chartAxisMin" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
+		  <label>Maximum <input id="chartAxisMax" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
+		</fieldset>
 		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 8 series are rendered. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>

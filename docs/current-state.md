@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Chart axis bounds (`axisMin`/`axisMax` in `web/chart-model.js`, `boundedAxis` in `web/app/chart-view.js`): bar, stacked bar and line charts keep a typed minimum and maximum for the left axis; marks beyond them are clamped to the plot. The secondary axis stays automatic.
+
 - Pivot field search (`openPivotPanel` in `web/app/pivot-panel.js`) is cleared each time the panel opens.
 
 - Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its F/U mark, its colour and its flag.
