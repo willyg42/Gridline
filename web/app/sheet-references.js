@@ -58,11 +58,16 @@ export function lastUsedRow(table, first, last) {
 
 // boundedColumns turns whole columns of a blank sheet (A:B) into the cells in
 // use (A1:B12), as a spreadsheet reads a whole column.
-export function boundedColumns(table, start, end) {
+// `lastRow`, when given, ends the range there instead, so whole columns read
+// together (XLOOKUP's keys and results) stay the same size.
+export function boundedColumns(table, start, end, lastRow = null) {
 	const from = start.replaceAll("$", "").toUpperCase();
 	const to = end.replaceAll("$", "").toUpperCase();
-	return [`${from}1`, `${to}${lastUsedRow(table, columnNumber(from), columnNumber(to))}`];
+	return [`${from}1`, `${to}${lastRow ?? lastUsedRow(table, columnNumber(from), columnNumber(to))}`];
 }
+
+// lastUsedRowOf is the last row in use across the columns from start to end.
+export const lastUsedRowOf = (table, start, end) => lastUsedRow(table, columnNumber(start), columnNumber(end));
 
 // isPivotWorksheet says whether a worksheet shows a pivot (or is made for one).
 export function isPivotWorksheet(worksheet) {

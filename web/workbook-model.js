@@ -45,7 +45,7 @@
 		};
 	}
 
-	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear", "runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear"];
+	const showAsKinds = ["normal", "percentOfGrand", "percentOfRow", "percentOfColumn", "diffFromValue", "percentDiffFromValue", "percentOfValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear", "runningTotal", "yearToDate", "quarterToDate", "trailingTwelveMonths", "movingAverage3", "movingAverage4", "movingAverage6", "movingAverage7", "movingAverage12", "movingAverage13", "priorYear"];
 
 	function normalizePivot(pivot) {
 		const source = pivot && typeof pivot === "object" ? pivot : {};
@@ -70,7 +70,7 @@
 				if (["automatic", "number", "currency", "percent", "accounting", "thousands", "millions"].includes(measure.format)) normalized.format = measure.format;
 				if (showAsKinds.includes(measure.showAs) && measure.showAs !== "normal") normalized.showAs = measure.showAs;
 				// Variance settings: the value compared with, which direction is favourable, and a flag threshold (percent).
-				if (normalized.showAs && normalized.showAs.includes("iffFrom")) {
+				if (normalized.showAs && (normalized.showAs.includes("iffFrom") || normalized.showAs === "percentOfValue")) {
 					if (typeof measure.compareTo === "string" && measure.compareTo && measure.compareTo.length <= 200) normalized.compareTo = measure.compareTo;
 					if (measure.direction === "lower") normalized.direction = "lower";
 					const flag = Number(measure.flagAbove);

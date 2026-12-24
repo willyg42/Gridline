@@ -18,6 +18,32 @@ export function firstReferencedColumn(expression) {
 	return match ? columnIndex(match[1]) : -1;
 }
 
+// A pivot sheet's cell (=Pivot!B2) or a GETPIVOTDATA formula takes the format
+// the pivot shows that value with, as a formula over a currency column does.
+const sheetName = String.raw`(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))`;
+const getPivotDataStart = new RegExp(String.raw`^=\s*GETPIVOTDATA\s*\(\s*"((?:[^"]|"")*)"\s*,\s*${sheetName}!`, "i");
+const sheetCell = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})\$?(\d+)(?![\d:A-Za-z(])`);
+
+// inheritedPivotFormat is the cell format a formula takes from the pivot it
+// reads, or null. `pivotDataFor(sheet)` gives a pivot sheet's drawn data by
+// the sheet's name; `formatAt(data, row, column)` and `valueFormat(data, name)`
+// read it.
+export function inheritedPivotFormat(expression, pivotDataFor, { formatAt, valueFormat }) {
+	const source = String(expression || "");
+	if (!source.startsWith("=") || counting.test(source)) return null;
+	const sheetOf = (match, offset) => (match[offset] !== undefined ? match[offset].replaceAll("''", "'") : match[offset + 1]);
+	const lookup = getPivotDataStart.exec(source);
+	if (lookup) {
+		const data = pivotDataFor(sheetOf(lookup, 2));
+		return data ? valueFormat(data, lookup[1].replaceAll('""', '"')) : null;
+	}
+	const unquoted = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
+	const cell = sheetCell.exec(unquoted);
+	if (!cell) return null;
+	const data = pivotDataFor(sheetOf(cell, 1));
+	return data ? formatAt(data, Number(cell[4]), columnIndex(cell[3])) : null;
+}
+
 // inheritedNumberFormat is the number format a formula takes from what it
 // refers to ("currency" or "percent"), or "" to show the number as it is.
 export function inheritedNumberFormat(expression, columns) {

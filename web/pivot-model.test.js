@@ -418,3 +418,30 @@ test("a value worked out along the time field names the other periods it drew on
 	const yearEast = leavesOf(year.matrix.rows).filter((node) => node.path[0].value === "East");
 	assert.deepEqual((year.series.compute("diffFromPriorYear", yearEast[12], year.matrix.columns[0], year.key).drew || []).map((line) => line.path.at(-1).value), ["2025-01-01"], "the same month last year");
 });
+
+test("rows ranked by a value shown as a % difference are ordered by what it shows, within each group", () => {
+	const { sortRowNodesByValue } = require("./pivot-model.js");
+	const leaf = (key, value) => ({ key, label: key, children: [], value });
+	const rows = [
+		{ key: "East", label: "East", children: [leaf("E-Jan", -0.038), leaf("E-Feb", 0.042), leaf("E-Mar", -0.02)] },
+		{ key: "West", label: "West", children: [leaf("W-Jan", 0.01), leaf("W-Feb", null)] },
+	];
+	const sorted = sortRowNodesByValue(rows, (node) => (node.children.length ? null : node.value), "desc");
+	assert.deepEqual(sorted.map((node) => node.key), ["East", "West"], "groups with no value of their own keep their order");
+	assert.deepEqual(sorted[0].children.map((node) => node.key), ["E-Feb", "E-Mar", "E-Jan"], "largest % difference first");
+	assert.deepEqual(sorted[1].children.map((node) => node.key), ["W-Jan", "W-Feb"], "a group with a blank keeps its order");
+	assert.deepEqual(sortRowNodesByValue(rows, (node) => node.value ?? 0, "asc")[0].children.map((node) => node.key), ["E-Jan", "E-Mar", "E-Feb"]);
+	assert.equal(sortRowNodesByValue(rows, () => 1, ""), rows);
+});
+
+test("% of another value is the value as a share of the other, marked as a variance is", () => {
+	const { varianceOf, varianceKinds } = require("./pivot-model.js");
+	assert.ok(varianceKinds.includes("percentOfValue"));
+	const attainment = varianceOf("percentOfValue", 925, 1000);
+	assert.equal(attainment.amount, 0.925);
+	assert.equal(attainment.ratio, true);
+	assert.equal(attainment.favourable, false, "below target is unfavourable");
+	assert.equal(varianceOf("percentOfValue", 1100, 1000, { flagAbove: 5 }).flagged, true, "flagged by how far it is from the other value");
+	assert.equal(varianceOf("percentOfValue", 10, 0), null, "no share of zero");
+	assert.equal(varianceOf("percentOfValue", 1000, 1000).favourable, null);
+});
