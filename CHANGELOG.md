@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot's Excel file marks the partial periods it keeps, as the pivot does:
+  "Oct 2025 (partial)" down the side (still a date) or in a heading, and a
+  Provenance line saying which periods are partial. Before this, a partial
+  month's 13.2% attainment read like a real miss.
 - Exports' Provenance sheet (and Parquet metadata, and the export record) names
   the warehouse and its size and estimates the credits, and scheduled exports
   in Query history have an estimate too. Both read "at most", since the time
