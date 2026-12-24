@@ -580,7 +580,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	open := format.Open
 	if format.Name == "xlsx" {
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
-			return newXLSXSinkWithRecord(w, columns, nil, true)
+			return newXLSXSinkWithRecord(w, schedule.sheetNames()[0], columns, nil, true)
 		}
 	}
 	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {

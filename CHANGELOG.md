@@ -331,6 +331,8 @@ tags.
 
 ### Fixed
 
+- An Excel export's data sheet, and every sheet of a scheduled pack, is named
+  as its worksheet tab is, instead of Export or the pivot's fields.
 - `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table
   worksheet's whole column, total that table where it lives instead of showing
   #REF!.
