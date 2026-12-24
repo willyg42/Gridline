@@ -135,7 +135,7 @@ test("a pivot result totals the elapsed time across its queries", () => {
 	assert.equal(elements.selectionSummary.textContent, "Pivot table · select cells to copy them, double-click a value for detail rows");
 	assert.equal(elements.previous.disabled, true);
 	assert.equal(elements.next.disabled, true);
-	assert.equal(elements.formattingStatus.textContent, "Formatting is available in detail rows");
+	assert.equal(elements.formattingStatus.textContent, "Select a pivot's values to format them");
 });
 
 test("a pivot with missing totals and a truncated leaf is summarised honestly", () => {

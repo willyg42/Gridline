@@ -1,0 +1,93 @@
+// Formatting a pivot's values from the toolbar: the Number format menu and the
+// decimals buttons apply to every value under the selection at once (Net
+// sales and Target sales together, say), as a pivot's value settings do one
+// at a time in the panel. The change only restyles numbers already here, so
+// nothing is asked of Snowflake, and Ctrl+Z puts the formats back.
+import { state } from "./state.js";
+import { elements } from "./elements.js";
+import { actions } from "./actions.js";
+import { setUnavailable } from "./availability.js";
+import { editHistoryLimit, pushAction } from "./edit-history.js";
+import { draftIsApplied, formattedMeasures, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
+import { showToast } from "./toast.js";
+
+export const pickValuesFirst = "Select a pivot's values to format them";
+
+// selectedPivotMeasures are the indexes of the values under the selection.
+export function selectedPivotMeasures(body = elements.body) {
+	const cells = body?.querySelectorAll?.("td.range-selected[data-measure], td.active-cell[data-measure]") || [];
+	const indexes = new Set([...cells].map((cell) => Number(cell.dataset.measure)));
+	return [...indexes].filter((index) => Number.isInteger(index) && index >= 0 && index < (state.pivot?.measures?.length || 0)).sort((left, right) => left - right);
+}
+
+// renderPivotFormatting shows the selected values' format in the toolbar, with
+// the controls a pivot's value takes (a number format and decimals) on.
+export function renderPivotFormatting() {
+	const indexes = selectedPivotMeasures();
+	const others = [elements.formatCode, elements.clearFormatting, ...(elements.alignmentButtons || [])];
+	const valueControls = [elements.numberFormat, elements.decreaseDecimals, elements.increaseDecimals];
+	if (!indexes.length) {
+		for (const control of [...valueControls, ...others]) setUnavailable(control, pickValuesFirst);
+		if (elements.formattingStatus) elements.formattingStatus.textContent = pickValuesFirst;
+		return;
+	}
+	for (const control of valueControls) setUnavailable(control, "");
+	for (const control of others) setUnavailable(control, "A pivot's values take a number format and decimals");
+	if (elements.formatCode) elements.formatCode.hidden = true;
+	for (const button of elements.alignmentButtons || []) button.classList.remove("active");
+	const format = sharedMeasureFormat(state.pivot.measures, indexes);
+	if (elements.numberFormat) elements.numberFormat.value = format;
+	const names = indexes.map((index) => measureLabel(state.pivot.measures[index], state.availableColumns || []));
+	const label = format === "mixed" ? "Mixed formats" : pivotMeasureFormats.find(([value]) => value === format)?.[1] || format;
+	if (elements.formattingStatus) elements.formattingStatus.textContent = `${names.length > 2 ? `${names.length} values` : names.join(", ")}: ${label}`;
+}
+
+// formatPivotValues makes the change to every selected value; it says whether
+// anything changed.
+export function formatPivotValues(change, label) {
+	const indexes = selectedPivotMeasures();
+	if (!state.pivot || !indexes.length) {
+		showToast(pickValuesFirst);
+		return false;
+	}
+	if (change.format !== undefined && !pivotMeasureFormats.some(([value]) => value === change.format)) {
+		showToast("A pivot's values take Automatic, Number, Currency, Percentage, Accounting, Thousands or Millions");
+		renderPivotFormatting();
+		return false;
+	}
+	const measures = formattedMeasures(state.pivot.measures, indexes, change);
+	if (!measures) {
+		showToast("Formatting is already applied");
+		renderPivotFormatting();
+		return false;
+	}
+	const previous = structuredClone(state.pivot.measures);
+	restyle(measures);
+	pushAction(state.editUndo, { label, domain: "pivotStyle", previous, next: structuredClone(measures) }, editHistoryLimit);
+	state.editRedo = [];
+	showToast(indexes.length === 1 ? "1 value formatted" : `${indexes.length} values formatted`);
+	return true;
+}
+
+// restorePivotStyle is Undo and Redo of formatPivotValues.
+export function restorePivotStyle(measures) {
+	if (!state.pivot || (state.pivot.measures?.length || 0) !== measures.length) return;
+	restyle(structuredClone(measures));
+}
+
+// restyle shows the values' new formats; an open panel whose draft is the
+// pivot shown takes them too, so it does not undo them on its next change.
+function restyle(measures) {
+	const draft = state.pivotDraft;
+	const draftShown = draft && draftIsApplied(draft, state.pivot);
+	state.pivot = { ...state.pivot, measures };
+	if (draftShown && draft.measures?.length === measures.length) {
+		draft.measures.forEach((measure, index) => {
+			measure.format = measures[index].format;
+			measure.decimals = measures[index].decimals;
+		});
+		actions.refreshPivotPanel();
+	}
+	actions.persistWorkbook();
+	actions.render();
+}

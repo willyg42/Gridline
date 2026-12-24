@@ -13,6 +13,7 @@ import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { selectedCellCount, selectedCells, selectionBounds } from "./grid-selection.js";
 import { refuseEdit } from "./protection.js";
+import { formatPivotValues } from "./pivot-value-format.js";
 
 // setFormattingControlsDisabled turns the formatting controls off with a
 // reason, or on again with an empty one.
@@ -63,6 +64,8 @@ function showFormatCodeBox(visible, code) {
 // chooseNumberFormat applies what the Number format menu offers: a plain kind, a named code, or
 // Custom…, which opens the code box to type in.
 export function chooseNumberFormat(choice) {
+	// On a pivot the menu formats the selected values.
+	if (state.pivotResult) return formatPivotValues({ format: choice }, choice === "automatic" ? "Number format" : `${presetLabels[choice] || "Number"} format`);
 	if (presetCodes[choice]) return applySelectionFormat({ numberFormat: "custom", code: presetCodes[choice] }, `${presetLabels[choice]} format`);
 	if (choice === "custom") {
 		const { row, column } = activeFormulaTarget();
@@ -198,6 +201,7 @@ function defaultDecimalsForActiveCell() {
 }
 
 export function adjustSelectionDecimals(delta) {
+	if (state.pivotResult) return formatPivotValues({ decimalsStep: delta }, "Decimal places");
 	// A custom format changes its own code, so every selected cell must share one.
 	const bounds = selectionBounds();
 	if (selectedCellCount(bounds) <= 10000) {

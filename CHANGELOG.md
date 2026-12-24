@@ -335,6 +335,11 @@ tags.
   the warehouse and its size and estimates the credits, and scheduled exports
   in Query history have an estimate too. Both read "at most", since the time
   includes writing the file.
+- On a pivot, the toolbar's number format menu and decimal buttons work: they
+  format every value under the selection at once (Net sales and Target sales
+  in Millions together), with no new query, and Ctrl+Z and Ctrl+Y undo and
+  redo on a pivot worksheet. Before this, the toolbar was off on a pivot, so
+  each value was formatted one at a time in its own value settings.
 - Query history's "Count of all rows" says where the count came from: the
   counting query's time and ID, an earlier count of the session, the table's
   metadata, or a background count and when it finished. Before this, the

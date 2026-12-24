@@ -207,6 +207,10 @@ export function undoEdit() {
 		actions.restorePivot(action.previous);
 		return;
 	}
+	if (action.domain === "pivotStyle") {
+		actions.restorePivotStyle(action.previous);
+		return;
+	}
 	applyEditAction(action, "previous");
 	actions.persistWorkbook();
 	actions.render();
@@ -236,6 +240,10 @@ export function redoEdit() {
 	}
 	if (action.domain === "pivot") {
 		actions.restorePivot(action.next);
+		return;
+	}
+	if (action.domain === "pivotStyle") {
+		actions.restorePivotStyle(action.next);
 		return;
 	}
 	applyEditAction(action, "next");

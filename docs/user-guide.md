@@ -338,7 +338,12 @@ code. Pivot values offer Accounting, Thousands and Millions too (money keeps
 its dollar sign: $503,214.9M); a pivot value's number format, decimals and name show at once, without **Update** or a
 new query, and so do **Show values as**, the value it is compared with and its
 F/U, flag and on-plan settings, which are worked out from the totals the pivot
-already has. Shortcuts:
+already has. On a pivot, the toolbar's number format menu and decimal buttons
+format every value under the selection at once: select across Net sales and
+Target sales and choose **Millions**, and both read in millions. The status
+beside the toolbar names the values and their format, and Ctrl+Z puts the
+formats back. Date, plain text and custom codes are for a sheet's cells, not a
+pivot's values. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
 Select a whole column (its letter, or Ctrl+Space) to format every row of the

@@ -17,6 +17,8 @@ import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { measureLabel, shownMeasureLabel } from "./pivot-draft.js";
 import { activeWorksheet } from "./workbook-access.js";
 import { openNoteEditor } from "./cell-notes.js";
+import { renderPivotFormatting } from "./pivot-value-format.js";
+import { redoEdit, undoEdit } from "./cell-edits.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -168,6 +170,7 @@ export function renderPivotSelection() {
 		elements.formula.value = "";
 		if (elements.reference) elements.reference.value = "";
 		elements.selectionSummary.textContent = idleSummary;
+		renderPivotFormatting();
 		return;
 	}
 	selection = { anchor: clamp(selection.anchor, size), focus: clamp(selection.focus, size) };
@@ -192,6 +195,7 @@ export function renderPivotSelection() {
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
 	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values)).join("  ·  ");
+	renderPivotFormatting();
 }
 
 // pivotCellReference is a pivot cell's address as the name box shows it: the
@@ -334,6 +338,19 @@ function onKeyDown(event) {
 	if (modifier && !event.altKey && event.key.toLowerCase() === "a") {
 		event.preventDefault();
 		select({ row: 0, column: 0 }, { row: size.rows - 1, column: size.columns - 1 });
+		return;
+	}
+	// Undo and Redo work on a pivot worksheet as on any other: its own changes
+	// (a value's format from the toolbar, say) come off its own stack.
+	if (modifier && !event.altKey && event.key.toLowerCase() === "z") {
+		event.preventDefault();
+		if (event.shiftKey) redoEdit();
+		else undoEdit();
+		return;
+	}
+	if (modifier && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "y") {
+		event.preventDefault();
+		redoEdit();
 		return;
 	}
 	if (event.key === "Escape" && selection) {
