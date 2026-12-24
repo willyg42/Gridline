@@ -72,3 +72,28 @@ test("the notes list keeps open notes first and filters by state and owner", () 
 	assert.deepEqual(noteOwners(notes), ["Priya", "sam"], "each owner once, as first written");
 	assert.deepEqual(noteCounts(notes), { open: 3, done: 1 });
 });
+
+test("a note keeps which row it is about, and the rows its place is counted in", async () => {
+	const { noteAbout, noteAt, noteView, rowAbout, storedNote, sameNote } = await import("./cell-notes-model.js");
+	const columns = [
+		{ key: "order_id", label: "Order ID", type: "text" }, { key: "net_sales", label: "Net sales", type: "currency" },
+		{ key: "business_date", label: "Business date", type: "date" }, { key: "margin", label: "Margin", type: "text", calculated: true },
+		{ key: "region", label: "Region", type: "text" }, { key: "restaurant", label: "Restaurant", type: "text" },
+	];
+	const values = { order_id: "ORD-1", net_sales: 18500, business_date: "2026-10-27", margin: "x", region: "Central", restaurant: "R1001" };
+	assert.equal(rowAbout(columns, values), "Order ID ORD-1 · Business date 2026-10-27 · Region Central", "names, not amounts or calculated columns, three at most");
+	assert.equal(rowAbout(columns, { region: " " }), "", "blank values are skipped");
+	const view = { sort: "net_sales", direction: "desc", thenBy: [], search: "", searchColumns: [], filters: [{ column: "labor_pct", operator: "greater_than", value: "0.32" }], unique: false };
+	const note = storedNote({ text: "Check", about: "Order ID ORD-1", view, at: 5 });
+	assert.deepEqual(note, { text: "Check", owner: "", status: "open", about: "Order ID ORD-1", view, at: 5 });
+	assert.equal(noteAt(note), 5);
+	assert.equal(noteAt({ text: "x", at: 0 }), 0);
+	assert.equal(noteAt({ text: "x", at: 2.5 }), 0);
+	assert.notEqual(note.view, view, "a copy, so later changes to the filters do not touch it");
+	assert.equal(noteAbout(note), "Order ID ORD-1");
+	assert.deepEqual(noteView(note), view);
+	assert.equal(storedNote({ text: "Plain" }), "Plain", "a note with nothing more is still its text alone");
+	assert.equal(noteAbout("Plain"), "");
+	assert.equal(noteView("Plain"), null);
+	assert.ok(sameNote(note, "Check"), "the row it is about is not part of what the note says");
+});

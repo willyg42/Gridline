@@ -481,6 +481,11 @@ happen. Anything else is a finding.
   than the formula; Formats changes only the formats; Skip blanks leaves the
   cell under a blank copied cell alone. Text copied from another app greys out
   Formats.
+- Write a note on D5 with owner Dana, then search for `Central` and open All
+  notes…: the note's row reads "Order ID ORD-0000000005 · Business date
+  2026-10-23 · Region Southwest", its Cell says "Under another sort, filter or
+  search", and Go to clears the search and selects D5 on that order. Ctrl+Z
+  brings the search back.
 - Notes: Shift+F2 on a cell, type two lines and press Ctrl+Enter; the cell gets
   an amber lower-left mark and pointing at it shows both lines, which hide when
   the pointer leaves or the cell is right-clicked. Undo removes the note and
@@ -508,6 +513,19 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Filter Region with Is one of, type `Southeast` and press Enter without
+  ticking: the filter keeps Southeast. Make a pivot worksheet, then go back to
+  Worksheet 1: the Pivot button is not lit. On a table wider than the window,
+  + Add calculated column comes after the last column and covers none; the
+  command palette's Add calculated column… opens the same dialog. A pivot
+  worksheet made from a pivot worksheet is titled "… pivot", not "… pivot
+  pivot". The pivot panel's Row ranking and filter heading is the size of
+  Rows and Layout.
+- At 1400 pixels wide, note where the Pivot button sits, then search for
+  `Central`: Matching rows appears in the line above and the toolbar does not
+  move. Choose a saved view with a long name: the Views button keeps its width
+  and the name is cut short. Changing the chart type in the chart dialog keeps
+  the Chart type box in place.
 - Unique rows with every column shown, Order ID included, asks first, then
   shows each row once with Rows 1 (the count tile 1,248,395,172); a filter of
   Rows greater than 1 leaves none.

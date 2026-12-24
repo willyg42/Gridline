@@ -91,6 +91,9 @@ export function render() {
 	const pivotUnbuilt = !state.pivotResult && !pivotPending && Boolean(activeConnectedTable()?.pivotSheet);
 	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult) || pivotPending || pivotUnbuilt);
 	elements.pivotBanner.hidden = !state.pivotResult && !pivotPending && !pivotUnbuilt;
+	// The Pivot button is lit only for a pivot on screen or its panel open, not
+	// on a worksheet of rows after leaving a pivot worksheet.
+	elements.pivotButton?.classList.toggle("active", !elements.pivotBanner.hidden || !elements.pivotPanel?.hidden);
 	renderNoRows();
 	// The rows behind a pivot are not what a pivot worksheet shows, so until the
 	// pivot arrives the grid says it is building rather than showing them.

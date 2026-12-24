@@ -26,7 +26,9 @@ the source table.
   the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
-  others, and your ticks stay while you search. Up to 500 can be ticked. On an
+  others, and your ticks stay while you search. With nothing ticked, pressing
+  Enter after a search keeps the values it lists (type `Southeast`, press
+  Enter). Up to 500 can be ticked. On an
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
@@ -45,8 +47,9 @@ the source table.
   name, so one worksheet can hold several ways of looking at its table
   (*Southeast DM*, *Over 30% labor*, *Last week*). **Save current view…** names
   it; choosing a view from the menu reads its rows, as any sort or filter
-  change does, and Ctrl+Z goes back. The button shows the view on screen, and
-  goes back to *Views* when you change the rows. **Update** saves what is on
+  change does, and Ctrl+Z goes back. The button shows the view on screen (a
+  long name is cut short, with the whole name on hover, so the buttons beside
+  it stay put), and goes back to *Views* when you change the rows. **Update** saves what is on
   screen into the view, and **Rename** and **Delete** (with Undo) manage it;
   **Show all rows** clears the sort, filters and search. A table keeps up to 20
   views, saved with the workbook and copied when its worksheet is duplicated.
@@ -90,7 +93,9 @@ the source table.
   column into the middle of an open group adds it to the group, and dragging it
   away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
-  applies, **Matching rows** counts the rows it selects when you ask. A count
+  applies, **Matching rows** counts the rows it selects when you ask. The line
+  of figures stays on one line, shortening its details, so the toolbar below
+  it does not move when Matching rows appears. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
   app is restarted). Adding or changing a calculated column keeps the count
@@ -447,12 +452,16 @@ offered as you type) and a **Status**, Open or Done. Pointing at the cell shows
 them under the note, and a done note's corner turns grey. **All notes…** (in
 the note editor, a cell's right-click menu once the table has a note, or the
 command palette's *Show all notes*) lists the table's notes with their cell,
-column, owner and status, open ones first. Filter it by status (Open, Done or
-All) and by owner, including *No owner*. **Go to** selects the note's cell, and
-**Mark done** or **Reopen** changes its status as one undoable step. On a table
-without a row key a note belongs to the sort, filter and search it was written
-in; one written in another of those is listed, but Go to says so instead of
-going there.
+the row they are about (up to three of its names and dates, such as *Order ID
+ORD-0000000005 · Business date 2026-10-23 · Region Southwest*, kept when the
+note is written), column, owner and status, open ones first. Filter it by
+status (Open, Done or All) and by owner, including *No owner*. **Go to**
+selects the note's cell. When its row is not on screen, the Cell column says
+why (*Under another sort, filter or search*, or the row number when it is
+further down), and Go to brings back the sort, filters and search the note was
+written under (Ctrl+Z goes back) and then goes to its row; if the table has
+changed so that row is another record, it says so. **Mark done** or **Reopen**
+changes its status as one undoable step.
 
 Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
@@ -462,7 +471,8 @@ to 2,000 characters.
 
 ### Calculated columns
 
-**+ Add calculated column**, at the right edge of the grid, applies one formula
+**+ Add calculated column**, after the last column of the grid (or *Add
+calculated column…* in the command palette), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
 and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that

@@ -284,6 +284,11 @@
 				text: note.text.slice(0, 2000),
 				owner: typeof note.owner === "string" ? note.owner.slice(0, 60) : "",
 				status: note.status === "done" ? "done" : "open",
+				// Which row it is about in words, and the sort, filters and search
+				// its row is counted in (checked where used, as saved views are).
+				...(typeof note.about === "string" && note.about.trim() ? { about: note.about.slice(0, 160) } : {}),
+				...(note.view && typeof note.view === "object" && !Array.isArray(note.view) ? { view: structuredClone(note.view) } : {}),
+				...(Number.isInteger(note.at) && note.at >= 1 ? { at: note.at } : {}),
 			};
 		}
 		return kept;
@@ -310,7 +315,7 @@
 			values: source.values && typeof source.values === "object" && !Array.isArray(source.values) ? { ...source.values } : {},
 			formats: source.formats && typeof source.formats === "object" && !Array.isArray(source.formats) ? { ...source.formats } : {},
 			// Cell notes: their text (at most 2,000 characters), or { text, owner, status }
-			// for one that names who follows it up or is done.
+			// for one that names who follows it up, is done, or keeps its row (about, view).
 			notes: normalizeNoteShapes(source.notes),
 			// Rules are fully checked where they are used; here only their shape and number.
 			conditionalFormats: Array.isArray(source.conditionalFormats) ? source.conditionalFormats.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 20).map((rule) => ({ ...rule })) : [],
