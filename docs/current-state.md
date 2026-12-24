@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Calculated column type (`inheritedCalculatedType` in `web/app/calculated-column-model.js`): until Type is chosen by hand, a formula whose first `[column]` is currency or percent, and which does not count (COUNT, LEN, YEAR…) or answer TRUE/FALSE, starts as that type.
+
 - Pivot cell menu formatting (`web/app/pivot-context-menu.js`): a value cell's menu adds `number-format` (opens value field settings and focuses `#pivotValueFormat`) and `conditional-format` (opens the conditional formatting panel).
 
 - Whole sheet columns (`Quotas!A:B`): the formula engine reads them as one `sheetrange` token with column letters only; `sheetReader.range` bounds them to the last used row (`boundedColumns`/`lastUsedRow` in `web/app/sheet-references.js`); a calculated column sends them rewritten as `Quotas!A1:B<last row>` (`boundedSheetExpression` in `web/app/calculated-specs.js`), so the server's range checks and 1,000-cell limit are unchanged.

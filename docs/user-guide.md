@@ -419,7 +419,9 @@ column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 hint says so before you save. Until you pick a Type, a new column's type follows
 what the formula returns on the loaded rows: a label such as
 `=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
-Date, anything else Number; text in a Number column still sits on the left.
+Date, a number takes Currency or Percentage from the first column the formula
+names (`[Net sales]/[Transactions]` is Currency) unless it counts or tests, and
+anything else is Number; text in a Number column still sits on the left.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
 where Snowflake works it out, ⌁ beside it filters by it. Escape closes the

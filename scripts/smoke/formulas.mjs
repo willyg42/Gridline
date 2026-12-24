@@ -67,6 +67,8 @@ export async function run(page, baseUrl) {
 		await fill("Average ticket", '=IF([Labor %] > 0.3, "Over 30%", "OK")');
 		await page.until("$('calculatedColumnType').value === 'text'", "a label formula to be typed as Text");
 		await fill("Average ticket", "=[Net sales] / [Transactions]");
+		await page.until("$('calculatedColumnType').value === 'currency'", "money divided by a count to be typed as Currency, as its first column is");
+		await fill("Average ticket", "=[Transactions] * 2");
 		await page.until("$('calculatedColumnType').value === 'number'", "a number formula to be typed as Number");
 		// An invalid formula is explained and cannot be saved.
 		await fill("Average ticket", "=[Missing] + 1");

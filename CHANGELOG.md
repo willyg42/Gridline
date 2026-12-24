@@ -197,6 +197,9 @@ tags.
 
 ### Fixed
 
+- A new calculated column takes Currency or Percentage from the first column
+  its formula names, as a spreadsheet formula does: `[Net sales]/[Transactions]`
+  starts as Currency instead of Number. Counts, tests and text keep their own.
 - Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
   calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
   down to the last row used in them, instead of failing as an invalid formula.
