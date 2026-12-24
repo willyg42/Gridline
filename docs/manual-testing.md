@@ -478,7 +478,10 @@ happen. Anything else is a finding.
   Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
   build a pivot: each is listed with its time and "≈… credits", the unique
   view reads "Unique rows · sorted by Rows ↓", and the newest view stays
-  marked On screen with questions listed above it.
+  marked On screen with questions listed above it. In demo data the
+  whole-column total has a Copy query ID too. Choose All worksheets: a Pivot
+  sheet's runs and Worksheet 1's are listed together, each under its sheet's
+  name, and Go to worksheet opens the other sheet.
 - Unique: with only Region and Status shown, the demo gives 6 combinations of
   208,065,862 rows; ORDERS_BIG gives 12 that add up to 5,000,000, each equal to
   the row count of the matching Region and Status filters. A filter on Rows

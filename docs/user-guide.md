@@ -995,6 +995,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   filters it was asked under. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
+  **All worksheets** lists the whole workbook's runs together, newest first,
+  each under its worksheet's name, with **Go to worksheet** for those on other
+  sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes.

@@ -835,3 +835,14 @@ func TestAggregateReportsTheFirstAndLastDateOfTheMatchingRows(t *testing.T) {
 		t.Fatal("a span needs a date column")
 	}
 }
+
+func TestDemoTotalsCarryAQueryIDOnlyWhenAnswered(t *testing.T) {
+	totals, err := Provider{}.Totals(context.Background(), model.QuerySpec{}, model.TotalsRequest{Columns: []string{"transactions"}})
+	if err != nil || totals.QueryID == "" {
+		t.Fatalf("a whole-column total should carry a query ID: %+v, %v", totals, err)
+	}
+	unavailable, err := Provider{}.Totals(context.Background(), model.QuerySpec{Sort: "region"}, model.TotalsRequest{Columns: []string{"transactions"}, Rows: &model.RowRange{From: 0, To: 10}})
+	if err != nil || !unavailable.Unavailable || unavailable.QueryID != "" {
+		t.Fatalf("an unavailable total asks nothing and has no query ID: %+v, %v", unavailable, err)
+	}
+}

@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Query history can list **All worksheets** together, newest first, each run
+  under its worksheet's name, with Go to worksheet for the others.
 - A format chosen with a whole column selected covers every row of the table,
   including rows loaded later, for source and calculated columns alike.
 - A calculated column's header menu offers **Filter this column…** when
@@ -209,6 +211,8 @@ tags.
 
 ### Fixed
 
+- Whole-column totals on demo data carry a query ID, so Query history offers
+  Copy query ID for them as for every other question.
 - A chart legend keeps to two lines across the card, with "+N more" for the
   rest, instead of taking up to half the chart's height. Pies and scatter
   charts sit below their legend.
