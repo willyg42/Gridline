@@ -26,3 +26,13 @@ test("unique rows on a column that is already unique say there are no duplicates
 	assert.equal(uniqueRowsNote({ sort: "id", direction: "asc", rows: rows(1) }), null, "another sort does not tell");
 	assert.equal(uniqueRowsNote({ sort: uniqueRowsColumn, direction: "desc", rows: [] }), null);
 });
+
+test("a view showing the table's verified key is already unique", async () => {
+	const { alreadyUniqueOn } = await import("./unique-rows-model.js");
+	const columns = [{ key: "order_id", label: "Order ID" }, { key: "region", label: "Region" }];
+	assert.deepEqual(alreadyUniqueOn(["order_id"], columns), ["Order ID"]);
+	assert.equal(alreadyUniqueOn(["order_id"], columns.slice(1)), null, "the key hidden: rows may repeat");
+	assert.equal(alreadyUniqueOn(["order_id", "line"], columns), null, "every part of the key must show");
+	assert.equal(alreadyUniqueOn([], columns), null);
+	assert.equal(alreadyUniqueOn(undefined, columns), null);
+});

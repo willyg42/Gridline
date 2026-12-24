@@ -132,6 +132,8 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
 		QueryID: fmt.Sprintf("demo-%x", start+int64(spec.Limit)), ElapsedMS: 42,
 		Warehouse: "DEMO_WH", CountMode: "exact", SupportsWarehouseFormulas: true,
+		// Each order ID is its own row's.
+		UniqueKey: []string{"order_id"},
 	}
 	if next < end || (next < RowCount && len(rows) == spec.Limit) {
 		page.NextCursor = encodeCursor(next)

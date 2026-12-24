@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- Unique rows, with the table's key shown (Order ID in the demo), says at once
+  that every row is already unique and offers **Hide Order ID**, instead of
+  asking to read 1.2 billion rows to find that out.
 - A pivot value's open note past its due date has the red corner a sheet cell's
   has.
 - Selecting an indented pivot row label, or a pinned column's cell, draws the

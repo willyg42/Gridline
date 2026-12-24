@@ -663,6 +663,10 @@ happen. Anything else is a finding.
 - On a Region × month pivot, click an indented month label: the selection
   box sits on it. Press Shift+F2: a message says notes go on values, and stays
   while you read it.
+- With Order ID shown, tick **Unique rows**: a message says every row has its
+  own Order ID, with no question about reading the table. Click **Hide Order
+  ID**: after the usual question, the grid shows each combination with its
+  Rows count.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

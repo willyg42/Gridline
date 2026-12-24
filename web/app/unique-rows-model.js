@@ -39,6 +39,15 @@ export function uniqueRowsLabel(unique) {
 		: { checked: false, columnsTitle: "" };
 }
 
+// alreadyUniqueOn names the columns of the table's verified key when the view
+// shows them all, so each row is already one of its kind and grouping would
+// read the table for nothing: ["Order ID"]. Null otherwise.
+export function alreadyUniqueOn(uniqueKey, columns) {
+	if (!uniqueKey?.length) return null;
+	const shown = uniqueKey.map((key) => (columns || []).find((column) => column.key === key));
+	return shown.every(Boolean) ? shown.map((column) => column.label || column.key) : null;
+}
+
 // uniqueRowsNote says when turning unique rows on found no duplicates: sorted
 // by their count, most first, a first row that stands for one row means every
 // row is already unique on the shown columns. Null otherwise, or when the
