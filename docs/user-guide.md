@@ -803,7 +803,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   way.
 - **Print and PDF.** **File › Print…** (Ctrl+P) sets up the page: paper,
   orientation (Automatic turns a table wider than a portrait page to
-  landscape), *Fit all columns on one page* or *Actual size*, column headings
+  landscape), *Fit all columns on one page*, *Fit to one page* (the title,
+  table and any charts shrink together onto a single page, down to 10%) or
+  *Actual size*, column headings
   repeated on every page, gridlines, row numbers, and a title with the rows,
   search and filters printed. Print then opens the browser's print dialog,
   where you pick a printer or **Save as PDF**. It prints the rows loaded on the

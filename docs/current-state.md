@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Print to one page (`pageFitScale` in `web/app/print-model.js`): with Fit to one page, the measured print copy (title, table, charts) is zoomed as one to the printable width and height, with a 10% floor; the setting is saved with the worksheet's page setup.
+
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
 
 - Column chart cap (`categoryLimitFor` in `web/app/chart-view.js`): bar and stacked bar charts draw up to 100 categories, as lines do, so a 53-week year is not cut at week 30.

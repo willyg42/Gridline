@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Print offers **Fit to one page**: the title, table and charts shrink together
+  onto a single page, down to 10%.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
   fits as bars or a combo chart.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,

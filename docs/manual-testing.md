@@ -645,8 +645,9 @@ happen. Anything else is a finding.
   loaded rows; with a block selected it offers Selection. Print opens the
   browser's dialog: the preview shows only the table, with the title, "Rows 1–250
   of …", headings on every page, currency and conditional colours as in the
-  grid, and a wide table landscape and shrunk to the page width. Save as PDF
-  works. Cancelling leaves the page as it was, and the paper and options are
+  grid, and a wide table landscape and shrunk to the page width. With Fit to
+  one page, a pivot with its chart, or the loaded rows, prints on a single
+  page under its title and "Printed" date. Save as PDF works. Cancelling leaves the page as it was, and the paper and options are
   remembered for the worksheet after a reload. On a pivot it prints the pivot
   without its ↗ and ▶/▼ buttons, and its charts below it, without their
   buttons; the dialog says so, and unticking Charts below the pivot leaves
