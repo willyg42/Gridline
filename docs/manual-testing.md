@@ -302,6 +302,8 @@ happen. Anything else is a finding.
   and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
 - A calculated column `=E2/F2` names Net sales (E) and Transactions (F) in its
   hint, shows each row's ticket, and reopens as `=[Net sales]/[Transactions]`.
+  Its Type starts as Currency (from Net sales); `=[Transactions]*2` starts as
+  Number.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - `=LET(t, F1, half, t/2, t + half)` is 1.5 times F1; a calculated column
@@ -484,6 +486,8 @@ happen. Anything else is a finding.
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
   the panel on the same worksheet. Remove pivot after a build: the rows return.
+  Type in Search fields, close the panel and open it again: the search is empty
+  and every field is listed.
 
 - Rows Business date by Week, Sum of Net sales shown as % difference from the
   previous row: the first and last weeks (row 1 and the week of Oct 26, 2026
@@ -497,16 +501,24 @@ happen. Anything else is a finding.
 - Rows Region then Business date by Month, no columns: a line chart has a line
   per region across the months, and the legend names the regions.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
-  chart, tick Sum of Transactions under Also plot and Draw them as Lines. The
+  chart, tick Sum of Transactions under Also plot and Draw them as Lines. (With
+  Sum of Net sales and the same sum as a moving average, a line chart of both
+  keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
   the line as a line. Tick Plot them on a secondary axis: the transactions
   line rises and falls across the plot against plain-number labels at the
   right, the left labels stay in dollars, and the legend reads "… (right
   axis)".
+- A bar chart of a pivot by Business date (week) over a year draws every week
+  (no "Showing first 30 categories"); its labels thin out to fit.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
   labelled *Target …* sits inside the axis; clear the box and it goes.
+- On a line chart, set Vertical axis Minimum 200 and Maximum 100: it is
+  refused. Set 100 and 200: the left axis runs 100 to 200 and reopening the
+  settings shows both; clear them and the axis is automatic again. A pie has
+  no Vertical axis settings.
 - On a bar chart, ⤓ › Copy as picture, then paste into a document: the
   title, legend, bars and axis labels appear in their colours on white. The
   toast reads "Copying the chart as a picture…", then "Copied the chart as a
@@ -592,6 +604,10 @@ happen. Anything else is a finding.
 - Click **+**, then **Blank sheet**: the heading reads as the tab does
   (*Worksheet 2*); rename it in the heading and the tab follows, and the other
   way round. Then: columns A to Z, no query status or paging,
+- A pivot value shown as % difference from the previous row: a change that
+  rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
+- Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
+- Click **+**, then **Blank sheet**: columns A to Z, no query status or paging,
   and typing at once (no click) starts an entry in A1.
   Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are
   right-aligned, the sum is 215,000, and selecting column B shows Count and Sum

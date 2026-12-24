@@ -424,7 +424,9 @@ column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 hint says so before you save. Until you pick a Type, a new column's type follows
 what the formula returns on the loaded rows: a label such as
 `=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
-Date, anything else Number; text in a Number column still sits on the left.
+Date, a number takes Currency or Percentage from the first column the formula
+names (`[Net sales]/[Transactions]` is Currency) unless it counts or tests, and
+anything else is Number; text in a Number column still sits on the left.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
 where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
@@ -515,7 +517,8 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 **Pivot** opens a new worksheet beside your data, with the same table, filters
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
-rows; **Choose fields** opens the Pivot panel again if you closed it. **Remove
+rows; **Choose fields** opens the Pivot panel again if you closed it, with its
+field search cleared so every field is listed. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
@@ -625,7 +628,8 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; set a flag threshold in percent and changes at least that large
+  and coloured (a change that rounds to zero, such as 0.0%, is shown as no
+  change, unmarked); set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
@@ -672,7 +676,9 @@ series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart keeps
-the values it plots when the pivot's values are reordered or others are added;
+the values it plots when the pivot's values are reordered, others are added,
+or fields are added (Sum of Net sales and the same sum as a moving average stay
+two values);
 if one it plots is removed, an Also plot value is dropped and the main value
 falls back to the pivot's first. A value shown as
 a share of a total, a difference, a running total, a moving average or the
@@ -680,8 +686,9 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-A line chart draws up to 100
-categories (a year of weeks), other charts 30, and 8 series; a chart says so
+Line, bar and stacked bar charts draw up to 100
+categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
+series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
@@ -708,6 +715,12 @@ at zero.
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
   the axis always reaches it. Leave the box empty for no line.
+- **Vertical axis** Minimum and Maximum, on bar, stacked bar and line charts,
+  fix where the value axis starts and ends; empty is Auto. Automatically the
+  axis starts at zero unless every value is above five sixths of the largest,
+  so a line with a low week or a lower prior year starts at zero; type a
+  minimum such as `600,000,000,000` to spread it out. Values beyond a bound
+  stop at the edge of the plot. A minimum must be below the maximum.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the

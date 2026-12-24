@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 
 const require = createRequire(import.meta.url);
 const engine = require("../calculated-column-engine.js");
@@ -94,4 +94,18 @@ test("a new column's type follows what its formula returns", () => {
 	assert.equal(guessedCalculatedType(["12", "OK"]), "number", "a mix stays Number");
 	assert.equal(guessedCalculatedType(["#DIV/0!", ""]), "number", "nothing to go by");
 	assert.equal(guessedCalculatedType([]), "number");
+});
+
+test("a new column takes the money or percent format of the first column its formula names", () => {
+	const columns = [{ key: "net_sales", label: "Net sales", type: "currency" }, { key: "transactions", label: "Transactions", type: "number" }, { key: "labor_pct", label: "Labor %", type: "percent" }];
+	assert.equal(inheritedCalculatedType("=[Net sales]/[Transactions]", columns), "currency");
+	assert.equal(inheritedCalculatedType("=[Transactions]*[Net sales]", columns), "", "the first column named decides");
+	assert.equal(inheritedCalculatedType("=[labor %]-0.3", columns), "percent", "names match without regard to case");
+	assert.equal(inheritedCalculatedType('=IF("[Net sales]"="x", [Transactions], 0)', columns), "", "text in quotes is not a column");
+	assert.equal(inheritedCalculatedType("=LEN([Net sales])", columns), "", "a count is a plain number");
+	assert.equal(guessedCalculatedType([12.6, 13.25], "currency"), "currency");
+	assert.equal(guessedCalculatedType([], "currency"), "currency");
+	assert.equal(guessedCalculatedType(["Over", "OK"], "currency"), "text");
+	assert.equal(guessedCalculatedType([true, false], "currency"), "number", "a test answers TRUE or FALSE");
+	assert.equal(guessedCalculatedType([12.6]), "number");
 });
