@@ -285,6 +285,21 @@ test("the header has a select-all corner, a heading per column and an add-column
 	assert.equal(row.children.at(-1).children[0].textContent, "+ Add calculated column");
 });
 
+test("a column named by its own letter shows the letter once", () => {
+	setUp();
+	state.page.columns[0] = { key: "A", label: "A", type: "general", width: 100, sortable: false };
+	state.page.columns[1] = { ...state.page.columns[1], label: "C" };
+	state.availableColumns = [{ key: "A" }, { key: "name" }, { key: "state" }];
+	const row = headerCells();
+	const letter = headerOf(row, "A");
+	assert.equal(find(letter, "column-select-handle").textContent, "A");
+	assert.equal(find(letter, "column-label").textContent, "", "no second A beside the letter");
+	assert.ok(letter.className.includes("letter-only-heading"));
+	assert.equal(find(letter, "column-label").title, "A");
+	assert.equal(find(headerOf(row, "name"), "column-label").textContent, "C", "a column named after another letter keeps its name");
+	assert.equal(headerOf(row, "state").className.includes("letter-only-heading"), false);
+});
+
 test("the heading shows the sort arrow and the active filter", () => {
 	setUp();
 	state.sort = "net";
