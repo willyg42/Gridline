@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- A format chosen with a whole column selected covers every row of the table,
+  including rows loaded later, for source and calculated columns alike.
 - A calculated column's header menu offers **Filter this column…** when
   Snowflake works out its formula.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks

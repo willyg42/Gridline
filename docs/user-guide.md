@@ -302,6 +302,11 @@ and conditional codes are refused with a reason. The decimal buttons edit the
 code. Pivot values offer Accounting, Thousands and Millions too. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
+Select a whole column (its letter, or Ctrl+Space) to format every row of the
+table, including rows not loaded yet, such as Accounting for a calculated
+column. A cell's own format still wins for what it sets; clearing formatting on
+the whole column removes the column's format and its cells' formats.
+
 Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
 the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the
 numbers directly above the selected cell in it (or, with none above, those to its
