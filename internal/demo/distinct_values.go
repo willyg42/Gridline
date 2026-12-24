@@ -2,7 +2,6 @@ package demo
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -15,10 +14,7 @@ func (Provider) DistinctValues(_ context.Context, spec model.DistinctValueSpec) 
 	if err := model.ValidateDistinctValueSpec(&spec); err != nil {
 		return model.DistinctValueResult{}, err
 	}
-	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
-		return model.DistinctValueResult{}, errors.New("unknown demo source")
-	}
-	t, err := tableFor(spec.CalculatedColumns)
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.DistinctValueResult{}, err
 	}

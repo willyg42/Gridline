@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The demo provider serves two tables. A demo `table` carries its source and, for a small table, its fixed rows (`internal/demo/targets.go`): `row`, `visitCycle` and `rowCount` read them, so aggregates, pivots and distinct values work unchanged, and `fixedQuery` pages, sorts and filters all of its rows exactly. DEMO.PUBLIC.SALES_TARGETS has one row per region and month, built once from the restaurant table's monthly sales. Column statistics, totals, unique rows, find, lookup, ranking, data edges and export refuse a small table with "not available on the Sales targets demo table". It is the first step toward pivots that compare with a second table.
 - Pivots follow the whole-table read rule: `applyPivot` in `web/app/pivot-panel.js` asks `largeScanQuestion("Building a pivot")` (approval kind `Pivots` in `scan-rules.js`) before applying from the panel. Re-queries of an agreed pivot (sorting, collapsing, refreshing, restoring) do not ask. The smoke harness agrees to pivots for the demo table (`agreeToPivots`) so features that build pivots do not stop at the question.
 
 - Bars colored by a chart's target: `targetColors` in `web/chart-model.js` (bar and horizontal bar charts with a target), `targetColoured`, `barColor` and the target legend in `web/app/chart-view.js`, and the hover gap in `markTitle`. It applies with one series of bars on the target's axis.

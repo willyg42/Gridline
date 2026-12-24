@@ -12,6 +12,12 @@ the source table.
 
 - Choose a table by typing part of its name, or pick a recent one. Tables and
   views do not need a primary key.
+- The demo data has two tables. **RESTAURANT_PERFORMANCE** holds 1.2 billion
+  sales rows. **SALES_TARGETS** is a small planning table: each region's target
+  sales and transactions for each month the sales cover. Opened on its own,
+  SALES_TARGETS browses, sorts, filters and pivots like any table. Column
+  statistics, whole-column totals, unique rows, find and export cover only the
+  large table, and say so.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to

@@ -39,12 +39,12 @@ var Columns = []model.Column{
 }
 
 func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {
-	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
-		return model.QueryPage{}, errors.New("unknown demo source")
-	}
-	t, err := tableFor(spec.CalculatedColumns)
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.QueryPage{}, err
+	}
+	if t.fixed != nil {
+		return t.fixedQuery(spec)
 	}
 	if spec.Unique {
 		return uniqueQuery(ctx, spec)
@@ -141,9 +141,19 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 
 func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offset int64) (model.QueryPage, error) {
 	position := offset
-	t, err := tableFor(spec.CalculatedColumns)
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.QueryPage{}, err
+	}
+	if t.fixed != nil {
+		// A small table's pages are counted among its matching rows.
+		spec.Cursor = encodeCursor(offset)
+		page, err := t.fixedQuery(spec)
+		if err != nil {
+			return model.QueryPage{}, err
+		}
+		page.CurrentCursor = spec.Cursor
+		return page, nil
 	}
 	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
 		// Row N of a filtered view is the Nth matching row of the table.
@@ -195,8 +205,12 @@ func (t table) selectColumns(requested []string) ([]model.Column, error) {
 	return selected, nil
 }
 
-func (Provider) ExactRowCount(context.Context, string) (int64, error) {
-	return RowCount, nil
+func (Provider) ExactRowCount(_ context.Context, source string) (int64, error) {
+	t, err := tableIn(source, nil)
+	if err != nil {
+		return 0, err
+	}
+	return t.rowCount(), nil
 }
 
 // Databases lists the single demo database, so the demo uses the same
@@ -213,14 +227,18 @@ func (provider Provider) SourcesIn(ctx context.Context, database string) ([]mode
 }
 
 func (Provider) Sources(context.Context) ([]model.DataSource, error) {
-	return []model.DataSource{{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}}, nil
+	return []model.DataSource{restaurantSource, targetsSource}, nil
 }
 
 func (Provider) SourceColumns(_ context.Context, source string) ([]model.Column, error) {
-	if source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
+	if source == "" {
 		return nil, errors.New("unknown demo source")
 	}
-	return Columns, nil
+	t, err := tableIn(source, nil)
+	if err != nil {
+		return nil, err
+	}
+	return t.columns, nil
 }
 
 func (t table) previousPageStart(start int64, limit int, search string, searchColumns []string, filters []model.Filter) int64 {

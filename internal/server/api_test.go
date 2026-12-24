@@ -88,7 +88,8 @@ func TestSourceCatalogAndColumnDiscovery(t *testing.T) {
 	if err := json.NewDecoder(recorder.Body).Decode(&catalog); err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog.Sources) != 1 || catalog.Sources[0].Identifier == "" {
+	// The demo's restaurant table and its small targets table.
+	if len(catalog.Sources) != 2 || catalog.Sources[0].Identifier == "" {
 		t.Fatalf("unexpected source catalog: %#v", catalog.Sources)
 	}
 	request = httptest.NewRequest(http.MethodGet, "/api/v1/source-columns?source="+url.QueryEscape(catalog.Sources[0].Identifier), nil)

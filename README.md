@@ -48,7 +48,8 @@ covers every feature in detail.
    others, when GitHub is short of macOS machines. Builds are not signed yet, so Windows or macOS
    may ask you to confirm the first launch.
 3. Choose **Explore the demo data** to look around with a sample table of 1.2
-   billion rows, or **Connect to Snowflake** to use your own.
+   billion rows (and a small table of monthly sales targets beside it), or
+   **Connect to Snowflake** to use your own.
 
 ## Connect to your Snowflake account
 

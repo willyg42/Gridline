@@ -30,6 +30,15 @@ func cycleWeight(index int64) int64 {
 // a cycle stands only for itself, so each row counts once; summaries of such
 // views cover the first cycle of the table rather than all of it.
 func (t table) visitCycle(byOrderID bool, visit func(index int64, row map[string]any, weight int64) error) error {
+	// A small table is visited whole, each row once.
+	if t.fixed != nil {
+		for index := range t.fixed {
+			if err := visit(int64(index), t.row(int64(index)), 1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	for index := int64(0); index < demoPeriod; index++ {
 		weight := int64(1)
 		if !byOrderID {

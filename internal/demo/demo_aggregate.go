@@ -2,7 +2,6 @@ package demo
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -15,10 +14,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	if err := model.ValidateAggregateSpec(&spec); err != nil {
 		return model.AggregateResult{}, err
 	}
-	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
-		return model.AggregateResult{}, errors.New("unknown demo source")
-	}
-	t, err := tableFor(spec.CalculatedColumns)
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
 	if err != nil {
 		return model.AggregateResult{}, err
 	}
@@ -287,7 +283,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		denominator, _ := t.column(measure.Denominator)
 		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
 	}
-	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"}, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
+	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: t.source, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
 }
 
 // weightedMedian is the middle value of numbers that each stand for several

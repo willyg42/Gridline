@@ -11,6 +11,9 @@ import (
 // view, counted over the whole table (see cycle.go). A calculated column can
 // be blank, so a jump along one stays with the loaded rows.
 func (Provider) DataEdge(_ context.Context, spec model.QuerySpec, request model.DataEdgeRequest) (model.DataEdgeResult, error) {
+	if small, err := isSmallTable(spec.Source); err != nil || small {
+		return model.DataEdgeResult{}, smallTableError(err)
+	}
 	if _, generated := demoColumn(request.Column); spec.Unique || !generated {
 		return model.DataEdgeResult{}, model.ErrDataEdgeUnsupported
 	}

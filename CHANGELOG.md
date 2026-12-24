@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- The demo data has a second table, SALES_TARGETS: each region's monthly target
+  sales and transactions, set near what the region sold. It is small, so its
+  pages are sorted and filtered exactly.
 - On a table of more than 100 million rows, the first pivot asks **Read the
   whole table?**, as whole-column totals, column statistics and unique rows
   already do. One Continue covers that table's pivots and changes to them
