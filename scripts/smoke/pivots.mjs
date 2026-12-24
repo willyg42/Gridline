@@ -409,7 +409,7 @@ export async function run(page, baseUrl) {
 			const picked = document.querySelectorAll('#gridBody td.range-selected').length;
 			const summary = $('selectionSummary').textContent;
 			// The formula bar shows the active pivot cell, and can't be typed into.
-			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly };
+			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly, shown: $('formulaValue').getBoundingClientRect().height > 0, reference: $('cellReference').value };
 			const data = new DataTransfer();
 			const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data });
 			$('gridWrap').dispatchEvent(copy);
@@ -417,6 +417,7 @@ export async function run(page, baseUrl) {
 			return { picked, summary, bar, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], second, sum: first + second };
 		})()`);
 		assert(seen.bar.readOnly && seen.bar.value === String(Number(seen.second.toPrecision(15))), `the formula bar shows the active value, read-only: ${JSON.stringify(seen.bar)} (${seen.second})`);
+		assert(seen.bar.shown && /^[A-Z]+2:[A-Z]+3$/.test(seen.bar.reference), `the formula bar is on screen and the name box names the block from its headings: ${JSON.stringify(seen.bar)}`);
 		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
 		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
 		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);

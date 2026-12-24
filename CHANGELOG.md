@@ -205,6 +205,8 @@ tags.
 
 ### Fixed
 
+- The formula bar stays on a pivot sheet, read-only, showing the active cell's
+  full value, and the name box names the pivot cell (B2 for the first value).
 - A blank sheet's column headings show their letter once, instead of "A A".
 - The grid draws enough rows and columns to fill itself when it grows, so a
   new blank sheet no longer shows only its first nine rows until reloaded.

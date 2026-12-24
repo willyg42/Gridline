@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The formula bar is shown on pivot sheets (it was hidden by CSS): read-only, filled by `renderPivotSelection`, with the name box set by `pivotCellReference` in `web/app/pivot-selection.js` (the pivot laid out from A1, heading rows first).
+
 - Letter-only headings and grid resizing (`web/app/grid-render.js`, `registerGridEvents` in `web/app/grid-events.js`): a column whose label is its own letter shows it once, and a ResizeObserver redraws the virtual window, in the next frame, when the grid grows or shrinks by at least a row or 40px.
 
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
