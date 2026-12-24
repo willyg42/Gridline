@@ -601,6 +601,10 @@ happen. Anything else is a finding.
 - Open the demo table, add a Blank sheet, type West in A1 and
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A1)` in B1: the large-table
   question names the table's size; after Continue B1 is West's Net sales.
+- Write a note on Worksheet 1, add Worksheet 2, open All notes › Show: All
+  worksheets and click Mark done: the note on Worksheet 1 reads Done there too.
+- Rename a sheet and press Enter, then press an arrow key: the selection moves.
+  Remove a pivot from its banner and press Ctrl+Z: the pivot comes back.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

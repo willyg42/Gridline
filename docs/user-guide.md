@@ -470,7 +470,8 @@ soonest due at the top, and overdue ones in red. The heading counts the
 overdue notes. Filter it by status (Open, Overdue, Done or All) and by owner,
 including *No owner*. **Show: All worksheets** lists every worksheet's notes
 together, each with its worksheet's name; Go to on another worksheet's note
-opens that worksheet and goes to the note. **Go to**
+opens that worksheet and goes to the note, and its **Mark done** (or
+**Reopen**) changes it without leaving this worksheet. **Go to**
 selects the note's cell. When its row is not on screen, the Cell column says
 why (*Under another sort, filter or search*, or the row number when it is
 further down), and Go to brings back the sort, filters and search the note was
@@ -1105,8 +1106,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
   other view or pivot and choose **Add this view** (or **Add this pivot**) on
-  the schedule. A pivot's sheet is named for its fields (*Region by Month*), a
-  view's for its worksheet. The list names the sheets in order, and **Remove**
+  the schedule. Each sheet is named as its worksheet tab is (*Monday sales*);
+  a tab still under its starting name (*Worksheet 2*, *Pivot*) gives a pivot's
+  sheet its fields' name (*Region by Month*) and a view's its file's. A name the
+  pack already has gets a number (*Region (2)*), and the status says so in case
+  it was added twice. The list names the sheets in order, and **Remove**
   takes an added one out. Each run reads every sheet in turn and writes them
   into one file with a last *Provenance* sheet describing each; if any sheet
   fails, the run fails and no file is written. A pack holds up to 10 sheets.

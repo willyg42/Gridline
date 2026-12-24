@@ -12,7 +12,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addSheetProblem, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, packSheetName, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -97,21 +97,24 @@ function addSheetAction(schedule) {
 	return button;
 }
 
-// sheetLabel names the sheet of what is showing: a pivot by its fields, a
-// view as its file would be named.
+// sheetLabel names the sheet of what is showing: by its worksheet tab, or, on
+// a tab not yet named, a pivot by its fields and a view as its file would be.
 function sheetLabel() {
-	if (!(state.pivotResult && pivotActive())) return exportLabel();
 	const label = (keys) => (keys || []).map((key) => dimensionLabel(state.availableColumns, key));
-	return pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
+	const fallback = state.pivotResult && pivotActive() ? pivotSheetName(label(state.pivot.rows), label(state.pivot.columns)) : exportLabel();
+	return packSheetName(state.worksheetName, fallback);
 }
 
 async function addSheet(schedule) {
 	const definition = await currentExportDefinition("xlsx");
 	if (!definition) return;
-	const sheet = uniqueSheetName(sheetLabel(), schedule);
+	const wanted = sheetLabel();
+	const sheet = uniqueSheetName(wanted, schedule);
 	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: definition }) });
 	await refresh();
-	setStatus(`Added ${sheet} to ${saved.name} as sheet ${packSheets(saved).length}. Each run writes every sheet into one Excel file.`);
+	// The same worksheet added twice is most often a slip: say so.
+	const twice = sheet !== wanted ? ` It already had a sheet named ${wanted}, so this one is ${sheet}; remove one if it was added twice.` : "";
+	setStatus(`Added ${sheet} to ${saved.name} as sheet ${packSheets(saved).length}. Each run writes every sheet into one Excel file.${twice}`);
 }
 
 async function removeSheet(schedule, sheet) {
