@@ -334,6 +334,8 @@ tags.
 - Large money amounts in exported files no longer carry float noise: a total
   of $521,447,326,478.90 is written 521447326478.9, not 521447326478.899, and
   Excel cells hold plain decimals instead of exponents (5.21447326478899e+11).
+- The row density button shows a row-height icon (⇕) instead of ☰, which
+  looked like a menu and was the same icon as Views.
 - Sorting a pivot by a value is instant when every row is already here: the
   rows are put in order on screen instead of asking Snowflake again. A Top N, a
   value rule, or rows cut off still ask Snowflake, which must choose the rows.
