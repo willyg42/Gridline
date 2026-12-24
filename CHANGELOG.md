@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- An export record's "Flags" line always names the on-plan band ("no on-plan
+  band" when none is set) and says a change that rounds to nothing at the
+  decimals shown (100.0%) is left blank.
 - A formula that names the sheet it is on (`=SUM(Targets!C:C)` in C5 of
   Targets) is read as that sheet's own reference, so a formula inside the range
   it totals shows `#CYCLE!` instead of counting itself and doubling the total.
