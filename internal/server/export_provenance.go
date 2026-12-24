@@ -65,6 +65,8 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		pivot := ticket.Pivot
 		lines = append(lines, [2]string{"Source", pivot.Source}, [2]string{"Kind", "Pivot table"})
 		lines = append(lines, [2]string{"Pivot rows", listOrNone(fieldNames(ticket.Labels, pivot.Rows))}, [2]string{"Pivot columns", listOrNone(fieldNames(ticket.Labels, pivot.Columns))})
+		// Every value read, numbered as the Value columns line counts them: this
+		// table's, then the compared table's (a target), named for its table.
 		measures := make([]string, 0, len(pivot.Measures))
 		for index, measure := range pivot.Measures {
 			text := measure.Function
@@ -75,6 +77,21 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 				text += " (shown as " + ticket.MeasureNames[index] + ")"
 			}
 			measures = append(measures, text)
+		}
+		if compare := ticket.PivotOptions.Compare; compare != nil {
+			table := compare.Source[strings.LastIndex(compare.Source, ".")+1:]
+			for _, measure := range compare.Measures {
+				text := measure.Function
+				if measure.Column != "" {
+					text += " of " + fieldName(ticket.CompareLabels, measure.Column)
+				}
+				measures = append(measures, text+" from "+table)
+			}
+		}
+		if len(measures) > 1 {
+			for index := range measures {
+				measures[index] = fmt.Sprintf("%d. %s", index+1, measures[index])
+			}
 		}
 		lines = append(lines, [2]string{"Pivot values", listOrNone(measures)})
 		if columns := valueColumnsText(ticket.PivotOptions.Values); columns != "" {
@@ -196,19 +213,9 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 	if ticket.Pivot != nil {
 		source, calculated = ticket.Pivot.Source, ticket.Pivot.CalculatedColumns
 	}
-	labels := map[string]string{}
-	if catalog, ok := provider.(model.SourceCatalog); ok && source != "" {
-		lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
-		columns, err := catalog.SourceColumns(lookup, source)
-		cancel()
-		if err != nil {
-			app.logger.Debug("export record keeps field keys: the source's columns could not be listed", "error", err)
-		}
-		for _, column := range columns {
-			if column.Label != "" {
-				labels[column.Key] = column.Label
-			}
-		}
+	labels := app.sourceLabels(ctx, provider, source)
+	if compare := ticket.PivotOptions.Compare; ticket.Pivot != nil && compare != nil {
+		ticket.CompareLabels = app.sourceLabels(ctx, provider, compare.Source)
 	}
 	for _, column := range calculated {
 		if column.Name != "" {
@@ -217,6 +224,28 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 	}
 	ticket.Labels = labels
 	return ticket
+}
+
+// sourceLabels are a source's field names as the grid shows them, by key;
+// empty when the provider cannot list them.
+func (app application) sourceLabels(ctx context.Context, provider any, source string) map[string]string {
+	labels := map[string]string{}
+	catalog, ok := provider.(model.SourceCatalog)
+	if !ok || source == "" {
+		return labels
+	}
+	lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
+	columns, err := catalog.SourceColumns(lookup, source)
+	cancel()
+	if err != nil {
+		app.logger.Debug("export record keeps field keys: the source's columns could not be listed", "error", err)
+	}
+	for _, column := range columns {
+		if column.Label != "" {
+			labels[column.Key] = column.Label
+		}
+	}
+	return labels
 }
 
 func listOrNone(values []string) string {

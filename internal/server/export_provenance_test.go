@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/apache/arrow-go/v18/parquet/file"
+	"github.com/willyg42/gridline/internal/model"
 )
 
 const provenanceBody = `{"source":"` + demoSource + `","fileName":"Sales","format":"FORMAT","columns":["order_id","region"],"search":"","sort":"region","direction":"desc","filters":[{"column":"region","operator":"equals","value":"West"},{"column":"net_sales","operator":"greater_than","value":"1"}],"calculatedColumns":[{"key":"__calculated__x","name":"Double","expression":"=[net_sales]*2","type":"number"}]%s}`
@@ -164,5 +166,49 @@ func TestAnExcelExportsSheetIsNamedAsItsTab(t *testing.T) {
 	_, data = downloadExport(t, "xlsx", "")
 	if book := sheetsOf(t, data)["xl/workbook.xml"]; !strings.Contains(book, `<sheet name="Export" sheetId="1"`) {
 		t.Errorf("no tab name keeps Export: %s", book)
+	}
+}
+
+// Every value a pivot file writes is named in the record, numbered as the
+// Value columns line counts them: the compared table's too.
+func TestTheRecordNamesEveryPivotValueNumbered(t *testing.T) {
+	ticket := model.ExportTicket{
+		Pivot:         &model.PivotSpec{Source: demoSource, Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}},
+		Labels:        map[string]string{"net_sales": "Net sales", "region": "Region"},
+		PivotOptions:  model.PivotExportOptions{Compare: &model.PivotSpec{Source: "DEMO.PUBLIC.SALES_TARGETS", Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "target_sales"}}}},
+		CompareLabels: map[string]string{"target_sales": "Target sales"},
+	}
+	values := ""
+	for _, line := range exportRecordLines(ticket, "ana", "", exportFormats["xlsx"], time.Now()) {
+		if line[0] == "Pivot values" {
+			values = line[1]
+		}
+	}
+	if values != "1. sum of Net sales, 2. sum of Target sales from SALES_TARGETS" {
+		t.Errorf("pivot values = %q", values)
+	}
+	ticket.PivotOptions.Compare = nil
+	for _, line := range exportRecordLines(ticket, "ana", "", exportFormats["xlsx"], time.Now()) {
+		if line[0] == "Pivot values" && line[1] != "sum of Net sales" {
+			t.Errorf("a single value is not numbered: %q", line[1])
+		}
+	}
+}
+
+// The record the browser is given at once names fields as the file does.
+func TestTheRecordGivenAtOnceNamesFieldsAsTheFileDoes(t *testing.T) {
+	handler := identityApp().routes()
+	body := `{"fileName":"P","format":"csv","pivot":{"source":"` + demoSource + `","search":"","filters":[],"rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500}}`
+	code, created, text := createExport(handler, "ana", body)
+	if code != http.StatusCreated {
+		t.Fatalf("%d %s", code, text)
+	}
+	for _, line := range created.Record {
+		if line.Item == "Pivot values" && line.Value != "sum of Net sales" {
+			t.Errorf("pivot values = %q", line.Value)
+		}
+		if line.Item == "Pivot rows" && line.Value != "Region" {
+			t.Errorf("pivot rows = %q", line.Value)
+		}
 	}
 }

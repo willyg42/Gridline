@@ -1058,7 +1058,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   table was read as of, the rows written, whether every matching row is in the
   file, the warehouse query ID and the Gridline version. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys. A pivot compared with another table
-  names that table and the warehouse query that read it.
+  names that table and the warehouse query that read it. A pivot's **Pivot
+  values** line numbers every value it reads, the compared table's too
+  (*2. sum of Target sales from SALES_TARGETS*), as the Value columns line
+  counts them.
   CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
   **File › Save export record…** saves the same items as a text note. A very large

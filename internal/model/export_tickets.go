@@ -30,6 +30,8 @@ type ExportTicket struct {
 	// (keyed by column key). The server fills them from the source's own
 	// columns; a request never sets them.
 	Labels map[string]string `json:"-"`
+	// CompareLabels name a compared table's fields the same way.
+	CompareLabels map[string]string `json:"-"`
 	// Identity is who the warehouse ran the export as, for its record, when
 	// the provider can say. The server fills it; a request never sets it.
 	Identity  *WarehouseIdentity `json:"-"`

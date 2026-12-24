@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot export's Provenance names every value it reads, numbered as its Value
+  columns line counts them, including the compared table's, instead of only
+  the first table's. The record shown when an export starts names fields as
+  the file does (Net sales, not net_sales).
 - `=B2-C2` on a report sheet, over GETPIVOTDATA cells shown as currency, shows
   currency too (−$10,546,685,972.90) instead of a raw number with float noise.
 - A pivot value whose field is changed in its settings takes the new field's

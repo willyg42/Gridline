@@ -421,6 +421,10 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		version = app.support.version
 	}
 	ticket.RowLimit = app.exports.limitFor(format)
+	// The record shown now names fields as the file will: Net sales, not net_sales.
+	if provider, err := app.providerFor(r.Context()); err == nil {
+		ticket = app.withRecordContext(r.Context(), provider, ticket)
+	}
 	var record []exportRecordLine
 	lines := exportRecordLines(ticket, principalFrom(r.Context()).ID, version, format, time.Now())
 	if ticket.Pivot != nil && ticket.PivotOptions.WholePeriods {
