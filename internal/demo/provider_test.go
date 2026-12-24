@@ -886,3 +886,29 @@ func TestDemoTotalsCarryAQueryIDOnlyWhenAnswered(t *testing.T) {
 		t.Fatalf("an unavailable total asks nothing and has no query ID: %+v, %v", unavailable, err)
 	}
 }
+
+// Amounts held to the cent sum to the cent, as the warehouse's NUMBER sums
+// do: no month's total carries float noise past its inputs' two decimals.
+func TestSumsAreExactToTheirInputsScale(t *testing.T) {
+	key := model.AggregateColumnKey(model.AggregateMeasure{Function: "sum", Column: "net_sales"})
+	var rows []map[string]any
+	for _, dimensions := range [][]string{{"region", "business_date@month"}, {"business_date@month"}, nil} {
+		result, err := Provider{}.Aggregate(context.Background(), model.AggregateSpec{Source: demoSource, Dimensions: dimensions, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Rows) == 0 {
+			t.Fatalf("no rows by %v", dimensions)
+		}
+		rows = append(rows, result.Rows...)
+	}
+	for _, row := range rows {
+		amount, ok := row[key].(float64)
+		if !ok {
+			t.Fatalf("a sum is a number: %v", row)
+		}
+		if text := strconv.FormatFloat(amount, 'f', -1, 64); decimalPlaces(text) > 2 {
+			t.Errorf("%v %v sums to %s, past its inputs' cents", row["region"], row["business_date@month"], text)
+		}
+	}
+}
