@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A pivot value's number format, decimals and name apply as soon as they are
+  chosen, without Update. Thousands and Millions say K and M, and a rise in a
+  bracketed format reads 20,094.0M rather than +20,094.0.
 - A pivot compared with a table that lacks one of its inner row fields
   (targets have no Status) shows that table's values on the subtotals of
   the fields it has, instead of leaving them all blank.
