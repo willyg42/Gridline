@@ -1,0 +1,64 @@
+package snowflake
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/formula"
+)
+
+func compileWithRanges(t *testing.T, expression string, ranges map[string][]any) (sqlExpression, error) {
+	t.Helper()
+	node, err := formula.Parse(expression)
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	if err := formula.BindRanges(node, ranges); err != nil {
+		return sqlExpression{}, err
+	}
+	return compileFormulaNode(node, func(reference string) (sqlExpression, error) {
+		return sqlExpression{SQL: quoteSnowflakeIdentifier(reference)}, nil
+	})
+}
+
+func TestASheetLookupBecomesACaseOfBoundKeysAndResults(t *testing.T) {
+	ranges := map[string][]any{
+		"quotas!A2:A5": {"Avery", "blake", "", "AVERY"},
+		"quotas!B2:B5": {120000.0, 95000.0, 1.0, 7.0},
+	}
+	got, err := compileWithRanges(t, `=XLOOKUP([Rep], Quotas!$A$2:A5, quotas!B2:B5, 0)`, ranges)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSQL := `(CASE UPPER(TRIM(TO_VARCHAR("Rep"))) WHEN ? THEN ? WHEN ? THEN ? ELSE ? END)`
+	wantArgs := []any{"AVERY", 120000.0, "BLAKE", 95000.0, 0.0}
+	if got.SQL != wantSQL || !reflect.DeepEqual(got.Args, wantArgs) {
+		t.Fatalf("got %q %#v\nwant %q %#v", got.SQL, got.Args, wantSQL, wantArgs)
+	}
+	// Results of mixed kinds are text; with no fourth argument a miss is NULL.
+	got, err = compileWithRanges(t, `=XLOOKUP([Rep], 'Q4 targets'!A1:A2, 'Q4 targets'!B1:B2)`, map[string][]any{
+		"q4 targets!A1:A2": {"x", 1001.0}, "q4 targets!B1:B2": {"Tier 1", 2.0},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(got.SQL, "ELSE NULL END)") || !reflect.DeepEqual(got.Args, []any{"X", "Tier 1", "1001", "2"}) {
+		t.Fatalf("mixed results: %q %#v", got.SQL, got.Args)
+	}
+}
+
+func TestASheetRangeIsRefusedOutsideALookupOrWhenNotSent(t *testing.T) {
+	ranges := map[string][]any{"quotas!A2:A3": {"a", "b"}, "quotas!B2:B4": {1.0, 2.0, 3.0}}
+	for formulaText, want := range map[string]string{
+		`=SUM(Quotas!A2:A3)`: "not supported",
+		`=Quotas!A2:A3`:      "only inside XLOOKUP",
+		`=XLOOKUP([Rep], Quotas!A2:A3, Quotas!B2:B4)`: "same size",
+		`=XLOOKUP([Rep], Plan!A2:A3, Quotas!A2:A3)`:   "were not sent",
+		`=XLOOKUP([Rep], [Rep], Quotas!A2:A3)`:        "looks up in a range of a blank sheet",
+	} {
+		if _, err := compileWithRanges(t, formulaText, ranges); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: got %v, want an error with %q", formulaText, err, want)
+		}
+	}
+}

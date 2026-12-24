@@ -45,3 +45,13 @@ test("a calculated column can use LET", () => {
 	assert.equal(evaluateCalculatedExpression(compiled, (key) => row[key]), 0.25);
 	assert.throws(() => compileCalculatedExpression("=LET(margin, [Sales], profit)", columns), /#NAME\?/);
 });
+
+test("a calculated column may look up in a blank sheet's range", () => {
+	const columns = [{ key: "rep", label: "Rep", type: "text" }];
+	const compiled = compileCalculatedExpression("=XLOOKUP([Rep], Quotas!A2:A3, Quotas!B2:B3, 0)", columns);
+	const ranges = { A2: ["Avery", "Blake"], B2: [120000, 95000] };
+	const sheetRange = (sheet, start) => (sheet === "Quotas" ? ranges[start] : []);
+	assert.equal(evaluateCalculatedExpression(compiled, () => "Blake", sheetRange), 95000);
+	assert.equal(evaluateCalculatedExpression(compiled, () => "Casey", sheetRange), 0);
+	assert.equal(evaluateCalculatedExpression(compiled, () => "Blake"), "#REF!", "no sheets to read");
+});

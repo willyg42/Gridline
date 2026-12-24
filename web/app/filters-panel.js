@@ -16,6 +16,7 @@ import {
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
+import { calculatedColumnSpecs } from "./calculated-specs.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
@@ -314,7 +315,7 @@ async function loadDistinctFilterValues() {
 				source: state.source, column: columnKey, search, filters, limit: picking() ? 100 : 50,
 				// The rows the grid shows: its search narrows the values offered too.
 				rowSearch: state.search || undefined, rowSearchColumns: state.search && state.searchColumns?.length ? state.searchColumns : undefined,
-				calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+				calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
 			}),
 			signal: controller.signal,
 			fallbackMessage: "Could not load values",

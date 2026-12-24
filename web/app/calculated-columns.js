@@ -15,8 +15,22 @@ import { calculatedState, collectOverlays, recordCalculatedChange } from "./calc
 import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
+import { sheetRangeProblem } from "./calculated-specs.js";
+import { sheetReader } from "./sheet-references.js";
 
-const engine = { createCalculatedColumn, compileCalculatedExpression, calculatedColumnMetadata };
+// compileWithSheets also checks that the blank-sheet ranges a formula reads
+// can be sent with it.
+function compileWithSheets(expression, columns) {
+	const compiled = compileCalculatedExpression(expression, columns);
+	const problem = sheetRangeProblem(expression, state.worksheets);
+	if (problem) throw new Error(problem);
+	return compiled;
+}
+
+// readSheetRange reads a blank sheet's range for a formula worked out here.
+export const readSheetRange = (sheet, start, end) => sheetReader(state.worksheets).range(sheet, start, end);
+
+const engine = { createCalculatedColumn, compileCalculatedExpression: compileWithSheets, calculatedColumnMetadata };
 
 // typeChosen is whether the Type box was set by hand (or the column is being
 // edited); until then a new column's type follows what its formula returns.
@@ -26,7 +40,7 @@ let typeChosen = false;
 function sampleResults(expression) {
 	try {
 		const compiled = compileCalculatedExpression(expression, authoringColumns());
-		return (state.page?.rows || []).slice(0, 25).map((row) => evaluateCalculatedExpression(compiled, (key) => row[key]));
+		return (state.page?.rows || []).slice(0, 25).map((row) => evaluateCalculatedExpression(compiled, (key) => row[key], readSheetRange));
 	} catch {
 		return [];
 	}
@@ -60,7 +74,7 @@ function rowCells() {
 function validateCalculatedFormulaDraft() {
 	const diagnostic = renderFormulaAssistant(elements.calculatedColumnFormula, elements.calculatedFormulaAssistant, "calculated");
 	const cells = rowCells();
-	const hint = calculatedFormulaHint(diagnostic, () => compileCalculatedExpression(cells.expression, authoringColumns()));
+	const hint = calculatedFormulaHint(diagnostic, () => compileWithSheets(cells.expression, authoringColumns()));
 	if (hint.valid && cells.changed.length) {
 		const named = [...new Map(cells.changed.map((cell) => [cell.reference, cell])).values()];
 		hint.message = `Each row reads its own ${named.map((cell) => `${cell.label} (${cell.reference.replace(/\d+$/, "")})`).join(", ")}. Saved as ${cells.expression}`;

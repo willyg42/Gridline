@@ -78,12 +78,15 @@
 		const validation = formulaEngine.evaluateFormulaExpression(transformed, {
 			reference: (reference) => sample[reference],
 			range: () => [],
+			// A blank sheet's range, read only inside XLOOKUP.
+			sheetRange: () => [""],
 		});
 		if (["#FORMULA!", "#NAME?", "#REF!"].includes(validation)) throw new Error(`Invalid calculated-column formula (${validation})`);
 		return { expression: source, transformed, references };
 	}
 
-	function evaluateCalculatedExpression(compiled, resolveColumn) {
+	// resolveSheetRange, when given, reads a blank sheet's range (sheet, start, end).
+	function evaluateCalculatedExpression(compiled, resolveColumn, resolveSheetRange) {
 		return formulaEngine.evaluateFormulaExpression(compiled.transformed, {
 			reference: (reference) => {
 				const binding = compiled.references[reference];
@@ -91,6 +94,7 @@
 				return resolveColumn(binding.columnKey);
 			},
 			range: () => { throw new Error("#REF!"); },
+			...(resolveSheetRange ? { sheetRange: resolveSheetRange } : {}),
 		});
 	}
 

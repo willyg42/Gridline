@@ -111,7 +111,7 @@ export function pivotValueRequest({ source, search, searchColumns, filters, calc
 		pivotFilters: others.length ? pivotFiltersForRequest(others) : undefined,
 		rowSearch: search || undefined,
 		rowSearchColumns: search && searchColumns?.length ? searchColumns : undefined,
-		calculatedColumns: (calculatedColumns || []).map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		calculatedColumns: (calculatedColumns || []).map(({ key, name, expression, type, ranges }) => ({ key, name, expression, type, ...(ranges ? { ranges } : {}) })),
 	};
 }
 

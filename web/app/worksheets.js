@@ -26,6 +26,7 @@ import { normalizeNames } from "./defined-names.js";
 import { renderNameOptions } from "./name-manager.js";
 import { openProtectDialog, renderProtection, unprotectActiveWorksheet } from "./protection.js";
 import { normalizeProtection, worksheetLockLabel } from "./protection-model.js";
+import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
@@ -177,7 +178,13 @@ function showWorksheet(sheet) {
 	renderWorksheetName();
 	updateFollowBar();
 	actions.persistWorkbook();
-	if (state.page) {
+	// A lookup into a blank sheet that has changed since this page was read
+	// reads the page again, so the column shows the sheet as it is now.
+	const sheetsChanged = Boolean(state.page && state.page.sheetRanges !== undefined && state.page.sheetRanges !== sheetRangesSignature(calculatedColumnSpecs(state.calculatedColumns, state.worksheets)));
+	if (sheetsChanged) {
+		elements.sourceSetup.hidden = true;
+		actions.loadPage("", { pageIndex: 1, history: newCursorHistory(), message: "Reading the changed sheet values…" });
+	} else if (state.page) {
 		elements.sourceSetup.hidden = true;
 		actions.render();
 		elements.grid.scrollTop = state.gridScrollTop || 0;

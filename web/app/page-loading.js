@@ -28,6 +28,7 @@ import { loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
 import { recordRun } from "./run-history.js";
 import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
+import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -66,6 +67,8 @@ export async function loadPage(cursor = "", options = {}) {
 	const page = cachedPage || await getPageData(cursor, cacheKey, controller.signal, requestContext);
 	if (controller.signal.aborted || requestContext.epoch !== state.requestEpoch) return;
 	state.page = page;
+	// The blank-sheet values its lookups were read with (see showWorksheet).
+	page.sheetRanges = sheetRangesSignature(requestContext.query.calculatedColumns);
 	rememberLoadedQuery(requestContext.query);
 	const sourceColumns = (page.availableColumns?.length ? page.availableColumns : page.columns).filter((column) => !column.calculated);
 	state.availableColumns = [...sourceColumns, ...state.calculatedColumns.map(warehouseCalculatedColumnMetadata)];
@@ -171,7 +174,7 @@ export function createQuerySnapshot() {
 		source: state.source, pageSize: state.pageSize, sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy),
 		search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), columns: requestedColumnKeys(),
 		...(state.unique ? { unique: true } : {}),
-		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
 	};
 }
 

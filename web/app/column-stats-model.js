@@ -15,7 +15,7 @@ export function statisticsColumn(selection, page, pivotResult) {
 export function statisticsDefinition({ source, search, searchColumns, filters, calculatedColumns }, column) {
 	return {
 		source, column: column.key, search: search || "", ...(searchColumns?.length ? { searchColumns } : {}), filters: filters || [],
-		calculatedColumns: (calculatedColumns || []).map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		calculatedColumns: (calculatedColumns || []).map(({ key, name, expression, type, ranges }) => ({ key, name, expression, type, ...(ranges ? { ranges } : {}) })),
 	};
 }
 

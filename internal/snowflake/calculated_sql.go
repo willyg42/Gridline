@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// sheetRangeUsage says where a calculated column can read a blank sheet.
+const sheetRangeUsage = "a calculated column reads a blank sheet's range only inside XLOOKUP, such as XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20)"
+
 type sqlExpression struct {
 	SQL  string
 	Args []any
@@ -63,6 +66,8 @@ func compileFormulaNode(node *formula.Node, resolveReference func(string) (sqlEx
 		}
 	case "function":
 		return compileFormulaFunction(node.Value, node.Children, resolveReference)
+	case "array", "range":
+		return sqlExpression{}, errors.New(sheetRangeUsage)
 	default:
 		return sqlExpression{}, errors.New("invalid calculated-column formula")
 	}
@@ -74,6 +79,9 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 	}
 	if err := formula.CheckArguments(name, len(nodes)); err != nil {
 		return sqlExpression{}, err
+	}
+	if name == "XLOOKUP" {
+		return sheetLookupSQL(nodes, resolveReference)
 	}
 	arguments := make([]sqlExpression, len(nodes))
 	for index, node := range nodes {
@@ -487,4 +495,49 @@ func blankEmptyResults(nodes []*formula.Node, arguments []sqlExpression, positio
 			arguments[position] = sqlExpression{SQL: "NULL"}
 		}
 	}
+}
+
+// sheetLookupSQL compiles XLOOKUP(value, keys, results[, if not found]) over
+// a blank sheet's ranges into a CASE over the value as upper-case text, each
+// key and result a bound parameter, so a typed quota table never becomes SQL
+// text. A value not found is the fourth argument, or NULL.
+func sheetLookupSQL(nodes []*formula.Node, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
+	pairs, err := formula.LookupPairs(nodes)
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	value, err := compileFormulaNode(nodes[0], resolveReference)
+	if err != nil {
+		return sqlExpression{}, err
+	}
+	otherwise := sqlExpression{SQL: "NULL"}
+	if len(nodes) == 4 {
+		if otherwise, err = compileFormulaNode(nodes[3], resolveReference); err != nil {
+			return sqlExpression{}, err
+		}
+	}
+	if len(pairs) == 0 {
+		return otherwise, nil
+	}
+	// Results of mixed kinds are all text, as one column has one type.
+	textResults := false
+	for _, pair := range pairs {
+		if _, isText := pair.Result.(string); isText {
+			textResults = true
+		}
+	}
+	var sql strings.Builder
+	args := append([]any{}, value.Args...)
+	sql.WriteString("CASE UPPER(TRIM(TO_VARCHAR(" + value.SQL + ")))")
+	for _, pair := range pairs {
+		result := pair.Result
+		if textResults && result != nil {
+			result = formula.LookupText(result)
+		}
+		sql.WriteString(" WHEN ? THEN ?")
+		args = append(args, pair.Key, result)
+	}
+	sql.WriteString(" ELSE " + otherwise.SQL + " END")
+	args = append(args, otherwise.Args...)
+	return sqlExpression{SQL: "(" + sql.String() + ")", Args: args}, nil
 }

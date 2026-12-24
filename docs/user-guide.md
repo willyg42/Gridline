@@ -673,6 +673,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
   no longer exists, shows #REF!. Cells on a worksheet that shows a table
   cannot be read from another worksheet yet.
+- A calculated column can look up in a blank sheet, so every row of the table
+  gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`.
+  The match ignores case, the first match wins, and the last argument is what
+  a row not on the sheet gets (blank if left out). Each range can have up to
+  1,000 cells. The sheet's values are sent with the query, so after changing
+  the sheet the table is read again when you go back to it. Pivots and charts
+  can use the column like any other.
 - Workbook files end in `.gridline`. They hold definitions only, never query
   results or credentials. Drop one on the window to open it; on Windows,
   double-click it.

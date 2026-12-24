@@ -207,6 +207,9 @@ func compileFormula(spec model.CalculatedColumnSpec, resolve func(string) (evalu
 	if err != nil {
 		return nil, err
 	}
+	if err := formula.BindRanges(node, spec.Ranges); err != nil {
+		return nil, err
+	}
 	return compileNode(node, resolve)
 }
 
@@ -249,6 +252,8 @@ func compileNode(node *formula.Node, resolve func(string) (evaluator, error)) (e
 		return binary(node.Value, left, right), nil
 	case "function":
 		return compileFunction(node.Value, node.Children, resolve)
+	case "array", "range":
+		return nil, errors.New("a calculated column reads a blank sheet's range only inside XLOOKUP, such as XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20)")
 	}
 	return nil, errors.New("invalid calculated-column formula")
 }
@@ -402,6 +407,9 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 	}
 	if err := formula.CheckArguments(name, len(nodes)); err != nil {
 		return nil, err
+	}
+	if name == "XLOOKUP" {
+		return sheetLookup(nodes, resolve)
 	}
 	arguments := make([]evaluator, len(nodes))
 	for index, node := range nodes {
@@ -1041,4 +1049,48 @@ func groupThousands(written string) string {
 		builder.WriteString("." + fraction)
 	}
 	return builder.String()
+}
+
+// sheetLookup answers XLOOKUP over a blank sheet's ranges as Snowflake does:
+// the value as upper-case text against the first of each key, results of
+// mixed kinds as text, and a miss the fourth argument or nil.
+func sheetLookup(nodes []*formula.Node, resolve func(string) (evaluator, error)) (evaluator, error) {
+	pairs, err := formula.LookupPairs(nodes)
+	if err != nil {
+		return nil, err
+	}
+	value, err := compileNode(nodes[0], resolve)
+	if err != nil {
+		return nil, err
+	}
+	otherwise := constant(nil)
+	if len(nodes) == 4 {
+		if otherwise, err = compileNode(nodes[3], resolve); err != nil {
+			return nil, err
+		}
+	}
+	textResults := false
+	for _, pair := range pairs {
+		if _, isText := pair.Result.(string); isText {
+			textResults = true
+		}
+	}
+	results := make(map[string]any, len(pairs))
+	for _, pair := range pairs {
+		result := pair.Result
+		if textResults && result != nil {
+			result = formula.LookupText(result)
+		}
+		results[pair.Key] = result
+	}
+	return func(row map[string]any) any {
+		found := value(row)
+		if found == nil {
+			return otherwise(row)
+		}
+		if result, ok := results[strings.ToUpper(strings.TrimSpace(formula.LookupText(found)))]; ok {
+			return result
+		}
+		return otherwise(row)
+	}, nil
 }

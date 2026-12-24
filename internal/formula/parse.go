@@ -6,6 +6,7 @@ package formula
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -17,7 +18,8 @@ type lexeme struct {
 }
 
 // Node is one part of a parsed formula. Kind is "number", "string",
-// "boolean", "reference" (a [column]), "unary", "binary" (Value is the
+// "boolean", "reference" (a [column]), "range" (a sheet range; Value is its
+// RangeKey, and BindRanges makes it an "array" of values), "unary", "binary" (Value is the
 // operator), "function" (Value is its upper-case name) or "name" (a LET name,
 // which Parse writes out). A provider may set Kind "raw" and Raw on a node it
 // has already compiled, such as a lookup.
@@ -155,6 +157,11 @@ func tokenizeCalculatedFormula(source string) ([]lexeme, error) {
 			}
 			tokens = append(tokens, lexeme{Kind: "reference", Value: value})
 			index += end + 2
+			continue
+		}
+		if sheet, start, end, length, ok := sheetRangeAt(source[index:]); ok {
+			tokens = append(tokens, lexeme{Kind: "range", Value: RangeKey(sheet, start, end)})
+			index += length
 			continue
 		}
 		if source[index] == '"' {
@@ -349,7 +356,7 @@ func (parser *parserState) parsePrimary() (*Node, error) {
 		return nil, errors.New("incomplete calculated-column formula")
 	}
 	switch token.Kind {
-	case "number", "string", "reference":
+	case "number", "string", "reference", "range":
 		parser.position++
 		return &Node{Kind: token.Kind, Value: token.Value}, nil
 	case "identifier":
@@ -405,4 +412,50 @@ func containsString(values []string, candidate string) bool {
 		}
 	}
 	return false
+}
+
+// sheetRangePattern is a range of cells on a worksheet of the workbook, such
+// as Quotas!A2:A20 or 'Q4 targets'!$A$2:$B$20. The browser sends the cells'
+// values with the formula (CalculatedColumnSpec.Ranges); the warehouse never
+// sees the sheet.
+var sheetRangePattern = regexp.MustCompile(`^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]{1,3}\$?[0-9]+):(\$?[A-Za-z]{1,3}\$?[0-9]+)`)
+
+func sheetRangeAt(source string) (sheet, start, end string, length int, ok bool) {
+	match := sheetRangePattern.FindStringSubmatch(source)
+	if match == nil {
+		return "", "", "", 0, false
+	}
+	sheet = match[2]
+	if match[1] != "" {
+		sheet = strings.ReplaceAll(match[1], "''", "'")
+	}
+	return sheet, match[3], match[4], len(match[0]), true
+}
+
+// RangeKey is how a sheet range is named in CalculatedColumnSpec.Ranges: the
+// sheet's name in lower case, then the corners without $ in upper case, so
+// Quotas!$a$2:A20 and quotas!A2:A20 are the same range.
+func RangeKey(sheet, start, end string) string {
+	corner := func(reference string) string { return strings.ToUpper(strings.ReplaceAll(reference, "$", "")) }
+	return strings.ToLower(sheet) + "!" + corner(start) + ":" + corner(end)
+}
+
+// BindRanges replaces each sheet range in a parsed formula with the values
+// sent for it, as an "array" node whose Raw is the []any of values.
+func BindRanges(node *Node, ranges map[string][]any) error {
+	if node.Kind == "range" {
+		values, found := ranges[node.Value]
+		if !found {
+			return fmt.Errorf("the values of %s were not sent with the formula", node.Value)
+		}
+		node.Kind = "array"
+		node.Raw = values
+		return nil
+	}
+	for _, child := range node.Children {
+		if err := BindRanges(child, ranges); err != nil {
+			return err
+		}
+	}
+	return nil
 }

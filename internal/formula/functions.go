@@ -1,6 +1,10 @@
 package formula
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
 
 // argumentCounts are the functions a calculated column can use over the whole
 // table, with the fewest and most arguments each takes.
@@ -17,6 +21,59 @@ var argumentCounts = map[string][2]int{
 	"TEXTBEFORE": {2, 5}, "TEXTAFTER": {2, 5},
 	"MID": {3, 3}, "PROPER": {1, 1}, "ROUNDUP": {1, 2}, "ROUNDDOWN": {1, 2}, "INT": {1, 1},
 	"ISNUMBER": {1, 1}, "CHOOSE": {2, 41}, "TODAY": {0, 0}, "NETWORKDAYS": {2, 2}, "TEXTJOIN": {3, 21},
+	"XLOOKUP": {3, 4},
+}
+
+// LookupPairs reads XLOOKUP(value, keys, results[, if not found]) over sheet
+// ranges: the keys and results bound by BindRanges, paired in order. A blank
+// key is skipped, and a key seen before keeps its first result, as a lookup
+// finds the first match. Keys are compared as upper-case text, so the match
+// ignores case.
+func LookupPairs(nodes []*Node) ([]LookupPair, error) {
+	if len(nodes) < 3 || nodes[1].Kind != "array" || nodes[2].Kind != "array" {
+		return nil, fmt.Errorf("XLOOKUP in a calculated column looks up in a range of a blank sheet, such as XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20)")
+	}
+	keys, _ := nodes[1].Raw.([]any)
+	results, _ := nodes[2].Raw.([]any)
+	if len(keys) != len(results) {
+		return nil, fmt.Errorf("XLOOKUP needs its two ranges to be the same size")
+	}
+	pairs := make([]LookupPair, 0, len(keys))
+	seen := make(map[string]bool, len(keys))
+	for index, key := range keys {
+		text := strings.ToUpper(strings.TrimSpace(LookupText(key)))
+		if text == "" || seen[text] {
+			continue
+		}
+		seen[text] = true
+		pairs = append(pairs, LookupPair{Key: text, Result: results[index]})
+	}
+	return pairs, nil
+}
+
+// LookupPair is one key of a lookup range and the result beside it.
+type LookupPair struct {
+	Key    string
+	Result any
+}
+
+// LookupText is a range value as the text a lookup compares: a whole number
+// without a decimal point, as a cell shows it.
+func LookupText(value any) string {
+	switch typed := value.(type) {
+	case nil:
+		return ""
+	case string:
+		return typed
+	case bool:
+		if typed {
+			return "TRUE"
+		}
+		return "FALSE"
+	case float64:
+		return strconv.FormatFloat(typed, 'f', -1, 64)
+	}
+	return fmt.Sprint(value)
 }
 
 // CheckArguments says whether a calculated column can use the function name
