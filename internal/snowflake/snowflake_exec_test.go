@@ -393,3 +393,19 @@ func TestCountRepositoryLifecycleStatements(t *testing.T) {
 		t.Fatalf("fail args = %#v", args)
 	}
 }
+
+func TestExactCountSaysWhetherItCountedOrReusedTheEarlierCount(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{Match: "SELECT COUNT(*)", Columns: []string{"COUNT(*)"}, Rows: [][]driver.Value{{int64(42)}}})
+	provider := &Provider{db: db, source: `"DB"."S"."T"`, countMode: "exact"}
+	first, err := provider.exactRowCount(context.Background())
+	if err != nil || first.Rows != 42 || first.Basis != model.CountFromQuery {
+		t.Fatalf("first count = %+v, %v; want 42 counted by a query", first, err)
+	}
+	again, err := provider.exactRowCount(context.Background())
+	if err != nil || again.Rows != 42 || again.Basis != model.CountFromEarlier || again.QueryID != first.QueryID {
+		t.Fatalf("second count = %+v, %v; want the earlier count, by its query", again, err)
+	}
+	if fake.CallCount() != 1 {
+		t.Fatalf("counted %d times; the second reuses the first", fake.CallCount())
+	}
+}

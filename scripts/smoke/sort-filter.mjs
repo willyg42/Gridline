@@ -227,9 +227,10 @@ export async function run(page, baseUrl) {
 		const [latest, earlier] = await page.eval(entries);
 		assert(/^Sorted by Net sales \| .*ms.* \| On screen/.test(latest), `the latest view, on screen: ${latest}`);
 		assert(/^All rows \| .*1,248,395,172 rows.* \| Return to this/.test(earlier), `the default view, counted, to return to: ${earlier}`);
-		// The count of the whole table is listed too, with its estimated credits.
+		// The count of the whole table is listed too, saying where it came from:
+		// the demo's is its metadata, with no query and so no credits.
 		const questions = await page.eval(`${all}.filter((text) => !/On screen|Return to this/.test(text))`);
-		assert(questions.some((text) => /^Count of all rows \| .* ms · ≈.*credits/.test(text)), `the row count, with its credits: ${questions.join(" / ")}`);
+		assert(questions.some((text) => /^Count of all rows \| .*from table metadata, no query/.test(text) && !/credits/.test(text)), `the row count, from metadata: ${questions.join(" / ")}`);
 		await page.eval("[...$('runHistoryList').children].find((item) => item.querySelector('.run-history-return'))?.querySelector('.run-history-return').click(); true");
 		await page.until(`!document.querySelector('#filterChips .sort-chip') && cellText(0, 0) === 'ORD-0000000001' && /^All rows .*On screen/.test(${entries}[0])`, "the default order back, on top of the list");
 		// All worksheets lists the workbook's runs together, each under its worksheet's name.

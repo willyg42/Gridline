@@ -10,6 +10,15 @@ export const questionHooks = { onQuestion: null };
 
 const now = () => (globalThis.performance?.now ? globalThis.performance.now() : Date.now());
 
+// basisOf says where a count came from: a query (its ID is the query ID), an
+// earlier count, the table's metadata, or a background count finished at
+// completedAt.
+export function basisOf(payload) {
+	if (["query", "earlier", "metadata"].includes(payload?.basis)) return { basis: payload.basis };
+	if (payload?.state === "ready" && payload?.completedAt) return { basis: "background", countedAt: payload.completedAt };
+	return {};
+}
+
 export function observedFetch(fetchImpl, url, init) {
 	const question = questionFor(url);
 	if (!question) return fetchImpl(url, init);
@@ -20,9 +29,11 @@ export function observedFetch(fetchImpl, url, init) {
 			response.clone().json().then((payload) => {
 				// A look in the server's cache that found nothing asked Snowflake nothing.
 				if (payload?.found === false) return;
+				// A background count still under way has no answer yet.
+				if (payload?.state === "queued" || payload?.state === "running" || payload?.state === "idle") return;
 				// The warehouse's own time where the answer says it, else the wait.
 				const elapsedMs = Number.isFinite(payload?.elapsedMs) ? payload.elapsedMs : waited;
-				questionHooks.onQuestion?.({ question, elapsedMs, queryId: payload?.queryId || "", cached: payload?.cached === true });
+				questionHooks.onQuestion?.({ question, elapsedMs, queryId: payload?.queryId || "", cached: payload?.cached === true, ...basisOf(payload) });
 			}, () => {});
 		} else if (response && !response.ok && typeof response.clone === "function") {
 			const fallback = `Snowflake answered ${response.status || "with an error"}`;
