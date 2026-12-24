@@ -686,8 +686,9 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-A line chart draws up to 100
-categories (a year of weeks), other charts 30, and 8 series; a chart says so
+Line, bar and stacked bar charts draw up to 100
+categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
+series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is

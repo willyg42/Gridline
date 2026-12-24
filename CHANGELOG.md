@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Bar and stacked bar charts draw up to 100 categories, so a year of weeks
+  fits as bars or a combo chart.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
   so a weekly trend around a large figure need not start at zero.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
