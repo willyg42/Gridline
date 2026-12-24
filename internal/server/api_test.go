@@ -33,13 +33,18 @@ func TestCountReturnsFullSourceCount(t *testing.T) {
 		t.Fatalf("expected 200, got %d", recorder.Code)
 	}
 	var result struct {
-		Rows int64 `json:"rows"`
+		Rows  int64  `json:"rows"`
+		Basis string `json:"basis"`
 	}
 	if err := json.NewDecoder(recorder.Body).Decode(&result); err != nil {
 		t.Fatal(err)
 	}
 	if result.Rows != demo.RowCount {
 		t.Fatalf("count = %d; want %d", result.Rows, demo.RowCount)
+	}
+	// The Query history says where the count came from: the demo's is fixed.
+	if result.Basis != model.CountFromMetadata {
+		t.Fatalf("basis = %q; want %q", result.Basis, model.CountFromMetadata)
 	}
 }
 

@@ -132,6 +132,11 @@ export function runFacts(run, credits = () => "") {
 	const facts = [run.kind === "scheduled" ? dated(run.at) : clock(run.at)];
 	if (run.failed) facts.push(`Failed: ${run.failed}`);
 	else if (run.cached) facts.push("from the page cache");
+	// A count says where it came from, with no warehouse time of its own
+	// unless a query ran for it.
+	else if (run.basis === "metadata") facts.push("from table metadata, no query");
+	else if (run.basis === "earlier") facts.push("counted earlier this session");
+	else if (run.basis === "background") facts.push(`background count, finished ${clock(run.countedAt)}`);
 	else if (Number.isFinite(run.elapsedMs)) {
 		facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
 		// A scheduled run's time includes writing its file: no credit estimate.

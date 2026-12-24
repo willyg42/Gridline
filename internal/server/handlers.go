@@ -198,7 +198,19 @@ func (app application) handleCount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	started := time.Now()
-	count, err := counter.ExactRowCount(r.Context(), r.URL.Query().Get("source"))
+	source := r.URL.Query().Get("source")
+	// Where the provider can say, the answer names the query that counted
+	// (or that it was counted earlier, or from metadata) for the Query history.
+	if described, ok := provider.(model.DescribedRowCounter); ok {
+		count, err := described.DescribedRowCount(r.Context(), source)
+		if err != nil {
+			app.writeProviderError(w, "count rows", err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"rows": count.Rows, "exact": true, "elapsedMs": time.Since(started).Milliseconds(), "queryId": count.QueryID, "basis": count.Basis})
+		return
+	}
+	count, err := counter.ExactRowCount(r.Context(), source)
 	if err != nil {
 		app.writeProviderError(w, "count rows", err)
 		return

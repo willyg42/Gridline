@@ -31,3 +31,12 @@ test("a warehouse question is timed and reported, and its response passed on unt
 	], "a failed question is listed with the server's message");
 	questionHooks.onQuestion = null;
 });
+
+test("a count's basis comes through, and an unfinished background count is no answer", async () => {
+	const { basisOf } = await import("./warehouse-questions.js");
+	assert.deepEqual(basisOf({ rows: 5, basis: "metadata" }), { basis: "metadata" });
+	assert.deepEqual(basisOf({ rows: 5, basis: "query", queryId: "q" }), { basis: "query" });
+	assert.deepEqual(basisOf({ state: "ready", rows: 5, completedAt: "2026-12-22T10:02:00Z" }), { basis: "background", countedAt: "2026-12-22T10:02:00Z" });
+	assert.deepEqual(basisOf({ basis: "made up" }), {});
+	assert.deepEqual(basisOf(null), {});
+});

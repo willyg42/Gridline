@@ -336,6 +336,10 @@ tags.
   in Millions together), with no new query, and Ctrl+Z and Ctrl+Y undo and
   redo on a pivot worksheet. Before this, the toolbar was off on a pivot, so
   each value was formatted one at a time in its own value settings.
+- Query history's "Count of all rows" says where the count came from: the
+  counting query's time and ID, an earlier count of the session, the table's
+  metadata, or a background count and when it finished. Before this, the
+  entry had no query ID and an estimate of credits that were not spent.
 - Unique rows, with the table's key shown (Order ID in the demo), says at once
   that every row is already unique and offers **Hide Order ID**, instead of
   asking to read 1.2 billion rows to find that out.

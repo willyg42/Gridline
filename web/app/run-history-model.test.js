@@ -102,3 +102,12 @@ test("scheduled exports of a table are listed with their runs, newest first", as
 	assert.equal(runs[0].rows, undefined, "a failed run gives no row count");
 	assert.deepEqual(scheduledRuns(undefined, ["sales"]), []);
 });
+
+test("a count says where it came from instead of a warehouse time", () => {
+	const count = (over) => runFacts(run({ kind: "question", question: "Count of all rows", elapsedMs: 0, queryId: "", ...over }), () => "≈0.0001 credits");
+	assert.ok(count({ basis: "metadata" }).includes("from table metadata, no query"));
+	assert.ok(!count({ basis: "metadata" }).some((fact) => / ms$|credits/.test(fact)), "no time or credits for a read of metadata");
+	assert.ok(count({ basis: "earlier", queryId: "q9" }).includes("counted earlier this session"));
+	assert.ok(count({ basis: "background", countedAt: "2026-12-22T10:02:00Z" }).some((fact) => /^background count, finished /.test(fact)));
+	assert.ok(count({ basis: "query", elapsedMs: 840, queryId: "q2" }).includes("840 ms"), "a counting query has its own time");
+});
