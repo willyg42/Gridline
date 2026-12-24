@@ -329,6 +329,8 @@ tags.
 
 ### Fixed
 
+- A scheduled export cut short says how many rows it wrote ("cut short at
+  the row limit (5,000 rows)"), not a limit the run never reached.
 - Sorting a pivot from a value under a column (Dec 2025) puts the rows in
   order of that column's values, and the banner names the column.
 - An overdue note's corner marker is red.
