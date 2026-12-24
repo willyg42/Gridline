@@ -76,7 +76,17 @@ func loadCycles() {
 // Totals is the summary of whole demo columns. Every generated cell is
 // filled, and a number column's totals come from its cycle. A searched or
 // filtered view, and a calculated column, are summed from one cycle of rows.
-func (Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+// Totals answers as Snowflake would, with a query ID, so the Query history can
+// trace a demo whole-column total like any other question.
+func (p Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	totals, err := p.totals(ctx, spec, request)
+	if err == nil && !totals.Unavailable && totals.QueryID == "" {
+		totals.QueryID = "demo-totals"
+	}
+	return totals, err
+}
+
+func (Provider) totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
 	if spec.Unique {
 		if request.Rows != nil || len(request.When) > 0 {
 			return model.Totals{Unavailable: true}, nil

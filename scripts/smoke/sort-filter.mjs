@@ -232,6 +232,12 @@ export async function run(page, baseUrl) {
 		assert(questions.some((text) => /^Count of all rows \| .* ms · ≈.*credits/.test(text)), `the row count, with its credits: ${questions.join(" / ")}`);
 		await page.eval("[...$('runHistoryList').children].find((item) => item.querySelector('.run-history-return'))?.querySelector('.run-history-return').click(); true");
 		await page.until(`!document.querySelector('#filterChips .sort-chip') && cellText(0, 0) === 'ORD-0000000001' && /^All rows .*On screen/.test(${entries}[0])`, "the default order back, on top of the list");
+		// All worksheets lists the workbook's runs together, each under its worksheet's name.
+		const sheetCount = await page.eval("$('runHistoryList').children.length");
+		await page.eval("(() => { const all = document.querySelector('input[name=runHistoryScope][value=workbook]'); all.checked = true; fire(all, 'change'); return true; })()");
+		await page.until(`$('runHistoryList').children.length === ${sheetCount} && [...$('runHistoryList').children].every((item) => item.querySelector('.run-history-sheet')?.textContent === document.querySelector('#sheetTabs .sheet-tab.active').textContent) && /On screen/.test(${entries}[0])`, "every run under its worksheet's name, the view on screen still marked");
+		await page.eval("(() => { const one = document.querySelector('input[name=runHistoryScope][value=sheet]'); one.checked = true; fire(one, 'change'); return true; })()");
+		await page.until("!document.querySelector('#runHistoryList .run-history-sheet')", "this worksheet's runs again, without the names");
 		await page.eval("$('runHistoryClose').click(); true");
 		await page.until("!$('runHistoryDialog').open", "the panel to close");
 	});

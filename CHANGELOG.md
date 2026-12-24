@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Query history can list **All worksheets** together, newest first, each run
+  under its worksheet's name, with Go to worksheet for the others.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
   fits as bars or a combo chart.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
@@ -205,6 +207,8 @@ tags.
 
 ### Fixed
 
+- Whole-column totals on demo data carry a query ID, so Query history offers
+  Copy query ID for them as for every other question.
 - A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
   beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no

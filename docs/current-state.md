@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Workbook-wide Query history (`workbookRuns` in `web/app/run-history-model.js`): the panel's All worksheets choice merges every worksheet's in-memory runs, newest first, labelled by worksheet; the per-sheet list stays the default. Demo whole-column totals report a query ID.
+
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
 
 - Column chart cap (`categoryLimitFor` in `web/app/chart-view.js`): bar and stacked bar charts draw up to 100 categories, as lines do, so a 53-week year is not cut at week 30.
