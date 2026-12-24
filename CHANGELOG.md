@@ -287,6 +287,9 @@ tags.
 
 ### Fixed
 
+- Unique rows with Order ID shown, in the demo, shows each row once with a
+  Rows count of 1, as Snowflake does, instead of asking to read the table and
+  then refusing; a refusal gives one message, without Try again.
 - Double-clicking a column's edge fits the column again; the header was
   drawn again between the two clicks, so the double-click was lost.
 - Asking again right after a Cancel (the pivot question on a very large
