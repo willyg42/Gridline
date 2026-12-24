@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	gosnowflake "github.com/snowflakedb/gosnowflake/v2"
 	"github.com/willyg42/gridline/internal/model"
 )
 
@@ -59,6 +60,7 @@ type Provider struct {
 	countMode        string
 	countMu          sync.Mutex
 	exactCount       *int64
+	exactCountQuery  string
 	countCoordinator *exactCountCoordinator
 	// personCounts is set when the provider belongs to one person of a hosted
 	// caller's-rights deployment and the count coordinator is shared.
@@ -104,9 +106,16 @@ type snowflakeColumn struct {
 }
 
 func (provider *Provider) ExactRowCount(parent context.Context, source string) (int64, error) {
+	count, err := provider.DescribedRowCount(parent, source)
+	return count.Rows, err
+}
+
+// DescribedRowCount is the exact count with the query that counted it, or
+// that it was counted earlier in this session by that query.
+func (provider *Provider) DescribedRowCount(parent context.Context, source string) (model.ExactRowCount, error) {
 	scoped, err := provider.providerForSource(parent, source)
 	if err != nil {
-		return 0, err
+		return model.ExactRowCount{}, err
 	}
 	return scoped.exactRowCount(parent)
 }
@@ -159,21 +168,23 @@ func (provider *Provider) Close() error {
 	return provider.db.Close()
 }
 
-func (provider *Provider) exactRowCount(parent context.Context) (int64, error) {
+func (provider *Provider) exactRowCount(parent context.Context) (model.ExactRowCount, error) {
 	if provider.countMode != "exact" {
-		return 0, errors.New("exact row count is disabled; set SNOWFLAKE_COUNT_MODE=exact")
+		return model.ExactRowCount{}, errors.New("exact row count is disabled; set SNOWFLAKE_COUNT_MODE=exact")
 	}
 	provider.countMu.Lock()
 	defer provider.countMu.Unlock()
 	if provider.exactCount != nil {
-		return *provider.exactCount, nil
+		return model.ExactRowCount{Rows: *provider.exactCount, QueryID: provider.exactCountQuery, Basis: model.CountFromEarlier}, nil
 	}
 	ctx, cancel := context.WithTimeout(parent, snowflakeCountTimeout)
 	defer cancel()
+	queryIDs := make(chan string, 1)
 	var count int64
-	if err := provider.db.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(*) FROM %s", provider.source)).Scan(&count); err != nil {
-		return 0, fmt.Errorf("count Snowflake source rows: %w", err)
+	if err := provider.db.QueryRowContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), fmt.Sprintf("SELECT COUNT(*) FROM %s", provider.source)).Scan(&count); err != nil {
+		return model.ExactRowCount{}, fmt.Errorf("count Snowflake source rows: %w", err)
 	}
 	provider.exactCount = &count
-	return count, nil
+	provider.exactCountQuery = receivedQueryID(queryIDs)
+	return model.ExactRowCount{Rows: count, QueryID: provider.exactCountQuery, Basis: model.CountFromQuery}, nil
 }
