@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
 	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
-	scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
+	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -255,6 +255,26 @@ test("a combo chart draws its line series over the bars, which close up to make 
 	assert.deepEqual(lines.map((line) => line.seriesIndex), [1], "the line keeps its own colour");
 	assert.equal(lines[0].points.length, 2);
 	assert.equal(legendItems(combo)[1].line, true, "the legend marks it as a line");
+});
+
+test("a value on the secondary axis is measured on its own scale at the right", () => {
+	const twoScales = data({
+		series: [{ label: "Net sales", path: [], values: [1000000, 2000000] }, { label: "Attainment", path: [], values: [1.18, 1.34], line: true, secondary: true, measure: { format: "percent", decimals: 0 } }],
+	});
+	const scale = cartesianScale(size, twoScales);
+	assert.ok(scale.secondary, "a second scale");
+	assert.equal(scale.plot.right, 52, "room for its labels");
+	assert.ok(scale.maximum >= 2000000 && scale.maximum < 3000000, "the left axis fits the dollars only");
+	assert.ok(scale.secondary.minimum > 0 && scale.secondary.maximum <= 1.5, `the right axis fits the percentages: ${scale.secondary.minimum}–${scale.secondary.maximum}`);
+	const [line] = linePoints(twoScales, scale);
+	assert.ok(line.points.every((point) => point.y > scale.plot.top && point.y < scale.plot.top + scale.plotHeight), "the line uses the plot's height");
+	assert.ok(Math.abs(line.points[0].y - line.points[1].y) > scale.plotHeight / 3, "the change in attainment is visible");
+	const ticks = secondaryTicks(scale);
+	assert.ok(ticks.length >= 3 && ticks.every((tick) => tick.x === scale.width - scale.plot.right + 6));
+	assert.equal(seriesScale(scale, twoScales.series[0]), scale);
+	assert.equal(legendItems(twoScales)[1].label, "Attainment (right axis)");
+	assert.equal(cartesianScale(size, data()).secondary, null, "one scale otherwise");
+	assert.deepEqual(secondaryTicks(cartesianScale(size, data())), []);
 });
 
 test("line labels sit above their points", () => {

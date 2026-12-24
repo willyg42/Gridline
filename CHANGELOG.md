@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A secondary axis for bar and line charts: tick Plot them on a secondary axis
+  and the values under Also plot get a scale of their own at the right, so a
+  percentage or a count beside dollars no longer lies flat at zero. Value labels
+  use each value's own format.
 - The right-click menu on a pivot value offers Number format… and Conditional
   formatting…, so formatting a pivot no longer needs the command palette.
 - A right-click menu on pivot cells: Copy, sort the rows by the value or the
@@ -200,6 +204,14 @@ tags.
 - A chart keeps its Also plot values when the pivot changes. A sum shown as a
   moving average or against last year was matched to the plain sum and dropped
   when a row field was added, leaving the chart with one value per region.
+- A new blank sheet takes the keyboard on A1, so typing starts at once instead
+  of going nowhere until a cell is clicked.
+- Enter after typing across a row with Tab goes to the next row under the cell
+  where the Tabs began, instead of straight down from the last cell, so typed
+  rows no longer step diagonally.
+- A colour rule on a pivot value colours only that value. When several values
+  summed the same field (as it is, as a % difference, as a moving average), the
+  rule's column list could not tell them apart and a rule on one coloured all.
 - Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
   calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
   down to the last row used in them, instead of failing as an invalid formula.

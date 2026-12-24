@@ -230,6 +230,12 @@ test("more values can be plotted beside the first, one series each, and on bars 
 	const combo = buildChartData(matrix, { type: "bar", measureIndex: 0, alsoMeasures: [1, 0, 9], alsoAs: "line" });
 	assert.deepEqual(combo.config.alsoMeasures, [1], "the first value and unknown ones are dropped");
 	assert.deepEqual(combo.series.map((series) => [series.label, series.values, Boolean(series.line)]), [["Sales", [5, 7], false], ["Target", [6, 4], true]]);
+	// On a secondary axis the extra values are marked to be measured at the right.
+	const twoScales = buildChartData(matrix, { type: "bar", measureIndex: 0, alsoMeasures: [1], alsoAs: "line", secondaryAxis: true });
+	assert.equal(twoScales.config.secondaryAxis, true);
+	assert.deepEqual(twoScales.series.map((series) => Boolean(series.secondary)), [false, true]);
+	assert.equal(buildChartData(matrix, { type: "bar", measureIndex: 0, secondaryAxis: true }).config.secondaryAxis, undefined, "nothing to put on it");
+	assert.equal(buildChartData(matrix, { type: "stacked_bar", measureIndex: 0, alsoMeasures: [1], secondaryAxis: true }).config.secondaryAxis, undefined, "stacked bars add up on one scale");
 	// A pie keeps to one value; a line draws every value as a line.
 	assert.equal(buildChartData(matrix, { type: "pie", alsoMeasures: [1] }).series.length, 1);
 	assert.ok(buildChartData(matrix, { type: "line", alsoMeasures: [1], alsoAs: "line" }).series.every((series) => !series.line));

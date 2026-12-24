@@ -263,7 +263,9 @@ happen. Anything else is a finding.
 ### 4.3 Editing, formulas, fill and undo
 
 - Typing replaces the cell; F2 edits in the formula bar; Enter commits and
-  moves down; Escape cancels.
+  moves down; Escape cancels. On a blank sheet type in B2, Tab, type in C2,
+  Enter: the selection is B3, not C3. Click elsewhere, Tab, then Up and Enter:
+  Enter goes straight down.
 - With an input method on (for example Japanese), select a cell holding text
   and type: the composed text replaces the cell rather than joining the old
   value.
@@ -406,6 +408,10 @@ happen. Anything else is a finding.
 - On a pivot of Region by month, ◧ lists the pivot's values. A color scale on
   Sum of Net sales colors every month's cells from red to green and leaves the
   Grand total row and column plain; the data worksheet has no colors.
+- Add Sum of Net sales twice more, shown as % difference from the previous row
+  and as a moving average: the rule's column list has three distinct entries,
+  and a rule Sum of Net sales less than 117.5B colours only the plain sum's
+  cells, not the % or moving-average cells.
 - Data bars on Net sales: bars grow with the value, start at zero, keep showing
   on the hovered row and the active cell, and are measured against the whole
   table (the largest loaded value need not fill the cell). With negative
@@ -495,7 +501,10 @@ happen. Anything else is a finding.
   Sum of Net sales and the same sum as a moving average, a line chart of both
   keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
-  the line as a line.
+  the line as a line. Tick Plot them on a secondary axis: the transactions
+  line rises and falls across the plot against plain-number labels at the
+  right, the left labels stay in dollars, and the legend reads "… (right
+  axis)".
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
@@ -582,7 +591,8 @@ happen. Anything else is a finding.
   original. Delete asks first and the last worksheet cannot be deleted.
 - Click **+**, then press Escape (or Cancel) before choosing a table: the new
   tab goes and the worksheet you were on comes back as it was.
-- Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
+- Click **+**, then **Blank sheet**: columns A to Z, no query status or paging,
+  and typing at once (no click) starts an entry in A1.
   Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are
   right-aligned, the sum is 215,000, and selecting column B shows Count and Sum
   with nothing asked of Snowflake. Filter, Pivot, Chart and search say why they
