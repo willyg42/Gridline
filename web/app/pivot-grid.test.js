@@ -48,7 +48,10 @@ test("a pivot with no result says it is building, or why it is not there, with a
 });
 
 test("a change too small to show reads as no change, unmarked", () => {
-	assert.deepEqual(varianceText("-0.0%", { amount: -0.00002, favourable: false }), { text: "0.0%", favourable: null, roundsToZero: true });
+	assert.deepEqual(varianceText("-0.0%", { amount: -0.00002, favourable: false }), { text: "0.0%", favourable: null, roundsToZero: true, onTarget: false });
+	assert.equal(varianceText("100.0%", { amount: 0.9996, favourable: false, ratio: true }).text, "100.0%", "a share that reads 100% is on target, not U");
+	assert.equal(varianceText("99.9%", { amount: 0.999, favourable: false, ratio: true }).text, "99.9% U");
+	assert.equal(varianceText("100.1%", { amount: 1.001, favourable: true, ratio: true }).text, "100.1% F");
 	assert.equal(varianceText("($0.00)", { amount: -0.001, favourable: false }).text, "$0.00");
 	// Where brackets mark a fall, a rise needs no +: 20,094.0M F against (9,785.1M) U.
 	assert.equal(varianceText("20,094.0M", { amount: 2e10, favourable: true }, { bracketed: true }).text, "20,094.0M F");
