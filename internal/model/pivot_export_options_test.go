@@ -118,3 +118,18 @@ func TestAComparedTablesPivotMatchesEachFieldOfThePivot(t *testing.T) {
 		}
 	}
 }
+
+func TestAValueColumnsFormatMustBeANumberFormat(t *testing.T) {
+	for _, code := range []string{`"$"#,##0.00`, `0.0%`, `#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)`, `#,##0`, `[Red]-0.0`} {
+		options := PivotExportOptions{Values: []PivotExportValue{{Measure: 0, Code: code}}}
+		if err := ValidatePivotExportOptions(&options, 1); err != nil {
+			t.Errorf("%s: %v", code, err)
+		}
+	}
+	for _, code := range []string{`"unclosed`, `<x/>`, `=SUM(A1)`, strings.Repeat("0", 121)} {
+		options := PivotExportOptions{Values: []PivotExportValue{{Measure: 0, Code: code}}}
+		if err := ValidatePivotExportOptions(&options, 1); err == nil {
+			t.Errorf("%q was accepted", code)
+		}
+	}
+}

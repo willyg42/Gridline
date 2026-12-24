@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	decimalsFromInput, draftFromPivot, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
+	decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
+import { aggregateKey } from "./globals.js";
 
 const columns = [
 	{ key: "region", label: "Region" },
@@ -508,7 +509,7 @@ test("a pivot's file has the value columns the pivot shows, each named and shown
 	const { values, plain } = exportValueColumns(measures, requested, columns);
 	assert.deepEqual(values, [
 		{ measure: 0, name: "Sum of Net sales" },
-		{ measure: 0, name: "Sum of Net sales (% of Orders)", kind: "percentOfValue", compareTo: 1 },
+		{ measure: 0, name: "Sum of Net sales (% of Orders)", kind: "percentOfValue", compareTo: 1, code: "0.0%" },
 		{ measure: 1, name: "Orders" },
 		{ measure: 0, name: "Sum of Net sales (values, not running total)" },
 	], "one summary twice; a share written as one; a running total as plain values; a compared table's value left out");
@@ -519,7 +520,7 @@ test("a pivot's file has the value columns the pivot shows, each named and shown
 	const attainment = exportValueColumns([sales, target, { ...sales, name: "Attainment", showAs: "percentOfValue", compareTo: aggregateKey(target) }], [sales], both, [{ function: "sum", column: "target" }]);
 	assert.deepEqual(attainment.values.slice(1), [
 		{ measure: 1, name: "Sum of Target sales" },
-		{ measure: 0, name: "Attainment", kind: "percentOfValue", compareTo: 1 },
+		{ measure: 0, name: "Attainment", kind: "percentOfValue", compareTo: 1, code: "0.0%" },
 	], "a compared table's values follow the pivot's, and a value can be a share of one");
 	const missing = exportValueColumns([{ ...sales, showAs: "diffFromValue", compareTo: "gone" }], [sales], columns);
 	assert.deepEqual(missing.values, [{ measure: 0, name: "Sum of Net sales (values, not difference from another value)" }], "compared with a value not read, it is written as it is");
@@ -542,4 +543,18 @@ test("a date field's grouping is one setting in the field list and where it is p
 	assert.equal(regroupPlace(twice, "columns", 0, "quarter"), true);
 	assert.deepEqual([twice.rows, twice.columns], [["business_date@year"], ["business_date@quarter"]]);
 	assert.equal(regroupPlace({ rows: ["d@year", "d@month"], columns: [] }, "rows", 1, "year"), false, "not the same grouping twice in one box");
+});
+
+test("a pivot's file shows each value as the pivot does", () => {
+	assert.equal(valueFileCode({ function: "sum", column: "sales" }), "", "an automatic value is shown by its column's type");
+	assert.equal(valueFileCode({ function: "sum", column: "sales", format: "currency" }), '"$"#,##0.00');
+	assert.equal(valueFileCode({ function: "sum", column: "sales", format: "currency", decimals: 0 }), '"$"#,##0');
+	assert.equal(valueFileCode({ function: "sum", column: "sales", format: "millions" }), '#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)');
+	assert.equal(valueFileCode({ function: "average", column: "margin", format: "percent", decimals: 2 }), "0.00%");
+	assert.equal(valueFileCode({ function: "count", column: "", format: "number" }), "#,##0");
+	assert.equal(valueFileCode({ function: "sum", column: "sales", format: "currency" }, "percentOfValue"), "0.0%", "attainment is a percentage, whatever the amount's format");
+	const sales = { function: "sum", column: "net_sales" };
+	const target = { function: "sum", column: "target" };
+	const { values } = exportValueColumns([{ ...sales, format: "millions" }, { ...sales, showAs: "percentOfValue", compareTo: aggregateKey(target) }], [sales, target], columns);
+	assert.deepEqual(values.map((value) => value.code), ['#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)', "0.0%"]);
 });

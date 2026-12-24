@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -63,6 +64,50 @@ type PivotExportValue struct {
 	Name      string `json:"name,omitempty"`
 	Kind      string `json:"kind,omitempty"`
 	CompareTo int    `json:"compareTo,omitempty"`
+	// Code is how a spreadsheet shows the column's numbers, as the pivot
+	// shows them: a number format code such as `"$"#,##0.00` or `0.0%`.
+	Code string `json:"code,omitempty"`
+}
+
+// maximumFormatCodeLength bounds a value column's number format code.
+const maximumFormatCodeLength = 120
+
+// validFormatCode is whether a number format code holds only what number
+// formats are made of: digit places, separators, signs, brackets, spacing
+// marks and quoted text. A code is only ever written into a file's styles,
+// escaped, never evaluated.
+func validFormatCode(code string) bool {
+	if utf8.RuneCountInString(code) > maximumFormatCodeLength || strings.Count(code, `"`)%2 != 0 {
+		return false
+	}
+	quoted, bracketed := false, false
+	for _, r := range code {
+		if r == '"' && !bracketed {
+			quoted = !quoted
+			continue
+		}
+		if quoted {
+			if r < 0x20 {
+				return false
+			}
+			continue
+		}
+		// A colour or condition in brackets, such as [Red] or [<0].
+		if r == '[' || r == ']' {
+			bracketed = r == '['
+			continue
+		}
+		if bracketed {
+			if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("<>=.-$", r) {
+				return false
+			}
+			continue
+		}
+		if !strings.ContainsRune(`0#?.,%$-+()_*;: /E@\[]ABDGHMSYdhmsy`, r) && r != '–' {
+			return false
+		}
+	}
+	return true
 }
 
 // MaximumPivotExportValues bounds the value columns of one export.
@@ -93,6 +138,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		value.Name = strings.TrimSpace(value.Name)
 		if utf8.RuneCountInString(value.Name) > 80 {
 			return errors.New("a value name may be at most 80 characters")
+		}
+		if value.Code = strings.TrimSpace(value.Code); value.Code != "" && !validFormatCode(value.Code) {
+			return errors.New("a value column's number format is not one a spreadsheet can show")
 		}
 		if value.Kind == "" {
 			value.CompareTo = 0

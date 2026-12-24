@@ -90,12 +90,12 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
 		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
 		if (other >= 0 && other !== index) {
-			values.push({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other });
+			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind)));
 			continue;
 		}
 		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : measureLabel(measure, columns);
 		if (kind) plain.push(showAsLabel(measure));
-		values.push({ measure: index, name: name.slice(0, maximumMeasureNameLength) });
+		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "")));
 	}
 	return { values, plain: [...new Set(plain)] };
 }
@@ -224,6 +224,25 @@ export function measureFormat(measure) {
 	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) result.decimals = decimals;
 	return Object.keys(result).length ? result : null;
 }
+
+// valueFileCode is how a spreadsheet should show a value of the pivot's file,
+// as the pivot shows it: a number format code such as `"$"#,##0.00` or
+// `0.0%`, or "" to show it by its column's type. `kind` is how the value is
+// shown, for a % of another value or a % difference.
+export function valueFileCode(measure, kind = "") {
+	const fixed = (places) => (places > 0 ? `.${"0".repeat(places)}` : "");
+	if (kind === "percentOfValue" || kind === "percentDiffFromValue") return `0${fixed(percentDecimals(measure))}%`;
+	const format = measureFormat(measure);
+	if (!format) return "";
+	if (format.numberFormat === "custom") return format.code;
+	const decimals = Number.isInteger(format.decimals) ? format.decimals : null;
+	if (format.numberFormat === "currency") return `"$"#,##0${fixed(decimals ?? 2)}`;
+	if (format.numberFormat === "percent") return `0${fixed(decimals ?? 1)}%`;
+	if (format.numberFormat === "number" || decimals !== null) return `#,##0${fixed(decimals ?? 0)}`;
+	return "";
+}
+
+const withCode = (value, code) => (code ? { ...value, code } : value);
 
 // percentDecimals is how many decimals a value shown as a percentage (a share
 // or a % change) has: the value's own when its format is Percentage, else one.

@@ -589,6 +589,9 @@ happen. Anything else is a finding.
   and pointing at it shows the note. Sort smallest to largest and reload the
   page: the mark is still on West. On Worksheet 1, All notes… › Show: All
   worksheets lists it as Pivot, and Go to opens the Pivot sheet on West.
+- Export a pivot by month with a Millions value and an attainment value as
+  Excel: months open as dates, the value as millions and attainment as a
+  percentage.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
