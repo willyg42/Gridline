@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Note owners and status (`web/app/cell-notes.js`, rules in `cell-notes-model.js`): a note is kept as its text, or as { text, owner, status } once it has an owner or is done (`workbook-model.js` checks both shapes). `noteLocation` in `cell-values.js` finds a listed note's cell: a loaded row, a row of the current view by number, or a reason it cannot be reached. The list, owner suggestions and grey corner for done notes are browser-only; nothing is written to Snowflake.
+
 - Matching count and calculated columns (`countReadsCalculated` in `web/app/row-count.js`): the count's definition carries calculated columns only when a filter, a search covering them, or Unique rows reads one, so an unrelated calculated column keeps the count.
 - Time values past the cell limit and in the Total column (`buildTimeSeries` in `web/pivot-model.js`): `matrix.cutShort` makes a missing cell unknown rather than zero for moving averages, running totals and to-date sums; a `rowTotalColumn` reads each row's total, used by the grid's Total column and `shownRowTotal`.
 - Header filter for calculated columns (`contextMenuItems` in `web/app/context-menu-model.js`): offered when the page reports `supportsWarehouseFormulas`; a calculated cell's "Filter by this value" stays off, as its computed value is not matched exactly.

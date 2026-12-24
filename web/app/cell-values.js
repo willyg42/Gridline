@@ -8,6 +8,7 @@ import {
 import { findName, relabelName } from "./defined-names.js";
 import { sheetReader } from "./sheet-references.js";
 import { columnKeysFor, relabelFormula } from "./formula-columns.js";
+import { noteText } from "./cell-notes-model.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
 // pivot shows its own columns, and its formulas are left as they are.
@@ -97,10 +98,46 @@ export function valueForCell(row, column) {
 	return { found: true, value: state.values[key] };
 }
 
-// noteForCell is the note on a cell, or "".
+// noteForCell is the text of the note on a cell, or "".
 export function noteForCell(row, column) {
+	return noteText(storedNoteForCell(row, column));
+}
+
+// noteLocation is where the note kept under `key` is, for the notes list:
+// { row, column } on a loaded row, { globalRow, column } on a row of this view
+// that is not loaded, or { reason } when it cannot be reached from here (a
+// column not shown, a row of another sort or filter, or one not loaded).
+export function noteLocation(key) {
+	const at = key.lastIndexOf("\u001f");
+	const identity = key.slice(0, at);
+	const columnKey = key.slice(at + 1);
+	const columns = state.page?.columns || [];
+	const column = columns.findIndex((entry) => entry.key === columnKey);
+	if (column < 0) return { reason: "Its column is not shown" };
+	const rows = state.page.rows?.length || 0;
+	for (let row = 0; row < rows; row += 1) {
+		if (rowIdentity(row) === identity) return { row, column };
+	}
+	// A row counted in its view: position:N is row N, offset:N the row after N.
+	const position = identity.match(/^view:([^\u001e]*)\u001e(position|offset):(\d+)$/);
+	if (position) {
+		if (position[1] !== editScopeHash()) return { reason: "Written with another sort, filter or search" };
+		return { globalRow: Number(position[3]) + (position[2] === "offset" ? 1 : 0), column };
+	}
+	return { reason: "Its row is not loaded" };
+}
+
+// noteColumnLabel is the heading of the column a note is kept in.
+export function noteColumnLabel(key) {
+	const columnKey = key.slice(key.lastIndexOf("\u001f") + 1);
+	return state.page?.columns?.find((entry) => entry.key === columnKey)?.label || columnKey;
+}
+
+// storedNoteForCell is the note on a cell as kept (its text, or { text, owner,
+// status }), or null.
+export function storedNoteForCell(row, column) {
 	const key = formulaCellKey(row, column);
-	return migrateOverlay(state.notes, key, row, column) ? state.notes[key] : "";
+	return migrateOverlay(state.notes, key, row, column) ? state.notes[key] : null;
 }
 
 export function formatForCell(row, column) {

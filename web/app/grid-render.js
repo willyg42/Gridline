@@ -20,7 +20,8 @@ import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, noteForCell, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, storedNoteForCell, valueForCell } from "./cell-values.js";
+import { noteMeta, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
@@ -382,10 +383,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	const inherited = formula && !ownFormat?.numberFormat ? inheritedNumberFormat(formula.expression, columns) : "";
 	const cellFormat = inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
 	const value = getCellValue(rowIndex, columnIndex);
-	const note = noteForCell(rowIndex, columnIndex);
-	if (note) {
+	const note = storedNoteForCell(rowIndex, columnIndex);
+	if (noteText(note)) {
+		const meta = noteMeta(note);
 		cell.classList.add("has-note");
-		cell.setAttribute("aria-description", `Note: ${note}`);
+		cell.classList.toggle("note-done", noteStatus(note) === "done");
+		cell.setAttribute("aria-description", `Note: ${noteText(note)}${meta ? ` (${meta})` : ""}`);
 	}
 	if (state.showFormulas && formula) {
 		cell.classList.add("showing-formula");

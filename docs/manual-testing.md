@@ -459,6 +459,15 @@ happen. Anything else is a finding.
   redo brings it back; a reload keeps it; on a table with a row key, sorting keeps it on its row. The
   right-click menu offers Edit note… and Delete note. Go To Special, Notes
   selects it.
+- Note owners and status: write notes on three cells, one owned by Priya, one
+  by Sam marked Done, one with no owner. The done corner is grey; pointing at
+  Priya's shows "Priya · Open". The owner box offers Priya and Sam. **All
+  notes…** lists the two open notes with their cells (C4 and so on) and says
+  "2 open notes and 1 done"; All plus Sam shows only Sam's; Mark done on
+  Priya's greys its corner and Ctrl+Z reopens it; Go to selects the cell. A
+  reload keeps owners and status. Change the sort on a table without a row key:
+  the list still shows the notes, with Go to unavailable and a tooltip saying
+  why.
 - Go To Special (Ctrl+G, Special…): with `=1/0` in two cells, Errors selects
   just those cells and the summary says "2 separate cells"; typing 0 and
   Ctrl+Enter fills both, one undo brings both back, Formulas then Delete

@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Note owners and status**: a note can name who follows it up and be marked
+  Open or Done (a done note's corner is grey). **All notes…** lists the table's
+  notes with their cells, filtered by status and owner, to go to or mark done.
 - A calculated column's header menu offers **Filter this column…** when
   Snowflake works out its formula.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
