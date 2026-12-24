@@ -218,7 +218,7 @@ func (Provider) ExactRowCount(_ context.Context, source string) (int64, error) {
 	return t.rowCount(), nil
 }
 
-// DescribedRowCount: a demo table's size is fixed, read as from its metadata.
+// DescribedRowCount reads a demo table's fixed size as its metadata.
 func (provider Provider) DescribedRowCount(ctx context.Context, source string) (model.ExactRowCount, error) {
 	rows, err := provider.ExactRowCount(ctx, source)
 	return model.ExactRowCount{Rows: rows, Basis: model.CountFromMetadata}, err
