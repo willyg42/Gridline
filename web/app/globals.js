@@ -1,4 +1,5 @@
 import { scopedFetch } from "./connection-scope.js";
+import { observedFetch } from "./warehouse-questions.js";
 
 // The pure modules in web/ attach themselves to window as classic scripts.
 // This file is the one place that reads them, and re-exports them so every
@@ -29,7 +30,7 @@ export const { buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeCha
 export const { createQuerySessionClient } = window.GridlineQuerySessions;
 export const workbookStore = window.GridlineWorkbookStore;
 export const apiHooks = { onResult: null };
-export const api = window.GridlineApi.createApi((url, init) => scopedFetch(url, init), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
+export const api = window.GridlineApi.createApi((url, init) => observedFetch(scopedFetch, url, init), { onResult: (url, payload) => apiHooks.onResult?.(url, payload) });
 export const { applyOverlayChanges, calculateFillTarget, cycleReference, inferSeries, parseTabularText, projectSeries, translateFormula, validateMatrix } = window.GridlineRangeEditing;
 export const { applyFormatChanges, commonFormatValue, mergeCellFormat, normalizeCellFormat } = window.GridlineCellFormatting;
 export const { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } = window.GridlineFormulaAuthoring;

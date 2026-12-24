@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { observedFetch, questionHooks } from "./warehouse-questions.js";
+
+const response = (payload, ok = true) => ({ ok, clone: () => ({ json: async () => payload }) });
+
+test("a warehouse question is timed and reported, and its response passed on untouched", async () => {
+	const seen = [];
+	questionHooks.onQuestion = (entry) => seen.push(entry);
+	const answer = response({ queryId: "01b2", elapsedMs: 840 });
+	assert.equal(await observedFetch(async () => answer, "/api/v1/column-statistics", {}), answer);
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.deepEqual(seen, [{ question: "Column statistics", elapsedMs: 840, queryId: "01b2", cached: false }]);
+	seen.length = 0;
+	await observedFetch(async () => response({ sum: 3 }), "/api/v1/query-sessions/s1/totals", {});
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.equal(seen[0].question, "Whole-column total");
+	assert.ok(Number.isFinite(seen[0].elapsedMs), "without the warehouse's own time, the wait is used");
+	seen.length = 0;
+	await observedFetch(async () => response({}, false), "/api/v1/matching-count", {});
+	await observedFetch(async () => response({ rows: [] }), "/api/v1/query-sessions/s1/pages", {});
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.deepEqual(seen, [], "failed questions and row reads are not listed");
+	questionHooks.onQuestion = null;
+});

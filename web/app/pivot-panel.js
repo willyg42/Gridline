@@ -727,7 +727,9 @@ export async function loadPivot() {
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
 		actions.render();
-		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length });
+		// The pivot's time is all four of its queries: cells, row, column and grand totals.
+		const parts = [result.leaf, result.rowTotals, result.columnTotals, result.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
+		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		// Only this request's own outcome: a newer request has its own status.
