@@ -663,6 +663,9 @@ happen. Anything else is a finding.
 - At 1100 px wide with the Pivot panel open, the strip under the title shows
   every note whole, Data freshness on a second line, and the toolbar reads
   "Refreshed" with its whole time.
+- On a Region × month pivot, click an indented month label: the selection
+  box sits on it. Press Shift+F2: a message says notes go on values, and stays
+  while you read it.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

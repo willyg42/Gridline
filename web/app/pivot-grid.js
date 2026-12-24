@@ -13,7 +13,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { activeColumnSort, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
-import { isPivotNoteKey, noteMeta, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
+import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { drawnPartialText, drawnPartials, partialSteps } from "./partial-periods.js";
 
@@ -698,6 +698,8 @@ function markPivotNotes() {
 		const meta = noteMeta(note);
 		cell.classList.add("has-note");
 		cell.classList.toggle("note-done", noteStatus(note) === "done");
+		// An open note past its due date has a red corner, as on a sheet's cells.
+		cell.classList.toggle("note-overdue", noteOverdue(note));
 		cell.setAttribute("aria-description", `Note: ${noteText(note)}${meta ? ` (${meta})` : ""}`);
 	}
 }

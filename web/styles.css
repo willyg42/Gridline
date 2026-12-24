@@ -1145,6 +1145,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid td.range-left { border-left: 2px solid var(--blue); }
 .data-grid td.range-right { border-right: 2px solid var(--blue); }
 .data-grid td.active-cell { position: relative; background: var(--blue-92) !important; box-shadow: inset 0 0 0 2px var(--selection-edge); }
+/* A sticky cell (a pivot's row label, a pinned column) stays sticky when marked: relative would turn its left offset into a shift. Sticky also anchors the marks drawn inside it. */
+.data-grid td:is(.active-cell, .range-fill-corner, .formula-cell, .has-note):is(.pivot-row-label, .pinned-column) { position: sticky; }
 .data-grid td.range-fill-corner { position: relative; }
 .fill-handle { position: absolute; right: -1px; bottom: -1px; z-index: 9; width: 9px; height: 9px; border: 2px solid var(--surface); border-radius: 2px; background: var(--blue); box-shadow: 0 0 0 1px var(--selection-edge); cursor: crosshair; }
 .fill-handle:hover { width: 11px; height: 11px; background: var(--blue-38); }
