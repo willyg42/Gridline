@@ -505,6 +505,9 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Unique rows with every column shown, Order ID included, asks first, then
+  shows each row once with Rows 1 (the count tile 1,248,395,172); a filter of
+  Rows greater than 1 leaves none.
 - Query history (click the refresh time beside SQL) lists each view that ran
   on this table (sort, filter, search, pivot) newest first, with its time, duration, row count once counted and query ID.
   The view on screen is marked; Return to this restores an earlier one and

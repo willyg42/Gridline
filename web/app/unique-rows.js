@@ -17,7 +17,7 @@ export async function toggleUniqueRows() {
 	const before = { unique: state.unique, sort: state.sort, direction: state.direction, thenBy: state.thenBy, filters: state.filters };
 	Object.assign(state, uniqueRowsChange({ ...before, visibleKeys }));
 	renderUniqueRowsButton();
-	await actions.resetPaging(state.unique ? "Showing unique rows" : "Showing every row");
+	await actions.resetPaging(state.unique ? "Showing unique rows" : "Showing every row", { quietFailure: state.unique });
 	// When unique rows cannot be shown (each row is already unique, say), the
 	// view goes back to every row and says why, rather than stopping at an error.
 	if (state.unique && state.connectedTableError) {

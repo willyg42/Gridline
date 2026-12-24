@@ -593,8 +593,47 @@ func TestUniqueRowsGroupTheDemoTable(t *testing.T) {
 	if err != nil || len(busy.Rows) != 0 {
 		t.Fatalf("no region has more than a sixth (rounded up): %v %+v", err, busy.Rows)
 	}
-	if _, err := (Provider{}).Query(context.Background(), model.QuerySpec{Limit: 50, Unique: true, Columns: []string{"order_id", "region"}}); err == nil || !strings.Contains(err.Error(), "Order ID") {
-		t.Fatalf("order IDs never repeat: %v", err)
+}
+
+func TestUniqueRowsWithAnOrderIDAreEveryRowOnce(t *testing.T) {
+	// Order IDs never repeat, so each row is its own group, as in Snowflake.
+	spec := model.QuerySpec{Limit: 3, Unique: true, Columns: []string{"order_id", "region", model.UniqueRowsColumn}}
+	page, err := Provider{}.Query(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := Provider{}.Query(context.Background(), model.QuerySpec{Limit: 3, Columns: []string{"order_id", "region"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rows) != 3 || page.Columns[len(page.Columns)-1].Label != "Rows" {
+		t.Fatalf("%+v", page)
+	}
+	for index, row := range page.Rows {
+		if row["order_id"] != plain.Rows[index]["order_id"] || row[model.UniqueRowsColumn] != int64(1) {
+			t.Fatalf("row %d: %+v, want %v with a count of 1", index, row, plain.Rows[index]["order_id"])
+		}
+	}
+	if page.NextCursor == "" {
+		t.Fatal("pages on like the rows")
+	}
+	// A filter on the count keeps every row (Rows = 1) or none (Rows > 1).
+	ones, err := Provider{}.Query(context.Background(), model.QuerySpec{Limit: 3, Unique: true, Columns: spec.Columns, Filters: []model.Filter{{Column: model.UniqueRowsColumn, Operator: "equals", Value: "1"}}})
+	if err != nil || len(ones.Rows) != 3 {
+		t.Fatalf("Rows = 1: %v %+v", err, ones.Rows)
+	}
+	repeated, err := Provider{}.Query(context.Background(), model.QuerySpec{Limit: 3, Unique: true, Columns: spec.Columns, Filters: []model.Filter{{Column: model.UniqueRowsColumn, Operator: "greater_than", Value: "1"}}})
+	if err != nil || len(repeated.Rows) != 0 {
+		t.Fatalf("no row repeats: %v %+v", err, repeated.Rows)
+	}
+	// Sorted by the count, the rows stay as they are.
+	if _, err := (Provider{}).Query(context.Background(), model.QuerySpec{Limit: 3, Unique: true, Columns: spec.Columns, Sort: model.UniqueRowsColumn, Direction: "desc"}); err != nil {
+		t.Fatal(err)
+	}
+	// The view counts as every row, and its Rows column adds up to them.
+	totals, err := Provider{}.Totals(context.Background(), spec, model.TotalsRequest{Columns: []string{model.UniqueRowsColumn}})
+	if err != nil || totals.Rows != RowCount || totals.Sum == nil || *totals.Sum != float64(RowCount) || *totals.Maximum != 1 {
+		t.Fatalf("totals %+v (%v)", totals, err)
 	}
 }
 

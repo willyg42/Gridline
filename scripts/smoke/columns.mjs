@@ -277,16 +277,15 @@ export async function run(page, baseUrl) {
 	await step("Unique rows, in the Columns panel, show each combination of the visible columns once, with its row count", async () => {
 		await page.eval("$('columnsButton').click(); true");
 		await page.until("!$('columnsPanel').hidden", "the columns panel");
-		// With Order ID shown every row is already unique: the view stays as it
-		// was and says why, instead of turning into an error.
+		// With Order ID shown every row is its own combination, standing for 1 row.
 		await page.eval("$('uniqueRowsToggle').click(); true");
-		if (await page.until("$('scanDialog').open || /Unique rows not shown/.test($('toast').textContent)", "the question or the reason").then(() => page.eval("$('scanDialog').open"))) {
+		if (await page.until("$('scanDialog').open || $('uniqueRowsToggle').checked", "the question or the toggle").then(() => page.eval("$('scanDialog').open"))) {
 			await page.eval("$('scanDialogConfirm').click(); true");
 		}
-		await page.until("/Unique rows not shown: Every Order ID is different/.test($('toast').textContent)", "the reason unique rows were not shown");
-		await page.until("!$('uniqueRowsToggle').checked && dataRows().length > 6 && document.querySelector('#loadError').hidden", "every row still shown");
-		// The demo's refusal comes back as a failed page request; it is expected here.
-		page.problems = page.problems.filter((problem) => !/400.*\/pages/.test(problem));
+		await page.until("$('uniqueRowsToggle').checked && dataRows().length > 6 && dataRows().every((tr) => tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent === '1')", "every row once, each standing for 1 row");
+		assert(await page.eval("document.querySelector('#loadError').hidden && !/Unique rows not shown/.test($('toast').textContent)"), "no refusal");
+		await page.eval("$('uniqueRowsToggle').click(); true");
+		await page.until("!$('uniqueRowsToggle').checked && !document.querySelector('#gridHead th[data-column-key=GRIDLINE_ROWS]')", "every row again");
 		for (const key of ["order_id", "business_date", "restaurant", "net_sales", "transactions", "labor_pct"]) {
 			await page.eval(`document.querySelector('#columnList [data-column-key=${key}] input[type=checkbox]').click(); true`);
 			await page.until(`!document.querySelector('#gridHead th[data-column-key=${key}]')`, `${key} to hide`);

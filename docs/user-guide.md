@@ -120,9 +120,10 @@ the source table.
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and
   Status alone give one row per pair. Snowflake does the grouping; the table is
-  not changed. If the combinations cannot be shown (in the demo, while Order ID
-  is visible every row is already unique), the grid keeps every row and a
-  message says why. The search and filters choose rows before they are grouped, and a
+  not changed. While a column whose values never repeat is shown (Order ID),
+  each row is its own combination, standing for 1 row. If the combinations
+  cannot be shown (the demo groups a few columns at a time), the grid keeps
+  every row and one message says why. The search and filters choose rows before they are grouped, and a
   filter on Rows (for example Rows greater than 1, to find duplicates) chooses
   combinations. Sort, find, totals and exports work on the combinations; pivots,
   charts and column statistics still read every row. The tile beside the table's
