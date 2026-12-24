@@ -350,6 +350,9 @@ happen. Anything else is a finding.
   the full value. Currency and percent round as labelled.
 - Increase and decrease decimals, alignment and Clear formatting work on a
   selection and report how many cells changed.
+- Select a whole column (Ctrl+Space) and choose Accounting: press Ctrl+Down and
+  the last rows show Accounting too; reload, and it stays. Clear formatting on
+  the column brings back the source format.
 - Editing and deleting a calculated column works, and Delete says what will be removed with it.
 - Right-click Order ID's heading, choose Text to columns…: the hyphen and two
   columns are suggested and previewed. Split adds Order ID 1 (`ORD`) and Order

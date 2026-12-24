@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- A format chosen with a whole column selected covers every row of the table,
+  including rows loaded later, for source and calculated columns alike.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
   so a weekly trend around a large figure need not start at zero.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis

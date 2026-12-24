@@ -62,6 +62,24 @@ export async function run(page, baseUrl) {
 		await page.until(`/^\\$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '-$5,000.00' && !cell(3, ${column}).classList.contains('format-color-red')`, "the source format to return");
 	});
 
+	await step("a format chosen for a whole column covers rows loaded later, and the next reload", async () => {
+		const accounting = `[...document.querySelectorAll('#gridBody td[data-column="${column}"]')].filter((td) => td.textContent).every((td) => /^(\\(?[\\d,]+\\)?|–)${pad}?$/.test(td.textContent))`;
+		await page.eval(`smokePick(1, ${column}); pressKey(' ', { ctrlKey: true }); true`);
+		await page.until(`document.querySelectorAll('#gridBody td.range-selected[data-column="${column}"]').length > 5`, "the whole column selected");
+		await choose("accounting");
+		await page.until(accounting, "every loaded row in Accounting");
+		// Rows far below were not loaded when the format was chosen.
+		await page.eval(`smokePick(1, ${column}); pressKey('ArrowDown', { ctrlKey: true }); true`);
+		await page.until(`!/Page 1 of/.test($('visibleRows').textContent) && ${accounting}`, "the last rows, loaded after, in Accounting too", 30000);
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 5 && ${accounting}`, "the column's format after a reload");
+		await page.eval(`smokePick(1, ${column}); pressKey(' ', { ctrlKey: true }); true`);
+		await page.until("$('formattingStatus').textContent.includes('Accounting')", "the toolbar names the column's format");
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until(`/^\\$/.test(cellText(1, ${column}))`, "the source format back on the column");
+	});
+
 	await step("Ctrl+Shift with 1, 4 and 5 formats the selected cell, as in other spreadsheets", async () => {
 		await page.eval(`smokePick(2, ${column}); true`);
 		await page.press("4", { ctrl: true, shift: true });

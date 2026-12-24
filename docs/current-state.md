@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Whole-column formats (`columnFormatKey` and `formatForCell` in `web/app/cell-values.js`, `wholeColumnKeys` in `web/app/format-toolbar.js`): a whole-column or select-all selection writes one format per column into the worksheet's format overlay, which every row shows beneath its own cell format; undo, reload and deleting a calculated column treat it like any cell format.
+
 - Chart axis bounds (`axisMin`/`axisMax` in `web/chart-model.js`, `boundedAxis` in `web/app/chart-view.js`): bar, stacked bar and line charts keep a typed minimum and maximum for the left axis; marks beyond them are clamped to the plot. The secondary axis stays automatic.
 
 - Pivot field search (`openPivotPanel` in `web/app/pivot-panel.js`) is cleared each time the panel opens.
