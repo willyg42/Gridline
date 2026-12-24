@@ -289,6 +289,11 @@ tags.
 
 ### Fixed
 
+- A line chart of two row fields with several values draws a line per region
+  and value along the inner field, instead of one long axis of every region
+  and week. A target far from every value is not drawn (a note says so)
+  rather than squashing the lines, and values cut off by a Minimum or Maximum
+  set by hand are counted under the chart.
 - A date's grouping in the Pivot panel's field list and on its Rows or
   Columns chip no longer disagree: changing either changes both, so a pivot
   chosen by month is not built by day.

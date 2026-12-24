@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Charts after a layout change. `buildChartData` (`web/chart-model.js`) draws a line per outer row value for each plotted value. `targetOutside` and `beyondBounds` (`web/app/chart-view.js`) leave a far target off the axis and count values cut off by a hand-set range, and `truncationText` names both under the chart.
 - Undoable pivot removal: `clearPivot` (`web/app/pivot-panel.js`) records a `pivot` action (the pivot, whether its worksheet was a pivot sheet, the collapsed groups) on the shared undo stack, and `restorePivot` puts either side back through `undoEdit` and `redoEdit`.
 - One grouping per placed date field in the Pivot panel. `fieldGrouping`, `regroupField` and `regroupPlace` (`web/app/pivot-draft.js`) make the field list show and change the grouping of a date placed once, and a chip's change update the list; a date placed twice keeps a grouping per place.
 - Demo unique rows over a column that never repeats (`internal/demo/unique_every_row.go`): `everyRowUnique` serves the plain rows with a Rows count of 1, applies Rows filters to that 1, and totals them, instead of refusing. `loadPage`'s `quietFailure` lets Unique rows answer a refusal with its own single message.
