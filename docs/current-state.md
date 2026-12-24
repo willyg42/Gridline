@@ -6,6 +6,12 @@ What works today and where its limits are. Update it in the pull request that ch
 
 - Pivot field search (`openPivotPanel` in `web/app/pivot-panel.js`) is cleared each time the panel opens.
 
+- Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its F/U mark, its colour and its flag.
+- Calculated column type (`inheritedCalculatedType` in `web/app/calculated-column-model.js`): until Type is chosen by hand, a formula whose first `[column]` is currency or percent, and which does not count (COUNT, LEN, YEAR…) or answer TRUE/FALSE, starts as that type.
+- Charts following pivot changes (`chartMeasuresAfter` in `web/app/pivot-field-menu-model.js`): values are matched by measure identity first, then by aggregate key only among values whose identity is new, so a sum and the same sum shown another way stay apart.
+- Blank sheet focus (`openBlankSheet` in `web/app/source-setup.js`): after the sheet's page loads, focus moves to the grid on A1, since the picker's button that had it is hidden.
+- Tab then Enter (`tabRun` in `moveSelection`, `web/app/grid-events.js`): Tab remembers the column its run started in; Enter, while the selection is where the last Tab left it, moves to the next row at that column. Both the grid and the formula bar pass the key.
+- Pivot colour-rule keys (`pivotRuleKey(aggregateKey, measure)` in `web/app/pivot-grid.js`): a value shown as it is keeps `pivot:<aggregate key>`; one shown another way adds `#<hash of its measure identity>`, so values summing the same field each get their own rule column.
 - Secondary axis (`secondaryAxis` in a chart's config, `web/chart-model.js`; `secondaryScale`, `seriesScale` and `secondaryTicks` in `web/app/chart-view.js`): bar and line charts with Also plot values may measure those series on a right-hand axis with round ticks in their own format; the legend adds "(right axis)", and data labels use each series' format.
 
 - Pivot cell menu formatting (`web/app/pivot-context-menu.js`): a value cell's menu adds `number-format` (opens value field settings and focuses `#pivotValueFormat`) and `conditional-format` (opens the conditional formatting panel).

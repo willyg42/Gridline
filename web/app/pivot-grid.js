@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, buildTimeSeries, periodText, previousRows, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
+import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -131,6 +131,17 @@ function fillTime(cell, measure, key, type, context) {
 // fillVariance shows how a value differs from another value in the same cell, or from the
 // same value in the column before: the difference (or the percentage), marked F or U for
 // favourable or unfavourable by the value's direction, and flagged when the change is large.
+// varianceText is how a change shown as `shown` reads: signed, and marked F or U.
+// A change too small to show at that precision reads as none: 0.0%, not -0.0% U.
+export function varianceText(shown, result) {
+	const roundsToZero = !/[1-9]/.test(shown);
+	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
+	const favourable = roundsToZero ? null : result.favourable;
+	const sign = result.amount > 0 && !roundsToZero ? "+" : "";
+	const mark = favourable === null ? "" : favourable ? " F" : " U";
+	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero };
+}
+
 function fillVariance(cell, measure, key, value, context, type, format, choice) {
 	if (choice.needsValue && !measure.compareTo) {
 		cell.textContent = "—";
@@ -154,17 +165,17 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	}
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
-	const sign = result.amount > 0 ? "+" : "";
-	const mark = result.favourable === null ? "" : result.favourable ? " F" : " U";
-	cell.textContent = `${sign}${cell.textContent}${mark}`;
-	if (result.favourable !== null) cell.classList.add(result.favourable ? "variance-favourable" : "variance-unfavourable");
-	if (result.flagged) cell.classList.add("variance-flag");
+	const marked = varianceText(cell.textContent, result);
+	const { favourable, roundsToZero } = marked;
+	cell.textContent = marked.text;
+	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
+	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
 	const shown = (amount) => {
 		const scratch = document.createElement("td");
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	cell.title = `${result.favourable === null ? "No change" : result.favourable ? "Favourable" : "Unfavourable"}${result.flagged ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
+	cell.title = `${favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable"}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -281,7 +292,25 @@ export const pivotRuleColumns = () => ruleColumns;
 export function setPivotRuleColumns(columns) {
 	ruleColumns = columns;
 }
-export const pivotRuleKey = (aggregateKey) => `pivot:${aggregateKey}`;
+// pivotRuleKey names one pivot value for colour rules. Several values can sum
+// the same field, each shown another way (as it is, as a % difference, as a
+// moving average); each needs its own key, or a rule on one would colour the
+// others. A value shown as it is keeps the plain key rules were saved with.
+export function pivotRuleKey(aggregateKey, measure) {
+	const shown = measure && typeof measure === "object" ? measureIdentity(measure) : "";
+	const plain = measure && typeof measure === "object" ? measureIdentity({ function: measure.function, column: measure.column }) : "";
+	return shown && shown !== plain ? `pivot:${aggregateKey}#${shortHash(shown)}` : `pivot:${aggregateKey}`;
+}
+
+// shortHash is a short, stable name for a longer text (FNV-1a).
+function shortHash(text) {
+	let hash = 0x811c9dc5;
+	for (let index = 0; index < text.length; index += 1) {
+		hash ^= text.charCodeAt(index);
+		hash = Math.imul(hash, 0x01000193) >>> 0;
+	}
+	return hash.toString(36);
+}
 
 // ruleType is how a value's cells read: a share or comparison as a percent,
 // otherwise its own format or the field's type.
@@ -363,7 +392,7 @@ export function renderPivotGrid() {
 	const heading = (measure, key) => (measureName(measure.name) ? valueLabel(measure, key) : `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`);
 	setPivotRuleColumns(matrix.measures.map((measure) => {
 		const key = matrix.aggregateKey(measure);
-		return { key: pivotRuleKey(key), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
+		return { key: pivotRuleKey(key, measure), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
 	}));
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
@@ -450,7 +479,7 @@ export function renderPivotGrid() {
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
-				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key);
+				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				if (source && node.leaf) {
 					cell.dataset.drill = "";
@@ -467,7 +496,7 @@ export function renderPivotGrid() {
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
 				// With no column field these are the pivot's values themselves.
-				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key);
+				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				if (total && node.leaf) {
 					cell.dataset.drill = "";

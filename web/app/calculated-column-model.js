@@ -48,15 +48,36 @@ export function calculatedColumnTexts(editing) {
 	};
 }
 
+// The functions whose answer is a count or a position, a plain number whatever
+// the columns they read.
+const countingFormula = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|DATEDIF)\s*\(/i;
+
+// inheritedCalculatedType is "currency" or "percent" when a formula's first
+// [column] is one and the formula does not count, as a spreadsheet formula
+// takes the format of the first cell it refers to: [Net sales]/[Transactions]
+// is money. Otherwise "".
+export function inheritedCalculatedType(expression, columns) {
+	const source = String(expression || "");
+	if (countingFormula.test(source)) return "";
+	const match = /\[([^\]]+)\]/.exec(source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length)));
+	if (!match) return "";
+	const wanted = match[1].trim().toLowerCase();
+	const column = (columns || []).find((item) => String(item.label || "").toLowerCase() === wanted) || (columns || []).find((item) => String(item.key || "").toLowerCase() === wanted);
+	return ["currency", "percent"].includes(column?.type) ? column.type : "";
+}
+
 // guessedCalculatedType is the type a new column's results suggest, as a cell on
 // General shows what its formula returns: Text when every result is text, Date
-// when every result is a date, otherwise Number. Blanks and errors are skipped;
-// with nothing to go by it stays Number.
-export function guessedCalculatedType(values) {
+// when every result is a date, otherwise Number, or the currency or percent
+// format `inherited` from the formula's first column. Blanks and errors are
+// skipped; with nothing to go by it stays Number.
+export function guessedCalculatedType(values, inherited = "") {
 	const seen = (values || []).filter((value) => value !== null && value !== undefined && value !== "" && !(typeof value === "string" && value.startsWith("#")));
-	if (!seen.length) return "number";
+	if (!seen.length) return inherited || "number";
 	const isDate = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 	if (seen.every(isDate)) return "date";
 	if (seen.every((value) => typeof value === "string" && !isDate(value) && !Number.isFinite(Number(value)))) return "text";
-	return "number";
+	// A test such as [Net sales] > 1000 answers TRUE or FALSE, not money.
+	if (seen.every((value) => typeof value === "boolean")) return "number";
+	return inherited || "number";
 }
