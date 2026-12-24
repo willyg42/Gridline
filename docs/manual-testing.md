@@ -320,7 +320,9 @@ happen. Anything else is a finding.
   stays at the top, and clicking, selecting and opening a cell's note all land
   on the cell under the pointer; dragging a column edge resizes that column
   (when the columns are stretched to fill a wide grid, the edge moves a
-  little less than the pointer). The whole-table scrollbar still covers the
+  little less than the pointer). Narrow Order ID until its values end in "…",
+  then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
   a reload keeps both.
@@ -355,6 +357,9 @@ happen. Anything else is a finding.
   the full value. Currency and percent round as labelled.
 - Increase and decrease decimals, alignment and Clear formatting work on a
   selection and report how many cells changed.
+- Select a whole column (Ctrl+Space) and choose Accounting: press Ctrl+Down and
+  the last rows show Accounting too; reload, and it stays. Clear formatting on
+  the column brings back the source format.
 - Editing and deleting a calculated column works, and Delete says what will be removed with it.
 - Right-click Order ID's heading, choose Text to columns…: the hyphen and two
   columns are suggested and previewed. Split adds Order ID 1 (`ORD`) and Order
@@ -475,7 +480,10 @@ happen. Anything else is a finding.
   Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
   build a pivot: each is listed with its time and "≈… credits", the unique
   view reads "Unique rows · sorted by Rows ↓", and the newest view stays
-  marked On screen with questions listed above it.
+  marked On screen with questions listed above it. In demo data the
+  whole-column total has a Copy query ID too. Choose All worksheets: a Pivot
+  sheet's runs and Worksheet 1's are listed together, each under its sheet's
+  name, and Go to worksheet opens the other sheet.
 - Unique: with only Region and Status shown, the demo gives 6 combinations of
   208,065,862 rows; ORDERS_BIG gives 12 that add up to 5,000,000, each equal to
   the row count of the matching Region and Status filters. A filter on Rows
@@ -491,7 +499,9 @@ happen. Anything else is a finding.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
-  the panel on the same worksheet. Remove pivot after a build: the rows return.
+  the panel on the same worksheet. In a window about 1000 pixels wide, with the
+  panel open, the prompt wraps and its button is in view without scrolling.
+  Remove pivot after a build: the rows return.
   Type in Search fields, close the panel and open it again: the search is empty
   and every field is listed.
 
@@ -503,6 +513,11 @@ happen. Anything else is a finding.
   on or after a Monday: the first week is no longer partial.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
+  periods, and each later week is the mean of it and the three before.
+- Rows Business date by Day with two values: a line chart with the second
+  ticked under Also plot draws all 365 days with no "Showing first" note, as
+  plain lines; hovering shows a day's value, the axis labels all differ, and the
+  title names both values.
   periods, and each later week is the mean of it and the three before. Add
   Status to Columns with the Total column on: Total shows the same weekly
   averages instead of "—". Business date by Day with Status across at the
@@ -514,10 +529,13 @@ happen. Anything else is a finding.
   Sum of Net sales and the same sum as a moving average, a line chart of both
   keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
-  the line as a line. Tick Plot them on a secondary axis: the transactions
+  the line as a line, in at most two lines; point at "+N more" to see the
+  entries that did not fit. Tick Plot them on a secondary axis: the transactions
   line rises and falls across the plot against plain-number labels at the
   right, the left labels stay in dollars, and the legend reads "… (right
   axis)".
+- Turn on Show data labels for a percentage value: labels read 118.0% beside
+  134.1%, as the cells do, not 118% beside 134.1%.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
@@ -574,6 +592,12 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+- Clicking a pivot value shows the formula bar with its full value (read-only)
+  and the name box with its address, B2 for the first value.
+  Clicking a pivot value and pressing Shift+Down selects two cells; the status
+  On a new pivot the first value added (ticked, dragged to Values or + Add
+  value) replaces the starting Count of rows; give the count a format first
+  and it stays.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
@@ -660,8 +684,9 @@ happen. Anything else is a finding.
   loaded rows; with a block selected it offers Selection. Print opens the
   browser's dialog: the preview shows only the table, with the title, "Rows 1–250
   of …", headings on every page, currency and conditional colours as in the
-  grid, and a wide table landscape and shrunk to the page width. Save as PDF
-  works. Cancelling leaves the page as it was, and the paper and options are
+  grid, and a wide table landscape and shrunk to the page width. With Fit to
+  one page, a pivot with its chart, or the loaded rows, prints on a single
+  page under its title and "Printed" date. Save as PDF works. Cancelling leaves the page as it was, and the paper and options are
   remembered for the worksheet after a reload. On a pivot it prints the pivot
   without its ↗ and ▶/▼ buttons, and its charts below it, without their
   buttons; the dialog says so, and unticking Charts below the pivot leaves

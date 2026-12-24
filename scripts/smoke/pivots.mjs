@@ -409,7 +409,7 @@ export async function run(page, baseUrl) {
 			const picked = document.querySelectorAll('#gridBody td.range-selected').length;
 			const summary = $('selectionSummary').textContent;
 			// The formula bar shows the active pivot cell, and can't be typed into.
-			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly };
+			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly, shown: $('formulaValue').getBoundingClientRect().height > 0, reference: $('cellReference').value };
 			const data = new DataTransfer();
 			const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data });
 			$('gridWrap').dispatchEvent(copy);
@@ -417,6 +417,7 @@ export async function run(page, baseUrl) {
 			return { picked, summary, bar, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], second, sum: first + second };
 		})()`);
 		assert(seen.bar.readOnly && seen.bar.value === String(Number(seen.second.toPrecision(15))), `the formula bar shows the active value, read-only: ${JSON.stringify(seen.bar)} (${seen.second})`);
+		assert(seen.bar.shown && /^[A-Z]+2:[A-Z]+3$/.test(seen.bar.reference), `the formula bar is on screen and the name box names the block from its headings: ${JSON.stringify(seen.bar)}`);
 		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
 		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
 		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
@@ -529,6 +530,13 @@ export async function run(page, baseUrl) {
 		// Before any field is chosen the new sheet asks for fields, not the table's rows,
 		// and keeps asking with the panel closed; its button opens the panel again.
 		await page.until("/Choose fields in the Pivot panel/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && dataRows().length === 0 && $('pivotBannerText').textContent === 'Pivot: no fields yet'", "a prompt for fields instead of rows");
+		// In a narrow window the prompt wraps beside the docked panel, its button in view.
+		await page.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false });
+		try {
+			await page.until("(() => { const wrap = $('gridWrap'); const button = document.querySelector('#gridBody .pivot-pending button').getBoundingClientRect(); return wrap.scrollWidth <= wrap.clientWidth + 1 && button.right <= wrap.getBoundingClientRect().right && button.right <= $('pivotPanel').getBoundingClientRect().left; })()", "the prompt and its button in view beside the panel at 1000 pixels wide");
+		} finally {
+			await page.send("Emulation.clearDeviceMetricsOverride");
+		}
 		await page.eval("$('closePivotButton').click(); true");
 		await page.until("$('pivotPanel').hidden && /Choose fields/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && $('sheetTabs').children.length === 2", "the prompt stays with the panel closed");
 		await page.eval("document.querySelector('#gridBody .pivot-pending button').click(); true");
@@ -600,10 +608,10 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		const values = await page.eval(pivotUi.measures);
-		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "count:,sum:net_sales,count:status", `a number is summed and a text field counted: ${JSON.stringify(values)}`);
+		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "sum:net_sales,count:status", `the first value takes the starting count's place; a number is summed and a text field counted: ${JSON.stringify(values)}`);
 		// Name the sum in its settings; the name replaces "Sum of Net sales" everywhere.
 		await page.eval(`(async () => {
-			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[1].click(); await wait(50);
+			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[0].click(); await wait(50);
 			$('pivotValueName').value = 'Revenue'; fire($('pivotValueName'), 'input');
 			$('pivotValueDone').click(); await wait(50);
 			$('applyPivotButton').click(); return true;
@@ -613,7 +621,7 @@ export async function run(page, baseUrl) {
 		assert(heads.some((text) => /^Count of Status/.test(text)) && !heads.some((text) => /Sum of Net sales/.test(text)), `the name replaces the default heading: ${heads}`);
 		assert(await page.eval("$('pivotValueName').placeholder") === "Sum of Net sales", "the name box shows the default name until one is typed");
 		// The workbook is saved a moment after a change.
-		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["","Revenue",""]')`, "the name saved with the workbook");
+		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["Revenue",""]')`, "the name saved with the workbook");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -734,6 +742,8 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
+			// A count given a format of its own was chosen, so the value added next goes beside it.
+			await ${pivotUi.setMeasure(0, "count", "", "number", 0)};
 			$('addPivotMeasureButton').click();
 			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
 			$('pivotSortMeasure').value = '1'; fire($('pivotSortMeasure'), 'change');
@@ -805,34 +815,39 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("a pivot worksheet follows its data worksheet's search until it gets its own", async () => {
-		const search = async (text, rows) => {
+		// A pivot worksheet with no fields shows a prompt, not rows, so on it the
+		// search is read from the query it would build.
+		const prompt = "/Choose fields/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && dataRows().length === 0";
+		const onPivotSheet = (text, more = "true") => `(async () => (await import('/app/state.js')).state.search === '${text}' && $('searchInput').value === '${text}' && ${prompt} && ${more})()`;
+		const search = async (text, onPivot = false) => {
 			await page.eval(`$('searchInput').value = '${text}'; fire($('searchInput'), 'input'); true`);
-			await page.until(`$('searchInput').value === '${text}' && (${rows ? "dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('" + text + "'))" : "dataRows().length > 3"})`, `the ${text || "cleared"} search`);
+			if (onPivot) await page.until(onPivotSheet(text), `the ${text} search, under the prompt`);
+			else await page.until(`$('searchInput').value === '${text}' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('${text}'))`, `the ${text} search`);
 		};
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
-		await search("Midwest", true);
+		await search("Midwest");
 		const tabsBefore = await page.eval("$('sheetTabs').children.length");
 		await page.eval("$('pivotButton').click(); true");
-		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && $('searchInput').value === 'Midwest' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Midwest'))`, "the new pivot worksheet with the data worksheet's search");
+		await page.until(onPivotSheet("Midwest", `$('sheetTabs').children.length === ${tabsBefore + 1}`), "the new pivot worksheet with the data worksheet's search");
 		const pivotName = await page.eval("$('sheetTabs').lastElementChild.textContent.trim()");
 		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
 		await open("Worksheet 1");
 		await page.until("$('pivotBanner').hidden && $('searchInput').value === 'Midwest'", "the data worksheet again");
-		await search("Central", true);
+		await search("Central");
 		await open(pivotName);
-		await page.until("$('searchInput').value === 'Central' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Central'))", "the pivot worksheet to take the new search");
+		await page.until(onPivotSheet("Central"), "the pivot worksheet to take the new search");
 		// Its own search ends the link.
 		await search("Northeast", true);
 		await open("Worksheet 1");
 		await page.until("$('searchInput').value === 'Central'", "the data worksheet keeps its own search");
-		await search("Southeast", true);
+		await search("Southeast");
 		await open(pivotName);
-		await page.until("$('searchInput').value === 'Northeast' && dataRows().length > 3", "the pivot worksheet to keep its own search");
+		await page.until(onPivotSheet("Northeast"), "the pivot worksheet to keep its own search");
 		// The bar above the grid offers to follow the data worksheet again.
 		await page.until("!$('followBar').hidden && $('pivotRelink').textContent === 'Follow Worksheet 1 again'", "the bar to offer following Worksheet 1 again");
 		await page.eval("$('pivotRelink').click(); true");
-		await page.until("$('followBar').hidden && $('searchInput').value === 'Southeast' && dataRows().length > 3", "the pivot worksheet to follow Worksheet 1's search again");
+		await page.until(onPivotSheet("Southeast", "$('followBar').hidden"), "the pivot worksheet to follow Worksheet 1's search again");
 		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 	});
 

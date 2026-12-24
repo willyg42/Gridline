@@ -11,7 +11,7 @@ import { isCalculatedColumnKey } from "./paging.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { clampIndex } from "./selection.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
-import { currentFittedWidths } from "./column-fit.js";
+import { currentFittedWidths, widthToFit } from "./column-fit.js";
 import { gridScale } from "./zoom.js";
 import {
 	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, rowNumberWidth, defaultLayout, layoutedColumns, moveColumn as moveColumnInOrder,
@@ -108,6 +108,25 @@ export function startColumnResize(event, column) {
 	};
 	document.addEventListener("mousemove", onMove);
 	document.addEventListener("mouseup", onUp);
+}
+
+// autoFitColumn is a double-click on a column's border: the column takes the
+// width its header and its drawn values need, as if dragged there, so it is
+// saved and undone like a resize.
+export function autoFitColumn(event, column) {
+	event.preventDefault();
+	event.stopPropagation();
+	const need = widthToFit(elements.grid, column.key);
+	if (!need) return;
+	const width = clampColumnWidth(need);
+	if (width === column.width) return;
+	const before = layoutSnapshot(state.columnLayout);
+	state.columnLayout.widths[column.key] = width;
+	column.width = width;
+	recordLayoutChange(before);
+	actions.persistWorkbook();
+	applyColumnLayoutToPage();
+	actions.render();
 }
 
 function openColumnsPanel() {

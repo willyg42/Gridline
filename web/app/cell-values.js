@@ -104,12 +104,39 @@ export function noteForCell(row, column) {
 	return migrateOverlay(state.notes, key, row, column) ? state.notes[key] : "";
 }
 
-export function formatForCell(row, column) {
+// ownFormatForCell is the format set on this one cell, or null. Edits record
+// it as what they replace, so undo puts back exactly what the cell had.
+export function ownFormatForCell(row, column) {
 	const key = formulaCellKey(row, column);
 	if (!migrateOverlay(state.formats, key, row, column)) return null;
 	const format = normalizeCellFormat(state.formats[key]);
 	if (!format) delete state.formats[key];
 	return format;
+}
+
+// A whole column's format is kept beside the cells' under a key no row has,
+// so it covers every row of the table, loaded or not, and is saved, undone
+// and removed with the column like any cell format.
+export const columnFormatKey = (columnKey) => `\u001ecolumn\u001f${columnKey}`;
+export function columnFormatFor(columnKey) {
+	return normalizeCellFormat(state.formats[columnFormatKey(columnKey)]);
+}
+
+// formatForCell is the format a cell is shown in: what the cell sets of its
+// own (number format, decimals, alignment), the rest from its column.
+export function formatForCell(row, column) {
+	return shownCellFormat(columnFormatFor(state.page.columns[column]?.key), ownFormatForCell(row, column));
+}
+
+export function shownCellFormat(columnFormat, ownFormat) {
+	if (!columnFormat) return ownFormat;
+	if (!ownFormat) return columnFormat;
+	const shown = { ...columnFormat, ...ownFormat };
+	if (ownFormat.numberFormat) {
+		if (ownFormat.numberFormat === "custom") shown.code = ownFormat.code;
+		else delete shown.code;
+	}
+	return normalizeCellFormat(shown);
 }
 
 export function overlayForCell(row, column) {
