@@ -281,14 +281,14 @@ func TestTheRecordNamesValuesSortAndFlagsAsTheGridDoes(t *testing.T) {
 	if got := valueColumnsText(values, named); !strings.Contains(got, "Attainment: sum of Net sales as % of sum of Target sales from SALES_TARGETS") {
 		t.Errorf("value columns are named: %q", got)
 	}
-	if got := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Sum of Net sales"}}, named); got != "sum of Net sales" {
+	if got := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Sum of Net sales"}}, named); got != "Sum of Net sales: as read" {
 		t.Errorf("a value named as it is read is named once: %q", got)
 	}
-	options := model.PivotExportOptions{Values: values, Layout: model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 1, Direction: "desc", Column: []any{"Dec 2025"}}}}
-	if got := sortedByText(options, named, map[string]string{"region": "Region"}, []string{"region"}); got != "Attainment under Dec 2025, largest first, within each group" {
+	options := model.PivotExportOptions{Values: values, Layout: model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 1, Direction: "desc", Column: []any{"2025-12-01"}}}}
+	if got := sortedByText(options, named, map[string]string{"region": "Region"}, []string{"region"}, []string{"business_date@month"}); got != "Attainment under Dec 2025, largest first, within each group" {
 		t.Errorf("sorted by: %q", got)
 	}
-	if got := sortedByText(model.PivotExportOptions{Layout: model.PivotExportLayout{LabelOrder: "desc"}}, named, map[string]string{"region": "Region", "business_date": "Business date"}, []string{"region", "business_date@month"}); got != "Region, then Business date (month), Z to A" {
+	if got := sortedByText(model.PivotExportOptions{Layout: model.PivotExportLayout{LabelOrder: "desc"}}, named, map[string]string{"region": "Region", "business_date": "Business date"}, []string{"region", "business_date@month"}, nil); got != "Region, then Business date (month), Z to A" {
 		t.Errorf("sorted by labels: %q", got)
 	}
 	flags := flagsText(values, named)

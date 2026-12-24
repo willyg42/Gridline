@@ -334,6 +334,16 @@ tags.
 - An export record's "Flags" line always names the on-plan band ("no on-plan
   band" when none is set) and says a change that rounds to nothing at the
   decimals shown (100.0%) is left blank.
+- A formula showing `#REF!` because the column it reads is hidden says so and
+  names the column ("points at Transactions on Worksheet 1 (written F), which
+  is hidden"), instead of blaming rows not loaded and suggesting Go to.
+- An export record's "Sorted by" names a month as its heading reads ("under
+  Dec 2025", not "under 2025-12-01"), and "Value columns" names every column
+  by its heading ("Sum of Net sales: as read").
+- Formatting a pivot value from the toolbar says which values changed ("Sum of
+  Net sales formatted, every cell"), since a value's format covers all its
+  cells.
+- Undoing a Number format choice names it ("Percentage format undone").
 - A formula that names the sheet it is on (`=SUM(Targets!C:C)` in C5 of
   Targets) is read as that sheet's own reference, so a formula inside the range
   it totals shows `#CYCLE!` instead of counting itself and doubling the total.

@@ -65,7 +65,10 @@ export function formatPivotValues(change, label) {
 	restyle(measures);
 	pushAction(state.editUndo, { label, domain: "pivotStyle", previous, next: structuredClone(measures) }, editHistoryLimit);
 	state.editRedo = [];
-	showToast(indexes.length === 1 ? "1 value formatted" : `${indexes.length} values formatted`);
+	// A value's format covers all its cells, so the message names the values.
+	const names = indexes.map((index) => measureLabel(state.pivot.measures[index], state.availableColumns || []));
+	const what = names.length > 2 ? `${names.length} values` : names.join(" and ");
+	showToast(`${what} formatted, every cell`);
 	return true;
 }
 

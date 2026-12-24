@@ -99,7 +99,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if columns := valueColumnsText(ticket.PivotOptions.Values, named); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
 		}
-		lines = append(lines, [2]string{"Sorted by", sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows)})
+		lines = append(lines, [2]string{"Sorted by", sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows, pivot.Columns)})
 		if ticket.Format == "xlsx" {
 			if flags := flagsText(ticket.PivotOptions.Values, named); flags != "" {
 				lines = append(lines, [2]string{"Flags", flags})
@@ -204,8 +204,11 @@ func valueColumnsText(values []model.PivotExportValue, named []string) string {
 			text += fmt.Sprintf(" as %s %s", label, nameOf(value.CompareTo))
 			fraction = fraction || strings.HasPrefix(label, "%")
 		}
-		// A value named as it is read ("Sum of Net sales") is named once.
-		if value.Name != "" && !strings.EqualFold(value.Name, text) {
+		// Each column is named by its heading; one named as it is read ("Sum of
+		// Net sales") is not described twice.
+		if value.Name != "" && strings.EqualFold(value.Name, text) {
+			text = value.Name + ": as read"
+		} else if value.Name != "" {
 			text = value.Name + ": " + text
 		}
 		parts = append(parts, text)
@@ -219,7 +222,7 @@ func valueColumnsText(values []model.PivotExportValue, named []string) string {
 
 // sortedByText is the order of a pivot file's rows: "Attainment under
 // Dec 2025, largest first", or by its row labels.
-func sortedByText(options model.PivotExportOptions, named []string, labels map[string]string, rows []string) string {
+func sortedByText(options model.PivotExportOptions, named []string, labels map[string]string, rows, columns []string) string {
 	if order := options.Layout.Order; order != nil && order.Value >= 0 && order.Value < len(options.Values) {
 		value := options.Values[order.Value]
 		name := value.Name
@@ -229,8 +232,13 @@ func sortedByText(options model.PivotExportOptions, named []string, labels map[s
 		text := firstNonEmpty(name, fmt.Sprintf("value %d", order.Value+1))
 		if len(order.Column) > 0 {
 			under := make([]string, len(order.Column))
+			// A month is named as its heading reads ("Dec 2025"), not as it is held.
 			for index, label := range order.Column {
-				under[index] = fmt.Sprint(label)
+				if index < len(columns) {
+					under[index] = periodLabel(label, columns[index])
+				} else {
+					under[index] = fmt.Sprint(label)
+				}
 			}
 			text += " under " + strings.Join(under, " · ")
 		} else {

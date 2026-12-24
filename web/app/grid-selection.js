@@ -11,7 +11,7 @@ import { columnIndexToLetters } from "./globals.js";
 import { formatNumericValue, formatSummaryNumber, number } from "./format.js";
 import { formatWithCode } from "./number-format-code.js";
 import { cellCount, clampIndex, rangeReference, selectionBoundsFor } from "./selection.js";
-import { formatForCell, formulaForCell, getCellValue } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from "./cell-values.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
@@ -237,7 +237,7 @@ export function renderSelection(scroll = false, options = {}) {
 	elements.reference.value = nameForSelection() || currentSelectionReference();
 	elements.formula.value = formula?.expression || (value === null || value === undefined ? "" : String(value));
 	elements.formula.classList.toggle("has-formula", Boolean(formula));
-	renderFormulaError(value);
+	renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formula) : "");
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	renderSelectionSummary(bounds);
@@ -262,10 +262,10 @@ function renderPickedCells(cells) {
 
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering.
-function renderFormulaError(value) {
+function renderFormulaError(value, hidden = "") {
 	const target = elements.formulaError;
 	if (!target) return;
-	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
+	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, hidden);
 	target.hidden = !explanation;
 	target.textContent = explanation ? `${explanation.code} ${explanation.summary}` : "";
 	target.title = explanation?.full || "";
