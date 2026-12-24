@@ -334,6 +334,9 @@ tags.
 - An Excel pivot with several values under each month has two heading rows,
   as the pivot shows them: the month merged across its values, then each
   value's name. Other files keep one joined heading row.
+- An export record's "Flags" line always names the on-plan band ("no on-plan
+  band" when none is set) and says a change that rounds to nothing at the
+  decimals shown (100.0%) is left blank.
 - A formula showing `#REF!` because the column it reads is hidden says so and
   names the column ("points at Transactions on Worksheet 1 (written F), which
   is hidden"), instead of blaming rows not loaded and suggesting Go to.
