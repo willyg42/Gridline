@@ -184,10 +184,13 @@ selection.
   (**Read the whole table?**), naming the warehouse it runs on and its credits
   an hour. Cancel and it shows `#BLOCKED!` rather than a total of only the
   loaded rows; type the formula in again to be asked again. Agreeing covers
-  that kind of read of that table for the session: whole-column formulas, a
-  selected column (its statistics, Total all rows and the selection's summary),
-  colour rules that rank, or Unique rows each ask on their own. Tick **Don't ask
-  again for this table in this session** to agree to all of them at once.
+  that kind of read of that table until you close the browser tab (a reload
+  keeps it), and the question says which: whole-column formulas, a selected
+  column (its statistics, Total all rows and the selection's summary), colour
+  rules that rank, or Unique rows each ask on their own. Tick **Don't ask again
+  for any read of this table until this tab is closed** to agree to all of them
+  at once. When an agreed formula reads the whole table again by itself, after
+  a filter or a calculated column changes, a message says so.
   For a calculated column worked out in the browser, `F:F` covers the loaded
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
 - A range that runs past the loaded rows, such as `=SUM(F2:F5000000)`, is
@@ -566,6 +569,13 @@ starts it again.
   text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
+- **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
+  **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
+  largest** by that value; on a row label, **Sort A to Z** and **Sort Z to A**;
+  **Show the rows behind this**; **Value field settings…** for the value's
+  summary, name and format; and **Pivot settings…**. The order the rows are
+  already in is greyed out. A total covers many cells, so it has no rows of its
+  own to show; double-click a cell inside the pivot instead.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
   in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
   **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year

@@ -95,6 +95,19 @@ async function insertPivotSheet() {
 	if (state.page && state.activeWorksheetId === sheetId) openPivotPanel();
 }
 
+// openPivotSettings opens the Pivot panel on the pivot shown, as the Pivot
+// button does there.
+export function openPivotSettings() {
+	if (elements.pivotPanel.hidden) openPivotPanel();
+}
+
+// openPivotValueSettings opens the settings of one of the pivot's values.
+export function openPivotValueSettings(index) {
+	openPivotSettings();
+	const measure = state.pivotDraft?.measures?.[index];
+	if (measure) openValueSettings(measure);
+}
+
 function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");

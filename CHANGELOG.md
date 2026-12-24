@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A right-click menu on pivot cells: Copy, sort the rows by the value or the
+  label clicked, Show the rows behind this, Value field settings… and Pivot
+  settings….
 - A pivot by week, month, quarter or year tags a first or last period the
   data covers only in part (**partial**, with the days covered), and sets its
   values in italics, so a short final week's −70% is not taken at face value.
@@ -195,6 +198,10 @@ tags.
 - A filter opened from an amount column's heading starts on Greater than, as
   number filters do in other spreadsheets, instead of a long list of amounts
   to tick.
+- Agreeing to read a very large table lasts until the browser tab is closed,
+  so a reload no longer asks again for every whole-column formula; the
+  question says what Continue covers, and an agreed formula that reads the
+  whole table again by itself says so instead of spending credits silently.
 - **Matching rows** shows a count already made for the same search and filters
   after a reload, or on returning to that filter, from the server's cache and
   without counting again, instead of "—".

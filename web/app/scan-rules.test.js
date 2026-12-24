@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scanApprovalKey, scanApprovedFor, scanConfirmation, warehouseNote } from "./scan-rules.js";
+import { scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
 
 test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.equal(scanConfirmation({ rows: 5_000_000, what: "Column statistics", approved: false }), null);
@@ -24,6 +24,24 @@ test("agreeing to one kind of read covers only that kind, unless every read was 
 	approved.add(scanApprovalKey("DB.S.T", "", true));
 	assert.equal(scanApprovedFor(approved, "DB.S.T", "Showing unique rows"), true, "don't ask again covers every read of the table");
 	assert.equal(scanApprovedFor(undefined, "DB.S.T", "x"), false);
+});
+
+test("the question says what Continue covers, and for how long", () => {
+	assert.equal(scanScope("Totalling whole columns"), "whole-column formulas");
+	assert.equal(scanScope("Column statistics"), "column statistics and totals");
+	assert.equal(scanScope("Showing unique rows"), "showing unique rows");
+	const formula = scanConfirmation({ rows: 1_248_395_172, what: "Totalling whole columns", approved: false });
+	assert.match(formula.text, /Continue covers whole-column formulas on this table until this tab is closed/);
+});
+
+test("agreements kept for the tab are read back, and anything else is ignored", () => {
+	const kept = [scanApprovalKey("DB.S.T", "Totalling whole columns"), scanApprovalKey("DB.S.T", "", true)];
+	assert.deepEqual([...storedApprovals(JSON.stringify(kept))], kept);
+	assert.equal(scanApprovedFor(storedApprovals(JSON.stringify(kept)), "DB.S.T", "Showing unique rows"), true);
+	assert.equal(storedApprovals("not json").size, 0);
+	assert.equal(storedApprovals(JSON.stringify({ a: 1 })).size, 0);
+	assert.equal(storedApprovals(JSON.stringify([1, "no separator"])).size, 0);
+	assert.equal(storedApprovals(null).size, 0);
 });
 
 test("the question names the warehouse and its credit rate when known", () => {
