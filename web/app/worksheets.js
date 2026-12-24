@@ -352,7 +352,12 @@ export function registerWorksheetEvents() {
 	elements.pivotRelink?.addEventListener("click", relinkPivot);
 	elements.sheetNameInput.addEventListener("blur", () => finishWorksheetRename(true));
 	elements.sheetNameInput.addEventListener("keydown", (event) => {
-		if (event.key === "Enter") finishWorksheetRename(true);
-		if (event.key === "Escape") finishWorksheetRename(false);
+		// Finished from the keyboard, the grid takes the keyboard back, as after
+		// renaming a sheet tab in a spreadsheet; a click elsewhere keeps its target.
+		if (event.key === "Enter" || event.key === "Escape") {
+			event.preventDefault();
+			finishWorksheetRename(event.key === "Enter");
+			elements.grid.focus({ preventScroll: true });
+		}
 	});
 }

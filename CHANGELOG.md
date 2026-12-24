@@ -311,6 +311,8 @@ tags.
 
 ### Fixed
 
+- After renaming a sheet with Enter or Escape, or removing a pivot, the grid
+  has the keyboard again, so arrows and Ctrl+Z work at once.
 - Exported money is written without float noise (at most four decimals), and
   a pivot's difference of money is written as money.
 - Sorting a pivot by a value shown as a percentage or difference (such as
