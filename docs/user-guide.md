@@ -685,7 +685,12 @@ more under **Also plot**, such as Sum of Net sales beside the same sum as a
 moving average. Each value is a series of its own, named for it, or for its
 column and the value when the pivot has column fields. On a bar chart, **Draw
 them as** Lines makes a combo chart: the first value as bars, the others as
-lines over them. All values share one axis, in the first value's format. Axes
+lines over them. All values share one axis, in the first value's format,
+unless **Plot them on a secondary axis** is ticked (bar and line charts): the
+extra values then get a scale of their own at the right, in their own format,
+and the legend marks them "(right axis)". Use it for a percentage or a count
+beside dollars, such as attainment over net sales. Value labels are always in
+each value's own format. Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 

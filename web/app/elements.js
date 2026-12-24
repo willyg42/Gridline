@@ -400,6 +400,8 @@ export const elements = {
 	chartAlsoList: document.querySelector("#chartAlsoList"),
 	chartAlsoAs: document.querySelector("#chartAlsoAs"),
 	chartAlsoAsLabel: document.querySelector("#chartAlsoAsLabel"),
+	chartSecondaryAxis: document.querySelector("#chartSecondaryAxis"),
+	chartSecondaryAxisLabel: document.querySelector("#chartSecondaryAxisLabel"),
 	chartYMeasureLabel: document.querySelector("#chartYMeasureLabel"),
 	chartCategories: document.querySelector("#chartCategories"),
 	chartSeries: document.querySelector("#chartSeries"),

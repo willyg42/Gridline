@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A secondary axis for bar and line charts: tick Plot them on a secondary axis
+  and the values under Also plot get a scale of their own at the right, so a
+  percentage or a count beside dollars no longer lies flat at zero. Value labels
+  use each value's own format.
 - A right-click menu on pivot cells: Copy, sort the rows by the value or the
   label clicked, Show the rows behind this, Value field settings… and Pivot
   settings….

@@ -65,7 +65,8 @@ export function legendVisible(data) {
 // legendItems are the names and colors the legend lists.
 export function legendItems(data) {
 	const items = isPie(data.config.type) ? data.categories : data.series;
-	return items.map((item, index) => ({ label: item.label, color: paletteColor(index), ...(item.line ? { line: true } : {}) }));
+	// A value measured on the right-hand axis says so, as the scales differ.
+	return items.map((item, index) => ({ label: item.secondary ? `${item.label} (right axis)` : item.label, color: paletteColor(index), ...(item.line ? { line: true } : {}) }));
 }
 
 // truncationText says how much of a large pivot is charted, or "" if all of it is.
@@ -183,10 +184,13 @@ export function legendRows(data, width) {
 export function cartesianScale(size, data) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const plot = { left: 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: 12, bottom: 42 };
+	// Values on the secondary axis are measured at the right on a scale of their own.
+	const onRight = data.config.type === "stacked_bar" ? [] : data.series.filter((series) => series.secondary);
+	const rightValues = onRight.flatMap((series) => series.values).filter((value) => value !== null);
+	const plot = { left: 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: 42 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
-	const plotted = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.flatMap((series) => series.values).filter((value) => value !== null);
+	const plotted = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
 	// A target line is always in view, even above every bar.
 	const values = plotted.length && Number.isFinite(data.config.target) ? [...plotted, data.config.target] : plotted;
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
@@ -200,7 +204,28 @@ export function cartesianScale(size, data) {
 	return {
 		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
+		secondary: rightValues.length ? secondaryScale(rightValues, onRight, data, plot, plotHeight) : null,
 	};
+}
+
+// secondaryScale is the right-hand axis: round ticks for the values plotted on
+// it, standing on zero when they are bars, in their own number format.
+function secondaryScale(values, series, data, plot, plotHeight) {
+	const lines = data.config.type === "line" || series.every((item) => item.line);
+	const axis = niceAxis(lines ? values : [0, ...values]);
+	const span = axis.high - axis.low || 1;
+	const yFor = (value) => plot.top + (axis.high - value) / span * plotHeight;
+	return { minimum: axis.low, maximum: axis.high, ticks: axis.ticks, yFor, baseline: yFor(Math.min(axis.high, Math.max(axis.low, 0))), measure: series[0].measure || data.measure };
+}
+
+// seriesScale is the axis a series is measured on: the right one when it is on
+// the secondary axis, otherwise the left.
+export const seriesScale = (scale, series) => (series?.secondary && scale.secondary ? scale.secondary : scale);
+
+// secondaryTicks are the right-hand axis's labels, top down, or none.
+export function secondaryTicks(scale) {
+	if (!scale.secondary) return [];
+	return [...scale.secondary.ticks].reverse().map((value) => ({ y: scale.secondary.yFor(value), value, x: scale.width - scale.plot.right + 6 }));
 }
 
 // stackedExtents are the top and bottom of every stacked bar: positive values
@@ -244,8 +269,9 @@ export function barMarks(data, scale) {
 			const value = series.values[categoryIndex];
 			if (value === null) return;
 			const x = scale.plot.left + scale.categoryWidth * categoryIndex + (scale.categoryWidth - groupWidth) / 2 + barWidth * slot;
-			const y = value >= 0 ? scale.yFor(value) : scale.baseline;
-			const height = Math.max(1, Math.abs(scale.yFor(value) - scale.baseline));
+			const axis = seriesScale(scale, series);
+			const y = value >= 0 ? axis.yFor(value) : axis.baseline;
+			const height = Math.max(1, Math.abs(axis.yFor(value) - axis.baseline));
 			marks.push({
 				categoryIndex, seriesIndex, value, x, y, width: Math.max(1, barWidth - 1), height,
 				label: showsLabel(data, scale) ? { x: x + barWidth / 2, y: value >= 0 ? y - 4 : y + height + 10 } : null,
@@ -403,7 +429,7 @@ export function linePoints(data, scale) {
 		series.values.forEach((value, categoryIndex) => {
 			if (value === null) return;
 			const x = scale.plot.left + scale.categoryWidth * (categoryIndex + .5);
-			const y = scale.yFor(value);
+			const y = seriesScale(scale, series).yFor(value);
 			path += `${path ? " L" : "M"} ${x} ${y}`;
 			points.push({ categoryIndex, value, x, y, label: showsLabel(data, scale) ? { x, y: y - 7 } : null });
 		});

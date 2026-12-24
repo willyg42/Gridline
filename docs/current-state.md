@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Secondary axis (`secondaryAxis` in a chart's config, `web/chart-model.js`; `secondaryScale`, `seriesScale` and `secondaryTicks` in `web/app/chart-view.js`): bar and line charts with Also plot values may measure those series on a right-hand axis with round ticks in their own format; the legend adds "(right axis)", and data labels use each series' format.
+
 - Input-method typing (`startsComposing` in `web/app/grid-events.js`): the first key press of an input method (`key` "Process", keyCode 229) on the grid clears the active cell and moves focus to the formula bar without preventing the key, so the composed text lands there and replaces the cell.
 
 - Filter start (`firstFilterOperator` in `web/app/filter-model.js`): a filter opened from a column starts on `in_list` for text and status columns and on `greater_than` for number, currency and percent columns.

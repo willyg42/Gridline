@@ -264,6 +264,17 @@ export async function run(page, baseUrl) {
 		// Each region carries both values (eight series at most), named by both.
 		assert(combo.bars > 0 && combo.lines > 0 && combo.legend.length === 8 && combo.legend.every(([text, line]) => line === /· Sum of Transactions$/.test(text) && /· Sum of (Net sales|Transactions)$/.test(text)), `bars of net sales with transactions as lines: ${JSON.stringify(combo)}`);
 		await remove(card);
+		// The same combo on a secondary axis: transactions get a scale of their own at the right.
+		card = await create("bar", "[...$('chartAlsoList').querySelectorAll('input')][0].checked = true; $('chartAlsoAs').value = 'line'; $('chartSecondaryAxis').checked = true;");
+		const twoScales = await page.eval(`(() => {
+			const svg = ${card}.querySelector('svg');
+			const right = [...svg.querySelectorAll('text.chart-axis-secondary')].map((t) => t.textContent);
+			const left = [...svg.querySelectorAll('text.chart-axis-label[text-anchor=end]')].map((t) => t.textContent);
+			const ys = [...svg.querySelectorAll('circle.chart-mark')].map((c) => Number(c.getAttribute('cy')));
+			return { right, left, spread: Math.max(...ys) - Math.min(...ys), legend: [...${card}.querySelectorAll('.chart-legend span')].map((item) => item.textContent) };
+		})()`);
+		assert(twoScales.right.length >= 3 && twoScales.right.every((text) => !text.startsWith("$")) && twoScales.left.every((text) => text.startsWith("$")) && twoScales.spread > 20 && twoScales.legend.some((text) => /\(right axis\)$/.test(text)), `transactions on a scale of their own at the right: ${JSON.stringify(twoScales)}`);
+		await remove(card);
 
 		// Scatter: the dialog asks for a second value; one point per pivot cell.
 		await page.eval("$('chartButton').click(); true");
