@@ -565,7 +565,12 @@ starts it again.
   fiscal year start. They are worked out in the browser from the pivot's exact
   totals, separately for each combination of the other fields. Running totals
   need a Sum or Count value; a moving average works for any summary (a missing
-  period counts as nothing for a sum or count and is skipped otherwise). A period whose year (or
+  period counts as nothing for a sum or count and is skipped otherwise). When
+  the pivot stopped at its cell limit, a period that was not read is not taken
+  as nothing: a moving average or running total that needs it shows "—" and
+  says to raise the limit. With the periods down the rows and fields across
+  the columns, the Total column has its own moving average or running total,
+  worked out from each row's total. A period whose year (or
   quarter, or twelve months) is not fully inside the pivot, for example because a
   filter starts mid-year or the row cap cut it, is left as "—" with the reason in
   its title, rather than showing a total that is too small. With the periods

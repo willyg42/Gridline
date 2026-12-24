@@ -207,6 +207,10 @@ tags.
 
 ### Fixed
 
+- A pivot moving average or running total past the cell limit shows "—" with
+  the reason, instead of $0.00 from periods that were not read.
+- With the periods down the rows and fields across, the Total column shows its
+  moving average or running total instead of "—".
 - The question before a large read states the matching rows when a filter or
   search is on ("works over the 17.5 million rows that match… found by
   reading up to 1.2 billion rows"), instead of quoting only the table's size.

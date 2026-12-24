@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Time values past the cell limit and in the Total column (`buildTimeSeries` in `web/pivot-model.js`): `matrix.cutShort` makes a missing cell unknown rather than zero for moving averages, running totals and to-date sums; a `rowTotalColumn` reads each row's total, used by the grid's Total column and `shownRowTotal`.
 - Header filter for calculated columns (`contextMenuItems` in `web/app/context-menu-model.js`): offered when the page reports `supportsWarehouseFormulas`; a calculated cell's "Filter by this value" stays off, as its computed value is not matched exactly.
 
 - Filter-aware scan question (`scanConfirmation` in `web/app/scan-rules.js`, `questionFor` in `web/app/scan-guard.js`): with a filter or search on, the question is titled Read the matching rows? and gives the counted matching rows when known; "Totalling the whole table" keeps the whole-table wording. The large-source pivot hint names the rows Update reads.
