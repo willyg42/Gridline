@@ -222,3 +222,37 @@ test("decimals never go below 0 or above 6, and follow an explicit format", () =
 	toolbar.adjustSelectionDecimals(1);
 	assert.equal(state.formats[key("a", "net")].decimals, 3, "an explicit currency format counts as currency");
 });
+
+test("a whole column's format covers every row, loaded or not, and undoes in one step", async () => {
+	const { formatForCell, columnFormatKey } = await import("./cell-values.js");
+	setUp({ anchorRow: 0, anchorColumn: 0, focusRow: 2, focusColumn: 0 });
+	state.selection.mode = "columns";
+	state.formats[key("a", "net")] = { alignment: "left" };
+	assert.equal(toolbar.applySelectionFormat({ numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)' }, "Accounting format"), true);
+	assert.deepEqual(state.formats[columnFormatKey("net")], { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)' });
+	assert.equal(key("b", "net") in state.formats, false, "cells without formats of their own take the column's");
+	assert.deepEqual(state.formats[key("a", "net")], { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)', alignment: "left" }, "a cell's own format takes the column's change too");
+	assert.equal(formatForCell(1, 0).numberFormat, "custom");
+	assert.deepEqual(toasts, ["Column formatted"]);
+	assert.equal(state.editUndo.length, 1);
+	// One cell's alignment records only its own format; the column's number format still shows.
+	state.selection = { mode: "cells", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };
+	assert.equal(toolbar.applySelectionFormat({ alignment: "center" }), true);
+	assert.deepEqual(state.formats[key("b", "net")], { alignment: "center" });
+	assert.deepEqual(formatForCell(1, 0), { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)', alignment: "center" });
+	// Clearing the whole column takes the column's format and its cells' away.
+	state.selection = { mode: "columns", anchorRow: 0, anchorColumn: 0, focusRow: 2, focusColumn: 0 };
+	toolbar.clearSelectionFormatting();
+	assert.deepEqual(Object.keys(state.formats), []);
+	assert.equal(toasts.at(-1), "Column restored to source defaults");
+});
+
+test("the toolbar describes a whole column by the column's format", async () => {
+	const { columnFormatKey } = await import("./cell-values.js");
+	setUp({ anchorRow: 0, anchorColumn: 1, focusRow: 2, focusColumn: 1 });
+	state.selection.mode = "columns";
+	state.formats[columnFormatKey("pct")] = { numberFormat: "percent", decimals: 2 };
+	toolbar.renderFormattingToolbar();
+	assert.equal(elements.numberFormat.value, "percent");
+	assert.equal(elements.formattingStatus.textContent, "Percent · 2 decimals");
+});

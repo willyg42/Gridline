@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
-	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
+	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -464,8 +464,36 @@ test("a line, area or column chart shows a year of weeks; rows and slices stay r
 test("a legend that wraps pushes the plot down a line per row", () => {
 	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
 	const scale = cartesianScale(size, many);
-	assert.equal(scale.plot.top, 14 + 18 * 3, "eight long names wrap to three rows");
+	assert.equal(scale.plot.top, 14 + 18 * 2, "eight long names take two rows at most, however many there are");
 	assert.equal(cartesianScale(size, data()).plot.top, 32, "one row as before");
+});
+
+test("a legend that does not fit in two lines counts the rest in a last entry", () => {
+	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
+	const { shown, hidden, rows } = legendLayout(many, 480);
+	assert.equal(rows, 2);
+	assert.ok(shown.length >= 4 && hidden.length >= 1 && shown.length + hidden.length === 8, `${shown.length} shown, ${hidden.length} counted`);
+	assert.deepEqual(hidden.map((item) => item.label), many.series.slice(shown.length).map((item) => item.label), "the rest in order");
+	const few = legendLayout(data(), 480);
+	assert.equal(few.hidden.length, 0, "a short legend shows every entry");
+	assert.equal(legendLayout(many, 2400).hidden.length, 0, "a wide card has room for all of them");
+});
+
+test("a pie sits below its legend", () => {
+	const pie = data({ config: { type: "pie", showLegend: true }, categories: Array.from({ length: 12 }, (_, index) => ({ label: `Restaurant number ${index}`, path: [] })), totals: Array.from({ length: 12 }, () => 5), series: [{ label: "Sum", path: [], values: Array.from({ length: 12 }, () => 5) }] });
+	const layout = pieSlices(pie, size);
+	assert.ok(layout.cy - layout.radius >= 6 + 18 * 2 - 1, `the pie's top (${layout.cy - layout.radius}) is below two legend rows`);
+});
+
+test("data labels read as the pivot's cells do, with the same decimals across a series", () => {
+	const percent = { format: "percent", decimals: null, function: "sum" };
+	assert.deepEqual([1.18, 1.341].map((value) => chartLabelText(value, percent, [1.18, 1.341])), ["118.0%", "134.1%"], "not 118% beside 134.1%");
+	assert.equal(chartLabelText(1.18, { ...percent, decimals: 0 }, [1.18]), "118%", "a value's own decimals win");
+	const money = { format: "currency", decimals: null, function: "sum" };
+	assert.deepEqual([1_234_567, 950_000].map((value) => chartLabelText(value, money, [1_234_567, 950_000])), ["$1.2M", "$950.0K"], "large values stay compact, all with one decimal");
+	assert.deepEqual([9850.5, 120].map((value) => chartLabelText(value, money, [9850.5, 120])), ["$9,850.50", "$120.00"], "short values in full, as cells");
+	assert.deepEqual([1234, 98].map((value) => chartLabelText(value, { format: "automatic", function: "count" }, [1234, 98])), ["1,234", "98"]);
+	assert.equal(chartLabelText(null, money, [1]), "—");
 });
 
 test("a vertical axis set by hand starts and ends where it is told, with round steps", () => {

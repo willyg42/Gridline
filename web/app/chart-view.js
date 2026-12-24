@@ -5,6 +5,7 @@
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
 import { formatWithCode, presetCodes, withDecimals } from "./number-format-code.js";
+import { formatNumericValue } from "./format.js";
 
 // The series colours are tokens in styles.css, in an order chosen so that
 // neighbours stay apart for colour-blind readers in both themes. They are not
@@ -44,6 +45,28 @@ export function chartValueText(value, measure, compact = false) {
 	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
 	if (compact) options.notation = "compact";
 	if (format === "currency") Object.assign(options, { style: "currency", currency: "USD" });
+	if (format === "percent") Object.assign(options, { style: "percent" });
+	return new Intl.NumberFormat("en-US", options).format(Number(value));
+}
+
+// chartLabelText is a data label: in the value's own format, as its pivot cell
+// shows it ("118.0%", "$9,850.00"), when every value of its series is short
+// enough; otherwise compact, with the same decimals on every label of the
+// series ("$1.2M", "$950.0K"), so neighbouring labels read alike.
+export function chartLabelText(value, measure, seriesValues = []) {
+	const largest = Math.max(0, ...seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map((item) => Math.abs(Number(item))), Math.abs(Number(value)) || 0);
+	if (largest < 10_000) {
+		// A percentage with no decimals of its own reads as its cell does: 118.0%.
+		const unset = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "";
+		if (measure?.format === "percent" && unset && Number.isFinite(Number(value))) return formatNumericValue(Number(value), "percent");
+		return chartValueText(value, measure);
+	}
+	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
+	const decimals = Number.isInteger(chosen) ? Math.min(chosen, 2) : 1;
+	const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+	const format = measure?.format || "automatic";
+	if (format === "currency" || format === "accounting") Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
@@ -170,23 +193,37 @@ export function horizontalBarLayout(size, data) {
 	return { width, height, plot, zero, bars, categoryLabels, ticks, target, axisY: height - plot.bottom };
 }
 
-// legendRows is how many lines the legend wraps to across the top of a card
-// (at most 68% of its width, labels up to 120px of 8px text), so the plot
-// starts below it rather than under it.
-export function legendRows(data, width) {
-	if (!legendVisible(data)) return 1;
-	const room = width * .68;
+// legendLayout fits the legend across the top of a card (labels up to 120px
+// of 8px text) in at most two lines, so it never takes the plot's room. What
+// does not fit is counted in a last "+N more" entry that names the rest.
+export const maximumLegendRows = 2;
+const legendEntryWidth = (label) => 11 + Math.min(120, String(label).length * 4.4) + 8;
+export function legendLayout(data, width) {
+	const items = legendItems(data);
+	const room = Math.max(120, width - 22);
+	const shown = [];
 	let rows = 1;
 	let used = 0;
-	for (const item of data.series) {
-		const itemWidth = 11 + Math.min(120, String(item.label).length * 4.4) + 8;
+	for (const item of items) {
+		const itemWidth = legendEntryWidth(item.label);
 		if (used && used + itemWidth > room) {
+			if (rows === maximumLegendRows) break;
 			rows += 1;
 			used = 0;
 		}
+		shown.push(item);
 		used += itemWidth;
 	}
-	return rows;
+	// The "+N more" entry needs room on the last line too.
+	while (shown.length < items.length && shown.length > 1 && used && used + legendEntryWidth(`+${items.length - shown.length} more`) > room) {
+		used -= legendEntryWidth(shown.pop().label);
+	}
+	return { shown, hidden: items.slice(shown.length), rows };
+}
+
+// legendRows is how many lines the legend takes, so the plot starts below it.
+export function legendRows(data, width) {
+	return legendVisible(data) ? legendLayout(data, width).rows : 1;
 }
 
 // cartesianScale lays out the plot area and maps values to heights.
@@ -367,10 +404,12 @@ function slicePath(cx, cy, radius, inner, start, end) {
 export function pieSlices(data, size) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const radius = Math.max(20, Math.min(width, height) / 2 - 10);
+	// The pie sits below its legend rather than under it.
+	const top = legendVisible(data) ? 6 + 18 * legendRows(data, width) : 0;
+	const radius = Math.max(20, Math.min(width, height - top) / 2 - 10);
 	const inner = data.config.type === "donut" ? radius * .58 : 0;
 	const cx = width / 2;
-	const cy = height / 2;
+	const cy = top + (height - top) / 2;
 	const positive = data.totals.map((value, categoryIndex) => ({ value, categoryIndex })).filter(({ value }) => value !== null && value > 0);
 	const sum = positive.reduce((total, { value }) => total + value, 0);
 	let angle = -Math.PI / 2;
@@ -442,7 +481,7 @@ export function axisTickTexts(values, measure) {
 export function scatterLayout(data, size) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const plot = { left: 60, top: legendVisible(data) ? 32 : 14, right: 16, bottom: 40 };
+	const plot = { left: 60, top: legendVisible(data) ? 14 + 18 * legendRows(data, width) : 14, right: 16, bottom: 40 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const xAxis = niceAxis(data.points.map((point) => point.x));

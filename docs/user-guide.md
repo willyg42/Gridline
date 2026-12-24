@@ -35,8 +35,9 @@ the source table.
   refused with a note.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
-  totals; and calculated columns. The menu key or Shift+F10 opens it for the
-  active cell.
+  totals; and calculated columns. A header's **Filter this column…** opens the
+  filter on it, calculated columns included when Snowflake works out their
+  formula. The menu key or Shift+F10 opens it for the active cell.
 - Click a column heading to select the column; Shift+click or drag across
   headings to select several. Ctrl+Space selects the active cell's column and
   Shift+Space its row.
@@ -74,7 +75,8 @@ the source table.
   applies, **Matching rows** counts the rows it selects when you ask. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
-  app is restarted).
+  app is restarted). Adding or changing a calculated column keeps the count
+  unless a filter, the search or Unique rows reads it.
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
@@ -300,6 +302,11 @@ and conditional codes are refused with a reason. The decimal buttons edit the
 code. Pivot values offer Accounting, Thousands and Millions too. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
+Select a whole column (its letter, or Ctrl+Space) to format every row of the
+table, including rows not loaded yet, such as Accounting for a calculated
+column. A cell's own format still wins for what it sets; clearing formatting on
+the whole column removes the column's format and its cells' formats.
+
 Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
 the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the
 numbers directly above the selected cell in it (or, with none above, those to its
@@ -521,7 +528,8 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
 rows; **Choose fields** opens the Pivot panel again if you closed it, with its
-field search cleared so every field is listed. **Remove
+field search cleared so every field is listed. In a narrow window the prompt
+wraps beside the panel, so its button stays in view. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
@@ -540,7 +548,10 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
   **+ Add value** adds the Sum of the next number field not yet summed (a
-  Count of rows when the table has no numbers); its ⚙ changes it.
+  Count of rows when the table has no numbers); its ⚙ changes it. A new pivot
+  shows a Count of rows until you choose a value: the first value you add, by
+  ticking, dragging to Values or **+ Add value**, takes its place. A count you
+  have changed (its name, format or Show as) stays.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field.
   Snowflake works both out for every row, subtotal, total and grand total.
@@ -564,7 +575,12 @@ starts it again.
   fiscal year start. They are worked out in the browser from the pivot's exact
   totals, separately for each combination of the other fields. Running totals
   need a Sum or Count value; a moving average works for any summary (a missing
-  period counts as nothing for a sum or count and is skipped otherwise). A period whose year (or
+  period counts as nothing for a sum or count and is skipped otherwise). When
+  the pivot stopped at its cell limit, a period that was not read is not taken
+  as nothing: a moving average or running total that needs it shows "—" and
+  says to raise the limit. With the periods down the rows and fields across
+  the columns, the Total column has its own moving average or running total,
+  worked out from each row's total. A period whose year (or
   quarter, or twelve months) is not fully inside the pivot, for example because a
   filter starts mid-year or the row cap cut it, is left as "—" with the reason in
   its title, rather than showing a total that is too small. With the periods
@@ -708,9 +724,13 @@ them as** Lines makes a combo chart: the first value as bars, the others as
 lines over them. All values share one axis, in the first value's format,
 unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
-and the legend marks them "(right axis)". Use it for a percentage or a count
+and the legend marks them "(right axis)". The legend keeps to two lines
+across the top of the card; entries that do not fit are counted in a last
+"+N more" entry, which names them when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
-each value's own format. Axes
+each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
+series with values of 10,000 or more is labelled compactly with the same
+decimals throughout ($1.2M, $950.0K). Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 

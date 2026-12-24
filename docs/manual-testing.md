@@ -303,6 +303,8 @@ happen. Anything else is a finding.
   read the loaded cells; `=ISNUMBER(E2)` is TRUE on a number column. In a
   calculated column `=CHOOSE(QUARTER([Business date]), "Q1", "Q2", "Q3", "Q4")`
   and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
+- Right-click a calculated column's header: **Filter this column…** opens the
+  filter panel on it.
 - A calculated column `=E2/F2` names Net sales (E) and Transactions (F) in its
   hint, shows each row's ticket, and reopens as `=[Net sales]/[Transactions]`.
   Its Type starts as Currency (from Net sales); `=[Transactions]*2` starts as
@@ -353,6 +355,9 @@ happen. Anything else is a finding.
   the full value. Currency and percent round as labelled.
 - Increase and decrease decimals, alignment and Clear formatting work on a
   selection and report how many cells changed.
+- Select a whole column (Ctrl+Space) and choose Accounting: press Ctrl+Down and
+  the last rows show Accounting too; reload, and it stays. Clear formatting on
+  the column brings back the source format.
 - Editing and deleting a calculated column works, and Delete says what will be removed with it.
 - Right-click Order ID's heading, choose Text to columns…: the hyphen and two
   columns are suggested and previewed. Split adds Order ID 1 (`ORD`) and Order
@@ -401,6 +406,7 @@ happen. Anything else is a finding.
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such. Reload the page: the same
   count is shown again without clicking, and Query history lists no new count.
+  Add a calculated column the filter does not use: the count stays.
   A Net sales greater than 35000 condition reads *Net sales Greater than
   $35,000* on its chip.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
@@ -488,7 +494,9 @@ happen. Anything else is a finding.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
-  the panel on the same worksheet. Remove pivot after a build: the rows return.
+  the panel on the same worksheet. In a window about 1000 pixels wide, with the
+  panel open, the prompt wraps and its button is in view without scrolling.
+  Remove pivot after a build: the rows return.
   Type in Search fields, close the panel and open it again: the search is empty
   and every field is listed.
 
@@ -505,6 +513,10 @@ happen. Anything else is a finding.
   ticked under Also plot draws all 365 days with no "Showing first" note, as
   plain lines; hovering shows a day's value, the axis labels all differ, and the
   title names both values.
+  periods, and each later week is the mean of it and the three before. Add
+  Status to Columns with the Total column on: Total shows the same weekly
+  averages instead of "—". Business date by Day with Status across at the
+  default 500-cell limit: days past the limit show "—" (cell limit), not $0.00.
 - Rows Region then Business date by Month, no columns: a line chart has a line
   per region across the months, and the legend names the regions.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
@@ -512,10 +524,13 @@ happen. Anything else is a finding.
   Sum of Net sales and the same sum as a moving average, a line chart of both
   keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
-  the line as a line. Tick Plot them on a secondary axis: the transactions
+  the line as a line, in at most two lines; point at "+N more" to see the
+  entries that did not fit. Tick Plot them on a secondary axis: the transactions
   line rises and falls across the plot against plain-number labels at the
   right, the left labels stay in dollars, and the legend reads "… (right
   axis)".
+- Turn on Show data labels for a percentage value: labels read 118.0% beside
+  134.1%, as the cells do, not 118% beside 134.1%.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
@@ -572,6 +587,9 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+  On a new pivot the first value added (ticked, dragged to Values or + Add
+  value) replaces the starting Count of rows; give the count a format first
+  and it stays.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.

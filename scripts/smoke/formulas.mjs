@@ -91,6 +91,13 @@ export async function run(page, baseUrl) {
 		const column = await page.eval("(() => { const key = document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey; const tds = [...document.querySelectorAll('#gridBody td[data-column-key=\"' + key + '\"]')].filter((td) => td.textContent.trim()); return { key, count: tds.length, first: tds[0]?.textContent }; })()");
 		assert(column.count > 3 && Number(String(column.first).replace(/[^0-9.-]/g, "")) > 0, `every row shows the computed value: ${JSON.stringify(column)}`);
 		assert(/Average ticket/.test(await page.eval("document.querySelector('#gridHead').textContent")), "the header shows the name");
+		// Its header's menu filters it, as Snowflake works out the formula.
+		await page.eval(`document.querySelector('#gridHead th[data-column-key="${column.key}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 200, clientY: 220 })); true`);
+		await page.until("[...document.querySelectorAll('.context-menu [role=menuitem]')].some((item) => item.textContent === 'Filter this column…')", "Filter in the calculated column's menu");
+		await page.eval("[...document.querySelectorAll('.context-menu [role=menuitem]')].find((item) => item.textContent === 'Filter this column…').click(); true");
+		await page.until(`!$('filterPanel').hidden && $('filterColumn').value === ${JSON.stringify(column.key)}`, "the filter panel on the calculated column");
+		await page.eval("$('closeFilterButton')?.click() ?? pressKey('Escape'); true");
+		await page.until("$('filterPanel').hidden", "the filter panel to close");
 		// A second column cannot reuse the name, in any letter case.
 		await open();
 		await page.until("$('calculatedColumnDialog').open", "the dialog to reopen");
