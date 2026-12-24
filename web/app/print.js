@@ -50,7 +50,8 @@ function totalRows() {
 
 function describeScope(useSelection) {
 	const { first, last } = loadedRange();
-	return printScopeNote({ pivot: Boolean(state.pivotResult), loadedRows: state.page?.rows?.length || 0, first, last, total: totalRows(), selection: useSelection ? selectionScope() : null });
+	const charts = state.pivotResult && elements.printCharts.checked ? chartCards().length : 0;
+	return printScopeNote({ pivot: Boolean(state.pivotResult), charts, loadedRows: state.page?.rows?.length || 0, first, last, total: totalRows(), selection: useSelection ? selectionScope() : null });
 }
 
 function settingsFromForm() {
@@ -62,6 +63,7 @@ function settingsFromForm() {
 		gridlines: elements.printGridlines.checked,
 		rowNumbers: elements.printRowNumbers.checked,
 		title: elements.printTitle.checked,
+		charts: elements.printCharts.checked,
 	});
 }
 
@@ -96,6 +98,8 @@ export function openPrintDialog() {
 	elements.printGridlines.checked = settings.gridlines;
 	elements.printRowNumbers.checked = settings.rowNumbers;
 	elements.printTitle.checked = settings.title;
+	elements.printCharts.checked = settings.charts;
+	elements.printChartsLabel.hidden = !state.pivotResult || chartCards().length === 0;
 	const selection = selectionScope();
 	elements.printScopeFieldset.hidden = !selection;
 	elements.printScopeSelection.checked = Boolean(selection);
@@ -187,6 +191,29 @@ function pivotTable(settings) {
 	return { table };
 }
 
+// chartCards are the pivot's charts as drawn in the chart dock (drawn even
+// while the dock is collapsed).
+function chartCards() {
+	return [...(elements.chartCards?.querySelectorAll(":scope > .chart-card") || [])];
+}
+
+// printCharts copies the drawn charts: each keeps its size and look, without
+// its buttons or resize handle, and none is split across pages.
+function printCharts() {
+	const holder = document.createElement("div");
+	holder.className = "print-charts";
+	for (const card of chartCards()) {
+		const copy = card.cloneNode(true);
+		copy.classList.remove("selected");
+		copy.classList.add("print-chart");
+		copy.removeAttribute("tabindex");
+		copy.removeAttribute("id");
+		for (const control of copy.querySelectorAll("button, .chart-resize-handle")) control.remove();
+		holder.append(copy);
+	}
+	return holder.children.length ? holder : null;
+}
+
 let restoreTheme = null;
 
 // printInLightTheme switches the page to the light theme until printing ends,
@@ -226,14 +253,22 @@ export function buildPrintView(settings, useSelection = false) {
 	holder.className = "print-table-holder";
 	holder.append(built.table);
 	view.append(holder);
+	const charts = pivot && settings.charts ? printCharts() : null;
+	if (charts) view.append(charts);
 	// Measured off screen with the print styles, which also apply to the copy on screen.
 	view.classList.add("print-measuring");
 	document.body.append(view);
 	const width = Math.ceil(built.table.getBoundingClientRect().width);
+	const widest = charts ? Math.max(...[...charts.children].map((card) => Math.ceil(card.getBoundingClientRect().width))) : 0;
 	view.classList.remove("print-measuring");
 	const orientation = orientationFor(settings, width);
 	const scale = fitScale(settings, width, orientation);
 	if (scale < 1) holder.style.zoom = String(scale);
+	// A chart wider than the page shrinks to fit it, whatever the table's fit.
+	if (charts) {
+		const chartScale = fitScale({ ...settings, fit: "width" }, widest, orientation);
+		if (chartScale < 1) charts.style.zoom = String(chartScale);
+	}
 	return { view, rule: pageRule(settings.paper, orientation), orientation, scale, width };
 }
 
@@ -281,6 +316,7 @@ export function registerPrint() {
 	elements.printCancel.addEventListener("click", () => elements.printDialog.close());
 	elements.printScopeLoaded.addEventListener("change", updateScopeNote);
 	elements.printScopeSelection.addEventListener("change", updateScopeNote);
+	elements.printCharts.addEventListener("change", updateScopeNote);
 	elements.printButton.addEventListener("click", openPrintDialog);
 	window.addEventListener("beforeprint", onBeforePrint);
 	window.addEventListener("afterprint", removePrintView);

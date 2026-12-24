@@ -4,7 +4,7 @@ import { fitScale, orientationFor, pageRule, printDefaults, printScopeNote, prin
 
 test("page setup keeps only what the dialog offers", () => {
 	assert.deepEqual(validPrint(null), { ...printDefaults });
-	assert.deepEqual(validPrint({ paper: "a4", orientation: "landscape", fit: "actual", headings: false, gridlines: false, rowNumbers: true, title: false }), { paper: "a4", orientation: "landscape", fit: "actual", headings: false, gridlines: false, rowNumbers: true, title: false });
+	assert.deepEqual(validPrint({ paper: "a4", orientation: "landscape", fit: "actual", headings: false, gridlines: false, rowNumbers: true, title: false }), { paper: "a4", orientation: "landscape", fit: "actual", headings: false, gridlines: false, rowNumbers: true, title: false, charts: true });
 	assert.deepEqual(validPrint({ paper: "tabloid", orientation: "sideways", fit: "page", rowNumbers: "yes" }), { ...printDefaults });
 });
 
@@ -50,6 +50,10 @@ test("the subtitle says which rows, the search and filters, and when", () => {
 
 test("the dialog says what will print, including a selection that runs past the loaded page", () => {
 	assert.equal(printScopeNote({ pivot: true }), "Prints this pivot as it is shown, with its totals.");
+	assert.equal(printScopeNote({ pivot: true, charts: 1 }), "Prints this pivot as it is shown, with its totals, and its chart below it.");
+	assert.equal(printScopeNote({ pivot: true, charts: 2 }), "Prints this pivot as it is shown, with its totals, and its 2 charts below it.");
+	assert.equal(validPrint({ charts: false }).charts, false, "charts can be left off");
+	assert.deepEqual(savedPrint({ charts: false }), { charts: false });
 	assert.equal(printScopeNote({ loadedRows: 250, first: 1, last: 250, total: 1000 }), "Prints the 250 rows loaded on this page (rows 1–250 of 1,000). To print other rows, go to their page or filter first.");
 	assert.equal(printScopeNote({ selection: { rows: 10, columns: 1, selectedRows: 10 } }), "Prints the selected 10 rows and 1 column.");
 	assert.equal(printScopeNote({ selection: { rows: 245, columns: 3, selectedRows: 895 } }), "Prints the 245 rows of the selection loaded on this page (of 895 selected) and 3 columns. To print the rest, go to their pages.");

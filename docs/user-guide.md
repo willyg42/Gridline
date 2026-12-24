@@ -752,7 +752,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   where you pick a printer or **Save as PDF**. It prints the rows loaded on the
   current page (up to the 500 a page holds), or the selected block when more
   than one cell is selected, or the whole pivot; to print other rows, go to
-  their page or filter first. Values print as the grid shows them, conditional
+  their page or filter first. A pivot prints with its charts below it, each at
+  its own size and never split across pages; untick **Charts below the
+  pivot** to leave them off, and charts hidden in a collapsed chart area are
+  not printed. Values print as the grid shows them, conditional
   formats included, always in the light theme. Each worksheet remembers its
   page setup, and printing from the browser's own menu uses it too. Ctrl+P waits
   while another dialog is open or a cell is being edited.

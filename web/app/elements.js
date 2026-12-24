@@ -232,6 +232,8 @@ export const elements = {
 	printRowNumbers: document.querySelector("#printRowNumbers"),
 	printRowNumbersLabel: document.querySelector("#printRowNumbersLabel"),
 	printTitle: document.querySelector("#printTitle"),
+	printCharts: document.querySelector("#printCharts"),
+	printChartsLabel: document.querySelector("#printChartsLabel"),
 	printCancel: document.querySelector("#printCancelButton"),
 	printSubmit: document.querySelector("#printSubmitButton"),
   exportAllItems: [...document.querySelectorAll("[data-export-format]")],
