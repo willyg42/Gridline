@@ -843,9 +843,13 @@ export async function run(page, baseUrl) {
 		assert((await page.eval(pivotUi.measures)).length === 7 && await page.eval("$('pivotSortMeasure').value") === "1", "removing an earlier value moves the ranking down with it");
 		await page.eval("document.querySelectorAll('#pivotMeasures .pivot-measure')[1].lastElementChild.click(); true");
 		assert(await page.eval("$('pivotSortMeasure').value") === "-1" && await page.eval("$('pivotSortDirection').disabled"), "removing the ranked value clears the ranking");
+		// Closing before Update keeps the changes, says so, and Discard changes drops them.
 		await page.eval("$('closePivotButton').click(); true");
+		await page.until("$('toast').textContent.includes('Pivot changes not applied yet')", "a message that the changes are kept");
 		await page.eval("$('pivotButton').click(); true");
-		await page.until("!$('pivotPanel').hidden && $('pivotHint').textContent === 'Add a row or column field.'", "an unapplied draft to be discarded");
+		await page.until("!$('pivotPanel').hidden && !$('discardPivotButton').hidden", "the kept changes to be waiting in the panel");
+		await page.eval("$('discardPivotButton').click(); true");
+		await page.until("$('pivotHint').textContent === 'Add a row or column field.' && $('discardPivotButton').hidden", "Discard changes to go back to the pivot shown");
 		await page.eval("$('closePivotButton').click(); true");
 	});
 

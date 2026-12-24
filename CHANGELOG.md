@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- Closing the Pivot panel before **Update** no longer drops the changes
+  silently: they are kept for that worksheet, and a message offers **Update**.
+  **Discard changes** in the panel drops them.
 - An export record's "Flags" line always names the on-plan band ("no on-plan
   band" when none is set) and says a change that rounds to nothing at the
   decimals shown (100.0%) is left blank.

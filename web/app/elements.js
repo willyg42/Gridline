@@ -432,6 +432,7 @@ export const elements = {
 	pivotValueForm: document.querySelector("#pivotValueForm"),
 	clearPivot: document.querySelector("#clearPivotButton"),
 	applyPivot: document.querySelector("#applyPivotButton"),
+	discardPivot: document.querySelector("#discardPivotButton"),
 	pivotHint: document.querySelector("#pivotHint"),
 	pivotBanner: document.querySelector("#pivotBanner"),
 	followBar: document.querySelector("#followBar"),
