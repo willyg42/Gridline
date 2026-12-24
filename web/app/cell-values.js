@@ -3,13 +3,13 @@
 // keyed by a row identity plus the column, so they follow a row across pages and
 // sorts; older key shapes are migrated the first time they are read.
 import {
-	evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
+	connectedTableForWorksheet, evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { otherSheetConditional, tableWorksheet } from "./sheet-totals.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
-import { columnKeysFor, relabelFormula } from "./formula-columns.js";
+import { columnKeysFor, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
@@ -21,11 +21,21 @@ function screenColumnKeys() {
 // currentFormula is a saved formula brought up to date with the columns on
 // screen (see formula-columns.js), and kept that way. A formula saved before
 // formulas remembered their columns takes the columns as they are now.
+// sheetColumnKeys is another table worksheet's column keys on screen, in
+// order, as last drawn this session, or null when not known.
+function sheetColumnKeys(name) {
+	const worksheet = findWorksheet(state.worksheets, name);
+	if (!worksheet || isPivotWorksheet(worksheet)) return null;
+	const columns = worksheet.id === state.activeWorksheetId ? state.page?.columns : connectedTableForWorksheet(worksheet)?.runtime?.page?.columns;
+	return Array.isArray(columns) ? columns.map((column) => column.key) : null;
+}
+
 function currentFormula(key, formula) {
 	const keys = screenColumnKeys();
 	if (!keys || !formula) return formula;
 	if (!formula.columns) formula.columns = columnKeysFor(formula.expression, keys);
-	const record = relabelFormula(formula, keys);
+	// Other sheets' letters follow their columns too.
+	const record = relabelSheetColumns(relabelFormula(formula, keys), sheetColumnKeys);
 	if (record !== state.formulas[key]) state.formulas[key] = record;
 	return record;
 }
@@ -394,7 +404,8 @@ export function createFormulaRecord(expression) {
 		} catch { /* evaluator will return #REF! */ }
 	}
 	const keys = screenColumnKeys();
-	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}) };
+	const sheetColumns = sheetColumnKeysFor(expression, sheetColumnKeys);
+	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}) };
 }
 
 // nameReference is what a defined name of this worksheet stands for, or null.
@@ -420,8 +431,9 @@ function otherSheetColumns(sheetName, start, end) {
 const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id), pivotData: (worksheet) => pivotDataOf(worksheet.id) });
 
 function evaluateFormula(formula, stack = new Set()) {
-	// A column the formula refers to is not on screen (hidden or removed).
-	if (formula.missing) return "#REF!";
+	// A column the formula refers to is not on screen (hidden or removed),
+	// here or on the other sheet it reads.
+	if (formula.missing || formula.sheetMissing) return "#REF!";
 	return evaluateFormulaExpression(formula.expression, {
 		name: nameReference,
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
