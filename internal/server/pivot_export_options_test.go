@@ -136,6 +136,26 @@ func TestExportNumbersAreWrittenToFifteenSignificantDigits(t *testing.T) {
 	if got := numberText(2.0/3.0, 2.0/3.0, 'g'); got != "0.666666666666667" {
 		t.Fatalf("two thirds in Excel = %s", got)
 	}
+	if got := numberText(521447326478.9, 521447326478.9, 'g'); got != "521447326478.9" {
+		t.Fatalf("a large amount in Excel is written without an exponent: %s", got)
+	}
+	if got := numberText(1e-9, 1e-9, 'g'); got != "1e-09" {
+		t.Fatalf("a tiny number keeps its exponent: %s", got)
+	}
+}
+
+func TestMoneyKeepsOnlyThePlacesAFloatHolds(t *testing.T) {
+	for _, tc := range []struct{ in, want float64 }{
+		{521447326478.8989, 521447326478.90},
+		{-399297614.599976, -399297614.6},
+		{0.012345, 0.0123},
+		{6137763755186.4, 6137763755186.4},
+		{12.3456789, 12.3457},
+	} {
+		if got := roundMoney(tc.in); got != tc.want {
+			t.Errorf("roundMoney(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
 }
 
 func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {

@@ -106,7 +106,13 @@ func numberText(value any, number float64, format byte) string {
 	case int64:
 		return strconv.FormatInt(typed, 10)
 	}
-	return strconv.FormatFloat(fifteenDigits(number), format, -1, 64)
+	rounded := fifteenDigits(number)
+	// A workbook cell is written as plain decimals where that is short, as a
+	// spreadsheet would show it: 521447326478.9, not 5.214473264789e+11.
+	if format == 'g' && (rounded == 0 || (math.Abs(rounded) >= 1e-6 && math.Abs(rounded) < 1e15)) {
+		format = 'f'
+	}
+	return strconv.FormatFloat(rounded, format, -1, 64)
 }
 
 // ---- CSV and TSV ---------------------------------------------------------
@@ -925,12 +931,20 @@ func (stream *moneyRounded) Next() ([]any, bool, error) {
 }
 
 // roundMoney rounds through decimal text, which stays exact where scaling
-// by 10,000 would overflow a float's whole-number precision.
+// by 10,000 would overflow a float's whole-number precision. A large amount
+// keeps only the places a float holds without noise (14 significant digits),
+// never fewer than cents: a sum of 521,447,326,478.90 that the float carries
+// as ...478.8989 is written 521447326478.9.
 func roundMoney(amount float64) float64 {
 	if math.IsNaN(amount) || math.IsInf(amount, 0) {
 		return amount
 	}
-	rounded, err := strconv.ParseFloat(strconv.FormatFloat(amount, 'f', moneyPlaces, 64), 64)
+	places := moneyPlaces
+	if whole := math.Abs(amount); whole >= 1 {
+		digits := int(math.Floor(math.Log10(whole))) + 1
+		places = max(2, min(moneyPlaces, 14-digits))
+	}
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(amount, 'f', places, 64), 64)
 	if err != nil {
 		return amount
 	}
