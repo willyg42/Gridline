@@ -343,6 +343,9 @@ tags.
 
 ### Fixed
 
+- A chart of more periods than it draws (13 months as series) keeps the
+  latest, on screen and in an Excel file, instead of the oldest, and says
+  "Showing the latest 8 periods".
 - Email addresses for scheduled exports must be plain addresses: a quoted
   local part (`"a b"@example.com`) is refused, as it could carry spaces or
   envelope parameters into the message to the mail server. The mail server may

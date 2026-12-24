@@ -873,7 +873,10 @@ and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
 Line and area charts draw up to 400 categories (a year of days), bar and
 stacked bar charts 100 (a year of weeks), horizontal bars, pies and donuts 30,
-and 8 series; a chart says so when it leaves some out. Where a line's points
+and 8 series; a chart says so when it leaves some out. Periods (months,
+quarters, weeks) past the limit keep the latest, the ones a report discusses
+("Showing the latest 8 periods"), as does an Excel file's chart; other
+categories and series keep the first, in the pivot's order. Where a line's points
 sit too close for markers, it is drawn as the line alone, and hovering a point
 still shows its value. Axis labels take the decimals they need to differ
 (3.41M, 3.415M). Left empty, the title is the value and the row fields, such as
