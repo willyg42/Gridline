@@ -322,6 +322,15 @@ tags.
 
 ### Fixed
 
+- Sorting a pivot from a value under a column (Dec 2025) puts the rows in
+  order of that column's values, and the banner names the column.
+- An overdue note's corner marker is red.
+- A note's row label starts with the note's own cell when it names the row
+  (Restaurant R1149), so notes on different cells of one row are told apart.
+- A long column heading no longer wraps onto a second line: it ends in "…"
+  and its sort arrow always shows.
+- In the one-line status strip, the warehouse size and credits detail shortens
+  first, so "Full source table" and "Demo data" stay whole on narrower screens.
 - A scheduled pack's sheets are named after their worksheet tabs, and adding
   a sheet whose name the pack already has says so.
 - After renaming a sheet with Enter or Escape, or removing a pivot, the grid

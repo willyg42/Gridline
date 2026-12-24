@@ -611,6 +611,12 @@ happen. Anything else is a finding.
   a Grand total row at the end, and the months read "Jan 2026" as dates. With
   Subtotals at the bottom, the Total rows come under each region. CSV of the
   same pivot is one line per cell, without totals.
+- Pivot Region by Business date (month) with Sum of Net sales: right-click a
+  Dec 2025 value › Sort largest to smallest. The rows rank by December (West
+  first) and the banner reads "largest Dec 2025 · Sum of Net sales". Write a
+  note on a Restaurant cell with a past due date: its corner is red, and All
+  notes lists it as "Restaurant R1001 · …". Give a calculated column a long
+  name and sort by it: the heading stays on one line with its arrow.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

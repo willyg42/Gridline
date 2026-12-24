@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
+	activeColumnSort, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -574,4 +574,16 @@ test("a pivot's file keeps the dollar sign on money in millions", () => {
 	const sales = { function: "sum", column: "net_sales" };
 	const { values } = exportValueColumns([{ ...sales, format: "millions" }], [sales], money);
 	assert.equal(values[0].code, '"$"#,##0.0,,"M"_);("$"#,##0.0,,"M");"–"_)');
+});
+
+test("a sort from a value under a column ranks by that column while its sort applies", () => {
+	const columns = [{ key: "net_sales", label: "Net sales", type: "currency" }];
+	const measures = [{ function: "sum", column: "net_sales" }];
+	const columnSort = { key: "2025-12-01", label: "Dec 2025", measureIndex: 0, direction: "desc" };
+	const pivot = { rows: ["region"], measures, rowRule: { measureIndex: 0, direction: "desc", limit: 0 }, columnSort };
+	assert.equal(activeColumnSort(pivot), columnSort);
+	assert.equal(ruleDescription(pivot, columns, String), "largest Dec 2025 · Sum of Net sales");
+	assert.equal(activeColumnSort({ ...pivot, rowRule: { ...pivot.rowRule, direction: "asc" } }), null, "another sort ends it");
+	assert.equal(activeColumnSort({ ...pivot, rowRule: { ...pivot.rowRule, limit: 5 } }), null, "a Top 5 picks rows by their totals");
+	assert.equal(ruleDescription({ ...pivot, columnSort: undefined }, columns, String), "largest Sum of Net sales");
 });

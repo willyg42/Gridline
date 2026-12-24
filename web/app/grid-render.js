@@ -22,7 +22,7 @@ import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaForCell, getCellValue, storedNoteForCell, valueForCell } from "./cell-values.js";
-import { noteMeta, noteStatus, noteText } from "./cell-notes-model.js";
+import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
@@ -286,10 +286,20 @@ function buildHeader(window) {
 	});
 	const label = document.createElement("span");
 	label.className = "column-label";
-    const arrow = sortArrow(state, column.key);
+	const arrow = sortArrow(state, column.key);
 	// A column named by its own letter, as on a blank sheet, shows the letter once.
 	const letterOnly = !column.calculated && column.label === selector.textContent;
-	label.textContent = (letterOnly ? "" : column.label) + arrow;
+	// The name shortens with "…" in a narrow column; the sort arrow always shows.
+	const name = document.createElement("span");
+	name.className = "column-name";
+	name.textContent = letterOnly ? "" : column.label;
+	label.replaceChildren(name);
+	if (arrow) {
+		const mark = document.createElement("span");
+		mark.className = "column-sort-mark";
+		mark.textContent = arrow;
+		label.append(mark);
+	}
 	if (letterOnly) cell.classList.add("letter-only-heading");
 	label.title = column.calculated ? column.expression : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
@@ -400,6 +410,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		const meta = noteMeta(note);
 		cell.classList.add("has-note");
 		cell.classList.toggle("note-done", noteStatus(note) === "done");
+		// An open note past its due date has a red corner; its words say so too.
+		cell.classList.toggle("note-overdue", noteOverdue(note));
 		cell.setAttribute("aria-description", `Note: ${noteText(note)}${meta ? ` (${meta})` : ""}`);
 	}
 	if (state.showFormulas && formula) {

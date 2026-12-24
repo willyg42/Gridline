@@ -10,7 +10,7 @@ import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -21,7 +21,7 @@ import { drawnPartialText, drawnPartials, partialSteps } from "./partial-periods
 // first, smallest first, and off, and asks Snowflake for the new order.
 export function sortPivotRows(measureIndex) {
 	if (measureIndex < 0) return;
-	const { labelSort, ...rest } = state.pivot;
+	const { labelSort, columnSort, ...rest } = state.pivot;
 	state.pivot = { ...rest, rowRule: nextHeaderRule(state.pivot.rowRule, measureIndex) };
 	state.pivotResult = null;
 	actions.persistWorkbook();
@@ -31,11 +31,16 @@ export function sortPivotRows(measureIndex) {
 // sortPivotRowsBy puts the rows in order of one value, largest ("desc") or
 // smallest first, as the right-click menu asks; a Top N or value rule keeps
 // its limit.
-export function sortPivotRowsBy(measureIndex, direction) {
+// A sort from a value under a column (Dec 2025) puts the rows in order of
+// that column's values, as a desktop pivot does: `column` is the column's
+// { key, label }. The order is worked out here from the cells returned; a Top
+// or Bottom N still picks its rows by their totals.
+export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	if (measureIndex < 0) return;
-	const { labelSort, ...rest } = state.pivot;
+	const { labelSort, columnSort, ...rest } = state.pivot;
 	const rule = state.pivot.rowRule;
-	state.pivot = { ...rest, rowRule: { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) } };
+	const byColumn = column?.key && !rule?.limit && !rule?.operator ? { columnSort: { key: column.key, label: column.label || "", measureIndex, direction } } : {};
+	state.pivot = { ...rest, ...byColumn, rowRule: { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) } };
 	state.pivotResult = null;
 	actions.persistWorkbook();
 	actions.loadPivot();
@@ -43,7 +48,7 @@ export function sortPivotRowsBy(measureIndex, direction) {
 
 // sortPivotLabelsTo puts the rows in order of their labels, A to Z ("asc") or Z to A.
 export function sortPivotLabelsTo(direction) {
-	const { labelSort, ...rest } = state.pivot;
+	const { labelSort, columnSort, ...rest } = state.pivot;
 	const hadRule = Boolean(state.pivot.rowRule);
 	state.pivot = { ...rest, rowRule: null, labelSort: direction };
 	actions.persistWorkbook();
@@ -58,7 +63,7 @@ export function sortPivotLabelsTo(direction) {
 // orders cannot both apply.
 export function sortPivotLabels() {
 	const next = nextLabelSort(state.pivot.labelSort);
-	const { labelSort, ...rest } = state.pivot;
+	const { labelSort, columnSort, ...rest } = state.pivot;
 	const hadRule = Boolean(state.pivot.rowRule);
 	state.pivot = { ...rest, rowRule: null, ...(next ? { labelSort: next } : {}) };
 	actions.persistWorkbook();
@@ -353,6 +358,28 @@ function ruleType(measure, type) {
 	return ["currency", "number", "percent"].includes(chosen) ? chosen : type;
 }
 
+// columnSortOf is the column the rows are sorted by, while the pivot still
+// has it (a filter may have taken it away), or null.
+export function columnSortOf(pivot, matrix) {
+	const key = activeColumnSort(pivot)?.key;
+	return key ? matrix.columns.find((column) => column.key === key) || null : null;
+}
+
+// sortByColumnValue orders rows, and the rows in each group, by a value, the
+// blanks (a row with nothing in that column) last either way.
+export function sortByColumnValue(nodes, valueOf, direction) {
+	const sign = direction === "asc" ? 1 : -1;
+	const ordered = nodes.map((node, index) => ({ node, value: Number(valueOf(node) ?? Number.NaN), index }))
+		.sort((a, b) => {
+			const blankA = !Number.isFinite(a.value);
+			const blankB = !Number.isFinite(b.value);
+			if (blankA || blankB) return blankA === blankB ? a.index - b.index : blankA ? 1 : -1;
+			return sign * (a.value - b.value) || a.index - b.index;
+		})
+		.map(({ node }) => node);
+	return ordered.map((node) => (node.children.length ? { ...node, children: sortByColumnValue(node.children, valueOf, direction) } : node));
+}
+
 // shownValueOrder puts the rows in order of the value they are ranked by as it
 // is shown, when it is shown as something other than its amount (a %
 // difference from the target, a share of the total): Snowflake ordered them by
@@ -362,7 +389,14 @@ function ruleType(measure, type) {
 export function shownValueOrder(rows, matrix, labelSort) {
 	const rule = state.pivot?.rowRule;
 	const measure = matrix.measures[rule?.measureIndex];
-	if (labelSort || !rule?.direction || !measure?.showAs || measure.showAs === "normal") return rows;
+	if (labelSort || !rule?.direction || !measure) return rows;
+	// Sorted by one column's values: each row by its cell there, a group by its subtotal there.
+	const column = columnSortOf(state.pivot, matrix);
+	if (column) {
+		const key = matrix.aggregateKey(measure);
+		return sortByColumnValue(rows, (node) => (node.children.length ? matrix.parentCells.get(`${node.key}\u001f${column.key}`)?.[key] : matrix.shownValue(measure, node.key, column.key)), rule.direction);
+	}
+	if (!measure.showAs || measure.showAs === "normal") return rows;
 	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
 }
 
@@ -530,6 +564,8 @@ export function renderPivotGrid() {
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				// The field items this value is for, for GETPIVOTDATA.
 				if (showValues) cell.pivotPath = [...node.path, ...column.path];
+				// Sorting from this cell ranks by its column, when there are column fields.
+				if (matrix.columnFields.length) cell.pivotColumn = { key: column.key, label: column.label };
 				cell.valueKey = pivotRuleKey(key, measure);
 				if (source && node.leaf) {
 					cell.dataset.drill = "";

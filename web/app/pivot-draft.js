@@ -387,11 +387,23 @@ export function rowRuleForControls(draft) {
 	return draft.rowRule && draft.measures[draft.rowRule.measureIndex] ? draft.rowRule : null;
 }
 
+// activeColumnSort is the column a pivot's rows are sorted by (from a value
+// cell under it), while the sort it was made with still applies: the same
+// value, the same direction, and no Top N or condition. Null otherwise.
+export function activeColumnSort(pivot) {
+	const sort = pivot?.columnSort;
+	const rule = pivot?.rowRule;
+	if (!sort?.key || !rule || rule.limit || rule.operator) return null;
+	return sort.measureIndex === rule.measureIndex && sort.direction === rule.direction ? sort : null;
+}
+
 // ruleDescription is the ranking in words, such as "Top 5 · largest Sum of Net sales".
 export function ruleDescription(pivot, columns, formatNumber) {
 	const rule = pivot?.rowRule;
 	if (!rule || !pivot.measures?.[rule.measureIndex]) return "";
-	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${measureLabel(pivot.measures[rule.measureIndex], columns)}`];
+	// Sorted from a value under a column: "largest Dec 2025 · Sum of Net sales".
+	const under = activeColumnSort(pivot)?.label ? `${pivot.columnSort.label} · ` : "";
+	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${under}${measureLabel(pivot.measures[rule.measureIndex], columns)}`];
 	const rows = pivot.rows || [];
 	const field = rows.length > 1 ? rankedField(rule, rows) : "";
 	const level = rows.indexOf(field);

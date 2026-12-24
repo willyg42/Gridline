@@ -791,6 +791,8 @@ function updatePivotRowRule() {
 		value: elements.pivotValueThreshold.value,
 		field: draft.rows.length > 1 ? elements.pivotRankField.value : draft.rowRule?.field || "",
 	}, draft.measures.length);
+	// The panel ranks by the rows' totals, so a sort by one column ends here.
+	delete draft.columnSort;
 	draftChanged();
 }
 
