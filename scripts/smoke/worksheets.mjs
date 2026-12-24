@@ -137,6 +137,17 @@ export async function run(page, baseUrl) {
 		const shown = JSON.parse(await page.eval("JSON.stringify({ right: cell(1, 1).classList.contains('number'), left: !cell(1, 0).classList.contains('number'), pivot: isOff($('pivotButton')), filter: isOff($('filterButton')), strip: getComputedStyle($('datasetMetrics')).display, rows: $('visibleRows').textContent })"));
 		assert(shown.right && shown.left, `numbers right-aligned and text left: ${JSON.stringify(shown)}`);
 		assert(shown.pivot && shown.filter && shown.strip === "none" && /of 1,000$/.test(shown.rows), `the warehouse controls are unavailable and the rows are not paged: ${JSON.stringify(shown)}`);
+		// Typing across a row with Tab, Enter goes to the next row under its first cell.
+		const typedRow = await page.eval(`(async () => {
+			smokePick(5, 6); await wait(80);
+			const bar = $('formulaValue');
+			for (const [text, key] of [["Region", "Tab"], ["Quota", "Enter"]]) {
+				bar.focus(); bar.value = text;
+				bar.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); await wait(80);
+			}
+			return $('cellReference').value;
+		})()`);
+		assert(typedRow === "G7", `Enter after Tab returns to the column the row began in: ${typedRow}`);
 		// The whole column adds up here, with nothing asked of Snowflake.
 		await page.eval("document.querySelector('#gridHead th[data-column-key=\"B\"] .column-select-handle').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); true");
 		await page.until("/^Count 4  ·  Sum 430,000/.test($('selectionSummary').textContent)", "the whole column's count and sum");

@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, buildTimeSeries, periodText, previousRows, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
+import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -281,7 +281,25 @@ export const pivotRuleColumns = () => ruleColumns;
 export function setPivotRuleColumns(columns) {
 	ruleColumns = columns;
 }
-export const pivotRuleKey = (aggregateKey) => `pivot:${aggregateKey}`;
+// pivotRuleKey names one pivot value for colour rules. Several values can sum
+// the same field, each shown another way (as it is, as a % difference, as a
+// moving average); each needs its own key, or a rule on one would colour the
+// others. A value shown as it is keeps the plain key rules were saved with.
+export function pivotRuleKey(aggregateKey, measure) {
+	const shown = measure && typeof measure === "object" ? measureIdentity(measure) : "";
+	const plain = measure && typeof measure === "object" ? measureIdentity({ function: measure.function, column: measure.column }) : "";
+	return shown && shown !== plain ? `pivot:${aggregateKey}#${shortHash(shown)}` : `pivot:${aggregateKey}`;
+}
+
+// shortHash is a short, stable name for a longer text (FNV-1a).
+function shortHash(text) {
+	let hash = 0x811c9dc5;
+	for (let index = 0; index < text.length; index += 1) {
+		hash ^= text.charCodeAt(index);
+		hash = Math.imul(hash, 0x01000193) >>> 0;
+	}
+	return hash.toString(36);
+}
 
 // ruleType is how a value's cells read: a share or comparison as a percent,
 // otherwise its own format or the field's type.
@@ -363,7 +381,7 @@ export function renderPivotGrid() {
 	const heading = (measure, key) => (measureName(measure.name) ? valueLabel(measure, key) : `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`);
 	setPivotRuleColumns(matrix.measures.map((measure) => {
 		const key = matrix.aggregateKey(measure);
-		return { key: pivotRuleKey(key), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
+		return { key: pivotRuleKey(key, measure), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
 	}));
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
@@ -450,7 +468,7 @@ export function renderPivotGrid() {
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
-				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key);
+				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				if (source && node.leaf) {
 					cell.dataset.drill = "";
@@ -467,7 +485,7 @@ export function renderPivotGrid() {
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
 				// With no column field these are the pivot's values themselves.
-				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key);
+				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				if (total && node.leaf) {
 					cell.dataset.drill = "";

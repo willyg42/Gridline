@@ -215,7 +215,7 @@ export function onGridKeydown(event) {
 	const movement = { ...arrowMoves, Tab: [0, event.shiftKey ? -1 : 1], Enter: [event.shiftKey ? -1 : 1, 0] }[event.key];
 	if (movement) {
 		event.preventDefault();
-		moveSelection(movement, event.shiftKey && event.key.startsWith("Arrow"));
+		moveSelection(movement, event.shiftKey && event.key.startsWith("Arrow"), event.key);
 	}
 	if (plainChord && (shortcutKey === "a" || event.code === "KeyA")) {
 		event.preventDefault();
@@ -365,7 +365,25 @@ const dataEdgeScanLimit = 100000;
 
 // Moves or extends the selection. Stepping past the loaded edge pulls in the
 // neighbouring page first, then lands on the first or last row of the new data.
-export function moveSelection(movement, extend) {
+// tabRun remembers where a run of Tab presses started, so Enter after typing
+// across a row goes to the next row at the column the run began in, as in other
+// spreadsheets. It holds only while the selection is where the last Tab left it.
+let tabRun = null;
+
+// moveSelection moves or extends the selection by [rows, columns]. `key` is the
+// key that asked for it, when Tab and Enter should keep a typed row together.
+export function moveSelection(movement, extend, key = "") {
+	const here = { row: state.selection.focusRow, column: state.selection.focusColumn };
+	const inRun = Boolean(tabRun && tabRun.row === here.row && tabRun.column === here.column);
+	let start = null;
+	if (!extend && key === "Tab") start = inRun ? tabRun.startColumn : here.column;
+	else if (!extend && key === "Enter" && movement[0] > 0 && movement[1] === 0 && inRun) movement = [1, tabRun.startColumn - here.column];
+	tabRun = null;
+	moveSelectionBy(movement, extend);
+	if (start !== null) tabRun = { startColumn: start, row: state.selection.focusRow, column: state.selection.focusColumn };
+}
+
+function moveSelectionBy(movement, extend) {
 	if (!extend && movement[0] > 0 && state.selection.focusRow >= state.page.rows.length - 1 && state.pageSegments.at(-1)?.page.nextCursor) {
 		const priorLength = state.page.rows.length;
 		loadRollingPage("next").then(() => selectCell(Math.min(priorLength, state.page.rows.length - 1), state.selection.focusColumn));

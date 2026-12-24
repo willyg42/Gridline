@@ -9,6 +9,8 @@
 	// Charts that draw more than one value as series of their own.
 	const multipleValueTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	const maximumAlsoMeasures = 3;
+	// Charts whose extra values may be measured on a second axis at the right.
+	const secondaryAxisTypes = new Set(["bar", "line"]);
 	// Charts with a value axis, which a target line can cross.
 	const targetTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 
@@ -33,6 +35,9 @@
 			yMeasureIndex,
 			...(alsoMeasures.length ? { alsoMeasures } : {}),
 			...(alsoMeasures.length && source.alsoAs === "line" ? { alsoAs: "line" } : {}),
+			// The extra values on their own scale at the right, as a percentage
+			// beside dollars needs; off unless chosen.
+			...(alsoMeasures.length && source.secondaryAxis === true && secondaryAxisTypes.has(source.type) ? { secondaryAxis: true } : {}),
 			showLegend: source.showLegend !== false,
 			showLabels: source.showLabels === true,
 			// "value" orders bars and slices largest first; otherwise the pivot's order.
@@ -80,7 +85,10 @@
 		const resolved = { ...config, measureIndex, yMeasureIndex: y >= 0 ? y : config.yMeasureIndex };
 		if (also.length) resolved.alsoMeasures = also;
 		else delete resolved.alsoMeasures;
-		if (!also.length) delete resolved.alsoAs;
+		if (!also.length) {
+			delete resolved.alsoAs;
+			delete resolved.secondaryAxis;
+		}
 		return resolved;
 	}
 
@@ -164,6 +172,7 @@
 				measureIndex: index,
 				measure: shownMeasureOf(item, key),
 				...(index !== config.measureIndex && config.alsoAs === "line" && config.type === "bar" ? { line: true } : {}),
+				...(index !== config.measureIndex && config.secondaryAxis ? { secondary: true } : {}),
 				values: categories.map((category) => {
 					// A value shown as a share or a change is drawn as the grid shows it.
 					const value = matrix.shownValue ? matrix.shownValue(item, category.key, column.key) : matrix.cells.get(`${category.key}\u001f${column.key}`)?.[key];
