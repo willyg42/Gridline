@@ -393,7 +393,8 @@ export async function run(page, baseUrl) {
 		await page.until(`${rows}.length === 2`, "the open notes listed");
 		const open = await page.eval(rows);
 		assert(open.some((row) => row.endsWith("|Call the DM about the refund|Priya|—|Open")) && open.some((row) => row.endsWith("|No owner yet|—|—|Open")), `the open notes with their columns: ${open.join(" / ")}`);
-		assert(open.some((row) => row.startsWith("C4|Order ID ORD-0000000004")), `the note's cell and row named: ${open.join(" / ")}`);
+		// A note on a Region cell names its region first, then the row.
+		assert(open.some((row) => row.startsWith("C4|Region Southeast · Order ID ORD-0000000004")), `the note's cell and row named: ${open.join(" / ")}`);
 		assert(/2 open notes and 1 done/.test(await page.eval("$('noteListSummary').textContent")), "the count of open and done notes");
 		await page.eval("$('noteListStatus').value = 'all'; $('noteListStatus').dispatchEvent(new Event('change')); $('noteListOwner').value = 'Sam'; $('noteListOwner').dispatchEvent(new Event('change')); true");
 		await page.until(`${rows}.length === 1 && ${rows}[0].endsWith('|Recount the stock|Sam|—|Done')`, "Sam's notes, done included");
