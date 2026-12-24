@@ -331,6 +331,12 @@ tags.
 
 ### Fixed
 
+- A pivot variance within its on-plan band keeps its sign: a shortfall reads
+  -$6,959,210.40, unmarked, not $6,959,210.40 as if it were a beat.
+- A pivot worksheet shows the toolbar's Number format menu and decimal
+  buttons again, so several selected values can be formatted at once.
+- The worksheet toolbar fits on one line at 1400 pixels: "Refreshed …" takes
+  only the width its time needs.
 - A pivot's Excel file has the pivot's F and U: each value shown against
   another (attainment, a variance to target) is followed by an "F/U" column
   marked by the value's direction and on-plan band. As on screen, there is no
