@@ -347,3 +347,53 @@ test("a 4- or 13-week moving average, a running total and last year's week, alon
 	assert.equal(at("yearToDate", 51).value, (52 * 53) / 2 - 0, "every 2026 week up to week 52");
 	assert.equal(at("yearToDate", 52).value, 53, "2027's first week starts its year again");
 });
+
+// dailyByFlag builds days down the rows and a flag across the columns, with
+// leaf cells stopping after `readDays` days when the pivot was cut short.
+function dailyByFlag(days, readDays = days.length) {
+	const measure = { function: "sum", column: "sales" };
+	const key = aggregateKey(measure);
+	const field = "date@day";
+	const leaf = [];
+	days.forEach(([label, ok, over], index) => {
+		if (index >= readDays) return;
+		leaf.push({ [field]: label, flag: "OK", [key]: ok }, { [field]: label, flag: "Over", [key]: over });
+	});
+	const rowTotals = days.map(([label, ok, over]) => ({ [field]: label, [key]: ok + over }));
+	const result = { leaf: { rows: leaf, truncated: readDays < days.length }, rowTotals: { rows: rowTotals }, columnTotals: { rows: [{ flag: "OK" }, { flag: "Over" }] }, grandTotal: { rows: [{}] } };
+	const matrix = buildPivotMatrix(result, { rows: [field], columns: ["flag"], measures: [{ ...measure, showAs: "movingAverage3" }] });
+	return { matrix, key, series: buildTimeSeries(matrix, 1), measure: matrix.measures[0] };
+}
+
+test("the Total column of periods down the rows has its own moving average, from each row's total", () => {
+	const days = [["2026-07-01", 1, 10], ["2026-07-02", 2, 20], ["2026-07-03", 3, 30], ["2026-07-04", 4, 40]];
+	const { matrix, key, series, measure } = dailyByFlag(days);
+	const rows = leavesOf(matrix.rows);
+	const total = series.rowTotalColumn;
+	assert.equal(series.compute("movingAverage3", rows[2], total, key).value, (11 + 22 + 33) / 3);
+	assert.equal(series.compute("movingAverage3", rows[3], total, key).value, (22 + 33 + 44) / 3);
+	assert.match(series.compute("movingAverage3", rows[1], total, key).reason, /fewer than 3 periods/);
+	assert.equal(matrix.shownRowTotal(measure, rows[3].key), (22 + 33 + 44) / 3, "the model's row total agrees with the grid");
+	assert.equal(series.compute("runningTotal", rows[3], total, key).value, 110);
+});
+
+test("past the cell limit, a moving average over periods that were not read is not given as zero", () => {
+	const days = [["2026-07-01", 1, 10], ["2026-07-02", 2, 20], ["2026-07-03", 3, 30], ["2026-07-04", 4, 40], ["2026-07-05", 5, 50]];
+	const { matrix, key, series } = dailyByFlag(days, 3);
+	assert.equal(matrix.cutShort, true);
+	const rows = leavesOf(matrix.rows);
+	const ok = matrix.columns.find((column) => column.label.includes("OK"));
+	assert.equal(series.compute("movingAverage3", rows[2], ok, key).value, 2, "the read periods still average");
+	for (const index of [3, 4]) {
+		const shown = series.compute("movingAverage3", rows[index], ok, key);
+		assert.equal(shown.value, undefined, `day ${index + 1} has no average`);
+		assert.match(shown.reason, /cell limit/);
+	}
+	assert.match(series.compute("runningTotal", rows[4], ok, key).reason, /cell limit/, "nor a running total");
+	assert.equal(series.compute("movingAverage3", rows[4], series.rowTotalColumn, key).value, (33 + 44 + 55) / 3, "the row totals were all read, so the Total column has its average");
+	// A pivot that was not cut short treats a missing period as one with no rows.
+	const whole = dailyByFlag(days.filter((_, index) => index !== 3));
+	const wholeRows = leavesOf(whole.matrix.rows);
+	assert.equal(whole.matrix.cutShort, false);
+	assert.equal(whole.series.compute("movingAverage3", wholeRows[3], whole.matrix.columns.find((column) => column.label.includes("OK")), whole.key).value, (3 + 0 + 5) / 3);
+});
