@@ -868,6 +868,20 @@ desktop app, after **File › Save**, it autosaves to that file.
   The values are not saved with the workbook, so after the workbook opens a
   reference shows #N/A until its pivot sheet has been opened once. A cell
   beside the pivot is empty. Calculated columns do not read pivots.
+- **GETPIVOTDATA** reads a pivot value by what it is rather than where it
+  sits, so a summary keeps the right number when the pivot is rearranged,
+  sorted or gains rows:
+  `=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West", "Business date", "Jan 2026")`.
+  The first argument is the value's heading or name. The second is any cell of
+  the pivot's sheet. Then come field and item pairs, the item written as the
+  pivot shows it (Jan 2026) or as stored (2026-01-01), ignoring case and in any
+  order. A field left out is totalled, as in the pivot's subtotals and totals:
+  with only Region it is the region's total, and with no fields the grand
+  total. It returns the value the pivot shows, so a value shown as a %
+  difference returns that percentage. A combination the pivot does not show
+  (a collapsed row, a Top 10 rule, past the cell limit) is #REF!. As with
+  `=Pivot!B2`, it is #N/A until the pivot's sheet has been opened since the
+  workbook opened.
 - A calculated column can look up in a blank sheet, so every row of the table
   gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
   or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.

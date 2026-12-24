@@ -11,7 +11,10 @@ import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { renderProtection } from "./protection.js";
 import { indexToLetters } from "./formula-columns.js";
-import { pivotGridFromCells, rememberPivotValues } from "./pivot-values.js";
+import { pivotDataFrom, pivotGridFromCells, rememberPivotData, rememberPivotValues } from "./pivot-values.js";
+import { labelFor } from "./globals.js";
+import { dimensionLabel, splitDimension } from "./field-keys.js";
+import { measureLabel, shownMeasureLabel } from "./pivot-draft.js";
 import { activeWorksheet } from "./workbook-access.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
@@ -227,6 +230,25 @@ function rememberDrawnPivot(cells) {
 	};
 	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
 	rememberPivotValues(sheet.id, pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
+	rememberPivotData(sheet.id, drawnPivotData(cells));
+}
+
+// drawnPivotData is what GETPIVOTDATA reads: each value cell shown, by its
+// value's names and the field items it is for.
+function drawnPivotData(cells) {
+	const columns = state.availableColumns;
+	const measures = (state.pivot?.measures || []).map((measure) => [shownMeasureLabel(measure, state.pivot.measures, columns), measureLabel(measure, columns)]);
+	const fieldNames = (dimension) => [dimensionLabel(columns, dimension), columns.find((column) => column.key === splitDimension(dimension).column)?.label, dimension];
+	const valueCells = cells.flat().filter((cell) => Array.isArray(cell.pivotPath) && cell.dataset?.measure !== undefined);
+	return pivotDataFrom(measures, valueCells.map((cell) => {
+		const raw = cell.dataset.value;
+		const number = raw === undefined || raw === "" ? Number.NaN : Number(raw);
+		return {
+			measure: Number(cell.dataset.measure),
+			path: cell.pivotPath.map(({ dimension, value }) => ({ fields: fieldNames(dimension).filter(Boolean), items: [labelFor([{ dimension, value }]), value === null ? "" : String(value)] })),
+			value: Number.isFinite(number) ? number : cellText(cell),
+		};
+	}));
 }
 
 function select(anchor, focus = anchor) {

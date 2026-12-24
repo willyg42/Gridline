@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forgetPivotValues, maximumRememberedPivots, pivotGridFromCells, pivotGridValue, pivotValuesOf, rememberPivotValues } from "./pivot-values.js";
+import { forgetPivotValues, getPivotData, maximumRememberedPivots, pivotDataFrom, pivotGridFromCells, pivotGridValue, pivotValuesOf, rememberPivotValues } from "./pivot-values.js";
 
 test("a drawn pivot is laid out from A1, headings first, a spanning heading in its first column", () => {
 	const grid = pivotGridFromCells(
@@ -22,4 +22,27 @@ test("pivots are remembered by worksheet, the oldest dropped past the limit", ()
 	forgetPivotValues("sheet-b");
 	assert.equal(pivotValuesOf("sheet-b"), null);
 	assert.equal(pivotValuesOf(undefined), null);
+});
+
+test("GETPIVOTDATA finds a value by its field items, whatever the layout, and fields left out are totals", () => {
+	const region = (item) => ({ fields: ["Region", "region"], items: [item, item] });
+	const month = (item, raw) => ({ fields: ["Business date (month)", "Business date", "business_date@month"], items: [item, raw] });
+	const data = pivotDataFrom([["Sum of Net sales", "Sum of Net sales"], ["Net sales (% difference from target)", "Sales vs target"]], [
+		{ measure: 0, path: [region("West"), month("Jan 2026", "2026-01-01")], value: 12 },
+		{ measure: 0, path: [region("West")], value: 30 },
+		{ measure: 0, path: [month("Jan 2026", "2026-01-01")], value: 40 },
+		{ measure: 0, path: [], value: 100 },
+		{ measure: 1, path: [region("West")], value: -0.02 },
+		{ measure: 0, path: [region("East")], value: "" },
+	]);
+	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "West"], ["Business date", "Jan 2026"]]), 12);
+	assert.equal(getPivotData(data, "sum of net sales", [["business date (month)", "2026-01-01"], ["region", "west"]]), 12, "any order, either name, ignoring case");
+	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "West"]]), 30, "the region's total");
+	assert.equal(getPivotData(data, "Sum of Net sales", [["Business date", "Jan 2026"]]), 40, "the month's total");
+	assert.equal(getPivotData(data, "Sum of Net sales", []), 100, "the grand total");
+	assert.equal(getPivotData(data, "Sales vs target", [["Region", "West"]]), -0.02, "a value shown as a variance, by its name");
+	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "East"]]), "", "a blank value");
+	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "North"]]), "#REF!", "an item the pivot does not show");
+	assert.equal(getPivotData(data, "Sum of Profit", []), "#REF!", "a value the pivot does not have");
+	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "West"], ["Region", "West"]]), "#REF!", "a field named twice");
 });

@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- GETPIVOTDATA reads a pivot value by its value name and field items
+  (`=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")`), so a
+  summary sheet keeps the right number however the pivot is laid out; fields
+  left out give the subtotals and the grand total.
 - A pivot can be compared with another table, such as a targets or budget
   table: **Compare with** in the Pivot panel adds its number fields as values,
   matched to the pivot's rows and columns by field name (a date by month,
