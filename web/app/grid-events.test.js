@@ -163,6 +163,22 @@ test("Tab, Shift+Tab and Enter step through cells like a spreadsheet", () => {
 	assert.deepEqual(focus(), { row: 1, column: 0 });
 });
 
+test("Enter after a run of Tabs goes to the next row at the column the run began in", () => {
+	setUp();
+	events.onGridKeydown(key("ArrowRight"));
+	events.onGridKeydown(key("Tab"));
+	assert.deepEqual(focus(), { row: 0, column: 2 });
+	events.onGridKeydown(key("Enter"));
+	assert.deepEqual(focus(), { row: 1, column: 1 }, "back under the first cell typed");
+	events.onGridKeydown(key("Enter"));
+	assert.deepEqual(focus(), { row: 2, column: 1 }, "a plain Enter then goes straight down");
+	// Moving away some other way ends the run.
+	events.onGridKeydown(key("Tab"));
+	events.onGridKeydown(key("ArrowUp"));
+	events.onGridKeydown(key("Enter"));
+	assert.deepEqual(focus(), { row: 2, column: 2 }, "straight down, not back to where the Tab began");
+});
+
 test("Shift+Arrow along a row or column selection extends only that axis", () => {
 	setUp();
 	state.selection = { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 0 };

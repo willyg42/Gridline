@@ -38,18 +38,25 @@ export function moveMeasure(draft, index, offset) {
 }
 
 // chartMeasuresAfter points a chart's settings at the same values once the
-// pivot's values have been reordered or one was removed.
-export function chartMeasuresAfter(config, before, after, keyOf) {
+// pivot's values have been reordered or one was removed. Values are matched by
+// `identityOf` (what a value works out and how it is shown) first: a sum and
+// the same sum as a moving average share `keyOf`, and must not be confused.
+// `keyOf` alone then finds a value whose way of being shown was changed.
+export function chartMeasuresAfter(config, before, after, keyOf, identityOf = keyOf) {
+	const locate = (measure) => {
+		if (!measure) return -1;
+		const same = after.findIndex((candidate) => identityOf(candidate) === identityOf(measure));
+		if (same >= 0) return same;
+		// Only a value that no other value before had the same identity as.
+		const claimed = new Set(before.map(identityOf));
+		return after.findIndex((candidate) => keyOf(candidate) === keyOf(measure) && !claimed.has(identityOf(candidate)));
+	};
 	const follow = (index) => {
-		const measure = before[index];
-		const found = measure ? after.findIndex((candidate) => keyOf(candidate) === keyOf(measure)) : -1;
+		const found = locate(before[index]);
 		return found < 0 ? index : found;
 	};
 	// An extra value that went is dropped rather than replaced by another.
-	const also = (config.alsoMeasures || []).map((index) => {
-		const measure = before[index];
-		return measure ? after.findIndex((candidate) => keyOf(candidate) === keyOf(measure)) : -1;
-	}).filter((index) => index >= 0);
+	const also = (config.alsoMeasures || []).map((index) => locate(before[index])).filter((index) => index >= 0);
 	const next = { ...config, measureIndex: follow(config.measureIndex), yMeasureIndex: follow(config.yMeasureIndex) };
 	if (config.alsoMeasures) next.alsoMeasures = also.filter((index) => index !== next.measureIndex);
 	return next;

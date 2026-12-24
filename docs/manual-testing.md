@@ -263,7 +263,9 @@ happen. Anything else is a finding.
 ### 4.3 Editing, formulas, fill and undo
 
 - Typing replaces the cell; F2 edits in the formula bar; Enter commits and
-  moves down; Escape cancels.
+  moves down; Escape cancels. On a blank sheet type in B2, Tab, type in C2,
+  Enter: the selection is B3, not C3. Click elsewhere, Tab, then Up and Enter:
+  Enter goes straight down.
 - With an input method on (for example Japanese), select a cell holding text
   and type: the composed text replaces the cell rather than joining the old
   value.
@@ -300,6 +302,8 @@ happen. Anything else is a finding.
   and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
 - A calculated column `=E2/F2` names Net sales (E) and Transactions (F) in its
   hint, shows each row's ticket, and reopens as `=[Net sales]/[Transactions]`.
+  Its Type starts as Currency (from Net sales); `=[Transactions]*2` starts as
+  Number.
 - A formula pointing at a row that is not loaded shows `#REF!` whose tooltip
   explains row numbering and names the loaded rows.
 - `=LET(t, F1, half, t/2, t + half)` is 1.5 times F1; a calculated column
@@ -482,6 +486,8 @@ happen. Anything else is a finding.
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
   the panel on the same worksheet. Remove pivot after a build: the rows return.
+  Type in Search fields, close the panel and open it again: the search is empty
+  and every field is listed.
 
 - Rows Business date by Week, Sum of Net sales shown as % difference from the
   previous row: the first and last weeks (row 1 and the week of Oct 26, 2026
@@ -495,7 +501,9 @@ happen. Anything else is a finding.
 - Rows Region then Business date by Month, no columns: a line chart has a line
   per region across the months, and the legend names the regions.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
-  chart, tick Sum of Transactions under Also plot and Draw them as Lines. The
+  chart, tick Sum of Transactions under Also plot and Draw them as Lines. (With
+  Sum of Net sales and the same sum as a moving average, a line chart of both
+  keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
   the line as a line. Tick Plot them on a secondary axis: the transactions
   line rises and falls across the plot against plain-number labels at the
@@ -591,7 +599,11 @@ happen. Anything else is a finding.
   original. Delete asks first and the last worksheet cannot be deleted.
 - Click **+**, then press Escape (or Cancel) before choosing a table: the new
   tab goes and the worksheet you were on comes back as it was.
+- A pivot value shown as % difference from the previous row: a change that
+  rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
+- Click **+**, then **Blank sheet**: columns A to Z, no query status or paging,
+  and typing at once (no click) starts an entry in A1.
   Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are
   right-aligned, the sum is 215,000, and selecting column B shows Count and Sum
   with nothing asked of Snowflake. Filter, Pivot, Chart and search say why they

@@ -170,7 +170,9 @@ Text from an input method (Japanese, Chinese or Korean, or an on-screen
 keyboard) replaces the cell the same way.
 Typing a function name suggests functions with signatures, examples and
 checks; Tab or Enter inserts one. Enter commits and moves down (Shift+Enter
-up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
+up), Tab commits and moves right (Shift+Tab left), and Escape cancels. After
+typing across a row with Tab, Enter goes to the next row under the cell where
+the Tabs began, so a table can be typed row by row.
 Ctrl+Enter puts the entry into every selected cell and keeps the selection; on
 the grid, without typing, it copies the active cell into the rest of the
 selection.
@@ -422,7 +424,9 @@ column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 hint says so before you save. Until you pick a Type, a new column's type follows
 what the formula returns on the loaded rows: a label such as
 `=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
-Date, anything else Number; text in a Number column still sits on the left.
+Date, a number takes Currency or Percentage from the first column the formula
+names (`[Net sales]/[Transactions]` is Currency) unless it counts or tests, and
+anything else is Number; text in a Number column still sits on the left.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
 where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
@@ -513,7 +517,8 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 **Pivot** opens a new worksheet beside your data, with the same table, filters
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
-rows; **Choose fields** opens the Pivot panel again if you closed it. **Remove
+rows; **Choose fields** opens the Pivot panel again if you closed it, with its
+field search cleared so every field is listed. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
@@ -623,7 +628,8 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; set a flag threshold in percent and changes at least that large
+  and coloured (a change that rounds to zero, such as 0.0%, is shown as no
+  change, unmarked); set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
@@ -670,7 +676,9 @@ series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart keeps
-the values it plots when the pivot's values are reordered or others are added;
+the values it plots when the pivot's values are reordered, others are added,
+or fields are added (Sum of Net sales and the same sum as a moving average stay
+two values);
 if one it plots is removed, an Also plot value is dropped and the main value
 falls back to the pivot's first. A value shown as
 a share of a total, a difference, a running total, a moving average or the
@@ -733,7 +741,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
   empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
-  laid out by hand. Type text, numbers (1,250, $1,250, (40) and 30% are read as
+  laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, charts, search
   and refresh are unavailable there.

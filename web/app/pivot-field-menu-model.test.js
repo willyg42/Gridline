@@ -40,3 +40,20 @@ test("charts keep charting the same values when the pivot's values move", () => 
 	const average = { function: "average", column: "net_sales" };
 	assert.deepEqual(chartMeasuresAfter({ measureIndex: 0, alsoMeasures: [1, 2] }, [count, sum, average], [average, count], key).alsoMeasures, [0], "the extra values follow, and one that went is dropped");
 });
+
+test("a chart keeps a sum shown other ways apart from the plain sum when the pivot changes", () => {
+	const key = (measure) => `${measure.function}:${measure.column}`;
+	const identity = (measure) => JSON.stringify([measure.function, measure.column, measure.showAs || ""]);
+	const sum = { function: "sum", column: "net_sales" };
+	const average = { ...sum, showAs: "moving_average" };
+	const lastYear = { ...sum, showAs: "same_period_last_year" };
+	const before = [sum, average, lastYear];
+	// Adding a row field leaves the values as they were: the chart keeps all three.
+	assert.deepEqual(chartMeasuresAfter({ measureIndex: 0, alsoMeasures: [1, 2] }, before, [sum, average, lastYear], key, identity).alsoMeasures, [1, 2]);
+	// Reordered, they are still told apart.
+	const moved = chartMeasuresAfter({ measureIndex: 0, alsoMeasures: [1, 2] }, before, [lastYear, sum, average], key, identity);
+	assert.deepEqual([moved.measureIndex, moved.alsoMeasures], [1, [2, 0]]);
+	// A value whose way of being shown changed is found by its field.
+	const changed = { ...sum, showAs: "percent_difference_previous" };
+	assert.deepEqual(chartMeasuresAfter({ measureIndex: 0, alsoMeasures: [1] }, [sum, average], [sum, changed], key, identity).alsoMeasures, [1]);
+});
