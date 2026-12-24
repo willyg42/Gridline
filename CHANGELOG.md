@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Query history lists a compared table's read as its own entry, and reads
+  and questions that failed, each with the message it failed with.
 - Calculated columns have an Accounting display format: negatives in
   brackets and zero as a dash, undone with the column by Ctrl+Z.
 - All notes… names the row each note is about (its Order ID, date and region,

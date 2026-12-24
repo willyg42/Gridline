@@ -17,10 +17,17 @@ test("a warehouse question is timed and reported, and its response passed on unt
 	assert.equal(seen[0].question, "Whole-column total");
 	assert.ok(Number.isFinite(seen[0].elapsedMs), "without the warehouse's own time, the wait is used");
 	seen.length = 0;
-	await observedFetch(async () => response({}, false), "/api/v1/matching-count", {});
 	await observedFetch(async () => response({ rows: [] }), "/api/v1/query-sessions/s1/pages", {});
 	await observedFetch(async () => response({ rows: 0, found: false }), "/api/v1/matching-count", {});
 	await new Promise((resolve) => setTimeout(resolve, 0));
-	assert.deepEqual(seen, [], "failed questions, row reads and cache looks that found nothing are not listed");
+	assert.deepEqual(seen, [], "row reads and cache looks that found nothing are not listed");
+	await observedFetch(async () => ({ ...response({ error: "Warehouse DEMO_WH is suspended" }, false), status: 503 }), "/api/v1/matching-count", {});
+	await observedFetch(async () => ({ ok: false, status: 502, clone: () => ({ json: async () => { throw new Error("not JSON"); } }) }), "/api/v1/column-statistics", {});
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	assert.deepEqual(seen, [
+		{ question: "Count of matching rows", failed: "Warehouse DEMO_WH is suspended" },
+		{ question: "Column statistics", failed: "Snowflake answered 502" },
+	], "a failed question is listed with the server's message");
 	questionHooks.onQuestion = null;
 });

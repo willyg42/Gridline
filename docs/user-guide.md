@@ -1186,7 +1186,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   query in Snowflake. It also lists the other questions asked of Snowflake
   about the table: counts, column statistics, lists of values, whole-column
   totals such as `=SUM(E:E)`, lookups and finds, each with the search and
-  filters it was asked under. Every entry shows its estimated credits (query
+  filters it was asked under. A pivot compared with another table lists that
+  table's read too (*Compare with SALES_TARGETS*), and a read or question that
+  failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
   **All worksheets** lists the whole workbook's runs together, newest first,
