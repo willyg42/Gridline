@@ -76,6 +76,28 @@ func WithExportSchedules(path, folder string) RuntimeOption {
 	}
 }
 
+// WithMailServer lets schedules email their files, with the mail server's
+// settings kept in the file at path (in memory when it is "") and its
+// password in the profiles' credential store. Local runs only.
+func WithMailServer(path string, profiles *ProfileStore) RuntimeOption {
+	return func(app *application) {
+		var secrets secretStore
+		if profiles != nil {
+			secrets = profiles.secrets
+		}
+		app.mail = newMailStore(path, secrets, app.logger)
+	}
+}
+
+// DefaultMailPath is the mail server's settings file, beside the schedules.
+func DefaultMailPath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "Gridline", "mail.json"), nil
+}
+
 // DefaultSchedulePaths are the schedules file, beside the saved connections,
 // and the folder their exports are written to.
 func DefaultSchedulePaths() (path, folder string, err error) {

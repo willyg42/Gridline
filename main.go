@@ -68,6 +68,9 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 			logger.Warn("scheduled exports are off: no user config directory", "error", err)
 		} else {
 			options = append(options, server.WithExportSchedules(path, folder))
+			if mailPath, err := server.DefaultMailPath(); err == nil {
+				options = append(options, server.WithMailServer(mailPath, profiles))
+			}
 		}
 	}
 	if !managed && supportLogs != nil {

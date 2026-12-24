@@ -53,6 +53,8 @@ type exportSchedule struct {
 	// Sheets are more exports written into the same Excel file, one sheet
 	// each after Request's, making a pack such as the Monday sales pack.
 	Sheets []scheduleSheet `json:"sheets,omitempty"`
+	// EmailTo are the people each run's file is emailed to, if any.
+	EmailTo []string `json:"emailTo,omitempty"`
 	// Connection is the connection the schedule runs on, such as
 	// "ACCOUNT as USER", or "demo data".
 	Connection string `json:"connection"`
@@ -66,7 +68,9 @@ type exportSchedule struct {
 	LastRun     time.Time `json:"lastRun,omitzero"`
 	LastOutcome string    `json:"lastOutcome,omitempty"`
 	LastFile    string    `json:"lastFile,omitempty"`
-	LastRows    int64     `json:"lastRows,omitempty"`
+	// LastEmailed says whom the last run's file was emailed to, or why not.
+	LastEmailed string `json:"lastEmailed,omitempty"`
+	LastRows    int64  `json:"lastRows,omitempty"`
 	// LastQueryID is the warehouse query the last run read, to find it in
 	// the warehouse's history.
 	LastQueryID string `json:"lastQueryId,omitempty"`
@@ -429,6 +433,7 @@ type scheduleRun struct {
 	File    string
 	Rows    int64
 	QueryID string
+	Emailed string
 }
 
 // scheduleRunRecord is one run in a schedule's run log.
@@ -439,12 +444,13 @@ type scheduleRunRecord struct {
 	File       string    `json:"file,omitempty"`
 	Rows       int64     `json:"rows"`
 	QueryID    string    `json:"queryId,omitempty"`
+	Emailed    string    `json:"emailed,omitempty"`
 }
 
 func (store *scheduleStore) finish(id string, at time.Time, duration time.Duration, run scheduleRun) {
 	store.update(id, func(schedule *exportSchedule) {
-		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID = at, run.Outcome, run.File, run.Rows, run.QueryID
-		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: run.Rows, QueryID: run.QueryID}
+		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, run.Rows, run.QueryID, run.Emailed
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: run.Rows, QueryID: run.QueryID, Emailed: run.Emailed}
 		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})
@@ -551,6 +557,9 @@ func (app application) runSchedule(schedule exportSchedule) {
 		return
 	}
 	run := app.writeScheduledExport(schedule, started)
+	if run.File != "" && len(schedule.EmailTo) > 0 {
+		run.Emailed = app.emailScheduledFile(schedule, run, started)
+	}
 	store.finish(schedule.ID, started, store.now().Sub(started), run)
 	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
 }
@@ -783,6 +792,8 @@ type scheduleRequest struct {
 	Export  exportRequest `json:"export"`
 	// Sheet names the export's sheet should the schedule become a pack.
 	Sheet string `json:"sheet"`
+	// EmailTo are the people each run's file is emailed to.
+	EmailTo []string `json:"emailTo"`
 }
 
 // scheduleSheetRequest adds a sheet to a scheduled Excel file.
@@ -835,6 +846,16 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	recipients, err := cleanRecipients(request.EmailTo)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if len(recipients) > 0 && app.mail == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email runs only when Gridline runs on your computer"})
+		return
+	}
+	schedule.EmailTo = recipients
 	saved, err := app.schedules.add(schedule)
 	if errors.Is(err, errTooManySchedules) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

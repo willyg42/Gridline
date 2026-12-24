@@ -1,0 +1,139 @@
+// File › Scheduled exports › Email settings: the mail server scheduled files
+// are emailed through. The server keeps the settings; the password goes to
+// this computer's credential store and is never sent back, so the field is
+// left empty to keep the one saved.
+import { scopedFetch } from "./connection-scope.js";
+import { elements } from "./elements.js";
+
+const path = "/api/v1/mail-server";
+let current = { configured: false };
+let changed = () => {};
+
+async function request(url, options = {}) {
+	const response = await scopedFetch(url, options);
+	const body = response.status === 204 ? {} : await response.json().catch(() => ({}));
+	if (!response.ok) throw new Error(body.error || "Email settings are not available");
+	return body;
+}
+
+// mailServer is the mail server as last read: { configured, host, from, … }.
+export const mailServer = () => current;
+
+// loadMailServer reads the settings, or none where email is not offered.
+export async function loadMailServer() {
+	try {
+		current = await request(path);
+	} catch {
+		current = { configured: false, unavailable: true };
+	}
+	return current;
+}
+
+function setStatus(text, error = false) {
+	elements.mailSettingsStatus.textContent = text;
+	elements.mailSettingsStatus.dataset.error = String(error);
+}
+
+function fill() {
+	elements.mailHost.value = current.host || "";
+	elements.mailSecurity.value = current.security || "starttls";
+	elements.mailPort.value = current.port || "";
+	elements.mailFrom.value = current.from || "";
+	elements.mailUsername.value = current.username || "";
+	elements.mailPassword.value = "";
+	elements.mailPassword.placeholder = current.passwordSaved ? "Saved; type to change it" : "";
+	elements.mailPasswordNote.textContent = current.sessionOnly
+		? "This computer has no credential store, so the password is kept only until Gridline closes."
+		: "The password is kept in this computer's credential store, not in a file.";
+	elements.mailRemove.hidden = !current.configured;
+	if (!elements.mailTestTo.value) elements.mailTestTo.value = current.from || "";
+	syncPort();
+}
+
+// syncPort shows the usual port for the security chosen.
+function syncPort() {
+	elements.mailPort.placeholder = { starttls: "587", tls: "465", none: "25" }[elements.mailSecurity.value] || "587";
+}
+
+function formBody() {
+	const port = Number(elements.mailPort.value);
+	return {
+		host: elements.mailHost.value.trim(),
+		security: elements.mailSecurity.value,
+		...(Number.isInteger(port) && port > 0 ? { port } : {}),
+		from: elements.mailFrom.value.trim(),
+		username: elements.mailUsername.value.trim(),
+		...(elements.mailPassword.value ? { password: elements.mailPassword.value } : {}),
+	};
+}
+
+async function save(event) {
+	event?.preventDefault();
+	elements.mailSave.disabled = true;
+	try {
+		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(formBody()) });
+		fill();
+		setStatus(`Saved. Scheduled exports with people to email send through ${current.host}.`);
+		changed();
+		return true;
+	} catch (error) {
+		setStatus(error.message, true);
+		return false;
+	} finally {
+		elements.mailSave.disabled = false;
+	}
+}
+
+async function test() {
+	const to = elements.mailTestTo.value.trim();
+	if (!to) {
+		setStatus("Give the address to send the test to.", true);
+		elements.mailTestTo.focus();
+		return;
+	}
+	// The test uses the settings as typed, so save them first.
+	if (!(await save())) return;
+	elements.mailTest.disabled = true;
+	setStatus(`Sending a test to ${to}…`);
+	try {
+		await request(`${path}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
+		setStatus(`Sent a test to ${to}. If it does not arrive, look in its junk folder.`);
+	} catch (error) {
+		setStatus(error.message, true);
+	} finally {
+		elements.mailTest.disabled = false;
+	}
+}
+
+async function remove() {
+	try {
+		await request(path, { method: "DELETE" });
+		current = { configured: false, sessionOnly: current.sessionOnly };
+		fill();
+		setStatus("Removed, with its password. Schedules keep their people but send nothing until email is set up again.");
+		changed();
+	} catch (error) {
+		setStatus(error.message, true);
+	}
+}
+
+// openMailSettings shows the dialog over the scheduled exports.
+export async function openMailSettings() {
+	setStatus("");
+	await loadMailServer();
+	fill();
+	elements.mailSettingsDialog.showModal();
+	(current.configured ? elements.mailTestTo : elements.mailHost).focus();
+}
+
+// registerMailSettingsEvents wires the dialog; onChange runs after a save or a
+// removal, for the schedules list to say what it now does.
+export function registerMailSettingsEvents(onChange = () => {}) {
+	if (!elements.mailSettingsDialog) return;
+	changed = onChange;
+	elements.mailSettingsForm.addEventListener("submit", save);
+	elements.mailSecurity.addEventListener("change", syncPort);
+	elements.mailTest.addEventListener("click", test);
+	elements.mailRemove.addEventListener("click", remove);
+	elements.mailClose.addEventListener("click", () => elements.mailSettingsDialog.close());
+}

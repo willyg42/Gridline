@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Scheduled exports can email each file they write to up to 20 people, with
+  the file attached, through your own mail server (**Email settings…**:
+  STARTTLS or TLS, a test email, the password kept in the credential store).
+  The run log says whom each file went to, or why it was not sent.
 - An Excel file of a pivot shown with a chart, exported or scheduled (a pack
   too), has that chart beside the pivot: a real chart drawn from the sheet's
   cells (bar, horizontal bar, stacked bar, line, pie or donut), its value

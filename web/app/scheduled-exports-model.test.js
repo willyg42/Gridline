@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, cadenceText, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, cadenceText, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -74,4 +74,23 @@ test("a pack's sheet is named as its worksheet tab, as a workbook's sheets are",
 	assert.equal(packSheetName("Worksheet 2", "Region by Month"), "Worksheet 2", "a tab under its starting name keeps it, as a workbook does");
 	assert.equal(packSheetName("Pivot", "Region by Month"), "Pivot");
 	assert.equal(packSheetName("  ", "Orders"), "Orders");
+});
+
+test("typed recipients split as a mail program splits them, each once", () => {
+	assert.deepEqual(parseRecipients("ana@example.com; ben@example.com\ncy@example.com, ana@example.com"), ["ana@example.com", "ben@example.com", "cy@example.com"]);
+	assert.deepEqual(parseRecipients("  "), []);
+	assert.equal(recipientsProblem([], false), "", "no one to email needs no mail server");
+	assert.equal(recipientsProblem(["ana@example.com", "ben"], true), "ben is not an email address.");
+	assert.match(recipientsProblem(["ana@example.com"], false), /Email settings/);
+	assert.equal(recipientsProblem(Array.from({ length: 21 }, (_, i) => `p${i}@example.com`), true), "A schedule can email at most 20 people.");
+});
+
+test("a schedule's row names whom it emails, and its last run whether it did", () => {
+	assert.equal(emailToText({}), "");
+	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io"] }), "Emails a@x.io, b@x.io");
+	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io", "c@x.io", "d@x.io"] }), "Emails a@x.io, b@x.io and 2 more");
+	const detail = scheduleDetail({ every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
+	assert.match(detail, /Written, 3 rows · Emailed to a@x\.io$/);
+	assert.deepEqual(scheduleBody({ name: "N", every: "day", at: "07:00", emailTo: ["a@x.io"] }, {}).emailTo, ["a@x.io"]);
+	assert.equal("emailTo" in scheduleBody({ name: "N", every: "day", at: "07:00" }, {}), false);
 });

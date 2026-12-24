@@ -39,10 +39,34 @@ export function scheduleDetail(schedule, formatNumber, locale) {
 		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${schedule.lastOutcome || "unknown"}${rows}`);
 		// The warehouse query it read, to look it up in the warehouse's history.
 		if (schedule.lastQueryId) parts.push(`query ${schedule.lastQueryId}`);
+		if (schedule.lastEmailed) parts.push(schedule.lastEmailed);
 	} else {
 		parts.push("not run yet");
 	}
 	return parts.join(" · ");
+}
+
+// emailToText names whom a schedule emails, for its row; "" when no one.
+export function emailToText(schedule) {
+	const to = schedule.emailTo || [];
+	if (!to.length) return "";
+	return to.length <= 3 ? `Emails ${to.join(", ")}` : `Emails ${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
+}
+
+// parseRecipients splits typed addresses on commas, semicolons, spaces or new
+// lines, as a mail program takes them; the server checks each one.
+export function parseRecipients(text) {
+	return [...new Set(String(text || "").split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean))];
+}
+
+// recipientsProblem is what is wrong with typed addresses, before they are sent.
+export function recipientsProblem(list, mailConfigured) {
+	if (!list.length) return "";
+	const bad = list.find((address) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address));
+	if (bad) return `${bad} is not an email address.`;
+	if (list.length > 20) return "A schedule can email at most 20 people.";
+	if (!mailConfigured) return "Set up email first: choose Email settings below.";
+	return "";
 }
 
 // sourceText names what a schedule exports.
@@ -101,9 +125,10 @@ export function uniqueSheetName(name, schedule) {
 
 // scheduleBody is what is sent to save a schedule: its sheet's name is sent
 // too, for when more sheets are added to it.
-export function scheduleBody({ name, every, weekday, at }, definition, sheet = "") {
+export function scheduleBody({ name, every, weekday, at, emailTo = [] }, definition, sheet = "") {
 	const body = { name: String(name || "").trim(), every, weekday: every === "week" ? Number(weekday) : 0, at, export: definition };
 	if (String(sheet).trim()) body.sheet = String(sheet).trim();
+	if (emailTo.length) body.emailTo = emailTo;
 	return body;
 }
 

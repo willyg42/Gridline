@@ -1471,6 +1471,10 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-form select, .schedule-form input { height: 32px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; font-weight: 400; }
 .schedule-when { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .schedule-when label { flex: 1 1 120px; }
+.schedule-form p.schedule-what[hidden], .schedule-form label[hidden] { display: none; }
+.server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
+.server-workbook-list .row-action.primary-action { border-color: var(--blue-47); }
+.mail-settings-dialog { width: min(560px, calc(100vw - 32px)); }
 .server-workbook-list .stacked { display: flex; flex-direction: column; gap: var(--space-half); }
 .server-workbook-list .detail { color: var(--blue-47); font-size: 12px; }
 .server-workbook-list button[aria-pressed="true"] { background: var(--grey-95-2); box-shadow: inset 3px 0 0 var(--selection-edge); }

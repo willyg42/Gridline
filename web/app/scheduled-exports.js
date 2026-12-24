@@ -12,7 +12,8 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addSheetProblem, packSheetName, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -58,11 +59,19 @@ function scheduleItem(schedule) {
 	line.className = "detail";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value));
 	info.append(name, line);
+	const emails = emailToText(schedule);
+	if (emails) {
+		const to = document.createElement("span");
+		to.className = "detail schedule-emails";
+		to.textContent = emails;
+		info.append(to);
+	}
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton));
 	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule))];
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
+	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions)));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
 	return item;
@@ -157,6 +166,62 @@ function askRemove(schedule, item, line, actions, deleteButton) {
 	keep.focus();
 }
 
+// editEmail changes whom a schedule emails, in its own row: the addresses,
+// Save and Cancel (or Escape). Empty stops emailing.
+function editEmail(schedule, item, line, actions) {
+	const detail = line.textContent;
+	// The "Emails …" line says what the field now holds, so it waits.
+	const emails = item.querySelector(".schedule-emails");
+	if (emails) emails.hidden = true;
+	const input = document.createElement("input");
+	input.type = "text";
+	input.className = "schedule-email-edit";
+	input.value = (schedule.emailTo || []).join(", ");
+	input.placeholder = "name@company.com, another@company.com";
+	input.setAttribute("aria-label", `People ${schedule.name} emails its file to`);
+	const restore = () => {
+		if (emails) emails.hidden = false;
+		line.textContent = detail;
+		input.remove();
+		save.remove();
+		cancel.remove();
+		item.append(...actions);
+	};
+	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
+		const to = parseRecipients(input.value);
+		const problem = recipientsProblem(to, mailServer().configured);
+		if (problem) {
+			setStatus(problem, true);
+			input.focus();
+			return;
+		}
+		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
+		await refresh();
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}.` : `${saved.name} no longer emails its file.`);
+	});
+	save.classList.add("primary-action");
+	const cancel = document.createElement("button");
+	cancel.type = "button";
+	cancel.className = "row-action";
+	cancel.textContent = "Cancel";
+	cancel.addEventListener("click", restore);
+	input.addEventListener("keydown", (event) => {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			save.click();
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			restore();
+		}
+	});
+	line.textContent = "Email each file to (empty to stop):";
+	for (const action of actions) action.remove();
+	line.after(input);
+	item.append(save, cancel);
+	input.focus();
+}
+
 function rowAction(label, title, run) {
 	const button = document.createElement("button");
 	button.type = "button";
@@ -241,8 +306,8 @@ function syncForm() {
 
 async function add(event) {
 	event.preventDefault();
-	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, at: elements.scheduleAt.value };
-	const problem = scheduleFormProblem(form);
+	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value) };
+	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured);
 	if (problem) {
 		setStatus(problem, true);
 		return;
@@ -253,7 +318,9 @@ async function add(event) {
 	try {
 		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(scheduleBody(form, definition, sheetLabel())) });
 		await refresh();
-		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.`);
+		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}.` : "";
+		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.${emailed}`);
+		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
 	} catch (error) {
 		setStatus(error.message, true);
 	} finally {
@@ -261,10 +328,26 @@ async function add(event) {
 	}
 }
 
+// syncEmail says how a schedule's file would be emailed, and hides the
+// field where email is not offered.
+function syncEmail() {
+	const server = mailServer();
+	const offered = !server.unavailable;
+	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
+		if (element) element.hidden = !offered;
+	}
+	if (!offered || !elements.scheduleEmailHint) return;
+	elements.scheduleEmailHint.textContent = server.configured
+		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
+		: "To email each file, set up your mail server first with Email settings.";
+}
+
 async function open() {
 	elements.scheduleName.value = exportLabel();
 	setStatus("");
 	syncForm();
+	await loadMailServer();
+	syncEmail();
 	elements.scheduledExportsDialog.showModal();
 	try {
 		await refresh();
@@ -290,6 +373,11 @@ export async function registerScheduledExportEvents() {
 	elements.scheduleFormat.addEventListener("change", syncForm);
 	elements.scheduleForm.addEventListener("submit", add);
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
+	elements.mailSettingsButton?.addEventListener("click", openMailSettings);
+	registerMailSettingsEvents(() => {
+		syncEmail();
+		refresh().catch(() => {});
+	});
 	// The item shows only where this computer writes the files: a local run.
 	try {
 		await request(path);
