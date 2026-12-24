@@ -10,13 +10,16 @@ const key = (id, column) => `${id}${sep}${column}`;
 function node(tag = "div") {
 	const classes = new Set();
 	const item = {
-		tag, classes, children: [], dataset: {}, style: {}, attributes: {}, listeners: {}, textContent: "", title: "", colSpan: 1,
+		tag, classes, children: [], dataset: {}, style: {}, attributes: {}, listeners: {}, title: "", colSpan: 1,
 		classList: { add: (...names) => names.forEach((name) => classes.add(name)), remove: (...names) => names.forEach((name) => classes.delete(name)), contains: (name) => classes.has(name), toggle: (name, on) => (on ?? !classes.has(name) ? classes.add(name) : classes.delete(name)) },
 		append(...kids) { item.children.push(...kids); },
 		replaceChildren(...kids) { item.children = kids; },
 		setAttribute(name, value) { item.attributes[name] = value; },
 		addEventListener(type, handler) { item.listeners[type] = handler; },
 	};
+	// As in the DOM, a node's text includes its children's.
+	let ownText = "";
+	Object.defineProperty(item, "textContent", { get: () => ownText + item.children.map((child) => child?.textContent ?? "").join(""), set: (value) => { ownText = String(value); item.children = []; } });
 	Object.defineProperty(item, "className", { get: () => [...classes].join(" "), set: (value) => { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); } });
 	return item;
 }
@@ -118,7 +121,7 @@ test("a date format shows a date, falling back to the original text", () => {
 
 test("status values show as a badge named after the value", () => {
 	const cell = cellOf("status", "On plan");
-	assert.equal(cell.textContent, "");
+	assert.equal(cell.textContent, "On plan", "the cell's only text is its badge's");
 	assert.equal(cell.children.length, 1);
 	assert.equal(cell.children[0].className, "status-value on-plan");
 	assert.equal(cell.children[0].textContent, "On plan");
@@ -293,6 +296,7 @@ test("the header has a select-all corner, a heading per column and an add-column
 	assert.equal(net.className, "sortable numeric-heading", "a number heading lines up with its values");
 	assert.equal(find(net, "column-select-handle").textContent, "A");
 	assert.equal(find(net, "column-label").textContent, "Net");
+	assert.equal(find(net, "column-name").textContent, "Net", "the name shortens on its own; a sort arrow beside it always shows");
 	assert.equal(find(net, "column-label").title, "Net");
 	assert.equal(find(net, "column-resizer").title, "Resize Net · double-click to fit");
 	assert.equal(headerOf(row, "name").className.includes("sortable"), false);

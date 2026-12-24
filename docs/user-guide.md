@@ -461,11 +461,12 @@ A note can name an **Owner** (who follows it up; owners already named are
 offered as you type), a **Status**, Open or Done, and a **Due** date. Pointing
 at the cell shows them under the note (*Priya · Open · Due Jan 15, 2027*, or
 *Overdue since Dec 1, 2026* once an open note's date has passed), and a done
-note's corner turns grey. **All notes…** (in
+note's corner turns grey; an overdue note's corner is red and a little larger. **All notes…** (in
 the note editor, a cell's right-click menu once the table has a note, or the
 command palette's *Show all notes*) lists the table's notes with their cell,
 the row they are about (up to three of its names and dates, such as *Order ID
-ORD-0000000005 · Business date 2026-10-23 · Region Southwest*, kept when the
+ORD-0000000005 · Business date 2026-10-23 · Region Southwest*, the note's own
+cell first when it names the row, as in *Restaurant R1149 · …*, kept when the
 note is written), column, owner, due date and status: open ones first, the
 soonest due at the top, and overdue ones in red. The heading counts the
 overdue notes. Filter it by status (Open, Overdue, Done or All) and by owner,
@@ -673,7 +674,11 @@ starts it again.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
   **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
   largest** by that value (a value shown as a difference, a percentage or a
-  share is ranked by what it shows, within each group of rows); on a row label, **Sort A to Z** and **Sort Z to A**;
+  share is ranked by what it shows, within each group of rows). On a value
+  under a column field, the rows are put in order of that column's values (a
+  group by its subtotal there, rows with nothing in it last), and the banner
+  says so: *largest Dec 2025 · Sum of Net sales*. With a Top or Bottom N, the
+  rows are still picked and ordered by their totals. On a row label, **Sort A to Z** and **Sort Z to A**;
   **Show the rows behind this**; on a value, **Number format…** (the value's
   format list) and **Conditional formatting…** (colour rules for the pivot,
   with a new rule starting on the value you clicked);

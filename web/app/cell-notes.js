@@ -104,7 +104,7 @@ function submitNote(event) {
 	const { row, column, pivotKey } = editing;
 	const before = pivotKey ? state.notes[pivotKey] || null : storedNoteForCell(row, column);
 	const fields = { text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value, due: elements.noteDue?.value || "" };
-	const next = storedNote(pivotKey ? { ...fields, about: editing.about } : { ...fields, ...rowContext(row) });
+	const next = storedNote(pivotKey ? { ...fields, about: editing.about } : { ...fields, ...rowContext(row, column) });
 	elements.noteDialog.close();
 	const key = pivotKey || formulaCellKey(row, column);
 	if (saveKeyedNote(key, next, next ? "Note" : "Delete note")) showToast(savedMessage(before, next));
@@ -112,9 +112,10 @@ function submitNote(event) {
 }
 
 // rowContext is what a note keeps about its row when written: the row in
-// words, the sort, filters and search on screen, and the row's number in them.
-function rowContext(row) {
-	const about = rowAbout(state.page.columns, state.page.rows[row]);
+// words (the note's own cell first), the sort, filters and search on screen,
+// and the row's number in them.
+function rowContext(row, column) {
+	const about = rowAbout(state.page.columns, state.page.rows[row], state.page.columns[column]?.key);
 	return { ...(about ? { about } : {}), view: definitionOf(state), at: actions.globalRowNumber(row) };
 }
 

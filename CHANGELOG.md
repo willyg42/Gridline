@@ -325,6 +325,15 @@ tags.
 
 ### Fixed
 
+- Sorting a pivot from a value under a column (Dec 2025) puts the rows in
+  order of that column's values, and the banner names the column.
+- An overdue note's corner marker is red.
+- A note's row label starts with the note's own cell when it names the row
+  (Restaurant R1149), so notes on different cells of one row are told apart.
+- A long column heading no longer wraps onto a second line: it ends in "…"
+  and its sort arrow always shows.
+- In the one-line status strip, the warehouse size and credits detail shortens
+  first, so "Full source table" and "Demo data" stay whole on narrower screens.
 - A new pivot with no fields no longer shows the data sheet's first cell in
   the formula bar and name box.
 - Unique rows on columns that never repeat says there are no duplicates, and

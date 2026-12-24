@@ -83,6 +83,8 @@ test("a note keeps which row it is about, and the rows its place is counted in",
 	const values = { order_id: "ORD-1", net_sales: 18500, business_date: "2026-10-27", margin: "x", region: "Central", restaurant: "R1001" };
 	assert.equal(rowAbout(columns, values), "Order ID ORD-1 · Business date 2026-10-27 · Region Central", "names, not amounts or calculated columns, three at most");
 	assert.equal(rowAbout(columns, { region: " " }), "", "blank values are skipped");
+	assert.equal(rowAbout(columns, values, "restaurant"), "Restaurant R1001 · Order ID ORD-1 · Business date 2026-10-27", "a note on a restaurant names it first");
+	assert.equal(rowAbout(columns, values, "net_sales"), "Order ID ORD-1 · Business date 2026-10-27 · Region Central", "an amount still does not name the row");
 	const view = { sort: "net_sales", direction: "desc", thenBy: [], search: "", searchColumns: [], filters: [{ column: "labor_pct", operator: "greater_than", value: "0.32" }], unique: false };
 	const note = storedNote({ text: "Check", about: "Order ID ORD-1", view, at: 5 });
 	assert.deepEqual(note, { text: "Check", owner: "", status: "open", about: "Order ID ORD-1", view, at: 5 });
