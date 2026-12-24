@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
-	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout, barColor, targetColoured,
+	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -105,7 +105,7 @@ test("a target line runs across the plot at its amount, and the axis stretches t
 	assert.equal(line.x1, scale.plot.left);
 	assert.equal(line.x2, scale.width - scale.plot.right);
 	assert.equal(line.label.text, "Target 100");
-	const money = data({ config: { type: "line", showLegend: false, target: 25000 }, measure: { format: "currency", decimals: null } });
+	const money = data({ config: { type: "line", showLegend: false, target: 25000 }, measure: { format: "currency", decimals: null }, series: [{ label: "Sales", path: [], values: [18000, 21000] }] });
 	assert.equal(targetLine(money, cartesianScale(size, money)).label.text, "Target $25K");
 });
 
@@ -598,4 +598,32 @@ test("a line's markers are left out where its points sit closer than a marker", 
 test("axis ticks close together get the decimals that tell them apart", () => {
 	const texts = axisTickTexts([3380000, 3390000, 3400000, 3410000], { function: "count" });
 	assert.equal(new Set(texts).size, 4, texts.join(" "));
+});
+
+test("a target far from every value is left off the axis, and the chart says so", () => {
+	// Regional values near 120 under a target for all regions together.
+	const regional = (config) => data({ config: { type: "line", showLegend: true, ...config }, series: [{ label: "Central", path: [], values: [110, 120] }, { label: "West", path: [], values: [115, 130] }] });
+	const far = regional({ target: 705 });
+	assert.equal(targetOutside(far), "above");
+	assert.equal(targetLine(far, cartesianScale(size, far)), null, "no line drawn");
+	assert.ok(cartesianScale(size, far).maximum < 200, "the axis fits the values, not the target");
+	assert.match(truncationText(far), /^Target 705 is above every value, so it is not drawn$/);
+	const near = regional({ target: 125 });
+	assert.equal(targetOutside(near), "");
+	assert.ok(targetLine(near, cartesianScale(size, near)));
+	assert.equal(targetOutside(regional({ target: -900 })), "below");
+	// Bars stand on zero, so a target a few times the tallest bar still shows.
+	assert.equal(targetOutside(data({ config: { type: "bar", target: 100 } })), "");
+	assert.equal(targetOutside(data({ config: { type: "bar", target: 500 } })), "above");
+	// With an axis set by hand, the target shows when it is inside that range.
+	assert.equal(targetOutside(regional({ target: 705, axisMin: 600, axisMax: 720 })), "");
+	assert.equal(targetOutside(regional({ target: 705, axisMax: 700 })), "above");
+});
+
+test("values cut off by an axis set by hand are counted and named in the note", () => {
+	const set = data({ config: { type: "line", showLegend: true, axisMin: 15, axisMax: 35 } });
+	assert.equal(beyondBounds(set), 2, "10 below the minimum, 40 above the maximum");
+	assert.equal(truncationText(set), "2 values are outside the axis range set for this chart · clear Minimum and Maximum to fit them");
+	assert.equal(beyondBounds(data({ config: { type: "line", axisMin: 0 } })), 0);
+	assert.equal(beyondBounds(data()), 0, "an automatic axis fits every value");
 });

@@ -513,6 +513,11 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- At 1400 pixels wide, note where the Pivot button sits, then search for
+  `Central`: Matching rows appears in the line above and the toolbar does not
+  move. Choose a saved view with a long name: the Views button keeps its width
+  and the name is cut short. Changing the chart type in the chart dialog keeps
+  the Chart type box in place.
 - Unique rows with every column shown, Order ID included, asks first, then
   shows each row once with Rows 1 (the count tile 1,248,395,172); a filter of
   Rows greater than 1 leaves none.
@@ -545,7 +550,9 @@ happen. Anything else is a finding.
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
   the panel on the same worksheet. In a window about 1000 pixels wide, with the
   panel open, the prompt wraps and its button is in view without scrolling.
-  Remove pivot after a build: the rows return.
+  Remove pivot after a build: the rows return, and the message says Ctrl+Z
+  puts it back. Ctrl+Z in the grid brings back the same pivot; Ctrl+Shift+Z
+  removes it again.
   Type in Search fields, close the panel and open it again: the search is empty
   and every field is listed.
 
@@ -593,6 +600,12 @@ happen. Anything else is a finding.
   Grouped by Year it says no year is covered in full and shows them as before.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Pivot Region then Business date by month with Sum of Net sales and Sum of
+  Transactions, then a line chart of both with a target of `9,000,000,000,000`:
+  the months run along the axis with a line per region and value ("Central ·
+  Sum of Net sales"), no target line, and a note that Target $9T is above
+  every value. Set Minimum `600,000,000,000`: the note counts the values
+  outside the axis range.
 - Rows Region, Sum of Net sales, a bar chart with a target between the largest
   and smallest region and Color bars by target ticked: the regions at or above
   it are green, the rest red, the legend reads "At or above target" and "Below

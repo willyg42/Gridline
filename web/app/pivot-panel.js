@@ -10,6 +10,7 @@ import { announce } from "./announce.js";
 import { recordRun } from "./run-history.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
+import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { rowsInWords } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
@@ -942,7 +943,46 @@ async function applyPivot({ keepOpen = false } = {}) {
 	loadPivot();
 }
 
+// pivotSnapshot is what removing a pivot takes away, for Ctrl+Z to put back.
+function pivotSnapshot() {
+	return { pivot: structuredClone(state.pivot), pivotSheet: Boolean(activeConnectedTable()?.pivotSheet), collapsed: [...(state.pivotCollapsed || [])] };
+}
+
+// clearPivot removes the pivot (Clear pivot, Remove pivot). It goes on the
+// undo stack with the edits, sorts and layout changes, so Ctrl+Z brings it
+// back as it was.
 function clearPivot() {
+	const before = pivotSnapshot();
+	removePivot();
+	if (!pivotHasFields(before.pivot)) return;
+	pushAction(state.editUndo, { label: "Remove pivot", domain: "pivot", previous: before, next: pivotSnapshot() }, editHistoryLimit);
+	state.editRedo = [];
+	actions.showToast("Pivot removed · Ctrl+Z puts it back");
+}
+
+const pivotHasFields = (pivot) => Boolean(pivot?.rows?.length || pivot?.columns?.length || pivot?.measures?.length);
+
+// restorePivot puts a remembered pivot back (undo and redo of removing it).
+export function restorePivot(snapshot) {
+	if (!pivotHasFields(snapshot.pivot)) {
+		removePivot();
+		return;
+	}
+	clearTimeout(liveTimer);
+	state.pivotController?.abort();
+	state.pivot = structuredClone(snapshot.pivot);
+	state.pivotResult = null;
+	state.pivotDraft = null;
+	state.pivotCollapsed = new Set(snapshot.collapsed || []);
+	const table = activeConnectedTable();
+	if (table) table.pivotSheet = snapshot.pivotSheet;
+	clearPivotSelection();
+	actions.persistWorkbook();
+	actions.render();
+	loadPivot();
+}
+
+function removePivot() {
 	// Chart settings describe the pivot that is going away.
 	closeOtherPanels("pivot");
 	clearTimeout(liveTimer);

@@ -43,6 +43,8 @@ export function renderViewsMenu() {
 	const views = tableViews(table);
 	const shown = currentView(views, onScreen(), chosen.get(table?.id));
 	elements.viewsMenuLabel.textContent = shown ? shown.name : "Views";
+	// The button keeps its width; the whole name is on hover.
+	elements.viewsMenuLabel.title = shown ? shown.name : "";
 	elements.viewsMenuButton.classList.toggle("active", Boolean(shown));
 	if (!elements.viewsMenu.open) return;
 	elements.savedViewsList.replaceChildren(...views.map((view) => {

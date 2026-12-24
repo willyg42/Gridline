@@ -45,8 +45,9 @@ the source table.
   name, so one worksheet can hold several ways of looking at its table
   (*Southeast DM*, *Over 30% labor*, *Last week*). **Save current view…** names
   it; choosing a view from the menu reads its rows, as any sort or filter
-  change does, and Ctrl+Z goes back. The button shows the view on screen, and
-  goes back to *Views* when you change the rows. **Update** saves what is on
+  change does, and Ctrl+Z goes back. The button shows the view on screen (a
+  long name is cut short, with the whole name on hover, so the buttons beside
+  it stay put), and goes back to *Views* when you change the rows. **Update** saves what is on
   screen into the view, and **Rename** and **Delete** (with Undo) manage it;
   **Show all rows** clears the sort, filters and search. A table keeps up to 20
   views, saved with the workbook and copied when its worksheet is duplicated.
@@ -90,7 +91,9 @@ the source table.
   column into the middle of an open group adds it to the group, and dragging it
   away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
-  applies, **Matching rows** counts the rows it selects when you ask. A count
+  applies, **Matching rows** counts the rows it selects when you ask. The line
+  of figures stays on one line, shortening its details, so the toolbar below
+  it does not move when Matching rows appears. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
   app is restarted). Adding or changing a calculated column keeps the count
@@ -736,6 +739,9 @@ starts it again.
   cover the whole filtered table.
 - Pivots update as you change fields; turn that off with Update automatically.
   Very large tables start with it off.
+- **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
+  pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
+  collapsed groups included, and Ctrl+Shift+Z takes it away again.
 - Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
   click, and filter rows by a threshold. Clicking a total's heading sorts
   largest first, then smallest first, then not at all; **Default row order**
@@ -784,7 +790,8 @@ starts it again.
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
-across the weeks. Titles, legends, labels and widths are saved;
+across the weeks; with several values (sales and its moving average), a line
+for each value of each region, such as *Central · Sum of Net sales*. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart keeps
 the values it plots when the pivot's values are reordered, others are added,
 or fields are added (Sum of Net sales and the same sum as a moving average stay
@@ -841,7 +848,11 @@ at zero.
 - **Target line**, on bar, horizontal bar, stacked bar and line charts, draws
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
-  the axis always reaches it. Leave the box empty for no line.
+  the axis reaches it, unless it is so far from the values that they would be
+  squashed against one edge (a target for all regions on a chart split by
+  region): then it is not drawn and a note under the chart says so. With a
+  Minimum or Maximum set, a target inside that range is drawn. Leave the box
+  empty for no line.
 - **Color bars by target**, on bar and horizontal bar charts with a target,
   draws the bars at or above the target in green and those below it in red,
   with a legend naming both. Pointing at a bar says how far it is from the
@@ -853,7 +864,9 @@ at zero.
   axis starts at zero unless every value is above five sixths of the largest,
   so a line with a low week or a lower prior year starts at zero; type a
   minimum such as `600,000,000,000` to spread it out. Values beyond a bound
-  stop at the edge of the plot. A minimum must be below the maximum.
+  stop at the edge of the plot, and a note under the chart counts them, so a
+  range set for all regions does not quietly flatten a chart split by region.
+  A minimum must be below the maximum.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the
