@@ -192,6 +192,10 @@ tags.
 
 ### Fixed
 
+- Chart axes leave out a phrase every category starts with, such as "Week of",
+  so week labels read "Oct 26, 2026" instead of being cut to "Week of Oct 26…".
+- **Copy as picture** says it is copying straight away, and explains when the
+  browser has not finished after a few seconds, instead of giving no answer.
 - A formula over a currency or percent column, such as `=SUM(E:E)` typed in a
   text column, shows its answer in that format (`$36,827,864,511,351.40`)
   instead of a bare number; a count (`=COUNT(E:E)`) stays a plain number, and
