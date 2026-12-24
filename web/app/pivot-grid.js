@@ -681,8 +681,12 @@ export function renderPivotGrid() {
 
 // followedWorksheetName is the name of the worksheet whose search and filters the
 // open pivot worksheet follows, or "" when it has its own.
+// followedWorksheetName is the worksheet whose search and filters the pivot
+// follows, or "": none while it has its own (the bar above offers to follow
+// again), so the banner and that bar never say both.
 function followedWorksheetName() {
-	const id = activeConnectedTable()?.followsWorksheetId;
+	const table = activeConnectedTable();
+	const id = table?.followPaused ? "" : table?.followsWorksheetId;
 	return id ? state.worksheets.find((sheet) => sheet.id === id)?.name || "" : "";
 }
 

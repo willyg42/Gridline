@@ -9,7 +9,7 @@ const find = (items, id) => items.find((entry) => entry?.id === id);
 
 test("a header offers sorting, filtering, layout, totals and calculated columns", () => {
 	const items = contextMenuItems(context({ partial: true }));
-	assert.equal(ids(items), "copy - sort-asc sort-desc - filter - hide freeze - group - statistics - calculated-add validation");
+	assert.equal(ids(items), "copy - sort-asc sort-desc - filter - fit hide freeze - group - statistics - calculated-add validation");
 	assert.equal(find(items, "sort-asc").label, "Sort smallest to largest");
 	assert.equal(find(items, "statistics").label, "Total all rows");
 });

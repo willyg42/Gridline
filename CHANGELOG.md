@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A column heading's right-click menu has **Fit column width**, as a
+  double-click on its edge does.
+- A pivot with its own search and filters no longer also says "Search and
+  filters follow Worksheet 1" in its banner.
 - An export record names its pivot values in its Value columns line ("sum of
   Net sales as % of sum of Target sales from SALES_TARGETS", not "value 1 as %
   of value 2") and a compared table's fields as the grid does ("Month
