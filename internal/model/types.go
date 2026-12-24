@@ -111,6 +111,29 @@ type ExactRowCounter interface {
 	ExactRowCount(context.Context, string) (int64, error)
 }
 
+// Where an exact count came from, for the Query history.
+const (
+	// CountFromQuery: a query ran for it; QueryID names it.
+	CountFromQuery = "query"
+	// CountFromEarlier: an earlier count of this session, by QueryID.
+	CountFromEarlier = "earlier"
+	// CountFromMetadata: the table's metadata, with no query.
+	CountFromMetadata = "metadata"
+)
+
+// ExactRowCount is a count with where it came from.
+type ExactRowCount struct {
+	Rows    int64
+	QueryID string
+	Basis   string
+}
+
+// DescribedRowCounter is an ExactRowCounter that can also say where the count
+// came from; providers that cannot are listed without it.
+type DescribedRowCounter interface {
+	DescribedRowCount(context.Context, string) (ExactRowCount, error)
+}
+
 type ExactCountStatus struct {
 	State        string     `json:"state"`
 	Rows         *int64     `json:"rows,omitempty"`

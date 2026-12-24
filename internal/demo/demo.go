@@ -216,6 +216,12 @@ func (Provider) ExactRowCount(_ context.Context, source string) (int64, error) {
 	return t.rowCount(), nil
 }
 
+// DescribedRowCount: a demo table's size is fixed, read as from its metadata.
+func (provider Provider) DescribedRowCount(ctx context.Context, source string) (model.ExactRowCount, error) {
+	rows, err := provider.ExactRowCount(ctx, source)
+	return model.ExactRowCount{Rows: rows, Basis: model.CountFromMetadata}, err
+}
+
 // Databases lists the single demo database, so the demo uses the same
 // database-then-table selection as a live connection.
 func (Provider) Databases(context.Context) ([]string, error) {

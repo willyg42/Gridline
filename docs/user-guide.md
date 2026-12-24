@@ -1285,6 +1285,11 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
+  A count of all rows says where it came from: the query that counted (its
+  time and query ID), *counted earlier this session* (with the earlier
+  query's ID), *from table metadata, no query* (the demo), or *background
+  count, finished 11:02 AM* where counts run in the background. A background
+  count still running is not listed until it finishes.
   **All worksheets** lists the whole workbook's runs together, newest first,
   each under its worksheet's name, with **Go to worksheet** for those on other
   sheets; **This worksheet** goes back to the sheet's own.

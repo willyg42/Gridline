@@ -68,10 +68,10 @@ export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}
 // recordQuestion lists a question asked of Snowflake about the table on
 // screen, with the search and filters it was asked under.
 // A question that failed carries its message in `failed`.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed }) {
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt }) {
 	const id = tableId();
 	if (!id || !question) return;
-	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(failed ? { failed: String(failed).slice(0, 300) } : {}) };
+	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}) };
 	state.runHistory.set(id, withRun(listFor(id), run));
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }

@@ -666,6 +666,9 @@ happen. Anything else is a finding.
 - On a Region × month pivot, click an indented month label: the selection
   box sits on it. Press Shift+F2: a message says notes go on values, and stays
   while you read it.
+- Open **Query history** after the table loads: "Count of all rows" reads
+  "from table metadata, no query" in the demo, with no time or credits. On a
+  Snowflake table it has the counting query's ID.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

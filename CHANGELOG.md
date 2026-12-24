@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- Query history's "Count of all rows" says where the count came from: the
+  counting query's time and ID, an earlier count of the session, the table's
+  metadata, or a background count and when it finished. Before this, the
+  entry had no query ID and an estimate of credits that were not spent.
 - In a narrower window the status strip under the title wraps onto a second
   line instead of cutting its notes short ("Full source tab…"), and the
   toolbar's "Refreshed 11:00 AM" is no longer cut off below 1480 px.
