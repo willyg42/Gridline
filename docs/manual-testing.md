@@ -244,6 +244,16 @@ happen. Anything else is a finding.
   row, a Region filter leaves 13, and a pivot by Region sums each region's
   months. Column statistics on it says "not available on the Sales targets
   demo table".
+- Pivot Region by Sum of Net sales, then **Compare with** SALES_TARGETS: Target
+  sales and Target transactions are listed and the panel says "Matched: Region
+  with Region." Tick Target sales and apply: each region shows its sales and
+  target, and the banner says "compared with SALES_TARGETS". Add Business date
+  by month to Columns and show Net sales as the % difference from Sum of Target
+  sales: whole months land within a few percent, marked F or U, and the partial
+  first and last months fall short. Add Status to Rows: the panel says
+  "SALES_TARGETS has no Status field" and the targets go blank. Choose **No
+  other table**: the target values come off. Save and reopen the workbook: the
+  comparison is kept.
 - Changing the page size changes the footer text and the rows loaded.
 
 ### 4.2 Selection and keyboard

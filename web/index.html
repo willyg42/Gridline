@@ -357,7 +357,13 @@
 		  </div>
 		  <label class="pivot-search"><span>⌕</span><input id="pivotFieldSearch" type="search" placeholder="Search fields" autocomplete="off"></label>
 		  <div class="pivot-builder">
-			<section><strong>Available fields</strong><div class="pivot-fields" id="pivotFields"></div></section>
+			<section><strong>Available fields</strong><div class="pivot-fields" id="pivotFields"></div>
+			  <div class="pivot-other-table">
+				<label>Compare with <select id="pivotOtherSource"><option value="">No other table</option></select></label>
+				<div class="pivot-fields" id="pivotOtherFields"></div>
+				<p class="pivot-other-hint" id="pivotOtherHint" role="status"></p>
+			  </div>
+			</section>
 			<div class="pivot-wells">
 			  <section><strong>Rows</strong><span>Up to four</span><div class="pivot-drop-zone" id="pivotRows" data-axis="rows"></div></section>
 			  <section><strong>Columns</strong><span>Up to three</span><div class="pivot-drop-zone" id="pivotColumns" data-axis="columns"></div></section>

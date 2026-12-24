@@ -665,6 +665,13 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-field { cursor: grab; }
 .pivot-field span, .pivot-axis-field span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pivot-field button, .pivot-axis-field button { border: 0; border-radius: 5px; background: var(--grey-95-3); color: var(--blue-41); font-size: 8px; }
+.pivot-other-table { display: grid; gap: var(--space-1); margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line-strong); font-size: 9px; }
+.pivot-other-table label { display: grid; gap: var(--space-half); font-weight: 600; }
+.pivot-other-table .pivot-fields { max-height: 120px; margin-top: 0; }
+.pivot-other-table .pivot-fields:empty { display: none; }
+.pivot-other-table .pivot-field { cursor: default; }
+.pivot-other-hint { margin: 0; color: var(--muted); }
+.pivot-other-hint:empty { display: none; }
 .pivot-wells { display: grid; gap: var(--space-2); }
 .pivot-wells section { position: relative; }
 .pivot-wells section > button { float: right; border: 0; background: transparent; color: var(--blue-text); font-size: 9px; font-weight: 700; }
