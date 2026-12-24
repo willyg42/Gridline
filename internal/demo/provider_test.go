@@ -52,7 +52,7 @@ func tally(match func(map[string]any) bool, key string) (rows int64, sum, low, h
 	return
 }
 
-func TestCatalogDescribesTheOneDemoTable(t *testing.T) {
+func TestCatalogDescribesTheDemoTables(t *testing.T) {
 	provider := Provider{}
 	ctx := context.Background()
 	databases, _ := provider.Databases(ctx)
@@ -61,7 +61,8 @@ func TestCatalogDescribesTheOneDemoTable(t *testing.T) {
 	}
 	for _, name := range []string{"DEMO", "demo"} {
 		sources, err := provider.SourcesIn(ctx, name)
-		if err != nil || len(sources) != 1 || sources[0].Identifier != demoSource {
+		// The restaurant table, then the small targets table compared with it.
+		if err != nil || len(sources) != 2 || sources[0].Identifier != demoSource || sources[1].Identifier != targetsSource.Identifier {
 			t.Fatalf("%s: sources = %v err = %v", name, sources, err)
 		}
 	}

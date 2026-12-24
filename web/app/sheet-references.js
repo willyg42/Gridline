@@ -7,7 +7,7 @@
 // so it is #REF!. Pure functions over plain workbook data.
 import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReference } from "./globals.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { pivotGridValue } from "./pivot-values.js";
+import { getPivotData, pivotGridValue } from "./pivot-values.js";
 
 // pivotRange is the values of a block of a drawn pivot, row by row; whole
 // columns (B:B) cover the pivot's rows.
@@ -80,7 +80,7 @@ function pivotCellValue(grid, row, column) {
 // into their pivot sheets when `pivotValues(worksheet)` gives a drawn pivot's
 // grid. `stack` carries the cells being worked out, so a loop between sheets
 // is #CYCLE!.
-export function sheetReader(worksheets, { pivotValues = null } = {}) {
+export function sheetReader(worksheets, { pivotValues = null, pivotData = null } = {}) {
 	const pivotGrid = (worksheet) => (pivotValues && isPivotWorksheet(worksheet) ? { grid: pivotValues(worksheet) } : null);
 	const reader = {
 		reference(sheetName, reference, stack = new Set()) {
@@ -118,6 +118,13 @@ export function sheetReader(worksheets, { pivotValues = null } = {}) {
 			}
 			return values;
 		},
+		// pivotData answers GETPIVOTDATA from a pivot sheet's drawn values.
+		pivotData(sheetName, valueName, pairs) {
+			const worksheet = findWorksheet(worksheets, sheetName);
+			if (!worksheet || !isPivotWorksheet(worksheet) || !pivotData) return "#REF!";
+			const drawn = pivotData(worksheet);
+			return drawn ? getPivotData(drawn, valueName, pairs) : "#N/A";
+		},
 		cell(sheetName, table, row, letter, stack) {
 			const key = cellKey(row, letter);
 			const formula = table.formulas?.[key];
@@ -131,6 +138,7 @@ export function sheetReader(worksheets, { pivotValues = null } = {}) {
 					range: (start, end) => reader.range(sheetName, start, end, stack),
 					sheetReference: (otherSheet, reference) => reader.reference(otherSheet, reference, stack),
 					sheetRange: (otherSheet, start, end) => reader.range(otherSheet, start, end, stack),
+					pivotData: (otherSheet, valueName, pairs) => reader.pivotData(otherSheet, valueName, pairs),
 				});
 			} finally {
 				stack.delete(stackKey);

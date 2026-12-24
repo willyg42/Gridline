@@ -12,6 +12,12 @@ the source table.
 
 - Choose a table by typing part of its name, or pick a recent one. Tables and
   views do not need a primary key.
+- The demo data has two tables. **RESTAURANT_PERFORMANCE** holds 1.2 billion
+  sales rows. **SALES_TARGETS** is a small planning table: each region's target
+  sales and transactions for each month the sales cover. Opened on its own,
+  SALES_TARGETS browses, sorts, filters and pivots like any table. Column
+  statistics, whole-column totals, unique rows, find and export cover only the
+  large table, and say so.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
@@ -682,6 +688,26 @@ starts it again.
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.
+- **Comparing with another table.** Under the fields, **Compare with** lists
+  the other tables in the same database, such as a table of targets or a
+  budget. Choose one and its number fields are listed; tick one to add its sum
+  as a value beside this table's values, named for it (Sum of Target sales).
+  Each row and column field of the pivot is matched to a field of the same name
+  in the other table; a date by month, quarter or year matches the other
+  table's date field even under another name (Business date by month with
+  Month). The panel says what was matched. Filters on a field both tables have
+  narrow both, so West's sales sit beside West's target. Each table is
+  summarized by its own pivot query, at most the pivot's cell limit, and the
+  two are lined up in the browser by their field values, with no join. A
+  combination only the other table has, such as a target for a month with no
+  sales, gets a row of its own. When a pivot field has no match (Status in a
+  targets table), the other table's values are left blank and the banner and
+  panel say which field. Values from the other table can be compared with
+  **Show values as**, for example sales as the % difference from the target.
+  They cannot be ranked by, or limited with **Only rows where**. Search applies
+  only to this table. One other table at a time; choosing **No other table**
+  takes its values off. A partial first or last month is not like for like
+  with a whole month's target.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
   other field a Count of its non-blank values. A field dragged from Rows or
   Columns moves.
@@ -852,6 +878,20 @@ desktop app, after **File › Save**, it autosaves to that file.
   The values are not saved with the workbook, so after the workbook opens a
   reference shows #N/A until its pivot sheet has been opened once. A cell
   beside the pivot is empty. Calculated columns do not read pivots.
+- **GETPIVOTDATA** reads a pivot value by what it is rather than where it
+  sits, so a summary keeps the right number when the pivot is rearranged,
+  sorted or gains rows:
+  `=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West", "Business date", "Jan 2026")`.
+  The first argument is the value's heading or name. The second is any cell of
+  the pivot's sheet. Then come field and item pairs, the item written as the
+  pivot shows it (Jan 2026) or as stored (2026-01-01), ignoring case and in any
+  order. A field left out is totalled, as in the pivot's subtotals and totals:
+  with only Region it is the region's total, and with no fields the grand
+  total. It returns the value the pivot shows, so a value shown as a %
+  difference returns that percentage. A combination the pivot does not show
+  (a collapsed row, a Top 10 rule, past the cell limit) is #REF!. As with
+  `=Pivot!B2`, it is #N/A until the pivot's sheet has been opened since the
+  workbook opened.
 - A calculated column can look up in a blank sheet, so every row of the table
   gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
   or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.

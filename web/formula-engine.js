@@ -926,10 +926,34 @@
 					return errorValue;
 				}
 			};
+			// GETPIVOTDATA(value_name, Pivot!A1, [field1, item1, …]) reads a value of
+			// the pivot on another sheet by its field items, not by where it sits.
+			// Only the sheet of the second argument is used, as in other spreadsheets.
+			const parsePivotData = () => {
+				const valueName = parseExpression();
+				consume("punctuation", ",");
+				const token = current();
+				if (token?.type !== "sheetcell" && token?.type !== "sheetrange") throw new Error("#REF!");
+				position += 1;
+				const items = [];
+				while (at(",")) {
+					consume("punctuation", ",");
+					items.push(parseExpression());
+				}
+				consume("punctuation", ")");
+				if (items.length % 2) throw new Error("#VALUE!");
+				if (!resolvers.pivotData) throw new Error("#REF!");
+				const pairs = [];
+				for (let index = 0; index < items.length; index += 2) pairs.push([items[index], items[index + 1]]);
+				const value = resolvers.pivotData(token.sheet, valueName, pairs);
+				if (value === "#REF!" || value === "#N/A") throw new Error(value);
+				return value;
+			};
 			const parseFunction = () => {
 				const name = consume("identifier").value.toUpperCase();
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
+				if (name === "GETPIVOTDATA") return parsePivotData();
 				// ISNUMBER of one cell asks the grid, which knows the columns that hold numbers.
 				// A LET name for one cell, and brackets around the cell, are looked through.
 				if (name === "ISNUMBER" && resolvers.isNumber) {

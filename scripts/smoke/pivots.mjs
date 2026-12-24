@@ -66,6 +66,51 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("compares a pivot with the sales targets table, by region and by month", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales').querySelector('input[type=checkbox]').click();
+			return true;
+		})()`);
+		await page.until("[...$('pivotOtherSource').options].some((o) => o.value === 'DEMO.PUBLIC.SALES_TARGETS')", "the targets table offered to compare with");
+		await page.eval("$('pivotOtherSource').value = 'DEMO.PUBLIC.SALES_TARGETS'; fire($('pivotOtherSource'), 'change'); true");
+		await page.until("[...$('pivotOtherFields').querySelectorAll('.pivot-field')].some((f) => f.textContent === 'Target sales')", "the targets table's number fields");
+		const fields = await page.eval("[...$('pivotOtherFields').querySelectorAll('.pivot-field')].map((f) => f.textContent)");
+		assert(JSON.stringify(fields) === JSON.stringify(["Target sales", "Target transactions"]), `only its number fields are listed: ${fields}`);
+		await page.until("$('pivotOtherHint').textContent === 'Matched: Region with Region.'", "the matched field named");
+		await page.eval("[...$('pivotOtherFields').querySelectorAll('.pivot-field')].find((f) => f.textContent === 'Target sales').querySelector('input').click(); $('applyPivotButton').click(); true");
+		await page.until("/Sum of Target sales/.test($('gridHead').textContent) && /compared with SALES_TARGETS/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody tr').length >= 6", "Net sales beside Target sales, by region");
+		const cells = await page.eval("[...document.querySelectorAll('#gridBody tr')].filter((tr) => !tr.classList.contains('pivot-total-row')).map((tr) => [...tr.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
+		assert(cells.length === 6 && cells.every((row) => row.length === 2 && row.every((text) => /\$[\d,]+/.test(text))), `each region has its sales and its target: ${JSON.stringify(cells)}`);
+		// By month, and as the % difference from the target.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueShowAs').value = 'percentDiffFromValue'; fire($('pivotValueShowAs'), 'change'); await wait(20);
+			const compare = $('pivotValueCompare'); compare.value = [...compare.options].find((o) => o.text === 'Sum of Target sales').value; fire(compare, 'change');
+			$('pivotValueDialog').close(); await wait(30);
+			return true;
+		})()`);
+		await page.until("$('pivotOtherHint').textContent === 'Matched: Region with Region, Business date (month) with Month.'", "the month matched with the targets' Month");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("/Nov 2025 · Sum of Net sales \\(% difference from Sum of Target sales\\)/.test($('gridHead').textContent)", "each month's sales as the % difference from its target", 30000);
+		// The first and last months are partial, so short of a whole month's target; the rest land near it.
+		const variances = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].flatMap((tr) => [...tr.querySelectorAll('td.pivot-value')].filter((td, index) => index % 2 === 0).map((td) => Number.parseFloat(td.textContent.replace('\\u2212', '-'))))");
+		const near = variances.filter((value) => Math.abs(value) <= 5);
+		assert(near.length >= 60 && near.some((value) => value > 0) && near.some((value) => value < 0), `whole months land within a few percent of target, some over and some under: ${variances.slice(0, 14)}`);
+		// A field the targets do not have leaves their values blank, and says why.
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); return true; })()`);
+		await page.until("$('pivotOtherHint').textContent.startsWith('SALES_TARGETS has no Status field')", "the unmatched field named in the panel");
+		await page.eval("$('pivotOtherSource').value = ''; fire($('pivotOtherSource'), 'change'); true");
+		assert(await page.eval("(async () => !(await import('/app/state.js')).state.pivotDraft.measures.some((measure) => measure.from))()"), "choosing no other table takes its values off");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("subtotals a pivot cut short from the warehouse, an average too", async () => {
 		// Status by day runs to far more rows than a pivot shows, so its
 		// statuses are not added up from the rows shown but come from Snowflake.
@@ -947,6 +992,15 @@ export async function run(page, baseUrl) {
 		const read = await page.eval("({ value: cellText(0, 0), count: cellText(2, 0) })");
 		assert(Math.abs(number(read.value) - pivot.first) < 1, `=${pivot.name}!B${row} is the pivot's first value: ${read.value} (${pivot.first})`);
 		assert(number(read.count) >= 7, `COUNT over the pivot's value column counts its values and total: ${read.count}`);
+		// GETPIVOTDATA names the value and its region rather than an address.
+		await enter(3, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1, "Region", ${JSON.stringify(pivot.firstLabel)})`);
+		await enter(4, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1)`);
+		await enter(5, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1, "Region", "Atlantis")`);
+		await page.until("cellText(3, 0) !== '' && cellText(4, 0) !== '' && cellText(5, 0) !== ''", "the GETPIVOTDATA cells");
+		const looked = await page.eval("({ region: cellText(3, 0), grand: cellText(4, 0), missing: cellText(5, 0) })");
+		assert(Math.abs(number(looked.region) - pivot.first) < 1, `GETPIVOTDATA finds ${pivot.firstLabel}'s sales: ${looked.region} (${pivot.first})`);
+		assert(number(looked.grand) > number(looked.region) * 5, `with no fields it is the grand total: ${looked.grand}`);
+		assert(looked.missing === "#REF!", `a region the pivot does not show is #REF!: ${looked.missing}`);
 		// After a reload the pivot has not been drawn: #N/A until its sheet is opened.
 		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
 		await page.reload();

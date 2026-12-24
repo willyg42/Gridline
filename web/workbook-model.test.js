@@ -451,6 +451,22 @@ test("a pivot that leaves partial periods out keeps the choice", () => {
 	assert.equal(load(false), undefined);
 });
 
+test("keeps the other table a pivot value comes from, for a plain summary", () => {
+	const workbook = normalizeWorkbook({ version: 2, worksheets: [{ objects: [{
+		id: "t", type: "connectedTable", source: "DB.SCHEMA.SALES",
+		view: { pivot: { rows: ["region"], columns: [], measures: [
+			{ function: "sum", column: "target_sales", from: "DB.SCHEMA.TARGETS", name: "Sum of Target sales" },
+			{ function: "ratio", column: "a", denominator: "b", from: "DB.SCHEMA.TARGETS" },
+			{ function: "sum", column: "x", from: 7 },
+		] } },
+	}] }] }, sequentialIDs());
+	assert.deepEqual(connectedTableForWorksheet(workbook.worksheets[0]).view.pivot.measures, [
+		{ function: "sum", column: "target_sales", from: "DB.SCHEMA.TARGETS", name: "Sum of Target sales" },
+		{ function: "ratio", column: "a", denominator: "b" },
+		{ function: "sum", column: "x" },
+	]);
+});
+
 test("a saved zoom is kept when it is a whole percentage from 50 to 200, otherwise 100", () => {
 	const zoomOf = (zoom) => {
 		const workbook = normalizeWorkbook({ activeId: "sheet-1", worksheets: [{ id: "sheet-1", name: "Zoomed", source: "PROD.ANALYTICS.ORDERS", view: { zoom } }] }, sequentialIDs());

@@ -79,6 +79,9 @@ func loadCycles() {
 // Totals answers as Snowflake would, with a query ID, so the Query history can
 // trace a demo whole-column total like any other question.
 func (provider Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	if small, err := isSmallTable(spec.Source); err != nil || small {
+		return model.Totals{}, smallTableError(err)
+	}
 	totals, err := provider.totals(ctx, spec, request)
 	if err == nil && !totals.Unavailable && totals.QueryID == "" {
 		totals.QueryID = "demo-totals"
@@ -133,6 +136,9 @@ func (Provider) totals(ctx context.Context, spec model.QuerySpec, request model.
 // repeating cycle. A filtered or searched view, or another column, is not
 // ranked beyond the loaded rows.
 func (Provider) Rank(_ context.Context, spec model.QuerySpec, request model.RankRequest) (model.RankResult, error) {
+	if small, err := isSmallTable(spec.Source); err != nil || small {
+		return model.RankResult{}, smallTableError(err)
+	}
 	cyclesOnce.Do(loadCycles)
 	result := model.RankResult{Rules: make([]model.RankAnswer, len(request.Rules))}
 	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 {

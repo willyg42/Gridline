@@ -238,6 +238,22 @@ happen. Anything else is a finding.
 - The header shows the table, the row count (labelled as exact or not), query
   time and freshness. The count says whether it is the whole table.
 - A new worksheet offers recent and starred tables.
+- The demo database lists RESTAURANT_PERFORMANCE and SALES_TARGETS. Open
+  SALES_TARGETS: 78 rows (six regions by 13 months) with Region, Month, Target
+  sales and Target transactions. Sorting Target sales largest first sorts every
+  row, a Region filter leaves 13, and a pivot by Region sums each region's
+  months. Column statistics on it says "not available on the Sales targets
+  demo table".
+- Pivot Region by Sum of Net sales, then **Compare with** SALES_TARGETS: Target
+  sales and Target transactions are listed and the panel says "Matched: Region
+  with Region." Tick Target sales and apply: each region shows its sales and
+  target, and the banner says "compared with SALES_TARGETS". Add Business date
+  by month to Columns and show Net sales as the % difference from Sum of Target
+  sales: whole months land within a few percent, marked F or U, and the partial
+  first and last months fall short. Add Status to Rows: the panel says
+  "SALES_TARGETS has no Status field" and the targets go blank. Choose **No
+  other table**: the target values come off. Save and reopen the workbook: the
+  comparison is kept.
 - Changing the page size changes the footer text and the rows loaded.
 
 ### 4.2 Selection and keyboard
@@ -696,7 +712,11 @@ happen. Anything else is a finding.
   Region, then on a blank sheet type `='Pivot'!B2` (the pivot's first value,
   as its name box names it), `=Pivot!A2` (Central) and `=COUNT(Pivot!B:B)`;
   reload and the first reads #N/A, with a hint to open the pivot's sheet; open
-  it, come back, and the values return. Fill the first `=Quotas!B4*2` down a row and it
+  it, come back, and the values return. On the same sheet
+  `=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")` is West's
+  value, it stays right after the pivot is sorted largest first, and with no
+  field pairs it is the grand total; "Atlantis" in place of West is #REF!.
+  Fill the first `=Quotas!B4*2` down a row and it
   reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
   type Central 500 and West 700 in D1:E2; on the table add a calculated column
   `=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)` (whole columns, read down
