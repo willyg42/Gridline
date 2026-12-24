@@ -22,6 +22,31 @@ export function blankSheetTable(worksheet) {
 	return table && isBlankSheetSource(table.source) ? table : null;
 }
 
+const columnNumber = (letters) => [...String(letters).replaceAll("$", "").toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+
+// lastUsedRow is the last row of a blank sheet with a value or a formula in
+// columns `first`..`last` (0-based), or 1 when they are empty.
+export function lastUsedRow(table, first, last) {
+	let row = 1;
+	for (const key of [...Object.keys(table?.values || {}), ...Object.keys(table?.formulas || {})]) {
+		const match = key.match(/^sheet:(\d+)\u001f([A-Z])$/);
+		if (!match) continue;
+		const column = match[2].charCodeAt(0) - 65;
+		if (column < Math.min(first, last) || column > Math.max(first, last)) continue;
+		if (table.values?.[key] === "" && !table.formulas?.[key]) continue;
+		row = Math.max(row, Number(match[1]));
+	}
+	return row;
+}
+
+// boundedColumns turns whole columns of a blank sheet (A:B) into the cells in
+// use (A1:B12), as a spreadsheet reads a whole column.
+export function boundedColumns(table, start, end) {
+	const from = start.replaceAll("$", "").toUpperCase();
+	const to = end.replaceAll("$", "").toUpperCase();
+	return [`${from}1`, `${to}${lastUsedRow(table, columnNumber(from), columnNumber(to))}`];
+}
+
 // sheetReader answers references into the blank sheets among `worksheets`. `stack`
 // carries the cells being worked out, so a loop between sheets is #CYCLE!.
 export function sheetReader(worksheets) {
@@ -36,6 +61,8 @@ export function sheetReader(worksheets) {
 		range(sheetName, start, end, stack = new Set()) {
 			const table = blankSheetTable(findWorksheet(worksheets, sheetName));
 			if (!table) throw new Error("#REF!");
+			// Whole columns (A:B) read from row 1 down to the last row used in them.
+			if (!/\d/.test(start) && !/\d/.test(end)) [start, end] = boundedColumns(table, start, end);
 			const from = parseCellReference(start);
 			const to = parseCellReference(end);
 			const values = [];

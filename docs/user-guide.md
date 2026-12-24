@@ -725,12 +725,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   and refresh are unavailable there.
 - A formula on any worksheet can read a blank sheet's cells by the sheet's
   name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
-  `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Put the name in single quotes
+  `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
+  `=XLOOKUP(A2, Quotas!A:A, Quotas!B:B)`, reading down to the last row used in
+  them. Put the name in single quotes
   when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
   no longer exists, shows #REF!. Cells on a worksheet that shows a table
   cannot be read from another worksheet yet.
 - A calculated column can look up in a blank sheet, so every row of the table
-  gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`.
+  gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
+  or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.
   The match ignores case, the first match wins, and the last argument is what
   a row not on the sheet gets (blank if left out). Each range can have up to
   1,000 cells. The sheet's values are sent with the query, so after changing

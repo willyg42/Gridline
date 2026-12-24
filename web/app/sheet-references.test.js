@@ -28,3 +28,12 @@ test("cells on a blank sheet are read, its formulas worked out, and a loop is #C
 	assert.equal(reader.reference("Nowhere", "A1"), "#REF!");
 	assert.throws(() => reader.range("Data", "A1", "A2"), /#REF!/);
 });
+
+test("whole columns of a blank sheet read down to the last row used in them", () => {
+	const sheets = [blank("Quotas", { [key(1, "A")]: "Region", [key(2, "A")]: "East", [key(3, "A")]: "West", [key(2, "B")]: 100, [key(3, "B")]: 200, [key(9, "C")]: "far" })];
+	const reader = sheetReader(sheets);
+	assert.deepEqual(reader.range("Quotas", "A", "A"), ["Region", "East", "West"]);
+	assert.deepEqual(reader.range("Quotas", "A", "B"), ["Region", "", "East", 100, "West", 200]);
+	assert.deepEqual(reader.range("Quotas", "D", "D"), [""], "an empty column is one blank cell");
+	assert.throws(() => reader.range("Missing", "A", "A"), /#REF!/);
+});

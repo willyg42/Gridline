@@ -167,7 +167,7 @@ export async function run(page, baseUrl) {
 		await page.until("dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 again");
 		await page.eval("document.querySelector('.calculated-add-header button').click(); true");
 		await page.until("$('calculatedColumnDialog').open", "the calculated column dialog");
-		await page.eval(`(async () => { $('calculatedColumnName').value = 'Quota'; const input = $('calculatedColumnFormula'); input.focus(); input.value = '=XLOOKUP([Region], Quotas!D1:D2, Quotas!E1:E2, 0)'; fire(input, 'input'); await wait(120); return true; })()`);
+		await page.eval(`(async () => { $('calculatedColumnName').value = 'Quota'; const input = $('calculatedColumnFormula'); input.focus(); input.value = '=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)'; fire(input, 'input'); await wait(120); return true; })()`);
 		await page.until("/^Valid/.test($('calculatedColumnHint').textContent)", "the lookup into Quotas to be valid");
 		await page.eval("$('calculatedColumnType').value = 'number'; $('calculatedColumnForm').requestSubmit(); true");
 		const quotas = "(() => { const key = document.querySelector('#gridHead [data-calculated-column-key]')?.dataset.calculatedColumnKey; return [...document.querySelectorAll('#gridBody tr')].map((tr) => [tr.querySelector('td[data-column=\"2\"]')?.textContent, tr.querySelector('td[data-column-key=\"' + key + '\"]')?.textContent]).filter(([region, quota]) => ['Central', 'Midwest', 'Northeast', 'Southeast', 'Southwest', 'West'].includes(region) && quota !== undefined); })()";

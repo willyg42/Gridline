@@ -3,12 +3,13 @@
 // Quotas!B2:B20)), the values in those ranges now. The server binds them as
 // parameters; the sheet itself is never sent. Because the values are part of
 // the definition, changing the sheet makes a new query. Pure functions.
-import { blankSheetTable, findWorksheet, sheetReader } from "./sheet-references.js";
+import { blankSheetTable, boundedColumns, findWorksheet, sheetReader } from "./sheet-references.js";
 
 export const maximumRangeCells = 1000;
 
 // A sheet range in a formula, outside strings and [column] references.
-const rangePattern = /^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]{1,3}\$?\d+):(\$?[A-Za-z]{1,3}\$?\d+)/;
+// Whole columns (Quotas!A:B) are matched too; they are sent bounded to the rows in use.
+const rangePattern = /^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?:(\$?[A-Za-z]{1,3}\$?\d+):(\$?[A-Za-z]{1,3}\$?\d+)|(\$?[A-Za-z]{1,3}):(\$?[A-Za-z]{1,3})(?![A-Za-z0-9_(]))/;
 
 // rangeKey names a range as the server does (formula.RangeKey).
 export const rangeKey = (sheet, start, end) => `${String(sheet).toLowerCase()}!${start.replaceAll("$", "").toUpperCase()}:${end.replaceAll("$", "").toUpperCase()}`;
@@ -33,7 +34,8 @@ export function sheetRangesIn(expression) {
 		const match = /[A-Za-z0-9_.]/.test(text[index - 1] || "") ? null : text.slice(index).match(rangePattern);
 		if (match) {
 			const sheet = match[1] !== undefined ? match[1].replaceAll("''", "'") : match[2];
-			found.push({ sheet, start: match[3], end: match[4], key: rangeKey(sheet, match[3], match[4]) });
+			if (match[5]) found.push({ sheet, start: match[5], end: match[6], whole: true, index, length: match[0].length });
+			else found.push({ sheet, start: match[3], end: match[4], key: rangeKey(sheet, match[3], match[4]), index, length: match[0].length });
 			index += match[0].length;
 			continue;
 		}
@@ -55,8 +57,25 @@ const rangeCells = (start, end) => {
 	return (Math.abs(to.row - from.row) + 1) * (Math.abs(to.column - from.column) + 1);
 };
 
+// boundedSheetExpression writes whole columns of a blank sheet (Quotas!A:A) as
+// the cells in use (Quotas!A1:A12), the form the server reads. Other text is
+// unchanged; a whole column of a sheet that is not blank is left for
+// sheetRangeProblem to explain.
+export function boundedSheetExpression(expression, worksheets) {
+	let text = String(expression || "");
+	for (const range of sheetRangesIn(text).filter((found) => found.whole).reverse()) {
+		const table = blankSheetTable(findWorksheet(worksheets, range.sheet));
+		if (!table) continue;
+		const [start, end] = boundedColumns(table, range.start, range.end);
+		const prefix = text.slice(range.index, range.index + range.length).split("!")[0];
+		text = `${text.slice(0, range.index)}${prefix}!${start}:${end}${text.slice(range.index + range.length)}`;
+	}
+	return text;
+}
+
 // sheetRangeProblem is why a formula's sheet ranges cannot be sent, or "".
 export function sheetRangeProblem(expression, worksheets) {
+	expression = boundedSheetExpression(expression, worksheets);
 	for (const range of sheetRangesIn(expression)) {
 		const worksheet = findWorksheet(worksheets, range.sheet);
 		if (!worksheet) return `There is no worksheet named ${range.sheet}`;
@@ -68,6 +87,7 @@ export function sheetRangeProblem(expression, worksheets) {
 
 // calculatedColumnSpec is one column as the server takes it.
 export function calculatedColumnSpec({ key, name, expression, type }, worksheets) {
+	expression = boundedSheetExpression(expression, worksheets);
 	const spec = { key, name, expression, type };
 	const ranges = sheetRangesIn(expression);
 	if (!ranges.length || sheetRangeProblem(expression, worksheets)) return spec;

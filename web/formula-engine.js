@@ -26,11 +26,13 @@
 				index += numberMatch[0].length;
 				continue;
 			}
-			// A cell or range on another worksheet: Quotas!B2, 'Q4 targets'!A1:B20.
-			const sheetMatch = remaining.match(/^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(\$?[A-Za-z]+\$?\d+)(?::(\$?[A-Za-z]+\$?\d+))?(?![A-Za-z0-9_(])/);
+			// A cell or range on another worksheet: Quotas!B2, 'Q4 targets'!A1:B20,
+			// or whole columns of it, Quotas!A:B, which reach down to its last used row.
+			const sheetMatch = remaining.match(/^(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!(?:(\$?[A-Za-z]+\$?\d+)(?::(\$?[A-Za-z]+\$?\d+))?|(\$?[A-Za-z]{1,3}):(\$?[A-Za-z]{1,3}))(?![A-Za-z0-9_(])/);
 			if (sheetMatch) {
 				const sheet = sheetMatch[1] !== undefined ? sheetMatch[1].replaceAll("''", "'") : sheetMatch[2];
-				if (sheetMatch[4]) tokens.push({ type: "sheetrange", sheet, start: sheetMatch[3], end: sheetMatch[4] });
+				if (sheetMatch[5]) tokens.push({ type: "sheetrange", sheet, start: sheetMatch[5].replaceAll("$", "").toUpperCase(), end: sheetMatch[6].replaceAll("$", "").toUpperCase() });
+				else if (sheetMatch[4]) tokens.push({ type: "sheetrange", sheet, start: sheetMatch[3], end: sheetMatch[4] });
 				else tokens.push({ type: "sheetcell", sheet, value: sheetMatch[3] });
 				index += sheetMatch[0].length;
 				continue;
@@ -964,7 +966,9 @@
 							const token = consume("sheetrange");
 							if (!resolvers.sheetRange) throw new Error("#REF!");
 							const values = resolvers.sheetRange(token.sheet, token.start, token.end);
-							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(parseCellReference(token.end).column - parseCellReference(token.start).column) + 1;
+							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
+							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
+							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
 							args.push(values);
 						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
 						else args.push(parseExpression());
