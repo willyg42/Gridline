@@ -65,6 +65,9 @@ func TestAnExportShowsAValueAgainstAnotherOfTheSameLine(t *testing.T) {
 			t.Fatalf("%s of %v against %v = %#v, want %#v", item.kind, item.value, item.base, got, item.want)
 		}
 	}
+	if got := ShownValue("diffFromValue", 6137763755186.4, 6137770714396.8, true, true); got != -6959210.4 {
+		t.Fatalf("a difference of two large totals keeps only the digits they hold: %v", got)
+	}
 	if got := ShownValue("diffFromValue", 1, 0, true, false); got != nil {
 		t.Fatalf("against a blank value = %#v", got)
 	}

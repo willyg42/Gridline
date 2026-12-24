@@ -10,6 +10,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { actions } from "./actions.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { persistWorkbook } from "./workbook-persistence.js";
+import { mergeLatest } from "./edit-history.js";
 import { closeColumnsPanel } from "./columns-panel.js";
 import { closeFilterPanel } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
@@ -273,7 +274,26 @@ export function registerToolbarEvents() {
 	elements.connectedTableName.addEventListener("change", onConnectedTableRename);
 	elements.connectedTableName.addEventListener("keydown", onConnectedTableNameKeydown);
 	elements.connectedTableFrame.addEventListener("mousedown", onConnectedTableFrameMouseDown);
-	elements.numberFormat.addEventListener("change", () => chooseNumberFormat(elements.numberFormat.value));
+	// Arrowing through the closed menu changes it at every step; the steps of
+	// one run of keys are one choice, so one Ctrl+Z goes back to before it.
+	// A pick with the mouse is a choice of its own.
+	let arrowing = false;
+	let lastStep = null;
+	elements.numberFormat.addEventListener("keydown", (event) => {
+		if (!["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key) && event.key.length !== 1) return;
+		arrowing = true;
+		setTimeout(() => (arrowing = false));
+	});
+	elements.numberFormat.addEventListener("blur", () => (lastStep = null));
+	elements.numberFormat.addEventListener("change", () => {
+		const keyed = arrowing;
+		const before = state.editUndo.at(-1);
+		chooseNumberFormat(elements.numberFormat.value);
+		const added = state.editUndo.at(-1);
+		if (added === before) return;
+		if (keyed && lastStep && before === lastStep) mergeLatest(state.editUndo);
+		lastStep = keyed ? state.editUndo.at(-1) : null;
+	});
 	elements.formatCode.addEventListener("keydown", (event) => {
 		if (event.key === "Enter") {
 			event.preventDefault();

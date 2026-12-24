@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { editHistoryLimit, effectiveChanges, pushAction, sameOverlay } from "./edit-history.js";
+import { editHistoryLimit, effectiveChanges, mergeLatest, pushAction, sameOverlay } from "./edit-history.js";
 
 test("overlays are the same when their contents are", () => {
 	assert.equal(sameOverlay({ kind: "value", value: 1 }, { kind: "value", value: 1 }), true);
@@ -31,4 +31,16 @@ test("a custom limit is honored", () => {
 	const stack = [];
 	for (const label of ["a", "b", "c"]) pushAction(stack, { label }, 2);
 	assert.deepEqual(stack.map((action) => action.label), ["b", "c"]);
+});
+
+test("the steps of one run through a menu merge into one undo", () => {
+	const stack = [{ label: "Thousands format", domain: "pivotStyle", previous: ["a"], next: ["k"] }, { label: "Millions format", domain: "pivotStyle", previous: ["k"], next: ["m"] }];
+	assert.equal(mergeLatest(stack), true);
+	assert.deepEqual(stack, [{ label: "Millions format", domain: "pivotStyle", previous: ["a"], next: ["m"] }]);
+	const cells = [{ label: "Number format", domain: "format", changes: [{ key: "1:a", previous: null, next: { n: 1 } }] }, { label: "Currency format", domain: "format", changes: [{ key: "1:a", previous: { n: 1 }, next: { n: 2 } }, { key: "2:a", previous: null, next: { n: 2 } }] }];
+	assert.equal(mergeLatest(cells), true);
+	assert.deepEqual(cells[0].changes, [{ key: "1:a", previous: null, next: { n: 2 } }, { key: "2:a", previous: null, next: { n: 2 } }]);
+	const mixed = [{ domain: "content", changes: [] }, { domain: "format", changes: [] }];
+	assert.equal(mergeLatest(mixed), false, "different kinds of change stay apart");
+	assert.equal(mixed.length, 2);
 });

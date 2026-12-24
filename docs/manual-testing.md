@@ -708,6 +708,9 @@ happen. Anything else is a finding.
 - On a blank sheet type `=MAX('Worksheet 1'!F:F)`, then hide Transactions on
   Worksheet 1 and come back: the cell shows `#REF!` and the formula bar says it
   points at Transactions on Worksheet 1, which is hidden.
+- Select a pivot value, focus the Number format menu and press ArrowDown three
+  times, then click the value and press Ctrl+Z: the format before the menu
+  comes back in one step.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
