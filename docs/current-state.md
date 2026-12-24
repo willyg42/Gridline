@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Header filter for calculated columns (`contextMenuItems` in `web/app/context-menu-model.js`): offered when the page reports `supportsWarehouseFormulas`; a calculated cell's "Filter by this value" stays off, as its computed value is not matched exactly.
+
 - Filter-aware scan question (`scanConfirmation` in `web/app/scan-rules.js`, `questionFor` in `web/app/scan-guard.js`): with a filter or search on, the question is titled Read the matching rows? and gives the counted matching rows when known; "Totalling the whole table" keeps the whole-table wording. The large-source pivot hint names the rows Update reads.
 
 - Letter-only headings and grid resizing (`web/app/grid-render.js`, `registerGridEvents` in `web/app/grid-events.js`): a column whose label is its own letter shows it once, and a ResizeObserver redraws the virtual window, in the next frame, when the grid grows or shrinks by at least a row or 40px.

@@ -35,8 +35,9 @@ the source table.
   refused with a note.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
-  totals; and calculated columns. The menu key or Shift+F10 opens it for the
-  active cell.
+  totals; and calculated columns. A header's **Filter this column…** opens the
+  filter on it, calculated columns included when Snowflake works out their
+  formula. The menu key or Shift+F10 opens it for the active cell.
 - Click a column heading to select the column; Shift+click or drag across
   headings to select several. Ctrl+Space selects the active cell's column and
   Shift+Space its row.

@@ -303,6 +303,8 @@ happen. Anything else is a finding.
   read the loaded cells; `=ISNUMBER(E2)` is TRUE on a number column. In a
   calculated column `=CHOOSE(QUARTER([Business date]), "Q1", "Q2", "Q3", "Q4")`
   and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
+- Right-click a calculated column's header: **Filter this column…** opens the
+  filter panel on it.
 - A calculated column `=E2/F2` names Net sales (E) and Transactions (F) in its
   hint, shows each row's ticket, and reopens as `=[Net sales]/[Transactions]`.
   Its Type starts as Currency (from Net sales); `=[Transactions]*2` starts as
