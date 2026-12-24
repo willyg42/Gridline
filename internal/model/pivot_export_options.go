@@ -3,6 +3,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 	"unicode"
@@ -71,6 +72,43 @@ type PivotExportValue struct {
 	// Code is how a spreadsheet shows the column's numbers, as the pivot
 	// shows them: a number format code such as `"$"#,##0.00` or `0.0%`.
 	Code string `json:"code,omitempty"`
+	// Flag, on a value shown against another (attainment against a target),
+	// asks an Excel file for the pivot's F or U beside it.
+	Flag *PivotExportFlag `json:"flag,omitempty"`
+}
+
+// PivotExportFlag is how the pivot marks a value against another: favourable
+// when it is higher ("higher", like sales) or lower ("lower", like cost), with
+// no mark within Tolerance percent of the other (on plan) or for a change
+// smaller than Zero, which shows as none at the value's precision.
+type PivotExportFlag struct {
+	Direction string  `json:"direction"`
+	Tolerance float64 `json:"tolerance,omitempty"`
+	Zero      float64 `json:"zero,omitempty"`
+}
+
+// Mark is the flag of a value against its base, "F", "U" or "" (none, on
+// plan, a change too small to show, or nothing to compare), as the pivot
+// marks it. kind is the way the value is shown.
+func (flag PivotExportFlag) Mark(kind string, value, base float64) string {
+	difference := value - base
+	if base == 0 || difference == 0 || math.IsNaN(difference) || math.IsInf(difference, 0) {
+		return ""
+	}
+	if flag.Tolerance > 0 && math.Abs(difference/base)*100 <= flag.Tolerance {
+		return ""
+	}
+	shown := math.Abs(difference)
+	if kind == "percentOfValue" || kind == "percentDiffFromValue" {
+		shown = math.Abs(difference / base)
+	}
+	if shown < flag.Zero {
+		return ""
+	}
+	if (flag.Direction == "lower") == (difference < 0) {
+		return "F"
+	}
+	return "U"
 }
 
 // maximumFormatCodeLength bounds a value column's number format code.
@@ -212,6 +250,14 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		if value.CompareTo < 0 || value.CompareTo >= measures || value.CompareTo == value.Measure {
 			return errors.New("a value shown against another value must name another value of the pivot")
 		}
+		if flag := value.Flag; flag != nil {
+			if flag.Direction != "higher" && flag.Direction != "lower" {
+				return errors.New("a value's flag is favourable when it is higher or when it is lower")
+			}
+			if !(flag.Tolerance >= 0 && flag.Tolerance <= 100) || !(flag.Zero >= 0 && flag.Zero < 1e15) {
+				return errors.New("a value's on-plan band is 0 to 100 percent")
+			}
+		}
 	}
 	return nil
 }
@@ -255,6 +301,16 @@ type WholePeriod struct {
 	Period string
 	First  string
 	Last   string
+	// DataFirst and DataLast are the first and last days of the data.
+	DataFirst string
+	DataLast  string
+}
+
+// HasPartial says whether `field`'s date has partial periods: data before
+// its first whole period or after its last.
+func (periods WholePeriods) HasPartial(field string) bool {
+	period, ok := periods.Of(field)
+	return ok && ((period.DataFirst != "" && period.DataFirst < period.First) || (period.DataLast != "" && period.DataLast > period.Last))
 }
 
 // WholePeriods are the date ranges that leave a pivot's partial periods out.
@@ -297,7 +353,7 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 			}
 		}
 		if !merged {
-			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last})
+			kept = append(kept, WholePeriod{Column: column, Period: bucket, First: first, Last: last, DataFirst: span.First[:min(10, len(span.First))], DataLast: span.Last[:min(10, len(span.Last))]})
 		}
 	}
 	for _, period := range kept {

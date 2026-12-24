@@ -36,6 +36,10 @@ type ExportTicket struct {
 	// periods of its date fields, so an Excel file can mark the others
 	// "(partial)" as the pivot does. The server fills it.
 	Partial *WholePeriods `json:"-"`
+	// FlagFields are, for an Excel pivot, all its row and column fields: the
+	// file then has the pivot's F and U beside the values that ask for them.
+	// The server fills it.
+	FlagFields []string `json:"-"`
 	// Identity is who the warehouse ran the export as, for its record, when
 	// the provider can say. The server fills it; a request never sets it.
 	Identity  *WarehouseIdentity `json:"-"`

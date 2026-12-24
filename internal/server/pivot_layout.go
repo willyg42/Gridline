@@ -43,6 +43,8 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	if format != "xlsx" || ticket.Pivot == nil {
 		return app.openTicketStream(ctx, provider, ticket)
 	}
+	ticket.FlagFields = append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
+	ticket.PivotOptions.Layout.Order = withFlagColumns(ticket.PivotOptions.Layout.Order, ticket.PivotOptions.Values)
 	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket, true)
 	if err != nil {
 		return nil, nil, err
@@ -60,6 +62,21 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	}
 	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
 	return stream, append(notes, more...), nil
+}
+
+// withFlagColumns moves a sort by a value to that value's column once the F/U
+// columns of the values before it are in the file.
+func withFlagColumns(order *model.PivotExportOrder, values []model.PivotExportValue) *model.PivotExportOrder {
+	if order == nil {
+		return nil
+	}
+	moved := *order
+	for index := 0; index < order.Value && index < len(values); index++ {
+		if values[index].Flag != nil && values[index].Kind != "" {
+			moved.Value++
+		}
+	}
+	return &moved
 }
 
 // levelTicket is the ticket of the pivot by its first `rows` row fields and,
@@ -214,7 +231,7 @@ func (app application) readGrandLine(ctx context.Context, ticket model.ExportTic
 			return nil, err
 		}
 	}
-	stream = withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(*ticket.Pivot))
+	stream = withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(*ticket.Pivot), flagsOf(ticket, nil))
 	row, ok, err := stream.Next()
 	if err != nil || !ok {
 		return &pivotLines{columns: stream.Columns()}, err
