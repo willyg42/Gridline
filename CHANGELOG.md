@@ -209,6 +209,10 @@ tags.
 
 ### Fixed
 
+- A new pivot worksheet with no fields yet no longer shows the table's rows
+  after the window is resized; it keeps asking for fields.
+- A new pivot worksheet's "Choose fields" prompt wraps beside the Pivot panel in a
+  narrow window, instead of running under it with its button out of view.
 - Chart data labels use the value's cell format and the same decimals across
   a series: 118.0% beside 134.1%, not 118% beside 134.1%.
 - Adding a calculated column no longer resets **Matching rows** to Not counted

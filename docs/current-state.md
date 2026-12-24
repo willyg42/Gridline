@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The pivot prompt fits the grid's width (`.data-grid:has(td.pivot-pending)` in `web/styles.css`): the pending cell wraps instead of taking the source columns' width, so its button stays in view beside a docked panel.
 - Whole-column formats (`columnFormatKey` and `formatForCell` in `web/app/cell-values.js`, `wholeColumnKeys` in `web/app/format-toolbar.js`): a whole-column or select-all selection writes one format per column into the worksheet's format overlay, which every row shows beneath its own cell format; undo, reload and deleting a calculated column treat it like any cell format.
 - Chart data labels (`chartLabelText` in `web/app/chart-view.js`): full cell format for a series whose values are all under 10,000 (percentages as cells, one decimal by default); otherwise compact with fixed decimals; axis ticks keep their compact form.
 - Matching count and calculated columns (`countReadsCalculated` in `web/app/row-count.js`): the count's definition carries calculated columns only when a filter, a search covering them, or Unique rows reads one, so an unrelated calculated column keeps the count.

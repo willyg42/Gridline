@@ -528,7 +528,8 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
 rows; **Choose fields** opens the Pivot panel again if you closed it, with its
-field search cleared so every field is listed. **Remove
+field search cleared so every field is listed. In a narrow window the prompt
+wraps beside the panel, so its button stays in view. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries

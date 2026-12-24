@@ -494,7 +494,9 @@ happen. Anything else is a finding.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
-  the panel on the same worksheet. Remove pivot after a build: the rows return.
+  the panel on the same worksheet. In a window about 1000 pixels wide, with the
+  panel open, the prompt wraps and its button is in view without scrolling.
+  Remove pivot after a build: the rows return.
   Type in Search fields, close the panel and open it again: the search is empty
   and every field is listed.
 
