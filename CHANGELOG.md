@@ -331,6 +331,8 @@ tags.
 
 ### Fixed
 
+- The row density button shows a row-height icon (⇕) instead of ☰, which
+  looked like a menu and was the same icon as Views.
 - A column heading's right-click menu has **Fit column width**, as a
   double-click on its edge does.
 - A pivot with its own search and filters no longer also says "Search and
