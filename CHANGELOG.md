@@ -333,6 +333,9 @@ tags.
 
 - Closing the Pivot panel before **Update** no longer drops the changes
   silently: they are kept for that worksheet, and a message offers **Update**.
+- A formula that names the sheet it is on (`=SUM(Targets!C:C)` in C5 of
+  Targets) is read as that sheet's own reference, so a formula inside the range
+  it totals shows `#CYCLE!` instead of counting itself and doubling the total.
 - Arrowing through the Number format menu is one change: one Ctrl+Z goes back
   to the format before it, not to the step before the last.
 - A difference of two large totals in an exported file keeps only the digits

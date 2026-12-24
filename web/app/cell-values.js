@@ -6,7 +6,7 @@ import {
 	connectedTableForWorksheet, evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
-import { findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
+import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { otherSheetConditional, tableWorksheet } from "./sheet-totals.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
@@ -430,6 +430,16 @@ function otherSheetColumns(sheetName, start, end) {
 // only blank sheets, which are kept in the workbook.
 const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id), pivotData: (worksheet) => pivotDataOf(worksheet.id) });
 
+// isThisBlankSheet says whether a sheet name in a formula is the blank sheet on screen.
+function isThisBlankSheet(name) {
+	const worksheet = findWorksheet(state.worksheets, name);
+	return Boolean(worksheet && worksheet.id === state.activeWorksheetId && blankSheetTable(worksheet) && !state.pivotResult);
+}
+
+function thisSheetRange(start, end, stack, formula) {
+	return !/\d/.test(start) && !/\d/.test(end) ? resolveWholeColumns(start, end, stack, formula) : resolveFormulaRange(start, end, stack, formula);
+}
+
 function evaluateFormula(formula, stack = new Set()) {
 	// A column the formula refers to is not on screen (hidden or removed),
 	// here or on the other sheet it reads.
@@ -443,9 +453,12 @@ function evaluateFormula(formula, stack = new Set()) {
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 		conditional: (question) => resolveConditionalColumns(question, stack, formula),
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
-		sheetReference: (sheet, reference) => cellSheetReader().reference(sheet, reference),
-		sheetRange: (sheet, start, end) => cellSheetReader().range(sheet, start, end),
-		sheetColumns: (sheet, start, end) => otherSheetColumns(sheet, start, end),
+		// A reference naming the blank sheet the formula is on ('Targets'!C:C on
+		// Targets) is read as this sheet's own, so a formula inside the range it
+		// totals is a #CYCLE!, not counted twice.
+		sheetReference: (sheet, reference) => (isThisBlankSheet(sheet) ? resolveFormulaReference(reference, stack, formula) : cellSheetReader().reference(sheet, reference)),
+		sheetRange: (sheet, start, end) => (isThisBlankSheet(sheet) ? thisSheetRange(start, end, stack, formula) : cellSheetReader().range(sheet, start, end)),
+		sheetColumns: (sheet, start, end) => (isThisBlankSheet(sheet) ? resolveWholeColumns(start, end, stack, formula) : otherSheetColumns(sheet, start, end)),
 		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
 	});
 }
