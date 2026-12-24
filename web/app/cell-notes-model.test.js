@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyNoteChanges, cleanNote, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
+import { applyNoteChanges, cleanNote, dueText, noteDue, noteOverdue, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
 
 test("a note is trimmed, keeps its lines, and is cut at the limit", () => {
 	assert.equal(cleanNote("  Checked with finance \r\n refund pending  "), "Checked with finance \n refund pending");
@@ -70,7 +70,7 @@ test("the notes list keeps open notes first and filters by state and owner", () 
 	assert.deepEqual(noteEntries(notes, { owner: "SAM" }).map((entry) => entry.key), ["k4", "k1"], "an owner matches ignoring case");
 	assert.deepEqual(noteEntries(notes, { owner: "none" }).map((entry) => entry.key), ["k2"]);
 	assert.deepEqual(noteOwners(notes), ["Priya", "sam"], "each owner once, as first written");
-	assert.deepEqual(noteCounts(notes), { open: 3, done: 1 });
+	assert.deepEqual(noteCounts(notes), { open: 3, done: 1, overdue: 0 });
 });
 
 test("a note keeps which row it is about, and the rows its place is counted in", async () => {
@@ -96,4 +96,30 @@ test("a note keeps which row it is about, and the rows its place is counted in",
 	assert.equal(noteAbout("Plain"), "");
 	assert.equal(noteView("Plain"), null);
 	assert.ok(sameNote(note, "Check"), "the row it is about is not part of what the note says");
+});
+
+test("a note can be due on a date, and an open one past it is overdue", () => {
+	const today = "2026-12-24";
+	assert.equal(noteDue({ text: "a", due: "2026-12-31" }), "2026-12-31");
+	for (const bad of ["2026-02-30", "31/12/2026", "", 20261231, "2026-13-01"]) assert.equal(noteDue({ text: "a", due: bad }), "", `${bad} is no date`);
+	assert.equal(dueText("2026-12-31"), "Dec 31, 2026");
+	const due = storedNote({ text: "Chase the refund", due: "2026-12-31" });
+	assert.deepEqual(due, { text: "Chase the refund", owner: "", status: "open", due: "2026-12-31" }, "a due date alone keeps the note's fields");
+	assert.equal(sameNote(due, "Chase the refund"), false, "a changed due date is a change");
+	assert.equal(noteOverdue({ text: "a", due: "2026-12-23" }, today), true);
+	assert.equal(noteOverdue({ text: "a", due: "2026-12-24" }, today), false, "due today is not yet overdue");
+	assert.equal(noteOverdue({ text: "a", due: "2026-12-01", status: "done" }, today), false, "a done note is never overdue");
+	assert.equal(noteMeta({ text: "a", owner: "Priya", due: "2026-12-31" }, today), "Priya · Open · Due Dec 31, 2026");
+	assert.equal(noteMeta({ text: "a", due: "2026-12-01" }, today), "Overdue since Dec 1, 2026");
+	assert.equal(noteMeta({ text: "a", due: "2026-12-01", status: "done" }, today), "Done");
+	const notes = {
+		later: { text: "b", owner: "Sam", due: "2027-01-15" },
+		none: { text: "c", owner: "Ann" },
+		late: { text: "d", owner: "Sam", due: "2026-12-01" },
+		soon: { text: "e", owner: "Zoe", due: "2026-12-28" },
+		done: { text: "f", due: "2026-11-01", status: "done" },
+	};
+	assert.deepEqual(noteEntries(notes, { today }).map((entry) => entry.key), ["late", "soon", "later", "none", "done"], "open notes soonest due first, undated after");
+	assert.deepEqual(noteEntries(notes, { status: "overdue", today }).map((entry) => entry.key), ["late"]);
+	assert.deepEqual(noteCounts(notes, today), { open: 4, done: 1, overdue: 1 });
 });

@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Notes can have a due date. An open note past its date reads "Overdue since
+  …" when you point at it. The notes list has a Due column, the soonest due
+  first, an Overdue filter, and a count of overdue notes.
 - Calculated columns have an Accounting display format: negatives in
   brackets and zero as a dash, undone with the column by Ctrl+Z.
 - All notes… names the row each note is about (its Order ID, date and region,

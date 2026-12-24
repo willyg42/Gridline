@@ -1166,6 +1166,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .note-list-row { max-width: 220px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
 .note-list-text { max-width: 320px; white-space: normal; overflow-wrap: anywhere; }
 .note-list-status.done { color: var(--text-muted); }
+/* An open note past its due date reads red in the list, as its status says. */
+.note-list-status.overdue, .note-list-due.overdue { color: var(--red-46); font-weight: 600; }
+.note-list-due { white-space: nowrap; }
 .note-list-actions { white-space: nowrap; }
 .note-list-actions button + button { margin-left: var(--space-2); }
 .note-list-actions button:disabled { color: var(--text-muted); text-decoration: none; cursor: default; }

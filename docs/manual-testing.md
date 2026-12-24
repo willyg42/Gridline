@@ -558,6 +558,10 @@ happen. Anything else is a finding.
   removes it and Ctrl+Y brings it back still in Accounting; edit it to
   Currency and it shows -$1,500.00. On a pivot with two values, right-click the
   second › Conditional formatting… and the new rule starts on that value.
+- Write notes with Due dates of a past day and a later one: pointing at the
+  first says "Overdue since …", All notes… lists it first in red, the
+  summary counts 1 overdue, and the Overdue filter shows only it. Mark it done
+  and it is no longer overdue.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

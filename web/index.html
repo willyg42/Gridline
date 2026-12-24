@@ -1040,6 +1040,9 @@
 		  <label>Status
 			<select id="noteStatus"><option value="open">Open</option><option value="done">Done</option></select>
 		  </label>
+		  <label>Due
+			<input id="noteDue" type="date">
+		  </label>
 		</div>
 		<datalist id="noteOwnerOptions"></datalist>
 		<div class="go-to-hint" id="noteHint" role="status"></div>
@@ -1058,7 +1061,7 @@
 		<p id="noteListSummary"></p>
 		<div class="note-fields">
 		  <label>Status
-			<select id="noteListStatus"><option value="open">Open</option><option value="done">Done</option><option value="all">All</option></select>
+			<select id="noteListStatus"><option value="open">Open</option><option value="overdue">Overdue</option><option value="done">Done</option><option value="all">All</option></select>
 		  </label>
 		  <label>Owner
 			<select id="noteListOwner"></select>
@@ -1067,7 +1070,7 @@
 		<p class="name-manager-empty" id="noteListEmpty" hidden></p>
 		<div class="note-list-scroll">
 		  <table class="name-manager-table note-list-table" id="noteListTable">
-			<thead><tr><th scope="col">Cell</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Note</th><th scope="col">Owner</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+			<thead><tr><th scope="col">Cell</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Note</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 			<tbody id="noteListRows"></tbody>
 		  </table>
 		</div>
