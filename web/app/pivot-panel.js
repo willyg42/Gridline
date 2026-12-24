@@ -28,7 +28,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 	fieldGrouping, regroupField, regroupPlace,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
@@ -731,6 +731,14 @@ function openValueSettings(measure) {
 		if (variance.needsValue) fillCompare();
 		if (variance.needsValue && elements.pivotValueCompare.value) measure.compareTo = elements.pivotValueCompare.value;
 		else delete measure.compareTo;
+		// A value newly compared with one that has an on-plan band takes it.
+		if (variance.variance && measure.tolerance === undefined && elements.pivotValueTolerance.value.trim() === "") {
+			const shared = siblingTolerance(state.pivotDraft?.measures, measure);
+			if (shared !== null) {
+				measure.tolerance = shared;
+				elements.pivotValueTolerance.value = String(shared);
+			}
+		}
 		// The condition: shown only once a column is chosen; a value is needed unless the operator takes none.
 		const whenColumn = conditionColumns.find((column) => column.key === elements.pivotValueWhenColumn.value);
 		if (whenColumn && !elements.pivotValueWhenOperator.options.length) fillWhenOperators();
@@ -758,6 +766,12 @@ function openValueSettings(measure) {
 		draftChanged();
 	};
 	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
+	// The on-plan band is one setting for every value compared with the same one.
+	elements.pivotValueTolerance.onchange = () => {
+		sync();
+		shareTolerance(state.pivotDraft?.measures, measure);
+		draftChanged();
+	};
 	elements.pivotValueName.oninput = sync;
 	sync();
 	// The pivot panel is redrawn as values change, so find the button again.

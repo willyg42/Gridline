@@ -613,3 +613,23 @@ test("an export keeps the rows in the order the pivot shows them", async () => {
 	assert.deepEqual(exportOrder({ ...byColumn, rowRule: { ...byColumn.rowRule, direction: "desc" } }, positions), { order: { value: 1, direction: "desc" } }, "a sort made since is by totals");
 	assert.equal(exportOrder({ ...pivot, rowRule: { measureIndex: 0, direction: "desc" } }, [-1, 0]), null, "a value the file does not write");
 });
+
+test("the on-plan band is one setting for every value compared with the same one", async () => {
+	const { shareTolerance, siblingTolerance } = await import("./pivot-draft.js");
+	const target = "__aggregate__sum__target_sales";
+	const attainment = { function: "sum", column: "net_sales", showAs: "percentOfValue", compareTo: target };
+	const variance = { function: "sum", column: "net_sales", showAs: "diffFromValue", compareTo: target, tolerance: 2 };
+	const percent = { function: "sum", column: "net_sales", showAs: "percentDiffFromValue", compareTo: target, tolerance: 0.5 };
+	const budget = { function: "sum", column: "net_sales", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", tolerance: 3 };
+	const plain = { function: "sum", column: "net_sales" };
+	const measures = [plain, attainment, variance, percent, budget];
+	shareTolerance(measures, percent);
+	assert.deepEqual([attainment.tolerance, variance.tolerance, budget.tolerance, plain.tolerance], [0.5, 0.5, 3, undefined]);
+	delete percent.tolerance;
+	shareTolerance(measures, percent);
+	assert.deepEqual([attainment.tolerance, variance.tolerance, budget.tolerance], [undefined, undefined, 3], "cleared on all of them");
+	budget.tolerance = 3;
+	const fresh = { function: "sum", column: "net_sales", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget" };
+	assert.equal(siblingTolerance([...measures, fresh], fresh), 3, "a value newly compared with Budget takes its band");
+	assert.equal(siblingTolerance(measures, plain), null);
+});

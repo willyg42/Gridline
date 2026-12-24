@@ -649,6 +649,9 @@ happen. Anything else is a finding.
 - Sort a Region × month pivot from a Dec 2025 value (right-click › Sort
   largest to smallest): the ↓ sits on that Dec 2025 heading, and a scheduled
   Excel export of it lists the regions in the same order.
+- With Attainment, Var vs target and Var % compared with Target sales, set On
+  plan within 0.5 on Var %: the other two show 0.5 in their settings, and a
+  region within the band loses its F or U in all three.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

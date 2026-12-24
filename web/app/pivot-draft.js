@@ -49,6 +49,28 @@ export function varianceChoice(measure) {
 	};
 }
 
+// shareTolerance gives every value compared with the same one (Attainment,
+// Var vs target and Var % against Sum of Target sales) the on-plan band just
+// set on `measure`, so one region does not read on plan in one column and
+// unfavourable in the next. It changes the measures in place.
+export function shareTolerance(measures, measure) {
+	const choice = varianceChoice(measure);
+	if (!choice.needsValue || !measure.compareTo) return;
+	for (const other of measures || []) {
+		if (other === measure || other.compareTo !== measure.compareTo || !varianceChoice(other).needsValue) continue;
+		if (choice.tolerance === null) delete other.tolerance;
+		else other.tolerance = choice.tolerance;
+	}
+}
+
+// siblingTolerance is the on-plan band of another value compared with the
+// same one, for a value newly compared with it, or null.
+export function siblingTolerance(measures, measure) {
+	if (!varianceChoice(measure).needsValue || !measure.compareTo) return null;
+	const sibling = (measures || []).find((other) => other !== measure && other.compareTo === measure.compareTo && varianceChoice(other).tolerance !== null);
+	return sibling ? varianceChoice(sibling).tolerance : null;
+}
+
 // showAsLabel is the short note added to a value's heading, or "" for normal.
 export const showAsLabel = (measure) => showAsOptions.find(([value]) => value === measure?.showAs && value !== "normal")?.[1] || "";
 

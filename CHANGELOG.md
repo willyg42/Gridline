@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- The On plan within (±%) band is shared by every pivot value compared with the
+  same value, so a region no longer reads on plan in its Var % and
+  unfavourable in its Attainment.
 - `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table
   worksheet's whole column, total that table where it lives instead of showing
   #REF!.
