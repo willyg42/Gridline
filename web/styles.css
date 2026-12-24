@@ -953,8 +953,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-card-empty { height: 100%; display: grid; place-content: center; padding: var(--space-6); color: var(--text-muted); font-size: 10px; line-height: 1.5; text-align: center; }
 .chart-card svg { width: 100%; height: 100%; overflow: visible; }
 .chart-grid-line { stroke: var(--grey-95); stroke-width: 1; }
+.chart-zero-line { stroke: var(--blue-54); stroke-width: 1; }
 .chart-axis-label { fill: var(--blue-54); font: 9px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
+.chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.chart-target-label { fill: var(--ink); font: 600 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .chart-axis-title { fill: var(--blue-41); font: 600 9px "DM Sans", sans-serif; }
 .chart-slice-label { fill: var(--on-accent); font: 700 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--grey-0-a18); stroke-width: 2px; }
 .chart-donut-total { fill: var(--ink); font: 700 15px "DM Sans", sans-serif; pointer-events: none; }

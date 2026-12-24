@@ -5,10 +5,12 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function chartModelFactory() {
 	"use strict";
 
-	const chartTypes = new Set(["bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"]);
+	const chartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"]);
 	// Charts that draw more than one value as series of their own.
-	const multipleValueTypes = new Set(["bar", "stacked_bar", "line"]);
+	const multipleValueTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	const maximumAlsoMeasures = 3;
+	// Charts with a value axis, which a target line can cross.
+	const targetTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 
 	function clamp(value, minimum, maximum, fallback) {
 		const number = Number(value);
@@ -36,7 +38,50 @@
 			// "value" orders bars and slices largest first; otherwise the pivot's order.
 			...(source.sort === "value" ? { sort: "value" } : {}),
 			...(source.showTable === true ? { showTable: true } : {}),
+			// Which pivot values the chart plots, by identity (see resolveMeasures).
+			...(source.measureKeys && typeof source.measureKeys === "object" && typeof source.measureKeys.value === "string" ? { measureKeys: {
+				value: source.measureKeys.value.slice(0, 2000),
+				y: typeof source.measureKeys.y === "string" ? source.measureKeys.y.slice(0, 2000) : "",
+				also: (Array.isArray(source.measureKeys.also) ? source.measureKeys.also : []).filter((key) => typeof key === "string").slice(0, maximumAlsoMeasures).map((key) => key.slice(0, 2000)),
+			} } : {}),
+			// A target line across the plot at one amount, such as a quota.
+			...(targetTypes.has(source.type) && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { target: Number(source.target) } : {}),
 		};
+	}
+
+	// measureIdentity names a pivot value by what it works out and how it is
+	// shown, not by its place or its look, so a chart can find it again after
+	// the pivot's values are reordered, added to or removed.
+	const presentation = new Set(["name", "format", "decimals", "code", "negative", "favourable"]);
+	function measureIdentity(measure) {
+		if (!measure || typeof measure !== "object") return "";
+		const parts = Object.keys(measure).filter((key) => !presentation.has(key) && measure[key] !== undefined && measure[key] !== null && measure[key] !== "").sort();
+		return JSON.stringify(parts.map((key) => [key, measure[key]]));
+	}
+
+	// measureKeysFor records the identities of the values a chart plots.
+	function measureKeysFor(config, measures) {
+		const at = (index) => measureIdentity(measures?.[index]);
+		return { value: at(config.measureIndex), y: at(config.yMeasureIndex), also: (config.alsoMeasures || []).map(at) };
+	}
+
+	// resolveMeasures points a chart's value choices at where its values are in
+	// the pivot now. A value no longer in the pivot keeps its old place (the
+	// first value) or, for an extra value, is dropped.
+	function resolveMeasures(config, measures) {
+		const keys = config?.measureKeys;
+		if (!keys || !Array.isArray(measures)) return config;
+		const identities = measures.map(measureIdentity);
+		const find = (key) => (key ? identities.indexOf(key) : -1);
+		const value = find(keys.value);
+		const y = find(keys.y);
+		const measureIndex = value >= 0 ? value : Math.min(config.measureIndex, Math.max(0, measures.length - 1));
+		const also = [...new Set((keys.also || []).map(find).filter((index) => index >= 0 && index !== measureIndex))];
+		const resolved = { ...config, measureIndex, yMeasureIndex: y >= 0 ? y : config.yMeasureIndex };
+		if (also.length) resolved.alsoMeasures = also;
+		else delete resolved.alsoMeasures;
+		if (!also.length) delete resolved.alsoAs;
+		return resolved;
 	}
 
 	function normalizeChartObject(object, idFactory = () => `chart-${Date.now()}`) {
@@ -73,7 +118,7 @@
 	}
 
 	function buildChartData(matrix, chartConfig, limits = {}) {
-		const config = normalizeChartConfig(chartConfig, matrix?.measures?.length || 0);
+		const config = normalizeChartConfig(resolveMeasures(normalizeChartConfig(chartConfig), matrix?.measures), matrix?.measures?.length || 0);
 		const measure = matrix?.measures?.[config.measureIndex];
 		if (!matrix || !measure) return null;
 		const measureKey = matrix.aggregateKey(measure);
@@ -96,7 +141,7 @@
 			const value = matrix.rowTotals?.get?.(node.key)?.[measureKey];
 			return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? -Infinity : Number(value);
 		};
-		const sorted = config.sort === "value" && ["bar", "stacked_bar", "pie", "donut"].includes(config.type);
+		const sorted = config.sort === "value" && ["bar", "horizontal_bar", "stacked_bar", "pie", "donut"].includes(config.type);
 		const allCategories = sorted ? leaves.map((node) => [node, orderOf(node)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([node]) => node) : leaves;
 		const allSeries = matrix.columns || [];
 		let categories = allCategories.slice(0, maxCategories).map((node) => ({
@@ -198,5 +243,5 @@
 		};
 	}
 
-	return { buildChartData, maximumAlsoMeasures, normalizeChartConfig, normalizeChartObject };
+	return { buildChartData, maximumAlsoMeasures, measureIdentity, measureKeysFor, normalizeChartConfig, normalizeChartObject, resolveMeasures };
 });

@@ -632,12 +632,15 @@ starts it again.
 
 ## Charts
 
-**Chart** makes a bar, stacked bar, line, pie, donut, scatter or KPI chart from
+**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter or KPI chart from
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks. Titles, legends, labels and widths are saved;
-the numbers are not, so a chart always shows the current pivot. A value shown as
+the numbers are not, so a chart always shows the current pivot. A chart keeps
+the values it plots when the pivot's values are reordered or others are added;
+if one it plots is removed, an Also plot value is dropped and the main value
+falls back to the pivot's first. A value shown as
 a share of a total, a difference, a running total, a moving average or the
 change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
@@ -649,7 +652,7 @@ when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
 Click a bar, slice, point or KPI to see its rows.
 
-Bar, stacked bar and line charts can draw more than one value: tick up to three
+Bar, horizontal bar, stacked bar and line charts can draw more than one value: tick up to three
 more under **Also plot**, such as Sum of Net sales beside the same sum as a
 moving average. Each value is a series of its own, named for it, or for its
 column and the value when the pivot has column fields. On a bar chart, **Draw
@@ -658,6 +661,13 @@ lines over them. All values share one axis, in the first value's format. Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 
+- **Horizontal bar** lays the bars across, with the row names down the left,
+  for long names or a ranking: with **Largest first** the largest is at the
+  top. Long names are cut to fit; point at a bar for its full name and value.
+- **Target line**, on bar, horizontal bar, stacked bar and line charts, draws
+  a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
+  as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
+  the axis always reaches it. Leave the box empty for no line.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the

@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Horizontal bar charts: row names down the left and bars across, so long
+  names fit and **Largest first** reads top down as a ranking.
+- A target line on bar, horizontal bar, stacked bar and line charts: a dashed
+  line at an amount such as a quota, labelled with its value, always inside
+  the axis.
 - Conditional formatting on a pivot: rules pick one of its values and color
   its body cells (subtotals and totals stay plain); Top N, color scales, data
   bars and icons rank every cell of that value.
@@ -20,7 +25,6 @@ tags.
   summed, instead of a Count of rows.
 - Escape in the calculated column settings no longer discards a typed formula
   on its own: the first Escape says so, and a second closes them.
-
 - A calculated column can look up in a blank sheet, for budget against actual
   or quota against sales on every row of the table:
   `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`. Snowflake does the work;
@@ -179,6 +183,9 @@ tags.
 
 ### Fixed
 
+- A chart keeps the values it plots when the pivot's values are reordered or
+  added to, instead of drawing whichever value took their place; its Also
+  plot values follow too.
 - In a percent column a filter amount is a percentage with or without its
   sign: `22` means 22%, as when typing into a percent cell.
 - Text in a Number calculated column (an IF that answers "High" or "Low") is

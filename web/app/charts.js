@@ -4,7 +4,7 @@
 // chart-render.js; this file reads and writes the live state and the DOM.
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, normalizeChartObject } from "./globals.js";
+import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -18,6 +18,7 @@ import { dimensionLabel } from "./field-keys.js";
 import {
 	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
 } from "./chart-view.js";
+import { parseFilterNumber } from "./filter-model.js";
 
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
@@ -256,14 +257,17 @@ function openChartDialog(chart = null) {
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
 	elements.chartMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
-	elements.chartMeasure.value = String(clampedMeasureIndex(chart?.config?.measureIndex, state.pivot.measures.length));
+	// The chart's values where they are in the pivot now.
+	const saved = chart ? resolveMeasures(chart.config, state.pivot.measures) : null;
+	elements.chartMeasure.value = String(clampedMeasureIndex(saved?.measureIndex, state.pivot.measures.length));
 	elements.chartYMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartYMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
-	elements.chartYMeasure.value = String(clampedMeasureIndex(chart?.config?.yMeasureIndex ?? 1, state.pivot.measures.length));
-	renderAlsoValues(chart?.config?.alsoMeasures || []);
+	elements.chartYMeasure.value = String(clampedMeasureIndex(saved?.yMeasureIndex ?? 1, state.pivot.measures.length));
+	renderAlsoValues(saved?.alsoMeasures || []);
 	elements.chartAlsoAs.value = chart?.config?.alsoAs === "line" ? "line" : "same";
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
+	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
 	elements.chartCategories.textContent = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
 	elements.chartSeries.textContent = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
 	elements.deleteChart.hidden = !chart;
@@ -304,7 +308,7 @@ function limitAlsoValues() {
 function updateChartDialogOptions() {
 	const options = dialogOptions(elements.chartType.value);
 	// Bars and lines draw more than one value; a pie, scatter or KPI shows one.
-	const several = ["bar", "stacked_bar", "line"].includes(elements.chartType.value) && state.pivot.measures.length > 1;
+	const several = ["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value) && state.pivot.measures.length > 1;
 	elements.chartAlso.hidden = !several;
 	elements.chartAlsoAsLabel.hidden = elements.chartType.value !== "bar";
 	if (several) renderAlsoValues();
@@ -312,14 +316,31 @@ function updateChartDialogOptions() {
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
 	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
+	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value);
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 	// The title box shows the title the chart gets when it is left empty.
 	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
 	elements.chartTitle.placeholder = measure ? chartTitleText({}, pivotMeasureLabel(measure), state.pivot.rows.map(columnLabel)) : "Chart title";
 }
 
+// A target is typed as an amount is in a cell: $25,000, 1,250 or 30%. For a
+// value shown as a percent, a number is a percentage, as in a percent filter.
+const percentValue = (index) => state.pivot.measures[Number(index)]?.format === "percent";
+function typedTarget() {
+	const text = elements.chartTarget.value.trim();
+	if (!text) return null;
+	const parsed = parseFilterNumber(text, percentValue(elements.chartMeasure.value) ? "percent" : "");
+	return parsed === null ? null : Number(parsed);
+}
+const targetText = (value, index) => (percentValue(index) ? `${Number((value * 100).toPrecision(15))}%` : String(value));
+
 // chartFromForm is the chart the settings describe.
 function chartFromForm(existing, id) {
+	const choices = {
+		measureIndex: Number(elements.chartMeasure.value),
+		yMeasureIndex: Number(elements.chartYMeasure.value),
+		alsoMeasures: elements.chartAlso.hidden ? [] : checkedAlsoValues(),
+	};
 	return normalizeChartObject({
 		...(existing || {}),
 		id,
@@ -329,14 +350,15 @@ function chartFromForm(existing, id) {
 		size: existing?.size || { ...defaultChartSize },
 		config: {
 			type: elements.chartType.value,
-			measureIndex: Number(elements.chartMeasure.value),
-			yMeasureIndex: Number(elements.chartYMeasure.value),
-			alsoMeasures: elements.chartAlso.hidden ? [] : checkedAlsoValues(),
+			...choices,
+			// The values by what they are, so the chart keeps them as the pivot changes.
+			measureKeys: measureKeysFor(choices, state.pivot.measures),
 			alsoAs: elements.chartAlsoAs.value,
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 			sort: elements.chartSort.value,
 			showTable: existing?.config?.showTable === true,
+			target: elements.chartTargetLabel.hidden ? null : typedTarget(),
 		},
 	});
 }
@@ -352,6 +374,13 @@ function previewChart() {
 
 function saveChart(event) {
 	event.preventDefault();
+	// A target that is not an amount is said so, rather than quietly dropped.
+	if (!elements.chartTargetLabel.hidden && elements.chartTarget.value.trim() && typedTarget() === null) {
+		elements.chartTarget.setCustomValidity?.("Type an amount such as 25,000, $25,000 or 30%, or leave it empty.");
+		elements.chartTarget.reportValidity?.();
+		elements.chartTarget.focus();
+		return;
+	}
 	const sheet = activeWorksheet();
 	const existing = editedChart();
 	const chart = chartFromForm(existing, existing?.id || crypto.randomUUID());
@@ -393,6 +422,7 @@ export function registerChartEvents() {
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);
 	elements.chartAlsoList.addEventListener("change", limitAlsoValues);
 	elements.chartForm.addEventListener("input", previewChart);
+	elements.chartTarget.addEventListener("input", () => elements.chartTarget.setCustomValidity?.(""));
 	elements.chartForm.addEventListener("change", previewChart);
 	elements.chartDialog.addEventListener("close", () => {
 		// A late close must not drop the chart a reopened panel is showing.
