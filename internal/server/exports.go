@@ -310,12 +310,16 @@ type exportRecordLine struct {
 	Value string `json:"value"`
 }
 
-func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
-	var request exportRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, exportRequestMaxBytes))
-	if err := decoder.Decode(&request); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "an export requires a valid JSON definition"})
-		return
+// checkExportRequest validates an export, or a scheduled one, as the grid
+// does its queries: the query or pivot, the provider's support for it, the
+// format and any edits. It returns the query to run and the format, or a
+// problem that writes the answer to give.
+func (app application) checkExportRequest(r *http.Request, request *exportRequest) (model.QuerySpec, exportFormat, func(http.ResponseWriter)) {
+	refuse := func(status int, message string) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) { writeJSON(w, status, map[string]string{"error": message}) }
+	}
+	providerProblem := func(operation string, err error) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) { app.writeProviderError(w, operation, err) }
 	}
 	spec := request.QuerySpec
 	spec.Cursor = ""
@@ -325,38 +329,31 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 		// A pivot carries its own source, search and filters.
 		spec = model.QuerySpec{Source: request.Pivot.Source}
 	} else if err := model.ValidateQuerySpec(&spec); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
+		return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 	}
 	provider, err := app.providerFor(r.Context())
 	if err != nil {
-		app.writeProviderError(w, "connect", err)
-		return
+		return spec, exportFormat{}, providerProblem("connect", err)
 	}
 	if request.Pivot != nil {
 		names, err := measureHeaders(request.MeasureNames, len(request.Pivot.Measures))
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			return
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
 		request.MeasureNames = names
 		if err := validatePivotExport(provider, request.Pivot); err != nil {
 			if errors.Is(err, errPivotExportUnsupported) {
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-			} else {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return spec, exportFormat{}, refuse(http.StatusNotFound, err.Error())
 			}
-			return
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
 	} else {
 		exporter, ok := provider.(model.RowExporter)
 		if !ok {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "export is not enabled for this data provider"})
-			return
+			return spec, exportFormat{}, refuse(http.StatusNotFound, "export is not enabled for this data provider")
 		}
 		if err := exporter.ValidateExport(r.Context(), spec); err != nil {
-			app.writeProviderError(w, "validate export", err)
-			return
+			return spec, exportFormat{}, providerProblem("validate export", err)
 		}
 	}
 	if request.Format == "" {
@@ -364,11 +361,24 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	}
 	format, ok := exportFormats[request.Format]
 	if !ok {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "choose an export format: csv, tsv, jsonl, parquet or xlsx"})
+		return spec, exportFormat{}, refuse(http.StatusBadRequest, "choose an export format: csv, tsv, jsonl, parquet or xlsx")
+	}
+	if err := validateExportEdits(*request, format); err != nil {
+		return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+	}
+	return spec, format, nil
+}
+
+func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request) {
+	var request exportRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, exportRequestMaxBytes))
+	if err := decoder.Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "an export requires a valid JSON definition"})
 		return
 	}
-	if err := validateExportEdits(request, format); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	spec, format, problem := app.checkExportRequest(r, &request)
+	if problem != nil {
+		problem(w)
 		return
 	}
 	fileName := exportFileName(request.FileName, format)
@@ -519,7 +529,7 @@ func extendWriteDeadline(w http.ResponseWriter) {
 
 // writeExport streams every row in the chosen format. It returns how many data
 // rows were written.
-func writeExport(ctx context.Context, w http.ResponseWriter, stream model.ExportStream, format exportFormat, extend func()) (rows int64, truncated bool, err error) {
+func writeExport(ctx context.Context, w io.Writer, stream model.ExportStream, format exportFormat, extend func()) (rows int64, truncated bool, err error) {
 	flusher, _ := w.(http.Flusher)
 	columns := stream.Columns()
 	sink, err := format.Open(w, columns)

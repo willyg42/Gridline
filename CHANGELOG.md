@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- **Scheduled exports** (File › Scheduled exports…, on your own computer)
+  write the view or pivot that is showing to a folder every day, every weekday
+  or once a week at a time you choose, while Gridline is running. Each run
+  reads the table as it is then and keeps its own dated file; **Run now**
+  writes one at once, and the list shows the next run and how the last went.
 - **Leave out partial periods** in a pivot's Layout keeps only the weeks,
   months, quarters or years the data covers in full, and the banner names the
   dates kept.

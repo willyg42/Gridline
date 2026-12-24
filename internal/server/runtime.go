@@ -68,6 +68,24 @@ func DefaultSpendPath() (string, error) {
 	return filepath.Join(dir, "Gridline", "spend.json"), nil
 }
 
+// WithExportSchedules keeps scheduled exports in the file at path (in memory
+// when it is "") and writes their files to folder. Local runs only.
+func WithExportSchedules(path, folder string) RuntimeOption {
+	return func(app *application) {
+		app.schedules = newScheduleStore(path, folder, app.logger)
+	}
+}
+
+// DefaultSchedulePaths are the schedules file, beside the saved connections,
+// and the folder their exports are written to.
+func DefaultSchedulePaths() (path, folder string, err error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", "", err
+	}
+	return filepath.Join(dir, "Gridline", "schedules.json"), filepath.Join(dir, "Gridline", "Scheduled exports"), nil
+}
+
 // WithStagedExports lets Snowflake write very large exports in the background.
 // Jobs are kept in repository, or in this process when it is nil. The runtime
 // closes the repository.
@@ -127,6 +145,10 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	if app.exports == nil {
 		app.exports = newExportStore()
 	}
+	if app.schedules != nil && managed {
+		app.logger.Error("scheduled exports run only on local runs; they are turned off")
+		app.schedules = nil
+	}
 	if app.workbooks != nil && app.callers == nil {
 		app.logger.Error("server workbooks need caller identity; they are turned off")
 		closeIfCloser(app.workbooks.repository)
@@ -141,6 +163,10 @@ func finishRuntime(app application, mode string, managed bool, options []Runtime
 	}
 	if workbooks := app.workbooks; workbooks != nil {
 		runtime.close = append(runtime.close, workbooks.Close, func() { closeIfCloser(workbooks.repository) })
+	}
+	if schedules := app.schedules; schedules != nil {
+		app.startScheduler()
+		runtime.close = append(runtime.close, schedules.Close)
 	}
 	return runtime
 }

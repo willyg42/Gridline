@@ -40,6 +40,9 @@ type application struct {
 	workbooks *workbookStore
 	// spend, when set, keeps each person's estimated warehouse use.
 	spend *spendLedger
+	// schedules, when set, writes saved exports to a folder on a schedule
+	// (local runs only).
+	schedules *scheduleStore
 	// support, when set, serves the support bundle (local runs only).
 	support        *supportInfo
 	supportMode    string
@@ -148,6 +151,11 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/matching-count", app.handleMatchingCount)
 	mux.HandleFunc("POST /api/v1/exports", app.handleCreateExport)
 	mux.HandleFunc("GET /api/v1/exports/{id}/download", app.handleExportDownload)
+	mux.HandleFunc("GET /api/v1/export-schedules", app.handleListSchedules)
+	mux.HandleFunc("POST /api/v1/export-schedules", app.handleCreateSchedule)
+	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}", app.handleDeleteSchedule)
+	mux.HandleFunc("POST /api/v1/export-schedules/{id}/run", app.handleRunSchedule)
+	mux.HandleFunc("POST /api/v1/export-schedules/open-folder", app.handleOpenScheduleFolder)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)
 	mux.HandleFunc("DELETE /api/v1/export-jobs/{id}", app.handleDeleteStagedExport)

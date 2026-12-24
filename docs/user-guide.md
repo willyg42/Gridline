@@ -984,6 +984,22 @@ desktop app, after **File › Save**, it autosaves to that file.
   download them. The question appears only when the number of matching rows is
   known: with a search or filters, count them first. Excel files and pivots are
   always downloaded directly.
+- **Scheduled exports** (when Gridline runs on your own computer). **File ›
+  Scheduled exports…** schedules the view or pivot that is showing: give it a
+  name, a file type, and when it runs: every day, every weekday (Monday to
+  Friday) or once a week, at a time of day. Each run reads the table as it is
+  then, with the view's filters, search and columns or the pivot's layout, and
+  writes a new file named after the schedule and the date and time it ran, such
+  as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
+  beside your saved connections. **Open folder** shows it. The list says when
+  each schedule runs next and how its last run went; **Run now** writes one at
+  once and **Delete** removes the schedule but keeps the files it wrote. Runs
+  happen only while Gridline is running, and only on the connection the
+  schedule was made on (the list names it): a run missed while Gridline was
+  closed happens once when it next starts, and one due while you are signed in
+  elsewhere, or not yet, waits and says so, then runs once you are. Schedule
+  from the workbook's main connection; tables on its other connections cannot be
+  scheduled yet. The same row limit as **Export all rows** applies.
 
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.

@@ -761,6 +761,14 @@ happen. Anything else is a finding.
 - Exports of all rows ask for a format, show progress, can be cancelled, report
   the file name, and for very large results explain they will be split into parts.
 - Do **not** start a full export of the demo table.
+- Build a small pivot (Region in Rows), then **File › Scheduled exports…**: the
+  form says it schedules this pivot. Name it, choose Every Week, Monday, 06:30,
+  and **Schedule**: the list shows "Every Monday at 6:30 AM", the next Monday
+  and "not run yet". **Run now**: the status names the file written, and
+  **Open folder** shows it in the *Scheduled exports* folder, a CSV with one
+  line per region. Close Gridline past a scheduled time and start it again: the
+  missed run happens once within a minute. **Delete** removes the schedule and
+  keeps the file. In a managed deployment the menu item is not shown.
 
 ### 4.9 Connections and real data (needs a real account)
 

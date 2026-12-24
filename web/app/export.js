@@ -154,9 +154,20 @@ function setExporting(busy) {
 }
 
 // exportLabel names the file for the table and view on screen.
-function exportLabel() {
+export function exportLabel() {
 	const filtered = Boolean(state.search) || (state.filters || []).length > 0;
 	return exportFileLabel({ worksheetName: state.worksheetName, source: state.source, filtered });
+}
+
+// currentExportDefinition is what Export all rows would send for the view or
+// pivot that is showing, for a scheduled export; null on a blank sheet, which
+// has no table to read.
+export function currentExportDefinition(format = "csv") {
+	if (!state.page || isBlankSheetSource(state.source)) return null;
+	const pivotShowing = Boolean(state.pivotResult && pivotActive());
+	return pivotShowing
+		? pivotExportDefinition(pivotRequest(), exportLabel(), format)
+		: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
 }
 
 async function exportAll(format = "csv") {
