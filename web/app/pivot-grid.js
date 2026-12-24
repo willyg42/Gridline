@@ -90,7 +90,7 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 		cell.textContent = "—";
 		return;
 	}
-	const format = measureFormat(measure);
+	const format = measureFormat(measure, type);
 	const choice = varianceChoice(measure);
 	if (choice.variance) {
 		fillVariance(cell, measure, key, value, context, type, format, choice);
@@ -117,7 +117,7 @@ function fillTime(cell, measure, key, type, context) {
 		cell.title = result?.reason || "Shown for each period of a day, week, month, quarter, year or fiscal period field, not for its totals";
 		return;
 	}
-	const format = measureFormat(measure);
+	const format = measureFormat(measure, type);
 	const choice = varianceChoice(measure);
 	if (choice.variance) {
 		fillVariance(cell, measure, key, result.value, { base: result.base }, type, format, choice);
@@ -137,14 +137,17 @@ function fillTime(cell, measure, key, type, context) {
 // A change too small to show at that precision reads as none: 0.0%, not -0.0% U.
 // In a format that brackets negatives (Accounting, Thousands, Millions) a rise
 // is written plainly, as such reports do: 20,094.0M and (9,785.1M).
+// A share that reads exactly 100% at that precision (99.96% as 100.0%) is on
+// target: no mark either, rather than "100.0% U" in red.
 export function varianceText(shown, result, { bracketed = false } = {}) {
-	const roundsToZero = !/[1-9]/.test(shown);
+	const onTarget = Boolean(result.ratio) && Number(shown.replace(/[^0-9.]/g, "")) === 100;
+	const roundsToZero = onTarget || !/[1-9]/.test(shown);
 	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
 	const favourable = roundsToZero ? null : result.favourable;
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
 	const sign = result.amount > 0 && !roundsToZero && !result.ratio && !bracketed ? "+" : "";
 	const mark = favourable === null ? "" : favourable ? " F" : " U";
-	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero };
+	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero, onTarget };
 }
 
 function fillVariance(cell, measure, key, value, context, type, format, choice) {
@@ -172,7 +175,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	else show(cell, result.amount, type, "", format);
 	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
 	const marked = varianceText(cell.textContent, result, { bracketed });
-	const { favourable, roundsToZero } = marked;
+	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
 	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
@@ -181,7 +184,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	cell.title = `${favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable"}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
+	cell.title = `${onTarget ? "On target" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable"}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -353,13 +356,14 @@ function ruleType(measure, type) {
 // shownValueOrder puts the rows in order of the value they are ranked by as it
 // is shown, when it is shown as something other than its amount (a %
 // difference from the target, a share of the total): Snowflake ordered them by
-// the amount. Rows within each group are re-ordered; a group whose rows show
-// no value for it keeps Snowflake's order.
+// the amount. The groups are ordered by their subtotals as shown, and the rows
+// within each group by theirs; a level that shows no value for it keeps
+// Snowflake's order.
 export function shownValueOrder(rows, matrix, labelSort) {
 	const rule = state.pivot?.rowRule;
 	const measure = matrix.measures[rule?.measureIndex];
 	if (labelSort || !rule?.direction || !measure?.showAs || measure.showAs === "normal") return rows;
-	return sortRowNodesByValue(rows, (node) => (node.children.length ? null : matrix.shownRowTotal(measure, node.key)), rule.direction);
+	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
 }
 
 export function renderPivotGrid() {
@@ -404,7 +408,7 @@ export function renderPivotGrid() {
 				continue;
 			}
 			const share = measure.showAs && measure.showAs !== "normal";
-			const format = measureFormat(measure);
+			const format = measureFormat(measure, typeOf(key));
 			const values = sources.map(({ source, column }) => {
 				const value = source?.[key];
 				if (!share || value === undefined || value === null) return value;

@@ -445,3 +445,20 @@ test("% of another value is the value as a share of the other, marked as a varia
 	assert.equal(varianceOf("percentOfValue", 10, 0), null, "no share of zero");
 	assert.equal(varianceOf("percentOfValue", 1000, 1000).favourable, null);
 });
+
+test("an outer row's shown total is worked out from its subtotal, so regions sort by attainment", () => {
+	const { sortRowNodesByValue } = require("./pivot-model.js");
+	const sales = { function: "sum", column: "sales" };
+	const target = { function: "sum", column: "target" };
+	const [s, t] = [aggregateKey(sales), aggregateKey(target)];
+	const attainment = { ...sales, showAs: "percentOfValue", compareTo: t };
+	const line = (region, month, sold, aim) => ({ region, month, [s]: sold, [t]: aim });
+	// West sells more (200 against 210, 95%); East less (110 against 100, 110%).
+	const rows = [line("West", "Jan", 100, 100), line("West", "Feb", 100, 110), line("East", "Jan", 50, 50), line("East", "Feb", 60, 50)];
+	const matrix = buildPivotMatrix({ leaf: { rows }, rowTotals: { rows } }, { rows: ["region", "month"], columns: [], measures: [sales, target, attainment] });
+	const west = matrix.rows.find((node) => node.value === "West") || matrix.rows[0];
+	assert.ok(Math.abs(matrix.shownRowTotal(attainment, west.key) - 200 / 210) < 1e-9, "West's subtotal against its target");
+	const ordered = sortRowNodesByValue(matrix.rows, (node) => matrix.shownRowTotal(attainment, node.key), "asc");
+	assert.deepEqual(ordered.map((node) => node.children[0].path?.[0]?.value ?? node.value), ["West", "East"], "lowest attainment first, not most sales");
+	assert.deepEqual(ordered[0].children.map((node) => node.path?.at(-1)?.value ?? node.value), ["Feb", "Jan"], "and the months within it");
+});

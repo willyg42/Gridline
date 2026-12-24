@@ -142,3 +142,11 @@ test("adding and removing decimals edits every numeric section", () => {
 	assert.equal(decimalsOf(presetCodes.accounting), 0);
 	assert.equal(decimalsOf("nonsense"), 0);
 });
+
+test("money in thousands or millions keeps its dollar sign", async () => {
+	const { inDollars, presetCodes, formatWithCode } = await import("./number-format-code.js");
+	const code = inDollars(presetCodes.millions);
+	assert.equal(formatWithCode(503214900000, code).text.replace(/\u2008/g, "").trim(), "$503,214.9M");
+	assert.equal(formatWithCode(-9785100000, code).text.replace(/\u2008/g, "").trim(), "($9,785.1M)");
+	assert.equal(inDollars(code), code, "a code already in dollars is left as it is");
+});
