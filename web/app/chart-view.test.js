@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, barColor, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
-	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
+	scatterLayout, secondaryTicks, targetColoured, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -542,4 +542,24 @@ test("a waterfall always names its Total, even when other names give way for roo
 	assert.equal(labels.at(-1).text, "Total");
 	assert.ok(labels.length < waterfall.categories.length, "some names give way");
 	assert.ok(labels.slice(0, -1).every((label) => labels.at(-1).x - label.x >= 60), "none crowds the Total");
+});
+
+test("bars coloured by the target say which side of it they are on", () => {
+	const one = data({ config: { type: "bar", showLegend: true, target: 30, targetColors: true }, series: [{ label: "Sales", path: [], values: [20, 40] }] });
+	assert.equal(targetColoured(one), true);
+	assert.equal(legendVisible(one), true, "one series, but the colours need naming");
+	assert.deepEqual([0, 1].map((categoryIndex) => barColor(one, { seriesIndex: 0, value: one.series[0].values[categoryIndex] })), ["var(--negative)", "var(--positive)"]);
+	assert.equal(barColor(one, { seriesIndex: 0, value: 30 }), "var(--positive)", "meeting the target counts");
+	assert.deepEqual(legendItems(one).map((item) => item.label), ["At or above target", "Below target"], "the legend names the colours");
+	assert.equal(markTitle(one, 0, 0, 20), "Central · Sales: 20.00 · 10.00 below target");
+	assert.equal(markTitle(one, 1, 0, 40), "West · Sales: 40.00 · 10.00 above target");
+	assert.equal(markTitle(one, 1, 0, 30), "West · Sales: 30.00 · on target");
+	const above = data({ config: { type: "bar", target: 5, targetColors: true }, series: [{ label: "Sales", path: [], values: [20, 40] }] });
+	assert.deepEqual(legendItems(above).map((item) => item.label), ["At or above target"], "only the colours drawn");
+	const two = data({ config: { type: "bar", target: 30, targetColors: true } });
+	assert.equal(targetColoured(two), false, "with two series the colours tell them apart");
+	assert.equal(barColor(two, { seriesIndex: 1, value: 40 }), paletteColor(1));
+	const withLine = data({ config: { type: "bar", target: 30, targetColors: true }, series: [{ label: "Sales", path: [], values: [20, 40] }, { label: "Margin", path: [], values: [1, 2], line: true }] });
+	assert.deepEqual(legendItems(withLine).map((item) => [item.label, Boolean(item.line)]), [["At or above target", false], ["Below target", false], ["Margin", true]], "a line keeps its own entry");
+	assert.equal(markTitle(withLine, 0, 1, 1), "Central · Margin: 1.00", "a line's point is not measured against the target");
 });

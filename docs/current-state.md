@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Bars colored by a chart's target: `targetColors` in `web/chart-model.js` (bar and horizontal bar charts with a target), `targetColoured`, `barColor` and the target legend in `web/app/chart-view.js`, and the hover gap in `markTitle`. It applies with one series of bars on the target's axis.
+
 - Waterfall charts (`waterfallData`, `waterfallMarks`, `waterfallCategoryLabels` in `web/app/chart-view.js`, drawn by `renderWaterfallChart` in `chart-render.js`): steps come from each row's total in the pivot's order, a row with no value is skipped, and a Total bar closes the chart. `waterfallStart` in the chart config makes the first row a starting balance. Rises and falls use the `--positive` and `--negative` colours, with a legend and signed labels so colour is never the only cue.
 
 - Whole-column formats (`columnFormatKey` and `formatForCell` in `web/app/cell-values.js`, `wholeColumnKeys` in `web/app/format-toolbar.js`): a whole-column or select-all selection writes one format per column into the worksheet's format overlay, which every row shows beneath its own cell format; undo, reload and deleting a calculated column treat it like any cell format.

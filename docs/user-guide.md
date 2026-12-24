@@ -742,6 +742,12 @@ at zero.
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
   the axis always reaches it. Leave the box empty for no line.
+- **Color bars by target**, on bar and horizontal bar charts with a target,
+  draws the bars at or above the target in green and those below it in red,
+  with a legend naming both. Pointing at a bar says how far it is from the
+  target: *West · Sum of Net sales: $5.2M · $300K below target*. With more than
+  one series of bars the colours keep telling the series apart, so the option
+  has no effect; lines drawn with the bars keep their own colour.
 - **Vertical axis** Minimum and Maximum, on bar, stacked bar and line charts,
   fix where the value axis starts and ends; empty is Auto. Automatically the
   axis starts at zero unless every value is above five sixths of the largest,

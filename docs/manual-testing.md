@@ -525,6 +525,11 @@ happen. Anything else is a finding.
   134.1%, as the cells do, not 118% beside 134.1%.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Rows Region, Sum of Net sales, a bar chart with a target between the largest
+  and smallest region and Color bars by target ticked: the regions at or above
+  it are green, the rest red, the legend reads "At or above target" and "Below
+  target", and pointing at a bar says how far above or below it is. With
+  Status in Columns as well the bars keep a colour per status.
 - Rows Region, Sum of Net sales, chart type Waterfall with data labels: six
   green rises joined by dotted connectors, each labelled +$6.1T, then a blue
   Total of $36.8T level with the top of the last rise; the legend reads

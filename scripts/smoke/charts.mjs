@@ -368,6 +368,32 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("colours bars by whether they meet a target", async () => {
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await ${pivotUi.setMeasure(0, "sum", "", "number", 0)}; $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Sum of Net sales')", "a pivot of net sales by region");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval("$('chartTitle').value = 'Target colours'; $('chartForm').requestSubmit(); true");
+		const card = "[...document.querySelectorAll('#chartDock .chart-card')].find((item) => item.querySelector('header strong').textContent === 'Target colours')";
+		await page.until(`Boolean(${card}?.querySelector('rect.chart-mark'))`, "the bars");
+		// A target between the largest and smallest bars, with bars coloured by it:
+		// those at or above in green, the rest in red, the legend naming both.
+		const counts = await page.eval("[...$('gridBody').querySelectorAll('tr:not(.pivot-total-row) td.pivot-value:not(.pivot-total-cell), tr:not(.pivot-total-row) td.pivot-only-value')].map((cell) => Number(cell.textContent.replace(/[^\\d.]/g, ''))).filter(Number.isFinite).sort((a, b) => b - a)");
+		assert(counts.length > 2 && counts[0] > counts.at(-1), `each region's net sales: ${counts}`);
+		const middle = Math.round((counts[0] + counts.at(-1)) / 2);
+		await page.eval(`${card}.querySelector('.chart-card-header button').click(); true`);
+		await page.until("$('chartDialog').open && !$('chartTargetColorsLabel').hidden", "the option to colour bars by the target");
+		await page.eval(`$('chartTarget').value = '${middle}'; fire($('chartTarget'), 'input'); $('chartTargetColors').checked = true; $('chartForm').requestSubmit(); true`);
+		await page.until(`!$('chartDialog').open && ${card}?.querySelector('.chart-target-line')`, "the target line");
+		const coloured = await page.eval(`(() => { const bars = [...${card}.querySelectorAll('rect.chart-mark')]; return { fills: bars.map((bar) => bar.getAttribute('fill')), titles: bars.map((bar) => bar.querySelector('title').textContent), legend: [...${card}.querySelectorAll('.chart-legend b')].map((b) => b.textContent) }; })()`);
+		const greens = coloured.fills.filter((fill) => fill === "var(--positive)").length;
+		assert(greens > 0 && greens < coloured.fills.length && coloured.fills.every((fill, index) => fill === (index < greens ? "var(--positive)" : "var(--negative)")), `the larger bars green, the smaller red: ${JSON.stringify(coloured.fills)}`);
+		assert(coloured.legend.join() === "At or above target,Below target" && coloured.titles.some((title) => / above target$/.test(title)) && coloured.titles.some((title) => / below target$/.test(title)), `the legend and hover text say which side of the target: ${JSON.stringify(coloured)}`);
+		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => (text || '').includes('\"targetColors\":true'))", "the choice to be saved");
+		await page.eval(`${card}.querySelector('.chart-card-header button:last-child').click(); $('exitPivotButton').click(); true`);
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("charts Region then month as a line per region", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

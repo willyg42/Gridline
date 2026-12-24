@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Bar and horizontal bar charts can color their bars by the target line:
+  green at or above it, red below, with a legend and the gap in each bar's
+  hover text.
 - **Waterfall charts**: each pivot row's total steps up or down from the last,
   joined by connectors, to a Total bar, with signed labels. **First value is
   the starting balance** draws a bridge, such as budget to actual.
