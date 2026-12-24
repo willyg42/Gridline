@@ -406,12 +406,15 @@ export async function run(page, baseUrl) {
 			$('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true, cancelable: true }));
 			const picked = document.querySelectorAll('#gridBody td.range-selected').length;
 			const summary = $('selectionSummary').textContent;
+			// The formula bar shows the active pivot cell, and can't be typed into.
+			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly };
 			const data = new DataTransfer();
 			const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data });
 			$('gridWrap').dispatchEvent(copy);
 			const first = Number(values[0].dataset.value), second = Number(values[1].dataset.value);
-			return { picked, summary, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], sum: first + second };
+			return { picked, summary, bar, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], second, sum: first + second };
 		})()`);
+		assert(seen.bar.readOnly && seen.bar.value === String(Number(seen.second.toPrecision(15))), `the formula bar shows the active value, read-only: ${JSON.stringify(seen.bar)} (${seen.second})`);
 		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
 		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
 		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
@@ -419,6 +422,8 @@ export async function run(page, baseUrl) {
 		assert(/can't be typed in/.test(typed), `typing into a pivot says why nothing changes: ${typed}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		await page.eval("smokePick(0, 0); true");
+		await page.until("!$('formulaValue').readOnly && $('formulaValue').value === cellText(0, 0)", "the formula bar typeable again, on the grid's cell");
 	});
 
 	await step("updates the pivot by itself while fields change, until that is turned off", async () => {
