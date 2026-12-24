@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Bar and stacked bar charts draw up to 100 categories, so a year of weeks
+  fits as bars or a combo chart.
+- Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
+  so a weekly trend around a large figure need not start at zero.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels
@@ -205,6 +209,15 @@ tags.
   search is on ("works over the 17.5 million rows that match… found by
   reading up to 1.2 billion rows"), instead of quoting only the table's size.
   A pivot on a large table says how many rows Update reads.
+- A blank sheet's column headings show their letter once, instead of "A A".
+- The grid draws enough rows and columns to fill itself when it grows, so a
+  new blank sheet no longer shows only its first nine rows until reloaded.
+- A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
+  beside a tab called Worksheet 2; renaming the heading renames the tab.
+- Opening the Pivot panel clears its field search, so the previous search no
+  longer hides fields.
+- A pivot change too small to show at its precision reads as no change, such as
+  `0.0%`, instead of `-0.0% U`.
 - A new calculated column takes Currency or Percentage from the first column
   its formula names, as a spreadsheet formula does: `[Net sales]/[Transactions]`
   starts as Currency instead of Number. Counts, tests and text keep their own.

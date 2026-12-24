@@ -520,7 +520,8 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 **Pivot** opens a new worksheet beside your data, with the same table, filters
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
-rows; **Choose fields** opens the Pivot panel again if you closed it. **Remove
+rows; **Choose fields** opens the Pivot panel again if you closed it, with its
+field search cleared so every field is listed. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
@@ -630,7 +631,8 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; set a flag threshold in percent and changes at least that large
+  and coloured (a change that rounds to zero, such as 0.0%, is shown as no
+  change, unmarked); set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
@@ -687,8 +689,9 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-A line chart draws up to 100
-categories (a year of weeks), other charts 30, and 8 series; a chart says so
+Line, bar and stacked bar charts draw up to 100
+categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
+series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
@@ -715,6 +718,12 @@ at zero.
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
   the axis always reaches it. Leave the box empty for no line.
+- **Vertical axis** Minimum and Maximum, on bar, stacked bar and line charts,
+  fix where the value axis starts and ends; empty is Auto. Automatically the
+  axis starts at zero unless every value is above five sixths of the largest,
+  so a line with a low week or a lower prior year starts at zero; type a
+  minimum such as `600,000,000,000` to spread it out. Values beyond a bound
+  stop at the edge of the plot. A minimum must be below the maximum.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the
@@ -735,8 +744,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
-  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
+  empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
+  quotas, a budget or a summary
   laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
+  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
+  laid out by hand. A1 is selected and ready for typing. The heading above the
+  grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, charts, search
   and refresh are unavailable there.

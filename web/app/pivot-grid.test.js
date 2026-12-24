@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { pivotPendingText, pivotRuleKey, sortPivotRows }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { pivotPendingText, pivotRuleKey, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -45,6 +45,15 @@ test("a pivot with no result says it is building, or why it is not there, with a
 	const failed = pivotPendingText("Warehouse is suspended");
 	assert.match(failed.text, /could not be built: Warehouse is suspended/);
 	assert.equal(failed.action, "Try again");
+});
+
+test("a change too small to show reads as no change, unmarked", () => {
+	assert.deepEqual(varianceText("-0.0%", { amount: -0.00002, favourable: false }), { text: "0.0%", favourable: null, roundsToZero: true });
+	assert.equal(varianceText("($0.00)", { amount: -0.001, favourable: false }).text, "$0.00");
+	assert.equal(varianceText("0.0%", { amount: 0.00001, favourable: true }).text, "0.0%", "no plus sign either");
+	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% U");
+	assert.equal(varianceText("4.0%", { amount: 0.04, favourable: true }).text, "+4.0% F");
+	assert.equal(varianceText("0.5%", { amount: 0.005, favourable: null }).text, "+0.5%");
 });
 
 test("each pivot value has its own colour-rule key, a plain one keeping the saved key", () => {

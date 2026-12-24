@@ -116,6 +116,8 @@ function openPivotPanel() {
 	elements.pivotPanel.hidden = false;
 	dockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.add("active");
+	// Each opening starts with every field listed, not the last search.
+	elements.pivotFieldSearch.value = "";
 	renderPivotPanel();
 	elements.pivotFieldSearch.focus();
 }

@@ -276,7 +276,10 @@ function buildHeader(window) {
 	const label = document.createElement("span");
 	label.className = "column-label";
     const arrow = sortArrow(state, column.key);
-	label.textContent = column.label + arrow;
+	// A column named by its own letter, as on a blank sheet, shows the letter once.
+	const letterOnly = !column.calculated && column.label === selector.textContent;
+	label.textContent = (letterOnly ? "" : column.label) + arrow;
+	if (letterOnly) cell.classList.add("letter-only-heading");
 	label.title = column.calculated ? column.expression : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
 	// extends, and dragging across headings selects each one passed. Sorting is
