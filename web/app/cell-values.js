@@ -30,6 +30,29 @@ function sheetColumnKeys(name) {
 	return Array.isArray(columns) ? columns.map((column) => column.key) : null;
 }
 
+// hiddenColumnReason says which column a #REF! formula points at that is no
+// longer shown ("Labor % on Worksheet 1, written F"), or "" when none is: the
+// error then has another cause.
+export function hiddenColumnReason(formula) {
+	if (!formula?.missing && !formula?.sheetMissing) return "";
+	const labelIn = (columns, key) => (columns || []).find((column) => column.key === key)?.label;
+	const labelOf = (key) => labelIn(state.availableColumns, key) || key;
+	const hidden = [];
+	if (formula.missing) {
+		const keys = new Set(screenColumnKeys() || []);
+		for (const [letters, key] of Object.entries(formula.columns || {})) if (!keys.has(key)) hidden.push(`${labelOf(key)} (written ${letters})`);
+	}
+	for (const [sheet, letters] of Object.entries(formula.sheetColumns || {})) {
+		const keys = sheetColumnKeys(sheet);
+		if (!keys) continue;
+		const worksheet = findWorksheet(state.worksheets, sheet);
+		const page = worksheet?.id === state.activeWorksheetId ? state.page : connectedTableForWorksheet(worksheet)?.runtime?.page;
+		const name = worksheet?.name || sheet;
+		for (const [found, key] of Object.entries(letters)) if (!keys.includes(key)) hidden.push(`${labelIn(page?.availableColumns, key) || labelOf(key)} on ${name} (written ${found})`);
+	}
+	return hidden.length ? `points at ${hidden.join(", ")}, which is hidden.` : "";
+}
+
 function currentFormula(key, formula) {
 	const keys = screenColumnKeys();
 	if (!keys || !formula) return formula;

@@ -705,6 +705,9 @@ happen. Anything else is a finding.
   column width: the column widens to show it; Ctrl+Z narrows it again.
 - Right-click a value of a Region pivot › Sort smallest to largest: the rows
   reorder at once with no "Building" state and no new query in Query history.
+- On a blank sheet type `=MAX('Worksheet 1'!F:F)`, then hide Transactions on
+  Worksheet 1 and come back: the cell shows `#REF!` and the formula bar says it
+  points at Transactions on Worksheet 1, which is hidden.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

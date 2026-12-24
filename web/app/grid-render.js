@@ -21,7 +21,7 @@ import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, storedNoteForCell, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason, storedNoteForCell, valueForCell } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -465,7 +465,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("invalid-value");
 		cell.title = invalid;
 	}
-	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) });
+	const hint = errorHint(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, value === "#REF!" ? hiddenColumnReason(formula) : "");
 	if (hint) {
 		cell.title = formula ? `${hint}\n${formula.expression}` : hint;
 		cell.classList.add("error-value");
