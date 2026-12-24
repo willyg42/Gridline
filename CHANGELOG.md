@@ -289,6 +289,10 @@ tags.
 
 ### Fixed
 
+- A chart legend shows longer value names whole, such as "Sum of Net sales
+  (Moving average)", and names each entry when you point at it. The chart
+  builder's note gives the real limits: 400 points on a line, 100 categories
+  on a bar or stacked bar, and 30 on other charts.
 - The toolbar no longer moves under the pointer: Matching rows no longer wraps
   the line of figures above it, a saved view's name no longer widens the Views
   button, the refresh time turning into a loading message no longer wraps the

@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Chart legend names are cut at `legendLabelWidth` (240 px, matched in CSS) with the full name as each entry's title; the chart builder's note states the limits from `categoryLimitFor`, and a test keeps the two in step.
 - A steady toolbar (`web/styles.css`): the compact metrics line never wraps (details shorten with an ellipsis; Count matches stays whole), `#viewsMenuLabel` and `#connectedTableRefreshState` have fixed widths with the full text in their titles (narrower below 1480 px, with a narrower search box), and an undocked chart dialog is held near the top.
 - Charts after a layout change. `buildChartData` (`web/chart-model.js`) draws a line per outer row value for each plotted value. `targetOutside` and `beyondBounds` (`web/app/chart-view.js`) leave a far target off the axis and count values cut off by a hand-set range, and `truncationText` names both under the chart.
 - Undoable pivot removal: `clearPivot` (`web/app/pivot-panel.js`) records a `pivot` action (the pivot, whether its worksheet was a pivot sheet, the collapsed groups) on the shared undo stack, and `restorePivot` puts either side back through `undoEdit` and `redoEdit`.

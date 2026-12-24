@@ -540,6 +540,10 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Chart a pivot of two values, one renamed "Sum of Net sales (Moving
+  average)": the legend shows both names whole, and pointing at an entry names
+  it. The chart builder's note says a line draws up to 400 points, a bar 100
+  categories, and other charts 30.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
