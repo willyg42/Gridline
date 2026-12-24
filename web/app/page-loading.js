@@ -26,7 +26,7 @@ import { recordQueryChange, rememberLoadedQuery } from "./query-history.js";
 import { hideLoadFailure, showLoadFailure } from "./load-error.js";
 import { loadingView } from "./loading-model.js";
 import { announce } from "./announce.js";
-import { recordRun } from "./run-history.js";
+import { recordFailure, recordRun } from "./run-history.js";
 import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 
@@ -127,6 +127,7 @@ export async function loadPage(cursor = "", options = {}) {
 	}
 	if (error.name !== "AbortError") {
 		state.connectedTableError = error.message;
+		if (!cursor && !pivotActive()) recordFailure("rows", error.message);
 		// A caller that answers a failure itself (Unique rows goes back to every
 		// row and says why) needs no second message or Try again.
 		if (options.quietFailure) return;

@@ -553,6 +553,15 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Compare a Region pivot of Net sales with SALES_TARGETS: Query history lists
+  *Compare with SALES_TARGETS* with its time above the pivot. A pivot or row
+  read that fails (for example while the warehouse is suspended) is listed
+  with "Failed:" and its message, and the next read that works is a new
+  entry.
+- Chart a pivot of two values, one renamed "Sum of Net sales (Moving
+  average)": the legend shows both names whole, and pointing at an entry names
+  it. The chart builder's note says a line draws up to 400 points, a bar 100
+  categories, and other charts 30.
 - Add a calculated column `=[Net sales]-20000` with Display format
   **Accounting**: negatives read (1,500), its heading is not cut off, Ctrl+Z
   removes it and Ctrl+Y brings it back still in Accounting; edit it to
@@ -562,6 +571,9 @@ happen. Anything else is a finding.
   first says "Overdue since …", All notes… lists it first in red, the
   summary counts 1 overdue, and the Overdue filter shows only it. Mark it done
   and it is no longer overdue.
+- On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
+  the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
+  cells gives 0.3 and 50321491482.3701, not longer float digits.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

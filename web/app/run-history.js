@@ -34,6 +34,18 @@ function currentRun() {
 	return pivot ? { kind: "pivot", definition: definitionOf(state), pivot: structuredClone(pivot) } : { kind: "rows", definition: definitionOf(state) };
 }
 
+// recordFailure lists a read of the view on screen that Snowflake refused or
+// that failed, with its message, so the history shows every query asked.
+export function recordFailure(kind, message) {
+	const id = tableId();
+	if (!id || !message) return;
+	// A pivot that failed has no result, so it is named from its fields.
+	const view = kind === "pivot" && state.pivot?.measures?.length ? { kind: "pivot", definition: definitionOf(state), pivot: structuredClone(state.pivot) } : { kind: "rows", definition: definitionOf(state) };
+	const run = { ...view, at: new Date().toISOString(), failed: String(message).slice(0, 300), queryId: "" };
+	state.runHistory.set(id, withRun(listFor(id), run));
+	if (elements.runHistoryDialog?.open) renderRunHistory();
+}
+
 // recordRun adds what just came back. result is a page or a pivot's leaf result.
 export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}) {
 	const id = tableId();
@@ -53,10 +65,11 @@ export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}
 
 // recordQuestion lists a question asked of Snowflake about the table on
 // screen, with the search and filters it was asked under.
-export function recordQuestion({ question, elapsedMs, queryId, cached }) {
+// A question that failed carries its message in `failed`.
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed }) {
 	const id = tableId();
 	if (!id || !question) return;
-	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached };
+	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(failed ? { failed: String(failed).slice(0, 300) } : {}) };
 	state.runHistory.set(id, withRun(listFor(id), run));
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }
