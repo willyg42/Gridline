@@ -240,6 +240,21 @@ export function measureForField(columnKey, isNumber) {
 	return isNumber ? { function: "sum", column: columnKey } : { function: "count", column: columnKey };
 }
 
+// isStartingCount says whether a value is the Count of Rows a new pivot starts
+// with, untouched: every setting blank or at its default.
+const startingCount = { function: "count", format: "automatic", showAs: "normal" };
+function isStartingCount(measure) {
+	return measure?.function === "count" && Object.entries(measure).every(([key, value]) => value === undefined || value === null || value === "" || startingCount[key] === value);
+}
+
+// withAddedMeasure adds a value. A new pivot starts with a Count of Rows so it
+// is never empty; the first value the person chooses takes its place, however
+// they add it (ticking, moving a field to Values, or + Add value).
+export function withAddedMeasure(measures, measure) {
+	const onlyTheStartingCount = measures.length === 1 && isStartingCount(measures[0]);
+	return onlyTheStartingCount ? [measure] : [...measures, measure];
+}
+
 // nextMeasure is what "+ Add value" adds: the sum of the first number field not
 // yet summed, then of the first number field, and a count of rows when the
 // table has no numbers.
@@ -363,11 +378,7 @@ export function fieldUsage(draft, column) {
 export function tickField(draft, column, key, isNumber) {
 	if (isNumber) {
 		if (draft.measures.length >= maximumPivotMeasures) return { refused: valueLimitMessage };
-		// A new pivot starts with a Count of Rows so it is never empty. Ticking a
-		// number says what the person wants to see, so the count gives way to it.
-		const onlyTheDefaultCount = draft.measures.length === 1 && draft.measures[0].function === "count" && !draft.measures[0].column;
-		const kept = onlyTheDefaultCount ? [] : draft.measures;
-		return { rows: draft.rows, columns: draft.columns, measures: [...kept, { function: "sum", column }] };
+		return { rows: draft.rows, columns: draft.columns, measures: withAddedMeasure(draft.measures, { function: "sum", column }) };
 	}
 	const placed = placeField(draft, "rows", key);
 	if (placed?.refused) return placed;

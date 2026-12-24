@@ -166,13 +166,24 @@
 		const kept = {
 			...(["a4", "legal"].includes(source.paper) ? { paper: source.paper } : {}),
 			...(["portrait", "landscape"].includes(source.orientation) ? { orientation: source.orientation } : {}),
-			...(source.fit === "actual" ? { fit: "actual" } : {}),
+			...(["actual", "page"].includes(source.fit) ? { fit: source.fit } : {}),
 			...(source.headings === false ? { headings: false } : {}),
 			...(source.gridlines === false ? { gridlines: false } : {}),
 			...(source.rowNumbers === true ? { rowNumbers: true } : {}),
 			...(source.title === false ? { title: false } : {}),
+			...(source.charts === false ? { charts: false } : {}),
 		};
 		return Object.keys(kept).length ? kept : null;
+	}
+
+	// normalizeSavedViewShapes keeps the named views shaped { id, name,
+	// definition }, at most twenty.
+	function normalizeSavedViewShapes(source) {
+		if (!Array.isArray(source)) return [];
+		return source
+			.filter((view) => view && typeof view.id === "string" && view.id && typeof view.name === "string" && view.name.trim() && view.definition && typeof view.definition === "object" && !Array.isArray(view.definition))
+			.slice(0, 20)
+			.map((view) => ({ id: view.id, name: view.name, definition: structuredClone(view.definition) }));
 	}
 
 	// validAutoRefresh keeps only the refresh intervals the control offers (minutes).
@@ -210,6 +221,7 @@
 			validations: [],
 			calculatedColumns: [],
 			names: [],
+			savedViews: [],
 			lastRefreshedAt: "",
 			lastQueryId: "",
 			followsWorksheetId: "",
@@ -256,6 +268,24 @@
 		return sheet;
 	}
 
+	function normalizeNoteShapes(notes) {
+		if (!notes || typeof notes !== "object" || Array.isArray(notes)) return {};
+		const kept = {};
+		for (const [key, note] of Object.entries(notes)) {
+			if (typeof note === "string") {
+				if (note.trim()) kept[key] = note.slice(0, 2000);
+				continue;
+			}
+			if (!note || typeof note !== "object" || typeof note.text !== "string" || !note.text.trim()) continue;
+			kept[key] = {
+				text: note.text.slice(0, 2000),
+				owner: typeof note.owner === "string" ? note.owner.slice(0, 60) : "",
+				status: note.status === "done" ? "done" : "open",
+			};
+		}
+		return kept;
+	}
+
 	function normalizeConnectedTable(object, index, idFactory) {
 		const source = object && typeof object === "object" ? object : {};
 		const sourceIdentifier = typeof source.source === "string" ? source.source : "";
@@ -276,10 +306,9 @@
 			formulas: source.formulas && typeof source.formulas === "object" && !Array.isArray(source.formulas) ? { ...source.formulas } : {},
 			values: source.values && typeof source.values === "object" && !Array.isArray(source.values) ? { ...source.values } : {},
 			formats: source.formats && typeof source.formats === "object" && !Array.isArray(source.formats) ? { ...source.formats } : {},
-			// Cell notes: text only, at most 2,000 characters each.
-			notes: source.notes && typeof source.notes === "object" && !Array.isArray(source.notes)
-				? Object.fromEntries(Object.entries(source.notes).filter(([, note]) => typeof note === "string" && note.trim()).map(([key, note]) => [key, note.slice(0, 2000)]))
-				: {},
+			// Cell notes: their text (at most 2,000 characters), or { text, owner, status }
+			// for one that names who follows it up or is done.
+			notes: normalizeNoteShapes(source.notes),
 			// Rules are fully checked where they are used; here only their shape and number.
 			conditionalFormats: Array.isArray(source.conditionalFormats) ? source.conditionalFormats.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule)).slice(0, 20).map((rule) => ({ ...rule })) : [],
 			calculatedColumns: Array.isArray(source.calculatedColumns) ? source.calculatedColumns.map((column) => ({ ...column })) : [],
@@ -287,6 +316,8 @@
 			validations: Array.isArray(source.validations) ? source.validations.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule) && typeof rule.column === "string").slice(0, 200).map((rule) => structuredClone(rule)) : [],
 			// Names are fully checked where they are used; here only their shape and number.
 			names: Array.isArray(source.names) ? source.names.filter((entry) => typeof entry?.name === "string" && typeof entry?.reference === "string").slice(0, 200).map((entry) => ({ name: entry.name, reference: entry.reference, ...(entry.columns && typeof entry.columns === "object" ? { columns: { start: entry.columns.start, end: entry.columns.end } } : {}) })) : [],
+			// Named views are fully checked where they are used (saved-views-model.js); here only their shape and number.
+			savedViews: normalizeSavedViewShapes(source.savedViews),
 			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
 			lastQueryId: typeof source.lastQueryId === "string" ? source.lastQueryId : "",
 			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",
@@ -455,6 +486,7 @@
 						validations: (object.validations || []).map((rule) => structuredClone(rule)),
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
 						names: (object.names || []).map((entry) => ({ ...entry })),
+						savedViews: normalizeSavedViewShapes(object.savedViews),
 						lastRefreshedAt: object.lastRefreshedAt || "",
 						lastQueryId: object.lastQueryId || "",
 						followsWorksheetId: object.followsWorksheetId || "",

@@ -20,7 +20,7 @@ import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { openTextToColumns } from "./text-to-columns.js";
 import { openFillByExample } from "./fill-by-example.js";
-import { deleteActiveNote, openNoteEditor } from "./cell-notes.js";
+import { deleteActiveNote, openNoteEditor, openNoteList } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openValidationDialog, validationFor } from "./validation.js";
 
@@ -74,6 +74,7 @@ function contextFor(target) {
 		blank: value === null || value === undefined || value === "",
 		edited: target.kind === "cell" && Boolean(overlayForCell(target.row, target.column)),
 		note: target.kind === "cell" ? noteForCell(target.row, target.column) : "",
+		hasNotes: Object.keys(state.notes || {}).length > 0,
 		validated: Boolean(validationFor(column.key)),
 		formula: target.kind === "cell" && Boolean(formulaForCell(target.row, target.column)),
 		tracing: tracing(),
@@ -181,6 +182,7 @@ const runners = {
 	"trace-remove": () => removeTrace(),
 	"note-edit": () => openNoteEditor(),
 	"note-delete": () => deleteActiveNote(),
+	"note-list": () => openNoteList(),
 };
 
 function buildMenu(items, context) {
