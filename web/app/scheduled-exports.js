@@ -232,7 +232,7 @@ function syncForm() {
 	elements.scheduleWhat.textContent = blank
 		? "Open a Snowflake table to schedule its export."
 		: pivotShowing
-			? `Every cell of this pivot, with its layout and filters, one line per row and column. Each run reads the table as it is then. ${pivotNote()}`.trim()
+			? `${elements.scheduleFormat.value === "xlsx" ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column."} Each run reads the table as it is then. ${pivotNote()}`.trim()
 			: "Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then.";
 	// A pack is several views in one Excel file, added one by one.
 	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
@@ -287,6 +287,7 @@ export async function registerScheduledExportEvents() {
 	elements.scheduledExportsClose.addEventListener("click", () => elements.scheduledExportsDialog.close());
 	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
 	elements.scheduleEvery.addEventListener("change", syncForm);
+	elements.scheduleFormat.addEventListener("change", syncForm);
 	elements.scheduleForm.addEventListener("submit", add);
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
 	// The item shows only where this computer writes the files: a local run.

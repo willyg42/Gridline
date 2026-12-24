@@ -441,3 +441,30 @@ func TestAScheduledParquetPivotIsWritten(t *testing.T) {
 		t.Fatalf("a whole Parquet file: %d bytes, %v", len(data), err)
 	}
 }
+
+func TestADeletedSchedulesRunsStayInQueryHistory(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "schedules.json")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	store := newScheduleStore(path, dir, logger)
+	ran, _ := store.add(exportSchedule{Name: "Monday pack", Every: "day", At: "07:00"})
+	never, _ := store.add(exportSchedule{Name: "Never ran", Every: "day", At: "07:00"})
+	store.finish(ran.ID, time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC), 7700*time.Millisecond, scheduleRun{Outcome: "Written", Rows: 26, QueryID: "q1"})
+	for _, id := range []string{ran.ID, never.ID} {
+		if removed, err := store.remove(id); err != nil || !removed {
+			t.Fatalf("removed: %v %v", removed, err)
+		}
+	}
+	ended := newScheduleStore(path, dir, logger).endedRuns()
+	if len(ended) != 1 || ended[0].Name != "Monday pack" || len(ended[0].Runs) != 1 || ended[0].Runs[0].QueryID != "q1" || ended[0].Deleted.IsZero() {
+		t.Fatalf("a deleted schedule's runs are kept across a restart, and one that never ran leaves none: %+v", ended)
+	}
+	for index := 0; index < maximumEndedSchedules+3; index++ {
+		added, _ := store.add(exportSchedule{Name: fmt.Sprintf("S%d", index), Every: "day", At: "07:00"})
+		store.finish(added.ID, time.Now(), time.Second, scheduleRun{Outcome: "Written"})
+		_, _ = store.remove(added.ID)
+	}
+	if ended := store.endedRuns(); len(ended) != maximumEndedSchedules || ended[0].Name != fmt.Sprintf("S%d", maximumEndedSchedules+2) {
+		t.Fatalf("at most %d kept, the latest first: %d %q", maximumEndedSchedules, len(ended), ended[0].Name)
+	}
+}

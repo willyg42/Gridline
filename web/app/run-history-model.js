@@ -58,6 +58,9 @@ export function withRows(list, key, rows) {
 // describeRun names a run the way the chips above the grid do.
 export function describeRun(run, labelFor, columnFor = () => null) {
 	if (run.kind === "scheduled") return `Scheduled export "${run.name}"`;
+	// The whole table's count does not depend on the worksheet's filters or
+	// search, so they are not named beside it.
+	if (run.kind === "question" && run.question === "Count of all rows") return run.question;
 	const { definition = {} } = run;
 	const parts = [];
 	if (run.kind === "question") parts.push(run.question);

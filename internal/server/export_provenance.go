@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -88,14 +89,21 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 				measures = append(measures, text+" from "+table)
 			}
 		}
+		named := append([]string(nil), measures...)
 		if len(measures) > 1 {
 			for index := range measures {
 				measures[index] = fmt.Sprintf("%d. %s", index+1, measures[index])
 			}
 		}
 		lines = append(lines, [2]string{"Pivot values", listOrNone(measures)})
-		if columns := valueColumnsText(ticket.PivotOptions.Values); columns != "" {
+		if columns := valueColumnsText(ticket.PivotOptions.Values, named); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
+		}
+		lines = append(lines, [2]string{"Sorted by", sortedByText(ticket.PivotOptions, named, ticket.Labels, pivot.Rows)})
+		if ticket.Format == "xlsx" {
+			if flags := flagsText(ticket.PivotOptions.Values, named); flags != "" {
+				lines = append(lines, [2]string{"Flags", flags})
+			}
 		}
 		lines = append(lines, searchAndFilterLines(ticket.Labels, pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
 		lines = append(lines, calculatedColumnLines(pivot.CalculatedColumns)...)
@@ -174,22 +182,30 @@ func secondsText(took time.Duration) string {
 }
 
 // valueColumnsText says which value columns a pivot export writes, when it
-// lists them: "Sales: value 1; Attainment: value 1 as % of value 2 (a
-// percentage is written as a fraction: 0.925 is 92.5%)". Values are numbered
-// as in the "Pivot values" line.
-func valueColumnsText(values []model.PivotExportValue) string {
+// lists them: "Sales: sum of Net sales; Attainment: sum of Net sales as % of
+// sum of Target sales from SALES_TARGETS (a percentage is written as a
+// fraction: 0.925 is 92.5%)". `named` are the values read, as the "Pivot
+// values" line names them; a value not among them is named by its number.
+func valueColumnsText(values []model.PivotExportValue, named []string) string {
 	if len(values) == 0 {
 		return ""
+	}
+	nameOf := func(index int) string {
+		if index >= 0 && index < len(named) && named[index] != "" {
+			return named[index]
+		}
+		return fmt.Sprintf("value %d", index+1)
 	}
 	parts := make([]string, 0, len(values))
 	fraction := false
 	for _, value := range values {
-		text := fmt.Sprintf("value %d", value.Measure+1)
+		text := nameOf(value.Measure)
 		if label, ok := model.ExportedShowAsKinds[value.Kind]; ok {
-			text += fmt.Sprintf(" as %s value %d", label, value.CompareTo+1)
+			text += fmt.Sprintf(" as %s %s", label, nameOf(value.CompareTo))
 			fraction = fraction || strings.HasPrefix(label, "%")
 		}
-		if value.Name != "" {
+		// A value named as it is read ("Sum of Net sales") is named once.
+		if value.Name != "" && !strings.EqualFold(value.Name, text) {
 			text = value.Name + ": " + text
 		}
 		parts = append(parts, text)
@@ -199,6 +215,71 @@ func valueColumnsText(values []model.PivotExportValue) string {
 		text += " (a percentage is written as a fraction: 0.925 is 92.5%)"
 	}
 	return text
+}
+
+// sortedByText is the order of a pivot file's rows: "Attainment under
+// Dec 2025, largest first", or by its row labels.
+func sortedByText(options model.PivotExportOptions, named []string, labels map[string]string, rows []string) string {
+	if order := options.Layout.Order; order != nil && order.Value >= 0 && order.Value < len(options.Values) {
+		value := options.Values[order.Value]
+		name := value.Name
+		if name == "" && value.Measure < len(named) {
+			name = named[value.Measure]
+		}
+		text := firstNonEmpty(name, fmt.Sprintf("value %d", order.Value+1))
+		if len(order.Column) > 0 {
+			under := make([]string, len(order.Column))
+			for index, label := range order.Column {
+				under[index] = fmt.Sprint(label)
+			}
+			text += " under " + strings.Join(under, " · ")
+		} else {
+			text += " in total"
+		}
+		if order.Direction == "asc" {
+			return text + ", smallest first, within each group"
+		}
+		return text + ", largest first, within each group"
+	}
+	if len(rows) == 0 {
+		return "one line, the grand total"
+	}
+	direction := "A to Z"
+	if options.Layout.LabelOrder == "desc" {
+		direction = "Z to A"
+	}
+	return fmt.Sprintf("%s, %s", strings.Join(fieldNames(labels, rows), ", then "), direction)
+}
+
+// flagsText says how an Excel file's F/U columns are marked: "Attainment
+// F/U: F (favourable) where it is above sum of Target sales by more than
+// ±1%, U where below; blank on plan, ...".
+func flagsText(values []model.PivotExportValue, named []string) string {
+	parts := []string{}
+	for _, value := range values {
+		flag := value.Flag
+		if flag == nil || value.Kind == "" {
+			continue
+		}
+		name := firstNonEmpty(value.Name, fmt.Sprintf("value %d", value.Measure+1))
+		against := fmt.Sprintf("value %d", value.CompareTo+1)
+		if value.CompareTo < len(named) {
+			against = named[value.CompareTo]
+		}
+		better, worse := "above", "below"
+		if flag.Direction == "lower" {
+			better, worse = "below", "above"
+		}
+		band := ""
+		if flag.Tolerance > 0 {
+			band = fmt.Sprintf(" by more than ±%s%%", strconv.FormatFloat(flag.Tolerance, 'f', -1, 64))
+		}
+		parts = append(parts, fmt.Sprintf("%s F/U: F (favourable) where it is %s %s%s, U (unfavourable) where %s", name, better, against, band, worse))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "; ") + "; blank when on plan or no change shows, in a partial period, and on a total that includes one"
 }
 
 func firstNonEmpty(values ...string) string {
