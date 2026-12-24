@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Leave out partial periods** in a pivot's Layout keeps only the weeks,
+  months, quarters or years the data covers in full, and the banner names the
+  dates kept.
 - GETPIVOTDATA reads a pivot value by its value name and field items
   (`=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")`), so a
   summary sheet keeps the right number however the pivot is laid out; fields

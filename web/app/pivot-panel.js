@@ -33,6 +33,7 @@ import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { wholePeriodFilters } from "./partial-periods.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
 
@@ -539,6 +540,8 @@ function renderPivotPanel() {
 	setUnavailable(elements.pivotSparkline, draft.columns.length === 1 ? "" : draft.columns.length ? "A trend runs across one column field; keep just one in Columns" : "Add a column field first, such as a date by month; the trend runs across its columns");
 	setUnavailable(elements.pivotSubtotalsAt, layout.subtotals ? "" : "Turn on Subtotals first");
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
+	elements.pivotWholePeriods.checked = draft.wholePeriods === true;
+	setUnavailable(elements.pivotWholePeriods, [...draft.rows, ...draft.columns].some((key) => /@(week|month|quarter|year)$/.test(key)) ? "" : "Group a date field by week, month, quarter or year first");
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
@@ -812,6 +815,50 @@ export function distinctAggregates(measures) {
 	});
 }
 
+function fetchPivot(request, signal) {
+	return api("/api/v1/pivot", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(request),
+		signal,
+		fallbackMessage: "Pivot table failed",
+	});
+}
+
+// The whole-period date range of each query a pivot that leaves partial
+// periods out has run, so changing its values asks once, not twice. Runtime
+// only, as other query results are.
+const wholeRanges = new Map();
+const maximumWholeRanges = 50;
+
+// pivotLeavingOutPartials runs a pivot. When it leaves partial periods out,
+// the first run finds the dates the data covers; if a week, month, quarter or
+// year at either end is partial, the pivot runs again filtered to the whole
+// periods. result.wholePeriods says what it covers, for the banner. It returns
+// the result and the request that built it, so a compared table is matched on
+// the same periods.
+async function pivotLeavingOutPartials(request, signal) {
+	if (!state.pivot.wholePeriods) return { result: await fetchPivot(request, signal), request };
+	const fields = [...(request.rows || []), ...(request.columns || [])];
+	const key = JSON.stringify({ source: request.source, search: request.search, searchColumns: request.searchColumns, filters: request.filters, pivotFilters: request.pivotFilters, calculatedColumns: request.calculatedColumns, fields });
+	const narrowed = (whole) => ({ ...request, pivotFilters: [...(request.pivotFilters || []), ...whole.filters] });
+	const build = async (whole) => {
+		const narrowedRequest = narrowed(whole);
+		return { result: { ...(await fetchPivot(narrowedRequest, signal)), wholePeriods: whole }, request: narrowedRequest };
+	};
+	const known = wholeRanges.get(key);
+	if (known) return build(known);
+	const first = await fetchPivot(request, signal);
+	const whole = wholePeriodFilters(fields, first.grandTotal?.spans);
+	if (whole.none) return { result: { ...first, wholePeriods: whole }, request };
+	wholeRanges.set(key, whole);
+	while (wholeRanges.size > maximumWholeRanges) wholeRanges.delete(wholeRanges.keys().next().value);
+	const spans = first.grandTotal?.spans || [];
+	const alreadyWhole = whole.kept.every((range) => spans.some((span) => span.column === range.column && span.first?.slice(0, 10) === range.first && span.last?.slice(0, 10) === range.last));
+	if (alreadyWhole) return { result: { ...first, wholePeriods: whole }, request: narrowed(whole) };
+	return build(whole);
+}
+
 export async function loadPivot() {
 	if (!pivotActive() || !state.source) {
 		state.pivotResult = null;
@@ -826,16 +873,10 @@ export async function loadPivot() {
 	if (state.page && !state.pivotResult) actions.render();
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => controller.abort());
 	try {
-		const request = pivotRequest();
-		const own = await api("/api/v1/pivot", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(request),
-			signal: controller.signal,
-			fallbackMessage: "Pivot table failed",
-		});
-		// Values from a table the pivot is compared with join its cells by field values.
-		const result = await blendPivot(own, request, controller.signal);
+		const own = await pivotLeavingOutPartials(pivotRequest(), controller.signal);
+		// Values from a table the pivot is compared with join its cells by field
+		// values, over the same periods.
+		const result = await blendPivot(own.result, own.request, controller.signal);
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = "";
 		state.pivotResult = result;
@@ -952,6 +993,13 @@ export function registerPivotEvents() {
 	elements.pivotLayoutForm.addEventListener("change", () => setLayoutOption("layout", elements.pivotLayoutForm.value === "tabular" ? "tabular" : undefined));
 	elements.pivotSubtotalsAt.addEventListener("change", () => setLayoutOption("subtotalsAt", elements.pivotSubtotalsAt.value === "bottom" ? "bottom" : undefined));
 	elements.pivotSparkline.addEventListener("change", () => setLayoutOption("sparkline", elements.pivotSparkline.value || undefined));
+	elements.pivotWholePeriods.addEventListener("change", () => {
+		const draft = state.pivotDraft;
+		if (!draft) return;
+		if (elements.pivotWholePeriods.checked) draft.wholePeriods = true;
+		else delete draft.wholePeriods;
+		draftChanged();
+	});
 	elements.pivotFiscalStart.replaceChildren(...months.map((name, index) => new Option(name, String(index + 1))));
 	elements.pivotFiscalStart.addEventListener("change", () => {
 		const draft = state.pivotDraft;

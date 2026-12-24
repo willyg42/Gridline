@@ -752,6 +752,21 @@ export async function run(page, baseUrl) {
 		assert(!flags[0] && flags.slice(2, -1).every((flag) => !flag), `only the quarter after the partial one is flagged: ${JSON.stringify(flags)}`);
 		const note = await page.eval("[...$('gridBody').querySelectorAll('td.pivot-partial-drawn')][0].getAttribute('aria-description')");
 		assert(/^Worked out from a partial quarter \(.*: \d+ of 9\d days\), so it is not like for like with values from whole quarters$/.test(note), `the note says which quarter: ${note}`);
+		// Leaving partial periods out keeps the whole quarters only, and says which dates.
+		const before = quarters.map((quarter) => quarter[3]);
+		await page.eval(`(async () => {
+			if ($('pivotPanel').hidden) $('pivotButton').click();
+			await pivotReady();
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(50);
+			$('pivotValueShowAs').value = 'normal'; fire($('pivotValueShowAs'), 'change');
+			$('pivotValueDialog').close(); await wait(50);
+			$('pivotWholePeriods').click(); await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("/whole quarters only, \\w{3} 1, \\d{4} – \\w{3} 3[01], \\d{4}/.test($('pivotBannerText').textContent)", "the banner naming the whole quarters kept", 30000);
+		const whole = await page.eval("[...$('gridBody').querySelectorAll('tr')].filter((row) => /^Q\\d \\d{4}/.test(row.querySelector('.pivot-row-label')?.textContent || '')).map((row) => [row.querySelector('.pivot-row-label').textContent, row.classList.contains('pivot-partial-row')])");
+		assert(JSON.stringify(whole.map(([label]) => label)) === JSON.stringify(before.slice(1, -1)) && whole.every(([, partial]) => !partial), `the partial first and last quarters are left out: ${JSON.stringify(whole)} (before ${JSON.stringify(before)})`);
+		await page.eval("$('pivotWholePeriods').click(); $('applyPivotButton').click(); true");
+		await page.until(`!/whole quarters only/.test($('pivotBannerText').textContent) && [...$('gridBody').querySelectorAll('tr.pivot-partial-row')].length === 2`, "the partial quarters back when it is unticked", 30000);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

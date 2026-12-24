@@ -571,7 +571,11 @@ happen. Anything else is a finding.
   compare with the partial first quarter. Pointing at one says "Worked out from
   a partial quarter (…: N of 92 days)". The quarters after it are plain. With
   a 4-week moving average by week, the first weeks whose window takes in the
-  partial first week are flagged the same way.
+  partial first week are flagged the same way. Tick **Leave out partial
+  periods** and update: the first and last quarters go, no row is tagged
+  partial, and the banner says "whole quarters only, … 1, 2025 – … 30, 2026"
+  (the Grand total drops with them). Untick it: the partial quarters return.
+  Grouped by Year it says no year is covered in full and shows them as before.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
 - Rows Region, Sum of Net sales, a bar chart with a target between the largest

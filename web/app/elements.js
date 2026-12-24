@@ -405,6 +405,8 @@ export const elements = {
 	pivotSubtotalsAt: document.querySelector("#pivotSubtotalsAt"),
 	pivotSparkline: document.querySelector("#pivotSparkline"),
 	pivotFiscalStart: document.querySelector("#pivotFiscalStart"),
+	pivotWholePeriods: document.querySelector("#pivotWholePeriods"),
+	pivotWholePeriodsLabel: document.querySelector("#pivotWholePeriodsLabel"),
 	pivotValueDecimals: document.querySelector("#pivotValueDecimals"),
 	pivotValueForm: document.querySelector("#pivotValueForm"),
 	clearPivot: document.querySelector("#clearPivotButton"),
