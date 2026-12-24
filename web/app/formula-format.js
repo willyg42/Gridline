@@ -44,6 +44,24 @@ export function inheritedPivotFormat(expression, pivotDataFor, { formatAt, value
 	return data ? formatAt(data, Number(cell[4]), columnIndex(cell[3])) : null;
 }
 
+// Another sheet's column, whole or as a range: 'Worksheet 1'!E:E or Sales!E2:E90.
+const sheetColumnReference = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})\$?\d*:\$?[A-Za-z]{1,3}\$?\d*`);
+
+// inheritedSheetColumnFormat is "currency" or "percent" when the formula's
+// first reference to another sheet's columns is to such a column, as
+// =SUMIFS('Worksheet 1'!E:E, …) over Net sales reads as currency; otherwise
+// "". `columnsFor(sheet)` gives that sheet's columns, A first, or null.
+export function inheritedSheetColumnFormat(expression, columnsFor) {
+	const source = String(expression || "");
+	if (!source.startsWith("=") || counting.test(source)) return "";
+	const unquoted = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
+	const match = sheetColumnReference.exec(unquoted);
+	if (!match) return "";
+	const sheet = match[1] !== undefined ? match[1].replaceAll("''", "'") : match[2];
+	const type = columnsFor(sheet)?.[columnIndex(match[3])]?.type;
+	return inheritable.has(type) ? type : "";
+}
+
 // inheritedNumberFormat is the number format a formula takes from what it
 // refers to ("currency" or "percent"), or "" to show the number as it is.
 export function inheritedNumberFormat(expression, columns) {

@@ -405,7 +405,9 @@ export function ruleDescription(pivot, columns, formatNumber) {
 	if (!rule || !pivot.measures?.[rule.measureIndex]) return "";
 	// Sorted from a value under a column: "largest Dec 2025 · Sum of Net sales".
 	const under = activeColumnSort(pivot)?.label ? `${pivot.columnSort.label} · ` : "";
-	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${under}${measureLabel(pivot.measures[rule.measureIndex], columns)}`];
+	// The value as shown: a share of the target reads "Sum of Net sales (% of
+	// Sum of Target sales)", not as the sales it was worked out from.
+	const parts = [`${rule.direction === "desc" ? "largest" : "smallest"} ${under}${shownMeasureLabel(pivot.measures[rule.measureIndex], pivot.measures, columns)}`];
 	const rows = pivot.rows || [];
 	const field = rows.length > 1 ? rankedField(rule, rows) : "";
 	const level = rows.indexOf(field);
