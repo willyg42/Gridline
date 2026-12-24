@@ -16,10 +16,12 @@ export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
 export const defaultChartSize = { width: 560, height: 300 };
 export const maximumChartCategories = 30;
-// A line or area runs along an axis, often of dates, so it shows more points
-// before it stops: a year of weeks fits.
+// A line, an area, or bars standing up along an axis, often of dates, show more
+// before they stop: a year of weeks fits. Bars across the chart and slices of a
+// pie stay at thirty, past which they cannot be read.
 export const maximumLineCategories = 100;
-export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : maximumChartCategories);
+const alongAxis = new Set(["line", "area", "bar", "stacked_bar"]);
+export const categoryLimitFor = (type) => (alongAxis.has(type) ? maximumLineCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then click Chart.";

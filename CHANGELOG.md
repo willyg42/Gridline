@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Bar and stacked bar charts draw up to 100 categories, so a year of weeks
+  fits as bars or a combo chart.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels
