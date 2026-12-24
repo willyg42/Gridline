@@ -335,6 +335,9 @@ tags.
   counting query's time and ID, an earlier count of the session, the table's
   metadata, or a background count and when it finished. Before this, the
   entry had no query ID and an estimate of credits that were not spent.
+- Unique rows, with the table's key shown (Order ID in the demo), says at once
+  that every row is already unique and offers **Hide Order ID**, instead of
+  asking to read 1.2 billion rows to find that out.
 - In a narrower window the status strip under the title wraps onto a second
   line instead of cutting its notes short ("Full source tab…"), and the
   toolbar's "Refreshed 11:00 AM" is no longer cut off below 1480 px.

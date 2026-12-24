@@ -125,7 +125,11 @@ the source table.
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and
   Status alone give one row per pair. Snowflake does the grouping; the table is
-  not changed. While a column whose values never repeat is shown (Order ID),
+  not changed. While the table's key is shown (Order ID in the demo, or the
+  key columns set for a Snowflake table's seek paging), every row is already
+  its own: a message says so at once, without reading the table, and its
+  **Hide Order ID** button hides the key and shows the unique rows of the
+  other columns. While another column whose values never repeat is shown,
   each row is its own combination, standing for 1 row, and a message says there
   are no duplicates on the shown columns. If the combinations
   cannot be shown (the demo groups a few columns at a time), the grid keeps

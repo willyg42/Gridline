@@ -669,6 +669,10 @@ happen. Anything else is a finding.
 - Open **Query history** after the table loads: "Count of all rows" reads
   "from table metadata, no query" in the demo, with no time or credits. On a
   Snowflake table it has the counting query's ID.
+- With Order ID shown, tick **Unique rows**: a message says every row has its
+  own Order ID, with no question about reading the table. Click **Hide Order
+  ID**: after the usual question, the grid shows each combination with its
+  Rows count.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

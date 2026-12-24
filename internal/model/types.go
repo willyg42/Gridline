@@ -82,6 +82,10 @@ type QueryPage struct {
 	Warehouse                 string           `json:"warehouse"`
 	CountMode                 string           `json:"countMode,omitempty"`
 	SupportsWarehouseFormulas bool             `json:"supportsWarehouseFormulas"`
+	// UniqueKey names the columns, verified by the operator as the table's
+	// key, whose values together differ on every row: a view that shows
+	// them all is already one row per combination. Empty when none is known.
+	UniqueKey []string `json:"uniqueKey,omitempty"`
 }
 
 type DataSource struct {

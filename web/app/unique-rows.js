@@ -5,11 +5,20 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { largeScanQuestion, askLargeScan } from "./scan-guard.js";
-import { uniqueRowsChange, uniqueRowsLabel, uniqueRowsNote } from "./unique-rows-model.js";
+import { alreadyUniqueOn, uniqueRowsChange, uniqueRowsLabel, uniqueRowsNote } from "./unique-rows-model.js";
 
 export async function toggleUniqueRows() {
 	if (!state.source) return renderUniqueRowsButton();
 	if (!state.unique) {
+		// Showing the table's key, every row is already unique: say so at once,
+		// without reading the table, and offer to hide the key.
+		const key = alreadyUniqueOn(state.page?.uniqueKey, state.page?.columns);
+		if (key) {
+			renderUniqueRowsButton();
+			const names = key.join(" and ");
+			actions.showToast(`No duplicates: every row has its own ${names}. Hide ${key.length === 1 ? "it" : "them"} to see the unique rows of the other columns.`, { label: `Hide ${names}`, run: () => hideKeyThenGroup(state.page.uniqueKey) });
+			return;
+		}
 		const question = largeScanQuestion("Showing unique rows");
 		if (question && !(await askLargeScan(question))) return renderUniqueRowsButton();
 	}
@@ -30,6 +39,17 @@ export async function toggleUniqueRows() {
 	}
 	const note = state.unique ? uniqueRowsNote({ sort: state.sort, direction: state.direction, rows: state.page?.rows }) : null;
 	if (note) actions.showToast(note);
+}
+
+// hideKeyThenGroup hides the key's columns and, once the view has its new
+// columns, shows unique rows of what is left.
+async function hideKeyThenGroup(keys) {
+	const { hideColumn } = await import("./columns-panel.js");
+	for (const key of keys) hideColumn(key);
+	for (let waited = 0; waited < 15000; waited += 100) {
+		if (!(state.page?.columns || []).some((column) => keys.includes(column.key))) return toggleUniqueRows();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
 }
 
 // renderUniqueRowsButton shows the state in the Columns panel's checkbox, and
