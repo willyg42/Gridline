@@ -715,7 +715,7 @@ starts it again.
 
 ## Charts
 
-**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter or KPI chart from
+**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
@@ -741,6 +741,16 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+A **waterfall** shows how each row's total moves a running total: a rise
+starts where the last bar ended and goes up (green), a fall goes down (red),
+and thin connectors join them. A **Total** bar at the end stands on zero at the
+sum. Data labels show each change with its sign (*+$1.2M*, *−$400K*), and
+pointing at a bar gives the change and the running total. Tick **First value is
+the starting balance** for a bridge, for example rows Budget, then Price,
+Volume and Mix variances: the first row is a bar of its own from zero, in the
+Total colour. A waterfall keeps the pivot's row order and plots each row's
+total. Clicking a bar opens its rows; the Total opens them all.
 
 Bar, horizontal bar, stacked bar and line charts can draw more than one value: tick up to three
 more under **Also plot**, such as Sum of Net sales beside the same sum as a

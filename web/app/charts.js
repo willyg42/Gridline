@@ -292,6 +292,7 @@ function openChartDialog(chart = null) {
 	renderAlsoValues(saved?.alsoMeasures || []);
 	elements.chartAlsoAs.value = chart?.config?.alsoAs === "line" ? "line" : "same";
 	elements.chartSecondaryAxis.checked = chart?.config?.secondaryAxis === true;
+	if (elements.chartWaterfallStart) elements.chartWaterfallStart.checked = chart?.config?.waterfallStart === true;
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
@@ -342,6 +343,8 @@ function updateChartDialogOptions() {
 	elements.chartAlsoAsLabel.hidden = elements.chartType.value !== "bar";
 	// A second scale suits bars and lines; stacked bars add up on one.
 	elements.chartSecondaryAxisLabel.hidden = !["bar", "line"].includes(elements.chartType.value);
+	// A waterfall may start from a balance (budget) and step to the end (actual).
+	if (elements.chartWaterfallStartLabel) elements.chartWaterfallStartLabel.hidden = elements.chartType.value !== "waterfall";
 	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
@@ -398,6 +401,7 @@ function chartFromForm(existing, id) {
 			measureKeys: measureKeysFor(choices, state.pivot.measures),
 			alsoAs: elements.chartAlsoAs.value,
 			secondaryAxis: !elements.chartSecondaryAxisLabel.hidden && elements.chartSecondaryAxis.checked,
+			waterfallStart: Boolean(elements.chartWaterfallStartLabel && !elements.chartWaterfallStartLabel.hidden && elements.chartWaterfallStart.checked),
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 			sort: elements.chartSort.value,

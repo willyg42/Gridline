@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Waterfall charts (`waterfallData`, `waterfallMarks`, `waterfallCategoryLabels` in `web/app/chart-view.js`, drawn by `renderWaterfallChart` in `chart-render.js`): steps come from each row's total in the pivot's order, a row with no value is skipped, and a Total bar closes the chart. `waterfallStart` in the chart config makes the first row a starting balance. Rises and falls use the `--positive` and `--negative` colours, with a legend and signed labels so colour is never the only cue.
+
 - Note owners and status (`web/app/cell-notes.js`, rules in `cell-notes-model.js`): a note is kept as its text, or as { text, owner, status } once it has an owner or is done (`workbook-model.js` checks both shapes). `noteLocation` in `cell-values.js` finds a listed note's cell: a loaded row, a row of the current view by number, or a reason it cannot be reached. The list, owner suggestions and grey corner for done notes are browser-only; nothing is written to Snowflake.
 
 - Named views (`web/app/saved-views.js`, rules in `web/app/saved-views-model.js`): a connected table's `savedViews` ({ id, name, definition }, at most 20, shape-checked in `workbook-model.js`) keep a sort, filters, search and unique-rows setting. Choosing one goes through `showQueryDefinition` in `query-history.js`, so it is recorded like any query change; the view on screen is derived by comparing definitions, and the last chosen is runtime only. Below 1480 px the search box narrows and Clear formatting shortens to keep the toolbar on one row.

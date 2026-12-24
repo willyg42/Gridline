@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
-	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
+	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -510,6 +510,60 @@ test("a vertical axis set by hand starts and ends where it is told, with round s
 	const bars = cartesianScale(size, data({ config: { type: "bar", showLegend: false, axisMin: 15 } }));
 	const marks = barMarks(data({ config: { type: "bar", showLegend: false, axisMin: 15 } }), bars);
 	assert.ok(marks.every((mark) => mark.y + mark.height <= bars.plot.top + bars.plotHeight + 1), "bars stand on the minimum, inside the plot");
+});
+
+
+test("a waterfall steps from each row's total to the next and ends on a Total bar", () => {
+	const currency = { format: "currency", decimals: null };
+	const bridge = data({ config: { type: "waterfall", showLegend: true, showLabels: true }, measure: currency, categories: [{ label: "Price", path: [{ dimension: "driver", value: "Price" }] }, { label: "Volume", path: [] }, { label: "Mix", path: [] }, { label: "Blank", path: [] }], totals: [500, -200, 100, null] });
+	const waterfall = waterfallData(bridge);
+	assert.deepEqual(waterfall.steps.map((step) => [step.kind, step.from, step.to]), [["increase", 0, 500], ["decrease", 500, 300], ["increase", 300, 400], ["total", 0, 400]], "a row with no value is skipped");
+	assert.equal(waterfall.categories.at(-1).label, "Total");
+	assert.deepEqual(waterfall.series[0].values, [500, -200, 100, null, 400]);
+	const scale = cartesianScale(size, waterfall);
+	assert.equal(scale.minimum, 0);
+	assert.ok(scale.maximum >= 500, "the axis reaches the highest running total");
+	const { marks, connectors } = waterfallMarks(waterfall, scale);
+	assert.equal(marks.length, 4);
+	const [up, down] = marks;
+	assert.equal(Math.round(up.y + up.height), Math.round(scale.baseline), "the first rise stands on zero");
+	assert.equal(Math.round(down.y), Math.round(scale.yFor(500)), "a fall hangs from where the last bar ended");
+	assert.equal(Math.round(down.y + down.height), Math.round(scale.yFor(300)));
+	assert.ok(down.label.y > down.y + down.height, "a fall's label sits below it");
+	assert.ok(up.label.y < up.y, "a rise's label sits above it");
+	assert.equal(connectors.length, 3, "a connector between each pair of bars");
+	assert.equal(Math.round(connectors[0].y), Math.round(scale.yFor(500)));
+	assert.equal(marks.at(-1).color, "var(--series-1)");
+	assert.equal(up.color, "var(--positive)");
+	assert.equal(down.color, "var(--negative)");
+	assert.equal(waterfallLabelText(down, currency), "\u2212$200");
+	assert.equal(waterfallLabelText(up, currency), "+$500");
+	assert.equal(waterfallLabelText(marks.at(-1), currency), "$400");
+	assert.equal(waterfallTitle(waterfall, down), "Volume · Decrease: \u2212$200.00 (running total $300.00)");
+	assert.equal(waterfallTitle(waterfall, marks.at(-1)), "Total: $400.00");
+	assert.deepEqual(legendItems(waterfall).map((item) => item.label), ["Increase", "Decrease", "Total"], "the legend says what the colours mean");
+	assert.equal(legendVisible(waterfall), true, "even with one series");
+});
+
+test("a waterfall may start from a balance, as a bridge from budget to actual", () => {
+	const bridge = data({ config: { type: "waterfall", showLegend: true, waterfallStart: true }, categories: [{ label: "Budget", path: [] }, { label: "Price", path: [] }, { label: "Volume", path: [] }], totals: [1000, 150, -400] });
+	const waterfall = waterfallData(bridge);
+	assert.deepEqual(waterfall.steps.map((step) => [step.kind, step.from, step.to]), [["start", 0, 1000], ["increase", 1000, 1150], ["decrease", 1150, 750], ["total", 0, 750]]);
+	assert.equal(waterfallTitle(waterfall, waterfall.steps[0]), "Budget · Start: 1,000.00");
+	assert.deepEqual(legendItems(waterfall).map((item) => item.label), ["Increase", "Decrease", "Total"], "the start shares the Total colour");
+	const falling = waterfallData(data({ config: { type: "waterfall", showLabels: true }, categories: [{ label: "A", path: [] }], totals: [-50] }));
+	const marks = waterfallMarks(falling, cartesianScale(size, falling)).marks;
+	assert.ok(marks[1].label.y > marks[1].y + marks[1].height, "a negative total's label sits below it");
+});
+
+test("a waterfall always names its Total, even when other names give way for room", () => {
+	const categories = Array.from({ length: 13 }, (_, index) => ({ label: `Store ${index + 1}`, path: [] }));
+	const waterfall = waterfallData(data({ config: { type: "waterfall" }, categories, totals: categories.map(() => 10) }));
+	const scale = cartesianScale({ width: 400, height: 300 }, waterfall);
+	const labels = waterfallCategoryLabels(waterfall, scale);
+	assert.equal(labels.at(-1).text, "Total");
+	assert.ok(labels.length < waterfall.categories.length, "some names give way");
+	assert.ok(labels.slice(0, -1).every((label) => labels.at(-1).x - label.x >= 60), "none crowds the Total");
 });
 
 test("a line's markers are left out where its points sit closer than a marker", () => {

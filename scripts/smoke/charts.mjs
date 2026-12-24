@@ -276,6 +276,37 @@ export async function run(page, baseUrl) {
 		assert(donut.slices === 3 && donut.total === "$36.8T", `a ring with the total of the ticked sum in the middle, in its column's currency: ${JSON.stringify(donut)}`);
 		await remove(card);
 
+		// Waterfall: each status's total steps up from the last, joined by
+		// connectors, with a Total bar at the end; the option to start from a
+		// balance is offered for a waterfall only.
+		card = await create("waterfall", "$('chartShowLabels').checked = true;");
+		const waterfall = await page.eval(`(() => {
+			const svg = ${card}.querySelector('svg');
+			const bars = [...svg.querySelectorAll('rect.chart-mark')];
+			return {
+				bars: bars.length, kinds: bars.map((bar) => bar.getAttribute('class').replace('chart-mark chart-waterfall-', '')),
+				connectors: svg.querySelectorAll('.chart-waterfall-connector').length,
+				labels: [...svg.querySelectorAll('.chart-data-label')].map((text) => text.textContent),
+				names: [...svg.querySelectorAll('text.chart-axis-label[text-anchor=middle]')].map((text) => text.textContent),
+				legend: [...${card}.querySelectorAll('.chart-legend b')].map((b) => b.textContent),
+				hover: bars[1].querySelector('title').textContent,
+				totalTop: Number(bars[3].getAttribute('y')), lastTop: Number(bars[2].getAttribute('y')),
+			};
+		})()`);
+		assert(waterfall.bars === 4 && waterfall.kinds.join() === "increase,increase,increase,total" && waterfall.connectors === 3 && waterfall.names.at(-1) === "Total"
+			&& waterfall.labels.slice(0, 3).every((text) => text.startsWith("+$")) && waterfall.labels[3] === "$36.8T" && waterfall.legend.join() === "Increase,Total"
+			&& /· Increase: \+\$.*\(running total \$/.test(waterfall.hover) && Math.abs(waterfall.totalTop - waterfall.lastTop) < 1, `a step per status and a Total at the sum: ${JSON.stringify(waterfall)}`);
+		await page.eval(`${card}.querySelector('.chart-card-header button').click(); true`);
+		await page.until("$('chartDialog').open && $('chartType').value === 'waterfall' && !$('chartWaterfallStartLabel').hidden", "the waterfall's settings, with the starting balance option");
+		await page.eval("$('chartWaterfallStart').checked = true; $('chartForm').requestSubmit(); true");
+		await page.until(`!$('chartDialog').open && ${card}?.querySelector('rect.chart-waterfall-start')`, "the first status drawn as a starting balance");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "a new chart's dialog");
+		await page.eval("$('chartType').value = 'bar'; fire($('chartType'), 'change'); true");
+		assert(await page.eval("$('chartWaterfallStartLabel').hidden"), "the starting balance option is for a waterfall only");
+		await page.eval("$('cancelChartButton').click(); true");
+		await remove(card);
+
 		// Combo: bars of the first value with the second ticked under Also plot, drawn as lines.
 		card = await create("bar", "[...$('chartAlsoList').querySelectorAll('input')][0].checked = true; $('chartAlsoAs').value = 'line';");
 		const combo = await page.eval(`({ bars: ${card}.querySelectorAll('rect.chart-mark').length, lines: ${card}.querySelectorAll('path[stroke]').length, legend: [...${card}.querySelectorAll('.chart-legend span:not(.chart-legend-more)')].map((item) => [item.textContent, Boolean(item.querySelector('.chart-legend-line'))]), more: Number((${card}.querySelector('.chart-legend-more')?.textContent || '+0').replace(/\\D/g, '')), moreTitle: ${card}.querySelector('.chart-legend-more')?.title || '', legendHeight: ${card}.querySelector('.chart-legend').getBoundingClientRect().height })`);

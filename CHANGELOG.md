@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Waterfall charts**: each pivot row's total steps up or down from the last,
+  joined by connectors, to a Total bar, with signed labels. **First value is
+  the starting balance** draws a bridge, such as budget to actual.
 - **Note owners and status**: a note can name who follows it up and be marked
   Open or Done (a done note's corner is grey). **All notes…** lists the table's
   notes with their cells, filtered by status and owner, to go to or mark done.

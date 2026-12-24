@@ -5,7 +5,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function chartModelFactory() {
 	"use strict";
 
-	const chartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi"]);
+	const chartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut", "scatter", "kpi", "waterfall"]);
 	// Charts that draw more than one value as series of their own.
 	const multipleValueTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	const maximumAlsoMeasures = 3;
@@ -56,6 +56,8 @@
 			...(targetTypes.has(source.type) && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { target: Number(source.target) } : {}),
 			// The vertical axis's bounds, when set by hand; otherwise worked out.
 			...axisBounds(source),
+			// A waterfall whose first row is a starting balance, not a change.
+			...(source.type === "waterfall" && source.waterfallStart === true ? { waterfallStart: true } : {}),
 		};
 	}
 
