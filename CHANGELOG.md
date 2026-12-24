@@ -201,6 +201,10 @@ tags.
 
 ### Fixed
 
+- A pivot moving average or running total past the cell limit shows "—" with
+  the reason, instead of $0.00 from periods that were not read.
+- With the periods down the rows and fields across, the Total column shows its
+  moving average or running total instead of "—".
 - A pivot change too small to show at its precision reads as no change, such as
   `0.0%`, instead of `-0.0% U`.
 - A new calculated column takes Currency or Percentage from the first column

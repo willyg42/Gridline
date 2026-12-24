@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Time values past the cell limit and in the Total column (`buildTimeSeries` in `web/pivot-model.js`): `matrix.cutShort` makes a missing cell unknown rather than zero for moving averages, running totals and to-date sums; a `rowTotalColumn` reads each row's total, used by the grid's Total column and `shownRowTotal`.
+
 - Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its F/U mark, its colour and its flag.
 - Calculated column type (`inheritedCalculatedType` in `web/app/calculated-column-model.js`): until Type is chosen by hand, a formula whose first `[column]` is currency or percent, and which does not count (COUNT, LEN, YEAR…) or answer TRUE/FALSE, starts as that type.
 - Charts following pivot changes (`chartMeasuresAfter` in `web/app/pivot-field-menu-model.js`): values are matched by measure identity first, then by aggregate key only among values whose identity is new, so a sum and the same sum shown another way stay apart.
