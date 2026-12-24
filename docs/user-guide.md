@@ -1084,8 +1084,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   grid names them ("Business date (month)", "Labor %"), not by their column keys. A pivot compared with another table
   names that table and the warehouse query that read it. A pivot's **Pivot
   values** line numbers every value it reads, the compared table's too
-  (*2. sum of Target sales from SALES_TARGETS*), as the Value columns line
-  counts them.
+  (*2. sum of Target sales from SALES_TARGETS*), and the **Value columns**
+  line names each written value by them (*Attainment: sum of Net sales as % of
+  sum of Target sales from SALES_TARGETS*). **Sorted by** says the rows' order
+  (*Attainment under Dec 2025, largest first, within each group*, or *Region,
+  A to Z*), and an Excel file's **Flags** line says what its F/U columns mean:
+  the direction, the on-plan band, and where they are left blank. A pack times
+  each sheet from its first query.
   CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
   **File › Save export record…** saves the same items as a text note. A very large
@@ -1328,4 +1333,7 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
   *Scheduled*. Their credit estimate reads *at most*, since their time
-  includes writing the file.
+  includes writing the file. A deleted schedule's runs stay listed, as
+  *Scheduled export "Daily sales (deleted)"* (the latest 20 deleted schedules
+  are kept). *Count of all rows* is the whole table's count, so it is not
+  named with the worksheet's filters or search.

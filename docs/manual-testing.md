@@ -697,6 +697,10 @@ happen. Anything else is a finding.
 - On a blank sheet type `=SUM('Worksheet 1'!E:E)` (Net sales), then hide Order
   ID on Worksheet 1 and come back: the formula reads `D:D` and the total is
   unchanged.
+- Schedule a pivot compared with SALES_TARGETS as Excel, Run now, and read
+  its Provenance sheet: Value columns names each value, Sorted by and Flags are
+  there, and the time is not 0.0 s. Delete the schedule: Query history still
+  lists its run, marked "(deleted)".
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

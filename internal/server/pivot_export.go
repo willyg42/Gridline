@@ -200,7 +200,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		if compared, err = app.readComparedCells(ctx, provider, *compare); err != nil {
 			return nil, nil, err
 		}
-		notes = append(notes, comparedNote(*compare, compared))
+		notes = append(notes, comparedNote(*compare, compared, ticket.CompareLabels))
 	}
 	stream, err := app.openPivotExport(ctx, provider, spec, ticket.RowLimit)
 	if err != nil {
@@ -462,8 +462,11 @@ func fieldsKey(values []any) string {
 	return strings.Join(parts, "\x1f")
 }
 
-func comparedNote(spec model.PivotSpec, cells *comparedCells) [2]string {
-	text := fmt.Sprintf("values from %s, matched by %s", spec.Source, listOrNone(append(append([]string(nil), spec.Rows...), spec.Columns...)))
+// comparedNote names the compared table and the fields its values are matched
+// by, as the grid names them ("Region, Month (month)"); `labels` are its
+// columns' labels.
+func comparedNote(spec model.PivotSpec, cells *comparedCells, labels map[string]string) [2]string {
+	text := fmt.Sprintf("values from %s, matched by %s", spec.Source, listOrNone(fieldNames(labels, append(append([]string(nil), spec.Rows...), spec.Columns...))))
 	if cells.truncated {
 		text += fmt.Sprintf("; only its first %d cells, as on screen", model.MaximumPivotLeafCells)
 	}

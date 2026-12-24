@@ -221,7 +221,9 @@ async function loadAccount() {
 async function loadSchedules() {
 	try {
 		const response = await fetch("/api/v1/export-schedules");
-		schedules = response.ok ? (await response.json()).schedules || [] : [];
+		// A deleted schedule's runs are listed too, named as deleted.
+		const list = response.ok ? await response.json() : {};
+		schedules = [...(list.schedules || []), ...(list.ended || []).map((ended) => ({ ...ended, name: `${ended.name} (deleted)` }))];
 	} catch {
 		schedules = [];
 	}

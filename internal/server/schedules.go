@@ -179,11 +179,24 @@ func dueSince(schedule exportSchedule, now time.Time) (time.Time, bool) {
 // scheduleStore keeps the schedules in a file beside the saved connections,
 // or in memory when path is "". It is a process-local adapter: a shared
 // deployment would keep schedules in its own repository.
+// endedSchedule is a deleted schedule's runs, kept so Query history still
+// lists the reads it made and the files it wrote. At most
+// maximumEndedSchedules are kept, the latest deleted first.
+type endedSchedule struct {
+	Name    string              `json:"name"`
+	Request exportRequest       `json:"request"`
+	Deleted time.Time           `json:"deleted"`
+	Runs    []scheduleRunRecord `json:"runs"`
+}
+
+const maximumEndedSchedules = 20
+
 type scheduleStore struct {
 	mu        sync.Mutex
 	path      string
 	folder    string
 	schedules []exportSchedule
+	ended     []endedSchedule
 	logger    *slog.Logger
 	running   map[string]bool
 	stop      chan struct{}
@@ -208,7 +221,26 @@ func newScheduleStore(path, folder string, logger *slog.Logger) *scheduleStore {
 		logger.Warn("scheduled exports file is damaged; starting with none", "error", err)
 		store.schedules = nil
 	}
+	if data, err := os.ReadFile(store.endedPath()); err == nil {
+		if err := json.Unmarshal(data, &store.ended); err != nil {
+			logger.Warn("deleted schedules' runs could not be read; starting with none", "error", err)
+			store.ended = nil
+		}
+	}
 	return store
+}
+
+// endedPath is the file beside the schedules that keeps deleted schedules'
+// runs.
+func (store *scheduleStore) endedPath() string {
+	return filepath.Join(filepath.Dir(store.path), "schedule-history.json")
+}
+
+// endedRuns are deleted schedules' runs, the latest deleted first.
+func (store *scheduleStore) endedRuns() []endedSchedule {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return slices.Clone(store.ended)
 }
 
 // saveLocked writes the schedules, replacing the file only once the new one
@@ -289,7 +321,32 @@ func (store *scheduleStore) remove(id string) (bool, error) {
 		store.schedules = slices.Insert(store.schedules, index, removed)
 		return false, err
 	}
+	// Its runs stay in Query history; a schedule that never ran leaves none.
+	if len(removed.Runs) > 0 {
+		store.ended = append([]endedSchedule{{Name: removed.Name, Request: removed.Request, Deleted: store.now(), Runs: removed.Runs}}, store.ended...)
+		if len(store.ended) > maximumEndedSchedules {
+			store.ended = store.ended[:maximumEndedSchedules]
+		}
+		if err := store.saveEndedLocked(); err != nil {
+			store.logger.Warn("deleted schedule's runs could not be kept", "error", err)
+		}
+	}
 	return true, nil
+}
+
+func (store *scheduleStore) saveEndedLocked() error {
+	if store.path == "" {
+		return nil
+	}
+	data, err := json.MarshalIndent(store.ended, "", "  ")
+	if err != nil {
+		return err
+	}
+	temp := store.endedPath() + ".tmp"
+	if err := os.WriteFile(temp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(temp, store.endedPath())
 }
 
 var (
@@ -545,7 +602,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
-	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format)}
+	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: format.Name}
 	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if errors.Is(err, errNoWholePeriod) {
@@ -664,7 +721,10 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	var total int64
 	var queries, short []string
 	for index, request := range requests {
-		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format)}
+		// Timed from before its queries: a laid-out pivot reads all it needs
+		// while opening.
+		sheetStarted := time.Now()
+		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format), Format: "xlsx"}
 		ticket = app.withRecordContext(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
 		if errors.Is(err, errNoWholePeriod) {
@@ -674,7 +734,6 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; File › Download support bundle has the details", names[index]), Rows: total}
 		}
-		sheetStarted := time.Now()
 		rows, truncated, err := writeExport(ctx, io.Discard, stream, pack.format(), func() {})
 		total += rows
 		if id := stream.QueryID(); id != "" {
@@ -734,7 +793,9 @@ type scheduleSheetRequest struct {
 
 type scheduleList struct {
 	Schedules []exportSchedule `json:"schedules"`
-	Folder    string           `json:"folder"`
+	// Ended are deleted schedules' runs, for Query history.
+	Ended  []endedSchedule `json:"ended"`
+	Folder string          `json:"folder"`
 }
 
 func (app application) schedulesUnavailable(w http.ResponseWriter) bool {
@@ -749,7 +810,7 @@ func (app application) handleListSchedules(w http.ResponseWriter, _ *http.Reques
 	if app.schedulesUnavailable(w) {
 		return
 	}
-	writeJSON(w, http.StatusOK, scheduleList{Schedules: app.schedules.list(), Folder: app.schedules.folder})
+	writeJSON(w, http.StatusOK, scheduleList{Schedules: app.schedules.list(), Ended: app.schedules.endedRuns(), Folder: app.schedules.folder})
 }
 
 func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Request) {
