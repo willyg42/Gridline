@@ -486,6 +486,8 @@ happen. Anything else is a finding.
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
   the panel on the same worksheet. Remove pivot after a build: the rows return.
+  Type in Search fields, close the panel and open it again: the search is empty
+  and every field is listed.
 
 - Rows Business date by Week, Sum of Net sales shown as % difference from the
   previous row: the first and last weeks (row 1 and the week of Oct 26, 2026

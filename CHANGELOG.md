@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- Opening the Pivot panel clears its field search, so the previous search no
+  longer hides fields.
 - A pivot change too small to show at its precision reads as no change, such as
   `0.0%`, instead of `-0.0% U`.
 - A new calculated column takes Currency or Percentage from the first column
