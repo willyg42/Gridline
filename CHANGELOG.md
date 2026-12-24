@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Double-clicking a column heading's edge fits the column to its heading and
+  the values on screen, saved and undone like a drag.
 - Query history can list **All worksheets** together, newest first, each run
   under its worksheet's name, with Go to worksheet for the others.
 - A format chosen with a whole column selected covers every row of the table,

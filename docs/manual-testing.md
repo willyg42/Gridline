@@ -320,7 +320,9 @@ happen. Anything else is a finding.
   stays at the top, and clicking, selecting and opening a cell's note all land
   on the cell under the pointer; dragging a column edge resizes that column
   (when the columns are stretched to fill a wide grid, the edge moves a
-  little less than the pointer). The whole-table scrollbar still covers the
+  little less than the pointer). Narrow Order ID until its values end in "…",
+  then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
   a reload keeps both.

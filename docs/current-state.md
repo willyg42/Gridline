@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Fit a column by double-clicking its edge (`autoFitColumn` in `web/app/columns-panel.js`, `widthToFit` in `web/app/column-fit.js`): measures the heading and the drawn cells, then sets the width as a hand-set layout width, recorded for undo and saved.
 - Workbook-wide Query history (`workbookRuns` in `web/app/run-history-model.js`): the panel's All worksheets choice merges every worksheet's in-memory runs, newest first, labelled by worksheet; the per-sheet list stays the default. Demo whole-column totals report a query ID.
 - Chart legends (`legendLayout` in `web/app/chart-view.js`): full card width, at most two lines, the rest counted in a "+N more" entry whose tooltip names them; cartesian, pie and scatter layouts start below it.
 - A pivot's starting Count of rows gives way to the first value chosen (`withAddedMeasure` in `web/app/pivot-draft.js`), by ticking, dragging to Values or + Add value; a count with any setting of its own is kept.
