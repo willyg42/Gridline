@@ -16,6 +16,7 @@ import { labelFor } from "./globals.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { measureLabel, shownMeasureLabel } from "./pivot-draft.js";
 import { activeWorksheet } from "./workbook-access.js";
+import { openNoteEditor } from "./cell-notes.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -254,6 +255,28 @@ function drawnPivotData(cells, formats = []) {
 	}), formats);
 }
 
+// selectPivotCellElement makes a drawn pivot cell the active cell, as a click
+// would, and brings it into view. False when the cell is not in the pivot.
+export function selectPivotCellElement(cell) {
+	const position = positionOf(cell, currentGrid());
+	if (!position || position.wholeRow) return false;
+	select(position);
+	cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	return true;
+}
+
+// pivotCellAbout names a pivot value cell in words, for its note: the field
+// items it is for and the value ("Region West · Sum of Net sales"), or the
+// value's total ("Grand total · Sum of Net sales").
+export function pivotCellAbout(cell) {
+	const columns = state.availableColumns;
+	const measures = state.pivot?.measures || [];
+	const measure = measures[Number(cell.dataset?.measure)];
+	const items = (cell.pivotPath || []).map(({ dimension, value }) => `${dimensionLabel(columns, dimension)} ${labelFor([{ dimension, value }])}`);
+	const value = measure ? shownMeasureLabel(measure, measures, columns) : "";
+	return [items.length ? items.join(" · ") : "Grand total", value].filter(Boolean).join(" · ");
+}
+
 function select(anchor, focus = anchor) {
 	selection = { anchor, focus };
 	renderPivotSelection();
@@ -322,6 +345,12 @@ function onKeyDown(event) {
 		// Enter shows the rows behind a value, as a double-click does.
 		event.preventDefault();
 		cells[selection.focus.row]?.[selection.focus.column]?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		return;
+	}
+	// Shift+F2 writes a note on the value, as on a table's cell.
+	if (event.key === "F2" && event.shiftKey && !modifier && !event.altKey) {
+		event.preventDefault();
+		openNoteEditor();
 		return;
 	}
 	// Typing says why nothing is typed whether or not a cell is selected yet.

@@ -109,6 +109,23 @@ export function storedNote(note) {
 	return { text, owner, status, ...(due ? { due } : {}), ...(about ? { about } : {}), ...(view ? { view: structuredClone(view) } : {}), ...(at ? { at } : {}) };
 }
 
+// A note on a pivot value is kept under a key made of the value (its colour
+// rule key, which tells apart two values of one field) and the field items
+// the cell is for, so it stays on that cell when the pivot is rebuilt,
+// re-sorted or filtered. It starts with \u001e, which no cell key does.
+const pivotNotePrefix = "\u001epivot\u001f";
+
+// pivotNoteKey is the key of the note on a pivot value: `valueKey` names the
+// value, `path` is the cell's field items [{ dimension, value }].
+export function pivotNoteKey(valueKey, path) {
+	return `${pivotNotePrefix}${JSON.stringify([String(valueKey), (path || []).map(({ dimension, value }) => [dimension, value ?? null])])}`;
+}
+
+// isPivotNoteKey is whether a note key is for a pivot value.
+export function isPivotNoteKey(key) {
+	return String(key).startsWith(pivotNotePrefix);
+}
+
 // Column types that measure rather than name a row.
 const measureTypes = new Set(["number", "currency", "percent"]);
 

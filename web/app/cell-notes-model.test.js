@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyNoteChanges, cleanNote, dueText, noteDue, noteOverdue, workbookNoteEntries, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
+import { applyNoteChanges, cleanNote, dueText, isPivotNoteKey, noteDue, noteOverdue, pivotNoteKey, workbookNoteEntries, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
 
 test("a note is trimmed, keeps its lines, and is cut at the limit", () => {
 	assert.equal(cleanNote("  Checked with finance \r\n refund pending  "), "Checked with finance \n refund pending");
@@ -135,4 +135,14 @@ test("the workbook's notes are listed together, each with its worksheet", () => 
 	assert.deepEqual(entries.map((entry) => `${entry.sheetName}:${entry.key}`), ["Targets:c", "Orders:a", "Targets:d", "Orders:b"]);
 	assert.deepEqual(workbookNoteEntries(sheets, { status: "done", today }).map((entry) => entry.sheetId), ["s1"]);
 	assert.deepEqual(workbookNoteEntries([], {}), []);
+});
+
+test("a pivot value's note is keyed by the value and its field items", () => {
+	const west = pivotNoteKey("pivot:sum_net_sales", [{ dimension: "region", value: "West" }]);
+	assert.equal(isPivotNoteKey(west), true);
+	assert.equal(isPivotNoteKey("row-1\u001fregion"), false, "a table cell's key is not a pivot's");
+	assert.equal(west, pivotNoteKey("pivot:sum_net_sales", [{ dimension: "region", value: "West" }]), "the same cell gives the same key when the pivot is drawn again");
+	assert.notEqual(west, pivotNoteKey("pivot:sum_net_sales", [{ dimension: "region", value: "East" }]));
+	assert.notEqual(west, pivotNoteKey("pivot:sum_net_sales#a1", [{ dimension: "region", value: "West" }]), "another value of the same field is another cell");
+	assert.notEqual(pivotNoteKey("pivot:count", []), pivotNoteKey("pivot:count", [{ dimension: "region", value: null }]), "the grand total is not the blank region");
 });
