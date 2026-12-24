@@ -192,6 +192,10 @@ tags.
 
 ### Fixed
 
+- Chart axes leave out a phrase every category starts with, such as "Week of",
+  so week labels read "Oct 26, 2026" instead of being cut to "Week of Oct 26…".
+- **Copy as picture** says it is copying straight away, and explains when the
+  browser has not finished after a few seconds, instead of giving no answer.
 - **Chart**, clicked while the pivot is still being built, opens the chart
   settings once the pivot is ready, instead of reopening the pivot settings.
 - Query history names a unique-rows view "Unique rows · sorted by Rows", not

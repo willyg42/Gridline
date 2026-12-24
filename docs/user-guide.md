@@ -831,8 +831,13 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **A chart as a picture.** The ⤓ button on a chart has **Copy as picture**,
   for pasting into a slide, document or email, and **Download PNG** and
   **Download SVG**. The picture has the chart's title, legend and plot on a
-  white background, drawn at twice screen size so it stays sharp. A KPI card,
-  or a chart shown as a table, has no picture.
+  white background, drawn at twice screen size so it stays sharp. A message
+  says when it is copying and when it has copied; if the browser has not
+  finished after a few seconds, it says so, and Download PNG still works. A KPI
+  card, or a chart shown as a table, has no picture.
+- **Axis labels.** When every category starts with the same phrase, such as
+  "Week of", the axis leaves it out so the dates show ("Oct 26, 2026"); the
+  hover text and the table view keep the whole label.
 
 ## Knowing what you are looking at
 

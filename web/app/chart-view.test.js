@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
@@ -275,6 +275,16 @@ test("crowded axes label every nth category, and long labels are shortened", () 
 	assert.ok(labels.length < 30 && labels.length > 3);
 	assert.equal(labels[0].text, "A very long cat…");
 	assert.equal(labels[0].y, scale.height - 19);
+});
+
+test("words every category starts with are left off the axis, so the dates show", () => {
+	const weeks = data({ categories: ["Week of Oct 19, 2026", "Week of Oct 26, 2026"].map((label) => ({ label, path: [] })) });
+	assert.deepEqual(categoryLabels(weeks, cartesianScale(size, weeks)).map((label) => label.text), ["Oct 19, 2026", "Oct 26, 2026"]);
+	assert.equal(sharedLeadingWords(["Week of Oct 19", "Week of Nov 2"]), "Week of ");
+	assert.equal(sharedLeadingWords(["North East", "North West"]), "", "a shared word that is part of the name stays");
+	assert.equal(sharedLeadingWords(["Central", "Coastal"]), "", "a shared letter is not a word");
+	assert.equal(sharedLeadingWords(["Week of", "Week of Oct 2"]), "", "nothing would be left of one label");
+	assert.equal(sharedLeadingWords(["Only one"]), "");
 });
 
 test("hover text names the category, series and value", () => {
