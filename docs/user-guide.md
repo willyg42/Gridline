@@ -1129,8 +1129,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   shown against another (attainment, a variance to target) is followed in an
   Excel file by its F/U column, marked as the pivot marks it: by the value's
   direction and on-plan band, with no mark on target, in a partial period or
-  on a total that includes one. Each value has its own column with the
-  pivot's heading, even one summary shown twice; and a value shown as a
+  on a total that includes one. With more than one value under each column
+  heading, an Excel file has two heading rows, as the pivot does: the month
+  (or other column label) across its values, then each value's name; a CSV
+  or other file keeps one row ("Oct 2025 · Sum of Net sales"). Each value has
+  its own column with the pivot's heading, even one summary shown twice; and a value shown as a
   difference, a % difference or a % of another value is written that way, a
   percentage as a fraction (0.925 for 92.5%). Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values

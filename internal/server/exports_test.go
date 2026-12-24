@@ -546,3 +546,40 @@ func TestMoneyIsWrittenWithoutFloatNoise(t *testing.T) {
 		}
 	}
 }
+
+func TestAnExcelPivotPutsEachMonthAboveItsValues(t *testing.T) {
+	stream := &fakeExport{
+		columns: []model.ExportColumn{
+			{Header: "Region", Type: "text"},
+			{Header: "Oct 2025 · Sales", Type: "currency", Above: "Oct 2025"}, {Header: "Oct 2025 · Target", Type: "currency", Above: "Oct 2025"},
+			{Header: "Nov 2025 · Sales", Type: "currency", Above: "Nov 2025"}, {Header: "Nov 2025 · Target", Type: "currency", Above: "Nov 2025"},
+		},
+		rows: [][]any{{"West", 1.0, 2.0, 3.0, 4.0}},
+	}
+	recorder := httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), recorder, stream, exportFormats["xlsx"], func() {}); err != nil {
+		t.Fatal(err)
+	}
+	sheet := sheetsOf(t, recorder.Body.Bytes())["xl/worksheets/sheet1.xml"]
+	for _, want := range []string{
+		`<pane ySplit="2" topLeftCell="A3"`,
+		`<t xml:space="preserve">Oct 2025</t></is></c><c s="1"/><c t="inlineStr" s="1"><is><t xml:space="preserve">Nov 2025</t>`,
+		`<t xml:space="preserve">Region</t></is></c><c t="inlineStr" s="1"><is><t xml:space="preserve">Sales</t>`,
+		`<mergeCells count="2"><mergeCell ref="B1:C1"/><mergeCell ref="D1:E1"/></mergeCells>`,
+	} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("the sheet holds %s:\n%s", want, sheet)
+		}
+	}
+	csv := httptest.NewRecorder()
+	stream.index = 0
+	if _, _, err := writeExport(context.Background(), csv, stream, exportFormats["csv"], func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(csv.Body.String(), "Oct 2025 · Sales") {
+		t.Errorf("a file with one header row keeps the joined heading: %s", csv.Body.String())
+	}
+	if xlsxColumnName(0) != "A" || xlsxColumnName(25) != "Z" || xlsxColumnName(26) != "AA" || xlsxColumnName(701) != "ZZ" || xlsxColumnName(702) != "AAA" {
+		t.Error("column letters")
+	}
+}
