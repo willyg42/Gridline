@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- `formatSummaryNumber` (status bar) and `formatTSVValue` (Copy) round non-integer numbers to 15 significant digits, matching the cells; text is never rounded.
 - Calculated columns offer an Accounting display format, stored as the column's own custom number format (the Accounting preset) on a Currency column; undo snapshots of calculated columns include those column formats. `presetFor` returns no preset for an empty code. Conditional formatting opened from a pivot value's menu preselects that value, and `fitNewColumns` fits calculated columns too.
 - Round-5 polish: `pickSearchMatches` (`web/app/filter-values.js`) ticks an Is one of search's matches on Enter when none is ticked; `renderPage` lights the Pivot button only for a pivot or its open panel; `.calculated-add-header` is an ordinary last column, with an `addCalculatedColumn` palette runner; `pivotTableName` (`web/app/workbook-persistence.js`) names a pivot sheet's table once.
 - Notes keep their row. `rowAbout`, `noteAbout`, `noteView` and `noteAt` (`web/app/cell-notes-model.js`) store the row in words, the query definition on screen and the row's number when a note is written (kept by `normalizeNoteShapes`). All notes… shows the row and the reason a note is off screen, and `goToNoteInItsView` (`web/app/cell-notes.js`) restores that definition through `showQueryDefinition`, jumps to the row and checks its identity.

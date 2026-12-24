@@ -558,6 +558,9 @@ happen. Anything else is a finding.
   removes it and Ctrl+Y brings it back still in Accounting; edit it to
   Currency and it shows -$1,500.00. On a pivot with two values, right-click the
   second › Conditional formatting… and the new rule starts on that value.
+- On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
+  the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
+  cells gives 0.3 and 50321491482.3701, not longer float digits.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

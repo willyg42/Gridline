@@ -33,3 +33,10 @@ test("cells that need quoting are quoted inside the block", () => {
 	const result = selectionToTSV({ startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 }, (_, column) => (column === 0 ? 'a"b' : null));
 	assert.equal(result.text, '"a""b"\t');
 });
+
+test("a worked-out number is copied at 15 significant digits", () => {
+	assert.equal(formatTSVValue(0.1 + 0.2), "0.3");
+	assert.equal(formatTSVValue(503214914823.7 * 1.1 - 503214914823.7), "50321491482.3701");
+	assert.equal(formatTSVValue(1e21 + 1), String(1e21 + 1), "a whole number is copied as it is");
+	assert.equal(formatTSVValue("0.30000000000000004"), "0.30000000000000004", "text is never rounded");
+});
