@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { blendResults, matchField, matchFields, otherKey, otherRequest, requestRowRule } from "./pivot-blend-model.js";
+import { buildPivotMatrix } from "./globals.js";
 
 const columns = [
 	{ key: "region", label: "Region", type: "text" },
@@ -25,9 +26,51 @@ test("fields match by name, and a date by month, quarter or year matches the oth
 	assert.equal(matchField("region", columns, labelled).other, "REGION_NAME", "a label that reads the same matches");
 });
 
-test("a pivot compares only when every field matches, and says which does not", () => {
+test("a pivot compares on the row fields that match first, and says which does not", () => {
 	assert.equal(matchFields({ rows: ["region"], columns: ["business_date@month"] }, columns, targets, "Sales targets").problem, "");
-	assert.equal(matchFields({ rows: ["region", "status"], columns: [] }, columns, targets, "Sales targets").problem, "Sales targets has no Status field");
+	const deeper = matchFields({ rows: ["region", "status"], columns: [] }, columns, targets, "Sales targets");
+	assert.deepEqual([deeper.problem, deeper.depth, deeper.missing, deeper.missingLabel], ["", 1, "has no Status field", "Status"], "Status below Region: the targets show on the Region subtotals");
+	assert.deepEqual(deeper.matches.map((match) => match.field), ["region"]);
+	assert.equal(matchFields({ rows: ["status", "region"], columns: [] }, columns, targets, "Sales targets").problem, "Sales targets has no Status field", "nothing to match on when the first row field has no match");
+	assert.equal(matchFields({ rows: ["region"], columns: ["status"] }, columns, targets, "Sales targets").problem, "Sales targets has no Status field", "every column field must match");
+	assert.equal(otherRequest({ rows: ["region", "status"], columns: [], filters: [] }, { source: "T", measures: [] }, deeper.matches).rows.join(), "region", "the other table is asked only for the fields it has");
+});
+
+test("values of a table that matches fewer row fields fill the subtotals of those fields", () => {
+	const sum = "__aggregate__sum__net_sales";
+	const target = "__aggregate__sum__target_sales";
+	const part = (rows, key) => ({ columns: [{ key: "region" }, { key, type: "number" }], rows });
+	const result = {
+		rows: ["region", "business_date@month", "status"],
+		columns: [],
+		leaf: part([{ region: "West", "business_date@month": "2026-01-01", status: "Open", [sum]: 4 }, { region: "West", "business_date@month": "2026-01-01", status: "Watch", [sum]: 6 }], sum),
+		rowTotals: part([{ region: "West", "business_date@month": "2026-01-01", status: "Open", [sum]: 4 }, { region: "West", "business_date@month": "2026-01-01", status: "Watch", [sum]: 6 }], sum),
+		columnTotals: part([{ [sum]: 10 }], sum),
+		grandTotal: part([{ [sum]: 10 }], sum),
+		levelTotals: [{ depth: 1, rows: part([{ region: "West", [sum]: 10 }], sum), cells: part([{ region: "West", [sum]: 10 }], sum) }],
+	};
+	const other = {
+		leaf: part([{ region: "West", "month@month": "2026-01-01", [target]: 12 }], target),
+		rowTotals: part([{ region: "West", "month@month": "2026-01-01", [target]: 12 }], target),
+		columnTotals: part([{ [target]: 12 }], target),
+		grandTotal: part([{ [target]: 12 }], target),
+		levelTotals: [{ depth: 1, rows: part([{ region: "West", [target]: 12 }], target), cells: part([{ region: "West", [target]: 12 }], target) }],
+	};
+	const { matches, depth } = matchFields(result, columns, targets, "T");
+	assert.equal(depth, 2);
+	const blended = blendResults(result, other, matches, depth);
+	assert.equal(blended.leaf.rows.some((row) => otherKey(target) in row), false, "no target on a Status row");
+	assert.ok(blended.leaf.columns.some((column) => column.key === otherKey(target)), "but the target is still named, for its heading");
+	assert.deepEqual(blended.levelTotals.map((level) => [level.depth, level.rows.rows[0][sum], level.rows.rows[0][otherKey(target)]]), [[1, 10, 12], [2, undefined, 12]], "the region keeps its own subtotal; the month gets a level of its own with the target");
+	assert.equal(blended.grandTotal.rows[0][otherKey(target)], 12);
+	// Drawn as a pivot, the Region and Month rows show the target and the Status rows do not.
+	const measures = [{ function: "sum", column: "net_sales" }, { function: "sum", column: "target_sales", from: "T" }];
+	const matrix = buildPivotMatrix(blended, { rows: result.rows, columns: [], measures });
+	const west = matrix.rows[0];
+	const month = west.children[0];
+	assert.deepEqual([matrix.parentTotals.get(west.key)[otherKey(target)], matrix.parentTotals.get(month.key)[otherKey(target)]], [12, 12], "Region and Month show the target");
+	assert.equal(matrix.parentTotals.get(month.key)[sum], 10, "and their own sales, rolled up");
+	assert.equal(month.children.some((status) => matrix.rowTotals.get(status.key)?.[otherKey(target)] !== undefined), false, "the Status rows have none");
 });
 
 test("the other table's request uses its own fields, values and the filters it can apply", () => {

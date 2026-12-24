@@ -790,6 +790,10 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- Pivot Region → Business date (month) → Status and compare with
+  SALES_TARGETS (Target sales): the Region and month rows show the target,
+  the Status rows show —, and the banner says SALES_TARGETS has no Status
+  field. File › Scheduled exports says the targets are not in the file.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about

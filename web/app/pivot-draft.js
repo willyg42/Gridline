@@ -395,7 +395,11 @@ function wholeText(whole) {
 // cannot match it.
 function compareText(result) {
 	if (result.blendProblem) return ` · ${result.blendProblem}, so its values are blank`;
-	return result.blendedWith ? ` · compared with ${String(result.blendedWith).split(".").at(-1)}` : "";
+	if (!result.blendedWith) return "";
+	const name = String(result.blendedWith).split(".").at(-1);
+	// Matched on the outer row fields only: its values are on their subtotals.
+	const short = result.blendMissing;
+	return short ? ` · compared with ${name}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}`;
 }
 
 export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
