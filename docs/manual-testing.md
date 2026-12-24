@@ -673,6 +673,9 @@ happen. Anything else is a finding.
   own Order ID, with no question about reading the table. Click **Hide Order
   ID**: after the usual question, the grid shows each combination with its
   Rows count.
+- After a scheduled export runs, open **Query history**: its entry has "at most
+  ≈… credits". Open its Excel file: Provenance lists "Warehouse: DEMO_WH
+  (X-Small)" and "Estimated credits: at most ≈…".
 - On a Region pivot of Net sales and Transactions, select both values of the
   first row and choose **Millions** in the toolbar: both read in millions, and
   the status says "Sum of Net sales, Sum of Transactions: Millions". Press

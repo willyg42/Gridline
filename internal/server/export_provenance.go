@@ -114,8 +114,9 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	return lines
 }
 
-// finishRecord adds what is only known when the file is done.
-func finishRecord(lines [][2]string, stream model.ExportStream, rows int64) [][2]string {
+// finishRecord adds what is only known when the file is done: its rows, the
+// query, and the warehouse with an estimate of the credits since `started`.
+func finishRecord(lines [][2]string, stream model.ExportStream, rows int64, compute *model.ExportCompute, started time.Time) [][2]string {
 	out := append([][2]string{}, lines...)
 	out = append(out, [2]string{"Rows written", fmt.Sprintf("%d", rows)})
 	if stream != nil {
@@ -128,7 +129,48 @@ func finishRecord(lines [][2]string, stream model.ExportStream, rows int64) [][2
 			out = append(out, [2]string{"Warehouse query ID", id})
 		}
 	}
-	return out
+	return append(out, computeLines(compute, time.Since(started))...)
+}
+
+// computeLines name the warehouse and estimate the credits a run of `took`
+// spent on it at its size's rate. The time includes writing the file, so the
+// estimate is at most what the warehouse charged for its share.
+func computeLines(compute *model.ExportCompute, took time.Duration) [][2]string {
+	if compute == nil || compute.Warehouse == "" {
+		return nil
+	}
+	warehouse := compute.Warehouse
+	if compute.Size != "" {
+		warehouse += " (" + compute.Size + ")"
+	}
+	lines := [][2]string{{"Warehouse", warehouse}}
+	if compute.CreditsPerHour > 0 {
+		credits := took.Hours() * compute.CreditsPerHour
+		lines = append(lines, [2]string{"Estimated credits", fmt.Sprintf("at most ≈%s for %s, including writing the file (the size's published rate × the time; not a bill)", creditsText(credits), secondsText(took))})
+	}
+	return lines
+}
+
+// creditsText writes credits as the grid does: "<0.0001", "0.0042", "0.125", "3.50".
+func creditsText(credits float64) string {
+	switch {
+	case credits < 0.0001:
+		return "<0.0001"
+	case credits < 0.01:
+		return fmt.Sprintf("%.4f", credits)
+	case credits < 1:
+		return fmt.Sprintf("%.3f", credits)
+	default:
+		return fmt.Sprintf("%.2f", credits)
+	}
+}
+
+// secondsText is a run's time: "0.4 s", "12.3 s", "2 min 5 s".
+func secondsText(took time.Duration) string {
+	if took < time.Minute {
+		return fmt.Sprintf("%.1f s", took.Seconds())
+	}
+	return fmt.Sprintf("%d min %d s", int(took.Minutes()), int(took.Seconds())%60)
 }
 
 // valueColumnsText says which value columns a pivot export writes, when it
@@ -212,6 +254,16 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 	source, calculated := ticket.Spec.Source, ticket.Spec.CalculatedColumns
 	if ticket.Pivot != nil {
 		source, calculated = ticket.Pivot.Source, ticket.Pivot.CalculatedColumns
+	}
+	if describer, ok := provider.(model.SourceInfoProvider); ok {
+		lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
+		info, err := describer.SourceInfo(lookup, source)
+		cancel()
+		if err != nil {
+			app.logger.Debug("export record leaves out the credit estimate", "error", err)
+		} else if info.Warehouse != "" {
+			ticket.Compute = &model.ExportCompute{Warehouse: info.Warehouse, Size: info.WarehouseSize, CreditsPerHour: info.CreditsPerHour}
+		}
 	}
 	labels := app.sourceLabels(ctx, provider, source)
 	if compare := ticket.PivotOptions.Compare; ticket.Pivot != nil && compare != nil {

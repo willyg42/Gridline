@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- Exports' Provenance sheet (and Parquet metadata, and the export record) names
+  the warehouse and its size and estimates the credits, and scheduled exports
+  in Query history have an estimate too. Both read "at most", since the time
+  includes writing the file.
 - On a pivot, the toolbar's number format menu and decimal buttons work: they
   format every value under the selection at once (Net sales and Target sales
   in Millions together), with no new query, and Ctrl+Z and Ctrl+Y undo and

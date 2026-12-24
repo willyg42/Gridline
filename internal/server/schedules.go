@@ -586,7 +586,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 		sink, err := open(w, columns)
 		if recorded, ok := sink.(recordedSink); ok && err == nil {
-			recorded.setRecord(func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows) })
+			recorded.setRecord(func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows, ticket.Compute, started) })
 		}
 		return sink, err
 	}
@@ -674,13 +674,14 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; File › Download support bundle has the details", names[index]), Rows: total}
 		}
+		sheetStarted := time.Now()
 		rows, truncated, err := writeExport(ctx, io.Discard, stream, pack.format(), func() {})
 		total += rows
 		if id := stream.QueryID(); id != "" {
 			queries = append(queries, id)
 		}
 		record = append(record, [2]string{"Sheet", names[index]})
-		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows)...)
+		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows, ticket.Compute, sheetStarted)...)
 		stream.Close()
 		if err != nil {
 			app.logger.Error("scheduled pack stopped", "schedule", schedule.ID, "sheet", index+1, "error", err)

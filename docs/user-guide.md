@@ -1068,7 +1068,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   when, the warehouse user and role the data was read as (as Snowflake reports
   them), the table, search, filters, sort, columns, calculated columns, the time the
   table was read as of, the rows written, whether every matching row is in the
-  file, the warehouse query ID and the Gridline version. Fields are named as the
+  file, the warehouse query ID, the warehouse and its size (*DEMO_WH
+  (X-Small)*), an estimate of its credits (*at most ≈0.0008 for 2.9 s,
+  including writing the file*: the size's published rate times the export's
+  time, not a bill) and the Gridline version. Fields are named as the
   grid names them ("Business date (month)", "Labor %"), not by their column keys. A pivot compared with another table
   names that table and the warehouse query that read it. A pivot's **Pivot
   values** line numbers every value it reads, the compared table's too
@@ -1308,5 +1311,5 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   own run log (each schedule keeps its latest 10 runs): *Scheduled export
   "Daily sales"* with the date and time it ran, how long it took, how it went,
   its rows and its query ID. Under **All worksheets** they are listed as
-  *Scheduled*. They have no credit estimate, since their time includes
-  writing the file.
+  *Scheduled*. Their credit estimate reads *at most*, since their time
+  includes writing the file.
