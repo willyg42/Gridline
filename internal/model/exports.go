@@ -62,7 +62,28 @@ type SliceExportStream struct {
 	Cut       bool
 	position  int
 	QueryText string
+	// Chart, when present, is drawn in an Excel file from these rows.
+	Chart *ExportChart
 }
+
+// ExportChart is a chart a workbook draws beside its data sheet from the
+// sheet's own cells: the labels in one column and each series in another,
+// over the rows that are not totals.
+type ExportChart struct {
+	Type     string
+	Title    string
+	Category int
+	Series   []ExportChartSeries
+}
+
+// ExportChartSeries is one series of a chart: its name and its column.
+type ExportChartSeries struct {
+	Name   string
+	Column int
+}
+
+// ExportChart is the chart drawn from the rows, if any.
+func (stream *SliceExportStream) ExportChart() *ExportChart { return stream.Chart }
 
 func (stream *SliceExportStream) Columns() []ExportColumn { return stream.Header }
 func (stream *SliceExportStream) Next() ([]any, bool, error) {

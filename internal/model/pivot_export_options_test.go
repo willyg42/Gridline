@@ -176,3 +176,21 @@ func TestPartialPeriodsAreKnownByTheirData(t *testing.T) {
 		t.Fatalf("whole months only: %+v", whole)
 	}
 }
+
+func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
+	valid := PivotExportOptions{Chart: &PivotExportChart{Type: "line", Value: 1, Title: "  Sales  "}}
+	if err := ValidatePivotExportOptions(&valid, 2); err != nil || valid.Chart.Title != "Sales" {
+		t.Errorf("a line of the second value: %v %q", err, valid.Chart.Title)
+	}
+	for name, options := range map[string]PivotExportOptions{
+		"an unknown type":       {Chart: &PivotExportChart{Type: "radar"}},
+		"a value not written":   {Chart: &PivotExportChart{Type: "bar", Value: 2}},
+		"a negative value":      {Chart: &PivotExportChart{Type: "bar", Value: -1}},
+		"past the written ones": {Values: []PivotExportValue{{Measure: 0}}, Chart: &PivotExportChart{Type: "pie", Value: 1}},
+		"a long title":          {Chart: &PivotExportChart{Type: "bar", Title: strings.Repeat("x", 201)}},
+	} {
+		if err := ValidatePivotExportOptions(&options, 2); err == nil {
+			t.Errorf("%s is refused", name)
+		}
+	}
+}

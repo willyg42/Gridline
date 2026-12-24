@@ -1208,7 +1208,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
   other view or pivot and choose **Add this view** (or **Add this pivot**) on
-  the schedule. Each sheet is named as its worksheet tab is (*Monday sales*,
+  the schedule. A pivot shown with a chart is drawn with it: the file has a
+  real chart beside the pivot's cells (bar, horizontal bar, stacked bar, line,
+  pie or donut; a scatter, KPI or waterfall stays on screen), so each run's
+  chart shows that run's numbers. The chart plots a pivot with one row field:
+  its rows (not the Grand total) against each column label of the value, or
+  the row totals for a pie. Provenance names the chart, or says why it was
+  left out. Each sheet is named as its worksheet tab is (*Monday sales*,
   *Worksheet 2*, *Pivot*), as is the sheet of any Excel export. A name the
   pack already has gets a number (*Region (2)*), and the status says so in case
   it was added twice. The list names the sheets in order, and **Remove**

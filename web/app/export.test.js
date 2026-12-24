@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportDefinition, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportChart, exportDefinition, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -69,4 +69,17 @@ test("the export record note lines up its items and is named for the export", ()
 test("an Excel file of a pivot is laid out with the pivot's own totals", () => {
 	assert.equal(exportLayout({ subtotals: true, grandTotalRow: true, grandTotalColumn: true, subtotalsAt: "top" }), null, "as usual, nothing is sent");
 	assert.deepEqual(exportLayout({ subtotals: false, grandTotalRow: true, grandTotalColumn: false, subtotalsAt: "bottom" }), { hideSubtotals: true, hideGrandTotalColumn: true, subtotalsAt: "bottom" });
+});
+
+test("an Excel file of a pivot draws the chart shown with it, by the value's column", () => {
+	assert.deepEqual(exportChart({ type: "line", title: " Sales by month ", measureIndex: 1 }, [0, 2]), { type: "line", value: 2, title: "Sales by month" });
+	assert.deepEqual(exportChart({ type: "bar", title: "", measureIndex: 0 }, [0]), { type: "bar", value: 0 });
+	assert.equal(exportChart({ type: "scatter", measureIndex: 0 }, [0]), null, "a scatter stays on screen");
+	assert.equal(exportChart({ type: "bar", measureIndex: 1 }, [0, -1]), null, "a value the file does not write");
+	assert.equal(exportChart(null, [0]), null);
+	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
+	const shown = { measures: [{ function: "count" }] };
+	const chart = { type: "pie", title: "Orders", measureIndex: 0 };
+	assert.deepEqual(pivotExportDefinition(pivot, "S", "xlsx", shown, [], null, chart).pivotOptions.chart, { type: "pie", value: 0, title: "Orders" });
+	assert.equal(pivotExportDefinition(pivot, "S", "csv", shown, [], null, chart).pivotOptions?.chart, undefined, "a CSV has no chart");
 });
