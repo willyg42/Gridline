@@ -4,7 +4,7 @@
 // them live in pivot-panel.js and pivot-grid.js.
 
 import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
-import { presetCodes, withDecimals } from "./number-format-code.js";
+import { inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
 import { wholePeriodText } from "./partial-periods.js";
@@ -80,6 +80,8 @@ export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", 
 // have it. `plain` lists the ways of showing that the file writes as plain
 // values.
 export function exportValueColumns(measures, requested, columns, compared = []) {
+	// A value of money keeps its dollar sign in thousands or millions.
+	const typeOf = (measure) => (measure.function === "sum" || measure.function === "average" || measure.function === "min" || measure.function === "max" ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
 	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
 	const indexOf = (key) => keys.indexOf(key);
 	const values = [];
@@ -90,12 +92,12 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
 		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
 		if (other >= 0 && other !== index) {
-			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind)));
+			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind, typeOf(measure))));
 			continue;
 		}
 		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : measureLabel(measure, columns);
 		if (kind) plain.push(showAsLabel(measure));
-		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "")));
+		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
 	return { values, plain: [...new Set(plain)] };
 }
@@ -211,14 +213,16 @@ export function decimalsFromInput(text) {
 }
 
 // measureFormat is the cell format a value asks for, or null for automatic.
-export function measureFormat(measure) {
+export function measureFormat(measure, type = "") {
 	const format = measure?.format;
 	const decimals = chosenDecimals(measure);
 	const result = {};
 	if (presetCodes[format]) {
 		// A named code carries its own decimals, so the box edits the code.
+		// A value of money keeps its dollar sign in thousands or millions.
 		const chosen = Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals ? decimals : null;
-		return { numberFormat: "custom", code: chosen === null ? presetCodes[format] : withDecimals(presetCodes[format], chosen) };
+		const code = type === "currency" ? inDollars(presetCodes[format]) : presetCodes[format];
+		return { numberFormat: "custom", code: chosen === null ? code : withDecimals(code, chosen) };
 	}
 	if (format && format !== "automatic") result.numberFormat = format;
 	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) result.decimals = decimals;
@@ -229,10 +233,10 @@ export function measureFormat(measure) {
 // as the pivot shows it: a number format code such as `"$"#,##0.00` or
 // `0.0%`, or "" to show it by its column's type. `kind` is how the value is
 // shown, for a % of another value or a % difference.
-export function valueFileCode(measure, kind = "") {
+export function valueFileCode(measure, kind = "", type = "") {
 	const fixed = (places) => (places > 0 ? `.${"0".repeat(places)}` : "");
 	if (kind === "percentOfValue" || kind === "percentDiffFromValue") return `0${fixed(percentDecimals(measure))}%`;
-	const format = measureFormat(measure);
+	const format = measureFormat(measure, type);
 	if (!format) return "";
 	if (format.numberFormat === "custom") return format.code;
 	const decimals = Number.isInteger(format.decimals) ? format.decimals : null;
@@ -289,9 +293,11 @@ export function withMeasureName(measure, text, columns) {
 }
 
 // measureForField is the value a field dropped on Values becomes: the sum of a
-// number field, or a count of anything else.
-export function measureForField(columnKey, isNumber) {
-	return isNumber ? { function: "sum", column: columnKey } : { function: "count", column: columnKey };
+// number field, the average of a percentage (a sum of rates means nothing), or
+// a count of anything else.
+export function measureForField(columnKey, isNumber, type = "") {
+	if (!isNumber) return { function: "count", column: columnKey };
+	return { function: type === "percent" ? "average" : "sum", column: columnKey };
 }
 
 // isStartingCount says whether a value is the Count of Rows a new pivot starts
@@ -309,13 +315,15 @@ export function withAddedMeasure(measures, measure) {
 	return onlyTheStartingCount ? [measure] : [...measures, measure];
 }
 
-// nextMeasure is what "+ Add value" adds: the sum of the first number field not
-// yet summed, then of the first number field, and a count of rows when the
-// table has no numbers.
-export function nextMeasure(measures, numberKeys) {
-	const summed = new Set(measures.filter((measure) => measure.function === "sum").map((measure) => measure.column));
-	const column = numberKeys.find((key) => !summed.has(key)) || numberKeys[0];
-	return column ? measureForField(column, true) : { function: "count", column: "" };
+// nextMeasure is what "+ Add value" adds: the sum of the first amount (not a
+// percentage) not yet used, then of the first number field, and a count of rows
+// when the table has no numbers. `percentKeys` are the percentage fields,
+// which come last and are averaged.
+export function nextMeasure(measures, numberKeys, percentKeys = []) {
+	const used = new Set(measures.map((measure) => measure.column));
+	const percent = new Set(percentKeys);
+	const column = numberKeys.find((key) => !used.has(key) && !percent.has(key)) || numberKeys.find((key) => !used.has(key)) || numberKeys[0];
+	return column ? measureForField(column, true, percent.has(column) ? "percent" : "") : { function: "count", column: "" };
 }
 
 // withoutMeasure removes a value and keeps the ranking rule pointing at the
@@ -447,10 +455,10 @@ export function fieldUsage(draft, column) {
 // becomes a Sum in Values, anything else becomes a row. key is the column key
 // with its date bucket, if any. Returns { rows, columns, measures } or
 // { refused: message }.
-export function tickField(draft, column, key, isNumber) {
+export function tickField(draft, column, key, isNumber, type = "") {
 	if (isNumber) {
 		if (draft.measures.length >= maximumPivotMeasures) return { refused: valueLimitMessage };
-		return { rows: draft.rows, columns: draft.columns, measures: withAddedMeasure(draft.measures, { function: "sum", column }) };
+		return { rows: draft.rows, columns: draft.columns, measures: withAddedMeasure(draft.measures, measureForField(column, true, type)) };
 	}
 	const placed = placeField(draft, "rows", key);
 	if (placed?.refused) return placed;

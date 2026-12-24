@@ -595,6 +595,9 @@ happen. Anything else is a finding.
 - Pivot Region and Month with an attainment value (% of another value) and
   sort it smallest to largest: the regions come in order of their attainment,
   and the months within each.
+- Pivot Sum of Net sales by Region in Millions: it reads "$…M". Tick Labor %:
+  it is added as an Average. Open a new pivot after one compared with
+  SALES_TARGETS: Compare with says No other table.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

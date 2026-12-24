@@ -314,6 +314,10 @@ tags.
 - Sorting a pivot by a value shown as a percentage or difference (such as
   attainment) now orders the outer groups (regions) by their subtotals too,
   not only the rows inside each group.
+- Pivot values in Thousands or Millions keep the dollar sign on money, on
+  screen and in Excel files; a share that reads exactly 100.0% is no longer
+  marked U; a percentage field becomes an Average rather than a Sum; and a new
+  pivot no longer starts compared with the last pivot's other table.
 - Money and percentage columns are written as numbers in Excel, JSON Lines
   and Parquet exports, so an exported revenue column can be added up. They
   were written as text.

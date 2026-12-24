@@ -558,3 +558,20 @@ test("a pivot's file shows each value as the pivot does", () => {
 	const { values } = exportValueColumns([{ ...sales, format: "millions" }, { ...sales, showAs: "percentOfValue", compareTo: aggregateKey(target) }], [sales, target], columns);
 	assert.deepEqual(values.map((value) => value.code), ['#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)', "0.0%"]);
 });
+
+test("a percentage becomes an average, and + Add value offers amounts first", async () => {
+	const { measureForField, nextMeasure, tickField } = await import("./pivot-draft.js");
+	assert.deepEqual(measureForField("labor_pct", true, "percent"), { function: "average", column: "labor_pct" });
+	assert.deepEqual(measureForField("net_sales", true, "currency"), { function: "sum", column: "net_sales" });
+	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["labor_pct", "net_sales", "units"], ["labor_pct"]), { function: "sum", column: "units" });
+	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["labor_pct", "net_sales"], ["labor_pct"]), { function: "average", column: "labor_pct" });
+	const ticked = tickField({ rows: [], columns: [], measures: [] }, "labor_pct", "labor_pct", true, "percent");
+	assert.deepEqual(ticked.measures, [{ function: "average", column: "labor_pct" }]);
+});
+
+test("a pivot's file keeps the dollar sign on money in millions", () => {
+	const money = [{ key: "net_sales", label: "Net sales", type: "currency" }];
+	const sales = { function: "sum", column: "net_sales" };
+	const { values } = exportValueColumns([{ ...sales, format: "millions" }], [sales], money);
+	assert.equal(values[0].code, '"$"#,##0.0,,"M"_);("$"#,##0.0,,"M");"–"_)');
+});
