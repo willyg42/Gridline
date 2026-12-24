@@ -1138,9 +1138,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
   other view or pivot and choose **Add this view** (or **Add this pivot**) on
-  the schedule. Each sheet is named as its worksheet tab is (*Monday sales*);
-  a tab still under its starting name (*Worksheet 2*, *Pivot*) gives a pivot's
-  sheet its fields' name (*Region by Month*) and a view's its file's. A name the
+  the schedule. Each sheet is named as its worksheet tab is (*Monday sales*,
+  *Worksheet 2*, *Pivot*), as is the sheet of any Excel export. A name the
   pack already has gets a number (*Region (2)*), and the status says so in case
   it was added twice. The list names the sheets in order, and **Remove**
   takes an added one out. Each run reads every sheet in turn and writes them

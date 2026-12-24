@@ -216,6 +216,9 @@ async function exportAll(format = "csv") {
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;
 		if (onSheet) definition.edits = typed;
+		// An Excel file's sheet is named as the worksheet tab is.
+		const tab = String(state.worksheetName || "").trim();
+		if (format === "xlsx" && tab) definition.sheet = tab;
 		// More rows than a direct download holds may be prepared in Snowflake.
 		const choice = await chooseExport(format, pivotShowing);
 		if (choice === "cancel") return;

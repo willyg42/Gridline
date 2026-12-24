@@ -331,6 +331,8 @@ tags.
 
 ### Fixed
 
+- An Excel export's data sheet, and every sheet of a scheduled pack, is named
+  as its worksheet tab is, instead of Export or the pivot's fields.
 - An Excel pivot export, and a pivot's sheet in a scheduled pack, keeps the
   rows in the order the pivot shows them: by the value it is sorted by (under
   the column sorted from, or in total) or by its labels Z to A.

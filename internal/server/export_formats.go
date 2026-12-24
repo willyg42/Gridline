@@ -371,13 +371,16 @@ var xlsxEditsHeaders = []string{"Worksheet", "Row", "Column", "Kind", "Typed val
 // cells typed into the grid. They are not in the warehouse, so the data sheet
 // cannot hold them.
 func newXLSXSinkWithEdits(w io.Writer, columns []model.ExportColumn, edits []model.ExportEdit) (rowSink, error) {
-	return newXLSXSinkWithRecord(w, columns, edits, false)
+	return newXLSXSinkWithRecord(w, "", columns, edits, false)
 }
 
-// newXLSXSinkWithRecord also reserves a last sheet, "Provenance", filled in by setRecord.
-func newXLSXSinkWithRecord(w io.Writer, columns []model.ExportColumn, edits []model.ExportEdit, withRecord bool) (rowSink, error) {
+// newXLSXSinkWithRecord also reserves a last sheet, "Provenance", filled in by
+// setRecord. The data sheet is named `sheet` (the worksheet tab), made safe,
+// or Export.
+func newXLSXSinkWithRecord(w io.Writer, sheet string, columns []model.ExportColumn, edits []model.ExportEdit, withRecord bool) (rowSink, error) {
 	archive := zip.NewWriter(w)
 	types, book, bookRels := xlsxTypes, xlsxBook, xlsxBookRe
+	book = strings.Replace(book, `<sheet name="Export"`, `<sheet name="`+xmlText(xlsxDataSheetName(sheet, len(edits) > 0))+`"`, 1)
 	addSheet := func(name string, number int) {
 		types = strings.Replace(types, `<Override PartName="/xl/styles.xml"`, fmt.Sprintf(`<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml"`, number), 1)
 		book = strings.Replace(book, `</sheets>`, fmt.Sprintf(`<sheet name="%s" sheetId="%d" r:id="rId%d"/></sheets>`, name, number, number+1), 1)
@@ -703,6 +706,19 @@ func xlsxSheetNames(names []string) []string {
 		out[index] = candidate
 	}
 	return out
+}
+
+// xlsxDataSheetName is a single export's data sheet name: the tab's, made
+// safe, or Export; not Edits when the file has an Edits sheet.
+func xlsxDataSheetName(sheet string, edits bool) string {
+	if strings.TrimSpace(sheet) == "" {
+		return "Export"
+	}
+	names := []string{sheet}
+	if edits {
+		names = []string{"Edits", sheet}
+	}
+	return xlsxSheetNames(names)[len(names)-1]
 }
 
 func truncateRunes(text string, limit int) string {
