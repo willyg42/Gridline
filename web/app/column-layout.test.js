@@ -11,6 +11,8 @@ const keys = ["a", "b", "c", "d"];
 test("widths are clamped to the allowed range", () => {
 	assert.equal(clampColumnWidth(10), 80);
 	assert.equal(clampColumnWidth(5000), 600);
+	assert.equal(clampColumnWidth(undefined), 80, "a missing width is the narrowest, not 0");
+	assert.equal(clampColumnWidth(Number.NaN), 80);
 	assert.equal(clampColumnWidth(150), 150);
 	assert.equal(clampColumnWidth("200"), 200);
 });

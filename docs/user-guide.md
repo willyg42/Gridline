@@ -707,9 +707,14 @@ starts it again.
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A
   combination only the other table has, such as a target for a month with no
-  sales, gets a row of its own. When a pivot field has no match (Status in a
-  targets table), the other table's values are left blank and the banner and
-  panel say which field. Values from the other table can be compared with
+  sales, gets a row of its own. When a row field has no match (Status in a
+  targets table) but the row fields above it do (Region, Month), the other
+  table's values show on the subtotal rows of those fields and are blank on
+  the Status rows, and the banner and panel say so; such a pivot's exports
+  and scheduled files leave the other table's values out, and the schedule
+  form says so. When the first row field or a column field has no match, the
+  other table's values are left blank and the banner and panel say which
+  field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
   They cannot be ranked by, or limited with **Only rows where**. Search applies
   only to this table. One other table at a time; choosing **No other table**

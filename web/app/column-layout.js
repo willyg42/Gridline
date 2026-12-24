@@ -11,7 +11,9 @@ export const minimumColumnWidth = 80;
 export const maximumColumnWidth = 600;
 
 export function clampColumnWidth(width) {
-	return Math.max(minimumColumnWidth, Math.min(maximumColumnWidth, Number(width)));
+	// A width that is not a number (a column drawn without one) is the narrowest, never 0.
+	const number = Number(width);
+	return Number.isFinite(number) ? Math.max(minimumColumnWidth, Math.min(maximumColumnWidth, number)) : minimumColumnWidth;
 }
 
 // columnMatchesQuery is the column search used by the Columns panel and the

@@ -171,7 +171,9 @@ export function exportLabel() {
 async function shownPivotDefinition(format) {
 	const request = pivotRequest();
 	const compared = await comparedPivot(request);
-	const usable = compared && !compared.problem ? compared : null;
+	// The file joins a compared table on every field; one that matches only the
+	// outer row fields is left out of it (the schedule form says so).
+	const usable = compared && !compared.problem && !compared.missing ? compared : null;
 	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null);
 }
 
