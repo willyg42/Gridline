@@ -78,8 +78,8 @@ func loadCycles() {
 // filtered view, and a calculated column, are summed from one cycle of rows.
 // Totals answers as Snowflake would, with a query ID, so the Query history can
 // trace a demo whole-column total like any other question.
-func (p Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
-	totals, err := p.totals(ctx, spec, request)
+func (provider Provider) Totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	totals, err := provider.totals(ctx, spec, request)
 	if err == nil && !totals.Unavailable && totals.QueryID == "" {
 		totals.QueryID = "demo-totals"
 	}
