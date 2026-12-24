@@ -260,3 +260,12 @@ test("a line of two row fields draws a line per outer value across the inner one
 	// Bars keep a bar per row, labelled by both.
 	assert.equal(buildChartData(matrix, { type: "bar" }).categories.length, 4);
 });
+
+test("a bar or line chart keeps vertical axis bounds; a pair with no room between is dropped", () => {
+	assert.deepEqual(pick(normalizeChartObject({ config: { type: "line", axisMin: "600", axisMax: 750 } }).config), { axisMin: 600, axisMax: 750 });
+	assert.deepEqual(pick(normalizeChartObject({ config: { type: "bar", axisMin: 10, axisMax: null } }).config), { axisMin: 10 });
+	assert.deepEqual(pick(normalizeChartObject({ config: { type: "line", axisMin: 5, axisMax: 5 } }).config), {});
+	assert.deepEqual(pick(normalizeChartObject({ config: { type: "pie", axisMin: 5 } }).config), {}, "a pie has no vertical axis");
+	assert.deepEqual(pick(normalizeChartObject({ config: { type: "bar", axisMin: "x", axisMax: "" } }).config), {});
+	function pick(config) { return Object.fromEntries(Object.entries(config).filter(([key]) => key === "axisMin" || key === "axisMax")); }
+});
