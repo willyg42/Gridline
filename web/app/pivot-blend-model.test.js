@@ -127,3 +127,25 @@ test("a ranking follows its value into the request, and one by another table's v
 	assert.equal(requestRowRule({ ...pivot, rowRule: { ...pivot.rowRule, measureIndex: 0 } }, [sales], keyOf), undefined);
 	assert.equal(requestRowRule({ measures: [sales] }, [sales], keyOf), undefined);
 });
+
+test("a pivot filtered by a field the other table lacks keeps that table to its own rows", async () => {
+	const { narrowedOnlyHere, keptToOwnRows } = await import("./pivot-blend-model.js");
+	const matches = [{ field: "region", other: "region" }, { field: "business_date@month", other: "month@month" }];
+	assert.equal(narrowedOnlyHere({ filters: [{ column: "region", operator: "equals", value: "West" }] }, matches), false, "a filter both tables have narrows both");
+	assert.equal(narrowedOnlyHere({ filters: [{ column: "status", operator: "equals", value: "Watch" }] }, matches), true);
+	assert.equal(narrowedOnlyHere({ filters: [], pivotFilters: [{ column: "status", operator: "in_list", values: ["Watch"] }] }, matches), true);
+	assert.equal(narrowedOnlyHere({ filters: [], search: "pizza" }, matches), true);
+	assert.equal(narrowedOnlyHere({ filters: [], search: " " }, matches), false);
+	const own = { leaf: { rows: [{ region: "Midwest", "business_date@month": "2026-01-01" }, { region: "Southwest", "business_date@month": "2026-01-01" }, { region: "Midwest", "business_date@month": "2026-02-01" }, { region: null, "business_date@month": "2026-02-01" }] } };
+	assert.deepEqual(keptToOwnRows(own, { rows: ["region"], columns: ["business_date@month"] }, matches), [{ column: "region", operator: "in_list", value: "", values: ["Midwest", "Southwest", ""] }], "plain fields only; a blank row keeps the blank");
+	const many = { leaf: { rows: Array.from({ length: 501 }, (_, index) => ({ region: `R${index}` })) } };
+	assert.deepEqual(keptToOwnRows(many, { rows: ["region"], columns: [] }, matches), [], "too many values to list");
+});
+
+test("kept to the pivot's own rows, a target-only row is left out", () => {
+	const result = { rows: ["region"], columns: [], leaf: { columns: [], rows: [{ region: "Midwest", __aggregate__a: 5 }] }, rowTotals: { columns: [], rows: [{ region: "Midwest", __aggregate__a: 5 }] }, grandTotal: { columns: [], rows: [{ __aggregate__a: 5 }] } };
+	const other = { leaf: { columns: [{ key: "__aggregate__t" }], rows: [{ region: "Midwest", __aggregate__t: 6 }, { region: "West", __aggregate__t: 9 }] }, rowTotals: { columns: [{ key: "__aggregate__t" }], rows: [{ region: "Midwest", __aggregate__t: 6 }, { region: "West", __aggregate__t: 9 }] }, grandTotal: { columns: [{ key: "__aggregate__t" }], rows: [{ __aggregate__t: 6 }] } };
+	const matches = [{ field: "region", other: "region" }];
+	assert.deepEqual(blendResults(result, other, matches, 1, { ownRowsOnly: true }).rowTotals.rows.map((row) => row.region), ["Midwest"]);
+	assert.deepEqual(blendResults(result, other, matches, 1).rowTotals.rows.map((row) => row.region), ["Midwest", "West"], "otherwise it is a row of its own");
+});

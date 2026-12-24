@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot compared with a targets table, and filtered by a field that table
+  lacks (Status = Watch), keeps the targets to the regions it shows, so its
+  grand-total attainment is right, instead of adding every other region's
+  target.
 - An Excel export's data sheet, and every sheet of a scheduled pack, is named
   as its worksheet tab is, instead of Export or the pivot's fields.
 - `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table

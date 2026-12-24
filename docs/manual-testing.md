@@ -649,6 +649,9 @@ happen. Anything else is a finding.
 - Sort a Region × month pivot from a Dec 2025 value (right-click › Sort
   largest to smallest): the ↓ sits on that Dec 2025 heading, and a scheduled
   Excel export of it lists the regions in the same order.
+- Filter Status = Watch, then pivot Region against Sum of Net sales compared
+  with SALES_TARGETS: only Midwest and Southwest show, and the grand-total
+  target is theirs alone (about 92% attained).
 - Rename a worksheet tab *West review* and export it as Excel: the file's
   first sheet is *West review*, then Provenance.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
