@@ -195,6 +195,9 @@ tags.
 
 ### Fixed
 
+- Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
+  calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
+  down to the last row used in them, instead of failing as an invalid formula.
 - Typing on a selected cell through an input method (Japanese, Chinese or
   Korean text, or an on-screen keyboard) replaces the cell, as typing on the
   keyboard does, instead of being lost or landing in front of the old value.

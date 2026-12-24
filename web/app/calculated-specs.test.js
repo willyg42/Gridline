@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ calculatedColumnSpec, calculatedColumnSpecs, rangeKey, sheetRangeProblem, sheetRangesIn }] = await loadBrowserModules(["./calculated-specs.js"]);
+const [{ boundedSheetExpression, calculatedColumnSpec, calculatedColumnSpecs, rangeKey, sheetRangeProblem, sheetRangesIn }] = await loadBrowserModules(["./calculated-specs.js"]);
 
 const key = (row, letter) => `sheet:${row}\u001f${letter}`;
 const quotas = { id: "q", name: "Quotas", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "gridline:sheet", values: { [key(2, "A")]: "Avery", [key(3, "A")]: "Blake", [key(2, "B")]: 120000, [key(3, "B")]: 95000 }, formulas: {} }] };
@@ -28,4 +28,14 @@ test("a range that cannot be sent says why", () => {
 	assert.match(sheetRangeProblem("=XLOOKUP([Rep], Data!A1:A2, Data!B1:B2)", [quotas, data]), /shows a table/);
 	assert.match(sheetRangeProblem("=XLOOKUP([Rep], Quotas!A1:B600, Quotas!B1:B2)", [quotas]), /more than 1,000 cells/);
 	assert.equal(sheetRangeProblem("=XLOOKUP([Rep], Quotas!A2:A3, Quotas!B2:B3)", [quotas]), "");
+});
+
+test("whole columns of a blank sheet are sent as the rows in use", () => {
+	const column = { key: "__calculated__q", name: "Quota", expression: "=XLOOKUP([Region], Quotas!A:A, Quotas!$B:$B)", type: "currency" };
+	assert.equal(boundedSheetExpression(column.expression, [quotas]), "=XLOOKUP([Region], Quotas!A1:A3, Quotas!B1:B3)");
+	assert.deepEqual(calculatedColumnSpec(column, [quotas]).ranges, { "quotas!A1:A3": ["", "Avery", "Blake"], "quotas!B1:B3": ["", 120000, 95000] });
+	assert.equal(sheetRangeProblem(column.expression, [quotas]), "");
+	assert.equal(sheetRangeProblem("=XLOOKUP([Region], Budget!A:A, Budget!B:B)", [quotas]), "There is no worksheet named Budget");
+	assert.match(sheetRangeProblem("=XLOOKUP([Region], Data!A:A, Data!B:B)", [quotas, data]), /shows a table/);
+	assert.equal(boundedSheetExpression(`="Quotas!A:A" & [Quotas!A:A]`, [quotas]), `="Quotas!A:A" & [Quotas!A:A]`, "text and column names are left alone");
 });
