@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
+import { rowsInWords, scanApprovalKey, scanApprovedFor, scanConfirmation, scanScope, storedApprovals, warehouseNote } from "./scan-rules.js";
 
 test("only a very large table, not yet agreed to, needs a question", () => {
 	assert.equal(scanConfirmation({ rows: 5_000_000, what: "Column statistics", approved: false }), null);
@@ -51,4 +51,19 @@ test("the question names the warehouse and its credit rate when known", () => {
 	const big = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false, warehouse: "DEMO_WH", info: { warehouseSize: "X-Small", creditsPerHour: 1 } });
 	assert.match(big.text, /uses warehouse credits\. It runs on DEMO_WH \(X-Small, 1 credit an hour while it runs\)\. A filter/);
 	assert.equal(big.what, "Column statistics");
+});
+
+test("with a filter on, the question says how many rows match, not only the table's size", () => {
+	const filtered = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false, narrowed: true, matching: 17_544_538 });
+	assert.equal(filtered.title, "Read the matching rows?");
+	assert.match(filtered.text, /^Column statistics works over the 17\.5 million rows that match the filters and search, which Snowflake finds by reading up to 1\.2 billion rows\./);
+	const counting = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false, narrowed: true, matching: null });
+	assert.match(counting.text, /works over the rows that match the filters and search/, "a count not yet known is not guessed");
+	assert.match(scanConfirmation({ rows: 1_248_395_172, what: "Unique rows", approved: false, narrowed: true, matching: 1 }).text, /the 1 row that match/);
+	assert.equal(scanConfirmation({ rows: 1_248_395_172, what: "Totalling the whole table", approved: false, narrowed: true, matching: 5 }).title, "Read the whole table?", "a whole-table total leaves the filters aside");
+	const whole = scanConfirmation({ rows: 1_248_395_172, what: "Column statistics", approved: false });
+	assert.equal(whole.title, "Read the whole table?");
+	assert.doesNotMatch(whole.text, /match the filters/);
+	assert.equal(rowsInWords(250_400_000), "250 million");
+	assert.deepEqual([rowsInWords(1_248_395_172), rowsInWords(17_544_538), rowsInWords(2_450_000), rowsInWords(48_000)], ["1.2 billion", "17.5 million", "2.5 million", "48,000"]);
 });
