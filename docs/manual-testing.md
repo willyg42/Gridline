@@ -634,6 +634,9 @@ happen. Anything else is a finding.
 - On a pivot with Sum of Net sales twice, change the second value's **Show
   values as** to % difference from the previous column: the cells change at
   once, with no loading and no new pivot query.
+- Schedule an export of the demo table and click **Run now**, then open Query
+  history: *Scheduled export "<name>"* is listed with today's date and time,
+  its outcome, rows and Copy query ID, among the session's own reads.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

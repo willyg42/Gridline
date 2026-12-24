@@ -1273,4 +1273,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
-  clears when the page closes.
+  clears when the page closes. Scheduled exports of the table are listed too, from their
+  own run log (each schedule keeps its latest 10 runs): *Scheduled export
+  "Daily sales"* with the date and time it ran, how long it took, how it went,
+  its rows and its query ID. Under **All worksheets** they are listed as
+  *Scheduled*. They have no credit estimate, since their time includes
+  writing the file.

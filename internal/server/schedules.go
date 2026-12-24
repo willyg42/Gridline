@@ -35,6 +35,8 @@ import (
 const (
 	maximumSchedules        = 20
 	maximumScheduleNameSize = 80
+	// maximumScheduleRuns is how many runs a schedule keeps in its run log.
+	maximumScheduleRuns     = 10
 	scheduleCheckEvery      = 30 * time.Second
 	scheduleRequestMaxBytes = exportRequestMaxBytes
 )
@@ -68,6 +70,9 @@ type exportSchedule struct {
 	// LastQueryID is the warehouse query the last run read, to find it in
 	// the warehouse's history.
 	LastQueryID string `json:"lastQueryId,omitempty"`
+	// Runs are the latest runs, newest first, at most maximumScheduleRuns,
+	// so Query history can list scheduled reads beside the session's own.
+	Runs []scheduleRunRecord `json:"runs,omitempty"`
 	// Waiting says why a due run has not happened yet, such as the connection
 	// not being open; Checked is when that was last looked at.
 	Waiting string    `json:"waiting,omitempty"`
@@ -369,9 +374,21 @@ type scheduleRun struct {
 	QueryID string
 }
 
-func (store *scheduleStore) finish(id string, at time.Time, run scheduleRun) {
+// scheduleRunRecord is one run in a schedule's run log.
+type scheduleRunRecord struct {
+	At         time.Time `json:"at"`
+	DurationMs int64     `json:"durationMs"`
+	Outcome    string    `json:"outcome"`
+	File       string    `json:"file,omitempty"`
+	Rows       int64     `json:"rows"`
+	QueryID    string    `json:"queryId,omitempty"`
+}
+
+func (store *scheduleStore) finish(id string, at time.Time, duration time.Duration, run scheduleRun) {
 	store.update(id, func(schedule *exportSchedule) {
 		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID = at, run.Outcome, run.File, run.Rows, run.QueryID
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: run.Rows, QueryID: run.QueryID}
+		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})
 }
@@ -477,7 +494,7 @@ func (app application) runSchedule(schedule exportSchedule) {
 		return
 	}
 	run := app.writeScheduledExport(schedule, started)
-	store.finish(schedule.ID, started, run)
+	store.finish(schedule.ID, started, store.now().Sub(started), run)
 	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
 }
 
