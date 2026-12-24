@@ -197,6 +197,9 @@ tags.
 
 ### Fixed
 
+- Enter after typing across a row with Tab goes to the next row under the cell
+  where the Tabs began, instead of straight down from the last cell, so typed
+  rows no longer step diagonally.
 - Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
   calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
   down to the last row used in them, instead of failing as an invalid formula.

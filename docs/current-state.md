@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Tab then Enter (`tabRun` in `moveSelection`, `web/app/grid-events.js`): Tab remembers the column its run started in; Enter, while the selection is where the last Tab left it, moves to the next row at that column. Both the grid and the formula bar pass the key.
+
 - Pivot cell menu formatting (`web/app/pivot-context-menu.js`): a value cell's menu adds `number-format` (opens value field settings and focuses `#pivotValueFormat`) and `conditional-format` (opens the conditional formatting panel).
 
 - Whole sheet columns (`Quotas!A:B`): the formula engine reads them as one `sheetrange` token with column letters only; `sheetReader.range` bounds them to the last used row (`boundedColumns`/`lastUsedRow` in `web/app/sheet-references.js`); a calculated column sends them rewritten as `Quotas!A1:B<last row>` (`boundedSheetExpression` in `web/app/calculated-specs.js`), so the server's range checks and 1,000-cell limit are unchanged.

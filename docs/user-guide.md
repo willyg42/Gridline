@@ -170,7 +170,9 @@ Text from an input method (Japanese, Chinese or Korean, or an on-screen
 keyboard) replaces the cell the same way.
 Typing a function name suggests functions with signatures, examples and
 checks; Tab or Enter inserts one. Enter commits and moves down (Shift+Enter
-up), Tab commits and moves right (Shift+Tab left), and Escape cancels.
+up), Tab commits and moves right (Shift+Tab left), and Escape cancels. After
+typing across a row with Tab, Enter goes to the next row under the cell where
+the Tabs began, so a table can be typed row by row.
 Ctrl+Enter puts the entry into every selected cell and keeps the selection; on
 the grid, without typing, it copies the active cell into the rest of the
 selection.

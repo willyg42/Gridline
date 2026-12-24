@@ -263,7 +263,9 @@ happen. Anything else is a finding.
 ### 4.3 Editing, formulas, fill and undo
 
 - Typing replaces the cell; F2 edits in the formula bar; Enter commits and
-  moves down; Escape cancels.
+  moves down; Escape cancels. On a blank sheet type in B2, Tab, type in C2,
+  Enter: the selection is B3, not C3. Click elsewhere, Tab, then Up and Enter:
+  Enter goes straight down.
 - With an input method on (for example Japanese), select a cell holding text
   and type: the composed text replaces the cell rather than joining the old
   value.
