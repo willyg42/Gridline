@@ -465,6 +465,11 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
+  fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
+  no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
+  the panel on the same worksheet. Remove pivot after a build: the rows return.
+
 - Rows Business date by Week, Sum of Net sales shown as % difference from the
   previous row: the first and last weeks (row 1 and the week of Oct 26, 2026
   on the demo) are tagged partial, their values are in italics, and the tag's
@@ -485,7 +490,11 @@ happen. Anything else is a finding.
   line and save: it is refused. Type a figure above every bar: a dashed line
   labelled *Target …* sits inside the axis; clear the box and it goes.
 - On a bar chart, ⤓ › Copy as picture, then paste into a document: the
-  title, legend, bars and axis labels appear in their colours on white.
+  title, legend, bars and axis labels appear in their colours on white. The
+  toast reads "Copying the chart as a picture…", then "Copied the chart as a
+  picture".
+- A chart of Sum of Net sales by Business date (week) labels its axis
+  "Oct 19, 2026", not "Week of Oct 19…"; hovering a point names the week.
   Download PNG and Download SVG save files named after the chart's title,
   and the SVG opens on its own in a browser. A KPI card's ⤓ is unavailable
   and says why.

@@ -113,6 +113,25 @@ export async function run(page, baseUrl) {
 		await page.eval("[...document.querySelectorAll('#chartDock .chart-card')].find((card) => !card.querySelector('.chart-kpi')).querySelector('.chart-image-button').click(); true");
 		await page.until("[...document.querySelectorAll('[role=menu][aria-label=\"Chart picture\"] .menu-item')].map((item) => item.textContent).join('|') === 'Copy as picture|Download PNG|Download SVG'", "the picture menu");
 		await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
+		// Copy as picture says it is copying, then that it copied; a browser that
+		// never answers gets a message instead of silence. The clipboard is stubbed.
+		const copyPicture = (behaviour) => page.eval(`(async () => {
+			const clipboard = navigator.clipboard;
+			window.__realWrite ??= clipboard.write.bind(clipboard);
+			clipboard.write = ${behaviour};
+			[...document.querySelectorAll('#chartDock .chart-card')].find((card) => !card.querySelector('.chart-kpi')).querySelector('.chart-image-button').click();
+			await wait(50);
+			[...document.querySelectorAll('[role=menu][aria-label="Chart picture"] .menu-item')].find((item) => item.textContent === 'Copy as picture').click();
+			await wait(20);
+			return $('toast').textContent;
+		})()`);
+		// The stub takes a moment, as a real copy does, so the first message can be read.
+		const copying = await copyPicture("(items) => Promise.all(items.map((item) => item.getType('image/png'))).then(() => new Promise((resolve) => setTimeout(resolve, 300)))");
+		assert(/Copying the chart/.test(copying), `the copy says it has started: ${copying}`);
+		await page.until("$('toast').textContent === 'Copied the chart as a picture'", "the copy confirmed");
+		await copyPicture("() => new Promise(() => {})");
+		await page.until("/has not finished copying the picture/.test($('toast').textContent)", "a copy the browser never finishes explained", 10000);
+		await page.eval("navigator.clipboard.write = window.__realWrite; true");
 		const picture = await page.eval(`(async () => {
 			const { cardImage, pngBlob } = await import('/app/chart-image.js');
 			const image = cardImage([...document.querySelectorAll('#chartDock .chart-card')].find((card) => !card.querySelector('.chart-kpi')));

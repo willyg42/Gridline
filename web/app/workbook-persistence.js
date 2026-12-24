@@ -87,6 +87,7 @@ export function insertPivotWorksheet() {
 		view: { ...defaultWorksheetView(), sort, direction, thenBy: structuredClone(thenBy), search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(filters), pageSize: state.pageSize },
 		calculatedColumns: state.calculatedColumns,
 		followsWorksheetId: state.activeWorksheetId,
+		pivotSheet: true,
 	});
 	state.worksheets.push(sheet);
 	switchWorksheet(sheet.id);

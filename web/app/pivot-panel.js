@@ -12,7 +12,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
-import { activeWorksheet } from "./workbook-access.js";
+import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { describeFilter, filterHint, filterNeedsValue, filterUsesRangeInput, inputTypeFor, operatorsFor } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
@@ -82,9 +82,10 @@ function draftChanged() {
 
 // insertPivotSheet puts a new pivot on a worksheet of its own beside the data,
 // and opens the panel there once the new worksheet has its columns.
-// A worksheet with charts is already a pivot worksheet (its pivot may have been
-// removed); the panel edits it in place instead of inserting another.
-const hasCharts = () => (activeWorksheet()?.objects || []).some((object) => object.type === "chart");
+// A worksheet made for a pivot, or with charts, is already a pivot worksheet
+// (its pivot may not be built yet, or removed); the panel edits it in place
+// instead of inserting another.
+const isPivotSheet = () => Boolean(activeConnectedTable()?.pivotSheet) || (activeWorksheet()?.objects || []).some((object) => object.type === "chart");
 
 async function insertPivotSheet() {
 	closeOtherPanels("pivot");
@@ -767,6 +768,9 @@ function clearPivot() {
 	state.pivotResult = null;
 	state.pivotDraft = null;
 	state.pivotCollapsed = new Set();
+	// Removing the pivot goes back to the rows, even on a sheet made for one.
+	const table = activeConnectedTable();
+	if (table) table.pivotSheet = false;
 	clearPivotSelection();
 	actions.persistWorkbook();
 	closePivotPanel();
@@ -777,7 +781,7 @@ export function registerPivotEvents() {
 	registerPanel("pivot", closePivotPanel);
 	elements.pivotButton.addEventListener("click", () => {
 		if (!elements.pivotPanel.hidden) closePivotPanel();
-		else if (state.page && !pivotActive() && !hasCharts()) insertPivotSheet();
+		else if (state.page && !pivotActive() && !isPivotSheet()) insertPivotSheet();
 		else openPivotPanel();
 	});
 	elements.closePivot.addEventListener("click", closePivotPanel);
