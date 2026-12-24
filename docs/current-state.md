@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Chart legends (`legendLayout` in `web/app/chart-view.js`): full card width, at most two lines, the rest counted in a "+N more" entry whose tooltip names them; cartesian, pie and scatter layouts start below it.
 - A pivot's starting Count of rows gives way to the first value chosen (`withAddedMeasure` in `web/app/pivot-draft.js`), by ticking, dragging to Values or + Add value; a count with any setting of its own is kept.
 - The pivot prompt fits the grid's width (`.data-grid:has(td.pivot-pending)` in `web/styles.css`): the pending cell wraps instead of taking the source columns' width, so its button stays in view beside a docked panel.
 - Whole-column formats (`columnFormatKey` and `formatForCell` in `web/app/cell-values.js`, `wholeColumnKeys` in `web/app/format-toolbar.js`): a whole-column or select-all selection writes one format per column into the worksheet's format overlay, which every row shows beneath its own cell format; undo, reload and deleting a calculated column treat it like any cell format.
