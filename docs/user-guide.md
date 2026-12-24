@@ -15,7 +15,9 @@ the source table.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
-  12 frozen), and restore the default layout.
+  12 frozen), and restore the default layout. Drag a column heading's right
+  edge to resize it; double-click the edge to fit the column to its heading and
+  the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. Up to 500 can be ticked. On an

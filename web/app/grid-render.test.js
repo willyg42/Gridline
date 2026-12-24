@@ -278,7 +278,7 @@ test("the header has a select-all corner, a heading per column and an add-column
 	assert.equal(find(net, "column-select-handle").textContent, "A");
 	assert.equal(find(net, "column-label").textContent, "Net");
 	assert.equal(find(net, "column-label").title, "Net");
-	assert.equal(find(net, "column-resizer").title, "Resize Net");
+	assert.equal(find(net, "column-resizer").title, "Resize Net · double-click to fit");
 	assert.equal(headerOf(row, "name").className.includes("sortable"), false);
 	assert.equal(find(headerOf(row, "name"), "column-label").title, "Name");
 	assert.equal(row.children.at(-1).classes.has("calculated-add-header"), true);

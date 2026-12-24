@@ -14,7 +14,7 @@ import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
-import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, autoFitColumn, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -318,8 +318,9 @@ function buildHeader(window) {
 	cell.append(heading);
 	const resizer = document.createElement("span");
 	resizer.className = "column-resizer";
-	resizer.title = `Resize ${column.label}`;
+	resizer.title = `Resize ${column.label} · double-click to fit`;
 	resizer.addEventListener("mousedown", (event) => startColumnResize(event, column));
+	resizer.addEventListener("dblclick", (event) => autoFitColumn(event, column));
 	cell.append(resizer);
 	return cell;
 	};

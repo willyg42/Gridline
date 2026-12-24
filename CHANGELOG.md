@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Double-clicking a column heading's edge fits the column to its heading and
+  the values on screen, saved and undone like a drag.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
   fits as bars or a combo chart.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,

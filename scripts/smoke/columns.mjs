@@ -138,6 +138,25 @@ export async function run(page, baseUrl) {
 		})()`);
 		assert(Math.abs(savedWidth - resized) <= 1, `the new width should be saved when the drag ends, saved ${savedWidth} for ${resized}`);
 
+		// Narrowed until its values are cut short, a double-click on the edge fits the column to them.
+		const cut = "[...document.querySelectorAll('#gridBody td[data-column-key=\"order_id\"]')].filter((td) => td.scrollWidth > td.clientWidth + 1).length";
+		await page.eval(`(() => {
+			const handle = document.querySelector('#gridHead th[data-column-key="order_id"] .column-resizer');
+			handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 500, cancelable: true }));
+			document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 500 - ${await page.eval(widthOf("order_id"))} + 60 }));
+			document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 500 - ${await page.eval(widthOf("order_id"))} + 60 }));
+			return true;
+		})()`);
+		await page.until(`${widthOf("order_id")} < 100 && ${cut} > 0`, "the column narrowed until its values are cut short");
+		await page.eval("document.querySelector('#gridHead th[data-column-key=\"order_id\"] .column-resizer').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); true");
+		await page.until(`${widthOf("order_id")} > 100 && ${cut} === 0`, "the column fitted to its values");
+		const fitted = await page.eval(widthOf("order_id"));
+		await page.eval("$('gridWrap').focus(); true");
+		await page.press("z", { ctrl: true });
+		await page.until(`${widthOf("order_id")} < 100`, "Ctrl+Z to put the narrow width back");
+		await page.press("y", { ctrl: true });
+		await page.until(`${widthOf("order_id")} === ${fitted}`, "Ctrl+Y to fit it again");
+
 		// Hiding a pinned column also unpins it.
 		await page.eval(`${item("net_sales")}.querySelector('input[type=checkbox]').click(); true`);
 		await page.until(`!${order}.includes('net_sales') && JSON.stringify(${pinned}) === '["status","region"]'`, "Net sales hidden and no longer pinned");
