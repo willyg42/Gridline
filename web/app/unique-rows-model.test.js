@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { uniqueRowsChange, uniqueRowsColumn, uniqueRowsLabel } from "./unique-rows-model.js";
+import { uniqueRowsChange, uniqueRowsColumn, uniqueRowsLabel, uniqueRowsNote } from "./unique-rows-model.js";
 
 test("turning unique rows on sorts by the count unless a shown column is sorted", () => {
 	assert.deepEqual(uniqueRowsChange({ unique: false, sort: "", direction: "asc", visibleKeys: ["region"] }), { unique: true, sort: uniqueRowsColumn, direction: "desc", thenBy: [], filters: [] });
@@ -17,4 +17,12 @@ test("turning unique rows off forgets sorts and filters on the count", () => {
 	assert.equal(uniqueRowsChange({ unique: true, sort: "region", direction: "desc" }).sort, "region");
 	assert.equal(uniqueRowsLabel(true).checked, true);
 	assert.equal(uniqueRowsLabel(false).columnsTitle, "");
+});
+
+test("unique rows on a column that is already unique say there are no duplicates", () => {
+	const rows = (...counts) => counts.map((count) => ({ id: "x", [uniqueRowsColumn]: count }));
+	assert.match(uniqueRowsNote({ sort: uniqueRowsColumn, direction: "desc", rows: rows(1, 1) }), /No duplicates/);
+	assert.equal(uniqueRowsNote({ sort: uniqueRowsColumn, direction: "desc", rows: rows(3, 1) }), null, "some rows repeat");
+	assert.equal(uniqueRowsNote({ sort: "id", direction: "asc", rows: rows(1) }), null, "another sort does not tell");
+	assert.equal(uniqueRowsNote({ sort: uniqueRowsColumn, direction: "desc", rows: [] }), null);
 });

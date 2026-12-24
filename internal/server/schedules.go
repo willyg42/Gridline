@@ -529,6 +529,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
 	defer cancel()
 	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format)}
+	ticket = app.withFieldLabels(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if errors.Is(err, errNoWholePeriod) {
 		return scheduleRun{Outcome: "Failed: " + err.Error()}
@@ -645,6 +646,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	var queries, short []string
 	for index, request := range requests {
 		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format)}
+		ticket = app.withFieldLabels(ctx, provider, ticket)
 		stream, notes, err := app.openExportStream(ctx, provider, ticket, "xlsx")
 		if errors.Is(err, errNoWholePeriod) {
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err.Error()), Rows: total}

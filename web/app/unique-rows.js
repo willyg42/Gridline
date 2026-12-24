@@ -5,7 +5,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { largeScanQuestion, askLargeScan } from "./scan-guard.js";
-import { uniqueRowsChange, uniqueRowsLabel } from "./unique-rows-model.js";
+import { uniqueRowsChange, uniqueRowsLabel, uniqueRowsNote } from "./unique-rows-model.js";
 
 export async function toggleUniqueRows() {
 	if (!state.source) return renderUniqueRowsButton();
@@ -26,7 +26,10 @@ export async function toggleUniqueRows() {
 		renderUniqueRowsButton();
 		await actions.resetPaging("Showing every row", { recordHistory: false });
 		actions.showToast(`Unique rows not shown: ${reason}`);
+		return;
 	}
+	const note = state.unique ? uniqueRowsNote({ sort: state.sort, direction: state.direction, rows: state.page?.rows }) : null;
+	if (note) actions.showToast(note);
 }
 
 // renderUniqueRowsButton shows the state in the Columns panel's checkbox, and

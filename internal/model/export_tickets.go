@@ -23,11 +23,15 @@ type ExportTicket struct {
 	PivotOptions PivotExportOptions `json:"pivotOptions,omitzero"`
 	// Edits are the cells typed into the grid, written as an extra sheet of an
 	// Excel file. They live in the browser, so the request carries them.
-	Edits     []ExportEdit `json:"edits,omitempty"`
-	FileName  string       `json:"fileName"`
-	Format    string       `json:"format"`
-	RowLimit  int64        `json:"rowLimit"`
-	ExpiresAt time.Time    `json:"-"`
+	Edits []ExportEdit `json:"edits,omitempty"`
+	// Labels name the source's fields as the grid does, for the file's record
+	// (keyed by column key). The server fills them from the source's own
+	// columns; a request never sets them.
+	Labels    map[string]string `json:"-"`
+	FileName  string            `json:"fileName"`
+	Format    string            `json:"format"`
+	RowLimit  int64             `json:"rowLimit"`
+	ExpiresAt time.Time         `json:"-"`
 }
 
 // ExportEdit is one typed cell: where it is and what was typed.

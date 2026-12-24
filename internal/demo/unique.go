@@ -100,7 +100,7 @@ func uniqueGroups(ctx context.Context, spec model.QuerySpec) ([]map[string]any, 
 	if err != nil {
 		return nil, nil, err
 	}
-	rowsColumn := model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 110, Sortable: true}
+	rowsColumn := model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 124, Sortable: true}
 	var groupFilters, rowFilters []model.Filter
 	var filtered []model.Column
 	for _, filter := range spec.Filters {
