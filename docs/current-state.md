@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Exports round computed money to four decimals in every format.
 - A pivot sorted by a shown value orders every row level by it, outer groups
   by their subtotals.
 - Thousands and Millions keep the dollar sign on currency values; percentage

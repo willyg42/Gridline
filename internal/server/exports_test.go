@@ -527,3 +527,22 @@ func TestAnExcelFileKeepsNumberFormatsAndRealDates(t *testing.T) {
 		}
 	}
 }
+
+// Money is written to the cent (at most four places), without the float noise
+// of large sums and their differences.
+func TestMoneyIsWrittenWithoutFloatNoise(t *testing.T) {
+	stream := &fakeExport{
+		columns: []model.ExportColumn{{Header: "Variance", Type: "currency"}, {Header: "Share", Type: "number"}, {Header: "Exact", Type: "currency"}},
+		rows:    [][]any{{-399297614.599976, 0.123456789, "12.345678"}, {6137763755186.4, nil, nil}},
+	}
+	recorder := httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), recorder, stream, exportFormats["csv"], func() {}); err != nil {
+		t.Fatal(err)
+	}
+	body := recorder.Body.String()
+	for _, want := range []string{"-399297614.6,0.123456789,12.345678", "6137763755186.4,,"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the file holds %q:\n%s", want, body)
+		}
+	}
+}

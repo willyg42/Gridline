@@ -550,6 +550,7 @@ func extendWriteDeadline(w http.ResponseWriter) {
 // rows were written.
 func writeExport(ctx context.Context, w io.Writer, stream model.ExportStream, format exportFormat, extend func()) (rows int64, truncated bool, err error) {
 	flusher, _ := w.(http.Flusher)
+	stream = withMoneyRounded(stream)
 	columns := stream.Columns()
 	sink, err := format.Open(w, columns)
 	if err != nil {

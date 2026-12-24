@@ -807,3 +807,59 @@ func excelDate(value any) (serial float64, withTime bool, ok bool) {
 	days := wall.Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)).Hours() / 24
 	return days, withTime, true
 }
+
+// ---- Money ------------------------------------------------------------------
+
+// moneyPlaces is how many decimals an amount of money is written with at most.
+// A sum of billions of amounts, or the difference of two such sums, carries
+// float noise in the last digits ("-399297614.599976"); no currency needs more
+// than four places, so the noise is dropped and the cents kept.
+const moneyPlaces = 4
+
+// withMoneyRounded rounds the computed amounts (floats) of a stream's money
+// columns to moneyPlaces. The warehouse's own decimal text is left exact.
+func withMoneyRounded(stream model.ExportStream) model.ExportStream {
+	var money []int
+	for index, column := range stream.Columns() {
+		if column.Type == "currency" {
+			money = append(money, index)
+		}
+	}
+	if len(money) == 0 {
+		return stream
+	}
+	return &moneyRounded{ExportStream: stream, money: money}
+}
+
+type moneyRounded struct {
+	model.ExportStream
+	money []int
+}
+
+func (stream *moneyRounded) Next() ([]any, bool, error) {
+	row, ok, err := stream.ExportStream.Next()
+	if !ok || err != nil {
+		return row, ok, err
+	}
+	for _, index := range stream.money {
+		if index < len(row) {
+			if amount, isFloat := row[index].(float64); isFloat {
+				row[index] = roundMoney(amount)
+			}
+		}
+	}
+	return row, true, nil
+}
+
+// roundMoney rounds through decimal text, which stays exact where scaling
+// by 10,000 would overflow a float's whole-number precision.
+func roundMoney(amount float64) float64 {
+	if math.IsNaN(amount) || math.IsInf(amount, 0) {
+		return amount
+	}
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(amount, 'f', moneyPlaces, 64), 64)
+	if err != nil {
+		return amount
+	}
+	return rounded
+}

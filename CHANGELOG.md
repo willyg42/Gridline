@@ -311,6 +311,8 @@ tags.
 
 ### Fixed
 
+- Exported money is written without float noise (at most four decimals), and
+  a pivot's difference of money is written as money.
 - Sorting a pivot by a value shown as a percentage or difference (such as
   attainment) now orders the outer groups (regions) by their subtotals too,
   not only the rows inside each group.
