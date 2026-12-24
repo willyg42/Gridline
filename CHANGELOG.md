@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS can total another
+  worksheet's table by whole columns (`'Worksheet 1'!E:E`), worked out in
+  Snowflake in that worksheet's filters and search, behind the large-table
+  question.
 - All notes › Show: All worksheets offers Mark done and Reopen on other
   worksheets' notes too.
 - Excel exports and scheduled packs show numbers as the grid does (money,

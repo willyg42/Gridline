@@ -1,0 +1,167 @@
+// Conditional aggregates over another worksheet's table: a report sheet's
+// =SUMIFS('Orders'!E:E, 'Orders'!C:C, A2) is totalled by Snowflake over that
+// worksheet's table, in its own filters and search, as the same formula on
+// that worksheet would be. The worksheet need not be open: its saved view says
+// what it shows. Each such worksheet asks through a query session of its own,
+// which the server expires like any other; answers are kept for the session
+// of the page and asked again when that worksheet's view changes.
+import { state } from "./state.js";
+import { actions } from "./actions.js";
+import { connectedTableForWorksheet, createQuerySessionClient } from "./globals.js";
+import { scopedFetch } from "./connection-scope.js";
+import { observedFetch } from "./warehouse-questions.js";
+import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { askLargeScan, largeScanQuestionFor } from "./scan-guard.js";
+
+const settleMs = 150;
+const maximumPending = 4;
+const maximumRemembered = 50;
+const action = "Totalling another worksheet's columns";
+
+const sessions = new Map();
+const clients = new Map();
+const remembered = new Map();
+const pending = new Map();
+const declined = new Set();
+let asking = false;
+
+function clientFor(sheetId) {
+	if (!clients.has(sheetId)) {
+		clients.set(sheetId, createQuerySessionClient({
+			fetchImpl: (url, init) => observedFetch(scopedFetch, url, init),
+			getSession: () => sessions.get(sheetId) || null,
+			setSession: (session) => (session ? sessions.set(sheetId, session) : sessions.delete(sheetId)),
+			isCurrent: () => true,
+		}));
+	}
+	return clients.get(sheetId);
+}
+
+// visibleColumnKeys are the columns a worksheet shows, A first: as last drawn
+// this session, else as its saved layout lists them.
+export function visibleColumnKeys(table) {
+	const drawn = table?.runtime?.page?.columns;
+	if (Array.isArray(drawn) && drawn.length) return drawn.map((column) => column.key);
+	const layout = table?.columnLayout;
+	if (!layout?.order?.length) return [];
+	const hidden = new Set(layout.hidden || []);
+	return layout.order.filter((key) => !hidden.has(key));
+}
+
+const columnIndex = (letters) => [...String(letters).replaceAll("$", "").toUpperCase()].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+
+// sheetQuery is the structured query a worksheet's table shows (never SQL):
+// its source, sort, search and filters, and the columns it shows.
+export function sheetQuery(table, worksheets) {
+	const view = table.runtime || table.view || {};
+	return {
+		source: table.source,
+		pageSize: view.pageSize || 100,
+		sort: view.sort || "",
+		direction: view.direction || "asc",
+		thenBy: structuredClone(view.thenBy || []),
+		search: view.search || "",
+		searchColumns: [...(view.searchColumns || [])],
+		filters: structuredClone(view.filters || []),
+		columns: visibleColumnKeys(table),
+		...(view.unique ? { unique: true } : {}),
+		calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, worksheets),
+	};
+}
+
+// tableWorksheet is the worksheet with this id when it shows a Snowflake table
+// (not a blank sheet), with that table.
+export function tableWorksheet(worksheets, sheetId) {
+	const worksheet = (worksheets || []).find((sheet) => sheet.id === sheetId);
+	const table = worksheet ? connectedTableForWorksheet(worksheet) : null;
+	return table && !isBlankSheetSource(table.source) ? { worksheet, table } : null;
+}
+
+// otherSheetConditional answers a conditional aggregate whose columns are on
+// another worksheet: { rows, numbers, sum, maximum, minimum } once Snowflake
+// has worked it out. While it is being asked it throws #BUSY!, and #BLOCKED!
+// when reading that whole table was declined.
+export function otherSheetConditional({ sheet, conditions, sum }) {
+	const found = tableWorksheet(state.worksheets, sheet);
+	if (!found) throw new Error("#REF!");
+	const { worksheet, table } = found;
+	const keys = visibleColumnKeys(table);
+	// A worksheet never shown has no columns yet: open it once.
+	if (!keys.length) throw new Error("#REF!");
+	const keyOf = (letters) => {
+		const key = keys[columnIndex(letters)];
+		if (!key) throw new Error("#REF!");
+		return key;
+	};
+	const calculated = new Set((table.calculatedColumns || []).map((column) => column.key));
+	const warehouse = table.runtime?.page?.supportsWarehouseFormulas === true;
+	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
+	const sumKey = keyOf(sum);
+	if (!warehouse && [sumKey, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
+	const query = sheetQuery(table, state.worksheets);
+	const key = JSON.stringify([sheet, query, when, sumKey]);
+	const known = remembered.get(key);
+	if (known?.status === "ready") return known.totals;
+	if (known?.status === "failed") throw new Error("#VALUE!");
+	if (known?.status === "unsupported") throw new Error("#VALUE!");
+	if (declined.has(table.source)) throw new Error("#BLOCKED!");
+	const question = largeScanQuestionFor(scanFacts(table), action);
+	if (question) {
+		if (!asking) {
+			asking = true;
+			queueMicrotask(() => askLargeScan(question)
+				.then((agreed) => { if (!agreed) declined.add(table.source); })
+				.finally(() => { asking = false; rerender(); }));
+		}
+		throw new Error("#BUSY!");
+	}
+	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, query, sumKey, when);
+	throw new Error("#BUSY!");
+}
+
+// scanFacts is what the large-table question needs to know of another sheet.
+function scanFacts(table) {
+	const view = table.runtime || table.view || {};
+	return {
+		source: table.source,
+		rows: table.runtime?.exactCount ?? table.runtime?.page?.approximateRows ?? null,
+		warehouse: table.runtime?.page?.warehouse || "",
+		narrowed: Boolean(view.search || view.filters?.length),
+	};
+}
+
+function ask(key, sheetId, query, sumKey, when) {
+	const controller = new AbortController();
+	const timer = setTimeout(() => {
+		clientFor(sheetId).totals(query, [sumKey], controller.signal, 0, when)
+			.then((totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported" }))
+			.catch((error) => { if (error.name !== "AbortError") remember(key, { status: "failed", error: error.message }); })
+			.finally(() => {
+				if (!pending.has(key)) return;
+				pending.delete(key);
+				rerender();
+			});
+	}, settleMs);
+	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
+}
+
+function remember(key, answer) {
+	remembered.set(key, answer);
+	if (remembered.size > maximumRemembered) remembered.delete(remembered.keys().next().value);
+}
+
+function rerender() {
+	state.formulaValueCache?.clear();
+	actions.renderVirtualRows?.(true);
+}
+
+// forgetSheetTotals drops what is known and the sessions asked through, when
+// the connection changes and for tests.
+export function forgetSheetTotals() {
+	for (const request of [...pending.values()]) request.cancel();
+	remembered.clear();
+	declined.clear();
+	sessions.clear();
+	clients.clear();
+}

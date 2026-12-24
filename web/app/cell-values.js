@@ -6,7 +6,8 @@ import {
 	evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
-import { sheetReader } from "./sheet-references.js";
+import { findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
+import { otherSheetConditional, tableWorksheet } from "./sheet-totals.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, relabelFormula } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
@@ -404,6 +405,15 @@ export function nameReference(name) {
 	return entry?.reference || null;
 }
 
+// otherSheetColumns are whole columns of another worksheet (Orders!C:C): a
+// table's are totalled in Snowflake by a conditional aggregate, so they stand
+// for themselves; a blank or pivot sheet's are read as its cells are.
+function otherSheetColumns(sheetName, start, end) {
+	const worksheet = findWorksheet(state.worksheets, sheetName);
+	if (worksheet && tableWorksheet(state.worksheets, worksheet.id) && !isPivotWorksheet(worksheet)) return { wholeColumns: { start: start.replaceAll("$", "").toUpperCase(), end: end.replaceAll("$", "").toUpperCase() }, sheet: worksheet.id };
+	return cellSheetReader().range(sheetName, start, end);
+}
+
 // A cell formula reads other sheets' blank cells and, as last drawn this
 // session, their pivots. A calculated column runs in Snowflake, so it reads
 // only blank sheets, which are kept in the workbook.
@@ -423,6 +433,7 @@ function evaluateFormula(formula, stack = new Set()) {
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
 		sheetReference: (sheet, reference) => cellSheetReader().reference(sheet, reference),
 		sheetRange: (sheet, start, end) => cellSheetReader().range(sheet, start, end),
+		sheetColumns: (sheet, start, end) => otherSheetColumns(sheet, start, end),
 		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
 	});
 }
@@ -457,7 +468,8 @@ function resolveLookupColumns({ column, value, returns }, stack, formula) {
 // every criterion, in the filters and search on screen. Where it cannot (or
 // the loaded rows are the whole result), the loaded cells of each column are
 // handed back for the formula to match itself.
-function resolveConditionalColumns({ conditions, sum }, stack, formula) {
+function resolveConditionalColumns({ conditions, sum, sheet }, stack, formula) {
+	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum });
 	const page = state.page;
 	const letters = [...conditions.map((condition) => condition.column), sum];
 	const indexes = letters.map(columnLettersToIndex);

@@ -29,6 +29,7 @@ import { announce } from "./announce.js";
 import { recordFailure, recordRun } from "./run-history.js";
 import { blankSheetPage, isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
+import { forgetSheetTotals } from "./sheet-totals.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -503,6 +504,8 @@ export function resetPaging(message, options = {}) {
 	if (options.clearCache) {
 		state.pageCache = new Map();
 		state.prefetches = new Map();
+		// A refresh reads other worksheets' totals again too, in new sessions.
+		forgetSheetTotals();
 	}
 	actions.persistWorkbook();
 	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, quietFailure: options.quietFailure });
