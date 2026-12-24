@@ -564,7 +564,11 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
+		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
+		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>
+		</div>
 		<ol class="run-history-list" id="runHistoryList"></ol>
 		<p class="run-history-empty" id="runHistoryEmpty" hidden>Nothing has run on this table yet.</p>
 		<div class="value-dialog-actions"><button class="button ghost" id="runHistoryClose" type="button">Close</button></div>
@@ -945,7 +949,7 @@
 			<select id="printOrientation"><option value="auto">Automatic</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select>
 		  </label>
 		  <label>Scaling
-			<select id="printFit"><option value="width">Fit all columns on one page</option><option value="actual">Actual size</option></select>
+			<select id="printFit"><option value="width">Fit all columns on one page</option><option value="page">Fit to one page</option><option value="actual">Actual size</option></select>
 		  </label>
 		</div>
 		<div class="print-options">

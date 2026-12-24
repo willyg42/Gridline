@@ -50,7 +50,8 @@ export function contextMenuItems(context) {
 		];
 		return joined([clipboardItems(), note, trace, filter, sortItems(context), layout]);
 	}
-	const filtering = calculated ? [] : [
+	// A calculated column can be filtered when Snowflake works out its formula.
+	const filtering = calculated && !context.warehouseFormulas ? [] : [
 		item("filter", "Filter this column…"),
 		...(context.filtered ? [item("filter-clear", "Clear filters on this column")] : []),
 	];

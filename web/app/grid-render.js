@@ -1,6 +1,7 @@
 // Drawing the grid: the virtualized header and body rows, spacers for the rows
 // and columns that are not rendered, and how one cell's value is shown.
 import { isPivotActive } from "./worksheet-state.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
@@ -14,7 +15,7 @@ import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
-import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, autoFitColumn, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
@@ -33,8 +34,9 @@ function gutterWidth() {
 }
 
 export function renderVirtualRows(force = false) {
-	// A pivot worksheet never shows its source rows, even while the pivot builds.
-	if (!state.page || state.pivotResult || isPivotActive(state.pivot)) return;
+	// A pivot worksheet never shows its source rows: not while the pivot builds,
+	// nor before its fields are chosen (when a resize would otherwise draw them).
+	if (!state.page || state.pivotResult || isPivotActive(state.pivot) || activeConnectedTable()?.pivotSheet) return;
 	elements.grid.style.setProperty?.("--row-number-width", `${gutterWidth()}px`);
 	// Frozen columns stay at the left, so a cell scrolled into view clears them.
 	elements.grid.style.setProperty?.("--frozen-width", `${state.page.columns.filter((column) => column.pinned).reduce((total, column) => total + Number(column.width || 0), 0)}px`);
@@ -321,8 +323,9 @@ function buildHeader(window) {
 	cell.append(heading);
 	const resizer = document.createElement("span");
 	resizer.className = "column-resizer";
-	resizer.title = `Resize ${column.label}`;
+	resizer.title = `Resize ${column.label} · double-click to fit`;
 	resizer.addEventListener("mousedown", (event) => startColumnResize(event, column));
+	resizer.addEventListener("dblclick", (event) => autoFitColumn(event, column));
 	cell.append(resizer);
 	return cell;
 	};

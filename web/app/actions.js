@@ -28,6 +28,7 @@ const known = [
 	"restoreColumnLayout",
 	"restoreCalculatedColumns",
 	"renameActiveWorksheet",
+	"switchWorksheet",
 ];
 
 function call(name, args) {

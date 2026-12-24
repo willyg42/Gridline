@@ -7,6 +7,16 @@ tags.
 
 ### Added
 
+- Print offers **Fit to one page**: the title, table and charts shrink together
+  onto a single page, down to 10%.
+- Double-clicking a column heading's edge fits the column to its heading and
+  the values on screen, saved and undone like a drag.
+- Query history can list **All worksheets** together, newest first, each run
+  under its worksheet's name, with Go to worksheet for the others.
+- A format chosen with a whole column selected covers every row of the table,
+  including rows loaded later, for source and calculated columns alike.
+- A calculated column's header menu offers **Filter this column…** when
+  Snowflake works out its formula.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
   fits as bars or a combo chart.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
@@ -207,6 +217,29 @@ tags.
 
 - The formula bar stays on a pivot sheet, read-only, showing the active cell's
   full value, and the name box names the pivot cell (B2 for the first value).
+- Whole-column totals on demo data carry a query ID, so Query history offers
+  Copy query ID for them as for every other question.
+- A chart legend keeps to two lines across the card, with "+N more" for the
+  rest, instead of taking up to half the chart's height. Pies and scatter
+  charts sit below their legend.
+- On a new pivot, the first value added by dragging to Values or with **+ Add
+  value** replaces the starting Count of rows, as ticking a number already did.
+- A new pivot worksheet with no fields yet no longer shows the table's rows
+  after the window is resized; it keeps asking for fields.
+- A new pivot worksheet's "Choose fields" prompt wraps beside the Pivot panel in a
+  narrow window, instead of running under it with its button out of view.
+- Chart data labels use the value's cell format and the same decimals across
+  a series: 118.0% beside 134.1%, not 118% beside 134.1%.
+- Adding a calculated column no longer resets **Matching rows** to Not counted
+  when no filter, search or Unique rows reads it.
+- A pivot moving average or running total past the cell limit shows "—" with
+  the reason, instead of $0.00 from periods that were not read.
+- With the periods down the rows and fields across, the Total column shows its
+  moving average or running total instead of "—".
+- The question before a large read states the matching rows when a filter or
+  search is on ("works over the 17.5 million rows that match… found by
+  reading up to 1.2 billion rows"), instead of quoting only the table's size.
+  A pivot on a large table says how many rows Update reads.
 - A blank sheet's column headings show their letter once, instead of "A A".
 - The grid draws enough rows and columns to fill itself when it grows, so a
   new blank sheet no longer shows only its first nine rows until reloaded.
