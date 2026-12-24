@@ -513,6 +513,11 @@ happen. Anything else is a finding.
   on or after a Monday: the first week is no longer partial.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
+  periods, and each later week is the mean of it and the three before.
+- Rows Business date by Day with two values: a line chart with the second
+  ticked under Also plot draws all 365 days with no "Showing first" note, as
+  plain lines; hovering shows a day's value, the axis labels all differ, and the
+  title names both values.
   periods, and each later week is the mean of it and the three before. Add
   Status to Columns with the Total column on: Total shows the same weekly
   averages instead of "—". Business date by Day with Status across at the

@@ -709,11 +709,14 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-Line, bar and stacked bar charts draw up to 100
-categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
-series; a chart says so
-when it leaves some out. Left empty, the title is the value and the row fields,
-such as *Sum of Net sales by Business date (week)*, and the title box shows it.
+Line and area charts draw up to 400 categories (a year of days), bar and
+stacked bar charts 100 (a year of weeks), horizontal bars, pies and donuts 30,
+and 8 series; a chart says so when it leaves some out. Where a line's points
+sit too close for markers, it is drawn as the line alone, and hovering a point
+still shows its value. Axis labels take the decimals they need to differ
+(3.41M, 3.415M). Left empty, the title is the value and the row fields, such as
+*Sum of Net sales by Business date (week)*, with every value it also plots
+(*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
