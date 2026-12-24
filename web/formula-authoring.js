@@ -96,13 +96,19 @@
 		const close = before.lastIndexOf("]");
 		if (bracket > close) return { kind: "column", query: before.slice(bracket + 1), start: bracket, end: caret };
 		const match = before.match(/([A-Za-z_]*)$/);
-		return { kind: "function", query: match?.[1] || "", start: caret - (match?.[1]?.length || 0), end: caret };
+		const start = caret - (match?.[1]?.length || 0);
+		// Letters after a colon, a sheet's "!" or a "$" are a reference
+		// (Targets!C:C, $B$2), and letters inside quotes are text: no function.
+		const quotes = (before.slice(0, start).match(/"/g) || []).length;
+		if (/[:!$]$/.test(before.slice(0, start)) || quotes % 2 === 1) return { kind: "reference", query: "", start, end: caret };
+		return { kind: "function", query: match?.[1] || "", start, end: caret };
 	}
 
 	function formulaSuggestions(text, caret, mode, columns = []) {
 		const source = String(text || "");
 		if (!source.startsWith("=")) return [];
 		const token = activeToken(source, caret);
+		if (token.kind === "reference") return [];
 		const query = token.query.trim().toLocaleLowerCase();
 		if (token.kind === "column") {
 			if (mode !== "calculated") return [];
@@ -210,5 +216,20 @@
 		return { state: "ready", message: mode === "calculated" ? "Ready to validate in Snowflake across the full dataset." : "Ready to apply to the selected loaded cell." };
 	}
 
-	return { formulaDiagnostic, nearestName, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion };
+	// closedFormula adds the closing parentheses a formula left open, as a
+	// spreadsheet does on Enter (=SUM(A2:A9 becomes =SUM(A2:A9)); a formula
+	// with open quotes, an open column reference or a stray ) is left as it is.
+	function closedFormula(text, mode = "cell") {
+		const source = String(text || "");
+		const diagnostic = formulaDiagnostic(source, mode);
+		// A function with nothing in it yet (=SUM() is still being written.
+		if (diagnostic.state !== "incomplete" || !/function/.test(diagnostic.message) || /[(,]\s*$/.test(source)) return source;
+		const scanned = source.replace(/'(?:[^']|'')*'(?=!)/g, (name) => " ".repeat(name.length)).replace(/"(?:[^"]|"")*"/g, (quoted) => " ".repeat(quoted.length));
+		if (mode === "calculated" && (scanned.match(/\[/g) || []).length !== (scanned.match(/\]/g) || []).length) return source;
+		const open = (scanned.match(/\(/g) || []).length - (scanned.match(/\)/g) || []).length;
+		const closed = source.replace(/\s+$/, "") + ")".repeat(Math.max(0, open));
+		return formulaDiagnostic(closed, mode).state === "ready" ? closed : source;
+	}
+
+	return { closedFormula, formulaDiagnostic, nearestName, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion };
 });

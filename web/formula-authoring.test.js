@@ -52,3 +52,23 @@ test("a mistyped function or column name suggests the nearest valid one", () => 
 	assert.equal(formulaDiagnostic("=QWERTYUIOP(1)", "cell").suggestion, "", "nothing close, no suggestion");
 	assert.doesNotMatch(formulaDiagnostic("=QWERTYUIOP(1)", "cell").message, /Did you mean/);
 });
+
+test("Enter closes the parentheses a formula left open", () => {
+	const { closedFormula } = globalThis.GridlineFormulaAuthoring;
+	assert.equal(closedFormula("=SUM(Targets!C:C"), "=SUM(Targets!C:C)");
+	assert.equal(closedFormula("=ROUND(SUM(A2:A9), 2"), "=ROUND(SUM(A2:A9), 2)");
+	assert.equal(closedFormula("=SUM("), "=SUM(", "an empty function is still being written");
+	assert.equal(closedFormula('=COUNTIF(A:A, "x'), '=COUNTIF(A:A, "x', "open quotes stay as they are");
+	assert.equal(closedFormula("=SUM(A2))"), "=SUM(A2))", "a stray ) is an error to show");
+	assert.equal(closedFormula("=A2+1"), "=A2+1");
+});
+
+test("no function suggestions inside a reference or quoted text", () => {
+	const { formulaSuggestions } = globalThis.GridlineFormulaAuthoring;
+	const after = (text) => formulaSuggestions(text, text.length, "cell").map((item) => item.name);
+	assert.deepEqual(after("=SUM(Targets!C:C"), [], "C after a colon is a column");
+	assert.deepEqual(after("=SUM(Targets!C"), [], "C after a sheet's ! is a column");
+	assert.deepEqual(after("=$B"), []);
+	assert.deepEqual(after('=COUNTIF(A:A, "Co'), []);
+	assert.ok(after("=SUM(A2, CO").includes("COUNT"), "a name after a comma is still a function");
+});

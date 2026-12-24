@@ -80,6 +80,9 @@ function draftChanged() {
 	// A format, decimals or name shows at once: the numbers are already here.
 	const restyled = restyledPivot(state.pivotDraft, state.pivot);
 	if (restyled) {
+		// Undone with Ctrl+Z, as a format chosen from the toolbar is.
+		pushAction(state.editUndo, { label: "Format pivot value", domain: "pivotStyle", previous: structuredClone(state.pivot.measures), next: structuredClone(restyled.measures) }, editHistoryLimit);
+		state.editRedo = [];
 		state.pivot = restyled;
 		actions.persistWorkbook();
 		actions.render();
@@ -116,10 +119,19 @@ export function openPivotSettings() {
 }
 
 // openPivotValueSettings opens the settings of one of the pivot's values.
+// Opened from the grid (right-click › Number format…), it goes back there
+// when done, closing the panel it opened for it, as a spreadsheet's value
+// settings do.
 export function openPivotValueSettings(index) {
+	const panelWasOpen = !elements.pivotPanel.hidden;
 	openPivotSettings();
 	const measure = state.pivotDraft?.measures?.[index];
-	if (measure) openValueSettings(measure);
+	if (!measure) return;
+	openValueSettings(measure);
+	elements.pivotValueDialog?.addEventListener?.("close", () => {
+		if (!panelWasOpen) closePivotPanel();
+		elements.grid.focus({ preventScroll: true });
+	}, { once: true });
 }
 
 function openPivotPanel() {

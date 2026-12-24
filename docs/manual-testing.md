@@ -687,6 +687,10 @@ happen. Anything else is a finding.
   Attainment value and On plan within ±1%, to Excel: "Attainment F/U" follows
   Attainment with U and F as on screen, blank for the partial months and for
   the region totals.
+- Right-click a pivot value › Number format…, choose Millions, Done: the
+  keyboard is on the grid and Ctrl+Z puts the old format back. On a blank
+  sheet, `=A1-A2` and `=SUM(A1:A2` over two GETPIVOTDATA cells in Millions read
+  in Millions, and `=A1/A2` reads as a percentage.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

@@ -28,7 +28,7 @@ import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
-import { firstReferencedCell, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
+import { firstReferencedCell, firstReferencedRangeStart, isMoneyFormat, isRatio, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
 import { findWorksheet } from "./sheet-references.js";
 
@@ -46,18 +46,25 @@ function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	const ownFormat = formatForCell(rowIndex, columnIndex);
 	const formula = formulaForCell(rowIndex, columnIndex);
 	if (!formula || ownFormat?.numberFormat) return ownFormat;
+	const shown = readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth);
+	// Money divided by money is a ratio (attainment), shown as a percentage.
+	return shown?.numberFormat && isMoneyFormat(shown) && isRatio(formula.expression) ? { ...ownFormat, numberFormat: "percent", decimals: 1 } : shown;
+}
+
+function readFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth) {
 	const fromPivot = inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat });
 	if (fromPivot) return { ...ownFormat, ...fromPivot };
 	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsFor);
 	if (inherited) return { ...ownFormat, numberFormat: inherited };
 	// Followed a few cells deep at most: =C2 over =B2 over GETPIVOTDATA.
-	const start = depth < 4 ? firstReferencedCell(formula.expression) : null;
+	const start = depth < 4 ? firstReferencedCell(formula.expression) || firstReferencedRangeStart(formula.expression) : null;
 	const row = start ? state.pageRowNumbers.indexOf(start.row) : -1;
 	if (row < 0 || start.column >= columns.length || (row === rowIndex && start.column === columnIndex)) return ownFormat;
 	const theirs = shownCellFormat(row, start.column, columns, depth + 1);
 	if (!theirs?.numberFormat) return ownFormat;
-	const { numberFormat, decimals, currencySymbol } = theirs;
-	return { ...ownFormat, numberFormat, ...(decimals !== undefined ? { decimals } : {}), ...(currencySymbol !== undefined ? { currencySymbol } : {}) };
+	// A custom code (Millions, Thousands) comes along with its format.
+	const { numberFormat, decimals, currencySymbol, code } = theirs;
+	return { ...ownFormat, numberFormat, ...(decimals !== undefined ? { decimals } : {}), ...(currencySymbol !== undefined ? { currencySymbol } : {}), ...(numberFormat === "custom" && code !== undefined ? { code } : {}) };
 }
 
 // sheetColumnsFor is the columns another table worksheet shows, A first, as
