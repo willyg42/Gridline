@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- All notes › Show: All worksheets offers Mark done and Reopen on other
+  worksheets' notes too.
 - Excel exports and scheduled packs show numbers as the grid does (money,
   percentages, and each pivot value's own format) and write dates as real
   dates.
@@ -313,6 +315,10 @@ tags.
 
 - A scheduled pack's sheets are named after their worksheet tabs, and adding
   a sheet whose name the pack already has says so.
+- After renaming a sheet with Enter or Escape, or removing a pivot, the grid
+  has the keyboard again, so arrows and Ctrl+Z work at once.
+- Exported money is written without float noise (at most four decimals), and
+  a pivot's difference of money is written as money.
 - Sorting a pivot by a value shown as a percentage or difference (such as
   attainment) now orders the outer groups (regions) by their subtotals too,
   not only the rows inside each group.

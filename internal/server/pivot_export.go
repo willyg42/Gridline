@@ -237,7 +237,8 @@ func withValueColumns(stream model.ExportStream, values []model.PivotExportValue
 		if value.Name != "" {
 			column.Header = value.Name
 		}
-		if value.Kind != "" {
+		// A difference of money is money; a share or a % change is a number.
+		if value.Kind != "" && !(value.Kind == "diffFromValue" && column.Type == "currency") {
 			column.Type = "number"
 		}
 		column.Format = value.Code

@@ -470,7 +470,8 @@ soonest due at the top, and overdue ones in red. The heading counts the
 overdue notes. Filter it by status (Open, Overdue, Done or All) and by owner,
 including *No owner*. **Show: All worksheets** lists every worksheet's notes
 together, each with its worksheet's name; Go to on another worksheet's note
-opens that worksheet and goes to the note. **Go to**
+opens that worksheet and goes to the note, and its **Mark done** (or
+**Reopen**) changes it without leaving this worksheet. **Go to**
 selects the note's cell. When its row is not on screen, the Cell column says
 why (*Under another sort, filter or search*, or the row number when it is
 further down), and Go to brings back the sort, filters and search the note was
@@ -1049,7 +1050,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   the file, matched by the same fields as on screen and covering the same whole
   periods, so a value shown as a % of the target (attainment) is written too;
   a target with no sales of its own has a line of its own. Computed numbers are written
-  to 15 significant digits, as a spreadsheet keeps them. An Excel file's
+  to 15 significant digits, as a spreadsheet keeps them, and money to at most
+  four decimals, so a large sum or difference reads -399297614.6 rather than
+  -399297614.599976. A difference of money is written as money. An Excel file's
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
 - **Number formats and dates in Excel.** An Excel file shows numbers as the
