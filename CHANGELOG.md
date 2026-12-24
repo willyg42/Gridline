@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- On a table of more than 100 million rows, the first pivot asks **Read the
+  whole table?**, as whole-column totals, column statistics and unique rows
+  already do. One Continue covers that table's pivots and changes to them
+  until the tab is closed.
 - Bar and horizontal bar charts can color their bars by the target line:
   green at or above it, red below, with a legend and the gap in each bar's
   hover text.

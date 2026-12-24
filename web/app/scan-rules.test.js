@@ -30,6 +30,9 @@ test("the question says what Continue covers, and for how long", () => {
 	assert.equal(scanScope("Totalling whole columns"), "whole-column formulas");
 	assert.equal(scanScope("Column statistics"), "column statistics and totals");
 	assert.equal(scanScope("Showing unique rows"), "showing unique rows");
+	assert.equal(scanScope("Building a pivot"), "pivots, and changes to them,", "one agreement covers every pivot of the table");
+	assert.equal(scanApprovedFor(new Set([scanApprovalKey("T", "Building a pivot")]), "T", "Building a pivot"), true);
+	assert.equal(scanApprovedFor(new Set([scanApprovalKey("T", "Building a pivot")]), "T", "Column statistics"), false, "agreeing to pivots does not cover other reads");
 	const formula = scanConfirmation({ rows: 1_248_395_172, what: "Totalling whole columns", approved: false });
 	assert.match(formula.text, /Continue covers whole-column formulas on this table until this tab is closed/);
 });

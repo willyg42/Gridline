@@ -208,7 +208,10 @@ selection.
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
   column (its statistics, Total all rows and the selection's summary), colour
-  rules that rank, or Unique rows each ask on their own. Tick **Don't ask again
+  rules that rank, Unique rows, or pivots each ask on their own. A pivot asks
+  when you first apply one to the table. Changing, sorting, collapsing or
+  refreshing it after that does not ask again; Cancel leaves the pivot panel
+  open and builds nothing. Tick **Don't ask again
   for any read of this table until this tab is closed** to agree to all of them
   at once. When an agreed formula reads the whole table again by itself, after
   a filter or a calculated column changes, a message says so.

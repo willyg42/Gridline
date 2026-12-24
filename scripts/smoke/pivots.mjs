@@ -1,6 +1,6 @@
 // Smoke test: pivots: building, rolling up, filtering, ranking and drilling through.
 // Run on its own with: node scripts/smoke/pivots.mjs
-import { assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "pivots";
 
@@ -9,6 +9,35 @@ export async function run(page, baseUrl) {
 
 	await step("keeps automatic pivot updates off for the steps that apply by hand", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
+	await step("asks before the first pivot of a billion-row table, as other whole-table reads do", async () => {
+		try {
+			// The harness agreed to pivots for the other steps; take that back.
+			await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); return true; })()");
+			const build = `(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`;
+			await page.eval(build);
+			await page.until("$('scanDialog').open", "the question before the pivot");
+			const text = await page.eval("$('scanDialogText').textContent");
+			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers pivots, and changes to them, on this table/.test(text), `the question names the read and what agreeing covers: ${text}`);
+			await page.eval("[...$('scanDialog').querySelectorAll('button')].find((b) => b.value === 'cancel').click(); true");
+			await page.until("!$('scanDialog').open", "the question closed");
+			assert(await page.eval("!$('gridHead').textContent.includes('Region') && !$('pivotPanel').hidden"), "Cancel builds nothing and leaves the panel open");
+			await page.eval("$('applyPivotButton').click(); true");
+			await page.until("$('scanDialog').open", "the question again");
+			await page.eval("$('scanDialogConfirm').click(); true");
+			await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot after Continue");
+			// Changing the pivot does not ask again.
+			await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Column")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+			await page.until("$('gridHead').textContent.includes('Total') && !$('scanDialog').open", "the changed pivot, with no question");
+			assert(!(await page.eval("$('scanDialog').open")), "a pivot already agreed to does not ask");
+			await page.eval("$('exitPivotButton').click(); true");
+			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		} finally {
+			// Whatever happened, the steps after this one build pivots without the question.
+			await page.eval("$('scanDialog').open && $('scanDialog').close(); true");
+			await agreeToPivots(page);
+		}
 	});
 
 	await step("draws a trend in each row across the pivot's columns, as a line or columns", async () => {

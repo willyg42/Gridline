@@ -280,7 +280,11 @@ happen. Anything else is a finding.
   asks **Read the matching rows?**, and after **Count** names the matching
   rows, such as 208 million of 1.2 billion; a Pivot on the demo table says
   Update reads about 1.2 billion rows); Cancel shows `#BLOCKED!`, and typing it in again asks
-  again. Agreeing to Column statistics first does not answer for a formula:
+  again. In a fresh tab, Insert › Pivot, Region in Rows, Apply: it asks
+  **Read the whole table?** ("Building a pivot reads about 1.2 billion rows",
+  "Continue covers pivots, and changes to them, on this table"). Cancel builds
+  nothing and the panel stays open; Apply again and Continue builds it, and
+  adding Status to Columns then applies with no question. Agreeing to Column statistics first does not answer for a formula:
   `=SUM(F:F)` still asks. The question ends "Continue covers whole-column
   formulas on this table until this tab is closed". After Continue, reload:
   the formula reads without asking. Type `=COUNTIF(C:C, "West")` a few
