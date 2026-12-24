@@ -7,12 +7,14 @@ import { maximumListValues, valueText } from "./filter-model.js";
 
 let picked = new Set();
 let shown = []; // the values in the list now, as strings; "" is blank
+let shownFor = ""; // the search those values match
 
 export const pickedValues = () => [...picked];
 
 export function resetPickedValues(values = []) {
 	picked = new Set(values);
 	shown = [];
+	shownFor = "";
 	elements.filterPickList.replaceChildren();
 	syncSelectAll();
 }
@@ -37,6 +39,7 @@ export function renderValueList(items, columnType, search) {
 	// so they can be unticked.
 	const extra = search ? [] : [...picked].filter((value) => !counts.has(value));
 	shown = [...extra, ...counts.keys()];
+	shownFor = search || "";
 	elements.filterPickList.replaceChildren();
 	for (const value of shown) {
 		const row = document.createElement("label");
@@ -57,6 +60,17 @@ export function renderValueList(items, columnType, search) {
 		elements.filterPickList.append(row);
 	}
 	syncSelectAll();
+}
+
+// pickSearchMatches ticks every value the search lists when none is ticked
+// yet, so typing "Southeast" and pressing Enter keeps Southeast, as a
+// spreadsheet's filter list does. It waits for the list of the search typed
+// (`search`), and says whether it ticked anything.
+export function pickSearchMatches(search) {
+	const typed = String(search || "").trim();
+	if (!typed || picked.size || shownFor.trim() !== typed || !shown.length) return false;
+	shown.forEach((value) => tick(value, true));
+	return picked.size > 0;
 }
 
 export function registerValueListEvents() {

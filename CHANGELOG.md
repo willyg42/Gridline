@@ -292,6 +292,12 @@ tags.
 
 ### Fixed
 
+- Enter after searching an Is one of list keeps the values it lists when none
+  is ticked; the Pivot button is no longer lit on a worksheet of rows; + Add
+  calculated column no longer covers the last column (and the command palette
+  offers it); a pivot worksheet made from a pivot worksheet is no longer titled
+  "pivot pivot"; the pivot panel's Row ranking and filter heading matches the
+  others.
 - The toolbar no longer moves under the pointer: Matching rows no longer wraps
   the line of figures above it, a saved view's name no longer widens the Views
   button, the refresh time turning into a loading message no longer wraps the

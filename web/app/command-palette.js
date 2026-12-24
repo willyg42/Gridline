@@ -17,6 +17,7 @@ import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
 import { showShortcutSheet } from "./shortcuts.js";
 import { sortColumn } from "./filters-panel.js";
+import { openCalculatedColumnDialog } from "./calculated-columns.js";
 import { state } from "./state.js";
 import { setZoom, zoomIn, zoomOut } from "./zoom.js";
 import { openFillByExample } from "./fill-by-example.js";
@@ -36,6 +37,12 @@ const runners = {
 	goTo: () => showGoToDialog(),
 	nameManager: () => showNameManager(),
 	cellNote: () => openNoteEditor(),
+	// As the + Add calculated column heading does, on a table's rows.
+	addCalculatedColumn: () => {
+		const button = document.querySelector(".calculated-add-header button");
+		if (!button || !state.page || state.pivotResult || getComputedStyle(button).display === "none") showToast("Calculated columns go on the rows of a connected table");
+		else if (!elements.calculatedColumnDialog.open) openCalculatedColumnDialog();
+	},
 	noteList: () => openNoteList(),
 	pasteSpecial: () => openPasteSpecial(),
 	dataValidation: () => openValidationDialog(),
