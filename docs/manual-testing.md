@@ -631,6 +631,9 @@ happen. Anything else is a finding.
 - Export a pivot compared with SALES_TARGETS as Excel: the Provenance sheet
   has Warehouse user and Warehouse role lines (DEMO_USER and DEMO_ANALYST on
   the demo), and its Compared table line ends with a warehouse query ID.
+- On a pivot with Sum of Net sales twice, change the second value's **Show
+  values as** to % difference from the previous column: the cells change at
+  once, with no loading and no new pivot query.
 - Schedule an export of the demo table and click **Run now**, then open Query
   history: *Scheduled export "<name>"* is listed with today's date and time,
   its outcome, rows and Copy query ID, among the session's own reads.

@@ -556,8 +556,11 @@ export function regroupField(draft, column, bucket) {
 }
 
 // displayKeys are the settings of a value that change only how it is shown:
-// the warehouse is asked the same thing whatever they are.
-const displayKeys = ["format", "decimals", "name", "direction", "flagAbove", "tolerance"];
+// the warehouse is asked the same thing whatever they are. Show values as
+// and the value compared with are among them: every way of showing a value
+// (a share, a difference, a running total, the prior year) is worked out in
+// the browser from the totals the pivot already has.
+const displayKeys = ["format", "decimals", "name", "direction", "flagAbove", "tolerance", "showAs", "compareTo"];
 
 // restyledPivot is the applied pivot with the draft's display settings, when
 // the draft differs from it in those alone (a value's format changed to
@@ -582,7 +585,13 @@ export function restyledPivot(draft, pivot) {
 // draftIsApplied is true when applying the draft would change nothing.
 export function draftIsApplied(draft, pivot) {
 	if (!draft || !pivot) return false;
-	const clean = (value) => JSON.stringify(value, (key, item) => ((key === "rowRule" && !item) || (key === "filters" && !item?.length) ? undefined : item));
+	// Keys are compared in sorted order: a setting added later (a compared
+	// value) is the same pivot whichever order its keys were set in.
+	const clean = (value) => JSON.stringify(value, (key, item) => {
+		if ((key === "rowRule" && !item) || (key === "filters" && !item?.length)) return undefined;
+		if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+		return Object.fromEntries(Object.keys(item).sort().map((name) => [name, item[name]]));
+	});
 	return clean(appliedShape(draft)) === clean(pivot);
 }
 

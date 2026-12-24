@@ -605,7 +605,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	}
 	keep = true
 	if truncated {
-		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the %d-row limit", ticket.RowLimit), File: name, Rows: rows, QueryID: stream.QueryID()}
+		// The rows written, not the configured limit: a provider may stop
+		// sooner (the demo writes at most a few thousand).
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)), File: name, Rows: rows, QueryID: stream.QueryID()}
 	}
 	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID()}
 }
@@ -708,7 +710,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	run.File = name
 	run.Outcome = fmt.Sprintf("Written, %d sheets", len(requests))
 	if len(short) > 0 {
-		run.Outcome += fmt.Sprintf("; %s cut short at the %d-row limit", strings.Join(short, ", "), app.exports.limitFor(format))
+		run.Outcome += fmt.Sprintf("; %s cut short at the row limit", strings.Join(short, ", "))
 	}
 	return run
 }
@@ -910,4 +912,22 @@ func (app application) handleOpenScheduleFolder(w http.ResponseWriter, _ *http.R
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// groupDigits writes a count with thousands separators: 1,000,000.
+func groupDigits(count int64) string {
+	text := strconv.FormatInt(count, 10)
+	negative := strings.HasPrefix(text, "-")
+	text = strings.TrimPrefix(text, "-")
+	var grouped strings.Builder
+	for index, digit := range text {
+		if index > 0 && (len(text)-index)%3 == 0 {
+			grouped.WriteByte(',')
+		}
+		grouped.WriteRune(digit)
+	}
+	if negative {
+		return "-" + grouped.String()
+	}
+	return grouped.String()
 }

@@ -332,7 +332,9 @@ such as `[Red]` or `[Blue]`. For example `#,##0;[Red](#,##0)`. Date, scientific
 and conditional codes are refused with a reason. The decimal buttons edit the
 code. Pivot values offer Accounting, Thousands and Millions too (money keeps
 its dollar sign: $503,214.9M); a pivot value's number format, decimals and name show at once, without **Update** or a
-new query. Shortcuts:
+new query, and so do **Show values as**, the value it is compared with and its
+F/U, flag and on-plan settings, which are worked out from the totals the pivot
+already has. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
 Select a whole column (its letter, or Ctrl+Space) to format every row of the

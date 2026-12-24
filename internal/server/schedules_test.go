@@ -346,6 +346,47 @@ func TestPackSheetNamesAreOnesASpreadsheetAccepts(t *testing.T) {
 	}
 }
 
+func TestAScheduledRunCutShortSaysHowManyRowsItWrote(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "Scheduled exports")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), folder))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"All rows","every":"day","at":"07:00","export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`)
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated {
+		t.Fatalf("created: %d %v", created.Code, err)
+	}
+	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+	var listed scheduleList
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Schedules) == 1 && listed.Schedules[0].LastOutcome != "" {
+			break
+		}
+	}
+	if got, want := listed.Schedules[0].LastOutcome, "Written, cut short at the row limit (5,000 rows)"; got != want {
+		t.Fatalf("the rows written, not a limit the provider never reached: %q, want %q", got, want)
+	}
+}
+
+func TestCountsAreWrittenWithThousandsSeparators(t *testing.T) {
+	for count, want := range map[int64]string{0: "0", 999: "999", 1000: "1,000", 5000: "5,000", 1000000: "1,000,000", -12345: "-12,345"} {
+		if got := groupDigits(count); got != want {
+			t.Errorf("groupDigits(%d) = %q, want %q", count, got, want)
+		}
+	}
+}
+
 func TestAScheduleKeepsItsLatestRunsNewestFirst(t *testing.T) {
 	store := newScheduleStore("", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
 	store.schedules = []exportSchedule{{ID: "s"}}

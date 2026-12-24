@@ -402,6 +402,17 @@ test("a change to how a value is shown applies to the pivot at once, with no new
 	assert.equal(restyledPivot({ ...draft, rows: ["status"] }, pivot), null, "a new field needs the warehouse");
 	assert.equal(restyledPivot({ ...draft, measures: [{ ...draft.measures[0], function: "average" }] }, pivot), null, "so does a new summary");
 	assert.equal(restyledPivot({ ...draft, measures: [...draft.measures, { function: "count", column: "" }] }, pivot), null);
+	// Show values as and its compared value are worked out in the browser too.
+	const two = { rows: ["region"], columns: ["business_date@month"], measures: [{ function: "sum", column: "net_sales" }, { function: "sum", column: "net_sales" }, { function: "sum", column: "target" }] };
+	const shown = structuredClone(two);
+	Object.assign(shown.measures[1], { showAs: "percentOfValue", compareTo: "__aggregate__sum__target" });
+	assert.deepEqual(restyledPivot(shown, two)?.measures[1], { function: "sum", column: "net_sales", showAs: "percentOfValue", compareTo: "__aggregate__sum__target" }, "a share of the target shows at once");
+	shown.measures[1].showAs = "percentDiffFromPreviousColumn";
+	delete shown.measures[1].compareTo;
+	assert.equal(restyledPivot(shown, two)?.measures[1].showAs, "percentDiffFromPreviousColumn", "so does a change from the previous column");
+	const bare = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales" }] };
+	const filled = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales", format: "automatic", showAs: "percentOfColumn", decimals: null }] };
+	assert.equal(restyledPivot(filled, bare)?.measures[0].showAs, "percentOfColumn", "settings set in any order are the same pivot");
 	assert.deepEqual(measureFormat({ format: "currency", decimals: 2 }), { numberFormat: "currency", decimals: 2 });
 });
 
