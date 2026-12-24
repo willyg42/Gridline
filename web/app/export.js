@@ -181,7 +181,7 @@ export function exportLabel() {
 // values of a table it is compared with, when its fields match there.
 async function shownPivotDefinition(format) {
 	const request = pivotRequest();
-	const compared = await comparedPivot(request);
+	const compared = await comparedPivot(request, undefined, state.pivotResult);
 	// The file joins a compared table on every field; one that matches only the
 	// outer row fields is left out of it (the schedule form says so).
 	const usable = compared && !compared.problem && !compared.missing ? compared : null;
@@ -216,6 +216,9 @@ async function exportAll(format = "csv") {
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;
 		if (onSheet) definition.edits = typed;
+		// An Excel file's sheet is named as the worksheet tab is.
+		const tab = String(state.worksheetName || "").trim();
+		if (format === "xlsx" && tab) definition.sheet = tab;
 		// More rows than a direct download holds may be prepared in Snowflake.
 		const choice = await chooseExport(format, pivotShowing);
 		if (choice === "cancel") return;

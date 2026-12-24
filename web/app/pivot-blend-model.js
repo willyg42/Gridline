@@ -78,6 +78,37 @@ export function otherRequest(request, compare, matches) {
 	};
 }
 
+// narrowedOnlyHere says whether the pivot's own table is narrowed by more
+// than the other table can be: a search, or a filter on a column it lacks
+// (Status = Watch over a targets table without a status). Its rows then hold
+// only some regions, and the other table's must be kept to the same ones.
+export function narrowedOnlyHere(request, matches) {
+	if (String(request?.search || "").trim()) return true;
+	const carried = new Set(matches.map((match) => splitField(match.field).key));
+	return [...(request?.filters || []), ...(request?.pivotFilters || [])].some((filter) => !carried.has(filter.column));
+}
+
+// keptToOwnRows are filters that keep the other table to the values its
+// matched fields take in the pivot's own result: "Region is Midwest or
+// Southwest". Only plain fields (not a date's month) can be listed, and at
+// most model.MaximumListValues values each.
+export function keptToOwnRows(result, request, matches) {
+	const mapped = new Map(matches.map((match) => [match.field, match.other]));
+	const rows = result?.leaf?.rows || [];
+	const filters = [];
+	for (const field of [...(request?.rows || []), ...(request?.columns || [])]) {
+		const other = mapped.get(field);
+		if (!other || field.includes("@") || other.includes("@")) continue;
+		const values = [...new Set(rows.map((row) => (row[field] === null || row[field] === undefined ? "" : String(row[field]))))];
+		if (!values.length || values.length > maximumListValues) continue;
+		filters.push({ column: other, operator: "in_list", value: "", values });
+	}
+	return filters;
+}
+
+// maximumListValues matches the server's bound on an "in_list" filter.
+const maximumListValues = 500;
+
 // otherKey is the key a value from the other table is kept under in the
 // pivot's cells, so a Sum of Net sales from each table stays apart.
 export const otherKey = (key) => `__from__${key}`;
@@ -95,7 +126,7 @@ const textOf = (value) => (value === null || value === undefined ? "\u0000" : St
 // When only the first depth row fields match, the other table's values are
 // joined to the subtotals of those fields (the pivot's levelTotals, added
 // where the pivot has none) and the rows below them have none of its values.
-export function blendResults(result, other, matches, depth = (result.rows || []).length) {
+export function blendResults(result, other, matches, depth = (result.rows || []).length, { ownRowsOnly = false } = {}) {
 	const mapped = new Map(matches.map((match) => [match.field, match.other]));
 	const blendPart = (part, otherPart, fields) => {
 		if (!part) return part;
@@ -114,7 +145,8 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 			return blended;
 		});
 		for (const [id, row] of byTuple) {
-			if (seen.has(id)) continue;
+			// Kept to the pivot's own rows, a combination only the other table has is left out.
+			if (seen.has(id) || ownRowsOnly) continue;
 			const added = {};
 			fields.forEach((field, index) => { added[field] = row[otherFields[index]]; });
 			for (const key of keys) added[otherKey(key)] = row[key];
