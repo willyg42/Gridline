@@ -587,7 +587,7 @@
 	<dialog class="value-dialog run-history-dialog" id="runHistoryDialog" aria-labelledby="runHistoryTitle">
 	  <div class="value-dialog-body">
 		<h2 id="runHistoryTitle">Query history</h2>
-		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
+		<p>This session's views of this table, and the other questions asked of Snowflake about it, newest first, with each one's estimated credits and query ID, and any that failed with why. All worksheets lists the whole workbook's together. Returning to a view asks Snowflake again; Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and not after the page closes.</p>
 		<div class="run-history-scope" role="radiogroup" aria-label="Show the questions of">
 		  <label><input type="radio" name="runHistoryScope" value="sheet" checked> This worksheet</label>
 		  <label><input type="radio" name="runHistoryScope" value="workbook"> All worksheets</label>

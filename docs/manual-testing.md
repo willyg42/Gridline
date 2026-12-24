@@ -545,6 +545,11 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Compare a Region pivot of Net sales with SALES_TARGETS: Query history lists
+  *Compare with SALES_TARGETS* with its time above the pivot. A pivot or row
+  read that fails (for example while the warehouse is suspended) is listed
+  with "Failed:" and its message, and the next read that works is a new
+  entry.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

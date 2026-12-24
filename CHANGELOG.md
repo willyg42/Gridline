@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Query history lists a compared table's read as its own entry, and reads
+  and questions that failed, each with the message it failed with.
 - All notes… names the row each note is about (its Order ID, date and region,
   say) and says why a note is not on screen; Go to brings back the sort,
   filters and search it was written under and goes to its row.
