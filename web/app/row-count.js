@@ -16,6 +16,7 @@ import { resultSize } from "./scroll-rail-model.js";
 import { renderScrollRail } from "./scroll-rail-view.js";
 import { columnTotals } from "./page-loading.js";
 import { noteRunRows } from "./run-history.js";
+import { calculatedColumnSpecs } from "./calculated-specs.js";
 
 
 export async function loadExactCount() {
@@ -95,7 +96,7 @@ export function matchingFiltered() {
 function matchingDefinition() {
 	return {
 		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
-		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
 		...(state.unique ? { unique: true, columns: (state.page?.columns || []).map((column) => column.key) } : {}),
 	};
 }

@@ -28,6 +28,7 @@ import {
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
+import { calculatedColumnSpecs } from "./calculated-specs.js";
 
 export const pivotActive = () => isPivotActive(state.pivot);
 
@@ -313,7 +314,7 @@ async function suggestFilterValues() {
 			signal: controller.signal,
 			headers: { "Content-Type": "application/json" },
 			fallbackMessage: "Could not load values",
-			body: JSON.stringify(pivotValueRequest({ ...state, pivotFilters: state.pivotDraft?.filters }, column.key, elements.pivotFilterValue.value)),
+			body: JSON.stringify(pivotValueRequest({ ...state, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets), pivotFilters: state.pivotDraft?.filters }, column.key, elements.pivotFilterValue.value)),
 		});
 		if (controller.signal.aborted) return;
 		elements.pivotFilterSuggestions.replaceChildren(...(response.values || []).map((item) => new Option(String(item.value))));
@@ -678,7 +679,7 @@ export function adoptPivot(next) {
 export function pivotRequest() {
 	return {
 		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
-		calculatedColumns: state.calculatedColumns.map(({ key, name, expression, type }) => ({ key, name, expression, type })),
+		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
 		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
 		rows: state.pivot.rows, columns: state.pivot.columns, measures: distinctAggregates(state.pivot.measures), rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
 	};

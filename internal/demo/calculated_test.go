@@ -221,3 +221,26 @@ func TestADemoPageSortsACalculatedNumberAsANumber(t *testing.T) {
 		}
 	}
 }
+
+func TestADemoCalculatedColumnLooksUpABlankSheetRange(t *testing.T) {
+	// Row 0 is Central.
+	spec := model.CalculatedColumnSpec{
+		Key: "__calculated__q", Name: "Quota", Type: "currency",
+		Expression: `=XLOOKUP([Region], Quotas!A2:A3, Quotas!B2:B3, 0)`,
+		Ranges:     map[string][]any{"quotas!A2:A3": {"central", "West"}, "quotas!B2:B3": {120000.0, 95000.0}},
+	}
+	table, err := tableFor([]model.CalculatedColumnSpec{spec})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := table.row(0)["__calculated__q"]; got != 120000.0 {
+		t.Fatalf("Central's quota = %#v", got)
+	}
+	spec.Ranges["quotas!A2:A3"] = []any{"East", "West"}
+	if table, err = tableFor([]model.CalculatedColumnSpec{spec}); err != nil {
+		t.Fatal(err)
+	}
+	if got := table.row(0)["__calculated__q"]; got != 0.0 {
+		t.Fatalf("a region not in the range = %#v, want the if-not-found 0", got)
+	}
+}

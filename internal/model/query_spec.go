@@ -109,6 +109,9 @@ func ValidateQuerySpec(spec *QuerySpec) error {
 		if !allowedTypes[column.Type] {
 			return fmt.Errorf("calculated column %q has an unsupported type", name)
 		}
+		if err := validateSheetRanges(name, column.Ranges); err != nil {
+			return err
+		}
 		normalizedName := strings.ToLower(name)
 		if seenCalculatedKeys[key] || seenCalculatedNames[normalizedName] {
 			return errors.New("calculated-column keys and names must be unique")

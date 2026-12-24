@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- A calculated column can look up in a blank sheet, for budget against actual
+  or quota against sales on every row of the table:
+  `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`. Snowflake does the work;
+  the sheet's values go with the query as parameters (up to 1,000 cells a
+  range), and changing the sheet reads the table again.
 - A formula can read cells on a blank sheet by the sheet's name: `=Quotas!B4`,
   `=SUM(Quotas!B2:B20)`, `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`, or
   `'Q4 targets'!A1` when the name has spaces. Filling or pasting the formula

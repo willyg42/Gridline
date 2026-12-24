@@ -20,7 +20,7 @@
 		["MAXIFS", "MAXIFS(max_range, range1, criterion1, [range2, criterion2], ...)", "Returns the largest value whose row meets every condition.", "=MAXIFS(E:E, C:C, \"West\")", ["cell"]],
 		["MINIFS", "MINIFS(min_range, range1, criterion1, [range2, criterion2], ...)", "Returns the smallest value whose row meets every condition.", "=MINIFS(E:E, C:C, \"West\", H:H, \"Open\")", ["cell"]],
 		["INDEX", "INDEX(range, row_number, [column_number])", "Returns the value at a row and column of a range.", "=INDEX(E2:E40, MATCH(\"R1042\", D2:D40, 0))", ["cell"]],
-		["XLOOKUP", "XLOOKUP(lookup_value, lookup_range, return_range, [if_not_found], [match_mode], [search_mode])", "Finds a value in one range and returns the value in the same row of another.", "=XLOOKUP(\"ORD-0000000042\", A:A, E:E)", ["cell"]],
+		["XLOOKUP", "XLOOKUP(lookup_value, lookup_range, return_range, [if_not_found], [match_mode], [search_mode])", "Finds a value in one range and returns the value in the same row of another. In a calculated column the ranges are on a blank sheet, such as =XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0).", "=XLOOKUP(\"ORD-0000000042\", A:A, E:E)", ["cell", "calculated"]],
 		["VLOOKUP", "VLOOKUP(lookup_value, table, column_number, [approximate])", "Finds a value in a table's first column and returns the value from another of its columns.", "=VLOOKUP(\"ORD-0000000042\", A:H, 5, FALSE)", ["cell"]],
 		["MATCH", "MATCH(lookup_value, range, [match_type])", "Returns the position of a value within a range.", "=MATCH(\"West\", C2:C40, 0)", ["cell"]],
 		["IF", "IF(condition, value_if_true, [value_if_false])", "Returns one value when a condition is true and another when false.", "=IF([Net Sales] > 100, \"High\", \"Standard\")", ["cell", "calculated"]],

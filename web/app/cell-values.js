@@ -257,7 +257,7 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 			else value = state.page.rows[row]?.[dependencyKey];
 			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
 			return value;
-		});
+		}, (sheet, start, end) => sheetReader(state.worksheets).range(sheet, start, end));
 	} catch (error) {
 		result = error.message?.startsWith("#") ? error.message : "#FORMULA!";
 	}

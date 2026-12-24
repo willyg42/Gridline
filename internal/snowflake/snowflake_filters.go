@@ -73,7 +73,7 @@ func (provider *Provider) compileCalculations(specs []model.CalculatedColumnSpec
 			return compiledCalculation{}, fmt.Errorf("calculated column %q contains a circular reference", specs[index].Name)
 		}
 		visiting[index] = true
-		expression, err := provider.compileFormulaWithLookups(specs[index].Expression, func(reference string) (sqlExpression, error) {
+		expression, err := provider.compileFormulaWithLookups(specs[index].Expression, specs[index].Ranges, func(reference string) (sqlExpression, error) {
 			if source, found := provider.resolveColumn(reference); found {
 				return sqlExpression{SQL: quoteSnowflakeIdentifier(source.name)}, nil
 			}

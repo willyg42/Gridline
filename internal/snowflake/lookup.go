@@ -235,10 +235,14 @@ func (provider *Provider) rewriteLookups(node *formula.Node, resolveReference fu
 }
 
 // compileFormulaWithLookups compiles a calculated column's formula, resolving
-// any lookups it contains first.
-func (provider *Provider) compileFormulaWithLookups(expression string, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
+// any lookups it contains first: LOOKUP into another table, and the values of
+// the sheet ranges it reads, sent with it.
+func (provider *Provider) compileFormulaWithLookups(expression string, ranges map[string][]any, resolveReference func(string) (sqlExpression, error)) (sqlExpression, error) {
 	node, err := formula.Parse(expression)
 	if err != nil {
+		return sqlExpression{}, err
+	}
+	if err := formula.BindRanges(node, ranges); err != nil {
 		return sqlExpression{}, err
 	}
 	if err := provider.rewriteLookups(node, resolveReference); err != nil {

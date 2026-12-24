@@ -13,6 +13,7 @@ import { number } from "./format.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, wholeTableDefinition } from "./column-stats-model.js";
 import { controlComparison } from "./control-total.js";
+import { calculatedColumnSpecs } from "./calculated-specs.js";
 
 let controller = null;
 // { key, source, column, status: "loading" | "ready" | "failed", result, error }
@@ -24,7 +25,7 @@ let tableTotal = null;
 let tableController = null;
 
 const selectedColumn = () => statisticsColumn(state.selection, state.page, state.pivotResult);
-const keyFor = (column) => JSON.stringify(statisticsDefinition(state, column));
+const keyFor = (column) => JSON.stringify(statisticsDefinition({ ...state, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) }, column));
 
 export function renderColumnStatsButton() {
 	if (!elements.columnStatsButton) return;
@@ -67,7 +68,7 @@ async function loadColumnStats(column) {
 		const result = await api("/api/v1/column-statistics", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(statisticsDefinition(state, column)),
+			body: JSON.stringify(statisticsDefinition({ ...state, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) }, column)),
 			signal: current.signal,
 			fallbackMessage: "Could not compute column statistics",
 		});
@@ -172,7 +173,7 @@ async function loadTableTotal() {
 		const result = await api("/api/v1/column-statistics", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(wholeTableDefinition(state, column)),
+			body: JSON.stringify(wholeTableDefinition({ ...state, calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) }, column)),
 			signal: current.signal,
 			fallbackMessage: "Could not total the whole table",
 		});

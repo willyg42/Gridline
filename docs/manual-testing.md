@@ -529,7 +529,12 @@ happen. Anything else is a finding.
   are unavailable. Reload: the cells return. Rename that sheet Quotas, go to
   another worksheet and type `=Quotas!B4*2` (430,000) and
   `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000); fill the first down a row and it
-  reads `Quotas!B5`. A sheet name that does not exist shows #REF!.
+  reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
+  type Central 500 and West 700 in D1:E2; on the table add a calculated column
+  `=XLOOKUP([Region], Quotas!D1:D2, Quotas!E1:E2, 0)`: Central rows show 500,
+  West 700, the rest 0. Change 500 to 900 on Quotas and go back: the table is
+  read again and Central shows 900. `Data!A1:A2` (a table's sheet) and a range
+  of more than 1,000 cells are refused in the dialog with a reason.
 - Reload the page: worksheets, order, names, edits, filters, sorts and layout
   return. The "Saved in this browser" label is accurate.
 - File › Save downloads a `.gridline` file named after the renamed first
