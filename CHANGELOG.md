@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot export's Provenance names every value it reads, numbered as its Value
+  columns line counts them, including the compared table's, instead of only
+  the first table's. The record shown when an export starts names fields as
+  the file does (Net sales, not net_sales).
 - The On plan within (±%) band is shared by every pivot value compared with the
   same value, so a region no longer reads on plan in its Var % and
   unfavourable in its Attainment.
