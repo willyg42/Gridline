@@ -663,6 +663,26 @@ starts it again.
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.
+- **Comparing with another table.** Under the fields, **Compare with** lists
+  the other tables in the same database, such as a table of targets or a
+  budget. Choose one and its number fields are listed; tick one to add its sum
+  as a value beside this table's values, named for it (Sum of Target sales).
+  Each row and column field of the pivot is matched to a field of the same name
+  in the other table; a date by month, quarter or year matches the other
+  table's date field even under another name (Business date by month with
+  Month). The panel says what was matched. Filters on a field both tables have
+  narrow both, so West's sales sit beside West's target. Each table is
+  summarized by its own pivot query, at most the pivot's cell limit, and the
+  two are lined up in the browser by their field values, with no join. A
+  combination only the other table has, such as a target for a month with no
+  sales, gets a row of its own. When a pivot field has no match (Status in a
+  targets table), the other table's values are left blank and the banner and
+  panel say which field. Values from the other table can be compared with
+  **Show values as**, for example sales as the % difference from the target.
+  They cannot be ranked by, or limited with **Only rows where**. Search applies
+  only to this table. One other table at a time; choosing **No other table**
+  takes its values off. A partial first or last month is not like for like
+  with a whole month's target.
 - Drag a field onto **Values** to summarize it: a number becomes a Sum, any
   other field a Count of its non-blank values. A field dragged from Rows or
   Columns moves.

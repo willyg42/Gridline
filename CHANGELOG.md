@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- A pivot can be compared with another table, such as a targets or budget
+  table: **Compare with** in the Pivot panel adds its number fields as values,
+  matched to the pivot's rows and columns by field name (a date by month,
+  quarter or year with the other table's date), so sales sit beside targets
+  and can be shown as the % difference from them.
 - The demo data has a second table, SALES_TARGETS: each region's monthly target
   sales and transactions, set near what the region sold. It is small, so its
   pages are sorted and filtered exactly.

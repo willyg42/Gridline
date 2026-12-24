@@ -6,6 +6,9 @@
 	"use strict";
 
 	function aggregateKey(measure) {
+		// A value from another table the pivot is compared with is kept apart
+		// from the same summary of this table's rows (see app/pivot-blend-model.js).
+		if (measure?.from) return `__from__${aggregateKey({ ...measure, from: undefined })}`;
 		let key = `__aggregate__${String(measure.function || "").toLowerCase()}__${measure.column || "rows"}`;
 		// A ratio names its denominator, and a sum combined across time its rule and date field.
 		if (measure.denominator) key += `__per__${measure.denominator}`;

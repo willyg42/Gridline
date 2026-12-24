@@ -82,7 +82,11 @@ improvement-plan steps when it is next.
   sources.
 - **Governed multi-source analysis.** Approved relationships between datasets, a
   validated join definition with cardinality and cost warnings, and lookup
-  expressions that compile to governed joins.
+  expressions that compile to governed joins. Under way: a pivot can be compared
+  with a second table (targets, budget). Each table is summarized by its own
+  bounded pivot query and the results are matched by field values in the
+  browser, with no warehouse join. Approved relationships and governed joins
+  are still to come.
 - **Asynchronous delivery.** Staged exports written by Snowflake to a controlled
   stage, with progress, expiry, per-person download authorization and audit.
 - **Controlled writeback.** Annotations and proposed changes in separate

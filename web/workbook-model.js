@@ -62,6 +62,8 @@
 					normalized.timeRule = measure.timeRule;
 					normalized.timeColumn = measure.timeColumn.slice(0, 200);
 				}
+				// A plain summary taken from another table the pivot is compared with.
+				if (["sum", "count", "average", "min", "max"].includes(measure.function) && typeof measure.from === "string" && measure.from && measure.from.length <= 400) normalized.from = measure.from;
 				// A custom value name, kept only in the workbook.
 				const name = typeof measure.name === "string" ? measure.name.trim().slice(0, 80) : "";
 				if (name) normalized.name = name;

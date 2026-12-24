@@ -397,3 +397,9 @@ test("past the cell limit, a moving average over periods that were not read is n
 	assert.equal(whole.matrix.cutShort, false);
 	assert.equal(whole.series.compute("movingAverage3", wholeRows[3], whole.matrix.columns.find((column) => column.label.includes("OK")), whole.key).value, (3 + 0 + 5) / 3);
 });
+
+test("a value from another table is keyed apart from the same summary of this table", () => {
+	const own = aggregateKey({ function: "sum", column: "net_sales" });
+	const other = aggregateKey({ function: "sum", column: "net_sales", from: "DEMO.PUBLIC.SALES_TARGETS" });
+	assert.equal(other, `__from__${own}`);
+});

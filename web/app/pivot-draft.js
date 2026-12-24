@@ -349,13 +349,20 @@ export function pivotRowHeading(rowFields, columns) {
 }
 
 // pivotBannerText describes the applied pivot above the grid.
+// compareText says which other table a pivot takes values from, or why it
+// cannot match it.
+function compareText(result) {
+	if (result.blendProblem) return ` · ${result.blendProblem}, so its values are blank`;
+	return result.blendedWith ? ` · compared with ${String(result.blendedWith).split(".").at(-1)}` : "";
+}
+
 export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
 	const rows = rowFields.map((key) => labelOf(columns, key)).join(" → ");
 	const columnsText = columnFields.map((key) => labelOf(columns, key)).join(" → ");
 	const rule = ruleDescription(pivot, columns, formatNumber);
 	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
 	const filterCount = pivot?.filters?.length || 0;
-	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · only the first ${leafCap(pivot)} cells are shown${leafCap(pivot) < leafLimitChoices.at(-1) ? " (raise the cell limit in the Pivot panel)" : " (add a filter to narrow it)"}` : ""}${empty ? " · no rows matched" : ""} · totals cover the full filtered source`;
+	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · only the first ${leafCap(pivot)} cells are shown${leafCap(pivot) < leafLimitChoices.at(-1) ? " (raise the cell limit in the Pivot panel)" : " (add a filter to narrow it)"}` : ""}${empty ? " · no rows matched" : ""}${compareText(result)} · totals cover the full filtered source`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;
