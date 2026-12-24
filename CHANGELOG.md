@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- An Excel file's chart now matches the chart shown: its title (typed or
+  shown), values drawn as lines over the bars, and the target as a dashed
+  line. A wide pivot has its chart below it, where it is seen on opening, and
+  Provenance names the lines, the target and the bar order.
 - Scheduled exports can email each file they write to up to 20 people, with
   the file attached, through your own mail server (**Email settings…**:
   STARTTLS or TLS, a test email, the password kept in the credential store).

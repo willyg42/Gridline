@@ -83,7 +83,18 @@ export function exportedChart() {
 	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
 	if (!chart) return null;
 	const config = resolveMeasures(chart.config, state.pivot?.measures);
-	return { type: config?.type || "bar", title: chart.title || "", measureIndex: config?.measureIndex || 0 };
+	const type = config?.type || "bar";
+	// Values also plotted as lines over the bars (a combo chart).
+	const lines = type === "bar" && config?.alsoAs === "line" ? config.alsoMeasures || [] : [];
+	return {
+		type,
+		// The title the card shows: its own, or "<values> by <row fields>".
+		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), (state.pivot?.rows || []).map(columnLabel)) || "",
+		measureIndex: config?.measureIndex || 0,
+		...(lines.length ? { lineMeasures: lines } : {}),
+		...(Number.isFinite(config?.target) ? { target: config.target } : {}),
+		...(config?.sort === "value" ? { sorted: true } : {}),
+	};
 }
 
 // startChartResize follows a drag on a card's right edge, saving the new width

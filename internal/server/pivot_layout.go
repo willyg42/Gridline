@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -209,15 +211,80 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	if !ok || laid.Chart == nil {
 		return [][2]string{{"Chart", "Left out: a chart is drawn beside a pivot with one row field"}}
 	}
-	names := make([]string, len(laid.Chart.Series))
-	for index, series := range laid.Chart.Series {
-		names[index] = series.Name
+	var names, lines []string
+	for _, series := range laid.Chart.Series {
+		if series.Line {
+			lines = append(lines, series.Name)
+		} else {
+			names = append(names, series.Name)
+		}
 	}
-	text := fmt.Sprintf("%s chart of %s by %s, beside the pivot, drawn from its cells", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Series[0].Column].Header, laid.Header[laid.Chart.Category].Header)
-	if len(laid.Chart.Series) > 1 {
-		text = fmt.Sprintf("%s chart by %s, a series for each of %s, beside the pivot, drawn from its cells", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Category].Header, strings.Join(names, ", "))
+	where := "beside"
+	if len(laid.Header) > chartBelowColumns {
+		where = "below"
 	}
-	return [][2]string{{"Chart", text}}
+	category := laid.Header[laid.Chart.Category].Header
+	text := fmt.Sprintf("%s chart of %s by %s", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Series[0].Column].Header, category)
+	if len(names) > 1 {
+		text = fmt.Sprintf("%s chart by %s, a series for each of %s", model.PivotExportChartTypes[chart.Type], category, strings.Join(names, ", "))
+	}
+	if len(lines) > 0 {
+		drawn := " as lines"
+		if len(lines) == 1 {
+			drawn = " as a line"
+		}
+		text += ", with " + strings.Join(lines, ", ") + drawn
+	}
+	if laid.Chart.Target != nil {
+		text += ", and a dashed target line at " + targetText(*laid.Chart.Target, laid.Header[laid.Chart.Series[0].Column])
+	}
+	text += ", " + where + " the pivot, drawn from its cells"
+	if chart.Sorted && chart.Type != "line" {
+		text += "; its bars follow the sheet's order (largest first on screen)"
+	}
+	notes := [][2]string{{"Chart", text}}
+	var left []string
+	if chart.Target != nil && laid.Chart.Target == nil {
+		left = append(left, "the target line, which a "+strings.ToLower(model.PivotExportChartTypes[chart.Type])+" chart in a file cannot draw")
+	}
+	if len(chart.Lines) > 0 && len(lines) == 0 {
+		left = append(left, "the values drawn as lines, which are not written")
+	}
+	if len(left) > 0 {
+		notes = append(notes, [2]string{"Chart", "Left out: " + strings.Join(left, "; ")})
+	}
+	return notes
+}
+
+// targetText is a chart's target as its value column reads: a percentage,
+// or the number.
+func targetText(target float64, column model.ExportColumn) string {
+	if strings.Contains(column.Format, "%") || column.Type == "percent" {
+		return strconv.FormatFloat(target*100, 'f', -1, 64) + "%"
+	}
+	text := compactNumber(target)
+	if column.Type == "currency" {
+		if strings.HasPrefix(text, "-") {
+			return "-$" + text[1:]
+		}
+		return "$" + text
+	}
+	return text
+}
+
+// compactNumber is a number in thousands to trillions as an axis reads it
+// (6T, 2.5M, 950), to one decimal place.
+func compactNumber(value float64) string {
+	magnitude := math.Abs(value)
+	for _, unit := range []struct {
+		size   float64
+		suffix string
+	}{{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}} {
+		if magnitude >= unit.size {
+			return strconv.FormatFloat(math.Round(value/unit.size*10)/10, 'f', -1, 64) + unit.suffix
+		}
+	}
+	return strconv.FormatFloat(value, 'f', -1, 64)
 }
 
 // maximumChartSeries is how many series a chart in a file draws, as on screen.
@@ -232,15 +299,23 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	if chart == nil || len(ticket.Pivot.Rows) != 1 {
 		return nil
 	}
-	// The value's column among the leaf's value columns: each F/U column of a
+	// A value's column among the leaf's value columns: each F/U column of a
 	// value before it comes in between.
-	wanted := chart.Value
-	for index := 0; index < chart.Value && index < len(ticket.PivotOptions.Values); index++ {
-		if value := ticket.PivotOptions.Values[index]; value.Flag != nil && value.Kind != "" {
-			wanted++
+	columnOf := func(value int) int {
+		column := value
+		for index := 0; index < value && index < len(ticket.PivotOptions.Values); index++ {
+			if written := ticket.PivotOptions.Values[index]; written.Flag != nil && written.Kind != "" {
+				column++
+			}
 		}
+		return column
 	}
+	wanted := columnOf(chart.Value)
 	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0}
+	if chart.Target != nil && chartDrawsTarget(chart.Type) {
+		target := *chart.Target
+		plan.Target = &target
+	}
 	pie := chart.Type == "pie" || chart.Type == "donut"
 	var total *model.ExportChartSeries
 	for index, slot := range slots {
@@ -266,14 +341,36 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 			plan.Series = plan.Series[:1]
 		}
 	}
-	if len(plan.Series) > maximumChartSeries {
-		plan.Series = plan.Series[:maximumChartSeries]
+	// Values drawn as lines over the bars, each of its columns a line.
+	var lines []model.ExportChartSeries
+	for _, value := range chart.Lines {
+		column := columnOf(value)
+		for index, slot := range slots {
+			if slot.value == column && !slot.total {
+				lines = append(lines, model.ExportChartSeries{Name: header[index].Header, Column: index, Line: true})
+			}
+		}
+	}
+	lines = lines[:min(len(lines), maximumChartSeries/2)]
+	if room := maximumChartSeries - len(lines); len(plan.Series) > room {
+		plan.Series = plan.Series[:room]
 	}
 	if len(plan.Series) == 0 {
 		return nil
 	}
+	plan.Series = append(plan.Series, lines...)
 	return plan
 }
+
+// chartDrawsTarget says a file's chart of this type can draw a target line:
+// a line across the value axis of an upright bar, stacked bar or line chart.
+func chartDrawsTarget(chartType string) bool {
+	return chartType == "bar" || chartType == "stacked_bar" || chartType == "line"
+}
+
+// chartBelowColumns is the widest pivot a file's chart is drawn beside; a
+// wider one has its chart below it, where it is seen on opening.
+const chartBelowColumns = 12
 
 // chartSlot is which value column a laid-out column holds, and whether it is
 // a total across the columns.

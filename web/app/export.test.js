@@ -77,6 +77,7 @@ test("an Excel file of a pivot draws the chart shown with it, by the value's col
 	assert.equal(exportChart({ type: "scatter", measureIndex: 0 }, [0]), null, "a scatter stays on screen");
 	assert.equal(exportChart({ type: "bar", measureIndex: 1 }, [0, -1]), null, "a value the file does not write");
 	assert.equal(exportChart(null, [0]), null);
+	assert.deepEqual(exportChart({ type: "bar", title: "Sales and plan", measureIndex: 0, lineMeasures: [2, 1], target: 0.9, sorted: true }, [0, -1, 1]), { type: "bar", value: 0, title: "Sales and plan", lines: [1], target: 0.9, sorted: true }, "lines by their written columns, a value not written left out, the target and the order kept");
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
 	const shown = { measures: [{ function: "count" }] };
 	const chart = { type: "pie", title: "Orders", measureIndex: 0 };

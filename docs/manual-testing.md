@@ -723,6 +723,12 @@ happen. Anything else is a finding.
   its value axis in trillions ($1.8T), and Provenance says "Bar chart by
   Region, a series for each of …". Add the pivot again as a second sheet:
   each sheet's chart reads its own cells.
+- Make a Region pivot of Net sales and Transactions with a bar chart, tick
+  Also plot › Transactions as Lines, set a target and Largest first. Its Excel
+  file has one chart: Net sales as columns, Transactions as a line, a dashed
+  "Target $…" line and the shown title, beside the pivot. Provenance names
+  the line, the target and that the bars follow the sheet's order. A pivot of
+  Region by Month (wider than 12 columns) has its chart below the rows.
 - Type a whole-table formula such as `=SUM('Worksheet 1'!E:E)` on a blank
   sheet in a new tab and press Enter: **Read the whole table?** opens with
   Cancel focused, and pressing Enter again cancels it (`#BLOCKED!`, with the
