@@ -107,6 +107,7 @@ export function scheduledRuns(schedules, sources) {
 				rows: failed ? undefined : run.rows,
 				queryId: run.queryId || "",
 				outcome: run.outcome || "",
+				...(run.emailed ? { emailed: run.emailed } : {}),
 				...(failed ? { failed: String(run.outcome).replace(/^Failed:\s*/, "") } : {}),
 			});
 		}
@@ -149,6 +150,8 @@ export function runFacts(run, credits = () => "") {
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} leaf cells` : `${run.rows.toLocaleString("en-US")} rows`);
+	// Whom a scheduled file was emailed to, or why it was not.
+	if (run.kind === "scheduled" && run.emailed) facts.push(run.emailed);
 	if (run.repeats > 1) facts.push(`run ${run.repeats} times`);
 	return facts.filter(Boolean);
 }

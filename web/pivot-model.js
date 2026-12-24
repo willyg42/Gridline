@@ -297,6 +297,17 @@
 		return { axis, problem: "", compute, rowTotalColumn };
 	}
 
+	// differenceOf is value - base kept to the 15 significant digits its larger
+	// side holds, as a file writes it: two totals to the cent differ by an
+	// amount to the cent (-399297614.6), not by float noise (-399297614.599976).
+	function differenceOf(value, base) {
+		const difference = value - base;
+		const scale = Math.max(Math.abs(value), Math.abs(base));
+		if (!Number.isFinite(difference) || scale === 0) return difference;
+		const places = Math.min(100, Math.max(0, 15 - (Math.floor(Math.log10(scale)) + 1)));
+		return Number(difference.toFixed(places));
+	}
+
 	// varianceOf compares a value with a base. amount is the difference, or the difference as
 	// a share of the base's size for a percent kind. favourable says whether the change is
 	// good: a rise is good when higher is better (the default, like revenue), a fall is good
@@ -310,7 +321,7 @@
 		const current = Number(value);
 		const reference = Number(base);
 		if (!Number.isFinite(current) || !Number.isFinite(reference)) return null;
-		const difference = current - reference;
+		const difference = differenceOf(current, reference);
 		const onPlan = Number.isFinite(Number(tolerance)) && tolerance !== null && Number(tolerance) > 0 && reference !== 0 && Math.abs(difference / reference) * 100 <= Number(tolerance);
 		const favourable = difference === 0 || onPlan ? null : direction === "lower" ? difference < 0 : difference > 0;
 		// "% of another value" is the value as a share of the other (attainment:

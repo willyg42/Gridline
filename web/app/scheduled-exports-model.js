@@ -39,11 +39,18 @@ export function scheduleDetail(schedule, formatNumber, locale) {
 		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${schedule.lastOutcome || "unknown"}${rows}`);
 		// The warehouse query it read, to look it up in the warehouse's history.
 		if (schedule.lastQueryId) parts.push(`query ${schedule.lastQueryId}`);
-		if (schedule.lastEmailed) parts.push(schedule.lastEmailed);
+		// A file not emailed has its own line (emailProblem), to be noticed.
+		if (schedule.lastEmailed && !emailProblem(schedule)) parts.push(schedule.lastEmailed);
 	} else {
 		parts.push("not run yet");
 	}
 	return parts.join(" · ");
+}
+
+// emailProblem is why the last run's file was not emailed, or "".
+export function emailProblem(schedule) {
+	const text = String(schedule?.lastEmailed || "");
+	return text.startsWith("Not emailed") ? text : "";
 }
 
 // emailToText names whom a schedule emails, for its row; "" when no one.
