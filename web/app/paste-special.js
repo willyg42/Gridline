@@ -9,6 +9,7 @@ import { lastCopied, lastCopiedPayload, readPayload, requestPaste } from "./clip
 import { refuseSeparateCells } from "./grid-selection.js";
 import { pasteModes } from "./paste-special-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
+import { onClosed } from "./dialog-close.js";
 
 // What the dialog will paste: the clipboard text and, when it was copied in
 // Gridline, the block with its formulas and formats.
@@ -89,7 +90,7 @@ export function registerPasteSpecial() {
 	if (!elements.pasteSpecialForm) return;
 	elements.pasteSpecialForm.addEventListener("submit", submitPasteSpecial);
 	elements.pasteSpecialCancel.addEventListener("click", () => elements.pasteSpecialDialog.close());
-	elements.pasteSpecialDialog.addEventListener("close", () => {
+	onClosed(elements.pasteSpecialDialog, () => {
 		source = null;
 		elements.grid.focus({ preventScroll: true });
 	});

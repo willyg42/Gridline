@@ -342,6 +342,9 @@ happen. Anything else is a finding.
   (when the columns are stretched to fill a wide grid, the edge moves a
   little less than the pointer). Narrow Order ID until its values end in "…",
   then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  On a blank sheet, type a long number in A1 and double-click column A's
+  edge: it widens to show the whole number. A single click on the edge
+  changes nothing.
   The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
@@ -484,6 +487,10 @@ happen. Anything else is a finding.
   redo brings it back; a reload keeps it; on a table with a row key, sorting keeps it on its row. The
   right-click menu offers Edit note… and Delete note. Go To Special, Notes
   selects it.
+- Quick repeats: press Ctrl+Enter on a note, then at once Down and Shift+F2,
+  type and Ctrl+Enter again: both cells have notes. On the billion-row demo,
+  Apply a pivot, Cancel the question, Apply again at once and Continue: the
+  pivot is built.
 - Note owners and status: write notes on three cells, one owned by Priya, one
   by Sam marked Done, one with no owner. The done corner is grey; pointing at
   Priya's shows "Priya · Open". The owner box offers Priya and Sam. **All

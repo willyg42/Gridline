@@ -3,6 +3,7 @@
 // runs, Escape closes, and focus goes back to where it was. A command that is
 // unavailable is listed greyed out with its reason; running it says the reason.
 import { elements } from "./elements.js";
+import { onClosed } from "./dialog-close.js";
 import { showToast } from "./toast.js";
 import { isUnavailable, unavailableReason } from "./availability.js";
 import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
@@ -245,7 +246,7 @@ export function registerCommandPalette(store = globalThis.localStorage) {
 	});
 	elements.commandSearch.addEventListener("keydown", onSearchKeydown);
 	// Focus goes back to where the person was, unless a command moved it on.
-	elements.commandPalette.addEventListener("close", () => {
+	onClosed(elements.commandPalette, () => {
 		const target = returnFocus;
 		returnFocus = null;
 		if (target?.isConnected && document.activeElement === document.body) target.focus?.({ preventScroll: true });
