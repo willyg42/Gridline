@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Calculated columns have an Accounting display format: negatives in
+  brackets and zero as a dash, undone with the column by Ctrl+Z.
 - Removing a pivot (Clear pivot or Remove pivot) can be undone with Ctrl+Z,
   which puts back its fields, settings and collapsed groups.
 - A pivot value's number format, decimals and name apply as soon as they are
@@ -289,6 +291,9 @@ tags.
 
 ### Fixed
 
+- Conditional formatting… on a pivot value starts its new rule on that value,
+  not the first one, and a new calculated column is made wide enough for its
+  heading.
 - A line chart of two row fields with several values draws a line per region
   and value along the inner field, instead of one long axis of every region
   and week. A target far from every value is not drawn (a note says so)

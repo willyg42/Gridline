@@ -535,6 +535,11 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Add a calculated column `=[Net sales]-20000` with Display format
+  **Accounting**: negatives read (1,500), its heading is not cut off, Ctrl+Z
+  removes it and Ctrl+Y brings it back still in Accounting; edit it to
+  Currency and it shows -$1,500.00. On a pivot with two values, right-click the
+  second › Conditional formatting… and the new rule starts on that value.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

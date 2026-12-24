@@ -474,6 +474,10 @@ what the formula returns on the loaded rows: a label such as
 Date, a number takes Currency or Percentage from the first column the formula
 names (`[Net sales]/[Transactions]` is Currency) unless it counts or tests, and
 anything else is Number; text in a Number column still sits on the left.
+**Accounting** shows a currency column with negatives in brackets and zero as
+a dash, (1,500) and –, the way Format › Accounting does; choosing another
+format takes it off again, and Ctrl+Z undoes the change with the column. A new
+column's width fits its heading as well as its values.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
 where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
@@ -642,7 +646,8 @@ starts it again.
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows); on a row label, **Sort A to Z** and **Sort Z to A**;
   **Show the rows behind this**; on a value, **Number format…** (the value's
-  format list) and **Conditional formatting…** (colour rules for the pivot);
+  format list) and **Conditional formatting…** (colour rules for the pivot,
+  with a new rule starting on the value you clicked);
   **Value field settings…** for the value's
   summary, name and format; and **Pivot settings…**. The order the rows are
   already in is greyed out. A total covers many cells, so it has no rows of its
