@@ -331,6 +331,17 @@ tags.
 
 ### Fixed
 
+- An export record names its pivot values in its Value columns line ("sum of
+  Net sales as % of sum of Target sales from SALES_TARGETS", not "value 1 as %
+  of value 2") and a compared table's fields as the grid does ("Month
+  (month)", not "month@month"). It gains a Sorted by line and, in Excel, a
+  Flags line saying what F and U mean.
+- A scheduled pack's Provenance times each sheet from its first query, so its
+  credit estimate no longer reads "for 0.0 s".
+- A deleted schedule's runs stay in Query history, marked "(deleted)".
+- Query history's "Count of all rows" is no longer named with the worksheet's
+  filters, since it counts the whole table.
+- The Scheduled exports form describes an Excel pivot as laid out as shown.
 - Ctrl+Z and Ctrl+Y undo and redo a pivot value's format, name, Show values
   as or On plan band changed in its settings, as from the toolbar. Opened from
   the grid (right-click › Number format…), the settings go back to the grid

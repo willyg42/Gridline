@@ -111,3 +111,17 @@ test("a count says where it came from instead of a warehouse time", () => {
 	assert.ok(count({ basis: "background", countedAt: "2026-12-22T10:02:00Z" }).some((fact) => /^background count, finished /.test(fact)));
 	assert.ok(count({ basis: "query", elapsedMs: 840, queryId: "q2" }).includes("840 ms"), "a counting query has its own time");
 });
+
+test("the whole table's count is not named with the worksheet's filters", async () => {
+	const { describeRun } = await import("./run-history-model.js");
+	const run = { kind: "question", question: "Count of all rows", definition: { filters: [{ column: "status", operator: "in", values: ["Watch"] }], search: "west" } };
+	assert.equal(describeRun(run, (key) => key), "Count of all rows");
+});
+
+test("a deleted schedule's runs are listed by its name", async () => {
+	const { scheduledRuns } = await import("./run-history-model.js");
+	const runs = scheduledRuns([{ name: "Monday pack (deleted)", request: { pivot: { source: "DEMO.T" } }, runs: [{ at: "2026-12-21T07:00:00Z", durationMs: 7700, rows: 26, queryId: "q1", outcome: "Written" }] }], ["DEMO.T"]);
+	assert.equal(runs.length, 1);
+	assert.equal(runs[0].name, "Monday pack (deleted)");
+	assert.equal(runs[0].queryId, "q1");
+});

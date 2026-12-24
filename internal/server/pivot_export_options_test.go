@@ -139,15 +139,15 @@ func TestExportNumbersAreWrittenToFifteenSignificantDigits(t *testing.T) {
 }
 
 func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {
-	got := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Sales"}, {Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1}, {Measure: 0, Kind: "diffFromValue", CompareTo: 1}})
+	got := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Sales"}, {Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1}, {Measure: 0, Kind: "diffFromValue", CompareTo: 1}}, nil)
 	want := "Sales: value 1; Attainment: value 1 as % of value 2; value 1 as difference from value 2 (a percentage is written as a fraction: 0.925 is 92.5%)"
 	if got != want {
 		t.Fatalf("%q", got)
 	}
-	if valueColumnsText([]model.PivotExportValue{{Measure: 0, Kind: "diffFromValue", CompareTo: 1}}) != "value 1 as difference from value 2" {
+	if valueColumnsText([]model.PivotExportValue{{Measure: 0, Kind: "diffFromValue", CompareTo: 1}}, nil) != "value 1 as difference from value 2" {
 		t.Fatal("a difference is not a fraction")
 	}
-	if valueColumnsText(nil) != "" {
+	if valueColumnsText(nil, nil) != "" {
 		t.Fatal("summaries written as they are need no line")
 	}
 }
@@ -252,5 +252,30 @@ func TestAnExcelPivotHasThePivotsFlagsBesideItsAttainment(t *testing.T) {
 	}
 	if !strings.Contains(parts["xl/worksheets/sheet2.xml"], "Partial periods") {
 		t.Errorf("the record names the partial months")
+	}
+}
+
+func TestTheRecordNamesValuesSortAndFlagsAsTheGridDoes(t *testing.T) {
+	named := []string{"sum of Net sales", "sum of Target sales from SALES_TARGETS"}
+	values := []model.PivotExportValue{{Measure: 0, Name: "Sales"}, {Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1, Flag: &model.PivotExportFlag{Direction: "higher", Tolerance: 1}}}
+	if got := valueColumnsText(values, named); !strings.Contains(got, "Attainment: sum of Net sales as % of sum of Target sales from SALES_TARGETS") {
+		t.Errorf("value columns are named: %q", got)
+	}
+	if got := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Sum of Net sales"}}, named); got != "sum of Net sales" {
+		t.Errorf("a value named as it is read is named once: %q", got)
+	}
+	options := model.PivotExportOptions{Values: values, Layout: model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 1, Direction: "desc", Column: []any{"Dec 2025"}}}}
+	if got := sortedByText(options, named, map[string]string{"region": "Region"}, []string{"region"}); got != "Attainment under Dec 2025, largest first, within each group" {
+		t.Errorf("sorted by: %q", got)
+	}
+	if got := sortedByText(model.PivotExportOptions{Layout: model.PivotExportLayout{LabelOrder: "desc"}}, named, map[string]string{"region": "Region", "business_date": "Business date"}, []string{"region", "business_date@month"}); got != "Region, then Business date (month), Z to A" {
+		t.Errorf("sorted by labels: %q", got)
+	}
+	flags := flagsText(values, named)
+	if !strings.Contains(flags, "Attainment F/U: F (favourable) where it is above sum of Target sales from SALES_TARGETS by more than ±1%, U (unfavourable) where below") || !strings.Contains(flags, "partial period") {
+		t.Errorf("flags: %q", flags)
+	}
+	if flagsText([]model.PivotExportValue{{Measure: 0}}, named) != "" {
+		t.Error("no flagged value, no line")
 	}
 }
