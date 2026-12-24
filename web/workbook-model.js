@@ -166,11 +166,12 @@
 		const kept = {
 			...(["a4", "legal"].includes(source.paper) ? { paper: source.paper } : {}),
 			...(["portrait", "landscape"].includes(source.orientation) ? { orientation: source.orientation } : {}),
-			...(source.fit === "actual" ? { fit: "actual" } : {}),
+			...(["actual", "page"].includes(source.fit) ? { fit: source.fit } : {}),
 			...(source.headings === false ? { headings: false } : {}),
 			...(source.gridlines === false ? { gridlines: false } : {}),
 			...(source.rowNumbers === true ? { rowNumbers: true } : {}),
 			...(source.title === false ? { title: false } : {}),
+			...(source.charts === false ? { charts: false } : {}),
 		};
 		return Object.keys(kept).length ? kept : null;
 	}

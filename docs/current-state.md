@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Print to one page (`pageFitScale` in `web/app/print-model.js`): with Fit to one page, the measured print copy (title, table, charts) is zoomed as one to the printable width and height, with a 10% floor; the setting is saved with the worksheet's page setup.
 - Fit a column by double-clicking its edge (`autoFitColumn` in `web/app/columns-panel.js`, `widthToFit` in `web/app/column-fit.js`): measures the heading and the drawn cells, then sets the width as a hand-set layout width, recorded for undo and saved.
 - Workbook-wide Query history (`workbookRuns` in `web/app/run-history-model.js`): the panel's All worksheets choice merges every worksheet's in-memory runs, newest first, labelled by worksheet; the per-sheet list stays the default. Demo whole-column totals report a query ID.
 - Chart legends (`legendLayout` in `web/app/chart-view.js`): full card width, at most two lines, the rest counted in a "+N more" entry whose tooltip names them; cartesian, pie and scatter layouts start below it.

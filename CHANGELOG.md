@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Print offers **Fit to one page**: the title, table and charts shrink together
+  onto a single page, down to 10%.
 - Double-clicking a column heading's edge fits the column to its heading and
   the values on screen, saved and undone like a drag.
 - Query history can list **All worksheets** together, newest first, each run
