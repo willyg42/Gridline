@@ -406,6 +406,8 @@ export const elements = {
 	pivotValueDirection: document.querySelector("#pivotValueDirection"),
 	pivotValueFlagLabel: document.querySelector("#pivotValueFlagLabel"),
 	pivotValueFlag: document.querySelector("#pivotValueFlag"),
+	pivotValueToleranceLabel: document.querySelector("#pivotValueToleranceLabel"),
+	pivotValueTolerance: document.querySelector("#pivotValueTolerance"),
 	pivotFilterList: document.querySelector("#pivotFilterList"),
 	pivotFilterColumn: document.querySelector("#pivotFilterColumn"),
 	pivotFilterOperator: document.querySelector("#pivotFilterOperator"),

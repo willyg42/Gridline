@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A pivot value compared with another value has **On plan within (±%)**: a
+  value within that band of the compared value is not marked F or U. A partial
+  period compared with another value, such as a whole month's target, is not
+  marked either.
 - An Excel export of a pivot, and a pivot's sheet in a scheduled pack, is laid
   out as the pivot is shown: row fields down the side, column fields across, a
   bold Total row for each outer group, a Grand total row and a Total column,

@@ -144,11 +144,13 @@ function fillTime(cell, measure, key, type, context) {
 // is written plainly, as such reports do: 20,094.0M and (9,785.1M).
 // A share that reads exactly 100% at that precision (99.96% as 100.0%) is on
 // target: no mark either, rather than "100.0% U" in red.
-export function varianceText(shown, result, { bracketed = false } = {}) {
-	const onTarget = Boolean(result.ratio) && Number(shown.replace(/[^0-9.]/g, "")) === 100;
+export function varianceText(shown, result, { bracketed = false, unmarked = false } = {}) {
+	// On target: a ratio reading 100%, or within the value's on-plan band.
+	const onTarget = (Boolean(result.ratio) && Number(shown.replace(/[^0-9.]/g, "")) === 100) || Boolean(result.onPlan);
 	const roundsToZero = onTarget || !/[1-9]/.test(shown);
 	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
-	const favourable = roundsToZero ? null : result.favourable;
+	// A partial period against a whole period's target is not marked either way.
+	const favourable = roundsToZero || unmarked ? null : result.favourable;
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
 	const sign = result.amount > 0 && !roundsToZero && !result.ratio && !bracketed ? "+" : "";
 	const mark = favourable === null ? "" : favourable ? " F" : " U";
@@ -170,7 +172,7 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		return;
 	}
 	const base = context.base !== undefined ? context.base : choice.needsValue ? context.source?.[measure.compareTo] : (fromRow ? context.previousRow : context.previous)?.[key];
-	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove });
+	const result = varianceOf(measure.showAs, value, base, { direction: choice.direction, flagAbove: choice.flagAbove, tolerance: choice.tolerance });
 	if (!result) {
 		cell.textContent = "—";
 		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? "There is no previous row in this group to compare with" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
@@ -179,7 +181,10 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
 	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
-	const marked = varianceText(cell.textContent, result, { bracketed });
+	// A partial period (a month with only some of its days) compared with
+	// another value, such as a whole month's target, is shown but not marked.
+	const unmarked = Boolean(context.partial) && choice.needsValue;
+	const marked = varianceText(cell.textContent, result, { bracketed, unmarked });
 	const { favourable, roundsToZero, onTarget } = marked;
 	cell.textContent = marked.text;
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
@@ -189,7 +194,9 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	cell.title = `${onTarget ? "On target" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable"}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
+	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked against a whole period's value" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
+	if (result.onPlan) cell.classList.add("variance-on-plan");
+	cell.title = `${verdict}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.
@@ -494,6 +501,10 @@ export function renderPivotGrid() {
 		return rowHeader;
 	}));
 	const partialColumns = new Map(valueColumns.map((column) => [column.key, partialSteps(column.path, spans)]));
+	// Whether a row covers a partial period: its own, or one of the rows under
+	// it (a region over its months). Its comparisons with a target are not marked.
+	const partialWithin = (node) => partialSteps(node.path, spans).length > 0 || (node.children || []).some(partialWithin);
+	const anyPartialColumn = [...partialColumns.values()].some((steps) => steps.length > 0);
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
@@ -533,6 +544,7 @@ export function renderPivotGrid() {
 	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
 	let visibleIndex = 0;
 	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
+	const anyPartialRow = sortedRows.some(partialWithin);
 	// "Difference from the previous row" compares with the row before among its siblings, as shown.
 	const previousRow = previousRows(sortedRows);
 	const plan = pivotRowPlan(sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: state.pivotCollapsed, depth: matrix.rowFields.length });
@@ -545,6 +557,7 @@ export function renderPivotGrid() {
 		const labelCells = labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length));
 		row.append(numberCell, ...labelCells);
 		const partialRow = partialSteps(node.path, spans);
+		const rowPartial = partialWithin(node);
 		if (partialRow.length) {
 			row.classList.add("pivot-partial-row");
 			markPartial(labelCells.findLast((cell) => cell.textContent), partialRow);
@@ -562,7 +575,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -586,7 +599,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key)) : undefined });
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -630,7 +643,7 @@ export function renderPivotGrid() {
 			const cell = document.createElement("td");
 			cell.className = "pivot-value";
 			// Along periods in the columns, the grand total row runs and averages its own totals.
-			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key) : undefined });
+			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { partial: Boolean(partialColumns.get(column.key)?.length) || anyPartialRow, source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key) : undefined });
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = column.path;
 			cell.valueKey = pivotRuleKey(key, measure);
@@ -643,7 +656,7 @@ export function renderPivotGrid() {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
 			cell.className = "pivot-value pivot-total-cell";
-			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key), { source: grand, previous: null });
+			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key), { source: grand, previous: null, partial: anyPartialColumn || anyPartialRow });
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = [];
 			cell.valueKey = pivotRuleKey(key, measure);

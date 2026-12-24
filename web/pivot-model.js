@@ -301,15 +301,18 @@
 	// a share of the base's size for a percent kind. favourable says whether the change is
 	// good: a rise is good when higher is better (the default, like revenue), a fall is good
 	// when lower is better (like cost); no change is neither. flagged is true when the change
-	// is at least flagAbove percent of the base. It returns null when there is nothing to
-	// compare, or when a percentage has a base of zero.
-	function varianceOf(kind, value, base, { direction = "higher", flagAbove = null } = {}) {
+	// is at least flagAbove percent of the base. onPlan is true when the change is within
+	// tolerance percent of the base either way (on plan): neither favourable nor not. It
+	// returns null when there is nothing to compare, or when a percentage has a base of zero.
+	function varianceOf(kind, value, base, { direction = "higher", flagAbove = null, tolerance = null } = {}) {
 		const blank = (item) => item === null || item === undefined || item === "";
 		if (blank(value) || blank(base)) return null;
 		const current = Number(value);
 		const reference = Number(base);
 		if (!Number.isFinite(current) || !Number.isFinite(reference)) return null;
 		const difference = current - reference;
+		const onPlan = Number.isFinite(Number(tolerance)) && tolerance !== null && Number(tolerance) > 0 && reference !== 0 && Math.abs(difference / reference) * 100 <= Number(tolerance);
+		const favourable = difference === 0 || onPlan ? null : direction === "lower" ? difference < 0 : difference > 0;
 		// "% of another value" is the value as a share of the other (attainment:
 		// 92.5% of target), not a change, so it carries no sign.
 		if (kind === "percentOfValue") {
@@ -317,7 +320,8 @@
 			return {
 				amount: current / reference,
 				ratio: true,
-				favourable: difference === 0 ? null : direction === "lower" ? difference < 0 : difference > 0,
+				favourable,
+				...(onPlan ? { onPlan } : {}),
 				flagged: Number.isFinite(Number(flagAbove)) && flagAbove !== null && Math.abs(difference / reference) * 100 >= Number(flagAbove) && difference !== 0,
 			};
 		}
@@ -326,7 +330,8 @@
 		const change = reference === 0 ? (difference === 0 ? 0 : Infinity) : Math.abs(difference / reference);
 		return {
 			amount: percent ? difference / Math.abs(reference) : difference,
-			favourable: difference === 0 ? null : direction === "lower" ? difference < 0 : difference > 0,
+			favourable,
+			...(onPlan ? { onPlan } : {}),
 			flagged: Number.isFinite(Number(flagAbove)) && flagAbove !== null && change * 100 >= Number(flagAbove) && difference !== 0,
 		};
 	}

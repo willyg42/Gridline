@@ -731,7 +731,11 @@ starts it again.
   and coloured. A rise reads +20,094.0, or plainly 20,094.0M in a format that
   brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
   0.0%, is shown as no change, unmarked. Set a flag threshold in percent and changes at least that large
-  are marked with a bar so they can be commented on. A percentage is not shown
+  are marked with a bar so they can be commented on. Set **On plan within (±%)**
+  and a value within that percent of the compared value, either way, is on
+  plan: shown without F or U, and its tooltip says so. Compared with another
+  value, such as a whole month's target, a partial period (and a total that
+  includes one) is shown but not marked F or U. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
   a subtotal row stays blank.

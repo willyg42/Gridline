@@ -44,6 +44,8 @@ export function varianceChoice(measure) {
 		needsValue: variance && kind.endsWith("Value"),
 		direction: measure?.direction === "lower" ? "lower" : "higher",
 		flagAbove: Number.isFinite(Number(measure?.flagAbove)) && measure?.flagAbove !== null && measure?.flagAbove !== "" && Number(measure.flagAbove) >= 0 ? Number(measure.flagAbove) : null,
+		// On plan within this percent of the compared value either way: no F or U.
+		tolerance: Number.isFinite(Number(measure?.tolerance)) && measure?.tolerance !== null && measure?.tolerance !== "" && Number(measure.tolerance) > 0 ? Number(measure.tolerance) : null,
 	};
 }
 
@@ -555,7 +557,7 @@ export function regroupField(draft, column, bucket) {
 
 // displayKeys are the settings of a value that change only how it is shown:
 // the warehouse is asked the same thing whatever they are.
-const displayKeys = ["format", "decimals", "name", "direction", "flagAbove"];
+const displayKeys = ["format", "decimals", "name", "direction", "flagAbove", "tolerance"];
 
 // restyledPivot is the applied pivot with the draft's display settings, when
 // the draft differs from it in those alone (a value's format changed to
