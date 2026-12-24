@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Input-method typing (`startsComposing` in `web/app/grid-events.js`): the first key press of an input method (`key` "Process", keyCode 229) on the grid clears the active cell and moves focus to the formula bar without preventing the key, so the composed text lands there and replaces the cell.
+
 - Filter start (`firstFilterOperator` in `web/app/filter-model.js`): a filter opened from a column starts on `in_list` for text and status columns and on `greater_than` for number, currency and percent columns.
 
 - Whole-table agreements (`web/app/scan-guard.js`): agreeing to a kind of read of a large table is kept in the tab's session storage (`gridline:scan-approved`, only `table\u001fkind` keys, read back by `storedApprovals`), so it lasts until the tab closes. The question names its scope (`scanScope`). A whole-column formula that runs under an earlier agreement shows a toast (at most once per 2 seconds, and not right after agreeing).

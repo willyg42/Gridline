@@ -195,6 +195,9 @@ tags.
 
 ### Fixed
 
+- Typing on a selected cell through an input method (Japanese, Chinese or
+  Korean text, or an on-screen keyboard) replaces the cell, as typing on the
+  keyboard does, instead of being lost or landing in front of the old value.
 - A filter opened from an amount column's heading starts on Greater than, as
   number filters do in other spreadsheets, instead of a long list of amounts
   to tick.
