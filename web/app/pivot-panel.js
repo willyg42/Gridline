@@ -10,6 +10,7 @@ import { announce } from "./announce.js";
 import { recordRun } from "./run-history.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
+import { rowsInWords } from "./scan-rules.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -22,7 +23,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 // so a pivot can group by and summarize them.
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
-	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
+	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
@@ -160,7 +161,7 @@ function addValueFromField(key) {
 	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0);
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
-	draft.measures.push(measure);
+	draft.measures = withAddedMeasure(draft.measures, measure);
 	draftChanged();
 }
 
@@ -481,7 +482,9 @@ function renderPivotPanel() {
 	elements.pivotLeafLimit.value = String(leafCap(draft));
 	renderPivotCost();
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
-	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && Number(state.exactCount ?? state.page?.approximateRows) >= largeSourceRows) elements.pivotHint.textContent = "Large source: automatic updates are off. Change fields, then click Update.";
+	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
+	// A pivot over a large table states what Update reads, as other full reads ask.
+	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then click Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
 }
 
 // buildPivotMeasureControl is a value row: its name, a settings button and remove.
@@ -807,7 +810,7 @@ export function registerPivotEvents() {
 	elements.addPivotMeasure.addEventListener("click", () => {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
 		const numberKeys = numericColumns(state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas()).map((column) => column.key);
-		state.pivotDraft.measures.push(nextMeasure(state.pivotDraft.measures, numberKeys));
+		state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, nextMeasure(state.pivotDraft.measures, numberKeys));
 		draftChanged();
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {

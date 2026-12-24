@@ -1,6 +1,7 @@
 // Drawing the grid: the virtualized header and body rows, spacers for the rows
 // and columns that are not rendered, and how one cell's value is shown.
 import { isPivotActive } from "./worksheet-state.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
@@ -33,8 +34,9 @@ function gutterWidth() {
 }
 
 export function renderVirtualRows(force = false) {
-	// A pivot worksheet never shows its source rows, even while the pivot builds.
-	if (!state.page || state.pivotResult || isPivotActive(state.pivot)) return;
+	// A pivot worksheet never shows its source rows: not while the pivot builds,
+	// nor before its fields are chosen (when a resize would otherwise draw them).
+	if (!state.page || state.pivotResult || isPivotActive(state.pivot) || activeConnectedTable()?.pivotSheet) return;
 	elements.grid.style.setProperty?.("--row-number-width", `${gutterWidth()}px`);
 	// Frozen columns stay at the left, so a cell scrolled into view clears them.
 	elements.grid.style.setProperty?.("--frozen-width", `${state.page.columns.filter((column) => column.pinned).reduce((total, column) => total + Number(column.width || 0), 0)}px`);
@@ -276,7 +278,10 @@ function buildHeader(window) {
 	const label = document.createElement("span");
 	label.className = "column-label";
     const arrow = sortArrow(state, column.key);
-	label.textContent = column.label + arrow;
+	// A column named by its own letter, as on a blank sheet, shows the letter once.
+	const letterOnly = !column.calculated && column.label === selector.textContent;
+	label.textContent = (letterOnly ? "" : column.label) + arrow;
+	if (letterOnly) cell.classList.add("letter-only-heading");
 	label.title = column.calculated ? column.expression : column.label;
 	// Pressing a heading selects its column, as in other spreadsheets; Shift
 	// extends, and dragging across headings selects each one passed. Sorting is
