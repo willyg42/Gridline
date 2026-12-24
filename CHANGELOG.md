@@ -201,6 +201,9 @@ tags.
 
 ### Fixed
 
+- A chart keeps its Also plot values when the pivot changes. A sum shown as a
+  moving average or against last year was matched to the plain sum and dropped
+  when a row field was added, leaving the chart with one value per region.
 - A new blank sheet takes the keyboard on A1, so typing starts at once instead
   of going nowhere until a cell is clicked.
 - Enter after typing across a row with Tab goes to the next row under the cell

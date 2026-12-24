@@ -497,7 +497,9 @@ happen. Anything else is a finding.
 - Rows Region then Business date by Month, no columns: a line chart has a line
   per region across the months, and the legend names the regions.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
-  chart, tick Sum of Transactions under Also plot and Draw them as Lines. The
+  chart, tick Sum of Transactions under Also plot and Draw them as Lines. (With
+  Sum of Net sales and the same sum as a moving average, a line chart of both
+  keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
   the line as a line. Tick Plot them on a secondary axis: the transactions
   line rises and falls across the plot against plain-number labels at the
