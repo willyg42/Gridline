@@ -11,6 +11,7 @@ import { describeGrid } from "./grid-a11y.js";
 import { renderColumnPanel } from "./columns-panel.js";
 import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
+import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
@@ -29,6 +30,7 @@ function disableFormattingForSummary() {
 
 function renderPivotSummary() {
 	renderPivotGrid();
+	paintPivotCells();
 	renderCharts();
 	const results = [state.pivotResult.leaf, state.pivotResult.rowTotals, state.pivotResult.columnTotals, state.pivotResult.grandTotal];
 	const elapsed = results.reduce((total, result) => total + Number(result?.elapsedMs || 0), 0);

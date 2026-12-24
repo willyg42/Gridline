@@ -7,6 +7,20 @@ tags.
 
 ### Added
 
+- Conditional formatting on a pivot: rules pick one of its values and color
+  its body cells (subtotals and totals stay plain); Top N, color scales, data
+  bars and icons rank every cell of that value.
+- Conditional formatting has Greater than or equal to, Less than or equal to
+  and Not equal to.
+- A calculated column's heading has a filter button beside its fx, where
+  Snowflake works the column out.
+- A relative date filter's chip says which dates it covers today:
+  *Business date Last quarter (Jul 1 – Sep 30, 2026)*.
+- **+ Add value** in a pivot adds the Sum of the next number field not yet
+  summed, instead of a Count of rows.
+- Escape in the calculated column settings no longer discards a typed formula
+  on its own: the first Escape says so, and a second closes them.
+
 - A calculated column can look up in a blank sheet, for budget against actual
   or quota against sales on every row of the table:
   `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`. Snowflake does the work;
@@ -165,6 +179,10 @@ tags.
 
 ### Fixed
 
+- In a percent column a filter amount is a percentage with or without its
+  sign: `22` means 22%, as when typing into a percent cell.
+- Text in a Number calculated column (an IF that answers "High" or "Low") is
+  left-aligned like text.
 - Bar and line chart axes tick at round values ($0, $200B, $400B, $600B)
   rather than quarters of the largest value. A line whose values sit far from
   zero no longer starts at zero, so a weekly trend is not drawn flat.

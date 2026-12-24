@@ -16,13 +16,15 @@ import { rankColumns } from "./page-loading.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { scanApprovalKey } from "./scan-rules.js";
 import { refuseEdit } from "./protection.js";
+import { pivotRuleColumns } from "./pivot-grid.js";
 import {
 	barColors, buildRuleContext, measurableTypes, rankRequests, withWholeTableRanks, cellStyle, conditionInputs, conditions, describeRule, iconSets, maximumRules, normalizeRule, normalizeRules, ruleSwatch, scales, styles,
 } from "./conditional-format-model.js";
 
 let editingRuleId = "";
 
-const pageColumns = () => state.page?.columns || [];
+// On a pivot the rules colour its values, one "column" per value.
+const pageColumns = () => (state.pivotResult ? pivotRuleColumns() : state.page?.columns || []);
 const columnTypes = () => Object.fromEntries([...state.availableColumns, ...pageColumns()].map((column) => [column.key, column.type]));
 const columnLabel = (key) => [...pageColumns(), ...state.availableColumns].find((column) => column.key === key)?.label || key;
 
@@ -111,17 +113,41 @@ export function conditionalPainter() {
 	const answers = wholeTableRanks(asked);
 	const loaded = buildRuleContext(rules, valuesFor, typeFor);
 	const context = answers ? withWholeTableRanks(loaded, asked, answers, typeFor) : loaded;
-	return (cell, column, value) => {
-		const style = cellStyle(rules, context, column, value);
-		if (!style) return;
-		cell.classList.add("conditional-format");
-		if (style.fill) cell.style.backgroundColor = style.fill;
-		if (style.text) cell.style.color = themedText(style.text);
-		// A pale fill needs dark text, whichever theme the page is in.
-		else if (style.fill) cell.classList.add("on-pale-fill");
-		if (style.bar) paintBar(cell, style.bar);
-		if (style.icon) paintIcon(cell, style.icon);
-	};
+	return (cell, column, value) => paintStyle(cell, cellStyle(rules, context, column, value));
+}
+
+// paintPivotCells colours a pivot's value cells by the worksheet's rules. The
+// whole pivot is in the browser, so Top N, scales, bars and icons rank every
+// value cell of the body; subtotals and totals are left plain.
+export function paintPivotCells(root = elements.body) {
+	const columns = pivotRuleColumns();
+	const keys = new Set(columns.map((column) => column.key));
+	const rules = activeRules().filter((rule) => keys.has(rule.column));
+	if (!rules.length || !root?.querySelectorAll) return;
+	const cellsByKey = new Map();
+	for (const cell of root.querySelectorAll("td[data-rule-column]")) {
+		const key = cell.dataset.ruleColumn;
+		if (!cellsByKey.has(key)) cellsByKey.set(key, []);
+		cellsByKey.get(key).push(cell);
+	}
+	const valueOf = (cell) => (cell.dataset.value === undefined ? null : Number(cell.dataset.value));
+	const byKey = new Map(columns.map((column) => [column.key, column]));
+	const context = buildRuleContext(rules, (key) => (cellsByKey.get(key) || []).map(valueOf), (key) => byKey.get(key)?.type);
+	for (const [key, cells] of cellsByKey) {
+		const column = byKey.get(key);
+		for (const cell of cells) paintStyle(cell, cellStyle(rules, context, column, valueOf(cell)));
+	}
+}
+
+function paintStyle(cell, style) {
+	if (!style) return;
+	cell.classList.add("conditional-format");
+	if (style.fill) cell.style.backgroundColor = style.fill;
+	if (style.text) cell.style.color = themedText(style.text);
+	// A pale fill needs dark text, whichever theme the page is in.
+	else if (style.fill) cell.classList.add("on-pale-fill");
+	if (style.bar) paintBar(cell, style.bar);
+	if (style.icon) paintIcon(cell, style.icon);
 }
 
 // paintBar draws a data bar behind the value. The bar is a custom property the
@@ -163,7 +189,9 @@ function saveRules(rules) {
 	if (refuseEdit("format")) return false;
 	state.conditionalFormats = rules;
 	actions.persistWorkbook();
-	actions.renderVirtualRows(true);
+	// A pivot is drawn whole, so it is drawn again with the new colours.
+	if (state.pivotResult) actions.render();
+	else actions.renderVirtualRows(true);
 	renderRuleList();
 	return true;
 }
@@ -176,8 +204,8 @@ function option(value, label) {
 }
 
 export function openConditionalFormatPanel() {
-	if (!state.page || state.pivotResult) {
-		actions.showToast(state.pivotResult ? "Conditional formatting applies to the data view, not a pivot" : "Open a table first");
+	if (!state.page) {
+		actions.showToast("Open a table first");
 		return;
 	}
 	if (refuseEdit("format")) return;

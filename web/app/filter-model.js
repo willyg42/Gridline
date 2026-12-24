@@ -103,14 +103,16 @@ export function inputTypeFor(columnType, operator) {
 
 // parseFilterNumber reads a typed amount as a spreadsheet would: separators,
 // currency signs and spaces are ignored, a trailing % divides by 100, and
-// brackets mean a negative. It returns the number as text for the query, or
-// null when the text is not a number.
-export function parseFilterNumber(text) {
+// brackets mean a negative. In a percent column every number is a percentage,
+// as when typing into a percent cell, so 22 and 22% both mean 0.22. It returns
+// the number as text for the query, or null when the text is not a number.
+export function parseFilterNumber(text, columnType = "") {
 	let value = String(text ?? "").trim().replace(/[\s,$€£¥]/g, "");
 	let negative = false;
 	if (/^\(.*\)$/.test(value)) { negative = true; value = value.slice(1, -1); }
-	const percent = value.endsWith("%");
-	if (percent) value = value.slice(0, -1);
+	const typedPercent = value.endsWith("%");
+	if (typedPercent) value = value.slice(0, -1);
+	const percent = typedPercent || columnType === "percent";
 	if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(value)) return null;
 	let number = Number(value) * (negative ? -1 : 1);
 	if (percent) number = Number((number / 100).toPrecision(15));
@@ -142,19 +144,57 @@ export function valueLabelFor(operator) {
 }
 
 export function filterHint(columnType, operator) {
-	if (columnType === "percent") return "Type a percentage such as 20.5%, or its decimal, 0.205.";
+	if (columnType === "percent") return "Type a percentage such as 20.5 or 20.5%.";
 	return operator === "in_list" ? "Separate up to 50 values with commas." : "Filters run against the full dataset in Snowflake.";
+}
+
+// relativeDateSpan is the first and last day a relative date condition
+// covers, counted from `today` as the warehouse does (weeks start on Monday),
+// so a chip can say which dates "Last quarter" means. Dates are UTC midnights.
+export function relativeDateSpan(operator, today = new Date()) {
+	const day = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()));
+	const at = (year, month, date) => new Date(Date.UTC(year, month, date));
+	const y = day.getUTCFullYear();
+	const m = day.getUTCMonth();
+	const d = day.getUTCDate();
+	const monday = d - ((day.getUTCDay() + 6) % 7);
+	const quarter = m - (m % 3);
+	switch (operator) {
+		case "today": return [day, day];
+		case "yesterday": return [at(y, m, d - 1), at(y, m, d - 1)];
+		case "this_week": return [at(y, m, monday), at(y, m, monday + 6)];
+		case "last_week": return [at(y, m, monday - 7), at(y, m, monday - 1)];
+		case "this_month": return [at(y, m, 1), at(y, m + 1, 0)];
+		case "last_month": return [at(y, m - 1, 1), at(y, m, 0)];
+		case "this_quarter": return [at(y, quarter, 1), at(y, quarter + 3, 0)];
+		case "last_quarter": return [at(y, quarter - 3, 1), at(y, quarter, 0)];
+		case "this_year": return [at(y, 0, 1), at(y, 11, 31)];
+		case "last_year": return [at(y - 1, 0, 1), at(y - 1, 11, 31)];
+		case "year_to_date": return [at(y, 0, 1), day];
+		default: return null;
+	}
+}
+
+// spanText reads a span as "Jul 1 – Sep 30, 2026", or one date for one day.
+function spanText([start, end]) {
+	const short = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+	const full = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+	if (start.getTime() === end.getTime()) return full.format(start);
+	return `${start.getUTCFullYear() === end.getUTCFullYear() ? short.format(start) : full.format(start)} – ${full.format(end)}`;
 }
 
 // describeFilter is the text of a condition's chip, such as "Region Equals Central".
 // The column is optional: a column that no longer exists is shown by its key.
-export function describeFilter(filter, column) {
+// A relative date says which dates it covers today: "Last quarter (Jul 1 – Sep 30, 2026)".
+export function describeFilter(filter, column, today = new Date()) {
 	const shown = (entry) => (numericTypes.includes(column?.type) ? chipNumberText(entry, column.type) : entry);
 	let value = filterUsesRangeInput(filter.operator) ? `${shown(filter.value)} and ${shown(filter.valueTo)}` : filterNeedsValue(filter.operator) ? shown(filter.value) : "";
 	if (filter.operator === "in_list") {
 		const values = listValues(filter).map((entry) => valueText(entry, column?.type));
 		value = values.length > 3 ? `${values.length} values` : values.join(", ");
 	}
+	const span = relativeDateSpan(filter.operator, today);
+	if (span) value = `(${spanText(span)})`;
 	return `${column?.label || filter.column} ${operatorLabel(column?.type, filter.operator)}${value ? ` ${value}` : ""}`;
 }
 

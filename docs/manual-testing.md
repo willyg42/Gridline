@@ -349,6 +349,11 @@ happen. Anything else is a finding.
   with their own codes. Type a value that no pattern fits beside another row:
   the hint says so and Add column does nothing. Clear it and Add column adds
   the calculated column, filled the same way for every row.
+- Add `=IF([Net sales] > 30000, "High", "Low")` and leave Type as Number: the
+  words sit on the left. The heading has fx and ⌁; ⌁ opens Filter on that
+  column. Type a formula in a new column's settings and press Escape from the
+  name: the settings stay open and say a second Escape discards it; the second
+  closes them. An untouched dialog closes on the first Escape.
 
 ### 4.5 Sort, filter, search, find, go to
 
@@ -384,7 +389,11 @@ happen. Anything else is a finding.
   cost.
 - Conditional formatting: a top N or color scale rule on a table with more
   rows than are loaded colors against the whole table (sort the column to
-  check the top N cutoff), and changes when a filter is added.
+  check the top N cutoff), and changes when a filter is added. Net sales
+  greater than or equal to 30000 colors a row of exactly $30,000.00.
+- On a pivot of Region by month, ◧ lists the pivot's values. A color scale on
+  Sum of Net sales colors every month's cells from red to green and leaves the
+  Grand total row and column plain; the data worksheet has no colors.
 - Data bars on Net sales: bars grow with the value, start at zero, keep showing
   on the hovered row and the active cell, and are measured against the whole
   table (the largest loaded value need not fill the cell). With negative
@@ -443,6 +452,9 @@ happen. Anything else is a finding.
   keeps the combinations it meets; a filter on a hidden column narrows the rows
   before grouping. Turning Unique off drops sorts and filters on Rows and shows
   every row with the same columns.
+- Filter Labor % Less than `22` (no sign): the chip reads Less than 22% and
+  the rows match `22%`. Filter Business date Last quarter: the chip names the
+  quarter's first and last day.
 
 ### 4.6 Pivots and charts
 
@@ -496,6 +508,7 @@ happen. Anything else is a finding.
   Status in place of Region: the statuses are not sorted by value.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
+  **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.

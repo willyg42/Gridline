@@ -229,6 +229,24 @@ export function renderPivotPending() {
 	elements.pivotButton.classList.add("active");
 }
 
+// The pivot's values as conditional formatting sees them: one column per
+// value, named as its heading, of the type its cells show. Set by each render.
+let ruleColumns = [];
+export const pivotRuleColumns = () => ruleColumns;
+// setPivotRuleColumns is the render's record, and lets tests stand one in.
+export function setPivotRuleColumns(columns) {
+	ruleColumns = columns;
+}
+export const pivotRuleKey = (aggregateKey) => `pivot:${aggregateKey}`;
+
+// ruleType is how a value's cells read: a share or comparison as a percent,
+// otherwise its own format or the field's type.
+function ruleType(measure, type) {
+	if (measure.showAs && measure.showAs !== "normal" && !timeKinds.includes(measure.showAs) && !varianceChoice(measure).variance) return "percent";
+	const chosen = measureFormat(measure)?.numberFormat;
+	return ["currency", "number", "percent"].includes(chosen) ? chosen : type;
+}
+
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
@@ -297,6 +315,10 @@ export function renderPivotGrid() {
 	// A value given its own name is shown by that name alone ("MoM %"); its
 	// settings still say how it is worked out.
 	const heading = (measure, key) => (measureName(measure.name) ? valueLabel(measure, key) : `${valueLabel(measure, key)}${showLabel(measure) ? ` (${showLabel(measure)})` : ""}`);
+	setPivotRuleColumns(matrix.measures.map((measure) => {
+		const key = matrix.aggregateKey(measure);
+		return { key: pivotRuleKey(key), label: heading(measure, key), type: ruleType(measure, typeOf(key)) };
+	}));
 	const header = document.createElement("tr");
 	const corner = document.createElement("th");
 	corner.className = "row-number";
@@ -373,6 +395,8 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = "pivot-value";
 				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
+				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
+				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key);
 				if (source && node.leaf) {
 					cell.title = "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
@@ -386,6 +410,8 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: rowsOnly && timeSeries && node.leaf ? () => timeSeries.compute(measure.showAs, node, matrix.columns[0], key) : undefined });
+				// With no column field these are the pivot's values themselves.
+				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key);
 				if (total && node.leaf) cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 				row.append(cell);
 			}

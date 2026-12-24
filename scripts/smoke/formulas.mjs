@@ -89,6 +89,19 @@ export async function run(page, baseUrl) {
 		await fill("average TICKET", "=[Transactions] * 2");
 		await page.eval("$('calculatedColumnForm').requestSubmit(); true");
 		await page.until("/already exists/.test($('calculatedColumnHint').textContent)", "the duplicate name to be refused");
+		// Escape does not throw a typed formula away on its own: the first one
+		// says so, a second closes.
+		await page.eval("$('calculatedColumnName').focus(); pressKey('Escape'); true");
+		await page.until("$('calculatedColumnDialog').open && /Esc again/.test($('calculatedColumnHint').textContent)", "the first Escape to keep the typed formula");
+		await page.eval("pressKey('Escape'); true");
+		await page.until("!$('calculatedColumnDialog').open", "a second Escape to close the dialog");
+		await open();
+		await page.until("$('calculatedColumnDialog').open", "the dialog to reopen");
+		await page.eval("pressKey('Escape'); true");
+		await page.until("!$('calculatedColumnDialog').open", "Escape to close an untouched dialog at once");
+		await open();
+		await page.until("$('calculatedColumnDialog').open", "the dialog to reopen");
+		await fill("Spare", "=[Transactions] * 3");
 		await page.eval("$('cancelCalculatedColumnButton').click(); true");
 		await page.until("!$('calculatedColumnDialog').open", "Cancel to close the dialog");
 		// Editing reopens the saved definition; saving updates the column in place.
@@ -213,7 +226,9 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('calculatedColumnDialog').open && $('cellReference').value === 'B3' && $('calculatedColumnFormula').value.includes('Net sales')"), "cells can be selected while the settings are open");
 		await page.eval("$('calculatedColumnName').focus(); true");
 		await page.press("Escape");
-		await page.until("!$('calculatedColumnDialog').open && !document.querySelector('.ref-highlight') && !document.body.classList.contains('panel-docked')", "Escape to close them and give the grid its room back");
+		await page.until("$('calculatedColumnDialog').open && /Esc again/.test($('calculatedColumnHint').textContent)", "the first Escape to keep what was typed");
+		await page.press("Escape");
+		await page.until("!$('calculatedColumnDialog').open && !document.querySelector('.ref-highlight') && !document.body.classList.contains('panel-docked')", "a second Escape to close them and give the grid its room back");
 		assert(await page.eval("document.activeElement !== document.body"), "focus lands on a control");
 	});
 

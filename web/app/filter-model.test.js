@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	describeFilter, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
+	describeFilter, relativeDateSpan, filterGroupKeys, filterHint, filterNeedsValue, filterOperators, filterUsesRangeInput, groupLogic, groupedFilters,
 	hasSameFilter, inputTypeFor, parseFilterNumber, filterValueText, nextFilterGroup, normalizedFilter, operatorLabel, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 
@@ -109,8 +109,8 @@ test("the value is labelled Days for a relative range", () => {
 });
 
 test("hints explain percentages and lists, otherwise where the filter runs", () => {
-	assert.match(filterHint("percent", "equals"), /0\.205/);
-	assert.match(filterHint("percent", "in_list"), /0\.205/, "the percent hint wins over the list hint");
+	assert.match(filterHint("percent", "equals"), /20\.5 or 20\.5%/);
+	assert.match(filterHint("percent", "in_list"), /20\.5 or 20\.5%/, "the percent hint wins over the list hint");
 	assert.match(filterHint("text", "in_list"), /up to 50 values/);
 	assert.match(filterHint("text", "equals"), /full dataset in Snowflake/);
 });
@@ -184,6 +184,11 @@ test("typed amounts and percentages are read as a spreadsheet reads them", () =>
 	assert.equal(parseFilterNumber("-7"), "-7");
 	assert.equal(parseFilterNumber("1e3"), "1000");
 	for (const bad of ["", "abc", "1.2.3", "%", "12a"]) assert.equal(parseFilterNumber(bad), null, bad);
+	// In a percent column a number is a percentage, with or without its sign.
+	assert.equal(parseFilterNumber("22", "percent"), "0.22");
+	assert.equal(parseFilterNumber("22%", "percent"), "0.22");
+	assert.equal(parseFilterNumber("20.5", "percent"), "0.205");
+	assert.equal(parseFilterNumber("22", "number"), "22");
 });
 
 test("a percent condition reads in percent in its chip and box", () => {
@@ -192,4 +197,22 @@ test("a percent condition reads in percent in its chip and box", () => {
 	assert.equal(filterValueText("1250", "currency"), "1250");
 	assert.equal(describeFilter({ column: "labor_pct", operator: "greater_than", value: "0.3" }, { key: "labor_pct", label: "Labor %", type: "percent" }), "Labor % Greater than 30%");
 	assert.equal(describeFilter({ column: "labor_pct", operator: "between", value: "0.2", valueTo: "0.25" }, { key: "labor_pct", label: "Labor %", type: "percent" }), "Labor % Between 20% and 25%");
+});
+
+test("a relative date chip says which dates it covers today", () => {
+	const today = new Date(2026, 11, 23); // a Wednesday
+	const iso = (span) => span.map((date) => date.toISOString().slice(0, 10));
+	assert.deepEqual(iso(relativeDateSpan("last_quarter", today)), ["2026-07-01", "2026-09-30"]);
+	assert.deepEqual(iso(relativeDateSpan("this_quarter", today)), ["2026-10-01", "2026-12-31"]);
+	assert.deepEqual(iso(relativeDateSpan("this_week", today)), ["2026-12-21", "2026-12-27"], "weeks start on Monday");
+	assert.deepEqual(iso(relativeDateSpan("last_week", today)), ["2026-12-14", "2026-12-20"]);
+	assert.deepEqual(iso(relativeDateSpan("last_month", new Date(2026, 0, 15))), ["2025-12-01", "2025-12-31"], "January's last month is in the year before");
+	assert.deepEqual(iso(relativeDateSpan("last_quarter", new Date(2026, 1, 1))), ["2025-10-01", "2025-12-31"]);
+	assert.deepEqual(iso(relativeDateSpan("year_to_date", today)), ["2026-01-01", "2026-12-23"]);
+	assert.equal(relativeDateSpan("equals", today), null);
+	const column = { label: "Business date", type: "date" };
+	assert.equal(describeFilter({ column: "d", operator: "last_quarter" }, column, today), "Business date Last quarter (Jul 1 – Sep 30, 2026)");
+	assert.equal(describeFilter({ column: "d", operator: "yesterday" }, column, today), "Business date Yesterday (Dec 22, 2026)");
+	assert.equal(describeFilter({ column: "d", operator: "last_month" }, column, new Date(2026, 0, 15)), "Business date Last month (Dec 1 – Dec 31, 2025)");
+	assert.equal(describeFilter({ column: "d", operator: "last_year" }, column, today), "Business date Last year (Jan 1 – Dec 31, 2025)");
 });
