@@ -308,6 +308,36 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 	return WholePeriods{Kept: kept}
 }
 
+// Partial says whether a period of `field` (a week, month, quarter or year,
+// labelled by its first day, "2025-10-01") is partial: before the first whole
+// period of its date or after the last.
+func (periods WholePeriods) Partial(field, day string) bool {
+	column, bucket := SplitDimension(field)
+	if !wholePeriodNames[strings.ToLower(bucket)] || day == "" {
+		return false
+	}
+	for _, period := range periods.Kept {
+		if strings.EqualFold(period.Column, column) {
+			return day < period.First || day > period.Last
+		}
+	}
+	return false
+}
+
+// Of is the whole periods of `field`'s date, when it has them.
+func (periods WholePeriods) Of(field string) (WholePeriod, bool) {
+	column, bucket := SplitDimension(field)
+	if !wholePeriodNames[strings.ToLower(bucket)] {
+		return WholePeriod{}, false
+	}
+	for _, period := range periods.Kept {
+		if strings.EqualFold(period.Column, column) {
+			return period, true
+		}
+	}
+	return WholePeriod{}, false
+}
+
 // Filters are the date filters that keep only the whole periods, in one group
 // of their own joined to the rest by AND.
 func (periods WholePeriods) Filters() []Filter {

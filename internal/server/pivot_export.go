@@ -127,7 +127,7 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 		stream, err := exporter.OpenExport(ctx, ticket.Spec, ticket.RowLimit)
 		return stream, nil, err
 	}
-	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket)
+	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket, false)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -138,7 +138,9 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 // foldWholePeriods turns "leave out partial periods" into filters on the
 // pivot (and on a compared table, by its own date), worked out from the data
 // as it is now, so every summary of one file covers the same periods.
-func (app application) foldWholePeriods(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportTicket, [][2]string, error) {
+// With markPartial (an Excel file, which marks them), the partial periods a
+// pivot keeps are found too.
+func (app application) foldWholePeriods(ctx context.Context, provider any, ticket model.ExportTicket, markPartial bool) (model.ExportTicket, [][2]string, error) {
 	spec := *ticket.Pivot
 	var compare *model.PivotSpec
 	if ticket.PivotOptions.Compare != nil {
@@ -164,6 +166,19 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 			compare.PivotFilters = append(append([]model.Filter(nil), compare.PivotFilters...), comparedFilters(spec, *compare, periods.Filters())...)
 			if err := model.ValidatePivotSpec(compare); err != nil {
 				return ticket, nil, err
+			}
+		}
+	}
+	if markPartial && !ticket.PivotOptions.WholePeriods && len(model.PivotSpans(spec)) > 0 {
+		// Partial periods kept are marked as the pivot marks them.
+		periods, err := wholePeriodsOf(ctx, provider, spec)
+		switch {
+		case err != nil:
+			app.logger.Debug("export leaves partial periods unmarked", "error", err)
+		case !periods.None && len(periods.Kept) > 0:
+			ticket.Partial = &periods
+			if text := partialPeriodsText(periods); text != "" {
+				notes = append(notes, [2]string{"Partial periods", text})
 			}
 		}
 	}
@@ -234,6 +249,23 @@ func wholePeriodsText(periods model.WholePeriods) string {
 		parts = append(parts, fmt.Sprintf("whole %ss only, %s to %s", period.Period, period.First, period.Last))
 	}
 	return "left out: " + strings.Join(parts, "; ")
+}
+
+// partialPeriodsText says which periods a file keeps that the data covers
+// only in part: "kept and marked (partial): months before 2025-11-01 or after
+// 2026-09-30". Empty when every period is whole.
+func partialPeriodsText(periods model.WholePeriods) string {
+	parts := make([]string, 0, len(periods.Kept))
+	for _, period := range periods.Kept {
+		if period.First == "" || period.Last == "" {
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%ss before %s or after %s", period.Period, period.First, period.Last))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "kept and marked (partial), as the pivot marks them: " + strings.Join(parts, "; ") + " cover part of their period, so they are not comparable with a whole period's target"
 }
 
 // valueColumnsExport writes the value columns a pivot shows instead of the

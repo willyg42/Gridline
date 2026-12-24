@@ -1102,7 +1102,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   pivot's filters and ranking apply. The file matches the
   pivot as shown: with **Leave out partial periods** on, the same partial weeks
   or months are left out (worked out again each time the file is written, so a
-  scheduled file follows new data); each value has its own column with the
+  scheduled file follows new data). With it off, the partial periods kept are
+  marked as the pivot marks them: an Excel file shows "Oct 2025 (partial)"
+  (the labels stay dates), "Q4 2025 (partial)" and "Oct 2026 (partial)" in
+  a heading, and its Provenance sheet says which periods are partial. Each value has its own column with the
   pivot's heading, even one summary shown twice; and a value shown as a
   difference, a % difference or a % of another value is written that way, a
   percentage as a fraction (0.925 for 92.5%). Other ways of showing a value,

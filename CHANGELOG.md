@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot's Excel file marks the partial periods it keeps, as the pivot does:
+  "Oct 2025 (partial)" down the side (still a date) or in a heading, and a
+  Provenance line saying which periods are partial. Before this, a partial
+  month's 13.2% attainment read like a real miss.
 - On a pivot, the toolbar's number format menu and decimal buttons work: they
   format every value under the selection at once (Net sales and Target sales
   in Millions together), with no new query, and Ctrl+Z and Ctrl+Y undo and

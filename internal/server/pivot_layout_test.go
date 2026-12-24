@@ -115,3 +115,63 @@ func TestAPivotIsLaidOutWithItsTotals(t *testing.T) {
 		t.Errorf("with the totals off, only the rows of cells (West in January has two statuses): %d rows, %d columns", len(bare.Rows), len(bare.Header))
 	}
 }
+
+func TestPartialPeriodsKeptAreMarkedAsThePivotMarksThem(t *testing.T) {
+	column := func(header, kind string) model.ExportColumn { return model.ExportColumn{Header: header, Type: kind} }
+	periods := &model.WholePeriods{Kept: []model.WholePeriod{{Column: "business_date", Period: "month", First: "2026-01-01", Last: "2026-01-31"}}}
+	// Months down the side: dates, marked by their column's format.
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"business_date@month"}}, Partial: periods}
+	leaf := &pivotLines{columns: []model.ExportColumn{column("Month", "date"), column("Sales", "currency")}, lines: [][]any{{"2026-01-01", 1.0}, {"2026-02-01", 2.0}}}
+	none := func(int, bool) *pivotLines { return nil }
+	laid := buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 {
+			return leaf
+		}
+		return none(rows, columns)
+	}, 1)
+	if got := laid.Header[0].Format; got != `[<46023]mmm yyyy" (partial)";[>46053]mmm yyyy" (partial)";mmm yyyy` {
+		t.Errorf("the month column marks the months outside January: %s", got)
+	}
+	if laid.Rows[1][0] != "2026-02-01" {
+		t.Errorf("the label stays a date: %v", laid.Rows[1][0])
+	}
+	// Quarters down the side are text: the partial ones say so.
+	ticket.Pivot.Rows = []string{"business_date@quarter"}
+	ticket.Partial = &model.WholePeriods{Kept: []model.WholePeriod{{Column: "business_date", Period: "quarter", First: "2026-01-01", Last: "2026-03-31"}}}
+	leaf.lines = [][]any{{"2025-10-01", 1.0}, {"2026-01-01", 2.0}}
+	laid = buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 {
+			return leaf
+		}
+		return nil
+	}, 1)
+	if laid.Rows[0][0] != "Q4 2025 (partial)" || laid.Rows[1][0] != "Q1 2026" {
+		t.Errorf("quarters: %v, %v", laid.Rows[0][0], laid.Rows[1][0])
+	}
+	// Months across: the heading says it.
+	ticket = model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}, Partial: periods}
+	leaf = &pivotLines{columns: []model.ExportColumn{column("Region", "text"), column("Month", "date"), column("Sales", "currency")}, lines: [][]any{{"West", "2026-01-01", 1.0}, {"West", "2026-02-01", 2.0}}}
+	laid = buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return leaf
+		}
+		return nil
+	}, 1)
+	headers := []string{}
+	for _, header := range laid.Header {
+		headers = append(headers, header.Header)
+	}
+	if strings.Join(headers, "|") != "Region|Jan 2026|Feb 2026 (partial)|Total" {
+		t.Errorf("headings: %v", headers)
+	}
+}
+
+func TestPartialPeriodsTextSaysWhatIsKept(t *testing.T) {
+	text := partialPeriodsText(model.WholePeriods{Kept: []model.WholePeriod{{Column: "d", Period: "month", First: "2025-11-01", Last: "2026-09-30"}}})
+	if !strings.Contains(text, "months before 2025-11-01 or after 2026-09-30") || !strings.Contains(text, "(partial)") {
+		t.Fatalf("text = %q", text)
+	}
+	if partialPeriodsText(model.WholePeriods{}) != "" {
+		t.Fatal("nothing partial, no text")
+	}
+}

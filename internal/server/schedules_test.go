@@ -327,8 +327,10 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	if strings.Count(targetsSheet, ">Total<") < 2 || strings.Count(targetsSheet, ">Grand total<") != 1 || !strings.Contains(parts["xl/worksheets/sheet1.xml"], ">Grand total<") {
 		t.Errorf("each pivot sheet has its subtotals and a grand total: %s", targetsSheet)
 	}
-	if !strings.Contains(parts["xl/styles.xml"], `formatCode="mmm yyyy"`) {
-		t.Errorf("months are shown as months: %s", parts["xl/styles.xml"])
+	// Months are shown as months; the demo's first and last months are
+	// partial, and the format marks them so, as the pivot does.
+	if !strings.Contains(parts["xl/styles.xml"], `;mmm yyyy"/>`) || !strings.Contains(parts["xl/styles.xml"], `mmm yyyy&#34; (partial)&#34;`) {
+		t.Errorf("months are shown as months, the partial ones marked: %s", parts["xl/styles.xml"])
 	}
 	provenance := parts["xl/worksheets/sheet3.xml"]
 	if strings.Count(provenance, ">Sheet<") != 2 || !strings.Contains(provenance, "DEMO.PUBLIC.SALES_TARGETS") || !strings.Contains(provenance, demoSource) {

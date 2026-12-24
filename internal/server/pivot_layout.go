@@ -43,7 +43,7 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	if format != "xlsx" || ticket.Pivot == nil {
 		return app.openTicketStream(ctx, provider, ticket)
 	}
-	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket)
+	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket, true)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -451,9 +451,17 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	// The header: the row fields, then a column for each value under each
 	// column, then the totals.
 	valueColumns := leaf.columns[rowCount+columnCount:]
+	partial := func(label any, field string) bool {
+		day, ok := labelDay(label)
+		return ok && ticket.Partial != nil && ticket.Partial.Partial(field, day)
+	}
 	var header []model.ExportColumn
 	for index := 0; index < rowCount; index++ {
-		header = append(header, labelColumn(leaf.columns[index], rowFields[index]))
+		column := labelColumn(leaf.columns[index], rowFields[index])
+		if ticket.Partial != nil {
+			column.Format = partialDateFormat(column, *ticket.Partial, rowFields[index])
+		}
+		header = append(header, column)
 	}
 	named := func(prefix string, value model.ExportColumn) model.ExportColumn {
 		if values > 1 || prefix == "" {
@@ -470,6 +478,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			parts := make([]string, len(tuple))
 			for index, label := range tuple {
 				parts[index] = periodLabel(label, columnFields[index])
+				if partial(label, columnFields[index]) {
+					parts[index] += " (partial)"
+				}
 			}
 			for _, value := range valueColumns {
 				header = append(header, named(strings.Join(parts, " · "), value))
@@ -494,7 +505,13 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			return value
 		}
 		for index := 0; index < rowCount && index < len(labels); index++ {
-			row[index] = mark(labelValue(labels[index], rowFields[index]))
+			value := labelValue(labels[index], rowFields[index])
+			// A period held as text (Q4 2025) says it is partial in its text; one
+			// held as a date says so in its column's format.
+			if text, isText := value.(string); isText && header[index].Type == "text" && partial(labels[index], rowFields[index]) {
+				value = text + " (partial)"
+			}
+			row[index] = mark(value)
 		}
 		switch {
 		case depth == 0 && rowCount > 0:
@@ -579,6 +596,28 @@ func labelColumn(column model.ExportColumn, field string) model.ExportColumn {
 		return column
 	}
 	return model.ExportColumn{Header: column.Header, Type: "text"}
+}
+
+// partialDateFormat is a date label column's format that marks its partial
+// periods, the dates before the first whole period or after the last:
+// `[<45962]mmm yyyy" (partial)";[>46295]mmm yyyy" (partial)";mmm yyyy`. The
+// labels stay dates, so they sort and filter as dates. A column with no
+// whole periods of its own keeps its format.
+func partialDateFormat(column model.ExportColumn, periods model.WholePeriods, field string) string {
+	period, ok := periods.Of(field)
+	if column.Type != "date" || column.Format == "" || !ok {
+		return column.Format
+	}
+	first, firstErr := time.Parse(time.DateOnly, period.First)
+	last, lastErr := time.Parse(time.DateOnly, period.Last)
+	if firstErr != nil || lastErr != nil {
+		return column.Format
+	}
+	serial := func(day time.Time) int {
+		return int(day.Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)).Hours() / 24)
+	}
+	marked := column.Format + `" (partial)"`
+	return fmt.Sprintf("[<%d]%s;[>%d]%s;%s", serial(first), marked, serial(last), marked, column.Format)
 }
 
 // labelValue is a row label as its column holds it.
