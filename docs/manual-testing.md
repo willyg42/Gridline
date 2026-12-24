@@ -711,6 +711,9 @@ happen. Anything else is a finding.
 - Select a pivot value, focus the Number format menu and press ArrowDown three
   times, then click the value and press Ctrl+Z: the format before the menu
   comes back in one step.
+- On a blank sheet named Worksheet 2 type 100, 200 and 50 in A1:A3 and
+  `=SUM('Worksheet 2'!A:A)` in A4: A4 shows `#CYCLE!`, and
+  `=SUM('Worksheet 2'!A1:A3)` in A5 shows 350.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

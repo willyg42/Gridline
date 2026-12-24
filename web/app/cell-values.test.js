@@ -139,6 +139,23 @@ test("a cell shows its stored value, then its formula, then its row", () => {
 	assert.equal(values.getCellValue(0, 1), "#REF!", "a reference to a cell that is not loaded is an error");
 });
 
+test("a formula naming the blank sheet it is on reads it as its own, so it cannot count itself", () => {
+	setUp();
+	state.activeWorksheetId = "targets";
+	state.worksheets = [{ id: "targets", name: "Targets", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "gridline:sheet" }] }];
+	state.page.rows = [{ net: 100 }, { net: 200 }, { net: 50 }];
+	state.formulas[`c${sep}net`] = values.createFormulaRecord("=SUM(Targets!A101:A103)");
+	assert.equal(values.getCellValue(2, 0), "#CYCLE!", "a formula inside the range it reads through its own sheet's name");
+	setUp();
+	state.activeWorksheetId = "targets";
+	state.worksheets = [{ id: "targets", name: "Targets", activeObjectId: "t", objects: [{ id: "t", type: "connectedTable", source: "gridline:sheet" }] }];
+	state.page.rows = [{ net: 100 }, { net: 200 }, { net: 50 }];
+	state.formulas[`c${sep}other`] = values.createFormulaRecord("=SUM('Targets'!A101:A103)");
+	assert.equal(values.getCellValue(2, 1), 350, "a range beside it is read as usual");
+	state.worksheets = [];
+	state.activeWorksheetId = "";
+});
+
 test("a formula result is remembered until the cache is cleared", () => {
 	setUp();
 	state.formulas[`b${sep}net`] = values.createFormulaRecord("=A101+A103");
