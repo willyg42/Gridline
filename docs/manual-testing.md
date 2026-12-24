@@ -487,6 +487,10 @@ happen. Anything else is a finding.
   redo brings it back; a reload keeps it; on a table with a row key, sorting keeps it on its row. The
   right-click menu offers Edit note… and Delete note. Go To Special, Notes
   selects it.
+- Quick repeats: press Ctrl+Enter on a note, then at once Down and Shift+F2,
+  type and Ctrl+Enter again: both cells have notes. On the billion-row demo,
+  Apply a pivot, Cancel the question, Apply again at once and Continue: the
+  pivot is built.
 - Note owners and status: write notes on three cells, one owned by Priya, one
   by Sam marked Done, one with no owner. The done corner is grey; pointing at
   Priya's shows "Priya · Open". The owner box offers Priya and Sam. **All

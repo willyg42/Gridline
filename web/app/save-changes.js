@@ -2,6 +2,7 @@
 // replaced while it holds work that is not in any file. It resolves to "save",
 // "discard" or "cancel"; Escape and closing the dialog count as cancel.
 import { elements } from "./elements.js";
+import { nextClose } from "./dialog-close.js";
 
 export function askToSaveChanges(action) {
 	const dialog = elements.saveChangesDialog;
@@ -11,10 +12,10 @@ export function askToSaveChanges(action) {
 		const choose = (value) => () => { answer = value; dialog.close(); };
 		const buttons = [[elements.saveChangesSave, choose("save")], [elements.saveChangesDiscard, choose("discard")], [elements.saveChangesCancel, choose("cancel")]];
 		for (const [button, handler] of buttons) button.addEventListener("click", handler);
-		dialog.addEventListener("close", () => {
+		nextClose(dialog).then(() => {
 			for (const [button, handler] of buttons) button.removeEventListener("click", handler);
 			resolve(answer);
-		}, { once: true });
+		});
 		dialog.showModal();
 		elements.saveChangesSave.focus();
 	});

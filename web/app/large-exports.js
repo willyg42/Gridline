@@ -3,6 +3,7 @@
 // server, so the list survives a reload; it is polled only while one is
 // preparing. Wording and API calls are in large-export-client.js.
 import { elements } from "./elements.js";
+import { nextClose } from "./dialog-close.js";
 import { setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -43,10 +44,10 @@ export function chooseExport(format, pivotShowing) {
 			button.addEventListener("click", listener);
 			return [button, listener];
 		});
-		dialog.addEventListener("close", () => {
+		nextClose(dialog).then(() => {
 			for (const [button, listener] of listeners) button.removeEventListener("click", listener);
 			resolve(answer);
-		}, { once: true });
+		});
 		dialog.showModal();
 		elements.largeExportChoicePrepare.focus();
 	});

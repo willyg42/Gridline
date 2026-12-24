@@ -14,8 +14,9 @@ function setUp() {
 	const dialog = {
 		open: false,
 		showModal() { this.open = true; },
-		close() { this.open = false; onClose?.(); onClose = null; },
+		close() { this.open = false; onClose?.(); },
 		addEventListener(type, handler) { if (type === "close") onClose = handler; },
+		removeEventListener(type, handler) { if (type === "close" && onClose === handler) onClose = null; },
 	};
 	Object.assign(elements, { saveChangesDialog: dialog, saveChangesMessage: { textContent: "" }, saveChangesSave: button(), saveChangesDiscard: button(), saveChangesCancel: button() });
 	return dialog;

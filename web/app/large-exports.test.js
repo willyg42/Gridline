@@ -27,8 +27,9 @@ function exportServer(jobs) {
 function fakeDialog() {
 	const dialog = { open: false, listeners: [] };
 	dialog.showModal = () => { dialog.open = true; };
-	dialog.close = () => { dialog.open = false; for (const listener of dialog.listeners.splice(0)) listener(); };
+	dialog.close = () => { dialog.open = false; for (const listener of [...dialog.listeners]) listener(); };
 	dialog.addEventListener = (_name, listener) => dialog.listeners.push(listener);
+	dialog.removeEventListener = (_name, listener) => { dialog.listeners = dialog.listeners.filter((item) => item !== listener); };
 	return dialog;
 }
 

@@ -26,7 +26,14 @@ export async function run(page, baseUrl) {
 			await page.eval("$('applyPivotButton').click(); true");
 			await page.until("$('scanDialog').open", "the question again");
 			await page.eval("$('scanDialogConfirm').click(); true");
-			await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot after Continue");
+			try {
+				// A pivot of the whole billion-row demo table; a busy runner can take a while.
+				await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot after Continue", 20000);
+			} catch (error) {
+				// Say where it stopped, so a failure here explains itself.
+				const seen = await page.eval("(async () => { const { state } = await import('/app/state.js'); return JSON.stringify({ rows: state.pivot?.rows, draft: state.pivotDraft?.rows, result: Boolean(state.pivotResult), loading: Boolean(state.pivotController && !state.pivotController.signal.aborted), banner: $('pivotBanner').hidden ? null : $('pivotBanner').textContent.trim(), head: $('gridHead').textContent.slice(0, 80), dialog: $('scanDialog').open, sheet: state.activeWorksheetId, body: $('gridBody').textContent.trim().slice(0, 120) }); })()");
+				throw new Error(`${error.message}; ${seen}`);
+			}
 			// Changing the pivot does not ask again.
 			await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Column")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
 			await page.until("$('gridHead').textContent.includes('Total') && !$('scanDialog').open", "the changed pivot, with no question");

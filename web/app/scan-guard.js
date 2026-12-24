@@ -4,6 +4,7 @@
 // kind are kept, in the tab's session storage. Callers ask only when there is a question, so the common case (a table
 // that is not large) stays synchronous.
 import { elements } from "./elements.js";
+import { nextClose } from "./dialog-close.js";
 import { state } from "./state.js";
 import { scanApprovalKey, scanApprovedFor, scanConfirmation, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
@@ -62,13 +63,14 @@ export async function askLargeScan(question) {
 	elements.scanDialogText.textContent = question.text;
 	elements.scanDialogConfirm.textContent = question.confirm;
 	if (elements.scanDialogAll) elements.scanDialogAll.checked = false;
-	const answer = await new Promise((resolve) => {
-		const onClose = () => { dialog.removeEventListener("close", onClose); resolve(dialog.returnValue === "confirm"); };
-		dialog.returnValue = "";
-		dialog.addEventListener("close", onClose);
-		dialog.showModal();
-		elements.scanDialogConfirm.focus();
-	});
+	// Asked again right after a Cancel, the first question's close is still to
+	// come; it is not this one's answer.
+	dialog.returnValue = "";
+	const closed = nextClose(dialog);
+	dialog.showModal();
+	elements.scanDialogConfirm.focus();
+	await closed;
+	const answer = dialog.returnValue === "confirm";
 	if (answer) {
 		approvals().add(scanApprovalKey(state.source, question.what, Boolean(elements.scanDialogAll?.checked)));
 		keepApprovals();
