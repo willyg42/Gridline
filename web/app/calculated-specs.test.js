@@ -39,3 +39,12 @@ test("whole columns of a blank sheet are sent as the rows in use", () => {
 	assert.match(sheetRangeProblem("=XLOOKUP([Region], Data!A:A, Data!B:B)", [quotas, data]), /shows a table/);
 	assert.equal(boundedSheetExpression(`="Quotas!A:A" & [Quotas!A:A]`, [quotas]), `="Quotas!A:A" & [Quotas!A:A]`, "text and column names are left alone");
 });
+
+test("whole columns read together end at the same row, even with a total below one of them", () => {
+	const table = quotas.objects[0];
+	const withTotal = { ...quotas, objects: [{ ...table, values: { ...table.values, [key(5, "A")]: "" }, formulas: { [key(5, "A")]: "=SUM(B:B)" } }] };
+	const column = { key: "__calculated__q", name: "Quota", expression: "=XLOOKUP([Region], Quotas!A:A, Quotas!B:B, 0)", type: "currency" };
+	assert.equal(boundedSheetExpression(column.expression, [withTotal]), "=XLOOKUP([Region], Quotas!A1:A5, Quotas!B1:B5, 0)");
+	const ranges = calculatedColumnSpec(column, [withTotal]).ranges;
+	assert.equal(ranges["quotas!A1:A5"].length, ranges["quotas!B1:B5"].length, "the keys and results pair row for row");
+});

@@ -910,9 +910,14 @@ async function applyPivot({ keepOpen = false } = {}) {
 	// A pivot groups every row the filters leave, as a whole-column total does,
 	// so on a very large table it asks first, by the same rule. Sorting,
 	// collapsing or refreshing a pivot already agreed to does not ask again.
+	const sheetId = state.activeWorksheetId;
 	const question = largeScanQuestion("Building a pivot");
 	if (question && !(await askLargeScan(question))) return;
-	if (state.pivotDraft !== draft) return;
+	// The question is modal, so the draft is still the one agreed to, even if
+	// the panel was opened again (a fresh copy) meanwhile. Only a change of
+	// worksheet drops it.
+	if (state.activeWorksheetId !== sheetId) return;
+	state.pivotDraft = draft;
 	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();

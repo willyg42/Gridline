@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { forgetPivotValues, getPivotData, maximumRememberedPivots, pivotDataFrom, pivotGridFromCells, pivotGridValue, pivotValuesOf, rememberPivotValues } from "./pivot-values.js";
+import { forgetPivotValues, getPivotData, maximumRememberedPivots, pivotDataFrom, pivotFormatAt, pivotGridFromCells, pivotGridValue, pivotValueFormat, pivotValuesOf, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
 
 test("a drawn pivot is laid out from A1, headings first, a spanning heading in its first column", () => {
 	const grid = pivotGridFromCells(
@@ -45,4 +45,24 @@ test("GETPIVOTDATA finds a value by its field items, whatever the layout, and fi
 	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "North"]]), "#REF!", "an item the pivot does not show");
 	assert.equal(getPivotData(data, "Sum of Profit", []), "#REF!", "a value the pivot does not have");
 	assert.equal(getPivotData(data, "Sum of Net sales", [["Region", "West"], ["Region", "West"]]), "#REF!", "a field named twice");
+});
+
+test("a drawn value keeps the format it is shown with, for formulas that read it", () => {
+	assert.deepEqual(shownCellFormat(JSON.stringify(["currency", null])), { numberFormat: "currency" });
+	assert.deepEqual(shownCellFormat(JSON.stringify(["currency", { numberFormat: "custom", code: "#,##0.0,," }])), { numberFormat: "custom", code: "#,##0.0,," });
+	assert.deepEqual(shownCellFormat(JSON.stringify(["number", { decimals: 2 }])), { decimals: 2, numberFormat: "number" });
+	assert.equal(shownCellFormat(JSON.stringify(["number", null])), null);
+	assert.equal(shownCellFormat("not json"), null);
+	const percent = { numberFormat: "percent", decimals: 1 };
+	const data = pivotDataFrom([["Sum of Net sales"], ["Share"]], [
+		{ measure: 0, path: [], value: 10, format: { numberFormat: "currency" } },
+		{ measure: 1, path: [], value: 0.5, format: percent },
+	], [[null, null, null], [null, { numberFormat: "currency" }, percent]]);
+	assert.deepEqual(pivotValueFormat(data, "sum of net sales"), { numberFormat: "currency" });
+	assert.deepEqual(pivotValueFormat(data, "Share"), percent);
+	assert.equal(pivotValueFormat(data, "Nope"), null);
+	assert.deepEqual(pivotFormatAt(data, 2, 2), percent);
+	assert.equal(pivotFormatAt(data, 1, 1), null);
+	assert.equal(data.cells[0].format, undefined, "the lookup's cells carry no formats of their own");
+	assert.equal(getPivotData(data, "Share", []), 0.5);
 });

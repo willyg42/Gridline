@@ -999,6 +999,7 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(3, 0) !== '' && cellText(4, 0) !== '' && cellText(5, 0) !== ''", "the GETPIVOTDATA cells");
 		const looked = await page.eval("({ region: cellText(3, 0), grand: cellText(4, 0), missing: cellText(5, 0) })");
 		assert(Math.abs(number(looked.region) - pivot.first) < 1, `GETPIVOTDATA finds ${pivot.firstLabel}'s sales: ${looked.region} (${pivot.first})`);
+		assert(/^\$/.test(read.value) && /^\$/.test(looked.region), `a pivot cell and GETPIVOTDATA show in the pivot's currency: ${read.value}, ${looked.region}`);
 		assert(number(looked.grand) > number(looked.region) * 5, `with no fields it is the grand total: ${looked.grand}`);
 		assert(looked.missing === "#REF!", `a region the pivot does not show is #REF!: ${looked.missing}`);
 		// After a reload the pivot has not been drawn: #N/A until its sheet is opened.

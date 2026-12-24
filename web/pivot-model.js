@@ -127,7 +127,11 @@
 	// varianceKinds are the "show values as" choices that compare a value with another one:
 	// with a second value in the same cell, or with the same value in the column before or
 	// the row before.
-	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear"];
+	const varianceKinds = ["diffFromValue", "percentDiffFromValue", "percentOfValue", "diffFromPreviousColumn", "percentDiffFromPreviousColumn", "diffFromPreviousRow", "percentDiffFromPreviousRow", "diffFromPriorYear", "percentDiffFromPriorYear"];
+
+	// comparesWithValue says whether a variance kind compares with a second value
+	// in the same cell, rather than the previous column, row or year.
+	const comparesWithValue = (kind) => kind.endsWith("FromValue") || kind === "percentOfValue";
 
 	// previousRows maps each row of the hierarchy to the row before it among its
 	// siblings (the previous region within its year, or the previous month), for
@@ -306,6 +310,17 @@
 		const reference = Number(base);
 		if (!Number.isFinite(current) || !Number.isFinite(reference)) return null;
 		const difference = current - reference;
+		// "% of another value" is the value as a share of the other (attainment:
+		// 92.5% of target), not a change, so it carries no sign.
+		if (kind === "percentOfValue") {
+			if (reference === 0) return null;
+			return {
+				amount: current / reference,
+				ratio: true,
+				favourable: difference === 0 ? null : direction === "lower" ? difference < 0 : difference > 0,
+				flagged: Number.isFinite(Number(flagAbove)) && flagAbove !== null && Math.abs(difference / reference) * 100 >= Number(flagAbove) && difference !== 0,
+			};
+		}
 		const percent = kind.startsWith("percent");
 		if (percent && reference === 0) return null;
 		const change = reference === 0 ? (difference === 0 ? 0 : Infinity) : Math.abs(difference / reference);
@@ -326,6 +341,20 @@
 			if (blank(a) !== blank(b)) return blank(a) ? 1 : -1;
 			return sign * (a.sortLabel ?? a.label).localeCompare(b.sortLabel ?? b.label, undefined, { numeric: true, sensitivity: "base" });
 		}).map((node) => (node.children.length ? { ...node, children: sortRowNodes(node.children, direction) } : node));
+	}
+
+	// sortRowNodesByValue orders each group of sibling rows by `valueOf(node)`,
+	// largest first for "desc", as a value shown as a % difference or a share
+	// is ranked by what it shows rather than by the amount Snowflake ordered
+	// by. A group where any row has no value keeps its order.
+	function sortRowNodesByValue(nodes, valueOf, direction) {
+		if (direction !== "asc" && direction !== "desc") return nodes;
+		const sign = direction === "asc" ? 1 : -1;
+		const values = nodes.map((node) => Number(valueOf(node)));
+		const ordered = values.every((value) => Number.isFinite(value))
+			? nodes.map((node, index) => ({ node, value: values[index], index })).sort((a, b) => sign * (a.value - b.value) || a.index - b.index).map(({ node }) => node)
+			: nodes;
+		return ordered.map((node) => (node.children.length ? { ...node, children: sortRowNodesByValue(node.children, valueOf, direction) } : node));
 	}
 
 	function buildPivotMatrix(result, config) {
@@ -427,7 +456,7 @@
 			if (timeKinds.includes(kind)) return timeValue(measure, rowKey, columnKey);
 			if (varianceKinds.includes(kind)) {
 				let base;
-				if (kind.endsWith("FromValue")) base = cell?.[measure.compareTo];
+				if (comparesWithValue(kind)) base = cell?.[measure.compareTo];
 				else if (kind.endsWith("PreviousRow")) {
 					const before = previousRow.get(rowKey);
 					base = before ? (before.children?.length ? parentCells : cells).get(`${before.key}\u001f${columnKey}`)?.[key] : undefined;
@@ -459,7 +488,7 @@
 				return series.axis === "rows" ? timeValue(measure, rowKey, series.rowTotalColumn.key) : null;
 			}
 			if (varianceKinds.includes(kind)) {
-				if (kind.endsWith("FromValue")) return varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null;
+				if (comparesWithValue(kind)) return varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null;
 				const before = kind.endsWith("PreviousRow") ? previousRow.get(rowKey) : null;
 				return before ? (varianceOf(kind, value, (before.children?.length ? parentTotals : rowTotals).get(before.key)?.[key])?.amount ?? null) : null;
 			}
@@ -498,5 +527,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

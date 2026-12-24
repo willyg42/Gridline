@@ -71,11 +71,44 @@ const folded = (text) => String(text ?? "").trim().toLowerCase();
 // each cell is { measure, path: [{ fields, items }], value }, where fields are
 // the names its field goes by (Business date (month), Business date) and
 // items the ways its item is written (Jan 2026, 2026-01-01).
-export function pivotDataFrom(measures, cells) {
+// Each cell may carry `format`, the cell format it is drawn with, and
+// `formats` lays those formats out as the grid is (null where no value is
+// drawn), so a formula reading a pivot cell can show it as the pivot does.
+export function pivotDataFrom(measures, cells, formats = []) {
+	const measureFormats = measures.map((_, index) => cells.find((cell) => cell.measure === index && cell.format)?.format || null);
 	return {
 		measures: measures.map((names) => names.map(folded).filter(Boolean)),
-		cells: cells.map((cell) => ({ ...cell, path: cell.path.map((part) => ({ fields: part.fields.map(folded), items: part.items.map(folded) })) })),
+		cells: cells.map(({ format, ...cell }) => { void format; return { ...cell, path: cell.path.map((part) => ({ fields: part.fields.map(folded), items: part.items.map(folded) })) }; }),
+		measureFormats,
+		formats,
 	};
+}
+
+// shownCellFormat is the cell format a drawn pivot value is shown with, from
+// its data-format ([column type, cell format]): its own number format, or the
+// currency or percent of the column it sums. Null for a plain number.
+export function shownCellFormat(datasetFormat) {
+	let type = "";
+	let format = null;
+	try {
+		[type, format] = JSON.parse(datasetFormat || "[]");
+	} catch {
+		return null;
+	}
+	if (format?.numberFormat) return format;
+	if (type === "currency" || type === "percent") return { ...(format || {}), numberFormat: type };
+	return format && Object.keys(format).length ? { ...format, numberFormat: "number" } : null;
+}
+
+// pivotFormatAt is the format of the pivot cell at a sheet reference's row
+// (1-based) and column (0-based), as pivotGridValue reads it, or null.
+export const pivotFormatAt = (pivotData, row, column) => pivotData?.formats?.[row - 1]?.[column] || null;
+
+// pivotValueFormat is the format a value of the pivot is shown with, by
+// either of its names, or null.
+export function pivotValueFormat(pivotData, valueName) {
+	const measure = pivotData?.measures?.findIndex((names) => names.includes(folded(valueName))) ?? -1;
+	return measure < 0 ? null : pivotData.measureFormats?.[measure] || null;
 }
 
 // getPivotData answers GETPIVOTDATA(value, pivot, field1, item1, …): the

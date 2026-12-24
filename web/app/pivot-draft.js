@@ -25,7 +25,7 @@ export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Nu
 // "Show values as": a value can be its own number or a share of a total.
 export const showAsOptions = [
 	["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"],
-	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"],
+	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"], ["percentOfValue", "% of another value"],
 	["diffFromPreviousColumn", "Difference from the previous column"], ["percentDiffFromPreviousColumn", "% difference from the previous column"],
 	["diffFromPreviousRow", "Difference from the previous row"], ["percentDiffFromPreviousRow", "% difference from the previous row"],
 	["runningTotal", "Running total"], ["yearToDate", "Year to date"], ["quarterToDate", "Quarter to date"], ["trailingTwelveMonths", "Trailing 12 months"],
@@ -38,7 +38,7 @@ export const showAsOptions = [
 // with another value, and the rules that say what counts as favourable and worth a flag.
 export function varianceChoice(measure) {
 	const kind = measure?.showAs || "normal";
-	const variance = kind.includes("iffFrom");
+	const variance = kind.includes("iffFrom") || kind === "percentOfValue";
 	return {
 		variance,
 		needsValue: variance && kind.endsWith("Value"),

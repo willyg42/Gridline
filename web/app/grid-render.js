@@ -28,7 +28,15 @@ import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
-import { inheritedNumberFormat } from "./formula-format.js";
+import { inheritedNumberFormat, inheritedPivotFormat } from "./formula-format.js";
+import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
+import { findWorksheet } from "./sheet-references.js";
+
+// pivotDataForSheet is the drawn data of the pivot sheet of that name, or null.
+const pivotDataForSheet = (name) => {
+	const worksheet = findWorksheet(state.worksheets, name);
+	return worksheet ? pivotDataOf(worksheet.id) : null;
+};
 
 function gutterWidth() {
 	return rowNumberWidth(state.pageRowNumbers?.at(-1));
@@ -382,9 +390,11 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.title = "Worksheet value overlay · Snowflake source unchanged";
 	}
 	const ownFormat = formatForCell(rowIndex, columnIndex);
-	// A formula with no format of its own takes its references' currency or percent.
-	const inherited = formula && !ownFormat?.numberFormat ? inheritedNumberFormat(formula.expression, columns) : "";
-	const cellFormat = inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
+	// A formula with no format of its own takes the format of the pivot value
+	// it reads, or its references' currency or percent.
+	const fromPivot = formula && !ownFormat?.numberFormat ? inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat }) : null;
+	const inherited = formula && !ownFormat?.numberFormat && !fromPivot ? inheritedNumberFormat(formula.expression, columns) : "";
+	const cellFormat = fromPivot ? { ...ownFormat, ...fromPivot } : inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
 	const value = getCellValue(rowIndex, columnIndex);
 	const note = storedNoteForCell(rowIndex, columnIndex);
 	if (noteText(note)) {

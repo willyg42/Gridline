@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- **% of another value** in a pivot value's Show values as: attainment such as
+  92.5% of target, marked favourable or unfavourable.
+- A formula that reads a pivot cell (`=Pivot!B2`) or uses GETPIVOTDATA shows
+  the value in the pivot's own format.
 - **Scheduled exports** (File › Scheduled exports…, on your own computer)
   write the view or pivot that is showing to a folder every day, every weekday
   or once a week at a time you choose, while Gridline is running. Each run
@@ -266,6 +270,16 @@ tags.
   whole columns Snowflake works them out across the whole table.
 
 ### Fixed
+
+- A calculated column that looks up whole columns of a blank sheet
+  (`Quotas!A:A`, `Quotas!B:B`) no longer fails when one column has a total
+  below the others.
+- Sorting a pivot by a value shown as a difference or a percentage orders the
+  rows inside each group by what is shown.
+- Rows available on a pivot sheet no longer keeps a blank sheet's 1,000 after
+  switching from it.
+- Continue on the question before a pivot of a very large table always builds
+  the pivot; it could do nothing when the panel had been opened again meanwhile.
 
 - A formula naming a quoted sheet with brackets, such as `='Pivot (2)'!B2`, is
   no longer refused as an unknown function, and words inside quoted text are

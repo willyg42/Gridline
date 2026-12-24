@@ -635,7 +635,8 @@ starts it again.
   Pivot panel or copying the cells into a worksheet.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
   **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
-  largest** by that value; on a row label, **Sort A to Z** and **Sort Z to A**;
+  largest** by that value (a value shown as a difference, a percentage or a
+  share is ranked by what it shows, within each group of rows); on a row label, **Sort A to Z** and **Sort Z to A**;
   **Show the rows behind this**; on a value, **Number format…** (the value's
   format list) and **Conditional formatting…** (colour rules for the pivot);
   **Value field settings…** for the value's
@@ -673,7 +674,9 @@ starts it again.
   them up in the browser. A last or first date reads each row's date once per
   total, so these pivots cost more warehouse time than a plain sum.
 - **Variance values.** In a value's settings, **Show values as** can be a
-  difference, or a percentage difference, from another value of the same pivot
+  difference, a percentage difference, or a percentage (**% of another value**,
+  such as attainment: 92.5% of target, marked F or U like a change but with no
+  sign), from another value of the same pivot
   (for example Actual against Budget, added as two values), from the previous
   column (for example this year against last), or from the previous row (each
   month against the one before when the months are in Rows; the first row of
@@ -866,7 +869,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   name: `=Quotas!B4`, `=SUM(Quotas!B2:B20)` or
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
   `=XLOOKUP(A2, Quotas!A:A, Quotas!B:B)`, reading down to the last row used in
-  them. Put the name in single quotes
+  any of them, so the two columns stay the same size even when one has a total
+  below the others. Put the name in single quotes
   when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
   name that no longer exists shows #REF!. Cells on a worksheet that shows a
   table cannot be read from another worksheet yet.
@@ -877,7 +881,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   The formula reads the pivot as last drawn, and follows it when it changes.
   The values are not saved with the workbook, so after the workbook opens a
   reference shows #N/A until its pivot sheet has been opened once. A cell
-  beside the pivot is empty. Calculated columns do not read pivots.
+  beside the pivot is empty. Calculated columns do not read pivots. A formula
+  that reads a pivot cell, or GETPIVOTDATA, is shown in the format the pivot
+  shows that value with (currency, Millions, a percentage), unless the cell has
+  a number format of its own.
 - **GETPIVOTDATA** reads a pivot value by what it is rather than where it
   sits, so a summary keeps the right number when the pivot is rearranged,
   sorted or gains rows:

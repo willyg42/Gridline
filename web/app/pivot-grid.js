@@ -1,7 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
-import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, timeKinds, varianceOf } from "./globals.js";
+import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -137,7 +137,8 @@ export function varianceText(shown, result) {
 	const roundsToZero = !/[1-9]/.test(shown);
 	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
 	const favourable = roundsToZero ? null : result.favourable;
-	const sign = result.amount > 0 && !roundsToZero ? "+" : "";
+	// A share of another value (92.5% of target) is a level, not a change: no sign.
+	const sign = result.amount > 0 && !roundsToZero && !result.ratio ? "+" : "";
 	const mark = favourable === null ? "" : favourable ? " F" : " U";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero };
 }
@@ -344,6 +345,18 @@ function ruleType(measure, type) {
 	return ["currency", "number", "percent"].includes(chosen) ? chosen : type;
 }
 
+// shownValueOrder puts the rows in order of the value they are ranked by as it
+// is shown, when it is shown as something other than its amount (a %
+// difference from the target, a share of the total): Snowflake ordered them by
+// the amount. Rows within each group are re-ordered; a group whose rows show
+// no value for it keeps Snowflake's order.
+export function shownValueOrder(rows, matrix, labelSort) {
+	const rule = state.pivot?.rowRule;
+	const measure = matrix.measures[rule?.measureIndex];
+	if (labelSort || !rule?.direction || !measure?.showAs || measure.showAs === "normal") return rows;
+	return sortRowNodesByValue(rows, (node) => (node.children.length ? null : matrix.shownRowTotal(measure, node.key)), rule.direction);
+}
+
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
 	// The first and last dates under the pivot's filters, for partial periods.
@@ -472,7 +485,7 @@ export function renderPivotGrid() {
 	// Running totals and prior-year values are worked out along the pivot's time field.
 	const timeSeries = matrix.measures.some((measure) => timeKinds.includes(measure.showAs)) ? buildTimeSeries(matrix, state.pivot.fiscalStart || 1) : null;
 	let visibleIndex = 0;
-	const sortedRows = sortRowNodes(matrix.rows, labelSort);
+	const sortedRows = shownValueOrder(sortRowNodes(matrix.rows, labelSort), matrix, labelSort);
 	// "Difference from the previous row" compares with the row before among its siblings, as shown.
 	const previousRow = previousRows(sortedRows);
 	const plan = pivotRowPlan(sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: state.pivotCollapsed, depth: matrix.rowFields.length });

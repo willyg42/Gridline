@@ -761,6 +761,20 @@ happen. Anything else is a finding.
 - Exports of all rows ask for a format, show progress, can be cancelled, report
   the file name, and for very large results explain they will be split into parts.
 - Do **not** start a full export of the demo table.
+- Round-5 fixes:
+  - On a blank Quotas sheet, list regions in A2:A7 with targets in B2:B7 and put
+    `=SUM(B:B)` in A9. A calculated column `=XLOOKUP([Region], Quotas!A:A,
+    Quotas!B:B, 0)` fills every row instead of failing on mismatched sizes.
+  - Build a pivot of Sum of Net sales by Region. On a blank sheet,
+    `=Pivot!B2` and `=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region",
+    "Central")` show as currency; change the value to Millions and they follow
+    once the pivot is drawn.
+  - Compare the pivot with SALES_TARGETS (Target sales). Show Net sales as
+    **% of another value** of Target sales: about 99%, marked F or U, with no
+    + sign. With Region and month in Rows, sort that value largest to smallest:
+    the months inside each region go in order of the percentage shown.
+  - Open a blank sheet, then the pivot sheet: Rows available shows the table's
+    count, not 1,000.
 - Build a small pivot (Region in Rows), then **File › Scheduled exports…**: the
   form says it schedules this pivot. Name it, choose Every Week, Monday, 06:30,
   and **Schedule**: the list shows "Every Monday at 6:30 AM", the next Monday

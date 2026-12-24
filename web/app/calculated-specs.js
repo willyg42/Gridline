@@ -3,7 +3,7 @@
 // Quotas!B2:B20)), the values in those ranges now. The server binds them as
 // parameters; the sheet itself is never sent. Because the values are part of
 // the definition, changing the sheet makes a new query. Pure functions.
-import { blankSheetTable, boundedColumns, findWorksheet, sheetReader } from "./sheet-references.js";
+import { blankSheetTable, boundedColumns, findWorksheet, lastUsedRowOf, sheetReader } from "./sheet-references.js";
 
 export const maximumRangeCells = 1000;
 
@@ -60,13 +60,24 @@ const rangeCells = (start, end) => {
 // boundedSheetExpression writes whole columns of a blank sheet (Quotas!A:A) as
 // the cells in use (Quotas!A1:A12), the form the server reads. Other text is
 // unchanged; a whole column of a sheet that is not blank is left for
-// sheetRangeProblem to explain.
+// sheetRangeProblem to explain. Every whole column of one sheet ends at the
+// same row, the last in use in any of them, so XLOOKUP(…, Quotas!A:A,
+// Quotas!B:B) pairs its ranges row for row even when one column has a total
+// below the others.
 export function boundedSheetExpression(expression, worksheets) {
 	let text = String(expression || "");
-	for (const range of sheetRangesIn(text).filter((found) => found.whole).reverse()) {
+	const whole = sheetRangesIn(text).filter((found) => found.whole);
+	const lastRows = new Map();
+	for (const range of whole) {
 		const table = blankSheetTable(findWorksheet(worksheets, range.sheet));
 		if (!table) continue;
-		const [start, end] = boundedColumns(table, range.start, range.end);
+		const sheet = String(range.sheet).toLowerCase();
+		lastRows.set(sheet, Math.max(lastRows.get(sheet) || 1, lastUsedRowOf(table, range.start, range.end)));
+	}
+	for (const range of whole.reverse()) {
+		const table = blankSheetTable(findWorksheet(worksheets, range.sheet));
+		if (!table) continue;
+		const [start, end] = boundedColumns(table, range.start, range.end, lastRows.get(String(range.sheet).toLowerCase()));
 		const prefix = text.slice(range.index, range.index + range.length).split("!")[0];
 		text = `${text.slice(0, range.index)}${prefix}!${start}:${end}${text.slice(range.index + range.length)}`;
 	}

@@ -11,7 +11,7 @@ import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { renderProtection } from "./protection.js";
 import { indexToLetters } from "./formula-columns.js";
-import { pivotDataFrom, pivotGridFromCells, rememberPivotData, rememberPivotValues } from "./pivot-values.js";
+import { pivotDataFrom, pivotGridFromCells, rememberPivotData, rememberPivotValues, shownCellFormat } from "./pivot-values.js";
 import { labelFor } from "./globals.js";
 import { dimensionLabel, splitDimension } from "./field-keys.js";
 import { measureLabel, shownMeasureLabel } from "./pivot-draft.js";
@@ -230,12 +230,14 @@ function rememberDrawnPivot(cells) {
 	};
 	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
 	rememberPivotValues(sheet.id, pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
-	rememberPivotData(sheet.id, drawnPivotData(cells));
+	// Formats laid out as the grid above, so =Pivot!B2 shows as the pivot does.
+	const formats = [...headings.map((line) => line.map(() => null)), ...cells.map((line) => line.map((cell) => (cell.dataset?.format ? shownCellFormat(cell.dataset.format) : null)))];
+	rememberPivotData(sheet.id, drawnPivotData(cells, formats));
 }
 
 // drawnPivotData is what GETPIVOTDATA reads: each value cell shown, by its
 // value's names and the field items it is for.
-function drawnPivotData(cells) {
+function drawnPivotData(cells, formats = []) {
 	const columns = state.availableColumns;
 	const measures = (state.pivot?.measures || []).map((measure) => [shownMeasureLabel(measure, state.pivot.measures, columns), measureLabel(measure, columns)]);
 	const fieldNames = (dimension) => [dimensionLabel(columns, dimension), columns.find((column) => column.key === splitDimension(dimension).column)?.label, dimension];
@@ -247,8 +249,9 @@ function drawnPivotData(cells) {
 			measure: Number(cell.dataset.measure),
 			path: cell.pivotPath.map(({ dimension, value }) => ({ fields: fieldNames(dimension).filter(Boolean), items: [labelFor([{ dimension, value }]), value === null ? "" : String(value)] })),
 			value: Number.isFinite(number) ? number : cellText(cell),
+			format: cell.dataset.format ? shownCellFormat(cell.dataset.format) : null,
 		};
-	}));
+	}), formats);
 }
 
 function select(anchor, focus = anchor) {

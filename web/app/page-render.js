@@ -82,6 +82,9 @@ export function render() {
 	renderViewsMenu();
 	elements.grid.setAttribute?.("aria-label", elements.connectedTableName?.value || "Data grid");
 	renderMatchingCount();
+	// Every worksheet shows its own table's count, a pivot's included; left
+	// alone it would keep the last worksheet's (a blank sheet's 1,000).
+	renderRowCount();
 	renderUniqueRowsButton();
 	const pivotPending = !state.pivotResult && isPivotActive(state.pivot);
 	// A sheet made for a pivot shows a prompt, not its rows, until fields are chosen.
@@ -109,7 +112,6 @@ export function render() {
 	state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 	state.virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };
 	renderVirtualRows(true);
-	renderRowCount();
 	elements.queryTime.textContent = `${state.page.elapsedMs} ms`;
 	elements.queryId.textContent = `Query ${state.page.queryId}`;
 	renderFreshness();
