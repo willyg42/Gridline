@@ -75,6 +75,8 @@
 					if (measure.direction === "lower") normalized.direction = "lower";
 					const flag = Number(measure.flagAbove);
 					if (measure.flagAbove !== null && measure.flagAbove !== "" && measure.flagAbove !== undefined && Number.isFinite(flag) && flag >= 0 && flag <= 100000) normalized.flagAbove = flag;
+					const tolerance = Number(measure.tolerance);
+					if (measure.tolerance !== null && measure.tolerance !== "" && measure.tolerance !== undefined && Number.isFinite(tolerance) && tolerance > 0 && tolerance <= 1000) normalized.tolerance = tolerance;
 				}
 				// A condition limiting the value to some rows. It names a column and an operator; a list of values is not allowed.
 				const when = measure.when;

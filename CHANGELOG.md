@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A pivot value compared with another value has **On plan within (±%)**: a
+  value within that band of the compared value is not marked F or U. A partial
+  period compared with another value, such as a whole month's target, is not
+  marked either.
 - An export's record (the Provenance sheet, Parquet metadata and saved note)
   names the warehouse user and role the data was read as, and, for a pivot
   compared with another table, the query that read that table.

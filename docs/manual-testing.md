@@ -623,6 +623,11 @@ happen. Anything else is a finding.
   not cut off. In a pivot with Sum of Net sales and Sum of Transactions, open
   the second value's settings, change its field to Net sales and Show values as
   to % of another value: Compared with does not offer Sum of Net sales.
+- On a pivot of Net sales by Region and Business date by month, show a second
+  Sum of Net sales as % difference from the previous column with **On plan
+  within (±%)** 1: changes under 1% read like 0.2% with no F or U, and the
+  tooltip says On plan. Compare a value with a target: the partial first month
+  shows its share with no U.
 - Export a pivot compared with SALES_TARGETS as Excel: the Provenance sheet
   has Warehouse user and Warehouse role lines (DEMO_USER and DEMO_ANALYST on
   the demo), and its Compared table line ends with a warehouse query ID.

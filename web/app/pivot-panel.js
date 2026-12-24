@@ -654,6 +654,7 @@ function openValueSettings(measure) {
 	}
 	elements.pivotValueDirection.value = varianceChoice(measure).direction;
 	elements.pivotValueFlag.value = varianceChoice(measure).flagAbove ?? "";
+	elements.pivotValueTolerance.value = varianceChoice(measure).tolerance ?? "";
 	elements.pivotValueFormat.replaceChildren(...pivotMeasureFormats.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueFunction.value = measure.function;
 	elements.pivotValueColumn.value = measure.column || "";
@@ -713,14 +714,19 @@ function openValueSettings(measure) {
 		elements.pivotValueCompareLabel.hidden = !variance.needsValue;
 		elements.pivotValueDirectionLabel.hidden = !variance.variance;
 		elements.pivotValueFlagLabel.hidden = !variance.variance;
+		elements.pivotValueToleranceLabel.hidden = !variance.variance;
 		if (variance.variance) {
 			measure.direction = elements.pivotValueDirection.value;
 			const flag = elements.pivotValueFlag.value.trim();
 			if (flag !== "" && Number.isFinite(Number(flag)) && Number(flag) >= 0) measure.flagAbove = Number(flag);
 			else delete measure.flagAbove;
+			const tolerance = elements.pivotValueTolerance.value.trim();
+			if (tolerance !== "" && Number.isFinite(Number(tolerance)) && Number(tolerance) > 0) measure.tolerance = Number(tolerance);
+			else delete measure.tolerance;
 		} else {
 			delete measure.direction;
 			delete measure.flagAbove;
+			delete measure.tolerance;
 		}
 		if (variance.needsValue) fillCompare();
 		if (variance.needsValue && elements.pivotValueCompare.value) measure.compareTo = elements.pivotValueCompare.value;
@@ -751,7 +757,7 @@ function openValueSettings(measure) {
 		sync();
 		draftChanged();
 	};
-	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag]) control.onchange = () => { sync(); draftChanged(); };
+	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
 	elements.pivotValueName.oninput = sync;
 	sync();
 	// The pivot panel is redrawn as values change, so find the button again.

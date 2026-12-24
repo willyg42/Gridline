@@ -130,6 +130,11 @@ test("variance compares a value with a base and says whether the change is good"
 	const { varianceOf } = require("./pivot-model.js");
 	assert.deepEqual(varianceOf("diffFromValue", 120, 100), { amount: 20, favourable: true, flagged: false });
 	assert.deepEqual(varianceOf("diffFromValue", 80, 100), { amount: -20, favourable: false, flagged: false });
+	// Within the on-plan band either way: neither favourable nor not.
+	assert.deepEqual(varianceOf("percentOfValue", 99.5, 100, { tolerance: 1 }), { amount: 0.995, ratio: true, favourable: null, onPlan: true, flagged: false });
+	assert.equal(varianceOf("diffFromValue", 101, 100, { tolerance: 1 }).favourable, null, "exactly at the edge is on plan");
+	assert.equal(varianceOf("diffFromValue", 102, 100, { tolerance: 1 }).favourable, true, "past the band it is marked");
+	assert.equal(varianceOf("diffFromValue", 102, 100, { tolerance: 0 }).onPlan, undefined, "no band, no on plan");
 	assert.deepEqual(varianceOf("diffFromValue", 80, 100, { direction: "lower" }), { amount: -20, favourable: true, flagged: false }, "a cost that falls is favourable");
 	assert.deepEqual(varianceOf("diffFromValue", 120, 100, { direction: "lower" }), { amount: 20, favourable: false, flagged: false });
 	assert.deepEqual(varianceOf("percentDiffFromValue", 110, 100), { amount: 0.1, favourable: true, flagged: false });

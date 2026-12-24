@@ -385,12 +385,13 @@ test("a connected table keeps only the automatic refresh intervals the control o
 test("a pivot value keeps its variance settings only while it is a variance", () => {
 	const load = (measures) => connectedTableForWorksheet(normalizeWorkbook({ version: 3, worksheets: [{ objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["a"], columns: [], measures } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.measures;
 	const [variance, plain, previous, junk] = load([
-		{ function: "sum", column: "x", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10 },
-		{ function: "sum", column: "y", showAs: "percentOfRow", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10 },
+		{ function: "sum", column: "x", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10, tolerance: 1.5 },
+		{ function: "sum", column: "y", showAs: "percentOfRow", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10, tolerance: 1 },
 		{ function: "sum", column: "z", showAs: "percentDiffFromPreviousColumn", flagAbove: 0 },
 		{ function: "sum", column: "w", showAs: "diffFromValue", compareTo: 7, direction: "sideways", flagAbove: -5 },
 	]);
-	assert.deepEqual(variance, { function: "sum", column: "x", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10 });
+	assert.deepEqual(variance, { function: "sum", column: "x", showAs: "diffFromValue", compareTo: "__aggregate__sum__budget", direction: "lower", flagAbove: 10, tolerance: 1.5 });
+	assert.equal(plain.tolerance, undefined, "an on-plan band only while it is a variance");
 	assert.equal(plain.compareTo, undefined);
 	assert.equal(plain.direction, undefined);
 	assert.equal(plain.flagAbove, undefined);
