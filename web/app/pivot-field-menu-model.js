@@ -45,5 +45,12 @@ export function chartMeasuresAfter(config, before, after, keyOf) {
 		const found = measure ? after.findIndex((candidate) => keyOf(candidate) === keyOf(measure)) : -1;
 		return found < 0 ? index : found;
 	};
-	return { ...config, measureIndex: follow(config.measureIndex), yMeasureIndex: follow(config.yMeasureIndex) };
+	// An extra value that went is dropped rather than replaced by another.
+	const also = (config.alsoMeasures || []).map((index) => {
+		const measure = before[index];
+		return measure ? after.findIndex((candidate) => keyOf(candidate) === keyOf(measure)) : -1;
+	}).filter((index) => index >= 0);
+	const next = { ...config, measureIndex: follow(config.measureIndex), yMeasureIndex: follow(config.yMeasureIndex) };
+	if (config.alsoMeasures) next.alsoMeasures = also.filter((index) => index !== next.measureIndex);
+	return next;
 }

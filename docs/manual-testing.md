@@ -455,6 +455,10 @@ happen. Anything else is a finding.
   chart, tick Sum of Transactions under Also plot and Draw them as Lines. The
   net sales are bars, the transactions a line over them, and the legend shows
   the line as a line.
+- Make it a Horizontal bar with Largest first: the regions run down the left,
+  largest at the top, bars from zero to the right. Type `lots` as the Target
+  line and save: it is refused. Type a figure above every bar: a dashed line
+  labelled *Target …* sits inside the axis; clear the box and it goes.
 - On a bar chart, ⤓ › Copy as picture, then paste into a document: the
   title, legend, bars and axis labels appear in their colours on white.
   Download PNG and Download SVG save files named after the chart's title,

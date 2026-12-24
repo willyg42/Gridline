@@ -403,6 +403,8 @@ export const elements = {
 	chartSeries: document.querySelector("#chartSeries"),
 	chartShowLegend: document.querySelector("#chartShowLegend"),
 	chartShowLabels: document.querySelector("#chartShowLabels"),
+	chartTarget: document.querySelector("#chartTarget"),
+	chartTargetLabel: document.querySelector("#chartTargetLabel"),
 	chartSort: document.querySelector("#chartSort"),
 	deleteChart: document.querySelector("#deleteChartButton"),
 	cancelChart: document.querySelector("#cancelChartButton"),

@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildChartData, normalizeChartObject } = require("./chart-model.js");
+const { buildChartData, measureIdentity, measureKeysFor, normalizeChartObject, resolveMeasures } = require("./chart-model.js");
 const { aggregateKey, buildPivotMatrix } = require("./pivot-model.js");
 
 function sampleMatrix() {
@@ -85,6 +85,43 @@ test("pie charts use each row's total, and scatter charts pair two values per ce
 	assert.equal(scatter.yMeasure.function, "count");
 	assert.deepEqual(buildChartData(matrix, { type: "scatter", measureIndex: 0, yMeasureIndex: 0 }).points, [], "the same value twice is not a scatter");
 	assert.deepEqual(buildChartData(matrix, { type: "bar", measureIndex: 0 }).points, [], "only scatter charts build points");
+});
+
+test("a bar or line chart keeps a target amount; other charts and non-numbers have none", () => {
+	assert.equal(normalizeChartObject({ config: { type: "bar", target: 25000 } }).config.target, 25000);
+	assert.equal(normalizeChartObject({ config: { type: "line", target: "0.3" } }).config.target, 0.3);
+	assert.equal(normalizeChartObject({ config: { type: "stacked_bar", target: 0 } }).config.target, 0, "zero is a target");
+	for (const target of [null, "", "lots", undefined]) assert.equal("target" in normalizeChartObject({ config: { type: "bar", target } }).config, false, String(target));
+	assert.equal("target" in normalizeChartObject({ config: { type: "pie", target: 5 } }).config, false, "a pie has no value axis");
+});
+
+test("a chart finds its values again after the pivot's values are reordered, added to or removed", () => {
+	const sales = { function: "sum", column: "net_sales", format: "currency" };
+	const running = { function: "sum", column: "net_sales", showAs: "runningTotal" };
+	const count = { function: "count", column: "" };
+	assert.equal(measureIdentity({ ...sales, name: "Sales", format: "number", decimals: 0 }), measureIdentity(sales), "a name or format is not what a value is");
+	assert.notEqual(measureIdentity(sales), measureIdentity(running), "the same sum shown as a running total is another value");
+	const saved = { type: "bar", measureIndex: 1, yMeasureIndex: 0, alsoMeasures: [2], alsoAs: "line" };
+	const keys = measureKeysFor(saved, [count, sales, running]);
+	const config = normalizeChartObject({ config: { ...saved, measureKeys: keys } }).config;
+	assert.deepEqual(config.measureKeys, keys, "the identities are kept with the chart");
+	const moved = resolveMeasures(config, [running, count, sales]);
+	assert.equal(moved.measureIndex, 2, "the value moved to the end");
+	assert.deepEqual(moved.alsoMeasures, [0]);
+	assert.equal(moved.alsoAs, "line");
+	const gone = resolveMeasures(config, [sales, count]);
+	assert.equal(gone.measureIndex, 0);
+	assert.equal("alsoMeasures" in gone, false, "an extra value that went is dropped");
+	const lost = resolveMeasures(config, [count]);
+	assert.equal(lost.measureIndex, 0, "with its value gone the chart falls back to the first");
+	assert.equal(resolveMeasures({ measureIndex: 1 }, [count, sales]).measureIndex, 1, "a chart saved without identities keeps its place");
+	// The data follow too: a chart of Sum of Net sales still draws it after a Count is put first.
+	const matrix = sampleMatrix();
+	const sumKey = matrix.aggregateKey(matrix.measures[0]);
+	const chart = { type: "bar", measureIndex: 0, measureKeys: measureKeysFor({ measureIndex: 0 }, matrix.measures) };
+	const extra = { function: "count", column: "" };
+	const reordered = { ...matrix, measures: [extra, ...matrix.measures] };
+	assert.equal(buildChartData(reordered, chart).measure, matrix.measures[0], `the chart still draws ${sumKey}`);
 });
 
 test("new chart types are kept, and the second value defaults to the next one", () => {

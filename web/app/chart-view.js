@@ -99,6 +99,67 @@ export function chartBodyState(matrix, data) {
 	return { kind: "plot" };
 }
 
+// targetLine is where a chart's target line runs, and its label at the right
+// end ("Target $25K"), or null for a chart without one.
+export function targetLine(data, scale) {
+	const target = data.config.target;
+	if (!Number.isFinite(target)) return null;
+	const y = scale.yFor(target);
+	return { y, x1: scale.plot.left, x2: scale.width - scale.plot.right, label: { x: scale.width - scale.plot.right, y: y - 4, text: `Target ${chartValueText(target, data.measure, true)}` } };
+}
+
+// horizontalBarLayout places a horizontal bar chart: one band per category,
+// top to bottom in the pivot's order (so Largest first reads as a ranking),
+// one bar per series in the band, measured along a value axis at the bottom
+// that starts at zero. Category names sit at the left, cut to fit; a data
+// label sits past the end of its bar; a target is a line up the plot.
+export function horizontalBarLayout(size, data) {
+	const width = Math.max(280, size.width - 24);
+	const height = Math.max(155, size.height - 62);
+	const longest = Math.max(0, ...data.categories.map((category) => String(category.label).length));
+	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 5 + 10));
+	const plot = { left: labelRoom, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: data.config.showLabels ? 40 : 16, bottom: 24 };
+	const plotWidth = Math.max(1, width - plot.left - plot.right);
+	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
+	const plotted = data.series.flatMap((series) => series.values).filter((value) => value !== null);
+	const values = Number.isFinite(data.config.target) ? [...plotted, data.config.target] : plotted;
+	const axis = values.length ? niceAxis([0, ...values]) : { low: 0, high: 1, ticks: [0, 1] };
+	const span = axis.high - axis.low || 1;
+	const xFor = (value) => plot.left + (value - axis.low) / span * plotWidth;
+	const zero = xFor(Math.min(axis.high, Math.max(axis.low, 0)));
+	const bandHeight = plotHeight / Math.max(1, data.categories.length);
+	const groupHeight = Math.min(bandHeight * .76, 40);
+	const barHeight = Math.max(1, groupHeight / Math.max(1, data.series.length));
+	const labelled = Boolean(data.config.showLabels) && barHeight >= 8;
+	const bars = [];
+	data.categories.forEach((category, categoryIndex) => {
+		data.series.forEach((series, seriesIndex) => {
+			const value = series.values[categoryIndex];
+			if (value === null) return;
+			const y = plot.top + bandHeight * categoryIndex + (bandHeight - groupHeight) / 2 + barHeight * seriesIndex;
+			const end = xFor(value);
+			const x = Math.min(end, zero);
+			const barWidth = Math.max(1, Math.abs(end - zero));
+			bars.push({
+				categoryIndex, seriesIndex, value, x, y, width: barWidth, height: Math.max(1, barHeight - 1),
+				label: labelled ? { x: value >= 0 ? x + barWidth + 3 : x - 3, y: y + barHeight / 2 + 3, anchor: value >= 0 ? "start" : "end" } : null,
+			});
+		});
+	});
+	// A name every band when they fit (about 11px each), otherwise every few.
+	const step = Math.max(1, Math.ceil(11 / Math.max(1, bandHeight)));
+	const room = Math.max(3, Math.floor((labelRoom - 8) / 5));
+	const categoryLabels = data.categories.flatMap((category, index) => (index % step ? [] : [{
+		x: plot.left - 6, y: plot.top + bandHeight * (index + .5) + 3,
+		text: String(category.label).length > room ? `${String(category.label).slice(0, room - 1)}…` : String(category.label),
+	}]));
+	const ticks = axis.ticks.map((value) => ({ x: xFor(value), value }));
+	const target = Number.isFinite(data.config.target)
+		? { x: xFor(data.config.target), y1: plot.top, y2: height - plot.bottom, label: { x: xFor(data.config.target), y: plot.top - 3, text: `Target ${chartValueText(data.config.target, data.measure, true)}` } }
+		: null;
+	return { width, height, plot, zero, bars, categoryLabels, ticks, target, axisY: height - plot.bottom };
+}
+
 // legendRows is how many lines the legend wraps to across the top of a card
 // (at most 68% of its width, labels up to 120px of 8px text), so the plot
 // starts below it rather than under it.
@@ -125,7 +186,9 @@ export function cartesianScale(size, data) {
 	const plot = { left: 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: 12, bottom: 42 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
-	const values = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.flatMap((series) => series.values).filter((value) => value !== null);
+	const plotted = data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.flatMap((series) => series.values).filter((value) => value !== null);
+	// A target line is always in view, even above every bar.
+	const values = plotted.length && Number.isFinite(data.config.target) ? [...plotted, data.config.target] : plotted;
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
 	// leave it out when its values sit far from it, so a weekly trend is not flat.
 	const fromZero = data.config.type !== "line";
@@ -408,7 +471,7 @@ export function resizedWidth(startWidth, deltaX) {
 
 // dialogOptions: a number tile has neither legend nor data labels, a scatter
 // chart has no data labels, and only a scatter chart asks for a second value.
-export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" || type === "scatter", secondValue: type === "scatter", sortDisabled: !["bar", "stacked_bar", "pie", "donut"].includes(type) });
+export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labelsDisabled: type === "kpi" || type === "scatter", secondValue: type === "scatter", sortDisabled: !["bar", "horizontal_bar", "stacked_bar", "pie", "donut"].includes(type) });
 
 // clampedMeasureIndex keeps a saved value choice inside the pivot's current values.
 export const clampedMeasureIndex = (index, measureCount) => Math.min(index || 0, Math.max(0, measureCount - 1));

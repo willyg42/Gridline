@@ -66,6 +66,22 @@ export async function run(page, baseUrl) {
 		assert(/Count of Rows by Region/.test(await page.eval("document.querySelector('#chartDock .chart-card-header strong').textContent")), "an untitled chart is named from its value and rows");
 		assert(await page.eval("document.querySelectorAll('#chartDock .chart-card').length") === 1, "editing keeps one chart");
 		assert(await page.eval("document.querySelectorAll('#chartDock circle.chart-mark title').length") === 6, "each point has hover text");
+		// A target line: an amount that is not one is refused; a real one is drawn,
+		// labelled, inside the axis, and kept; clearing it takes it away.
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open && !$('chartTargetLabel').hidden", "the target box on a line chart");
+		await page.eval("$('chartTarget').value = 'lots'; fire($('chartTarget'), 'input'); $('chartForm').requestSubmit(); true");
+		assert(await page.eval("$('chartDialog').open && !$('chartTarget').validity.valid"), "a target that is not an amount is refused");
+		await page.eval("$('chartTarget').value = '250,000,000'; fire($('chartTarget'), 'input'); $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && document.querySelector('#chartDock .chart-target-line') && document.querySelector('#chartDock .chart-target-label')?.textContent === 'Target 250M'", "the target line with its label");
+		const targetAt = await page.eval("(() => { const line = document.querySelector('#chartDock .chart-target-line'); const box = document.querySelector('#chartDock svg').viewBox.baseVal; return { y: Number(line.getAttribute('y1')), height: box.height, points: [...document.querySelectorAll('#chartDock circle.chart-mark')].map((c) => Number(c.getAttribute('cy'))) }; })()");
+		assert(targetAt.y > 0 && targetAt.y < targetAt.height && targetAt.points.every((y) => y > targetAt.y), `the target sits above every point, inside the plot: ${JSON.stringify(targetAt)}`);
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open && $('chartTarget').value === '250000000'", "the saved target in the dialog");
+		await page.eval("$('chartType').value = 'kpi'; fire($('chartType'), 'change'); true");
+		assert(await page.eval("$('chartTargetLabel').hidden"), "a number tile has no target line");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartTarget').value = ''; fire($('chartTarget'), 'input'); $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open && !document.querySelector('#chartDock .chart-target-line')", "clearing the target to remove the line");
 		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the dialog for a line chart");
 		assert(await page.eval("$('chartType').value") === "line", "the dialog restores a line chart");
@@ -203,6 +219,12 @@ export async function run(page, baseUrl) {
 		let card = await create("stacked_bar");
 		const stacked = await page.eval(`(() => { const rects = [...${card}.querySelectorAll('rect.chart-mark')]; return { marks: rects.length, bars: new Set(rects.map((r) => r.getAttribute('x'))).size }; })()`);
 		assert(stacked.marks === 6 && stacked.bars === 3, `three stacked bars of two segments: ${JSON.stringify(stacked)}`);
+		await remove(card);
+
+		// Horizontal bars: the statuses down the left, a bar per cell running right from zero.
+		card = await create("horizontal_bar");
+		const across = await page.eval(`(() => { const svg = ${card}.querySelector('svg'); const bars = [...svg.querySelectorAll('rect.chart-mark')]; const zero = Number(svg.querySelector('.chart-zero-line').getAttribute('x1')); return { bars: bars.length, fromZero: bars.every((bar) => Math.abs(Number(bar.getAttribute('x')) - zero) < 0.01 && Number(bar.getAttribute('width')) > 1), names: [...svg.querySelectorAll('text.chart-axis-label[text-anchor=end]')].map((label) => label.textContent) }; })()`);
+		assert(across.bars === 6 && across.fromZero && across.names.length === 3, `bars run across from zero, a name per status: ${JSON.stringify(across)}`);
 		await remove(card);
 
 		// Pie: a slice per status, a legend naming them, and labels when asked.

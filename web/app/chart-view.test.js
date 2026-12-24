@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
 	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
-	scatterLayout, sliceTitle, stackedBarMarks, truncationText,
+	scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -90,6 +90,44 @@ test("the plot is the card less its padding, with room for the legend", () => {
 	assert.equal(cartesianScale(size, data({ config: { type: "bar", showLegend: false } })).plot.top, 14);
 	assert.equal(scale.plotWidth, 616 - 48 - 12);
 	assert.equal(scale.plotHeight, 298 - 32 - 42);
+});
+
+test("a target line runs across the plot at its amount, and the axis stretches to show it", () => {
+	assert.equal(targetLine(data(), cartesianScale(size, data())), null, "no target, no line");
+	const withTarget = data({ config: { type: "bar", showLegend: true, showLabels: false, target: 100 } });
+	const scale = cartesianScale(size, withTarget);
+	assert.ok(scale.maximum >= 100, `the axis reaches the target above every bar: ${scale.maximum}`);
+	const line = targetLine(withTarget, scale);
+	assert.equal(line.y, scale.yFor(100));
+	assert.equal(line.x1, scale.plot.left);
+	assert.equal(line.x2, scale.width - scale.plot.right);
+	assert.equal(line.label.text, "Target 100");
+	const money = data({ config: { type: "line", showLegend: false, target: 25000 }, measure: { format: "currency", decimals: null } });
+	assert.equal(targetLine(money, cartesianScale(size, money)).label.text, "Target $25K");
+});
+
+test("horizontal bars run from zero along the bottom axis, categories top to bottom", () => {
+	const layout = horizontalBarLayout(size, data({ config: { type: "horizontal_bar", showLegend: false, showLabels: true } }));
+	assert.equal(layout.bars.length, 3, "a missing value has no bar");
+	const [centralPlan, centralWatch, westWatch] = layout.bars;
+	assert.equal(centralPlan.x, layout.zero, "a bar starts at zero");
+	assert.ok(centralWatch.width > centralPlan.width && westWatch.width > centralWatch.width, "longer for larger values");
+	assert.ok(westWatch.y > centralWatch.y, "the second category is below the first");
+	assert.ok(centralWatch.y > centralPlan.y, "series sit one under another within a category");
+	assert.deepEqual(layout.categoryLabels.map((label) => label.text), ["Central", "West"]);
+	assert.ok(layout.categoryLabels.every((label) => label.x < layout.plot.left), "names are left of the plot");
+	assert.equal(centralPlan.label.anchor, "start");
+	assert.ok(centralPlan.label.x > centralPlan.x + centralPlan.width, "a data label sits past the end of its bar");
+	assert.equal(layout.ticks[0].value, 0);
+	assert.equal(layout.target, null);
+	const negative = horizontalBarLayout(size, data({ config: { type: "horizontal_bar", showLegend: false, showLabels: true }, series: [{ label: "Change", path: [], values: [-20, 10] }] }));
+	assert.ok(negative.bars[0].x < negative.zero && negative.bars[0].x + negative.bars[0].width === negative.zero, "a negative bar grows left from zero");
+	assert.equal(negative.bars[0].label.anchor, "end");
+	const targeted = horizontalBarLayout(size, data({ config: { type: "horizontal_bar", showLegend: false, target: 100 } }));
+	assert.ok(targeted.target.x <= targeted.width - targeted.plot.right && targeted.target.x > Math.max(...targeted.bars.map((bar) => bar.x + bar.width)), "the target is in view, past every bar");
+	assert.equal(targeted.target.label.text, "Target 100");
+	const long = horizontalBarLayout(size, data({ categories: [{ label: "A restaurant with a very long name indeed", path: [] }, { label: "West", path: [] }] }));
+	assert.ok(long.categoryLabels[0].text.endsWith("…") && long.plot.left <= Math.round(616 * .32), "a long name is cut and its room is capped");
 });
 
 test("a small card still gets a usable plot", () => {

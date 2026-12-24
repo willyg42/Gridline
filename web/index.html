@@ -585,7 +585,7 @@
 		</div>
 		<label>Title<input id="chartTitle" maxlength="120" placeholder="Chart title"></label>
 		<div class="chart-dialog-grid">
-		  <label>Chart type<select id="chartType"><option value="bar">Bar</option><option value="stacked_bar">Stacked bar</option><option value="line">Line</option><option value="pie">Pie</option><option value="donut">Donut</option><option value="scatter">Scatter</option><option value="kpi">KPI</option></select></label>
+		  <label>Chart type<select id="chartType"><option value="bar">Bar</option><option value="horizontal_bar">Horizontal bar</option><option value="stacked_bar">Stacked bar</option><option value="line">Line</option><option value="pie">Pie</option><option value="donut">Donut</option><option value="scatter">Scatter</option><option value="kpi">KPI</option></select></label>
 		  <label><span id="chartMeasureLabel">Value</span><select id="chartMeasure"></select></label>
 		  <label>Order<select id="chartSort"><option value="pivot">As in the pivot</option><option value="value">Largest first</option></select></label>
 		  <label id="chartYMeasureLabel" hidden>Vertical value<select id="chartYMeasure"></select></label>
@@ -600,6 +600,7 @@
 		  <label><input id="chartShowLegend" type="checkbox" checked> Show legend</label>
 		  <label><input id="chartShowLabels" type="checkbox"> Show data labels</label>
 		</div>
+		<label id="chartTargetLabel">Target line <input id="chartTarget" type="text" inputmode="decimal" autocomplete="off" placeholder="None, or an amount such as 25,000"></label>
 		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 30 categories and 8 series are rendered. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>

@@ -2,7 +2,7 @@
 // and loading, applying and clearing a pivot. The rules are in pivot-draft.js
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
-import { api } from "./globals.js";
+import { api, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
@@ -668,7 +668,9 @@ export function adoptPivot(next) {
 	const before = state.pivot.measures || [];
 	state.pivot = structuredClone(next);
 	for (const object of activeWorksheet()?.objects || []) {
-		if (object.type === "chart") object.config = chartMeasuresAfter(object.config, before, state.pivot.measures, measureKeyOf);
+		if (object.type !== "chart") continue;
+		const config = chartMeasuresAfter(resolveMeasures(object.config, before), before, state.pivot.measures, measureKeyOf);
+		object.config = { ...config, measureKeys: measureKeysFor(config, state.pivot.measures) };
 	}
 	state.pivotResult = null;
 }

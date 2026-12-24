@@ -37,4 +37,6 @@ test("charts keep charting the same values when the pivot's values move", () => 
 	const key = (measure) => `${measure.function}:${measure.column}`;
 	assert.deepEqual(chartMeasuresAfter({ type: "bar", measureIndex: 1, yMeasureIndex: 0 }, [count, sum], [sum, count], key), { type: "bar", measureIndex: 0, yMeasureIndex: 1 });
 	assert.equal(chartMeasuresAfter({ measureIndex: 1, yMeasureIndex: 0 }, [count, sum], [count], key).measureIndex, 1, "a value that went is left for the chart to report");
+	const average = { function: "average", column: "net_sales" };
+	assert.deepEqual(chartMeasuresAfter({ measureIndex: 0, alsoMeasures: [1, 2] }, [count, sum, average], [average, count], key).alsoMeasures, [0], "the extra values follow, and one that went is dropped");
 });

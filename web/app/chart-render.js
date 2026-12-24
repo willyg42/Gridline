@@ -9,7 +9,7 @@ import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
 	axisTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
-	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, truncationText,
+	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
 function svgElement(name, attributes = {}) {
@@ -84,10 +84,60 @@ function renderCartesianChart(body, chart, data, title) {
 			if (point.label) appendDataLabel(svg, point.label, point.value, data);
 		}
 	}
+	const target = targetLine(data, scale);
+	if (target) {
+		const line = svgElement("line", { x1: target.x1, y1: target.y, x2: target.x2, y2: target.y, class: "chart-target-line" });
+		const caption = svgElement("title");
+		caption.textContent = `${target.label.text} · ${chartValueText(data.config.target, data.measure)}`;
+		line.append(caption);
+		const text = svgElement("text", { x: target.label.x, y: target.label.y, "text-anchor": "end", class: "chart-target-label" });
+		text.textContent = target.label.text;
+		svg.append(line, text);
+	}
 	for (const label of categoryLabels(data, scale)) {
 		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "middle", class: "chart-axis-label" });
 		text.textContent = label.text;
 		svg.append(text);
+	}
+	body.append(svg);
+	appendChartLegend(body, data);
+	appendChartTruncation(body, data);
+}
+
+// renderHorizontalBarChart draws bars along a value axis at the bottom, with
+// the categories down the left, for long names or a ranking read top down.
+function renderHorizontalBarChart(body, chart, data, title) {
+	const layout = horizontalBarLayout(chart.size, data);
+	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
+	for (const tick of layout.ticks) {
+		svg.append(svgElement("line", { x1: tick.x, y1: layout.plot.top, x2: tick.x, y2: layout.axisY, class: "chart-grid-line" }));
+		const label = svgElement("text", { x: tick.x, y: layout.axisY + 13, "text-anchor": "middle", class: "chart-axis-label" });
+		label.textContent = chartValueText(tick.value, data.measure, true);
+		svg.append(label);
+	}
+	for (const bar of layout.bars) {
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: paletteColor(bar.seriesIndex), class: "chart-mark", tabindex: 0 });
+		appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
+		if (bar.label) {
+			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": bar.label.anchor, class: "chart-data-label" });
+			text.textContent = chartValueText(bar.value, data.series[bar.seriesIndex].measure || data.measure, true);
+			svg.append(text);
+		}
+	}
+	svg.append(svgElement("line", { x1: layout.zero, y1: layout.plot.top, x2: layout.zero, y2: layout.axisY, class: "chart-zero-line" }));
+	for (const label of layout.categoryLabels) {
+		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "end", class: "chart-axis-label" });
+		text.textContent = label.text;
+		svg.append(text);
+	}
+	if (layout.target) {
+		const line = svgElement("line", { x1: layout.target.x, y1: layout.target.y1, x2: layout.target.x, y2: layout.target.y2, class: "chart-target-line" });
+		const caption = svgElement("title");
+		caption.textContent = `${layout.target.label.text} · ${chartValueText(data.config.target, data.measure)}`;
+		line.append(caption);
+		const text = svgElement("text", { x: layout.target.label.x, y: layout.target.label.y, "text-anchor": "middle", class: "chart-target-label" });
+		text.textContent = layout.target.label.text;
+		svg.append(line, text);
 	}
 	body.append(svg);
 	appendChartLegend(body, data);
@@ -217,5 +267,6 @@ export function renderChartBody(body, chart, matrix, title) {
 	}
 	if (view.kind === "pie") renderPieChart(body, chart, data, title);
 	else if (view.kind === "scatter") renderScatterChart(body, chart, data, title);
+	else if (data.config.type === "horizontal_bar") renderHorizontalBarChart(body, chart, data, title);
 	else renderCartesianChart(body, chart, data, title);
 }

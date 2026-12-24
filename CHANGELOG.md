@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Horizontal bar charts: row names down the left and bars across, so long
+  names fit and **Largest first** reads top down as a ranking.
+- A target line on bar, horizontal bar, stacked bar and line charts: a dashed
+  line at an amount such as a quota, labelled with its value, always inside
+  the axis.
 - A calculated column can look up in a blank sheet, for budget against actual
   or quota against sales on every row of the table:
   `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`. Snowflake does the work;
@@ -165,6 +170,9 @@ tags.
 
 ### Fixed
 
+- A chart keeps the values it plots when the pivot's values are reordered or
+  added to, instead of drawing whichever value took their place; its Also
+  plot values follow too.
 - Bar and line chart axes tick at round values ($0, $200B, $400B, $600B)
   rather than quarters of the largest value. A line whose values sit far from
   zero no longer starts at zero, so a weekly trend is not drawn flat.
