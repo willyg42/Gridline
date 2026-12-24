@@ -443,8 +443,8 @@ test("dragging the dock's top edge up grows it, within a minimum and most of the
 
 test("a named number format shows in chart values, without the alignment padding", () => {
 	assert.equal(chartValueText(-1234567, { format: "accounting" }), "(1,234,567)");
-	assert.equal(chartValueText(1234567, { format: "thousands" }), "1,235");
-	assert.equal(chartValueText(1234567, { format: "millions", decimals: 2 }), "1.23");
+	assert.equal(chartValueText(1234567, { format: "thousands" }), "1,235K");
+	assert.equal(chartValueText(1234567, { format: "millions", decimals: 2 }), "1.23M");
 	assert.equal(chartValueText(1234567, { format: "millions" }, true), "1.2M");
 });
 

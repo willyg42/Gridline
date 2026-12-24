@@ -109,9 +109,10 @@ export async function run(page, baseUrl) {
 		const variances = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].flatMap((tr) => [...tr.querySelectorAll('td.pivot-value')].filter((td, index) => index % 2 === 0).map((td) => Number.parseFloat(td.textContent.replace('\\u2212', '-'))))");
 		const near = variances.filter((value) => Math.abs(value) <= 5);
 		assert(near.length >= 60 && near.some((value) => value > 0) && near.some((value) => value < 0), `whole months land within a few percent of target, some over and some under: ${variances.slice(0, 14)}`);
-		// A field the targets do not have leaves their values blank, and says why.
+		// A row field the targets do not have, below Region: their values stay on
+		// the Region subtotals, and the panel says so.
 		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); return true; })()`);
-		await page.until("$('pivotOtherHint').textContent.startsWith('SALES_TARGETS has no Status field')", "the unmatched field named in the panel");
+		await page.until("$('pivotOtherHint').textContent.endsWith('SALES_TARGETS has no Status field, so its values show on the subtotals above Status.')", "the unmatched field named in the panel");
 		await page.eval("$('pivotOtherSource').value = ''; fire($('pivotOtherSource'), 'change'); true");
 		assert(await page.eval("(async () => !(await import('/app/state.js')).state.pivotDraft.measures.some((measure) => measure.from))()"), "choosing no other table takes its values off");
 		await page.eval("$('clearPivotButton').click(); true");

@@ -27,13 +27,14 @@ export const comparedSource = (pivot) => (pivot?.measures || []).find((measure) 
 // comparedPivot is what a pivot request needs from the table the pivot is
 // compared with: that table's pivot request, its columns and how the fields
 // match. null when the pivot compares with no table; { problem, columns }
-// when a field has no match there.
+// when a field has no match there. depth is how many of the leading row
+// fields it matches, and missing names the first row field it has not.
 export async function comparedPivot(request, signal) {
 	const source = comparedSource(state.pivot);
 	if (!source) return null;
 	const name = otherTableName(source);
 	const columns = await otherTableColumns(source, signal);
-	const { matches, problem } = matchFields(state.pivot, state.availableColumns, columns, name);
+	const { matches, problem, depth, missing, missingLabel } = matchFields(state.pivot, state.availableColumns, columns, name);
 	if (problem) return { problem, columns };
 	// Filters on a field both tables have narrow the other table too: West's sales, West's target.
 	const filterMatches = [...matches];
@@ -44,7 +45,7 @@ export async function comparedPivot(request, signal) {
 	// Each summary once, as for the pivot's own values.
 	const seen = new Set();
 	const measures = state.pivot.measures.filter((measure) => measure.from === source && !seen.has(aggregateKey(measure)) && seen.add(aggregateKey(measure)));
-	return { source, name, columns, matches, request: otherRequest(request, { source, measures }, filterMatches) };
+	return { source, name, columns, matches, depth, missing, missingLabel, request: otherRequest(request, { source, measures }, filterMatches) };
 }
 
 // blendPivot adds the compared table's values to a pivot's result. When a
@@ -61,5 +62,9 @@ export async function blendPivot(result, request, signal) {
 		signal,
 		fallbackMessage: `Could not read ${compared.name}`,
 	});
-	return { ...blendResults(result, other, compared.matches), blendedWith: compared.source };
+	return {
+		...blendResults(result, other, compared.matches, compared.depth),
+		blendedWith: compared.source,
+		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
+	};
 }

@@ -395,7 +395,11 @@ function wholeText(whole) {
 // cannot match it.
 function compareText(result) {
 	if (result.blendProblem) return ` · ${result.blendProblem}, so its values are blank`;
-	return result.blendedWith ? ` · compared with ${String(result.blendedWith).split(".").at(-1)}` : "";
+	if (!result.blendedWith) return "";
+	const name = String(result.blendedWith).split(".").at(-1);
+	// Matched on the outer row fields only: its values are on their subtotals.
+	const short = result.blendMissing;
+	return short ? ` · compared with ${name}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}`;
 }
 
 export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
@@ -475,6 +479,63 @@ export function appliedShape(draft) {
 	// A ranking on a row field goes when that field leaves the rows.
 	if (shape.rowRule?.field && !shape.rows.includes(shape.rowRule.field)) shape.rowRule = null;
 	return shape;
+}
+
+// placesOf are where the draft places a field: [axis, index] for each.
+const placesOf = (draft, column) => ["rows", "columns"].flatMap((axis) => (draft?.[axis] || []).map((key, index) => [axis, index, key]).filter(([, , key]) => splitDimension(key).column === column));
+
+// fieldGrouping is how a date field is grouped where the draft places it once,
+// or null when it is not placed, or placed more than once (by year in rows and
+// by month in columns, say), where each place has its own.
+export function fieldGrouping(draft, column) {
+	const places = placesOf(draft, column);
+	return places.length === 1 ? splitDimension(places[0][2]).bucket || "" : null;
+}
+
+// regroupPlace groups the date field at one place of the draft by bucket (""
+// for the exact date); a ranking on it follows. A grouping the same axis
+// already has is not made twice. It changes the draft and says whether it did.
+export function regroupPlace(draft, axis, index, bucket) {
+	const key = draft[axis]?.[index];
+	if (key === undefined) return false;
+	const column = splitDimension(key).column;
+	const regrouped = bucket ? `${column}@${bucket}` : column;
+	if (regrouped === key || draft[axis].includes(regrouped)) return false;
+	draft[axis][index] = regrouped;
+	if (draft.rowRule?.field === key) draft.rowRule = { ...draft.rowRule, field: regrouped };
+	return true;
+}
+
+// regroupField is the field list's grouping of a date field: it regroups the
+// field where the draft places it once, so the list and the Rows or Columns
+// box never disagree. It says whether the draft changed.
+export function regroupField(draft, column, bucket) {
+	const places = placesOf(draft, column);
+	return places.length === 1 && regroupPlace(draft, places[0][0], places[0][1], bucket);
+}
+
+// displayKeys are the settings of a value that change only how it is shown:
+// the warehouse is asked the same thing whatever they are.
+const displayKeys = ["format", "decimals", "name", "direction", "flagAbove"];
+
+// restyledPivot is the applied pivot with the draft's display settings, when
+// the draft differs from it in those alone (a value's format changed to
+// Millions, say), so the change shows at once, with no new query; null when
+// the draft changes anything the warehouse is asked.
+export function restyledPivot(draft, pivot) {
+	if (!draft || !pivot || draftIsApplied(draft, pivot)) return null;
+	const shape = appliedShape(draft);
+	if ((shape.measures || []).length !== (pivot.measures || []).length) return null;
+	const measures = pivot.measures.map((measure, index) => {
+		const next = { ...measure };
+		for (const key of displayKeys) {
+			if (shape.measures[index][key] === undefined) delete next[key];
+			else next[key] = shape.measures[index][key];
+		}
+		return next;
+	});
+	const restyled = { ...pivot, measures };
+	return draftIsApplied(draft, restyled) ? restyled : null;
 }
 
 // draftIsApplied is true when applying the draft would change nothing.

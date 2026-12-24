@@ -508,6 +508,9 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Unique rows with every column shown, Order ID included, asks first, then
+  shows each row once with Rows 1 (the count tile 1,248,395,172); a filter of
+  Rows greater than 1 leaves none.
 - Query history (click the refresh time beside SQL) lists each view that ran
   on this table (sort, filter, search, pivot) newest first, with its time, duration, row count once counted and query ID.
   The view on screen is marked; Return to this restores an earlier one and
@@ -792,6 +795,16 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- In the Pivot panel click Row for Business date, then choose Month beside it
+  in the field list: the Rows chip says Month too, and Update builds a monthly
+  pivot. Changing the chip to Quarter changes the field list as well.
+- Pivot Region by month of Sum of Net sales shown as Difference from the previous
+  column. In its value settings choose Millions: the grid shows 18,653.1M F and
+  (1,170.6M) U at once, with no Update and no query.
+- Pivot Region → Business date (month) → Status and compare with
+  SALES_TARGETS (Target sales): the Region and month rows show the target,
+  the Status rows show —, and the banner says SALES_TARGETS has no Status
+  field. File › Scheduled exports says the targets are not in the file.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about

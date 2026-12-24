@@ -32,12 +32,28 @@ export function matchField(field, columns, otherColumns) {
 
 // matchFields matches every row and column field of a pivot. problem names the
 // first field the other table cannot match, as "Sales targets has no Status
-// field".
+// field". Row fields it cannot match below the ones it can (Region and Month
+// matched, Status not) are no problem: the other table's values then show on
+// the subtotals of the matched fields and are blank below them. depth is how
+// many leading row fields matched, missing says why the first one that did not
+// failed ("has no Status field"), and missingLabel names that field.
 export function matchFields(pivot, columns, otherColumns, otherName) {
-	const fields = [...(pivot.rows || []), ...(pivot.columns || [])];
-	const matches = fields.map((field) => matchField(field, columns, otherColumns));
-	const missing = matches.find((match) => match.problem);
-	return { matches, problem: missing ? `${otherName} ${missing.problem}` : "" };
+	const rows = (pivot.rows || []).map((field) => matchField(field, columns, otherColumns));
+	const columnMatches = (pivot.columns || []).map((field) => matchField(field, columns, otherColumns));
+	let depth = rows.findIndex((match) => match.problem);
+	if (depth < 0) depth = rows.length;
+	const unmatched = [...rows.slice(depth), ...columnMatches].find((match) => match.problem);
+	// Only the leading row fields may go unmatched, and at least one must match.
+	const blocking = columnMatches.find((match) => match.problem) || (depth === 0 ? rows[0] : null);
+	const matches = [...rows.slice(0, depth), ...columnMatches.filter((match) => !match.problem)];
+	const shortOf = !blocking && unmatched;
+	return {
+		matches,
+		depth,
+		missing: shortOf ? unmatched.problem : "",
+		missingLabel: shortOf ? columns.find((column) => column.key === splitField(unmatched.field).key)?.label || splitField(unmatched.field).key : "",
+		problem: blocking?.problem ? `${otherName} ${blocking.problem}` : "",
+	};
 }
 
 // otherRequest is the pivot request for the other table: the matched fields in
@@ -54,7 +70,8 @@ export function otherRequest(request, compare, matches) {
 		source: compare.source,
 		filters,
 		...(pivotFilters.length ? { pivotFilters } : {}),
-		rows: (request.rows || []).map((field) => mapped.get(field)),
+		// The leading row fields it matches (all of them, mostly).
+		rows: (request.rows || []).filter((field) => mapped.has(field)).map((field) => mapped.get(field)),
 		columns: (request.columns || []).map((field) => mapped.get(field)),
 		measures: compare.measures.map(({ function: fn, column }) => ({ function: fn, column })),
 		limit: request.limit,
@@ -74,7 +91,11 @@ const textOf = (value) => (value === null || value === undefined ? "\u0000" : St
 // has (a target for a region with no sales) becomes a row of its own, with
 // nothing from the pivot's table. The result's column list names the new
 // values, typed as the other table types them.
-export function blendResults(result, other, matches) {
+//
+// When only the first depth row fields match, the other table's values are
+// joined to the subtotals of those fields (the pivot's levelTotals, added
+// where the pivot has none) and the rows below them have none of its values.
+export function blendResults(result, other, matches, depth = (result.rows || []).length) {
 	const mapped = new Map(matches.map((match) => [match.field, match.other]));
 	const blendPart = (part, otherPart, fields) => {
 		if (!part) return part;
@@ -99,17 +120,48 @@ export function blendResults(result, other, matches) {
 			for (const key of keys) added[otherKey(key)] = row[key];
 			rows.push(added);
 		}
-		const columns = [...(part.columns || []), ...(otherPart?.columns || []).filter((column) => keys.includes(column.key)).map((column) => ({ ...column, key: otherKey(column.key) }))];
-		return { ...part, rows, columns };
+		return { ...part, rows, columns: withTheirColumns(part, otherPart) };
 	};
+	// The result's column list names the other table's values, which gives them
+	// their headings, even in a part that holds none of them.
+	const withTheirColumns = (part, otherPart) => {
+		const keys = valueKeys(otherPart);
+		return [...(part.columns || []), ...(otherPart?.columns || []).filter((column) => keys.includes(column.key)).map((column) => ({ ...column, key: otherKey(column.key) }))];
+	};
+	const namedOnly = (part, otherPart) => (part ? { ...part, columns: withTheirColumns(part, otherPart) } : part);
 	const rows = result.rows || [];
 	const columns = result.columns || [];
+	const whole = depth >= rows.length;
+	// Each subtotal level the other table has: its own level totals, and, when
+	// it matches fewer row fields, its cells and row totals at that depth.
+	const otherLevels = new Map((other.levelTotals || []).map((level) => [level.depth, level]));
+	if (!whole) otherLevels.set(depth, { depth, rows: other.rowTotals, cells: other.leaf });
+	const levels = new Map((result.levelTotals || []).map((level) => [level.depth, level]));
+	const empty = { columns: [], rows: [] };
+	const levelTotals = [];
+	for (let level = 1; level < rows.length; level += 1) {
+		const own = levels.get(level);
+		const theirs = otherLevels.get(level);
+		if (!theirs) {
+			if (own) levelTotals.push(own);
+			continue;
+		}
+		const fields = rows.slice(0, level);
+		levelTotals.push({
+			...own,
+			depth: level,
+			rows: blendPart(own?.rows || empty, theirs.rows, fields),
+			// Without column fields the cells are the rows.
+			cells: columns.length ? blendPart(own?.cells || empty, theirs.cells, [...fields, ...columns]) : blendPart(own?.cells || empty, theirs.rows, fields),
+		});
+	}
 	return {
 		...result,
-		leaf: blendPart(result.leaf, other.leaf, [...rows, ...columns]),
-		rowTotals: blendPart(result.rowTotals, other.rowTotals, rows),
+		leaf: whole ? blendPart(result.leaf, other.leaf, [...rows, ...columns]) : namedOnly(result.leaf, other.leaf),
+		rowTotals: whole ? blendPart(result.rowTotals, other.rowTotals, rows) : namedOnly(result.rowTotals, other.rowTotals),
 		columnTotals: blendPart(result.columnTotals, other.columnTotals, columns),
 		grandTotal: blendPart(result.grandTotal, other.grandTotal, []),
+		...(levelTotals.length ? { levelTotals } : {}),
 	};
 }
 
