@@ -60,3 +60,15 @@ export function scheduleFormProblem({ name, at }) {
 	if (!/^\d{2}:\d{2}$/.test(String(at || ""))) return "Choose the time it runs.";
 	return "";
 }
+
+// pivotFileNote says where a pivot's file differs from the pivot, or what it
+// works out on each run: partial periods left out, ways of showing a value
+// that are written as plain values, and values from a compared table, which
+// are not in the file. "" when the file matches the pivot.
+export function pivotFileNote({ wholePeriods = false, plain = [], compared = false } = {}) {
+	const notes = [];
+	if (wholePeriods) notes.push("Partial periods are left out, worked out again on each run.");
+	if (plain.length) notes.push(`${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.`);
+	if (compared) notes.push("Values from the compared table are not in the file.");
+	return notes.join(" ");
+}

@@ -473,3 +473,28 @@ test("a starting count given any setting of its own is kept", async () => {
 	const { withAddedMeasure } = await import("./pivot-draft.js");
 	assert.equal(withAddedMeasure([{ function: "count", column: "", timeRule: "last", timeColumn: "business_date" }], { function: "sum", column: "net" }).length, 2);
 });
+
+test("a pivot's file has the value columns the pivot shows, each named and shown as there", async () => {
+	const { exportValueColumns } = await import("./pivot-draft.js");
+	const { aggregateKey } = await import("./globals.js");
+	const sales = { function: "sum", column: "net_sales" };
+	const count = { function: "count" };
+	const measures = [
+		sales,
+		{ ...sales, showAs: "percentOfValue", compareTo: aggregateKey(count) },
+		{ ...count, name: "Orders" },
+		{ ...sales, showAs: "runningTotal" },
+		{ function: "sum", column: "target", from: "DEMO.PUBLIC.SALES_TARGETS" },
+	];
+	const requested = [sales, count];
+	const { values, plain } = exportValueColumns(measures, requested, columns);
+	assert.deepEqual(values, [
+		{ measure: 0, name: "Sum of Net sales" },
+		{ measure: 0, name: "Sum of Net sales (% of Orders)", kind: "percentOfValue", compareTo: 1 },
+		{ measure: 1, name: "Orders" },
+		{ measure: 0, name: "Sum of Net sales (values, not running total)" },
+	], "one summary twice; a share written as one; a running total as plain values; a compared table's value left out");
+	assert.deepEqual(plain, ["Running total"]);
+	const missing = exportValueColumns([{ ...sales, showAs: "diffFromValue", compareTo: "gone" }], [sales], columns);
+	assert.deepEqual(missing.values, [{ measure: 0, name: "Sum of Net sales (values, not difference from another value)" }], "compared with a value not read, it is written as it is");
+});

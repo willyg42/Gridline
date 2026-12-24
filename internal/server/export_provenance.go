@@ -57,6 +57,9 @@ func exportRecordLines(ticket model.ExportTicket, person, version string, format
 			measures = append(measures, text)
 		}
 		lines = append(lines, [2]string{"Pivot values", listOrNone(measures)})
+		if columns := valueColumnsText(ticket.PivotOptions.Values); columns != "" {
+			lines = append(lines, [2]string{"Value columns", columns})
+		}
 		lines = append(lines, searchAndFilterLines(pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
 		lines = append(lines, calculatedColumnLines(pivot.CalculatedColumns)...)
 	} else {
@@ -89,6 +92,34 @@ func finishRecord(lines [][2]string, stream model.ExportStream, rows int64) [][2
 		}
 	}
 	return out
+}
+
+// valueColumnsText says which value columns a pivot export writes, when it
+// lists them: "Sales: value 1; Attainment: value 1 as % of value 2 (a
+// percentage is written as a fraction: 0.925 is 92.5%)". Values are numbered
+// as in the "Pivot values" line.
+func valueColumnsText(values []model.PivotExportValue) string {
+	if len(values) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(values))
+	fraction := false
+	for _, value := range values {
+		text := fmt.Sprintf("value %d", value.Measure+1)
+		if label, ok := model.ExportedShowAsKinds[value.Kind]; ok {
+			text += fmt.Sprintf(" as %s value %d", label, value.CompareTo+1)
+			fraction = fraction || strings.HasPrefix(label, "%")
+		}
+		if value.Name != "" {
+			text = value.Name + ": " + text
+		}
+		parts = append(parts, text)
+	}
+	text := strings.Join(parts, "; ")
+	if fraction {
+		text += " (a percentage is written as a fraction: 0.925 is 92.5%)"
+	}
+	return text
 }
 
 func firstNonEmpty(values ...string) string {

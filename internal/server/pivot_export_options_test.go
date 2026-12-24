@@ -1,0 +1,152 @@
+package server
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
+)
+
+func drain(t *testing.T, stream model.ExportStream) [][]any {
+	t.Helper()
+	defer stream.Close()
+	var rows [][]any
+	for {
+		row, ok, err := stream.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			return rows
+		}
+		rows = append(rows, append([]any(nil), row...))
+	}
+}
+
+func TestAPivotExportLeavesOutThePartialPeriodsTheDataHasWhenItIsWritten(t *testing.T) {
+	app := identityApp()
+	spec := model.PivotSpec{Source: demoSource, Rows: []string{"business_date@week"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 500}
+	if err := model.ValidatePivotSpec(&spec); err != nil {
+		t.Fatal(err)
+	}
+	ticket := model.ExportTicket{Pivot: &spec, RowLimit: 1000}
+	all, notes, err := app.openTicketStream(context.Background(), demo.Provider{}, ticket)
+	if err != nil || len(notes) != 0 {
+		t.Fatalf("%v %v", err, notes)
+	}
+	every := drain(t, all)
+
+	ticket.PivotOptions.WholePeriods = true
+	whole, notes, err := app.openTicketStream(context.Background(), demo.Provider{}, ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := drain(t, whole)
+	periods, err := wholePeriodsOf(context.Background(), demo.Provider{}, spec)
+	if err != nil || len(periods.Kept) != 1 {
+		t.Fatalf("the whole weeks of the data: %#v %v", periods, err)
+	}
+	first, last := periods.Kept[0].First, periods.Kept[0].Last
+	for _, row := range kept {
+		week := strings.TrimSpace(csvValue(row[0]))[:10]
+		if week < first || week > last {
+			t.Fatalf("week %s is outside the whole weeks %s to %s", week, first, last)
+		}
+	}
+	if len(kept) >= len(every) || len(kept) == 0 {
+		t.Fatalf("the partial weeks at the ends are left out: %d of %d lines", len(kept), len(every))
+	}
+	if len(notes) != 1 || notes[0][0] != "Partial periods" || notes[0][1] != "left out: whole weeks only, "+first+" to "+last {
+		t.Fatalf("the record says what was kept: %v", notes)
+	}
+	if spec.PivotFilters != nil || len(ticket.Pivot.Filters) != len(spec.Filters) {
+		t.Fatal("the ticket's own pivot is left as it was, so each run works the periods out again")
+	}
+
+}
+
+func TestAPivotExportWritesValuesShownAgainstAnotherValueOfTheLine(t *testing.T) {
+	handler := identityApp().routes()
+	pivot := `"pivot":{"source":"` + demoSource + `","rows":["status"],"columns":[],"measures":[{"function":"count"},{"function":"sum","column":"net_sales"}],"limit":500}`
+	download := func(options string) []string {
+		t.Helper()
+		code, created, text := createExport(handler, "ana", `{"fileName":"Shown",`+pivot+options+`}`)
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+		lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(recorder.Body.String(), "\xef\xbb\xbf")), "\r\n")
+		if len(lines) < 2 {
+			t.Fatalf("no lines: %q", recorder.Body.String())
+		}
+		return lines[1:]
+	}
+	plain := download("")
+	// The count less the sales, and the sales as a share of the count: each
+	// from the values as they came, not from the other's shown value.
+	shown := download(`,"pivotOptions":{"values":[{"measure":0,"kind":"diffFromValue","compareTo":1},{"measure":1,"kind":"percentOfValue","compareTo":0},{"measure":1,"name":"Sales"}]}`)
+	if len(shown) != len(plain) {
+		t.Fatalf("%d lines, want %d", len(shown), len(plain))
+	}
+	for index, line := range shown {
+		raw := strings.Split(plain[index], ",")
+		got := strings.Split(line, ",")
+		count, _ := strconv.ParseFloat(raw[1], 64)
+		sales, _ := strconv.ParseFloat(raw[2], 64)
+		difference, _ := strconv.ParseFloat(got[1], 64)
+		share, _ := strconv.ParseFloat(got[2], 64)
+		if got[0] != raw[0] || difference != fifteenDigits(count-sales) || share != fifteenDigits(sales/count) || got[3] != raw[2] {
+			t.Fatalf("shown %q from %q", line, plain[index])
+		}
+	}
+	code, created, _ := createExport(handler, "ana", `{"fileName":"Shown",`+pivot+`,"pivotOptions":{"values":[{"measure":1,"name":"Sales"},{"measure":1,"name":"Attainment","kind":"percentOfValue","compareTo":0}]}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d", code)
+	}
+	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+	if header, _, _ := strings.Cut(strings.TrimPrefix(recorder.Body.String(), "\xef\xbb\xbf"), "\r\n"); header != "Status,Sales,Attainment" {
+		t.Fatalf("the value columns as the pivot shows them, one summary twice: %q", header)
+	}
+	for _, bad := range []string{
+		`,"pivotOptions":{"values":[{"measure":0,"kind":"runningTotal","compareTo":1}]}`,
+		`,"pivotOptions":{"values":[{"measure":0,"kind":"diffFromValue","compareTo":0}]}`,
+		`,"pivotOptions":{"values":[{"measure":2}]}`,
+	} {
+		if code, _, _ := createExport(handler, "ana", `{`+pivot+bad+`}`); code != http.StatusBadRequest {
+			t.Fatalf("%s must be refused: %d", bad, code)
+		}
+	}
+}
+
+func TestExportNumbersAreWrittenToFifteenSignificantDigits(t *testing.T) {
+	if got := csvValue(0.1 + 0.2); got != "0.3" {
+		t.Fatalf("0.1 + 0.2 = %s", got)
+	}
+	if got := csvValue(1234567.891234567891); got != "1234567.89123457" {
+		t.Fatalf("a long average = %s", got)
+	}
+	if got := numberText(int64(9007199254740993), 9007199254740993, 'f'); got != "9007199254740993" {
+		t.Fatalf("a whole number stays exact: %s", got)
+	}
+	if got := numberText(2.0/3.0, 2.0/3.0, 'g'); got != "0.666666666666667" {
+		t.Fatalf("two thirds in Excel = %s", got)
+	}
+}
+
+func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {
+	got := valueColumnsText([]model.PivotExportValue{{Measure: 0, Name: "Sales"}, {Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1}, {Measure: 0, Kind: "diffFromValue", CompareTo: 1}})
+	want := "Sales: value 1; Attainment: value 1 as % of value 2; value 1 as difference from value 2 (a percentage is written as a fraction: 0.925 is 92.5%)"
+	if got != want {
+		t.Fatalf("%q", got)
+	}
+	if valueColumnsText([]model.PivotExportValue{{Measure: 0, Kind: "diffFromValue", CompareTo: 1}}) != "value 1 as difference from value 2" {
+		t.Fatal("a difference is not a fraction")
+	}
+	if valueColumnsText(nil) != "" {
+		t.Fatal("summaries written as they are need no line")
+	}
+}

@@ -19,6 +19,8 @@ type ExportTicket struct {
 	Spec         QuerySpec  `json:"spec"`
 	Pivot        *PivotSpec `json:"pivot,omitempty"`
 	MeasureNames []string   `json:"measureNames,omitempty"`
+	// PivotOptions make a pivot's file match it as shown.
+	PivotOptions PivotExportOptions `json:"pivotOptions,omitzero"`
 	// Edits are the cells typed into the grid, written as an extra sheet of an
 	// Excel file. They live in the browser, so the request carries them.
 	Edits     []ExportEdit `json:"edits,omitempty"`
