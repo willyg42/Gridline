@@ -5,6 +5,7 @@
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
 import { formatWithCode, presetCodes, withDecimals } from "./number-format-code.js";
+import { formatNumericValue } from "./format.js";
 
 // The series colours are tokens in styles.css, in an order chosen so that
 // neighbours stay apart for colour-blind readers in both themes. They are not
@@ -16,12 +17,13 @@ export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
 export const defaultChartSize = { width: 560, height: 300 };
 export const maximumChartCategories = 30;
-// A line, an area, or bars standing up along an axis, often of dates, show more
-// before they stop: a year of weeks fits. Bars across the chart and slices of a
-// pie stay at thirty, past which they cannot be read.
-export const maximumLineCategories = 100;
-const alongAxis = new Set(["line", "area", "bar", "stacked_bar"]);
-export const categoryLimitFor = (type) => (alongAxis.has(type) ? maximumLineCategories : maximumChartCategories);
+// Bars standing up along an axis, often of dates, show more before they stop: a
+// year of weeks fits. A line or an area draws a year of days. Bars across the
+// chart and slices of a pie stay at thirty, past which they cannot be read.
+export const maximumColumnCategories = 100;
+export const maximumLineCategories = 400;
+const alongAxis = new Set(["bar", "stacked_bar"]);
+export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : alongAxis.has(type) ? maximumColumnCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then click Chart.";
@@ -47,10 +49,38 @@ export function chartValueText(value, measure, compact = false) {
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
 
-// chartTitleText is the chart's own title, or "<value> by <row fields>".
-export function chartTitleText(chart, measureLabel, rowLabels) {
-	return chart.title || `${measureLabel} by ${rowLabels.join(" and ")}`;
+// chartLabelText is a data label: in the value's own format, as its pivot cell
+// shows it ("118.0%", "$9,850.00"), when every value of its series is short
+// enough; otherwise compact, with the same decimals on every label of the
+// series ("$1.2M", "$950.0K"), so neighbouring labels read alike.
+export function chartLabelText(value, measure, seriesValues = []) {
+	const largest = Math.max(0, ...seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map((item) => Math.abs(Number(item))), Math.abs(Number(value)) || 0);
+	if (largest < 10_000) {
+		// A percentage with no decimals of its own reads as its cell does: 118.0%.
+		const unset = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "";
+		if (measure?.format === "percent" && unset && Number.isFinite(Number(value))) return formatNumericValue(Number(value), "percent");
+		return chartValueText(value, measure);
+	}
+	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
+	const decimals = Number.isInteger(chosen) ? Math.min(chosen, 2) : 1;
+	const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+	const format = measure?.format || "automatic";
+	if (format === "currency" || format === "accounting") Object.assign(options, { style: "currency", currency: "USD" });
+	if (format === "percent") Object.assign(options, { style: "percent" });
+	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
+
+// chartTitleText is the chart's own title, or "<values> by <row fields>":
+// `measureLabels` is the charted value's label, or the labels of every value
+// plotted (the first, then those it also plots).
+export function chartTitleText(chart, measureLabels, rowLabels) {
+	if (chart.title) return chart.title;
+	const values = [...new Set([measureLabels].flat().filter(Boolean))];
+	return `${listText(values)} by ${listText(rowLabels)}`;
+}
+
+const listText = (items) => (items.length > 2 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join(" and "));
 
 // chartDrillPath is the pivot path (row values, then column values) behind one mark.
 export function chartDrillPath(data, categoryIndex, seriesIndex) {
@@ -163,23 +193,37 @@ export function horizontalBarLayout(size, data) {
 	return { width, height, plot, zero, bars, categoryLabels, ticks, target, axisY: height - plot.bottom };
 }
 
-// legendRows is how many lines the legend wraps to across the top of a card
-// (at most 68% of its width, labels up to 120px of 8px text), so the plot
-// starts below it rather than under it.
-export function legendRows(data, width) {
-	if (!legendVisible(data)) return 1;
-	const room = width * .68;
+// legendLayout fits the legend across the top of a card (labels up to 120px
+// of 8px text) in at most two lines, so it never takes the plot's room. What
+// does not fit is counted in a last "+N more" entry that names the rest.
+export const maximumLegendRows = 2;
+const legendEntryWidth = (label) => 11 + Math.min(120, String(label).length * 4.4) + 8;
+export function legendLayout(data, width) {
+	const items = legendItems(data);
+	const room = Math.max(120, width - 22);
+	const shown = [];
 	let rows = 1;
 	let used = 0;
-	for (const item of data.series) {
-		const itemWidth = 11 + Math.min(120, String(item.label).length * 4.4) + 8;
+	for (const item of items) {
+		const itemWidth = legendEntryWidth(item.label);
 		if (used && used + itemWidth > room) {
+			if (rows === maximumLegendRows) break;
 			rows += 1;
 			used = 0;
 		}
+		shown.push(item);
 		used += itemWidth;
 	}
-	return rows;
+	// The "+N more" entry needs room on the last line too.
+	while (shown.length < items.length && shown.length > 1 && used && used + legendEntryWidth(`+${items.length - shown.length} more`) > room) {
+		used -= legendEntryWidth(shown.pop().label);
+	}
+	return { shown, hidden: items.slice(shown.length), rows };
+}
+
+// legendRows is how many lines the legend takes, so the plot starts below it.
+export function legendRows(data, width) {
+	return legendVisible(data) ? legendLayout(data, width).rows : 1;
 }
 
 // cartesianScale lays out the plot area and maps values to heights.
@@ -360,10 +404,12 @@ function slicePath(cx, cy, radius, inner, start, end) {
 export function pieSlices(data, size) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const radius = Math.max(20, Math.min(width, height) / 2 - 10);
+	// The pie sits below its legend rather than under it.
+	const top = legendVisible(data) ? 6 + 18 * legendRows(data, width) : 0;
+	const radius = Math.max(20, Math.min(width, height - top) / 2 - 10);
 	const inner = data.config.type === "donut" ? radius * .58 : 0;
 	const cx = width / 2;
-	const cy = height / 2;
+	const cy = top + (height - top) / 2;
 	const positive = data.totals.map((value, categoryIndex) => ({ value, categoryIndex })).filter(({ value }) => value !== null && value > 0);
 	const sum = positive.reduce((total, { value }) => total + value, 0);
 	let angle = -Math.PI / 2;
@@ -408,6 +454,13 @@ export function niceAxis(values) {
 // axisTickTexts labels a row of ticks as briefly as possible while keeping
 // neighbouring ticks distinct: compact form with up to three decimal places,
 // then the full number with as many as it takes.
+// denseMarkers says whether a line's points sit closer than 8 pixels apart, too
+// close for each to show a marker.
+export function denseMarkers(scale, data) {
+	const across = scale.width - scale.plot.left - scale.plot.right;
+	return data.categories.length > 1 && across / data.categories.length < 8;
+}
+
 export function axisTickTexts(values, measure) {
 	const distinct = (texts) => new Set(texts).size === texts.length;
 	let texts = values.map((value) => chartValueText(value, measure, true));
@@ -428,7 +481,7 @@ export function axisTickTexts(values, measure) {
 export function scatterLayout(data, size) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const plot = { left: 60, top: legendVisible(data) ? 32 : 14, right: 16, bottom: 40 };
+	const plot = { left: 60, top: legendVisible(data) ? 14 + 18 * legendRows(data, width) : 14, right: 16, bottom: 40 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const xAxis = niceAxis(data.points.map((point) => point.x));

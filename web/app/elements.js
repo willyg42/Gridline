@@ -55,6 +55,7 @@ export const elements = {
   runHistoryList: document.querySelector("#runHistoryList"),
   runHistoryEmpty: document.querySelector("#runHistoryEmpty"),
   runHistoryClose: document.querySelector("#runHistoryClose"),
+  runHistoryScope: [...document.querySelectorAll('input[name="runHistoryScope"]')],
   sqlDialog: document.querySelector("#sqlDialog"),
   sqlHistoryLink: document.querySelector("#sqlHistoryLink"),
   sqlText: document.querySelector("#sqlText"),

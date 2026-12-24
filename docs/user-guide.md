@@ -15,7 +15,9 @@ the source table.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
-  12 frozen), and restore the default layout.
+  12 frozen), and restore the default layout. Drag a column heading's right
+  edge to resize it; double-click the edge to fit the column to its heading and
+  the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. Up to 500 can be ticked. On an
@@ -312,6 +314,11 @@ and conditional codes are refused with a reason. The decimal buttons edit the
 code. Pivot values offer Accounting, Thousands and Millions too. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
+Select a whole column (its letter, or Ctrl+Space) to format every row of the
+table, including rows not loaded yet, such as Accounting for a calculated
+column. A cell's own format still wins for what it sets; clearing formatting on
+the whole column removes the column's format and its cells' formats.
+
 Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
 the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the
 numbers directly above the selected cell in it (or, with none above, those to its
@@ -533,7 +540,8 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 and calculated columns; the data worksheet is left as it was. Until you choose
 its first fields, the new worksheet asks for them instead of showing the table's
 rows; **Choose fields** opens the Pivot panel again if you closed it, with its
-field search cleared so every field is listed. **Remove
+field search cleared so every field is listed. In a narrow window the prompt
+wraps beside the panel, so its button stays in view. **Remove
 pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
@@ -552,7 +560,10 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
   **+ Add value** adds the Sum of the next number field not yet summed (a
-  Count of rows when the table has no numbers); its ⚙ changes it.
+  Count of rows when the table has no numbers); its ⚙ changes it. A new pivot
+  shows a Count of rows until you choose a value: the first value you add, by
+  ticking, dragging to Values or **+ Add value**, takes its place. A count you
+  have changed (its name, format or Show as) stays.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field.
   Snowflake works both out for every row, subtotal, total and grand total.
@@ -594,7 +605,9 @@ starts it again.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
-  goes to the edge). The status bar shows the Count, Sum, Average, Min and Max
+  goes to the edge). The formula bar shows the active cell's full value, and
+  the name box names the cell as if the pivot started at A1 with its headings
+  in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
   of what is picked, in the value's format, and Ctrl+C copies it as shown (as
   text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
@@ -706,11 +719,14 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-Line, bar and stacked bar charts draw up to 100
-categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
-series; a chart says so
-when it leaves some out. Left empty, the title is the value and the row fields,
-such as *Sum of Net sales by Business date (week)*, and the title box shows it.
+Line and area charts draw up to 400 categories (a year of days), bar and
+stacked bar charts 100 (a year of weeks), horizontal bars, pies and donuts 30,
+and 8 series; a chart says so when it leaves some out. Where a line's points
+sit too close for markers, it is drawn as the line alone, and hovering a point
+still shows its value. Axis labels take the decimals they need to differ
+(3.41M, 3.415M). Left empty, the title is the value and the row fields, such as
+*Sum of Net sales by Business date (week)*, with every value it also plots
+(*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
@@ -722,9 +738,13 @@ them as** Lines makes a combo chart: the first value as bars, the others as
 lines over them. All values share one axis, in the first value's format,
 unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
-and the legend marks them "(right axis)". Use it for a percentage or a count
+and the legend marks them "(right axis)". The legend keeps to two lines
+across the top of the card; entries that do not fit are counted in a last
+"+N more" entry, which names them when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
-each value's own format. Axes
+each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
+series with values of 10,000 or more is labelled compactly with the same
+decimals throughout ($1.2M, $950.0K). Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 
@@ -775,9 +795,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
   `=XLOOKUP(A2, Quotas!A:A, Quotas!B:B)`, reading down to the last row used in
   them. Put the name in single quotes
-  when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
-  no longer exists, shows #REF!. Cells on a worksheet that shows a table
-  cannot be read from another worksheet yet.
+  when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
+  name that no longer exists shows #REF!. Cells on a worksheet that shows a
+  table cannot be read from another worksheet yet.
+- A cell formula can also read a **pivot**'s cells, for a summary sheet built
+  from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
+  is the one the name box shows on the pivot sheet: the pivot laid out from A1
+  with its heading rows first, so under one heading row the first value is B2.
+  The formula reads the pivot as last drawn, and follows it when it changes.
+  The values are not saved with the workbook, so after the workbook opens a
+  reference shows #N/A until its pivot sheet has been opened once. A cell
+  beside the pivot is empty. Calculated columns do not read pivots.
 - A calculated column can look up in a blank sheet, so every row of the table
   gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
   or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.
@@ -826,7 +854,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   way.
 - **Print and PDF.** **File › Print…** (Ctrl+P) sets up the page: paper,
   orientation (Automatic turns a table wider than a portrait page to
-  landscape), *Fit all columns on one page* or *Actual size*, column headings
+  landscape), *Fit all columns on one page*, *Fit to one page* (the title,
+  table and any charts shrink together onto a single page, down to 10%) or
+  *Actual size*, column headings
   repeated on every page, gridlines, row numbers, and a title with the rows,
   search and filters printed. Print then opens the browser's print dialog,
   where you pick a printer or **Save as PDF**. It prints the rows loaded on the
@@ -992,6 +1022,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   filters it was asked under. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
+  **All worksheets** lists the whole workbook's runs together, newest first,
+  each under its worksheet's name, with **Go to worksheet** for those on other
+  sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes.

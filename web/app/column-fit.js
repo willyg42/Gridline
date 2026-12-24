@@ -71,6 +71,13 @@ function measureGrid(grid, keys) {
 	return measured;
 }
 
+// widthToFit is the width one column needs for its header and the values drawn
+// in it, for a double-click on its border.
+export function widthToFit(grid, key) {
+	if (typeof grid?.querySelectorAll !== "function") return 0;
+	return Math.ceil(measureGrid(grid, new Set([key])).get(key) || 0);
+}
+
 // fitNewColumns fits the drawn columns of the table on screen that have not been
 // measured yet, then calls relayout to redraw if any width changed.
 export function fitNewColumns(grid, relayout) {

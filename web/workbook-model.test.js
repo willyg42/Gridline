@@ -457,6 +457,7 @@ test("a worksheet keeps its page setup, only what differs from the defaults", ()
 	const viewOf = (result) => result.worksheets[0].objects[0].view;
 	assert.deepEqual(viewOf(normalizeWorkbook(workbook({ paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true, fit: "width" }))).print, { paper: "a4", orientation: "landscape", gridlines: false, rowNumbers: true });
 	assert.equal("print" in viewOf(normalizeWorkbook(workbook({ paper: "tabloid", fit: "width" }))), false, "nothing kept when nothing differs");
+	assert.deepEqual(viewOf(normalizeWorkbook(workbook({ fit: "page", charts: false }))).print, { fit: "page", charts: false }, "fit to one page and printing without charts are kept");
 });
 
 test("a worksheet keeps its protection and what it still allows", () => {

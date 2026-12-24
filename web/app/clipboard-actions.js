@@ -7,7 +7,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { selectionToTSV } from "./clipboard.js";
-import { formatForCell, formulaCellKey, getCellValue, overlayForCell } from "./cell-values.js";
+import { formatForCell, formulaCellKey, getCellValue, overlayForCell, ownFormatForCell } from "./cell-values.js";
 import { arrangePaste, pasteContent, pastesFormats, transposeMatrix, validPasteMode } from "./paste-special-model.js";
 import { activeFormulaTarget, commitEditAction, overlayFromInput } from "./cell-edits.js";
 import { refuseSeparateCells, selectionBounds } from "./grid-selection.js";
@@ -99,7 +99,7 @@ export function preparePaste(text, encodedPayload = "", options = {}) {
 			changes.push({ key, previous: overlayForCell(row, column), next });
 			preview[rowOffset][columnOffset] = next.kind === "formula" ? next.value.expression : String(next.value ?? "");
 		} else preview[rowOffset][columnOffset] = String(getCellValue(row, column) ?? "");
-		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: formatForCell(row, column), next: cell.format || null });
+		if (payload && pastesFormats(mode)) formatChanges.push({ key, previous: ownFormatForCell(row, column), next: cell.format || null });
 	}
 	return { target, dimensions, changes, formatChanges, preview, mode };
 }
