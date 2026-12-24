@@ -188,9 +188,26 @@ export function noteEntries(notes, filter = {}) {
 		if (owner === "none" ? entry.owner : owner && entry.owner.toLowerCase() !== owner) continue;
 		entries.push(entry);
 	}
+	return entries.sort(compareEntries);
+}
+
+// compareEntries orders the notes list: open first, the soonest due first
+// (undated after), then by owner.
+function compareEntries(a, b) {
 	const rank = (entry) => (entry.status === "open" ? 0 : 1);
-	const byDue = (a, b) => (a.status === "open" && (a.due || b.due) ? (a.due || "9999").localeCompare(b.due || "9999") : 0);
-	return entries.sort((a, b) => rank(a) - rank(b) || byDue(a, b) || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" }));
+	const byDue = a.status === "open" && (a.due || b.due) ? (a.due || "9999").localeCompare(b.due || "9999") : 0;
+	return rank(a) - rank(b) || byDue || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" });
+}
+
+// workbookNoteEntries lists the notes of every worksheet together, in the
+// same order, each entry naming its worksheet. `sheets` are { sheetId, name,
+// notes } in tab order; a tie keeps that order.
+export function workbookNoteEntries(sheets, filter = {}) {
+	const entries = [];
+	for (const [order, sheet] of (sheets || []).entries()) {
+		for (const entry of noteEntries(sheet.notes, filter)) entries.push({ ...entry, sheetId: sheet.sheetId, sheetName: sheet.name, order });
+	}
+	return entries.sort((a, b) => compareEntries(a, b) || a.order - b.order);
 }
 
 // noteCounts is how many notes are open and done, for the list's heading.

@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- All notes… can show every worksheet's notes together (Show: All
+  worksheets), each with its worksheet's name. Go to opens that worksheet and
+  goes to the note.
 - Notes can have a due date. An open note past its date reads "Overdue since
   …" when you point at it. The notes list has a Due column, the soonest due
   first, an Overdue filter, and a count of overdue notes.

@@ -169,6 +169,8 @@ export const elements = {
 	noteOwner: document.querySelector("#noteOwner"),
 	noteStatus: document.querySelector("#noteStatus"),
 	noteDue: document.querySelector("#noteDue"),
+	noteListScope: document.querySelector("#noteListScope"),
+	noteListSheetHeading: document.querySelector("#noteListSheetHeading"),
 	noteOwnerOptions: document.querySelector("#noteOwnerOptions"),
 	noteListOpen: document.querySelector("#noteListOpenButton"),
 	noteListDialog: document.querySelector("#noteListDialog"),
