@@ -331,6 +331,12 @@ tags.
 
 ### Fixed
 
+- A formula totalling another worksheet's money or percent column, such as
+  `=SUMIFS('Worksheet 1'!E:E, …)`, shows as money or a percentage.
+- A pivot sorted by a value shown as a share names it as shown in its banner
+  ("largest Dec 2025 · Sum of Net sales (% of Sum of Target sales)").
+- A pivot worksheet no longer shows the data sheet's sort chip.
+- A calculated column's heading, with its fx and filter, stays on one line.
 - Changing a pivot value's Show values as or Compared with shows at once, with
   no Update or new query, as a number format does.
 - A scheduled export cut short says how many rows it wrote ("cut short at

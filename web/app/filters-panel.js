@@ -17,6 +17,8 @@ import {
 } from "./filter-model.js";
 import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { isPivotActive } from "./worksheet-state.js";
+import { activeConnectedTable } from "./workbook-access.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
@@ -247,8 +249,11 @@ function renderSortChips() {
 
 function renderFilterChips() {
 	elements.filterChips.replaceChildren();
-	elements.filterChips.hidden = state.filters.length === 0 && !state.sort;
-	renderSortChips();
+	// A pivot orders its own rows: the rows' sort does nothing there, so its
+	// chip is not shown; the filters still apply to the pivot's rows.
+	const pivotShown = Boolean(state.pivotResult) || isPivotActive(state.pivot) || Boolean(activeConnectedTable()?.pivotSheet);
+	elements.filterChips.hidden = state.filters.length === 0 && (!state.sort || pivotShown);
+	if (!pivotShown) renderSortChips();
 	groupedFilters(state.filters).forEach((group, groupIndex) => {
 		const wrapper = document.createElement("span");
 		wrapper.className = "filter-group-chip";

@@ -2,7 +2,7 @@
 // and columns that are not rendered, and how one cell's value is shown.
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters } from "./globals.js";
+import { calculateColumnWindow, calculateVirtualWindow, columnIndexToLetters, connectedTableForWorksheet } from "./globals.js";
 import { elements } from "./elements.js";
 import { showsNullMarker } from "./loading-model.js";
 import { state, virtualRowHeight, virtualHeaderHeight, virtualOverscan, virtualColumnOverscan, gridReservedWidth } from "./state.js";
@@ -28,7 +28,7 @@ import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
-import { inheritedNumberFormat, inheritedPivotFormat } from "./formula-format.js";
+import { inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
 import { findWorksheet } from "./sheet-references.js";
 
@@ -36,6 +36,14 @@ import { findWorksheet } from "./sheet-references.js";
 const pivotDataForSheet = (name) => {
 	const worksheet = findWorksheet(state.worksheets, name);
 	return worksheet ? pivotDataOf(worksheet.id) : null;
+};
+
+// sheetColumnsFor is the columns another table worksheet shows, A first, as
+// last drawn this session (with their types), or null.
+const sheetColumnsFor = (name) => {
+	const worksheet = findWorksheet(state.worksheets, name);
+	const columns = worksheet ? connectedTableForWorksheet(worksheet)?.runtime?.page?.columns : null;
+	return Array.isArray(columns) ? columns : null;
 };
 
 function gutterWidth() {
@@ -402,7 +410,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	// A formula with no format of its own takes the format of the pivot value
 	// it reads, or its references' currency or percent.
 	const fromPivot = formula && !ownFormat?.numberFormat ? inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat }) : null;
-	const inherited = formula && !ownFormat?.numberFormat && !fromPivot ? inheritedNumberFormat(formula.expression, columns) : "";
+	const inherited = formula && !ownFormat?.numberFormat && !fromPivot ? inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsFor) : "";
 	const cellFormat = fromPivot ? { ...ownFormat, ...fromPivot } : inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
 	const value = getCellValue(rowIndex, columnIndex);
 	const note = storedNoteForCell(rowIndex, columnIndex);

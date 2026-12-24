@@ -1112,6 +1112,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .sparkline-bar.low { fill: var(--negative); opacity: 1; }
 .sparkline-axis { stroke: var(--line-strong); stroke-width: 1; }
 .column-heading { display: grid; grid-template-columns: 24px minmax(0, 1fr) 22px; align-items: center; gap: var(--space-1); }
+/* A calculated column's heading has both its fx and its filter: a fourth control on the same line. */
+.column-heading:has(> :nth-child(4)) { grid-template-columns: 24px minmax(0, 1fr) 22px 22px; }
 .column-label { display: flex; min-width: 0; white-space: nowrap; }
 .column-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .column-sort-mark { flex: none; white-space: pre; }
