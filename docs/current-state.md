@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- GETPIVOTDATA (`web/formula-engine.js` `parsePivotData`, `web/app/pivot-values.js` `getPivotData`). Each drawn pivot value cell carries its field path (`pivotPath`), and `rememberDrawnPivot` keeps, per pivot worksheet and for the session only, each value with its names (heading and name) and each field's names and item texts (as shown and as stored). The second argument only names the sheet. A lookup matches exactly the fields given, so the fields left out are the drawn subtotals and totals. It is evaluated in the browser from the drawn pivot, with no query.
+
 - Partial periods carried into derived pivot values: `buildTimeSeries` in `web/pivot-model.js` returns `drew`, the other period lines a time value used. `pivot-grid.js` checks those, or the row or column before for a previous-row or previous-column difference, with `drawnPartials` in `partial-periods.js`, and flags the cell (`pivot-partial-drawn`) with a description. Leaving partial periods out of a pivot is not built yet.
 
 - Waterfall charts (`waterfallData`, `waterfallMarks`, `waterfallCategoryLabels` in `web/app/chart-view.js`, drawn by `renderWaterfallChart` in `chart-render.js`): steps come from each row's total in the pivot's order, a row with no value is skipped, and a Total bar closes the chart. `waterfallStart` in the chart config makes the first row a starting balance. Rises and falls use the `--positive` and `--negative` colours, with a legend and signed labels so colour is never the only cue.

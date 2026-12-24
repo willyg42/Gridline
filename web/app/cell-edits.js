@@ -130,7 +130,7 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
 		tokenizeFormula(text.slice(1));
 		// A name not defined yet is allowed: the cell shows #NAME? until it is.
-		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0] });
+		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0 });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		// A formula typed in may ask about reading the whole table again.
 		allowScanQuestion(() => actions.renderVirtualRows(true));

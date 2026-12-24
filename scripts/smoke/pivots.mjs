@@ -903,6 +903,15 @@ export async function run(page, baseUrl) {
 		const read = await page.eval("({ value: cellText(0, 0), count: cellText(2, 0) })");
 		assert(Math.abs(number(read.value) - pivot.first) < 1, `=${pivot.name}!B${row} is the pivot's first value: ${read.value} (${pivot.first})`);
 		assert(number(read.count) >= 7, `COUNT over the pivot's value column counts its values and total: ${read.count}`);
+		// GETPIVOTDATA names the value and its region rather than an address.
+		await enter(3, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1, "Region", ${JSON.stringify(pivot.firstLabel)})`);
+		await enter(4, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1)`);
+		await enter(5, 0, `=GETPIVOTDATA("Sum of Net sales", ${quoted}!A1, "Region", "Atlantis")`);
+		await page.until("cellText(3, 0) !== '' && cellText(4, 0) !== '' && cellText(5, 0) !== ''", "the GETPIVOTDATA cells");
+		const looked = await page.eval("({ region: cellText(3, 0), grand: cellText(4, 0), missing: cellText(5, 0) })");
+		assert(Math.abs(number(looked.region) - pivot.first) < 1, `GETPIVOTDATA finds ${pivot.firstLabel}'s sales: ${looked.region} (${pivot.first})`);
+		assert(number(looked.grand) > number(looked.region) * 5, `with no fields it is the grand total: ${looked.grand}`);
+		assert(looked.missing === "#REF!", `a region the pivot does not show is #REF!: ${looked.missing}`);
 		// After a reload the pivot has not been drawn: #N/A until its sheet is opened.
 		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
 		await page.reload();

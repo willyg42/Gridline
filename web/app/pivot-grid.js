@@ -506,6 +506,8 @@ export function renderPivotGrid() {
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+				// The field items this value is for, for GETPIVOTDATA.
+				if (showValues) cell.pivotPath = [...node.path, ...column.path];
 				if (source && node.leaf) {
 					cell.dataset.drill = "";
 					cell.title = "Double-click to show underlying rows";
@@ -525,6 +527,7 @@ export function renderPivotGrid() {
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+				if (showValues) cell.pivotPath = node.path;
 				if (total && node.leaf) {
 					cell.dataset.drill = "";
 					cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
@@ -564,6 +567,8 @@ export function renderPivotGrid() {
 			cell.className = "pivot-value";
 			// Along periods in the columns, the grand total row runs and averages its own totals.
 			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key) : undefined });
+			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+			cell.pivotPath = column.path;
 			cell.addEventListener("dblclick", () => drillThroughPivot(column.path));
 			totalRow.append(cell);
 		}
@@ -574,6 +579,8 @@ export function renderPivotGrid() {
 			const cell = document.createElement("td");
 			cell.className = "pivot-value pivot-total-cell";
 			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key), { source: grand, previous: null });
+			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+			cell.pivotPath = [];
 			cell.addEventListener("dblclick", () => drillThroughPivot([]));
 			totalRow.append(cell);
 		}

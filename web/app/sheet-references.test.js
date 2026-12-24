@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ findWorksheet, sheetReader }] = await loadBrowserModules(["./sheet-references.js"]);
+const [{ findWorksheet, sheetReader }, { pivotDataFrom }] = await loadBrowserModules(["./sheet-references.js", "./pivot-values.js"]);
 
 const key = (row, letter) => `sheet:${row}\u001f${letter}`;
 const blank = (name, values, formulas = {}) => ({ id: name, name, activeObjectId: `${name}-t`, objects: [{ id: `${name}-t`, type: "connectedTable", source: "gridline:sheet", values, formulas }] });
@@ -54,4 +54,24 @@ test("a pivot sheet reads as last drawn, laid out from A1, and is #N/A until dra
 	assert.throws(() => reader.range("Later", "B2", "B3"), /#N\/A/);
 	assert.equal(reader.reference("Data", "A1"), "#REF!", "a table's sheet is still not read");
 	assert.equal(sheetReader([pivotSheet("Pivot")]).reference("Pivot", "B2"), "#REF!", "without pivot values (a calculated column), a pivot is not read");
+});
+
+test("GETPIVOTDATA reads a pivot sheet's values by field items from a blank sheet", () => {
+	const pivotSheet = { id: "P", name: "Pivot", activeObjectId: "p", objects: [{ id: "p", type: "connectedTable", source: "DEMO.PUBLIC.T", pivotSheet: true, view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales" }] } }, values: {}, formulas: {} }] };
+	const drawn = pivotDataFrom([["Sum of Net sales"]], [{ measure: 0, path: [{ fields: ["Region"], items: ["West"] }], value: 32 }, { measure: 0, path: [], value: 42 }]);
+	const summary = blank("Summary", {}, {
+		[key(1, "A")]: formula('=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")'),
+		[key(2, "A")]: formula('=GETPIVOTDATA("Sum of Net sales", Pivot!$A$3) / 2'),
+		[key(3, "A")]: formula('=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "North")'),
+		[key(4, "A")]: formula('=IFERROR(GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region"), "odd")'),
+		[key(5, "A")]: formula('=GETPIVOTDATA("Sum of Net sales", Summary!A1)'),
+	});
+	const reader = sheetReader([pivotSheet, summary], { pivotValues: () => [], pivotData: (worksheet) => (worksheet.name === "Pivot" ? drawn : null) });
+	assert.equal(reader.reference("Summary", "A1"), 32);
+	assert.equal(reader.reference("Summary", "A2"), 21, "with no fields, the grand total");
+	assert.equal(reader.reference("Summary", "A3"), "#REF!");
+	assert.equal(reader.reference("Summary", "A4"), "odd", "a field with no item is #VALUE!");
+	assert.equal(reader.reference("Summary", "A5"), "#REF!", "a sheet that is not a pivot");
+	const notDrawn = sheetReader([pivotSheet, summary], { pivotValues: () => null, pivotData: () => null });
+	assert.equal(notDrawn.reference("Summary", "A1"), "#N/A", "until the pivot is drawn this session");
 });

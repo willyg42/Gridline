@@ -683,7 +683,11 @@ happen. Anything else is a finding.
   Region, then on a blank sheet type `='Pivot'!B2` (the pivot's first value,
   as its name box names it), `=Pivot!A2` (Central) and `=COUNT(Pivot!B:B)`;
   reload and the first reads #N/A, with a hint to open the pivot's sheet; open
-  it, come back, and the values return. Fill the first `=Quotas!B4*2` down a row and it
+  it, come back, and the values return. On the same sheet
+  `=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")` is West's
+  value, it stays right after the pivot is sorted largest first, and with no
+  field pairs it is the grand total; "Atlantis" in place of West is #REF!.
+  Fill the first `=Quotas!B4*2` down a row and it
   reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
   type Central 500 and West 700 in D1:E2; on the table add a calculated column
   `=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)` (whole columns, read down

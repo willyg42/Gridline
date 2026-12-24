@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- GETPIVOTDATA reads a pivot value by its value name and field items
+  (`=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")`), so a
+  summary sheet keeps the right number however the pivot is laid out; fields
+  left out give the subtotals and the grand total.
 - Pivot values worked out from a partial period (a change from a partial
   week, a moving average or running total over one, last year's partial week)
   are flagged in italics with a dotted underline and say which period.
