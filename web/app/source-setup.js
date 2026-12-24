@@ -355,7 +355,7 @@ function renderSetupColumnSummary() {
 
 // openBlankSheet makes this worksheet a blank sheet to type into: nothing is
 // read from the warehouse, and what is typed is kept with the workbook.
-function openBlankSheet() {
+async function openBlankSheet() {
 	actions.invalidateAsyncRequests();
 	const page = blankSheetPage();
 	Object.assign(state, sourceChangeState({ source: blankSheetSource, columns: page.columns, selectedKeys: new Set(page.columns.map((column) => column.key)) }), { search: "", searchColumns: [], filters: [] });
@@ -364,7 +364,9 @@ function openBlankSheet() {
 	table.name = "Blank sheet";
 	actions.persistWorkbook();
 	elements.sourceSetup.hidden = true;
-	actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });
+	await actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });
+	// The Blank sheet button has gone with the picker; typing goes to A1, as in a new sheet.
+	if (state.source === blankSheetSource) elements.grid.focus({ preventScroll: true });
 }
 
 // openSelectedSource applies the choice to the worksheet: the new source and
