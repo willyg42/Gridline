@@ -553,6 +553,15 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Compare a Region pivot of Net sales with SALES_TARGETS: Query history lists
+  *Compare with SALES_TARGETS* with its time above the pivot. A pivot or row
+  read that fails (for example while the warehouse is suspended) is listed
+  with "Failed:" and its message, and the next read that works is a new
+  entry.
+- Chart a pivot of two values, one renamed "Sum of Net sales (Moving
+  average)": the legend shows both names whole, and pointing at an entry names
+  it. The chart builder's note says a line draws up to 400 points, a bar 100
+  categories, and other charts 30.
 - Add a calculated column `=[Net sales]-20000` with Display format
   **Accounting**: negatives read (1,500), its heading is not cut off, Ctrl+Z
   removes it and Ctrl+Y brings it back still in Accounting; edit it to

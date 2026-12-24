@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Query history lists a compared table's read as its own entry, and reads
+  and questions that failed, each with the message it failed with.
 - Calculated columns have an Accounting display format: negatives in
   brackets and zero as a dash, undone with the column by Ctrl+Z.
 - All notes… names the row each note is about (its Order ID, date and region,
@@ -297,6 +299,10 @@ tags.
 - The status bar and Copy keep worked-out numbers to 15 significant digits,
   as their cells show them: `=0.1+0.2` copies as 0.3, and a sum reads
   50,321,491,482.3701 rather than 50,321,491,482.370056.
+- A chart legend shows longer value names whole, such as "Sum of Net sales
+  (Moving average)", and names each entry when you point at it. The chart
+  builder's note gives the real limits: 400 points on a line, 100 categories
+  on a bar or stacked bar, and 30 on other charts.
 - Conditional formatting… on a pivot value starts its new rule on that value,
   not the first one, and a new calculated column is made wide enough for its
   heading.

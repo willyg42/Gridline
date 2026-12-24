@@ -9,9 +9,10 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 export const runHistoryLimit = 50;
 
 // runKey is what makes two runs the same view. A warehouse question (a
-// count, statistics, a whole-column total) is also told apart by what it was.
+// count, statistics, a whole-column total) is also told apart by what it was,
+// and a run that failed from one that came back.
 export function runKey(run) {
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? run.question : null]);
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? run.question : null, Boolean(run.failed)]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -86,7 +87,8 @@ const clock = (at) => {
 // warehouse time into an estimate ("" when the warehouse size is unknown).
 export function runFacts(run, credits = () => "") {
 	const facts = [clock(run.at)];
-	if (run.cached) facts.push("from the page cache");
+	if (run.failed) facts.push(`Failed: ${run.failed}`);
+	else if (run.cached) facts.push("from the page cache");
 	else if (Number.isFinite(run.elapsedMs)) {
 		facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
 		const estimate = credits(run.elapsedMs);

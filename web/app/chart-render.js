@@ -26,6 +26,7 @@ function appendChartLegend(body, data, size) {
 	const { shown, hidden } = legendLayout(data, Math.max(280, (size?.width || 0) - 24));
 	shown.forEach(({ label: text, color, line }) => {
 		const item = document.createElement("span");
+		item.title = text;
 		const swatch = document.createElement("i");
 		if (line) swatch.className = "chart-legend-line";
 		swatch.style.background = color;
