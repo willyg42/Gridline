@@ -406,6 +406,10 @@ happen. Anything else is a finding.
 - On a pivot of Region by month, ◧ lists the pivot's values. A color scale on
   Sum of Net sales colors every month's cells from red to green and leaves the
   Grand total row and column plain; the data worksheet has no colors.
+- Add Sum of Net sales twice more, shown as % difference from the previous row
+  and as a moving average: the rule's column list has three distinct entries,
+  and a rule Sum of Net sales less than 117.5B colours only the plain sum's
+  cells, not the % or moving-average cells.
 - Data bars on Net sales: bars grow with the value, start at zero, keep showing
   on the hovered row and the active cell, and are measured against the whole
   table (the largest loaded value need not fill the cell). With negative
