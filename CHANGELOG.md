@@ -333,6 +333,9 @@ tags.
 
 - The row density button shows a row-height icon (⇕) instead of ☰, which
   looked like a menu and was the same icon as Views.
+- Sorting a pivot by a value is instant when every row is already here: the
+  rows are put in order on screen instead of asking Snowflake again. A Top N, a
+  value rule, or rows cut off still ask Snowflake, which must choose the rows.
 - A column heading's right-click menu has **Fit column width**, as a
   double-click on its edge does.
 - A pivot with its own search and filters no longer also says "Search and

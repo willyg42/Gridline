@@ -694,7 +694,9 @@ starts it again.
   under a column field, the rows are put in order of that column's values (a
   group by its subtotal there, rows with nothing in it last), and the banner
   says so: *largest Dec 2025 · Sum of Net sales*. With a Top or Bottom N, the
-  rows are still picked and ordered by their totals. On a row label, **Sort A to Z** and **Sort Z to A**;
+  rows are still picked and ordered by their totals. When every row is already
+  here (no Top N or value rule, none cut off), a sort is instant, with no new
+  query. On a row label, **Sort A to Z** and **Sort Z to A**;
   **Show the rows behind this**; on a value, **Number format…** (the value's
   format list) and **Conditional formatting…** (colour rules for the pivot,
   with a new rule starting on the value you clicked);

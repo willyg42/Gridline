@@ -703,6 +703,8 @@ happen. Anything else is a finding.
   lists its run, marked "(deleted)".
 - On a blank sheet type a long number in A1, right-click A's heading › Fit
   column width: the column widens to show it; Ctrl+Z narrows it again.
+- Right-click a value of a Region pivot › Sort smallest to largest: the rows
+  reorder at once with no "Building" state and no new query in Query history.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

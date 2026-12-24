@@ -22,9 +22,15 @@ import { drawnPartialText, drawnPartials, partialSteps } from "./partial-periods
 export function sortPivotRows(measureIndex) {
 	if (measureIndex < 0) return;
 	const { labelSort, columnSort, ...rest } = state.pivot;
-	state.pivot = { ...rest, rowRule: nextHeaderRule(state.pivot.rowRule, measureIndex) };
-	state.pivotResult = null;
+	const rowRule = nextHeaderRule(state.pivot.rowRule, measureIndex);
+	const here = reorderHere(rowRule);
+	state.pivot = { ...rest, rowRule };
 	actions.persistWorkbook();
+	if (here) {
+		actions.render();
+		return;
+	}
+	state.pivotResult = null;
 	actions.loadPivot();
 }
 
@@ -40,9 +46,15 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 	const { labelSort, columnSort, ...rest } = state.pivot;
 	const rule = state.pivot.rowRule;
 	const byColumn = column?.key && !rule?.limit && !rule?.operator ? { columnSort: { key: column.key, label: column.label || "", measureIndex, direction } } : {};
-	state.pivot = { ...rest, ...byColumn, rowRule: { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) } };
-	state.pivotResult = null;
+	const rowRule = { measureIndex, direction, limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
+	const here = reorderHere(rowRule);
+	state.pivot = { ...rest, ...byColumn, rowRule };
 	actions.persistWorkbook();
+	if (here) {
+		actions.render();
+		return;
+	}
+	state.pivotResult = null;
 	actions.loadPivot();
 }
 
@@ -410,8 +422,22 @@ export function shownValueOrder(rows, matrix, labelSort) {
 		const key = matrix.aggregateKey(measure);
 		return sortByColumnValue(rows, (node) => (node.children.length ? matrix.parentCells.get(`${node.key}\u001f${column.key}`)?.[key] : matrix.shownValue(measure, node.key, column.key)), rule.direction);
 	}
-	if (!measure.showAs || measure.showAs === "normal") return rows;
+	// Ranked here without asking Snowflake again (see reorderHere): the rows are
+	// put in order of their totals, blanks last.
+	if (!measure.showAs || measure.showAs === "normal") return rule.limit || rule.operator ? rows : sortByColumnValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
 	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
+}
+
+// reorderHere says whether a new ranking of the rows can be drawn from the
+// result already here: every row is here (none cut off), and neither the old
+// nor the new ranking keeps only some rows (Top N, or a value rule), which
+// Snowflake must choose. Then a sort is instant, as in a desktop pivot.
+function reorderHere(nextRule) {
+	const result = state.pivotResult;
+	const previous = state.pivot?.rowRule;
+	if (!result || result.leaf?.truncated || result.truncated) return false;
+	if (nextRule?.limit || nextRule?.operator || previous?.limit || previous?.operator) return false;
+	return Boolean(nextRule?.direction) && nextRule.measureIndex < (state.pivot?.measures?.length || 0);
 }
 
 export function renderPivotGrid() {
