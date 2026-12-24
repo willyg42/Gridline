@@ -284,7 +284,10 @@ export function horizontalBarLayout(size, data) {
 // of 8px text) in at most two lines, so it never takes the plot's room. What
 // does not fit is counted in a last "+N more" entry that names the rest.
 export const maximumLegendRows = 2;
-const legendEntryWidth = (label) => 11 + Math.min(120, String(label).length * 4.4) + 8;
+// A name is cut at legendLabelWidth pixels (whole on hover): "Sum of Net sales
+// (Moving average)" fits, so values summing one field stay told apart.
+export const legendLabelWidth = 240;
+const legendEntryWidth = (label) => 11 + Math.min(legendLabelWidth, String(label).length * 4.4) + 8;
 export function legendLayout(data, width) {
 	const items = legendItems(data);
 	const room = Math.max(120, width - 22);

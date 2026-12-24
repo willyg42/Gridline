@@ -7,7 +7,7 @@ import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { dockPanel, openDocked, undockPanel } from "./docked-panels.js";
 import { announce } from "./announce.js";
-import { recordRun } from "./run-history.js";
+import { recordFailure, recordQuestion, recordRun } from "./run-history.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
@@ -904,11 +904,15 @@ export async function loadPivot() {
 		// The pivot's time is all four of its queries: cells, row, column and grand totals.
 		const parts = [result.leaf, result.rowTotals, result.columnTotals, result.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
 		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined });
+		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
 		// Only this request's own outcome: a newer request has its own status.
 		if (state.pivotController === controller) state.pivotStatus = error.name === "AbortError" ? "cancelled" : error.message;
-		if (error.name !== "AbortError") actions.showToast(error.message);
+		if (error.name !== "AbortError") {
+			actions.showToast(error.message);
+			if (epoch === state.requestEpoch) recordFailure("pivot", error.message);
+		}
 	} finally {
 		if (state.pivotController === controller) {
 			state.pivotController = null;

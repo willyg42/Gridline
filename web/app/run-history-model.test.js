@@ -73,3 +73,13 @@ test("the workbook's history lists every worksheet's runs together, newest first
 	assert.equal(runs[1].tableId, "t2");
 	assert.deepEqual(workbookRuns(new Map(), []), []);
 });
+
+test("a failed read is its own entry and says why", () => {
+	let list = withRun([], run({ rows: 500 }));
+	list = withRun(list, run({ failed: "Warehouse DEMO_WH is suspended", elapsedMs: undefined, queryId: "" }));
+	assert.equal(list.length, 2, "a failure does not count as a repeat of the view that worked");
+	assert.deepEqual(runFacts(list[0]).slice(1), ["Failed: Warehouse DEMO_WH is suspended"]);
+	list = withRun(list, run({ queryId: "q3" }));
+	assert.equal(list.length, 3, "the view working again is a new entry, not the failure's repeat");
+	assert.equal(list[0].failed, undefined);
+});

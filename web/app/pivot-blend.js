@@ -62,8 +62,11 @@ export async function blendPivot(result, request, signal) {
 		signal,
 		fallbackMessage: `Could not read ${compared.name}`,
 	});
+	// The read of the other table is a query of its own, for the Query history.
+	const parts = [other?.leaf, other?.rowTotals, other?.columnTotals, other?.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
 	return {
 		...blendResults(result, other, compared.matches, compared.depth),
+		comparedRead: { name: compared.name, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined, queryId: other?.leaf?.queryId || "", cached: !parts.length && Boolean(other?.leaf?.cached) },
 		blendedWith: compared.source,
 		...(compared.missing ? { blendMissing: { problem: compared.missing, label: compared.missingLabel } } : {}),
 	};

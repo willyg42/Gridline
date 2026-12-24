@@ -296,7 +296,9 @@ selection.
   cells within the loaded rows.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
-  when they all share one; a mix of formats shows plain numbers.
+  when they all share one; a mix of formats shows plain numbers, to 15
+  significant digits as the cells keep them (Copy does the same, so `=0.1+0.2`
+  copies as 0.3).
   Select whole columns (click a column letter, or Ctrl+Space) and it covers
   every row, in your filters and search: it starts with **All 5,000,000 rows**
   once Snowflake has worked it out, usually in a moment. A table of more than
@@ -848,7 +850,9 @@ unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
 and the legend marks them "(right axis)". The legend keeps to two lines
 across the top of the card; entries that do not fit are counted in a last
-"+N more" entry, which names them when you point at it. Use it for a percentage or a count
+"+N more" entry, which names them when you point at it. A name such as
+*Sum of Net sales (Moving average)* is shown whole; a longer one is cut short
+and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
 series with values of 10,000 or more is labelled compactly with the same
@@ -1190,7 +1194,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   query in Snowflake. It also lists the other questions asked of Snowflake
   about the table: counts, column statistics, lists of values, whole-column
   totals such as `=SUM(E:E)`, lookups and finds, each with the search and
-  filters it was asked under. Every entry shows its estimated credits (query
+  filters it was asked under. A pivot compared with another table lists that
+  table's read too (*Compare with SALES_TARGETS*), and a read or question that
+  failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
   **All worksheets** lists the whole workbook's runs together, newest first,
