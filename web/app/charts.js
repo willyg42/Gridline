@@ -75,6 +75,17 @@ function activeCharts() {
 	return (activeWorksheet()?.objects || []).filter((object) => object.type === "chart" && object.sourceObjectId === table?.id);
 }
 
+// exportedChart is the chart an Excel file of this worksheet's pivot draws
+// beside it: the one selected, or else the first, by its type, title and the
+// value it plots. null when the worksheet shows no chart.
+export function exportedChart() {
+	const charts = activeCharts();
+	const chart = charts.find((item) => item.id === state.selectedChartId) || charts[0];
+	if (!chart) return null;
+	const config = resolveMeasures(chart.config, state.pivot?.measures);
+	return { type: config?.type || "bar", title: chart.title || "", measureIndex: config?.measureIndex || 0 };
+}
+
 // startChartResize follows a drag on a card's right edge, saving the new width
 // when the pointer is released.
 function startChartResize(event, chart, card) {

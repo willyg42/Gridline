@@ -1,0 +1,284 @@
+package server
+
+import (
+	"archive/zip"
+	"fmt"
+	"io"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// maximumChartCategories is how many rows a chart in a file plots; a longer
+// pivot is drawn for its first rows, and Provenance says so.
+const maximumChartCategories = 50
+
+// xlsxContentTypes are a workbook's content types. They are written last,
+// once the sheets have said which charts they draw.
+type xlsxContentTypes struct {
+	body string
+	more []string
+}
+
+func (types *xlsxContentTypes) add(part, kind string) {
+	types.more = append(types.more, `<Override PartName="`+part+`" ContentType="`+kind+`"/>`)
+}
+
+func (types *xlsxContentTypes) write(archive *zip.Writer) error {
+	entry, err := archive.Create("[Content_Types].xml")
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(entry, strings.Replace(types.body, "</Types>", strings.Join(types.more, "")+"</Types>", 1))
+	return err
+}
+
+// xlsxChartRows are the cells a chart plots, gathered as its sheet's rows are
+// written: the rows that are not totals, which must run without a break.
+type xlsxChartRows struct {
+	first, last int
+	labels      []any
+	values      [][]any
+	ended, cut  bool
+	broken      bool
+}
+
+// collectChart notes a written row's cells for the sheet's chart.
+func (sink *xlsxSink) collectChart(row []any) {
+	chart, rows := sink.chart, &sink.chartRows
+	if chart == nil || chart.Category >= len(row) {
+		return
+	}
+	if _, total := row[chart.Category].(totalCell); total {
+		if rows.first > 0 {
+			rows.ended = true
+		}
+		return
+	}
+	if rows.ended {
+		rows.broken = true
+		return
+	}
+	if len(rows.labels) >= maximumChartCategories {
+		rows.cut = true
+		return
+	}
+	excelRow := sink.headerRows + int(sink.rows)
+	if rows.first == 0 {
+		rows.first = excelRow
+	}
+	rows.last = excelRow
+	rows.labels = append(rows.labels, row[chart.Category])
+	values := make([]any, len(chart.Series))
+	for index, series := range chart.Series {
+		if series.Column < len(row) {
+			values[index] = row[series.Column]
+		}
+	}
+	rows.values = append(rows.values, values)
+}
+
+// drawsChart says whether the sheet ends with its chart.
+func (sink *xlsxSink) drawsChart() bool {
+	return sink.chart != nil && sink.types != nil && len(sink.chart.Series) > 0 && len(sink.chartRows.labels) > 0 && !sink.chartRows.broken
+}
+
+// writeChart writes the sheet's chart: its drawing, placed to the right of
+// the data, and the chart, which reads the sheet's cells (with a copy of
+// their values, for a reader that does not work them out).
+func (sink *xlsxSink) writeChart() error {
+	number := sink.number
+	parts := []struct{ name, body string }{
+		{fmt.Sprintf("xl/worksheets/_rels/sheet%d.xml.rels", number), xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing` + strconv.Itoa(number) + `.xml"/></Relationships>`},
+		{fmt.Sprintf("xl/drawings/drawing%d.xml", number), chartDrawing(len(sink.columns)+1, sink.chart.Title)},
+		{fmt.Sprintf("xl/drawings/_rels/drawing%d.xml.rels", number), xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart` + strconv.Itoa(number) + `.xml"/></Relationships>`},
+		{fmt.Sprintf("xl/charts/chart%d.xml", number), sink.chartXML()},
+	}
+	for _, part := range parts {
+		entry, err := sink.zip.Create(part.name)
+		if err != nil {
+			return err
+		}
+		if _, err := io.WriteString(entry, part.body); err != nil {
+			return err
+		}
+	}
+	sink.types.add(fmt.Sprintf("/xl/drawings/drawing%d.xml", number), "application/vnd.openxmlformats-officedocument.drawing+xml")
+	sink.types.add(fmt.Sprintf("/xl/charts/chart%d.xml", number), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml")
+	return nil
+}
+
+// chartDrawing anchors the chart from `column` (0-based), a column clear of
+// the data, across 9 columns and 20 rows.
+func chartDrawing(column int, title string) string {
+	name := "Chart 1"
+	if title != "" {
+		name = title
+	}
+	return xlsxHeader + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor>` +
+		fmt.Sprintf(`<xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>21</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`, column, column+9) +
+		`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="` + xmlText(name) + `"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`
+}
+
+// sheetReference is a cell range of the sheet as a formula names it.
+func (sink *xlsxSink) sheetReference(column, first, last int) string {
+	letters := xlsxColumnName(column)
+	return fmt.Sprintf("'%s'!$%s$%d:$%s$%d", strings.ReplaceAll(sink.sheetName, "'", "''"), letters, first, letters, last)
+}
+
+// chartXML is the chart part: one chart of the sheet's plotted cells.
+func (sink *xlsxSink) chartXML() string {
+	chart, rows := sink.chart, sink.chartRows
+	var out strings.Builder
+	out.WriteString(xlsxHeader + `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart>`)
+	if chart.Title != "" {
+		out.WriteString(`<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>` + xmlText(chart.Title) + `</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`)
+	} else {
+		out.WriteString(`<c:autoTitleDeleted val="1"/>`)
+	}
+	out.WriteString(`<c:plotArea><c:layout/>`)
+	pie := chart.Type == "pie" || chart.Type == "donut"
+	switch chart.Type {
+	case "pie":
+		out.WriteString(`<c:pieChart><c:varyColors val="1"/>`)
+	case "donut":
+		out.WriteString(`<c:doughnutChart><c:varyColors val="1"/>`)
+	case "line":
+		out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+	default:
+		direction, grouping := "col", "clustered"
+		if chart.Type == "horizontal_bar" {
+			direction = "bar"
+		}
+		if chart.Type == "stacked_bar" {
+			grouping = "stacked"
+		}
+		out.WriteString(`<c:barChart><c:barDir val="` + direction + `"/><c:grouping val="` + grouping + `"/><c:varyColors val="0"/>`)
+	}
+	category := sink.columns[chart.Category]
+	for index, series := range chart.Series {
+		fmt.Fprintf(&out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(series.Name))
+		if chart.Type == "line" {
+			out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
+		}
+		out.WriteString(`<c:cat>`)
+		reference := sink.sheetReference(chart.Category, rows.first, rows.last)
+		if category.Type == "date" {
+			format := category.Format
+			if format == "" {
+				format = "yyyy-mm-dd"
+			}
+			out.WriteString(`<c:numRef><c:f>` + xmlText(reference) + `</c:f><c:numCache><c:formatCode>` + xmlText(format) + `</c:formatCode>`)
+			fmt.Fprintf(&out, `<c:ptCount val="%d"/>`, len(rows.labels))
+			for point, label := range rows.labels {
+				if serial, _, ok := excelDate(label); ok {
+					fmt.Fprintf(&out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, strconv.FormatFloat(serial, 'f', -1, 64))
+				}
+			}
+			out.WriteString(`</c:numCache></c:numRef>`)
+		} else {
+			out.WriteString(`<c:strRef><c:f>` + xmlText(reference) + `</c:f><c:strCache>`)
+			fmt.Fprintf(&out, `<c:ptCount val="%d"/>`, len(rows.labels))
+			for point, label := range rows.labels {
+				fmt.Fprintf(&out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, xmlText(csvValue(label)))
+			}
+			out.WriteString(`</c:strCache></c:strRef>`)
+		}
+		out.WriteString(`</c:cat><c:val><c:numRef><c:f>` + xmlText(sink.sheetReference(series.Column, rows.first, rows.last)) + `</c:f><c:numCache><c:formatCode>General</c:formatCode>`)
+		fmt.Fprintf(&out, `<c:ptCount val="%d"/>`, len(rows.labels))
+		for point, values := range rows.values {
+			value := values[index]
+			if total, ok := value.(totalCell); ok {
+				value = total.value
+			}
+			if number, ok := numericValue(value); ok {
+				fmt.Fprintf(&out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, numberText(value, number, 'g'))
+			}
+		}
+		out.WriteString(`</c:numCache></c:numRef></c:val>`)
+		if chart.Type == "line" {
+			out.WriteString(`<c:smooth val="0"/>`)
+		}
+		out.WriteString(`</c:ser>`)
+	}
+	switch chart.Type {
+	case "pie":
+		out.WriteString(`<c:firstSliceAng val="0"/></c:pieChart>`)
+	case "donut":
+		out.WriteString(`<c:firstSliceAng val="0"/><c:holeSize val="50"/></c:doughnutChart>`)
+	case "line":
+		out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
+	default:
+		out.WriteString(`<c:gapWidth val="150"/>`)
+		if chart.Type == "stacked_bar" {
+			out.WriteString(`<c:overlap val="100"/>`)
+		}
+		out.WriteString(`<c:axId val="1"/><c:axId val="2"/></c:barChart>`)
+	}
+	if !pie {
+		categoryAt, valueAt := "b", "l"
+		if chart.Type == "horizontal_bar" {
+			categoryAt, valueAt = "l", "b"
+		}
+		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/><c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
+		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
+	}
+	out.WriteString(`</c:plotArea>`)
+	if pie || len(chart.Series) > 1 {
+		out.WriteString(`<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>`)
+	}
+	out.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
+	return out.String()
+}
+
+// valueAxisFormat is how the value axis reads: money and counts in
+// thousands, millions, billions or trillions by the largest value plotted
+// ($1.8T, as the chart on screen), and anything else as its cells show it.
+func (sink *xlsxSink) valueAxisFormat() string {
+	linked := `<c:numFmt formatCode="General" sourceLinked="1"/>`
+	first := sink.columns[sink.chart.Series[0].Column]
+	if strings.Contains(first.Format, "%") || (first.Type != "currency" && first.Type != "number") {
+		return linked
+	}
+	largest := 0.0
+	for _, values := range sink.chartRows.values {
+		for _, value := range values {
+			if total, ok := value.(totalCell); ok {
+				value = total.value
+			}
+			if number, ok := numericValue(value); ok && math.Abs(number) > largest {
+				largest = math.Abs(number)
+			}
+		}
+	}
+	scale, suffix := "", ""
+	switch {
+	case largest >= 1e12:
+		scale, suffix = ",,,,", "T"
+	case largest >= 1e9:
+		scale, suffix = ",,,", "B"
+	case largest >= 1e6:
+		scale, suffix = ",,", "M"
+	case largest >= 1e4:
+		scale, suffix = ",", "K"
+	}
+	money := ""
+	if first.Type == "currency" {
+		money = `"$"`
+	}
+	code := money + "#,##0"
+	if suffix != "" {
+		code = money + "#,##0.0" + scale + `"` + suffix + `"`
+	}
+	return `<c:numFmt formatCode="` + xmlText(code) + `" sourceLinked="0"/>`
+}
+
+// exportChartOf is the chart an export's rows draw, if any.
+func exportChartOf(stream model.ExportStream) *model.ExportChart {
+	if charted, ok := stream.(interface{ ExportChart() *model.ExportChart }); ok {
+		return charted.ExportChart()
+	}
+	return nil
+}

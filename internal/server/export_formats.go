@@ -357,7 +357,20 @@ type xlsxSink struct {
 	columnStyles []int
 	// merges are the cell ranges merged in the header (a month over its values).
 	merges []string
+	// number and sheetName are the sheet's place and name in the workbook,
+	// headerRows how many header rows it has (1, or 2 for a pivot's months),
+	// and types the workbook's content types, which a chart adds to.
+	number     int
+	sheetName  string
+	headerRows int
+	types      *xlsxContentTypes
+	// chart, when set, is drawn beside the data from chartRows.
+	chart     *model.ExportChart
+	chartRows xlsxChartRows
 }
+
+// setChart asks the sheet to draw a chart from its rows.
+func (sink *xlsxSink) setChart(chart *model.ExportChart) { sink.chart = chart }
 
 func (sink *xlsxSink) setRecord(record exportRecord) { sink.record = record }
 
@@ -403,7 +416,7 @@ func newXLSXSinkWithRecord(w io.Writer, sheet string, columns []model.ExportColu
 		addSheet("Provenance", next)
 	}
 	for _, part := range []struct{ name, body string }{
-		{"[Content_Types].xml", types}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book},
+		{"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book},
 		{"xl/_rels/workbook.xml.rels", bookRels},
 	} {
 		entry, err := archive.Create(part.name)
@@ -418,7 +431,9 @@ func newXLSXSinkWithRecord(w io.Writer, sheet string, columns []model.ExportColu
 	if err != nil {
 		return nil, err
 	}
-	sink.zip, sink.edits = archive, edits
+	sink.edits = edits
+	sink.sheetName = xlsxDataSheetName(sheet, len(edits) > 0)
+	sink.types = &xlsxContentTypes{body: types}
 	return sink, nil
 }
 
@@ -429,7 +444,7 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	if err != nil {
 		return nil, err
 	}
-	sink := &xlsxSink{sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns, styles: styles, columnStyles: make([]int, len(columns))}
+	sink := &xlsxSink{zip: archive, number: number, headerRows: 1, sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns, styles: styles, columnStyles: make([]int, len(columns))}
 	for index, column := range columns {
 		sink.columnStyles[index] = styles.forColumn(column)
 	}
@@ -447,6 +462,7 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	}
 	// Two header rows, as a pivot is laid out: each heading above (a month)
 	// merged across its values, then the values' own names under it.
+	sink.headerRows = 2
 	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
 	for index := 0; index < len(columns); {
 		end := index
@@ -489,7 +505,17 @@ func (sink *xlsxSink) endSheet() error {
 		}
 		sink.out.WriteString("</mergeCells>")
 	}
+	chart := sink.drawsChart()
+	if chart {
+		sink.out.WriteString(`<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/>`)
+	}
 	sink.out.WriteString("</worksheet>")
+	if chart {
+		if err := sink.out.Flush(); err != nil {
+			return err
+		}
+		return sink.writeChart()
+	}
 	return sink.out.Flush()
 }
 
@@ -515,6 +541,7 @@ func (sink *xlsxSink) text(value string, header bool) {
 
 func (sink *xlsxSink) WriteRow(row []any) error {
 	sink.rows++
+	sink.collectChart(row)
 	sink.out.WriteString("<row>")
 	for index, value := range row {
 		// A total (of a laid-out pivot) is the same value in bold.
@@ -575,6 +602,9 @@ func (sink *xlsxSink) Finish() error {
 		}
 	}
 	if err := sink.styles.write(sink.zip); err != nil {
+		return err
+	}
+	if err := sink.types.write(sink.zip); err != nil {
 		return err
 	}
 	return sink.zip.Close()
@@ -655,6 +685,8 @@ type xlsxPack struct {
 	sheets int
 	next   int
 	styles *xlsxStyleSet
+	names  []string
+	types  *xlsxContentTypes
 }
 
 // newXLSXPack starts a workbook with a data sheet for each name, in order,
@@ -675,7 +707,7 @@ func newXLSXPack(w io.Writer, names []string) (*xlsxPack, error) {
 	book.WriteString(`</sheets></workbook>`)
 	fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`, len(names)+2)
 	for _, part := range []struct{ name, body string }{
-		{"[Content_Types].xml", types.String()}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book.String()},
+		{"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book.String()},
 		{"xl/_rels/workbook.xml.rels", rels.String()},
 	} {
 		entry, err := archive.Create(part.name)
@@ -686,7 +718,7 @@ func newXLSXPack(w io.Writer, names []string) (*xlsxPack, error) {
 			return nil, err
 		}
 	}
-	return &xlsxPack{zip: archive, sheets: len(names), next: 1, styles: newXLSXStyleSet()}, nil
+	return &xlsxPack{zip: archive, sheets: len(names), next: 1, styles: newXLSXStyleSet(), names: xlsxSheetNames(names), types: &xlsxContentTypes{body: types.String()}}, nil
 }
 
 // format is the Excel format with Open writing the pack's next data sheet;
@@ -701,6 +733,7 @@ func (pack *xlsxPack) format() exportFormat {
 		if err != nil {
 			return nil, err
 		}
+		sink.sheetName, sink.types = pack.names[pack.next-1], pack.types
 		pack.next++
 		return packSheet{sink}, nil
 	}
@@ -728,6 +761,9 @@ func (pack *xlsxPack) finish(record [][2]string) error {
 		return err
 	}
 	if err := pack.styles.write(pack.zip); err != nil {
+		return err
+	}
+	if err := pack.types.write(pack.zip); err != nil {
 		return err
 	}
 	return pack.zip.Close()

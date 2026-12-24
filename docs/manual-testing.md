@@ -717,6 +717,12 @@ happen. Anything else is a finding.
 - On a blank sheet named Worksheet 2 type 100, 200 and 50 in A1:A3 and
   `=SUM('Worksheet 2'!A:A)` in A4: A4 shows `#CYCLE!`, and
   `=SUM('Worksheet 2'!A1:A3)` in A5 shows 350.
+- Build a pivot of Region by Quarter with a bar chart, schedule it as Excel
+  and use **Run now**: the file's pivot sheet has a column chart beside the
+  cells, a series per quarter over the six regions (not the Grand total),
+  its value axis in trillions ($1.8T), and Provenance says "Bar chart by
+  Region, a series for each of …". Add the pivot again as a second sheet:
+  each sheet's chart reads its own cells.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

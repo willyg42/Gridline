@@ -227,3 +227,47 @@ func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {
 		t.Errorf("a sort by the third value moves past the F/U column: %d", moved.Value)
 	}
 }
+
+func TestAChartShownWithThePivotIsPlannedFromItsColumns(t *testing.T) {
+	column := func(header, kind string) model.ExportColumn { return model.ExportColumn{Header: header, Type: kind} }
+	leaf := &pivotLines{columns: []model.ExportColumn{column("Region", "text"), column("Month", "date"), column("Sales", "currency"), column("Target", "currency")}, lines: [][]any{
+		{"West", "2026-01-01", 1.0, 2.0}, {"West", "2026-02-01", 3.0, 4.0}, {"East", "2026-01-01", 5.0, 6.0},
+	}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}}
+	level := func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return leaf
+		}
+		return nil
+	}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "line", Value: 1}
+	laid := buildLayout(ticket, leaf, level, 2)
+	if laid.Chart == nil || len(laid.Chart.Series) != 2 {
+		t.Fatalf("a line for each month of Target: %+v", laid.Chart)
+	}
+	for index, want := range []struct {
+		name   string
+		column int
+	}{{"Jan 2026", 2}, {"Feb 2026", 4}} {
+		if got := laid.Chart.Series[index]; got.Name != want.name || got.Column != want.column || laid.Header[got.Column].Header != want.name+" · Target" {
+			t.Errorf("series %d: %+v (%s)", index, got, laid.Header[got.Column].Header)
+		}
+	}
+	// A pie has a slice per row: the row totals of the value.
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "pie", Value: 0}
+	laid = buildLayout(ticket, leaf, level, 2)
+	if laid.Chart == nil || len(laid.Chart.Series) != 1 || laid.Header[laid.Chart.Series[0].Column].Header != "Total · Sales" || laid.Chart.Series[0].Name != "Sales" {
+		t.Errorf("a pie of the row totals: %+v", laid.Chart)
+	}
+	if notes := chartNotes(ticket, laid); len(notes) != 1 || !strings.HasPrefix(notes[0][1], "Pie chart of Total · Sales by Region") {
+		t.Errorf("the record names the chart: %v", notes)
+	}
+	// With two row fields the chart is left out, and the record says so.
+	ticket.Pivot = &model.PivotSpec{Rows: []string{"region", "status"}}
+	if chart := layoutChart(ticket, laid.Header, nil); chart != nil {
+		t.Errorf("no chart for two row fields: %+v", chart)
+	}
+	if notes := chartNotes(ticket, &model.SliceExportStream{}); len(notes) != 1 || !strings.Contains(notes[0][1], "one row field") {
+		t.Errorf("the record says why: %v", notes)
+	}
+}

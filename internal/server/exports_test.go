@@ -583,3 +583,51 @@ func TestAnExcelPivotPutsEachMonthAboveItsValues(t *testing.T) {
 		t.Error("column letters")
 	}
 }
+
+func TestAnExcelPivotDrawsItsChartBesideIt(t *testing.T) {
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sales", Type: "currency"}},
+		Rows:   [][]any{{"West", 1.5}, {"East", 2.5}, {totalCell{"Grand total"}, totalCell{4.0}}},
+		Chart:  &model.ExportChart{Type: "bar", Title: "Sales by region", Series: []model.ExportChartSeries{{Name: "Sales", Column: 1}}},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Region's pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	parts := sheetsOf(t, recorder.Body.Bytes())
+	sheet, chart, types := parts["xl/worksheets/sheet1.xml"], parts["xl/charts/chart1.xml"], parts["[Content_Types].xml"]
+	if !strings.HasSuffix(sheet, `<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></worksheet>`) {
+		t.Errorf("the sheet ends with its drawing: %s", sheet)
+	}
+	for _, want := range []string{
+		`<c:barChart><c:barDir val="col"/>`,
+		`<a:t>Sales by region</a:t>`,
+		`<c:f>&#39;Region&#39;&#39;s pivot&#39;!$A$2:$A$3</c:f>`, // the regions, not the Grand total
+		`<c:f>&#39;Region&#39;&#39;s pivot&#39;!$B$2:$B$3</c:f>`,
+		`<c:pt idx="1"><c:v>East</c:v></c:pt>`,
+		`<c:pt idx="1"><c:v>2.5</c:v></c:pt>`,
+		`<c:numFmt formatCode="&#34;$&#34;#,##0" sourceLinked="0"/>`, // money on the value axis
+	} {
+		if !strings.Contains(chart, want) {
+			t.Errorf("the chart holds %s:\n%s", want, chart)
+		}
+	}
+	for _, want := range []string{`/xl/drawings/drawing1.xml`, `/xl/charts/chart1.xml`, `/xl/worksheets/sheet1.xml`} {
+		if !strings.Contains(types, want) {
+			t.Errorf("the content types list %s: %s", want, types)
+		}
+	}
+	if !strings.Contains(parts["xl/worksheets/_rels/sheet1.xml.rels"], "../drawings/drawing1.xml") || !strings.Contains(parts["xl/drawings/_rels/drawing1.xml.rels"], "../charts/chart1.xml") {
+		t.Error("the sheet links its drawing, and the drawing its chart")
+	}
+	// A CSV of the same rows has no chart and no error.
+	stream.Rows = stream.Rows[:2]
+	csv := httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), csv, &model.SliceExportStream{Header: stream.Header, Rows: stream.Rows, Chart: stream.Chart}, exportFormats["csv"], func() {}); err != nil || !strings.Contains(csv.Body.String(), "East") {
+		t.Errorf("a CSV is written as before: %v %s", err, csv.Body.String())
+	}
+}

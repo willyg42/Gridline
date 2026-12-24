@@ -32,6 +32,27 @@ type PivotExportOptions struct {
 	// totals it has and where its subtotals sit. Text files have one line
 	// per cell.
 	Layout PivotExportLayout `json:"layout,omitzero"`
+	// Chart is the chart shown with the pivot, drawn in an Excel file beside
+	// it from its cells, so a scheduled file's chart follows the new data.
+	Chart *PivotExportChart `json:"chart,omitempty"`
+}
+
+// PivotExportChart is a chart an Excel file draws from the pivot it holds.
+type PivotExportChart struct {
+	// Type is how it is drawn: bar, horizontal_bar, stacked_bar, line, pie
+	// or donut, as the chart is on screen.
+	Type string `json:"type"`
+	// Title is the chart's heading; empty means none.
+	Title string `json:"title,omitempty"`
+	// Value is the value plotted: its place among the values written (Values),
+	// or among the pivot's summaries when Values is empty.
+	Value int `json:"value"`
+}
+
+// PivotExportChartTypes are the charts an Excel file can draw, by name.
+var PivotExportChartTypes = map[string]string{
+	"bar": "Bar", "horizontal_bar": "Horizontal bar", "stacked_bar": "Stacked bar",
+	"line": "Line", "pie": "Pie", "donut": "Donut",
 }
 
 // Summaries is how many summaries Values may name: the pivot's, then the
@@ -228,6 +249,22 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 	}
 	if len(options.Values) > MaximumPivotExportValues {
 		return fmt.Errorf("an export can have at most %d value columns", MaximumPivotExportValues)
+	}
+	if chart := options.Chart; chart != nil {
+		written := measures
+		if len(options.Values) > 0 {
+			written = len(options.Values)
+		}
+		if _, ok := PivotExportChartTypes[chart.Type]; !ok {
+			return fmt.Errorf("an Excel file cannot draw a %q chart", chart.Type)
+		}
+		if chart.Value < 0 || chart.Value >= written {
+			return errors.New("a chart plots one of the values written")
+		}
+		chart.Title = strings.TrimSpace(chart.Title)
+		if utf8.RuneCountInString(chart.Title) > 200 {
+			return errors.New("a chart title may be at most 200 characters")
+		}
 	}
 	for index := range options.Values {
 		value := &options.Values[index]

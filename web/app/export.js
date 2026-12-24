@@ -11,6 +11,7 @@ import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.j
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportOrder, exportValueColumns, measureName, pivotLayout } from "./pivot-draft.js";
 import { comparedPivot } from "./pivot-blend.js";
+import { exportedChart } from "./charts.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
 import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits } from "./edits-export.js";
@@ -75,15 +76,29 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 // the columns of its table (and of a compared one) and `compare` the compared
 // table's pivot request: with them the file leaves out the partial periods
 // the pivot does, and has its value columns, named and shown as there.
-export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null) {
+export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null, chart = null) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
 	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || []) : null;
 	const values = written?.values || [];
 	// The rows in the order they are shown: by value, or by labels.
 	const order = shown ? exportOrder(shown, written.positions) : null;
 	const layout = shown ? exportLayout(pivotLayout(shown), order) : null;
-	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}) };
+	const drawn = format === "xlsx" && written ? exportChart(chart, written.positions) : null;
+	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}), ...(drawn ? { chart: drawn } : {}) };
 	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };
+}
+
+// The charts an Excel file draws; the others (scatter, KPI, waterfall) stay on screen.
+const fileChartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut"]);
+
+// exportChart is the chart shown with the pivot as the file draws it: its
+// value by its column among those written (`positions`, by shown value).
+export function exportChart(chart, positions) {
+	if (!chart || !fileChartTypes.has(chart.type)) return null;
+	const value = positions?.[chart.measureIndex] ?? -1;
+	if (!(value >= 0)) return null;
+	const title = String(chart.title || "").trim().slice(0, 200);
+	return { type: chart.type, value, ...(title ? { title } : {}) };
 }
 
 // exportHeading names the export items: with a pivot showing they export the
@@ -185,7 +200,7 @@ async function shownPivotDefinition(format) {
 	// The file joins a compared table on every field; one that matches only the
 	// outer row fields is left out of it (the schedule form says so).
 	const usable = compared && !compared.problem && !compared.missing ? compared : null;
-	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null);
+	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null, format === "xlsx" ? exportedChart() : null);
 }
 
 // currentExportDefinition is what Export all rows would send for the view or

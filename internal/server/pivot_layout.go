@@ -54,13 +54,16 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 		return nil, nil, err
 	}
 	if laid != nil {
-		return laid, append(notes, more...), nil
+		return laid, append(append(notes, more...), chartNotes(ticket, laid)...), nil
 	}
 	stream, more, err := app.openPivotLines(ctx, provider, ticket)
 	if err != nil {
 		return nil, nil, err
 	}
 	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
+	if ticket.PivotOptions.Chart != nil {
+		notes = append(notes, [2]string{"Chart", "Left out: a chart is drawn beside a pivot laid out as it is shown"})
+	}
 	return stream, append(notes, more...), nil
 }
 
@@ -193,6 +196,90 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 	laid := buildLayout(ticket, levels[wanted[0]], func(rows int, columns bool) *pivotLines { return levels[levelKey{rows, columns}] }, values)
 	laid.QueryText = queryID
 	return laid, notes, nil
+}
+
+// chartNotes says in the Provenance sheet what chart the file draws, or why
+// the chart shown with the pivot is left out.
+func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]string {
+	chart := ticket.PivotOptions.Chart
+	if chart == nil {
+		return nil
+	}
+	laid, ok := stream.(*model.SliceExportStream)
+	if !ok || laid.Chart == nil {
+		return [][2]string{{"Chart", "Left out: a chart is drawn beside a pivot with one row field"}}
+	}
+	names := make([]string, len(laid.Chart.Series))
+	for index, series := range laid.Chart.Series {
+		names[index] = series.Name
+	}
+	text := fmt.Sprintf("%s chart of %s by %s, beside the pivot, drawn from its cells", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Series[0].Column].Header, laid.Header[laid.Chart.Category].Header)
+	if len(laid.Chart.Series) > 1 {
+		text = fmt.Sprintf("%s chart by %s, a series for each of %s, beside the pivot, drawn from its cells", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Category].Header, strings.Join(names, ", "))
+	}
+	return [][2]string{{"Chart", text}}
+}
+
+// maximumChartSeries is how many series a chart in a file draws, as on screen.
+const maximumChartSeries = 12
+
+// layoutChart plans the chart a workbook draws beside the laid-out pivot:
+// the row labels against the plotted value's columns, one series for each
+// column label (a pie or donut plots the row totals). `slots` gives each
+// header column's value column, and whether it is a total, or -1.
+func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots []chartSlot) *model.ExportChart {
+	chart := ticket.PivotOptions.Chart
+	if chart == nil || len(ticket.Pivot.Rows) != 1 {
+		return nil
+	}
+	// The value's column among the leaf's value columns: each F/U column of a
+	// value before it comes in between.
+	wanted := chart.Value
+	for index := 0; index < chart.Value && index < len(ticket.PivotOptions.Values); index++ {
+		if value := ticket.PivotOptions.Values[index]; value.Flag != nil && value.Kind != "" {
+			wanted++
+		}
+	}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0}
+	pie := chart.Type == "pie" || chart.Type == "donut"
+	var total *model.ExportChartSeries
+	for index, slot := range slots {
+		if slot.value != wanted {
+			continue
+		}
+		name := header[index].Header
+		if header[index].Above != "" {
+			name = header[index].Above
+		}
+		series := model.ExportChartSeries{Name: name, Column: index}
+		if slot.total {
+			total = &model.ExportChartSeries{Name: strings.TrimPrefix(header[index].Header, header[index].Above+" · "), Column: index}
+			continue
+		}
+		plan.Series = append(plan.Series, series)
+	}
+	if pie {
+		// One slice per row: the row totals, or the only column there is.
+		if total != nil {
+			plan.Series = []model.ExportChartSeries{*total}
+		} else if len(plan.Series) > 1 {
+			plan.Series = plan.Series[:1]
+		}
+	}
+	if len(plan.Series) > maximumChartSeries {
+		plan.Series = plan.Series[:maximumChartSeries]
+	}
+	if len(plan.Series) == 0 {
+		return nil
+	}
+	return plan
+}
+
+// chartSlot is which value column a laid-out column holds, and whether it is
+// a total across the columns.
+type chartSlot struct {
+	value int
+	total bool
 }
 
 // readGrandLine is the pivot's grand total as one line of its value columns,
@@ -491,6 +578,10 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		return value
 	}
+	slots := make([]chartSlot, len(header))
+	for index := range slots {
+		slots[index] = chartSlot{value: -1}
+	}
 	if hasColumns {
 		for _, tuple := range columnTuples {
 			parts := make([]string, len(tuple))
@@ -500,17 +591,22 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 					parts[index] += " (partial)"
 				}
 			}
-			for _, value := range valueColumns {
+			for index, value := range valueColumns {
 				header = append(header, named(strings.Join(parts, " · "), value))
+				slots = append(slots, chartSlot{value: index})
 			}
 		}
 		if totalColumn {
-			for _, value := range valueColumns {
+			for index, value := range valueColumns {
 				header = append(header, named("Total", value))
+				slots = append(slots, chartSlot{value: index, total: true})
 			}
 		}
 	} else {
 		header = append(header, valueColumns...)
+		for index := range valueColumns {
+			slots = append(slots, chartSlot{value: index})
+		}
 	}
 
 	var rows [][]any
@@ -595,7 +691,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			line(nil, 0, true)
 		}
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows}
+	return &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots)}
 }
 
 // labelColumn is the column of a row field's labels: a date field grouped by
