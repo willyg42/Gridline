@@ -93,6 +93,8 @@ export function render() {
 		applyOutlineDepth(0);
 		renderPivotPending(pivotUnbuilt ? "unbuilt" : state.pivotStatus);
 		disableFormattingForSummary();
+		// The chips show this worksheet's filters, not the last one's.
+		renderFilterControls();
 		return;
 	}
 	if (state.pivotResult) {
