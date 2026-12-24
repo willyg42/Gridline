@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- On a table of more than 100 million rows, the first pivot asks **Read the
+  whole table?**, as whole-column totals, column statistics and unique rows
+  already do. One Continue covers that table's pivots and changes to them
+  until the tab is closed.
 - A format chosen with a whole column selected covers every row of the table,
   including rows loaded later, for source and calculated columns alike.
 - A calculated column's header menu offers **Filter this column…** when

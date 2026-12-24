@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Pivots follow the whole-table read rule: `applyPivot` in `web/app/pivot-panel.js` asks `largeScanQuestion("Building a pivot")` (approval kind `Pivots` in `scan-rules.js`) before applying from the panel. Re-queries of an agreed pivot (sorting, collapsing, refreshing, restoring) do not ask. The smoke harness agrees to pivots for the demo table (`agreeToPivots`) so features that build pivots do not stop at the question.
+
 - Chart legends (`legendLayout` in `web/app/chart-view.js`): full card width, at most two lines, the rest counted in a "+N more" entry whose tooltip names them; cartesian, pie and scatter layouts start below it.
 - A pivot's starting Count of rows gives way to the first value chosen (`withAddedMeasure` in `web/app/pivot-draft.js`), by ticking, dragging to Values or + Add value; a count with any setting of its own is kept.
 - The pivot prompt fits the grid's width (`.data-grid:has(td.pivot-pending)` in `web/styles.css`): the pending cell wraps instead of taking the source columns' width, so its button stays in view beside a docked panel.
