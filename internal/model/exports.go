@@ -17,6 +17,9 @@ const MaxStagedExportRowLimit = 1_000_000_000
 type ExportColumn struct {
 	Header string
 	Type   string
+	// Format is how a spreadsheet shows the column's numbers, as a number
+	// format code such as `"$"#,##0.0,,"M"`; empty means by its type.
+	Format string
 }
 
 // ExportStream yields the rows of one export, one at a time.

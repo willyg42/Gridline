@@ -1050,6 +1050,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   to 15 significant digits, as a spreadsheet keeps them. An Excel file's
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
+- **Number formats and dates in Excel.** An Excel file shows numbers as the
+  grid does: money as dollars and cents, percentages as percentages (to one
+  decimal), and a pivot's values in the format chosen for them (Currency,
+  Percentage, Number, Accounting, Thousands, Millions, with their decimals); a
+  % of another value, such as attainment, is a percentage. Dates are real dates
+  (a date and time where there is one), so they sort, group and filter as dates
+  in a spreadsheet. The numbers stay exact: only how they are shown changes.
 - **Large exports** (only where the administrator turned them on). When more rows
   match than a direct download holds, **Export all rows** asks what to do:
   download the first rows now, or **Prepare in Snowflake**. Snowflake then writes

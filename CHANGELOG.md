@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Excel exports and scheduled packs show numbers as the grid does (money,
+  percentages, and each pivot value's own format) and write dates as real
+  dates.
 - Scheduled packs: an Excel scheduled export can hold several views and
   pivots, a sheet each (Add this view on the schedule), written into one file
   on each run with a Provenance sheet describing every sheet.

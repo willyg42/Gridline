@@ -240,6 +240,7 @@ func withValueColumns(stream model.ExportStream, values []model.PivotExportValue
 		if value.Kind != "" {
 			column.Type = "number"
 		}
+		column.Format = value.Code
 		columns = append(columns, column)
 	}
 	return &valueColumnsExport{ExportStream: stream, values: values, first: first, columns: columns, row: make([]any, len(columns))}

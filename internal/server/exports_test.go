@@ -480,12 +480,50 @@ func TestCurrencyAndPercentColumnsAreExportedAsNumbers(t *testing.T) {
 		return recorder.Body.Bytes()
 	}
 	sheet := sheetsOf(t, write("xlsx"))["xl/worksheets/sheet1.xml"]
-	for _, cell := range []string{"<c><v>6.1377637551864e+12</v></c>", "<c><v>0.25</v></c>", "<c><v>1200.5</v></c>"} {
+	for _, cell := range []string{`<c s="4"><v>6.1377637551864e+12</v></c>`, `<c s="5"><v>0.25</v></c>`, `<c s="4"><v>1200.5</v></c>`} {
 		if !strings.Contains(sheet, cell) {
 			t.Errorf("the Excel sheet holds %s as a number: %s", cell, sheet)
 		}
 	}
 	if lines := strings.Split(strings.TrimSpace(string(write("jsonl"))), "\n"); !strings.Contains(lines[0], `"Sum of Net sales":6137763755186.4`) || !strings.Contains(lines[1], `"Sum of Net sales":1200.50`) {
 		t.Errorf("JSON Lines writes money as a number: %q", lines)
+	}
+}
+
+// An Excel file shows numbers as the grid does and holds dates as dates.
+func TestAnExcelFileKeepsNumberFormatsAndRealDates(t *testing.T) {
+	stream := &fakeExport{
+		columns: []model.ExportColumn{{Header: "Month", Type: "date"}, {Header: "Sales", Type: "currency"}, {Header: "Sales (M)", Type: "currency", Format: `#,##0.0,,"M"`}, {Header: "Attainment", Type: "number", Format: "0.0%"}, {Header: "Margin", Type: "percent"}, {Header: "Orders", Type: "number"}, {Header: "Note", Type: "text"}},
+		rows: [][]any{
+			{"2026-05-01", 1234.5, 6137763755186.4, 0.962, 0.25, 12, "2026-05-01"},
+			{"2026-05-01 07:30:00", nil, nil, nil, nil, nil, nil},
+			{"not a date", nil, nil, nil, nil, nil, nil},
+		},
+	}
+	recorder := httptest.NewRecorder()
+	if _, _, err := writeExport(context.Background(), recorder, stream, exportFormats["xlsx"], func() {}); err != nil {
+		t.Fatal(err)
+	}
+	parts := sheetsOf(t, recorder.Body.Bytes())
+	sheet, styles := parts["xl/worksheets/sheet1.xml"], parts["xl/styles.xml"]
+	for _, want := range []string{
+		`<c s="2"><v>46143</v></c>`,               // 1 May 2026 as a day number, shown as a date
+		`<c s="3"><v>46143.3125</v></c>`,          // with its time
+		`<c s="4"><v>1234.5</v></c>`,              // money by its type
+		`<c s="5"><v>6.1377637551864e+12</v></c>`, // the value's own format
+		`<c s="6"><v>0.962</v></c>`,               // a share as a percentage
+		`<c s="6"><v>0.25</v></c>`,                // a percentage by its type, sharing its style
+		`<c><v>12</v></c>`,                        // a plain number stays General
+		`<t xml:space="preserve">2026-05-01</t>`,  // text stays text
+		`<t xml:space="preserve">not a date</t>`,  // a date that is not one stays as written
+	} {
+		if !strings.Contains(sheet, want) {
+			t.Errorf("the sheet holds %s:\n%s", want, sheet)
+		}
+	}
+	for _, want := range []string{`formatCode="&#34;$&#34;#,##0.00"`, `formatCode="#,##0.0,,&#34;M&#34;"`, `formatCode="0.0%"`, `<cellXfs count="7">`, `numFmtId="14"`} {
+		if !strings.Contains(styles, want) {
+			t.Errorf("the styles hold %s:\n%s", want, styles)
+		}
 	}
 }

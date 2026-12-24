@@ -12,6 +12,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -339,6 +340,10 @@ type xlsxSink struct {
 	// record, when present, is written as the last sheet, named Provenance.
 	record exportRecord
 	rows   int64
+	// styles are the workbook's cell styles, written once its sheets are;
+	// columnStyles is each column's style for its numbers.
+	styles       *xlsxStyleSet
+	columnStyles []int
 }
 
 func (sink *xlsxSink) setRecord(record exportRecord) { sink.record = record }
@@ -349,8 +354,6 @@ const (
 	xlsxRels   = xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`
 	xlsxBook   = xlsxHeader + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Export" sheetId="1" r:id="rId1"/></sheets></workbook>`
 	xlsxBookRe = xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
-	// Style 1 is the bold header.
-	xlsxStyles = xlsxHeader + `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>`
 )
 
 func newXLSXSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
@@ -385,7 +388,7 @@ func newXLSXSinkWithRecord(w io.Writer, columns []model.ExportColumn, edits []mo
 	}
 	for _, part := range []struct{ name, body string }{
 		{"[Content_Types].xml", types}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book},
-		{"xl/_rels/workbook.xml.rels", bookRels}, {"xl/styles.xml", xlsxStyles},
+		{"xl/_rels/workbook.xml.rels", bookRels},
 	} {
 		entry, err := archive.Create(part.name)
 		if err != nil {
@@ -395,7 +398,7 @@ func newXLSXSinkWithRecord(w io.Writer, columns []model.ExportColumn, edits []mo
 			return nil, err
 		}
 	}
-	sink, err := startXLSXSheet(archive, 1, columns)
+	sink, err := startXLSXSheet(archive, 1, columns, newXLSXStyleSet())
 	if err != nil {
 		return nil, err
 	}
@@ -405,12 +408,15 @@ func newXLSXSinkWithRecord(w io.Writer, columns []model.ExportColumn, edits []mo
 
 // startXLSXSheet begins a data sheet: its frozen header row of column names.
 // The sink it returns writes rows into it; the caller ends the sheet.
-func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColumn) (*xlsxSink, error) {
+func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColumn, styles *xlsxStyleSet) (*xlsxSink, error) {
 	sheet, err := archive.Create(fmt.Sprintf("xl/worksheets/sheet%d.xml", number))
 	if err != nil {
 		return nil, err
 	}
-	sink := &xlsxSink{sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns}
+	sink := &xlsxSink{sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns, styles: styles, columnStyles: make([]int, len(columns))}
+	for index, column := range columns {
+		sink.columnStyles[index] = styles.forColumn(column)
+	}
 	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
 	for _, column := range columns {
 		sink.text(column.Header, true)
@@ -454,7 +460,18 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 			sink.out.WriteString("<c/>")
 		case numericExportType(sink.columns[index].Type):
 			if number, ok := numericValue(value); ok {
-				sink.out.WriteString("<c><v>" + numberText(value, number, 'g') + "</v></c>")
+				sink.out.WriteString("<c" + styleAttribute(sink.columnStyles[index]) + "><v>" + numberText(value, number, 'g') + "</v></c>")
+			} else {
+				sink.text(csvValue(value), false)
+			}
+		case sink.columns[index].Type == "date":
+			// A date is a spreadsheet date, so it sorts, groups and adds up as one.
+			if serial, withTime, ok := excelDate(value); ok {
+				style := xlsxDateStyle
+				if withTime {
+					style = xlsxDateTimeStyle
+				}
+				sink.out.WriteString("<c" + styleAttribute(style) + "><v>" + strconv.FormatFloat(serial, 'f', -1, 64) + "</v></c>")
 			} else {
 				sink.text(csvValue(value), false)
 			}
@@ -481,6 +498,9 @@ func (sink *xlsxSink) Finish() error {
 		if err := sink.writeRecordSheet(); err != nil {
 			return err
 		}
+	}
+	if err := sink.styles.write(sink.zip); err != nil {
+		return err
 	}
 	return sink.zip.Close()
 }
@@ -559,6 +579,7 @@ type xlsxPack struct {
 	zip    *zip.Writer
 	sheets int
 	next   int
+	styles *xlsxStyleSet
 }
 
 // newXLSXPack starts a workbook with a data sheet for each name, in order,
@@ -580,7 +601,7 @@ func newXLSXPack(w io.Writer, names []string) (*xlsxPack, error) {
 	fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`, len(names)+2)
 	for _, part := range []struct{ name, body string }{
 		{"[Content_Types].xml", types.String()}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book.String()},
-		{"xl/_rels/workbook.xml.rels", rels.String()}, {"xl/styles.xml", xlsxStyles},
+		{"xl/_rels/workbook.xml.rels", rels.String()},
 	} {
 		entry, err := archive.Create(part.name)
 		if err != nil {
@@ -590,7 +611,7 @@ func newXLSXPack(w io.Writer, names []string) (*xlsxPack, error) {
 			return nil, err
 		}
 	}
-	return &xlsxPack{zip: archive, sheets: len(names), next: 1}, nil
+	return &xlsxPack{zip: archive, sheets: len(names), next: 1, styles: newXLSXStyleSet()}, nil
 }
 
 // format is the Excel format with Open writing the pack's next data sheet;
@@ -601,7 +622,7 @@ func (pack *xlsxPack) format() exportFormat {
 		if pack.next > pack.sheets {
 			return nil, errors.New("the pack has no more sheets")
 		}
-		sink, err := startXLSXSheet(pack.zip, pack.next, columns)
+		sink, err := startXLSXSheet(pack.zip, pack.next, columns, pack.styles)
 		if err != nil {
 			return nil, err
 		}
@@ -620,7 +641,7 @@ func (sheet packSheet) Finish() error { return sheet.endSheet() }
 // workbook is whole, then the Provenance sheet, and closes the file.
 func (pack *xlsxPack) finish(record [][2]string) error {
 	for ; pack.next <= pack.sheets; pack.next++ {
-		sink, err := startXLSXSheet(pack.zip, pack.next, nil)
+		sink, err := startXLSXSheet(pack.zip, pack.next, nil, pack.styles)
 		if err != nil {
 			return err
 		}
@@ -629,6 +650,9 @@ func (pack *xlsxPack) finish(record [][2]string) error {
 		}
 	}
 	if err := writeXLSXRecordSheet(pack.zip, pack.sheets+1, record); err != nil {
+		return err
+	}
+	if err := pack.styles.write(pack.zip); err != nil {
 		return err
 	}
 	return pack.zip.Close()
@@ -668,4 +692,118 @@ func truncateRunes(text string, limit int) string {
 		return text
 	}
 	return strings.TrimSpace(string([]rune(text)[:limit]))
+}
+
+// ---- Excel number formats and dates ---------------------------------------
+
+// Cell styles every workbook has: 0 plain, 1 the bold header, 2 a date and
+// 3 a date with its time. Number formats used by columns come after.
+const (
+	xlsxHeaderStyle   = 1
+	xlsxDateStyle     = 2
+	xlsxDateTimeStyle = 3
+)
+
+// Default formats by column type, as the grid shows them: money in dollars
+// with cents, and percentages (kept as fractions) to one decimal.
+var xlsxTypeFormats = map[string]string{
+	"currency": `"$"#,##0.00`,
+	"percent":  `0.0%`,
+}
+
+// xlsxStyleSet collects the number formats a workbook's columns use and
+// writes them as its styles part once every sheet is written.
+type xlsxStyleSet struct {
+	codes []string
+	index map[string]int
+}
+
+func newXLSXStyleSet() *xlsxStyleSet { return &xlsxStyleSet{index: map[string]int{}} }
+
+// forColumn is the style of a column's numbers: its own format, or its
+// type's, or plain (0).
+func (set *xlsxStyleSet) forColumn(column model.ExportColumn) int {
+	code := column.Format
+	if code == "" {
+		code = xlsxTypeFormats[column.Type]
+	}
+	if code == "" || !numericExportType(column.Type) {
+		return 0
+	}
+	if style, ok := set.index[code]; ok {
+		return style
+	}
+	set.codes = append(set.codes, code)
+	style := xlsxDateTimeStyle + len(set.codes)
+	set.index[code] = style
+	return style
+}
+
+func styleAttribute(style int) string {
+	if style == 0 {
+		return ""
+	}
+	return ` s="` + strconv.Itoa(style) + `"`
+}
+
+// write adds the styles part: the fixed styles, then a custom number format
+// (ids from 164, as spreadsheets number theirs) for each code used.
+func (set *xlsxStyleSet) write(archive *zip.Writer) error {
+	var out strings.Builder
+	out.WriteString(xlsxHeader + `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`)
+	fmt.Fprintf(&out, `<numFmts count="%d"><numFmt numFmtId="163" formatCode="yyyy-mm-dd hh:mm:ss"/>`, len(set.codes)+1)
+	for index, code := range set.codes {
+		fmt.Fprintf(&out, `<numFmt numFmtId="%d" formatCode="%s"/>`, 164+index, xmlAttribute(code))
+	}
+	out.WriteString(`</numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`)
+	fmt.Fprintf(&out, `<cellXfs count="%d"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="163" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`, 4+len(set.codes))
+	for index := range set.codes {
+		fmt.Fprintf(&out, `<xf numFmtId="%d" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`, 164+index)
+	}
+	out.WriteString(`</cellXfs></styleSheet>`)
+	entry, err := archive.Create("xl/styles.xml")
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(entry, out.String())
+	return err
+}
+
+func xmlAttribute(text string) string {
+	var builder strings.Builder
+	_ = xml.EscapeText(&builder, []byte(text))
+	return builder.String()
+}
+
+// excelDate is a date as a spreadsheet's day number (days since 1899-12-30,
+// with the time of day as a fraction), and whether it has a time. A date
+// written as text, such as "2026-05-01" or "2026-05-01 07:30:00", is read
+// as written, with no time zone applied.
+func excelDate(value any) (serial float64, withTime bool, ok bool) {
+	var moment time.Time
+	switch typed := value.(type) {
+	case time.Time:
+		moment = typed
+		withTime = typed.Hour() != 0 || typed.Minute() != 0 || typed.Second() != 0 || typed.Nanosecond() != 0
+	case string:
+		text := strings.TrimSpace(typed)
+		for _, layout := range []string{"2006-01-02", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02T15:04:05Z07:00", "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999Z07:00"} {
+			if parsed, err := time.Parse(layout, text); err == nil {
+				moment = parsed
+				withTime = layout != "2006-01-02"
+				break
+			}
+		}
+		if moment.IsZero() {
+			return 0, false, false
+		}
+	default:
+		return 0, false, false
+	}
+	if moment.Year() < 1900 || moment.Year() > 9999 {
+		return 0, false, false
+	}
+	wall := time.Date(moment.Year(), moment.Month(), moment.Day(), moment.Hour(), moment.Minute(), moment.Second(), moment.Nanosecond(), time.UTC)
+	days := wall.Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)).Hours() / 24
+	return days, withTime, true
 }
