@@ -532,6 +532,11 @@ happen. Anything else is a finding.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
+  Right-click a value: Copy, Sort largest to smallest, Sort smallest to
+  largest, Show the rows behind this, Value field settings…, Pivot settings….
+  Sort largest to smallest orders the rows and is then greyed out; right-click
+  a label and Sort Z to A orders them by label. A real click on Copy copies
+  the cell.
   The formula bar shows the active value as a plain number (no float noise) or
   a label's text, and can't be typed into; leaving the pivot makes it typeable
   again, showing the grid's cell.

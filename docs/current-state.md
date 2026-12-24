@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Pivot cell menu (`web/app/pivot-context-menu.js`): `pivotCellMenu` decides the entries from the cell's kind (value cells carry `data-measure` and, when they have rows behind them, `data-drill`); the actions reuse the grid's copy handler (`execCommand("copy")`, with a Ctrl+C hint when the browser refuses), `sortPivotRowsBy` / `sortPivotLabelsTo` in `pivot-grid.js`, the cell's drill, and `openPivotValueSettings` in `pivot-panel.js`. The right-clicked cell is selected unless it is inside the selection (`pickPivotCell`).
+
 - Chart axis labels (`categoryLabels` in `web/app/chart-view.js`): a leading phrase ending in "of" that every category shares ("Week of ") is dropped from the tick text by `sharedLeadingWords`; marks' hover text and the table view keep the full label. Copy as picture (`web/app/charts.js`) shows a "Copying…" toast and races the clipboard write against a 6-second wait that ends in an explanation.
 - Formula formats (`web/app/formula-format.js`): a typed formula with no number format of its own takes `currency` or `percent` from the type of the first column it refers to on its sheet (quoted text and other sheets' references are skipped); counting and measuring functions (COUNT, COUNTIF, LEN, ROWS, YEAR and the like) keep a plain number. `grid-render.js` applies it when drawing the cell. While a pivot is shown, `renderProtection` makes the formula bar read-only and `renderPivotSelection` fills it from the active pivot cell (`formulaBarText`).
 

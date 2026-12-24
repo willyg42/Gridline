@@ -198,6 +198,21 @@ function select(anchor, focus = anchor) {
 	renderPivotSelection();
 }
 
+// pickPivotCell is the cell a right-click acts on: the clicked cell, selected
+// unless it is already inside the selection (as in other spreadsheets), or
+// the active cell when the keyboard opened the menu. Null outside the body.
+export function pickPivotCell(target) {
+	if (!pivotShown()) return null;
+	const cells = currentGrid();
+	if (!target) return selection ? cells[selection.focus.row]?.[selection.focus.column] || null : null;
+	const position = positionOf(target, cells);
+	if (!position || position.row < 0 || position.wholeRow) return null;
+	const block = selection ? blockOf(selection.anchor, selection.focus) : null;
+	const inside = block && position.row >= block.top && position.row <= block.bottom && position.column >= block.left && position.column <= block.right;
+	if (!inside) select(position);
+	return cells[position.row][position.column];
+}
+
 export function clearPivotSelection() {
 	selection = null;
 }
@@ -270,6 +285,13 @@ function onKeyDown(event) {
 function onCopy(event) {
 	if (!pivotShown() || !selection || !event.clipboardData) return;
 	event.preventDefault();
+	writePivotSelection(event.clipboardData);
+}
+
+// writePivotSelection puts the selected cells, as shown, on a copy's
+// clipboard as text and as a table. False when nothing is selected.
+export function writePivotSelection(clipboardData) {
+	if (!pivotShown() || !selection || !clipboardData) return false;
 	const cells = currentGrid();
 	const block = blockOf(selection.anchor, selection.focus);
 	const texts = [];
@@ -283,6 +305,7 @@ function onCopy(event) {
 	event.clipboardData.setData("text/html", blockHtml(texts));
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
 	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot`);
+	return true;
 }
 
 export function registerPivotSelection() {

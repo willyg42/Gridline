@@ -420,6 +420,34 @@ export async function run(page, baseUrl) {
 		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
 		const typed = await page.eval("$('gridWrap').dispatchEvent(new KeyboardEvent('keydown', { key: '5', bubbles: true, cancelable: true })); $('toast').textContent");
 		assert(/can't be typed in/.test(typed), `typing into a pivot says why nothing changes: ${typed}`);
+		// Right-click a value: copy it, sort the rows by it; right-click a label: sort by label.
+		const menuOn = (selector) => page.eval(`(() => {
+			const cell = document.querySelector(${JSON.stringify(selector)});
+			const at = cell.getBoundingClientRect();
+			cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 5, clientY: at.top + 5 }));
+			const menu = document.querySelector('[role=menu][aria-label="Pivot cell actions"]');
+			return menu ? [...menu.querySelectorAll('.menu-item')].map((item) => item.textContent + (item.disabled || item.getAttribute('aria-disabled') === 'true' ? ' (off)' : '')) : null;
+		})()`);
+		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
+		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Value field settings…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
+		await choose("Copy");
+		// A scripted click carries no user gesture, so the browser may refuse the copy
+		// and the menu then says to press Ctrl+C; a real click copies the cell.
+		await page.until("/1 cell copied from the pivot|Press Ctrl\\+C to copy/.test($('toast').textContent)", "Copy from the menu copies the cell, or says how");
+		await menuOn("#gridBody tr:nth-child(2) td.pivot-value");
+		await choose("Sort largest to smallest");
+		const ordered = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value')].map((c) => Number(c.dataset.value)); return v.length > 3 && v.every((x, i) => !i || v[i - 1] >= x); })()";
+		await page.until(`!$('pivotBanner').hidden && ${ordered}`, "rows largest first");
+		const sortedMenu = await menuOn("#gridBody tr:nth-child(2) td.pivot-value");
+		assert(sortedMenu.includes("Sort largest to smallest (off)"), `the current order is not offered again: ${JSON.stringify(sortedMenu)}`);
+		await page.eval("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); true");
+		const labelMenu = await menuOn("#gridBody tr:nth-child(2) td.pivot-row-label");
+		assert(labelMenu[1] === "Sort A to Z" && labelMenu[2] === "Sort Z to A", `a label's menu sorts by label: ${JSON.stringify(labelMenu)}`);
+		await choose("Sort Z to A");
+		const descending = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-row-label')].map((c) => c.textContent.replace('↗', '').trim()); return v.length > 3 && v.every((x, i) => !i || v[i - 1].localeCompare(x) >= 0); })()";
+		await page.until(`!$('pivotBanner').hidden && ${descending}`, "rows Z to A");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 		await page.eval("smokePick(0, 0); true");

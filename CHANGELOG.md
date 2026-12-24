@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A right-click menu on pivot cells: Copy, sort the rows by the value or the
+  label clicked, Show the rows behind this, Value field settings… and Pivot
+  settings….
 - A pivot by week, month, quarter or year tags a first or last period the
   data covers only in part (**partial**, with the days covered), and sets its
   values in italics, so a short final week's −70% is not taken at face value.
