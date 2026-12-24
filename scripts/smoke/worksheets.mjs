@@ -123,6 +123,11 @@ export async function run(page, baseUrl) {
 		// It has no table to be named after: the heading reads as its tab does.
 		const named = await page.eval("({ heading: $('connectedTableName').value, tab: document.querySelector('#sheetTabs .sheet-tab.active').textContent })");
 		assert(named.heading === named.tab && /^Worksheet \d+$/.test(named.tab), `the heading is the tab's name: ${JSON.stringify(named)}`);
+		// Each heading shows its letter once, not "A A".
+		const headings = await page.eval("[...document.querySelectorAll('#gridHead th .column-heading')].slice(0, 3).map((heading) => heading.textContent.replace(/[^A-Z]/g, ''))");
+		assert(headings.join() === "A,B,C", `one letter per heading: ${JSON.stringify(headings)}`);
+		// The first drawing fills the grid, not the size it had behind the picker.
+		await page.until("document.querySelectorAll('#gridBody tr:not(.virtual-spacer)').length * 28 >= $('gridWrap').clientHeight - 60", "rows down to the bottom of the grid on first open");
 		// The keyboard is on A1 straight away: typing starts an entry there.
 		await page.until("document.activeElement === $('gridWrap') && $('cellReference').value === 'A1'", "the keyboard on A1 of the new sheet");
 		const enter = (row, column, input) => page.eval(`(async () => {

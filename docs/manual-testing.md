@@ -601,6 +601,8 @@ happen. Anything else is a finding.
   original. Delete asks first and the last worksheet cannot be deleted.
 - Click **+**, then press Escape (or Cancel) before choosing a table: the new
   tab goes and the worksheet you were on comes back as it was.
+- Click **+**, then **Blank sheet**: columns A to Z, each heading one letter
+  (not "A A"), rows drawn to the bottom of the grid at once, no query status or paging,
 - Click **+**, then **Blank sheet**: the heading reads as the tab does
   (*Worksheet 2*); rename it in the heading and the tab follows, and the other
   way round. Then: columns A to Z, no query status or paging,

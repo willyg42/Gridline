@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Letter-only headings and grid resizing (`web/app/grid-render.js`, `registerGridEvents` in `web/app/grid-events.js`): a column whose label is its own letter shows it once, and a ResizeObserver redraws the virtual window, in the next frame, when the grid grows or shrinks by at least a row or 40px.
+
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
 
 - Column chart cap (`categoryLimitFor` in `web/app/chart-view.js`): bar and stacked bar charts draw up to 100 categories, as lines do, so a 53-week year is not cut at week 30.

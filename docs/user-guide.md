@@ -741,6 +741,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
+  empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
+  quotas, a budget or a summary
+  laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
   laid out by hand. A1 is selected and ready for typing. The heading above the
   grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as

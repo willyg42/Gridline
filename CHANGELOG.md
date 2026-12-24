@@ -205,6 +205,9 @@ tags.
 
 ### Fixed
 
+- A blank sheet's column headings show their letter once, instead of "A A".
+- The grid draws enough rows and columns to fill itself when it grows, so a
+  new blank sheet no longer shows only its first nine rows until reloaded.
 - A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
   beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no

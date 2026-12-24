@@ -5,6 +5,12 @@ import { assert, fresh, runFeature, step } from "./harness.mjs";
 export const name = "formulas";
 
 export async function run(page, baseUrl) {
+	// Columns are drawn only as they scroll into view; a calculated column is
+	// added at the right, beyond a narrow window's edge.
+	const showCalculatedHeader = async () => {
+		await page.eval("$('gridWrap').scrollLeft = $('gridWrap').scrollWidth; true");
+		await page.until("document.querySelector('#gridHead [data-calculated-column-key]')", "the calculated column scrolled into view");
+	};
 	await fresh(page, baseUrl);
 
 	await step("suggests functions and columns while typing a formula in the formula bar", async () => {
@@ -107,6 +113,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('cancelCalculatedColumnButton').click(); true");
 		await page.until("!$('calculatedColumnDialog').open", "Cancel to close the dialog");
 		// Editing reopens the saved definition; saving updates the column in place.
+		await showCalculatedHeader();
 		await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').click(); true");
 		await page.until("$('calculatedColumnDialog').open && $('calculatedColumnDialogTitle').textContent === 'Edit calculated column' && !$('deleteCalculatedColumnButton').hidden", "the edit dialog");
 		const saved = await page.eval("({ name: $('calculatedColumnName').value, formula: $('calculatedColumnFormula').value, type: $('calculatedColumnType').value })");
@@ -129,8 +136,10 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { $('columnsButton').click(); await wait(100); [...$('columnList').querySelectorAll('.column-list-item')].find((item) => item.textContent.includes('Double transactions')).querySelector('.column-pin-button').click(); await wait(100); $('closeColumnsButton').click(); return true; })()");
 		await page.until("document.querySelector('#gridHead [data-calculated-column-key]').closest('th').classList.contains('pinned-column')", "the calculated column to be pinned");
 		// Deleting removes the column from the grid, the layout, and the saved workbook.
+		await showCalculatedHeader();
 		const deletedKey = await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey");
 		await page.until(`GridlineWorkbookStore.getItem("snowflake-spreadsheet:workbook-v2").then((text) => (text || "").includes(${JSON.stringify(deletedKey)}))`, "the column to be saved in the workbook");
+		await showCalculatedHeader();
 		await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').click(); true");
 		await page.until("$('calculatedColumnDialog').open", "the dialog to open for deletion");
 		await page.eval("$('deleteCalculatedColumnButton').click(); true");
@@ -144,6 +153,7 @@ export async function run(page, baseUrl) {
 		await page.until("!$('calculatedColumnDialog').open && !!document.querySelector('#gridHead [data-calculated-column-key]') && dataRows().length > 3", "the column to be added again");
 		const fresh = await page.eval("(() => { const key = document.querySelector('#gridHead [data-calculated-column-key]').dataset.calculatedColumnKey; const first = document.querySelector('#gridBody td[data-column-key=\"' + key + '\"][data-row=\"0\"]'); return { pinned: document.querySelector('#gridHead [data-calculated-column-key]').closest('th').classList.contains('pinned-column'), text: first?.textContent }; })()");
 		assert(!fresh.pinned && fresh.text !== "777" && Number(String(fresh.text).replace(/[^0-9.-]/g, "")) > 0, `a re-added column has no old edits or pin: ${JSON.stringify(fresh)}`);
+		await showCalculatedHeader();
 		await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').click(); true");
 		await page.until("$('calculatedColumnDialog').open", "the dialog to open for the final deletion");
 		await page.eval("$('deleteCalculatedColumnButton').click(); true");
@@ -443,6 +453,7 @@ export async function run(page, baseUrl) {
 		const want = number(check.net) / number(check.txn);
 		assert(Math.abs(number(check.ticket) - want) < 0.01, `the column is net sales over transactions: ${JSON.stringify(check)}`);
 		// A name the formula never gave a value is explained.
+		await showCalculatedHeader();
 		await page.eval("document.querySelector('#gridHead [data-calculated-column-key]').click(); true");
 		await page.until("$('calculatedColumnDialog').open", "the edit dialog");
 		await page.eval(`(async () => { const input = $('calculatedColumnFormula'); input.value = '=LET(net, [Net sales], net / txn)'; fire(input, 'input'); await wait(80); return true; })()`);
