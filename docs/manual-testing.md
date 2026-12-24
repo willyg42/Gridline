@@ -508,6 +508,11 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- At 1400 pixels wide, note where the Pivot button sits, then search for
+  `Central`: Matching rows appears in the line above and the toolbar does not
+  move. Choose a saved view with a long name: the Views button keeps its width
+  and the name is cut short. Changing the chart type in the chart dialog keeps
+  the Chart type box in place.
 - Unique rows with every column shown, Order ID included, asks first, then
   shows each row once with Rows 1 (the count tile 1,248,395,172); a filter of
   Rows greater than 1 leaves none.

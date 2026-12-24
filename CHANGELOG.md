@@ -289,6 +289,11 @@ tags.
 
 ### Fixed
 
+- The toolbar no longer moves under the pointer: Matching rows no longer wraps
+  the line of figures above it, a saved view's name no longer widens the Views
+  button, the refresh time turning into a loading message no longer wraps the
+  toolbar, and a chart dialog that is not docked stays at the top as its
+  options change.
 - A line chart of two row fields with several values draws a line per region
   and value along the inner field, instead of one long axis of every region
   and week. A target far from every value is not drawn (a note says so)
