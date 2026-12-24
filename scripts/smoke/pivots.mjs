@@ -664,6 +664,19 @@ export async function run(page, baseUrl) {
 		assert(quarters[0][1] && quarters.at(-1)[1] && quarters.slice(1, -1).every(([, partial]) => !partial), `only the first and last quarters are partial: ${JSON.stringify(quarters)}`);
 		assert(/^Partial quarter: the data covers .* only \(\d+ of 9\d days\)/.test(quarters.at(-1)[2]), `the last quarter says how much it covers: ${quarters.at(-1)[2]}`);
 		assert(!quarters.some((quarter) => quarter[3].includes("partial")), "the tag is drawn, not part of the text a copy reads");
+		// A change from the quarter before draws on the first, partial quarter in the
+		// second quarter's row, and says so; the quarters after it do not.
+		await page.eval(`(async () => {
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(50);
+			$('pivotValueShowAs').value = 'diffFromPreviousRow'; fire($('pivotValueShowAs'), 'change');
+			$('pivotValueDialog').close(); await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		const drawn = "[...$('gridBody').querySelectorAll('tr')].filter((row) => /^Q\\d \\d{4}/.test(row.querySelector('.pivot-row-label')?.textContent || '')).map((row) => [...row.querySelectorAll('td.pivot-value:not(.pivot-total-cell)')].some((cell) => cell.classList.contains('pivot-partial-drawn')))";
+		await page.until(`${drawn}.length >= 3 && ${drawn}[1] === true`, "the second quarter's change flagged as drawn from a partial quarter");
+		const flags = await page.eval(drawn);
+		assert(!flags[0] && flags.slice(2, -1).every((flag) => !flag), `only the quarter after the partial one is flagged: ${JSON.stringify(flags)}`);
+		const note = await page.eval("[...$('gridBody').querySelectorAll('td.pivot-partial-drawn')][0].getAttribute('aria-description')");
+		assert(/^Worked out from a partial quarter \(.*: \d+ of 9\d days\), so it is not like for like with values from whole quarters$/.test(note), `the note says which quarter: ${note}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

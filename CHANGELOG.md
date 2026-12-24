@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Pivot values worked out from a partial period (a change from a partial
+  week, a moving average or running total over one, last year's partial week)
+  are flagged in italics with a dotted underline and say which period.
 - A format chosen with a whole column selected covers every row of the table,
   including rows loaded later, for source and calculated columns alike.
 - A calculated column's header menu offers **Filter this column…** when

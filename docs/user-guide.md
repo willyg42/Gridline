@@ -681,7 +681,12 @@ starts it again.
   days it covers: *the data covers Oct 26 – Oct 27, 2026 only (2 of 7 days)*.
   Its totals and comparisons are not like for like with whole periods; filter
   it out, or group by day, to compare evenly. The dates are those left by the
-  pivot's search and filters. Weeks start on Monday.
+  pivot's search and filters. Weeks start on Monday. A value worked out from a
+  partial period is flagged too, even in a whole period's row: the change from
+  a partial week before, a moving average or running total that takes one in,
+  or last year's value for a week that was partial then. It is set in italics
+  with a dotted underline, and pointing at it names the period: *Worked out
+  from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts
