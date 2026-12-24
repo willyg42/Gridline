@@ -62,6 +62,8 @@ type exportRequest struct {
 	Staged bool `json:"staged,omitempty"`
 	// Edits are the typed cells to list on an extra sheet of an Excel file.
 	Edits []model.ExportEdit `json:"edits,omitempty"`
+	// Sheet is the worksheet tab's name, for an Excel file's data sheet.
+	Sheet string `json:"sheet,omitempty"`
 }
 
 // exportStore holds pending download tickets in a repository (shared between
@@ -402,6 +404,7 @@ func (app application) handleCreateExport(w http.ResponseWriter, r *http.Request
 	ticket := model.ExportTicket{
 		Owner: principalFrom(r.Context()).ID, Connection: connectionFrom(r.Context()), AsOf: asOfText(r.Context()), Spec: spec,
 		Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, Edits: request.Edits, FileName: fileName,
+		Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize),
 	}
 	id, expires, err := app.exports.create(r.Context(), ticket, format)
 	if err != nil {
@@ -506,9 +509,9 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	record := func(rows int64) [][2]string { return finishRecord(recordLines, stream, rows) }
 	open := format.Open
 	if format.Name == "xlsx" {
-		edits := ticket.Edits
+		edits, sheet := ticket.Edits, ticket.Sheet
 		open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
-			return newXLSXSinkWithRecord(w, columns, edits, true)
+			return newXLSXSinkWithRecord(w, sheet, columns, edits, true)
 		}
 	}
 	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {

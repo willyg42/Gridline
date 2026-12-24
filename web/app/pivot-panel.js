@@ -29,7 +29,7 @@ const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
 	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
-	fieldGrouping, regroupField, regroupPlace,
+	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
@@ -765,11 +765,21 @@ function openValueSettings(measure) {
 		sync();
 		draftChanged();
 	};
-	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
+	// A new field brings its own summary, unless one was chosen for the old.
+	let shownColumn = measure.column || "";
+	const typeOf = (key) => state.availableColumns.find((column) => column.key === key)?.type || "";
+	for (const control of [elements.pivotValueWhenOperator, elements.pivotValueWhenValue, elements.pivotValueWhenValueTo, elements.pivotValueFunction, elements.pivotValueDenominator, elements.pivotValueTimeRule, elements.pivotValueTimeColumn, elements.pivotValueFormat, elements.pivotValueShowAs, elements.pivotValueDecimals, elements.pivotValueCompare, elements.pivotValueDirection, elements.pivotValueFlag, elements.pivotValueTolerance]) control.onchange = () => { sync(); draftChanged(); };
 	// The on-plan band is one setting for every value compared with the same one.
 	elements.pivotValueTolerance.onchange = () => {
 		sync();
 		shareTolerance(state.pivotDraft?.measures, measure);
+		draftChanged();
+	};
+	elements.pivotValueColumn.onchange = () => {
+		const chosen = elements.pivotValueColumn.value;
+		elements.pivotValueFunction.value = summaryForNewField(elements.pivotValueFunction.value, shownColumn, chosen, typeOf);
+		shownColumn = chosen;
+		sync();
 		draftChanged();
 	};
 	elements.pivotValueName.oninput = sync;

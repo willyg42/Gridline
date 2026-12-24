@@ -84,11 +84,10 @@ export function pivotSheetName(rowLabels, columnLabels) {
 }
 
 // packSheetName names the sheet of what is showing as its worksheet tab is
-// named, as a workbook's sheets are; a tab still under its starting name
-// ("Worksheet 2", "Pivot") says less than the fields, so `fallback` names it.
+// named, as a workbook's sheets are, even under its starting name
+// ("Worksheet 2", "Pivot"); `fallback` names a tab with no name.
 export function packSheetName(worksheetName, fallback) {
-	const name = String(worksheetName || "").trim();
-	return !name || /^(worksheet|sheet|pivot)( \d+)?$/i.test(name) ? fallback : name;
+	return String(worksheetName || "").trim() || fallback;
 }
 
 // uniqueSheetName is a name no sheet of the pack has yet, ignoring case:

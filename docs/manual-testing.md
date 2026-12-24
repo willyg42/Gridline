@@ -652,6 +652,14 @@ happen. Anything else is a finding.
 - With Attainment, Var vs target and Var % compared with Target sales, set On
   plan within 0.5 on Var %: the other two show 0.5 in their settings, and a
   region within the band loses its F or U in all three.
+- On a blank sheet, type two GETPIVOTDATA formulas in B2 and C2 and `=B2-C2`
+  in D2: D2 shows currency. In a pivot value's settings, change Labor % to
+  Net sales: Summarize with turns from Average to Sum.
+- Filter Status = Watch, then pivot Region against Sum of Net sales compared
+  with SALES_TARGETS: only Midwest and Southwest show, and the grand-total
+  target is theirs alone (about 92% attained).
+- Rename a worksheet tab *West review* and export it as Excel: the file's
+  first sheet is *West review*, then Provenance.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

@@ -334,6 +334,17 @@ tags.
 - The On plan within (±%) band is shared by every pivot value compared with the
   same value, so a region no longer reads on plan in its Var % and
   unfavourable in its Attainment.
+- `=B2-C2` on a report sheet, over GETPIVOTDATA cells shown as currency, shows
+  currency too (−$10,546,685,972.90) instead of a raw number with float noise.
+- A pivot value whose field is changed in its settings takes the new field's
+  summary (Labor % on Average, then Net sales, is a Sum), unless another
+  summary was chosen for the old field.
+- A pivot compared with a targets table, and filtered by a field that table
+  lacks (Status = Watch), keeps the targets to the regions it shows, so its
+  grand-total attainment is right, instead of adding every other region's
+  target.
+- An Excel export's data sheet, and every sheet of a scheduled pack, is named
+  as its worksheet tab is, instead of Export or the pivot's fields.
 - `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table
   worksheet's whole column, total that table where it lives instead of showing
   #REF!.

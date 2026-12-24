@@ -18,6 +18,18 @@ export function firstReferencedColumn(expression) {
 	return match ? columnIndex(match[1]) : -1;
 }
 
+// firstReferencedCell is the formula's first reference on this sheet when it
+// is a single cell ({ column, row }, 0-based column, 1-based row), as =B2-C2
+// starts with B2; null when it starts with a range, a whole column or none.
+export function firstReferencedCell(expression) {
+	const source = String(expression || "");
+	if (!source.startsWith("=") || counting.test(source)) return null;
+	const plain = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length)).replace(/(?:'[^']*'|[A-Za-z_][\w.]*)!\$?[A-Za-z]{1,3}\$?\d*(?::\$?[A-Za-z]{1,3}\$?\d*)?/g, (text) => " ".repeat(text.length));
+	const match = /(?<![A-Za-z0-9_.$])\$?([A-Za-z]{1,3})\$?(\d+)(?![A-Za-z0-9_(:])/.exec(plain);
+	if (!match || match.index !== /(?<![A-Za-z0-9_.$])\$?[A-Za-z]{1,3}(?:\$?\d+|:)/.exec(plain)?.index) return null;
+	return { column: columnIndex(match[1]), row: Number(match[2]) };
+}
+
 // A pivot sheet's cell (=Pivot!B2) or a GETPIVOTDATA formula takes the format
 // the pivot shows that value with, as a formula over a currency column does.
 const sheetName = String.raw`(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))`;

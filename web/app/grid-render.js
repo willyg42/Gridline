@@ -28,7 +28,7 @@ import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
-import { inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
+import { firstReferencedCell, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 import { pivotDataOf, pivotFormatAt, pivotValueFormat } from "./pivot-values.js";
 import { findWorksheet } from "./sheet-references.js";
 
@@ -37,6 +37,28 @@ const pivotDataForSheet = (name) => {
 	const worksheet = findWorksheet(state.worksheets, name);
 	return worksheet ? pivotDataOf(worksheet.id) : null;
 };
+
+// shownCellFormat is the format a cell shows: its own, or, for a formula
+// with no number format of its own, the format of the pivot value it reads,
+// its references' currency or percent, or that of the cell it starts from
+// (=B2-C2 over a currency B2 reads as currency, as a spreadsheet's does).
+function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
+	const ownFormat = formatForCell(rowIndex, columnIndex);
+	const formula = formulaForCell(rowIndex, columnIndex);
+	if (!formula || ownFormat?.numberFormat) return ownFormat;
+	const fromPivot = inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat });
+	if (fromPivot) return { ...ownFormat, ...fromPivot };
+	const inherited = inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsFor);
+	if (inherited) return { ...ownFormat, numberFormat: inherited };
+	// Followed a few cells deep at most: =C2 over =B2 over GETPIVOTDATA.
+	const start = depth < 4 ? firstReferencedCell(formula.expression) : null;
+	const row = start ? state.pageRowNumbers.indexOf(start.row) : -1;
+	if (row < 0 || start.column >= columns.length || (row === rowIndex && start.column === columnIndex)) return ownFormat;
+	const theirs = shownCellFormat(row, start.column, columns, depth + 1);
+	if (!theirs?.numberFormat) return ownFormat;
+	const { numberFormat, decimals, currencySymbol } = theirs;
+	return { ...ownFormat, numberFormat, ...(decimals !== undefined ? { decimals } : {}), ...(currencySymbol !== undefined ? { currencySymbol } : {}) };
+}
 
 // sheetColumnsFor is the columns another table worksheet shows, A first, as
 // last drawn this session (with their types), or null.
@@ -406,12 +428,8 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("overlay-cell");
 		cell.title = "Worksheet value overlay · Snowflake source unchanged";
 	}
-	const ownFormat = formatForCell(rowIndex, columnIndex);
-	// A formula with no format of its own takes the format of the pivot value
-	// it reads, or its references' currency or percent.
-	const fromPivot = formula && !ownFormat?.numberFormat ? inheritedPivotFormat(formula.expression, pivotDataForSheet, { formatAt: pivotFormatAt, valueFormat: pivotValueFormat }) : null;
-	const inherited = formula && !ownFormat?.numberFormat && !fromPivot ? inheritedNumberFormat(formula.expression, columns) || inheritedSheetColumnFormat(formula.expression, sheetColumnsFor) : "";
-	const cellFormat = fromPivot ? { ...ownFormat, ...fromPivot } : inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
+	// A formula with no format of its own takes one from what it reads.
+	const cellFormat = shownCellFormat(rowIndex, columnIndex, columns);
 	const value = getCellValue(rowIndex, columnIndex);
 	const note = storedNoteForCell(rowIndex, columnIndex);
 	if (noteText(note)) {

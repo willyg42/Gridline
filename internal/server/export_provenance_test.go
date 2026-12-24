@@ -151,3 +151,18 @@ func TestTheRecordNamesFieldsAsTheGridDoes(t *testing.T) {
 		}
 	}
 }
+
+func TestAnExcelExportsSheetIsNamedAsItsTab(t *testing.T) {
+	_, data := downloadExport(t, "xlsx", `,"sheet":"West: Q4 / review"`)
+	if book := sheetsOf(t, data)["xl/workbook.xml"]; !strings.Contains(book, `<sheet name="West Q4 review" sheetId="1"`) {
+		t.Errorf("the data sheet takes the tab's name, made safe: %s", book)
+	}
+	_, data = downloadExport(t, "xlsx", `,"sheet":"Edits","edits":[{"worksheet":"S","row":"2","column":"region","kind":"value","typed":"North"}]`)
+	if book := sheetsOf(t, data)["xl/workbook.xml"]; !strings.Contains(book, `<sheet name="Edits (2)" sheetId="1"`) {
+		t.Errorf("a tab named Edits does not clash with the Edits sheet: %s", book)
+	}
+	_, data = downloadExport(t, "xlsx", "")
+	if book := sheetsOf(t, data)["xl/workbook.xml"]; !strings.Contains(book, `<sheet name="Export" sheetId="1"`) {
+		t.Errorf("no tab name keeps Export: %s", book)
+	}
+}

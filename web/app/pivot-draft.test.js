@@ -633,3 +633,13 @@ test("the on-plan band is one setting for every value compared with the same one
 	assert.equal(siblingTolerance([...measures, fresh], fresh), 3, "a value newly compared with Budget takes its band");
 	assert.equal(siblingTolerance(measures, plain), null);
 });
+
+test("a value moved to another field takes that field's summary, unless one was chosen", async () => {
+	const { summaryForNewField } = await import("./pivot-draft.js");
+	const typeOf = (key) => ({ labor_pct: "percent", net_sales: "currency", transactions: "number" })[key] || "";
+	assert.equal(summaryForNewField("average", "labor_pct", "net_sales", typeOf), "sum", "Average of Labor % moved to Net sales is a Sum");
+	assert.equal(summaryForNewField("sum", "net_sales", "labor_pct", typeOf), "average");
+	assert.equal(summaryForNewField("max", "net_sales", "labor_pct", typeOf), "max", "a summary chosen on purpose stays");
+	assert.equal(summaryForNewField("sum", "net_sales", "transactions", typeOf), "sum");
+	assert.equal(summaryForNewField("count", "", "net_sales", typeOf), "count", "Count of Rows given a field stays a count");
+});

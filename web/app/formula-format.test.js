@@ -52,3 +52,15 @@ test("a formula over another sheet's money column reads as money", () => {
 	assert.equal(inheritedSheetColumnFormat("=SUM(E:E)", columnsFor), "", "this sheet's columns are read elsewhere");
 	assert.equal(inheritedSheetColumnFormat("=\"'Worksheet 1'!E:E\"", columnsFor), "", "text is not a reference");
 });
+
+test("a formula's first single-cell reference on this sheet", async () => {
+	const { firstReferencedCell } = await import("./formula-format.js");
+	assert.deepEqual(firstReferencedCell("=B2-C2"), { column: 1, row: 2 });
+	assert.deepEqual(firstReferencedCell("=$C$12*1.1"), { column: 2, row: 12 });
+	assert.deepEqual(firstReferencedCell("=Pivot!B2-D4"), { column: 3, row: 4 }, "another sheet's cell is not this sheet's");
+	assert.equal(firstReferencedCell("=SUM(B2:B9)"), null, "a range is read as its column");
+	assert.equal(firstReferencedCell("=B:B"), null);
+	assert.equal(firstReferencedCell("=COUNT(B2)"), null, "a count is a plain number");
+	assert.equal(firstReferencedCell('="B2"&C3')?.row, 3, "quoted text is not a reference");
+	assert.equal(firstReferencedCell("=1+2"), null);
+});

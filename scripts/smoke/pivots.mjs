@@ -1058,7 +1058,8 @@ export async function run(page, baseUrl) {
 		await page.eval("$('scheduleName').value = 'Monday pack'; $('scheduleFormat').value = 'xlsx'; $('scheduleAdd').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 1 && [...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Add this pivot')", "an Excel schedule offers Add this pivot");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Add this pivot').click(); true");
-		await page.until("/XLSX, 2 sheets/.test($('scheduledExportsList').textContent) && [...$('scheduledExportsList').querySelectorAll('.schedule-sheets li span')].map((s) => s.textContent).join('|') === 'Region|Region (2)' && /already had a sheet named Region, so this one is Region \\(2\\)/.test($('scheduledExportsStatus').textContent)", "the pack lists its two sheets, named once each");
+		// Both sheets take the worksheet tab's name, as a workbook's sheets do.
+		await page.until("(([first, second]) => /XLSX, 2 sheets/.test($('scheduledExportsList').textContent) && Boolean(first) && second === `${first} (2)` && $('scheduledExportsStatus').textContent.includes(`already had a sheet named ${first}, so this one is ${first} (2)`))([...$('scheduledExportsList').querySelectorAll('.schedule-sheets li span')].map((s) => s.textContent))", "the pack lists its two sheets, named once each");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0", "the pack deleted");
