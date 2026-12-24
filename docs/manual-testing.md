@@ -540,7 +540,9 @@ happen. Anything else is a finding.
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
   the panel on the same worksheet. In a window about 1000 pixels wide, with the
   panel open, the prompt wraps and its button is in view without scrolling.
-  Remove pivot after a build: the rows return.
+  Remove pivot after a build: the rows return, and the message says Ctrl+Z
+  puts it back. Ctrl+Z in the grid brings back the same pivot; Ctrl+Shift+Z
+  removes it again.
   Type in Search fields, close the panel and open it again: the search is empty
   and every field is listed.
 

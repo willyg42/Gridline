@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Removing a pivot (Clear pivot or Remove pivot) can be undone with Ctrl+Z,
+  which puts back its fields, settings and collapsed groups.
 - A pivot value's number format, decimals and name apply as soon as they are
   chosen, without Update. Thousands and Millions say K and M, and a rise in a
   bracketed format reads 20,094.0M rather than +20,094.0.

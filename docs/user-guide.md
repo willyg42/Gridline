@@ -732,6 +732,9 @@ starts it again.
   cover the whole filtered table.
 - Pivots update as you change fields; turn that off with Update automatically.
   Very large tables start with it off.
+- **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
+  pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
+  collapsed groups included, and Ctrl+Shift+Z takes it away again.
 - Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
   click, and filter rows by a threshold. Clicking a total's heading sorts
   largest first, then smallest first, then not at all; **Default row order**
