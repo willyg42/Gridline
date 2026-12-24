@@ -74,7 +74,8 @@ the source table.
   applies, **Matching rows** counts the rows it selects when you ask. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
-  app is restarted).
+  app is restarted). Adding or changing a calculated column keeps the count
+  unless a filter, the search or Unique rows reads it.
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over

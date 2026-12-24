@@ -398,6 +398,7 @@ happen. Anything else is a finding.
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such. Reload the page: the same
   count is shown again without clicking, and Query history lists no new count.
+  Add a calculated column the filter does not use: the count stays.
   A Net sales greater than 35000 condition reads *Net sales Greater than
   $35,000* on its chip.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of

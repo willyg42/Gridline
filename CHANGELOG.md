@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- Adding a calculated column no longer resets **Matching rows** to Not counted
+  when no filter, search or Unique rows reads it.
 - Opening the Pivot panel clears its field search, so the previous search no
   longer hides fields.
 - A pivot change too small to show at its precision reads as no change, such as

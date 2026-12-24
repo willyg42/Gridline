@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Matching count and calculated columns (`countReadsCalculated` in `web/app/row-count.js`): the count's definition carries calculated columns only when a filter, a search covering them, or Unique rows reads one, so an unrelated calculated column keeps the count.
+
 - Pivot field search (`openPivotPanel` in `web/app/pivot-panel.js`) is cleared each time the panel opens.
 
 - Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its F/U mark, its colour and its flag.
