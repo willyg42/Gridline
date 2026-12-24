@@ -163,23 +163,37 @@ export function horizontalBarLayout(size, data) {
 	return { width, height, plot, zero, bars, categoryLabels, ticks, target, axisY: height - plot.bottom };
 }
 
-// legendRows is how many lines the legend wraps to across the top of a card
-// (at most 68% of its width, labels up to 120px of 8px text), so the plot
-// starts below it rather than under it.
-export function legendRows(data, width) {
-	if (!legendVisible(data)) return 1;
-	const room = width * .68;
+// legendLayout fits the legend across the top of a card (labels up to 120px
+// of 8px text) in at most two lines, so it never takes the plot's room. What
+// does not fit is counted in a last "+N more" entry that names the rest.
+export const maximumLegendRows = 2;
+const legendEntryWidth = (label) => 11 + Math.min(120, String(label).length * 4.4) + 8;
+export function legendLayout(data, width) {
+	const items = legendItems(data);
+	const room = Math.max(120, width - 22);
+	const shown = [];
 	let rows = 1;
 	let used = 0;
-	for (const item of data.series) {
-		const itemWidth = 11 + Math.min(120, String(item.label).length * 4.4) + 8;
+	for (const item of items) {
+		const itemWidth = legendEntryWidth(item.label);
 		if (used && used + itemWidth > room) {
+			if (rows === maximumLegendRows) break;
 			rows += 1;
 			used = 0;
 		}
+		shown.push(item);
 		used += itemWidth;
 	}
-	return rows;
+	// The "+N more" entry needs room on the last line too.
+	while (shown.length < items.length && shown.length > 1 && used && used + legendEntryWidth(`+${items.length - shown.length} more`) > room) {
+		used -= legendEntryWidth(shown.pop().label);
+	}
+	return { shown, hidden: items.slice(shown.length), rows };
+}
+
+// legendRows is how many lines the legend takes, so the plot starts below it.
+export function legendRows(data, width) {
+	return legendVisible(data) ? legendLayout(data, width).rows : 1;
 }
 
 // cartesianScale lays out the plot area and maps values to heights.
@@ -360,10 +374,12 @@ function slicePath(cx, cy, radius, inner, start, end) {
 export function pieSlices(data, size) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const radius = Math.max(20, Math.min(width, height) / 2 - 10);
+	// The pie sits below its legend rather than under it.
+	const top = legendVisible(data) ? 6 + 18 * legendRows(data, width) : 0;
+	const radius = Math.max(20, Math.min(width, height - top) / 2 - 10);
 	const inner = data.config.type === "donut" ? radius * .58 : 0;
 	const cx = width / 2;
-	const cy = height / 2;
+	const cy = top + (height - top) / 2;
 	const positive = data.totals.map((value, categoryIndex) => ({ value, categoryIndex })).filter(({ value }) => value !== null && value > 0);
 	const sum = positive.reduce((total, { value }) => total + value, 0);
 	let angle = -Math.PI / 2;
@@ -428,7 +444,7 @@ export function axisTickTexts(values, measure) {
 export function scatterLayout(data, size) {
 	const width = Math.max(280, size.width - 24);
 	const height = Math.max(155, size.height - 62);
-	const plot = { left: 60, top: legendVisible(data) ? 32 : 14, right: 16, bottom: 40 };
+	const plot = { left: 60, top: legendVisible(data) ? 14 + 18 * legendRows(data, width) : 14, right: 16, bottom: 40 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const xAxis = niceAxis(data.points.map((point) => point.x));

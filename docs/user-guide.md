@@ -702,7 +702,9 @@ them as** Lines makes a combo chart: the first value as bars, the others as
 lines over them. All values share one axis, in the first value's format,
 unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
-and the legend marks them "(right axis)". Use it for a percentage or a count
+and the legend marks them "(right axis)". The legend keeps to two lines
+across the top of the card; entries that do not fit are counted in a last
+"+N more" entry, which names them when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format. Axes
 tick at round values, and a line whose values sit far from zero does not start

@@ -205,6 +205,9 @@ tags.
 
 ### Fixed
 
+- A chart legend keeps to two lines across the card, with "+N more" for the
+  rest, instead of taking up to half the chart's height. Pies and scatter
+  charts sit below their legend.
 - A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
   beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no

@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Chart legends (`legendLayout` in `web/app/chart-view.js`): full card width, at most two lines, the rest counted in a "+N more" entry whose tooltip names them; cartesian, pie and scatter layouts start below it.
+
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
 
 - Column chart cap (`categoryLimitFor` in `web/app/chart-view.js`): bar and stacked bar charts draw up to 100 categories, as lines do, so a 53-week year is not cut at week 30.
