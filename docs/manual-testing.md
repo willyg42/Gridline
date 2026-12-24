@@ -581,6 +581,9 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+  On a new pivot the first value added (ticked, dragged to Values or + Add
+  value) replaces the starting Count of rows; give the count a format first
+  and it stays.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.

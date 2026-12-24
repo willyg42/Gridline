@@ -548,7 +548,10 @@ starts it again.
   values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
   **+ Add value** adds the Sum of the next number field not yet summed (a
-  Count of rows when the table has no numbers); its ⚙ changes it.
+  Count of rows when the table has no numbers); its ⚙ changes it. A new pivot
+  shows a Count of rows until you choose a value: the first value you add, by
+  ticking, dragging to Values or **+ Add value**, takes its place. A count you
+  have changed (its name, format or Show as) stays.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field.
   Snowflake works both out for every row, subtotal, total and grand total.

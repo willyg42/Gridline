@@ -209,6 +209,8 @@ tags.
 
 ### Fixed
 
+- On a new pivot, the first value added by dragging to Values or with **+ Add
+  value** replaces the starting Count of rows, as ticking a number already did.
 - A new pivot worksheet with no fields yet no longer shows the table's rows
   after the window is resized; it keeps asking for fields.
 - A new pivot worksheet's "Choose fields" prompt wraps beside the Pivot panel in a
