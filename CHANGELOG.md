@@ -296,6 +296,9 @@ tags.
 
 ### Fixed
 
+- Colour rules on a new pivot's values are kept after the workbook is saved
+  and opened again. A value left at its default settings is now the same
+  value before and after a reload.
 - The status bar and Copy keep worked-out numbers to 15 significant digits,
   as their cells show them: `=0.1+0.2` copies as 0.3, and a sum reads
   50,321,491,482.3701 rather than 50,321,491,482.370056.
