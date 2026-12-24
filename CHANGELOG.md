@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- A calculated column's header menu offers **Filter this column…** when
+  Snowflake works out its formula.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels
