@@ -578,7 +578,9 @@ happen. Anything else is a finding.
   grid, and a wide table landscape and shrunk to the page width. Save as PDF
   works. Cancelling leaves the page as it was, and the paper and options are
   remembered for the worksheet after a reload. On a pivot it prints the pivot
-  without its ↗ and ▶/▼ buttons. In the dark theme the printout is still light,
+  without its ↗ and ▶/▼ buttons, and its charts below it, without their
+  buttons; the dialog says so, and unticking Charts below the pivot leaves
+  them off. With the chart area collapsed the option is not offered. In the dark theme the printout is still light,
   with readable status badges and red negative formats. The browser's own
   menu (or Ctrl+P while the page has no focus) prints the same copy, not a
   blank page. In the desktop window, Print opens the system print dialog

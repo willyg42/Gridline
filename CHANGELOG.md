@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- A pivot prints with its charts below it, each kept whole on a page; the
+  print dialog's **Charts below the pivot** leaves them off.
 - Horizontal bar charts: row names down the left and bars across, so long
   names fit and **Largest first** reads top down as a ranking.
 - A target line on bar, horizontal bar, stacked bar and line charts: a dashed

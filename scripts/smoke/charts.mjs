@@ -330,7 +330,19 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartDockToggle').click(); true");
 		await page.until("$('chartDock').classList.contains('collapsed') && $('chartDockHandle').hidden", "the dock to collapse");
 		await page.until("GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => /\"collapsed\":true/.test(text || ''))", "the collapsed state saved");
-		await page.eval("$('chartDockToggle').click(); true");
+		// A pivot prints with the charts shown below it; hidden charts are left off.
+		await page.eval("$('printButton').click(); true");
+		await page.until("$('printDialog').open && $('printChartsLabel').hidden && $('printScopeNote').textContent === 'Prints this pivot as it is shown, with its totals.'", "the print dialog without hidden charts");
+		await page.eval("$('printCancelButton').click(); $('chartDockToggle').click(); true");
+		await page.until("document.querySelector('#chartCards .chart-card svg')", "the chart shown again");
+		await page.eval("$('printButton').click(); true");
+		await page.until("$('printDialog').open && !$('printChartsLabel').hidden && $('printCharts').checked && /and its chart below it/.test($('printScopeNote').textContent)", "the print dialog to offer the chart");
+		await page.eval("$('printCharts').click(); true");
+		await page.until("$('printScopeNote').textContent === 'Prints this pivot as it is shown, with its totals.'", "the note without the chart");
+		await page.eval("$('printCharts').click(); $('printCancelButton').click(); window.dispatchEvent(new Event('beforeprint')); true");
+		await page.until("document.querySelector('#printView .print-pivot') && document.querySelector('#printView .print-chart svg') && !document.querySelector('#printView .print-chart button')", "the printout to hold the pivot and its chart");
+		await page.eval("window.dispatchEvent(new Event('afterprint')); true");
+		await page.until("!document.getElementById('printView')", "the printout removed");
 		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the edit dialog");
 		await page.eval("$('deleteChartButton').click(); true");

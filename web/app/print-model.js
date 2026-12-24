@@ -13,7 +13,7 @@ const cssPixelsPerInch = 96;
 export const smallestFitScale = 0.3;
 
 // printDefaults is the page setup of a worksheet that has none saved.
-export const printDefaults = Object.freeze({ paper: "letter", orientation: "auto", fit: "width", headings: true, gridlines: true, rowNumbers: false, title: true });
+export const printDefaults = Object.freeze({ paper: "letter", orientation: "auto", fit: "width", headings: true, gridlines: true, rowNumbers: false, title: true, charts: true });
 
 // validPrint keeps only settings the dialog offers; anything else is the default.
 export function validPrint(source) {
@@ -26,6 +26,8 @@ export function validPrint(source) {
 		gridlines: settings.gridlines !== false,
 		rowNumbers: settings.rowNumbers === true,
 		title: settings.title !== false,
+		// A pivot's charts print below it.
+		charts: settings.charts !== false,
 	};
 }
 
@@ -74,8 +76,8 @@ export function pageRule(paper, orientation) {
 // selected block within the loaded rows: its loaded rows and columns, how many
 // rows the whole selection holds (it can run past the loaded page, or cover
 // whole columns), and whether it is whole columns.
-export function printScopeNote({ pivot = false, loadedRows = 0, first = 1, last = 0, total = null, selection = null, format = (value) => value.toLocaleString("en-US") }) {
-	if (pivot) return "Prints this pivot as it is shown, with its totals.";
+export function printScopeNote({ pivot = false, charts = 0, loadedRows = 0, first = 1, last = 0, total = null, selection = null, format = (value) => value.toLocaleString("en-US") }) {
+	if (pivot) return charts > 0 ? `Prints this pivot as it is shown, with its totals, and ${charts === 1 ? "its chart" : `its ${format(charts)} charts`} below it.` : "Prints this pivot as it is shown, with its totals.";
 	const plural = (count, word) => `${format(count)} ${word}${count === 1 ? "" : "s"}`;
 	if (selection) {
 		const columns = plural(selection.columns, "column");

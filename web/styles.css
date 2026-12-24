@@ -1508,6 +1508,8 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 #printView .print-table .null-value { color: var(--print-faint); font-style: italic; }
 #printView .print-table :is(.pivot-total-row td, .pivot-total-cell, .pivot-parent-row td) { font-weight: 700; }
 #printView .print-table .sparkline { display: inline-block; }
+#printView .print-charts { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-4); }
+#printView .print-chart { min-width: 0; border-color: var(--print-rule); box-shadow: none; break-inside: avoid; }
 @media print {
   body > :not(#printView) { display: none !important; }
   html, body { background: var(--print-paper) !important; }
