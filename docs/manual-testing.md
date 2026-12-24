@@ -670,6 +670,10 @@ happen. Anything else is a finding.
   own Order ID, with no question about reading the table. Click **Hide Order
   ID**: after the usual question, the grid shows each combination with its
   Rows count.
+- On a Region pivot of Net sales and Transactions, select both values of the
+  first row and choose **Millions** in the toolbar: both read in millions, and
+  the status says "Sum of Net sales, Sum of Transactions: Millions". Press
+  Ctrl+Z: both formats come back, with no new query.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

@@ -37,7 +37,8 @@ import { closeFilterPanel, registerFilterEvents } from "./app/filters-panel.js";
 import { bindUniqueRows } from "./app/unique-rows.js";
 import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents } from "./app/conditional-format.js";
-import { loadPivot, registerPivotEvents, restorePivot } from "./app/pivot-panel.js";
+import { loadPivot, refreshPivotPanel, registerPivotEvents, restorePivot } from "./app/pivot-panel.js";
+import { restorePivotStyle } from "./app/pivot-value-format.js";
 import { registerChartEvents } from "./app/charts.js";
 import { registerSavedViews } from "./app/saved-views.js";
 import { registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
@@ -75,6 +76,8 @@ registerActions({
 	restoreColumnLayout,
 	restoreCalculatedColumns,
 	restorePivot,
+	restorePivotStyle,
+	refreshPivotPanel,
 	renameActiveWorksheet,
 	switchWorksheet,
 	setLoading,

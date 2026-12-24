@@ -4,7 +4,7 @@
 // them live in pivot-panel.js and pivot-grid.js.
 
 import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
-import { inDollars, presetCodes, withDecimals } from "./number-format-code.js";
+import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
 import { aggregateKey as measureKeyOf } from "./globals.js";
 import { wholePeriodText } from "./partial-periods.js";
@@ -273,6 +273,45 @@ export function measureFormat(measure, type = "") {
 	if (format && format !== "automatic") result.numberFormat = format;
 	if (Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) result.decimals = decimals;
 	return Object.keys(result).length ? result : null;
+}
+
+// formattedMeasures is the pivot's values with the toolbar's change made to
+// those at `indexes` (the values under the selection): a number format, which
+// brings back its own decimals, or a step of decimals from those shown. Null
+// when nothing changes or the format is not one a pivot's value takes.
+export function formattedMeasures(measures, indexes, { format, decimalsStep = 0 } = {}) {
+	if (format !== undefined && !pivotMeasureFormats.some(([value]) => value === format)) return null;
+	let changed = false;
+	const next = (measures || []).map((measure, index) => {
+		if (!indexes.includes(index)) return measure;
+		const updated = { ...measure };
+		if (format !== undefined) {
+			updated.format = format;
+			updated.decimals = null;
+		}
+		if (decimalsStep) {
+			const shown = Number.isInteger(updated.decimals) ? updated.decimals : impliedDecimals(updated.format);
+			const stepped = Math.max(0, Math.min(maximumDecimals, shown + decimalsStep));
+			// At the end of the range the value shows as it did: left alone.
+			if (stepped !== shown) updated.decimals = stepped;
+		}
+		if ((updated.format || "automatic") !== (measure.format || "automatic") || (updated.decimals ?? null) !== (measure.decimals ?? null)) changed = true;
+		return updated;
+	});
+	return changed ? next : null;
+}
+
+// impliedDecimals is how many decimals a format shows when none are chosen.
+function impliedDecimals(format) {
+	if (presetCodes[format]) return decimalsOf(presetCodes[format]);
+	return { currency: 2, percent: 1 }[format] ?? 0;
+}
+
+// sharedMeasureFormat is the format the values at `indexes` share, for the
+// toolbar to show, or "mixed".
+export function sharedMeasureFormat(measures, indexes) {
+	const formats = new Set(indexes.map((index) => measures?.[index]?.format || "automatic"));
+	return formats.size === 1 ? [...formats][0] : "mixed";
 }
 
 // valueFileCode is how a spreadsheet should show a value of the pivot's file,

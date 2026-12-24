@@ -18,6 +18,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
 import { setFormattingControlsDisabled } from "./format-toolbar.js";
+import { renderPivotFormatting } from "./pivot-value-format.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { renderColumnStatus, renderVirtualRows } from "./grid-render.js";
 import { renderFreshness } from "./freshness.js";
@@ -44,7 +45,7 @@ function renderPivotSummary() {
 	setUnavailable(elements.next, "A pivot table is one page");
 	elements.visibleRows.textContent = `${number.format(state.pivotResult.leaf.rows.length)} leaf cells${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
 	renderPivotSelection();
-	disableFormattingForSummary();
+	renderPivotFormatting();
 	renderFilterControls();
 }
 
