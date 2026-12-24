@@ -1192,6 +1192,18 @@ desktop app, after **File › Save**, it autosaves to that file.
   elsewhere, or not yet, waits and says so, then runs once you are. Schedule
   from the workbook's main connection; tables on its other connections cannot be
   scheduled yet. The same row limit as **Export all rows** applies.
+- **Emailed schedules.** A schedule can email each file it writes: type the
+  addresses in **Email to** (separated by commas or semicolons, at most 20),
+  or change them later with **Email…** on the schedule (empty stops it). Set up
+  the mail server once with **Email settings…**: its name, STARTTLS (port 587)
+  or TLS (port 465), the address files are sent from, and the user name and
+  password if it needs them; **Send test email** checks them. The password is
+  kept in your computer's credential store, never in a file, and **Remove**
+  forgets it. Each message names the schedule, its rows and when it ran, with
+  the file attached (a file over 20 MB is named instead, as it stays in the
+  folder). The list says whom the last run went to, or why it was not sent:
+  the file is written either way. A server without encryption is allowed only
+  on your own computer.
 - **Scheduled packs.** An Excel schedule can write several views and pivots
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each

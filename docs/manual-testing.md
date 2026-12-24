@@ -726,6 +726,16 @@ happen. Anything else is a finding.
   the panel: the bar reads "Changes waiting: open Pivot and click Update",
   and the panel's heading reads "Changes not applied yet". Opening the panel
   takes the bar's note away.
+- Run a local test mail server. In **File › Scheduled exports… › Email
+  settings…** give it with security None, a sender and a password, and click
+  **Send test email**: the test arrives, the password field says "Saved", and
+  neither `mail.json` nor the log holds the password. Schedule a pivot as Excel
+  with two addresses in **Email to** and click **Run now**: both receive one
+  message with the file attached, and the row says "Emailed to …". Change the
+  people with **Email…** (Enter saves, Escape cancels). Stop the mail server
+  and run again: the file is written and the row says "Not emailed: the mail
+  server could not be reached". **Remove** clears the settings and the stored
+  password. A server on another computer with security None is refused.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

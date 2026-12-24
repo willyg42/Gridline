@@ -43,6 +43,8 @@ type application struct {
 	// schedules, when set, writes saved exports to a folder on a schedule
 	// (local runs only).
 	schedules *scheduleStore
+	// mail, when set, emails scheduled files to the people a schedule names.
+	mail *mailStore
 	// support, when set, serves the support bundle (local runs only).
 	support        *supportInfo
 	supportMode    string
@@ -158,6 +160,11 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/export-schedules/{id}/sheets", app.handleAddScheduleSheet)
 	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}/sheets/{sheet}", app.handleRemoveScheduleSheet)
 	mux.HandleFunc("POST /api/v1/export-schedules/open-folder", app.handleOpenScheduleFolder)
+	mux.HandleFunc("PUT /api/v1/export-schedules/{id}/email", app.handleScheduleEmail)
+	mux.HandleFunc("GET /api/v1/mail-server", app.handleGetMailServer)
+	mux.HandleFunc("PUT /api/v1/mail-server", app.handleSaveMailServer)
+	mux.HandleFunc("DELETE /api/v1/mail-server", app.handleRemoveMailServer)
+	mux.HandleFunc("POST /api/v1/mail-server/test", app.handleTestMailServer)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)
 	mux.HandleFunc("DELETE /api/v1/export-jobs/{id}", app.handleDeleteStagedExport)

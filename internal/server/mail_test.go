@@ -1,0 +1,321 @@
+package server
+
+import (
+	"bufio"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"mime"
+	"mime/multipart"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/mail"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/willyg42/gridline/internal/demo"
+)
+
+// fakeMailServer is a mail server on this computer that keeps what it is sent.
+type fakeMailServer struct {
+	listener net.Listener
+	mu       sync.Mutex
+	auth     []string
+	from     []string
+	to       [][]string
+	messages []string
+}
+
+func startFakeMailServer(t *testing.T) *fakeMailServer {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &fakeMailServer{listener: listener}
+	t.Cleanup(func() { listener.Close() })
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go server.serve(conn)
+		}
+	}()
+	return server
+}
+
+func (server *fakeMailServer) port() int { return server.listener.Addr().(*net.TCPAddr).Port }
+
+func (server *fakeMailServer) serve(conn net.Conn) {
+	defer conn.Close()
+	reader := bufio.NewReader(conn)
+	reply := func(line string) { io.WriteString(conn, line+"\r\n") }
+	reply("220 fake ready")
+	var from string
+	var to []string
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return
+		}
+		line = strings.TrimRight(line, "\r\n")
+		command := strings.ToUpper(strings.SplitN(line, " ", 2)[0])
+		switch command {
+		case "EHLO", "HELO":
+			reply("250-fake")
+			reply("250 AUTH PLAIN")
+		case "AUTH":
+			server.mu.Lock()
+			server.auth = append(server.auth, line)
+			server.mu.Unlock()
+			reply("235 ok")
+		case "MAIL":
+			from, to = strings.TrimSuffix(strings.TrimPrefix(line, "MAIL FROM:<"), ">"), nil
+			reply("250 ok")
+		case "RCPT":
+			to = append(to, strings.TrimSuffix(strings.TrimPrefix(line, "RCPT TO:<"), ">"))
+			reply("250 ok")
+		case "DATA":
+			reply("354 go on")
+			var body strings.Builder
+			for {
+				data, err := reader.ReadString('\n')
+				if err != nil {
+					return
+				}
+				if data == ".\r\n" {
+					break
+				}
+				body.WriteString(strings.TrimPrefix(data, "."))
+			}
+			server.mu.Lock()
+			server.from, server.to, server.messages = append(server.from, from), append(server.to, to), append(server.messages, body.String())
+			server.mu.Unlock()
+			reply("250 kept")
+		case "QUIT":
+			reply("221 bye")
+			return
+		default:
+			reply("250 ok")
+		}
+	}
+}
+
+func (server *fakeMailServer) received() (auth []string, from []string, to [][]string, messages []string) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	return append([]string(nil), server.auth...), append([]string(nil), server.from...), append([][]string(nil), server.to...), append([]string(nil), server.messages...)
+}
+
+func TestMailSettingsMustBeSafeToUse(t *testing.T) {
+	settings := mailSettings{Host: " smtp.example.com ", Security: "starttls", From: "Reports <reports@example.com>"}
+	if err := validateMailSettings(&settings); err != nil || settings.Port != 587 || settings.Host != "smtp.example.com" || settings.From != "reports@example.com" {
+		t.Errorf("STARTTLS defaults to port 587, and the sender is its address: %+v %v", settings, err)
+	}
+	tls := mailSettings{Host: "smtp.example.com", Security: "tls", From: "a@example.com"}
+	if err := validateMailSettings(&tls); err != nil || tls.Port != 465 {
+		t.Errorf("TLS defaults to port 465: %+v %v", tls, err)
+	}
+	local := mailSettings{Host: "127.0.0.1", Port: 2525, Security: "none", From: "a@example.com"}
+	if err := validateMailSettings(&local); err != nil {
+		t.Errorf("a relay on this computer may go without encryption: %v", err)
+	}
+	for name, bad := range map[string]mailSettings{
+		"no encryption to another computer": {Host: "smtp.example.com", Security: "none", From: "a@example.com"},
+		"no host":                           {Security: "tls", From: "a@example.com"},
+		"a host with a path":                {Host: "smtp.example.com/x", Security: "tls", From: "a@example.com"},
+		"no sender":                         {Host: "smtp.example.com", Security: "tls"},
+		"a sender with a new line":          {Host: "smtp.example.com", Security: "tls", From: "a@example.com\r\nBcc: x@y.z"},
+		"an unknown security":               {Host: "smtp.example.com", Security: "ssl3", From: "a@example.com"},
+		"a port out of range":               {Host: "smtp.example.com", Port: 70000, Security: "tls", From: "a@example.com"},
+	} {
+		if err := validateMailSettings(&bad); err == nil {
+			t.Errorf("%s is refused", name)
+		}
+	}
+}
+
+func TestRecipientsAreAddressesEachOnce(t *testing.T) {
+	got, err := cleanRecipients([]string{" ana@example.com ", "", "Ben <ben@example.com>", "ANA@example.com"})
+	if err != nil || strings.Join(got, ",") != "ana@example.com,ben@example.com" {
+		t.Errorf("addresses, each once: %v %v", got, err)
+	}
+	if _, err := cleanRecipients([]string{"not an address"}); err == nil || !strings.Contains(err.Error(), `"not an address"`) {
+		t.Errorf("a bad address is named: %v", err)
+	}
+	many := make([]string, maximumMailRecipients+1)
+	for index := range many {
+		many[index] = "p" + strconv.Itoa(index) + "@example.com"
+	}
+	if _, err := cleanRecipients(many); err == nil {
+		t.Error("at most 20 people")
+	}
+	if got := emailedText([]string{"a@x.io", "b@x.io"}); got != "Emailed to a@x.io, b@x.io" {
+		t.Error(got)
+	}
+	if got := emailedText(many[:5]); got != "Emailed to 5 people" {
+		t.Error(got)
+	}
+}
+
+func TestAMessageCarriesItsFileAndNoInjectedHeaders(t *testing.T) {
+	message := mailMessage{Subject: "Monday pack · Q4\r\nBcc: evil@example.com", Text: "Rows: 12\nAttached.", FileName: "Monday pack 2026-12-28 0700.xlsx", File: []byte("PK\x03\x04 spreadsheet bytes")}
+	data, err := message.build("reports@example.com", []string{"ana@example.com", "ben@example.com"}, time.Date(2026, 12, 28, 7, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := mail.ReadMessage(strings.NewReader(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parsed.Header.Get("Bcc") != "" || parsed.Header.Get("To") != "ana@example.com, ben@example.com" {
+		t.Errorf("headers: %v", parsed.Header)
+	}
+	if subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject")); err != nil || !strings.HasPrefix(subject, "Monday pack · Q4") {
+		t.Errorf("the subject is encoded and kept on one line: %q %v", subject, err)
+	}
+	_, params, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	parts := multipart.NewReader(parsed.Body, params["boundary"])
+	text, _ := parts.NextPart()
+	body, _ := io.ReadAll(text)
+	if !strings.Contains(string(body), "Rows: 12\r\nAttached.") {
+		t.Errorf("the text: %q", body)
+	}
+	file, err := parts.NextPart()
+	if err != nil || file.FileName() != "Monday pack 2026-12-28 0700.xlsx" {
+		t.Fatalf("the attachment: %v", err)
+	}
+	encoded, _ := io.ReadAll(file)
+	decoded, _ := base64.StdEncoding.DecodeString(strings.ReplaceAll(string(encoded), "\r\n", ""))
+	if string(decoded) != "PK\x03\x04 spreadsheet bytes" || !strings.Contains(file.Header.Get("Content-Type"), "spreadsheetml") {
+		t.Errorf("the file arrives as written: %q %s", decoded, file.Header.Get("Content-Type"))
+	}
+}
+
+func TestThePasswordStaysInTheCredentialStore(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mail.json")
+	secrets := memorySecrets{}
+	store := newMailStore(path, secrets, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err := store.save(mailSettings{Host: "smtp.example.com", Security: "starttls", From: "reports@example.com", Username: "reports"}, "s3cret-pass", false); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "s3cret-pass") || secrets[mailPasswordKey] != "s3cret-pass" {
+		t.Errorf("the password is in the credential store, not the file: %s", data)
+	}
+	view, _ := json.Marshal(store.view())
+	if strings.Contains(string(view), "s3cret-pass") || !store.view().PasswordSaved {
+		t.Errorf("the browser is told a password is kept, never the password: %s", view)
+	}
+	// Saving again without a password keeps it; clearing forgets it.
+	if err := store.save(mailSettings{Host: "smtp.example.com", Security: "starttls", From: "reports@example.com", Username: "reports"}, "", false); err != nil || secrets[mailPasswordKey] != "s3cret-pass" {
+		t.Errorf("kept: %v", err)
+	}
+	reopened := newMailStore(path, secrets, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if view := reopened.view(); !view.Configured || view.Host != "smtp.example.com" || !view.PasswordSaved {
+		t.Errorf("the settings are read again: %+v", view)
+	}
+	if err := reopened.remove(); err != nil || secrets[mailPasswordKey] != "" {
+		t.Errorf("removing forgets the password too: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("and the file")
+	}
+}
+
+func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
+	server := startFakeMailServer(t)
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "Scheduled exports")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), folder), WithMailServer(filepath.Join(dir, "mail.json"), nil))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	settings := `{"host":"127.0.0.1","port":` + strconv.Itoa(server.port()) + `,"security":"none","from":"reports@example.com","username":"reports","password":"pass-123"}`
+	if saved := send(http.MethodPut, "/api/v1/mail-server", settings); saved.Code != http.StatusOK || strings.Contains(saved.Body.String(), "pass-123") {
+		t.Fatalf("settings saved, the password never sent back: %d %s", saved.Code, saved.Body.String())
+	}
+	if test := send(http.MethodPost, "/api/v1/mail-server/test", `{"to":"ana@example.com"}`); test.Code != http.StatusOK {
+		t.Fatalf("test email: %d %s", test.Code, test.Body.String())
+	}
+	if bad := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Rows","every":"day","at":"07:00","emailTo":["nope"],"export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`); bad.Code != http.StatusBadRequest {
+		t.Fatalf("a bad address is refused: %d", bad.Code)
+	}
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday rows","every":"day","at":"07:00","emailTo":["ana@example.com","ben@example.com"],"export":{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}}`)
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated || len(schedule.EmailTo) != 2 {
+		t.Fatalf("created: %d %v %+v", created.Code, err, schedule.EmailTo)
+	}
+	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+	var listed scheduleList
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Schedules) == 1 && listed.Schedules[0].LastOutcome != "" {
+			break
+		}
+	}
+	run := listed.Schedules[0]
+	if run.LastEmailed != "Emailed to ana@example.com, ben@example.com" || len(run.Runs) != 1 || run.Runs[0].Emailed != run.LastEmailed {
+		t.Fatalf("the run log says whom it went to: %+v", run)
+	}
+	auth, from, to, messages := server.received()
+	if len(messages) != 2 || from[1] != "reports@example.com" || strings.Join(to[1], ",") != "ana@example.com,ben@example.com" {
+		t.Fatalf("the test, then the file: %v %v %d", from, to, len(messages))
+	}
+	if want := "AUTH PLAIN " + base64.StdEncoding.EncodeToString([]byte("\x00reports\x00pass-123")); len(auth) != 2 || auth[0] != want {
+		t.Errorf("signed in with the kept password: %v", auth)
+	}
+	parsed, err := mail.ReadMessage(strings.NewReader(messages[1]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if subject, _ := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject")); !strings.HasPrefix(subject, "Monday rows · ") {
+		t.Errorf("the subject names the schedule: %q", subject)
+	}
+	_, params, _ := mime.ParseMediaType(parsed.Header.Get("Content-Type"))
+	parts := multipart.NewReader(parsed.Body, params["boundary"])
+	if _, err := parts.NextPart(); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := parts.NextPart(); err != nil || file.FileName() != run.LastFile {
+		t.Errorf("the file is attached by its name %q: %v", run.LastFile, err)
+	}
+	// No longer emailed once the people are taken off.
+	changed := send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/email", `{"to":[]}`)
+	if changed.Code != http.StatusOK || strings.Contains(changed.Body.String(), "emailTo") {
+		t.Errorf("recipients cleared: %d %s", changed.Code, changed.Body.String())
+	}
+	// A server that turns the message away is named in the run log, not hidden.
+	send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/email", `{"to":["ana@example.com"]}`)
+	server.listener.Close()
+	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Schedules[0].Runs) == 2 {
+			break
+		}
+	}
+	if got := listed.Schedules[0].LastEmailed; got != "Not emailed: the mail server could not be reached" || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
+		t.Errorf("written, and why it was not emailed: %q %q", got, listed.Schedules[0].LastOutcome)
+	}
+}

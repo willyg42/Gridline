@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Scheduled exports can email each file they write to up to 20 people, with
+  the file attached, through your own mail server (**Email settings…**:
+  STARTTLS or TLS, a test email, the password kept in the credential store).
+  The run log says whom each file went to, or why it was not sent.
 - Query history lists the table's scheduled-export runs (each schedule keeps
   its latest 10), with when they ran, how they went, their rows and query ID.
 - A pivot value compared with another value has **On plan within (±%)**: a
