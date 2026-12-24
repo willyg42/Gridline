@@ -205,6 +205,8 @@ tags.
 
 ### Fixed
 
+- A new pivot worksheet's "Choose fields" prompt wraps beside the Pivot panel in a
+  narrow window, instead of running under it with its button out of view.
 - A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
   beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no

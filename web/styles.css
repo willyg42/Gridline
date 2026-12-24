@@ -1038,7 +1038,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The heading above the pinned labels stays pinned on top of the headings that scroll under it. */
 .data-grid th.pivot-row-label { z-index: 5; background: var(--grey-98); }
 /* A pivot worksheet while its pivot builds, or after it could not be built. */
-.data-grid td.pivot-pending { height: 120px; padding: var(--space-4); border: 0; color: var(--text-muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 13px; text-align: left; vertical-align: top; }
+/* The prompt wraps to the room the grid has, so its button stays in view beside a docked panel. */
+.data-grid:has(td.pivot-pending) { width: 100%; }
+.data-grid td.pivot-pending { height: 120px; padding: var(--space-4); border: 0; color: var(--text-muted); font-family: "DM Sans", system-ui, sans-serif; font-size: 13px; line-height: 1.6; white-space: normal; text-align: left; vertical-align: top; }
 .data-grid td.pivot-pending .button { margin-left: var(--space-2); }
 .pivot-label { display: flex; align-items: center; gap: var(--space-1); }
 .pivot-label button { width: 20px; height: 20px; border: 0; border-radius: 4px; background: var(--grey-95-3); color: var(--blue-41); font-size: 9px; }

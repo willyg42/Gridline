@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The pivot prompt fits the grid's width (`.data-grid:has(td.pivot-pending)` in `web/styles.css`): the pending cell wraps instead of taking the source columns' width, so its button stays in view beside a docked panel.
+
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
 
 - Column chart cap (`categoryLimitFor` in `web/app/chart-view.js`): bar and stacked bar charts draw up to 100 categories, as lines do, so a 53-week year is not cut at week 30.

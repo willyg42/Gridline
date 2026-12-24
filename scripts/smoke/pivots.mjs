@@ -529,6 +529,13 @@ export async function run(page, baseUrl) {
 		// Before any field is chosen the new sheet asks for fields, not the table's rows,
 		// and keeps asking with the panel closed; its button opens the panel again.
 		await page.until("/Choose fields in the Pivot panel/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && dataRows().length === 0 && $('pivotBannerText').textContent === 'Pivot: no fields yet'", "a prompt for fields instead of rows");
+		// In a narrow window the prompt wraps beside the docked panel, its button in view.
+		await page.send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 800, deviceScaleFactor: 1, mobile: false });
+		try {
+			await page.until("(() => { const wrap = $('gridWrap'); const button = document.querySelector('#gridBody .pivot-pending button').getBoundingClientRect(); return wrap.scrollWidth <= wrap.clientWidth + 1 && button.right <= wrap.getBoundingClientRect().right && button.right <= $('pivotPanel').getBoundingClientRect().left; })()", "the prompt and its button in view beside the panel at 1000 pixels wide");
+		} finally {
+			await page.send("Emulation.clearDeviceMetricsOverride");
+		}
 		await page.eval("$('closePivotButton').click(); true");
 		await page.until("$('pivotPanel').hidden && /Choose fields/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && $('sheetTabs').children.length === 2", "the prompt stays with the panel closed");
 		await page.eval("document.querySelector('#gridBody .pivot-pending button').click(); true");
