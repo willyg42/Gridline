@@ -333,6 +333,7 @@ tags.
 
 - Closing the Pivot panel before **Update** no longer drops the changes
   silently: they are kept for that worksheet, and a message offers **Update**.
+  **Discard changes** in the panel drops them.
 - A formula showing `#REF!` because the column it reads is hidden says so and
   names the column ("points at Transactions on Worksheet 1 (written F), which
   is hidden"), instead of blaming rows not loaded and suggesting Go to.

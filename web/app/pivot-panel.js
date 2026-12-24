@@ -152,6 +152,15 @@ function openPivotPanel() {
 	elements.pivotFieldSearch.focus();
 }
 
+// unappliedDraft says whether a draft holds changes Update would apply: one
+// that can be applied and differs from the pivot shown, or any that can be
+// applied when no pivot is built yet.
+function unappliedDraft(draft) {
+	if (!draft || !state.pivot || draftProblem(draft)) return false;
+	const unbuilt = !state.pivot.rows?.length && !state.pivot.columns?.length;
+	return unbuilt || !draftIsApplied(draft, state.pivot);
+}
+
 // pendingDraft is a draft the panel was closed on before Update: changes are
 // kept for its worksheet, as a field list with updates deferred keeps them,
 // and opening the panel there again shows them still waiting.
@@ -162,7 +171,7 @@ function closePivotPanel() {
 	const draft = state.pivotDraft;
 	const wasOpen = !elements.pivotPanel.hidden;
 	pendingDraft = null;
-	if (wasOpen && draft && state.pivot && !draftProblem(draft) && !draftIsApplied(draft, state.pivot)) {
+	if (wasOpen && unappliedDraft(draft)) {
 		const sheetId = state.activeWorksheetId;
 		// Kept against the pivot as it is: a change made meanwhile (a sort from the
 		// grid, an undo) means the kept changes no longer apply to it.
@@ -612,6 +621,8 @@ function renderPivotPanel() {
 	elements.pivotLeafLimit.value = String(leafCap(draft));
 	renderPivotCost();
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
+	// Changes not applied yet can be thrown away, back to the pivot shown.
+	if (elements.discardPivot) elements.discardPivot.hidden = !unappliedDraft(draft);
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
 	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then click Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
@@ -1182,6 +1193,12 @@ export function registerPivotEvents() {
 		draftChanged();
 	});
 	elements.applyPivot.addEventListener("click", () => applyPivot());
+	elements.discardPivot?.addEventListener("click", () => {
+		clearTimeout(liveTimer);
+		pendingDraft = null;
+		state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+		renderPivotPanel();
+	});
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
 }

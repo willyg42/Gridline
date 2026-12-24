@@ -801,7 +801,8 @@ starts it again.
   With it off (or on a very large table), closing the Pivot panel before
   **Update** keeps your changes: a message says they are not applied yet, with
   an **Update** button, and opening the panel on that worksheet shows them
-  still waiting.
+  still waiting. **Discard changes** beside Update goes back to the pivot as
+  it is shown.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
