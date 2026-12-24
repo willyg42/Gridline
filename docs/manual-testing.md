@@ -553,6 +553,10 @@ happen. Anything else is a finding.
 
 ### 4.6 Pivots and charts
 
+- Chart a pivot of two values, one renamed "Sum of Net sales (Moving
+  average)": the legend shows both names whole, and pointing at an entry names
+  it. The chart builder's note says a line draws up to 400 points, a bar 100
+  categories, and other charts 30.
 - Add a calculated column `=[Net sales]-20000` with Display format
   **Accounting**: negatives read (1,500), its heading is not cut off, Ctrl+Z
   removes it and Ctrl+Y brings it back still in Accounting; edit it to

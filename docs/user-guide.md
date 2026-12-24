@@ -842,7 +842,9 @@ unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
 and the legend marks them "(right axis)". The legend keeps to two lines
 across the top of the card; entries that do not fit are counted in a last
-"+N more" entry, which names them when you point at it. Use it for a percentage or a count
+"+N more" entry, which names them when you point at it. A name such as
+*Sum of Net sales (Moving average)* is shown whole; a longer one is cut short
+and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
 series with values of 10,000 or more is labelled compactly with the same
