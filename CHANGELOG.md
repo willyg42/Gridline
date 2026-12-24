@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Views**: save the sort, filters and search on screen under a name and
+  switch between them on one worksheet (up to 20 per table, saved with the
+  workbook). Choosing a view can be undone with Ctrl+Z.
 - A cell formula can read a pivot's cells, `=Pivot!B2` or `=SUM(Pivot!B2:B7)`,
   addressed as the pivot sheet's name box shows them, to build a summary sheet
   from a pivot. The values are as last drawn this session; after opening the

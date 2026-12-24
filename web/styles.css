@@ -1337,6 +1337,23 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .file-menu[open] summary { background: var(--canvas); }
 .file-menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 240px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line, var(--grey-88)); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); display: grid; }
 .file-menu-list [hidden] { display: none; }
+/* The Views menu opens under its toolbar button, from the left. */
+.views-menu-list { left: 0; right: auto; min-width: 300px; max-height: min(70vh, 520px); overflow-y: auto; }
+.views-menu summary.active { background: var(--blue-soft); color: var(--blue-text); }
+#viewsMenuLabel { display: inline-block; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.menu-item.saved-view-item { display: grid; gap: var(--space-half); white-space: normal; }
+.saved-view-item small { color: var(--muted); font-size: 11px; }
+.saved-view-item[aria-checked="true"] .saved-view-name::before { content: "✓ "; }
+.views-menu-list .menu-note { margin: var(--space-1) var(--space-2); color: var(--muted); font-size: 12px; max-width: 34ch; }
+body.blank-sheet .views-menu { display: none; }
+.views-menu summary.tool-button { display: inline-flex; align-items: center; gap: var(--space-1); }
+/* Room for the Views menu on a laptop-width window: a narrower search box, its
+   shortcut hint left out (Ctrl+K still works). */
+@media (max-width: 1480px) {
+	.search { width: 140px; }
+	#searchShortcut, .clear-formatting .wide-only { display: none; }
+	#viewsMenuLabel { max-width: 12ch; }
+}
 .menu-item { display: flex; justify-content: space-between; gap: var(--space-6); text-align: left; background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: 4px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--canvas); outline: none; }
 .menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--muted); cursor: default; background: none; }

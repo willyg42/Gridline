@@ -176,6 +176,16 @@
 		return Object.keys(kept).length ? kept : null;
 	}
 
+	// normalizeSavedViewShapes keeps the named views shaped { id, name,
+	// definition }, at most twenty.
+	function normalizeSavedViewShapes(source) {
+		if (!Array.isArray(source)) return [];
+		return source
+			.filter((view) => view && typeof view.id === "string" && view.id && typeof view.name === "string" && view.name.trim() && view.definition && typeof view.definition === "object" && !Array.isArray(view.definition))
+			.slice(0, 20)
+			.map((view) => ({ id: view.id, name: view.name, definition: structuredClone(view.definition) }));
+	}
+
 	// validAutoRefresh keeps only the refresh intervals the control offers (minutes).
 	function validAutoRefresh(value) {
 		return [5, 15, 30, 60].includes(Number(value)) ? Number(value) : 0;
@@ -211,6 +221,7 @@
 			validations: [],
 			calculatedColumns: [],
 			names: [],
+			savedViews: [],
 			lastRefreshedAt: "",
 			lastQueryId: "",
 			followsWorksheetId: "",
@@ -288,6 +299,8 @@
 			validations: Array.isArray(source.validations) ? source.validations.filter((rule) => rule && typeof rule === "object" && !Array.isArray(rule) && typeof rule.column === "string").slice(0, 200).map((rule) => structuredClone(rule)) : [],
 			// Names are fully checked where they are used; here only their shape and number.
 			names: Array.isArray(source.names) ? source.names.filter((entry) => typeof entry?.name === "string" && typeof entry?.reference === "string").slice(0, 200).map((entry) => ({ name: entry.name, reference: entry.reference, ...(entry.columns && typeof entry.columns === "object" ? { columns: { start: entry.columns.start, end: entry.columns.end } } : {}) })) : [],
+			// Named views are fully checked where they are used (saved-views-model.js); here only their shape and number.
+			savedViews: normalizeSavedViewShapes(source.savedViews),
 			lastRefreshedAt: typeof source.lastRefreshedAt === "string" ? source.lastRefreshedAt : "",
 			lastQueryId: typeof source.lastQueryId === "string" ? source.lastQueryId : "",
 			followsWorksheetId: typeof source.followsWorksheetId === "string" ? source.followsWorksheetId : "",
@@ -456,6 +469,7 @@
 						validations: (object.validations || []).map((rule) => structuredClone(rule)),
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),
 						names: (object.names || []).map((entry) => ({ ...entry })),
+						savedViews: normalizeSavedViewShapes(object.savedViews),
 						lastRefreshedAt: object.lastRefreshedAt || "",
 						lastQueryId: object.lastQueryId || "",
 						followsWorksheetId: object.followsWorksheetId || "",

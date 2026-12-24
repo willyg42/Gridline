@@ -35,6 +35,16 @@ the source table.
   `22` means 22%. A chip shows an amount as its column does (*Net sales Greater
   than $35,000*, *Labor % Less than 22%*), and text that isn't a number is
   refused with a note.
+- **Views** keeps the sort, filters, search and unique rows on screen under a
+  name, so one worksheet can hold several ways of looking at its table
+  (*Southeast DM*, *Over 30% labor*, *Last week*). **Save current view…** names
+  it; choosing a view from the menu reads its rows, as any sort or filter
+  change does, and Ctrl+Z goes back. The button shows the view on screen, and
+  goes back to *Views* when you change the rows. **Update** saves what is on
+  screen into the view, and **Rename** and **Delete** (with Undo) manage it;
+  **Show all rows** clears the sort, filters and search. A table keeps up to 20
+  views, saved with the workbook and copied when its worksheet is duplicated.
+  The column layout and pivot are not part of a view.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. A header's **Filter this column…** opens the

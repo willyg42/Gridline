@@ -163,6 +163,21 @@
           <div class="toolbar-left">
             <button class="tool-button" id="columnsButton"><span>▤</span> Columns</button>
             <button class="tool-button" id="filterButton"><span>⌁</span> Filter</button>
+            <details class="file-menu views-menu" id="viewsMenu">
+              <summary class="tool-button" id="viewsMenuButton" aria-haspopup="menu" title="Saved views: a sort, filters and search kept by name"><span>☰</span> <span id="viewsMenuLabel">Views</span></summary>
+              <div class="file-menu-list views-menu-list" id="viewsMenuList" role="menu" aria-label="Saved views">
+                <div class="menu-heading">Saved views</div>
+                <div class="saved-views-list" id="savedViewsList"></div>
+                <p class="menu-note" id="savedViewsEmpty">None yet. Save the sort, filters and search on screen to come back to them.</p>
+                <div class="menu-separator" role="separator"></div>
+                <button class="menu-item" id="saveViewButton" type="button" role="menuitem">Save current view…</button>
+                <button class="menu-item" id="updateViewButton" type="button" role="menuitem" hidden>Update view</button>
+                <button class="menu-item" id="renameViewButton" type="button" role="menuitem" hidden>Rename view…</button>
+                <button class="menu-item" id="deleteViewButton" type="button" role="menuitem" hidden>Delete view</button>
+                <div class="menu-separator" role="separator"></div>
+                <button class="menu-item" id="showAllRowsButton" type="button" role="menuitem">Show all rows</button>
+              </div>
+            </details>
 			<button class="tool-button" id="pivotButton"><span>▦</span> Pivot</button>
 			<button class="tool-button" id="chartButton"><span>▥</span> Chart</button>
             <div class="divider"></div>
@@ -207,7 +222,7 @@
             <button class="alignment-button align-right-icon" data-alignment="right" type="button" title="Align right" aria-label="Align right">≡</button>
             <button class="alignment-button" data-alignment="default" type="button" title="Use default alignment" aria-label="Use default alignment">↺</button>
             <button id="conditionalFormatButton" class="format-icon-button" type="button" title="Conditional formatting: color cells that meet a rule" aria-label="Conditional formatting">◧</button>
-            <button id="clearFormattingButton" class="clear-formatting" type="button">Clear formatting</button>
+            <button id="clearFormattingButton" class="clear-formatting" type="button" aria-label="Clear formatting" title="Clear formatting">Clear<span class="wide-only"> formatting</span></button>
             <span id="formattingStatus" class="formatting-status" aria-live="polite">Source defaults</span>
           </div>
           <div class="toolbar-right">
@@ -804,6 +819,20 @@
 	  <div class="shortcut-list" id="shortcutList"></div>
 	</dialog>
 
+	<dialog class="go-to-dialog" id="savedViewDialog" aria-labelledby="savedViewDialogTitle">
+	  <form id="savedViewForm">
+		<h2 id="savedViewDialogTitle">Save view</h2>
+		<p id="savedViewDialogNote">Keeps the sort, filters and search on screen under a name, with this table in the workbook.</p>
+		<label>Name
+		  <input id="savedViewName" autocomplete="off" maxlength="60" required>
+		</label>
+		<div class="go-to-hint" id="savedViewHint" role="alert"></div>
+		<div class="go-to-actions">
+		  <button class="button ghost" id="cancelSavedViewButton" type="button">Cancel</button>
+		  <button class="button primary" id="submitSavedViewButton" type="submit">Save</button>
+		</div>
+	  </form>
+	</dialog>
 	<dialog class="go-to-dialog" id="goToDialog" aria-labelledby="goToDialogTitle">
 	  <form id="goToForm">
 		<h2 id="goToDialogTitle">Go to</h2>

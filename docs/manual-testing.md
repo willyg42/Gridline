@@ -592,6 +592,13 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+- Search Southeast and sort by Net sales, then **Views › Save current view…**
+  as *Southeast DM*: the button reads Southeast DM. Clear the search: it reads
+  Views. Save that as *Everything*; saving *southeast dm* again is refused.
+  Choose Southeast DM: its rows return; Ctrl+Z goes back. Reload: both views
+  are listed with what they show. Rename one, delete it and press Undo in the
+  toast, then **Show all rows**. On a blank sheet the menu is not shown. At
+  1440 px wide the toolbar stays on one row with a view name on the button.
 - Clicking a pivot value shows the formula bar with its full value (read-only)
   and the name box with its address, B2 for the first value.
   Clicking a pivot value and pressing Shift+Down selects two cells; the status
