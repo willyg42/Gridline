@@ -600,3 +600,16 @@ test("a sort from a value under a column ranks by that column while its sort app
 	assert.equal(activeColumnSort({ ...pivot, rowRule: { ...pivot.rowRule, limit: 5 } }), null, "a Top 5 picks rows by their totals");
 	assert.equal(ruleDescription({ ...pivot, columnSort: undefined }, columns, String), "largest Sum of Net sales");
 });
+
+test("an export keeps the rows in the order the pivot shows them", async () => {
+	const { exportOrder } = await import("./pivot-draft.js");
+	const pivot = { rows: ["region"], columns: ["business_date@month"], measures: [{ function: "sum", column: "net_sales" }, { function: "sum", column: "net_sales", showAs: "percentOfValue" }] };
+	const positions = [0, 1];
+	assert.equal(exportOrder(pivot, positions), null, "labels A to Z need nothing");
+	assert.deepEqual(exportOrder({ ...pivot, labelSort: "desc" }, positions), { labelOrder: "desc" });
+	assert.deepEqual(exportOrder({ ...pivot, rowRule: { measureIndex: 1, direction: "desc", limit: 0 } }, positions), { order: { value: 1, direction: "desc" } }, "by a value's totals");
+	const byColumn = { ...pivot, rowRule: { measureIndex: 1, direction: "asc", limit: 0 }, columnSort: { key: JSON.stringify(["2025-12-01"]), label: "Dec 2025", measureIndex: 1, direction: "asc" } };
+	assert.deepEqual(exportOrder(byColumn, positions), { order: { value: 1, direction: "asc", column: ["2025-12-01"] } }, "under the column it was sorted from");
+	assert.deepEqual(exportOrder({ ...byColumn, rowRule: { ...byColumn.rowRule, direction: "desc" } }, positions), { order: { value: 1, direction: "desc" } }, "a sort made since is by totals");
+	assert.equal(exportOrder({ ...pivot, rowRule: { measureIndex: 0, direction: "desc" } }, [-1, 0]), null, "a value the file does not write");
+});

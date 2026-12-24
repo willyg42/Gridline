@@ -1,7 +1,10 @@
 package server
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -66,6 +69,46 @@ func TestAPivotIsLaidOutWithItsTotals(t *testing.T) {
 	ticket.PivotOptions.Layout = model.PivotExportLayout{}
 	if top := buildLayout(ticket, leaf, level, 1); top.Rows[0][1] != (totalCell{"Total"}) || top.Rows[0][0] != (totalCell{"East"}) {
 		t.Errorf("as the grid shows them, subtotals sit over their group: %v", top.Rows[0])
+	}
+	// Sorted as the grid shows it: by the Open column, largest first, each
+	// group's rows within it; a blank (West in February under Closed) last.
+	firstLabels := func(laid *model.SliceExportStream) []string {
+		var labels []string
+		for _, row := range laid.Rows {
+			first := row[0]
+			if total, ok := first.(totalCell); ok {
+				first = total.value
+			}
+			second := row[1]
+			if total, ok := second.(totalCell); ok {
+				second = total.value
+			}
+			labels = append(labels, fmt.Sprint(first, "/", second))
+		}
+		return labels
+	}
+	ticket.PivotOptions.Layout = model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 0, Direction: "desc", Column: []any{"Open"}}}
+	if got := strings.Join(firstLabels(buildLayout(ticket, leaf, level, 1)), " "); got != "West/Total West/2026-02-01 West/2026-01-01 East/Total East/2026-01-01 Grand total/<nil>" {
+		t.Errorf("rows by their Open values, largest first: %s", got)
+	}
+	ticket.PivotOptions.Layout = model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 0, Direction: "asc", Column: []any{"Closed"}}}
+	if got := strings.Join(firstLabels(buildLayout(ticket, leaf, level, 1)), " "); got != "West/Total West/2026-01-01 West/2026-02-01 East/Total East/2026-01-01 Grand total/<nil>" {
+		t.Errorf("rows with no value in the column go last either way: %s", got)
+	}
+	ticket.PivotOptions.Layout = model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 0, Direction: "asc"}, HideGrandTotalColumn: true}
+	if got := strings.Join(firstLabels(buildLayout(ticket, leaf, level, 1)), " "); got != "East/Total East/2026-01-01 West/Total West/2026-01-01 West/2026-02-01 Grand total/<nil>" {
+		t.Errorf("by their totals, smallest first, though the total column is not written: %s", got)
+	}
+	ticket.PivotOptions.Layout = model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 0, Direction: "desc", Column: []any{"Gone"}}}
+	if got := firstLabels(buildLayout(ticket, leaf, level, 1)); got[0] != "West/Total" {
+		t.Errorf("a column no longer there sorts by the totals: %v", got)
+	}
+	ticket.PivotOptions.Layout = model.PivotExportLayout{LabelOrder: "desc"}
+	if got := firstLabels(buildLayout(ticket, leaf, level, 1)); got[0] != "West/Total" || got[1] != "West/2026-02-01" {
+		t.Errorf("labels Z to A: %v", got)
+	}
+	if !sameLabels([]any{time.Date(2025, 12, 1, 0, 0, 0, 0, time.UTC)}, []any{"2025-12-01T00:00:00Z"}) || !sameLabels([]any{int64(5)}, []any{5.0}) || sameLabels([]any{"Open"}, []any{"Closed"}) {
+		t.Error("labels match as the browser read them")
 	}
 	ticket.PivotOptions.Layout = model.PivotExportLayout{HideSubtotals: true, HideGrandTotalRow: true, HideGrandTotalColumn: true}
 	if bare := buildLayout(ticket, leaf, level, 1); len(bare.Rows) != 3 || len(bare.Header) != 4 {

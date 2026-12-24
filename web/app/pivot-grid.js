@@ -505,11 +505,19 @@ export function renderPivotGrid() {
 	// it (a region over its months). Its comparisons with a target are not marked.
 	const partialWithin = (node) => partialSteps(node.path, spans).length > 0 || (node.children || []).some(partialWithin);
 	const anyPartialColumn = [...partialColumns.values()].some((steps) => steps.length > 0);
+	// The sort mark sits on the heading the rows are sorted by: a column's
+	// (Dec 2025) when sorted from a value under it, else the total's.
+	const sortedColumn = columnSortOf(state.pivot, matrix)?.key || "";
+	const markFor = (measure, columnKey) => {
+		const rule = state.pivot.rowRule;
+		if (rule?.measureIndex !== state.pivot.measures.indexOf(measure) || columnKey !== sortedColumn) return "";
+		return rule.direction === "desc" ? " ↓" : rule.direction === "asc" ? " ↑" : "";
+	};
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
-			cell.textContent = `${column.label} · ${heading(measure, key)}`;
+			cell.textContent = `${column.label} · ${heading(measure, key)}${sortedColumn ? markFor(measure, column.key) : ""}`;
 			markPartial(cell, partialColumns.get(column.key));
 			header.append(cell);
 		}
@@ -520,8 +528,7 @@ export function renderPivotGrid() {
 			const cell = document.createElement("th");
 			cell.className = "pivot-total-cell sortable";
 			const measureIndex = state.pivot.measures.indexOf(measure);
-			const ranked = state.pivot.rowRule?.measureIndex === measureIndex ? state.pivot.rowRule.direction : "";
-			cell.textContent = `${rowsOnly ? "" : "Total · "}${heading(measure, key)}${ranked === "desc" ? " ↓" : ranked === "asc" ? " ↑" : ""}`;
+			cell.textContent = `${rowsOnly ? "" : "Total · "}${heading(measure, key)}${markFor(measure, "")}`;
 			cell.title = "Sort rows by this total";
 			cell.addEventListener("click", () => sortPivotRows(measureIndex));
 			header.append(cell);

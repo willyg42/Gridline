@@ -646,6 +646,9 @@ happen. Anything else is a finding.
   `=SUMIFS('Worksheet 2'!C:C, 'Worksheet 2'!A:A, "West")`, `=SUM('Worksheet 2'!C:C)`
   and `=COUNTIFS('Worksheet 2'!A:A, "West")`: each shows a total (13 for the
   count), not #VALUE! or #REF!.
+- Sort a Region × month pivot from a Dec 2025 value (right-click › Sort
+  largest to smallest): the ↓ sits on that Dec 2025 heading, and a scheduled
+  Excel export of it lists the regions in the same order.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -230,6 +231,47 @@ func labelKey(labels []any) string {
 	return builder.String()
 }
 
+// sameLabels is whether a column's labels, as read for the file, are those the
+// pivot read in the browser: the same JSON, or the same day for a date.
+func sameLabels(labels []any, sent []any) bool {
+	if len(labels) != len(sent) {
+		return false
+	}
+	for index := range labels {
+		if !sameLabel(labels[index], sent[index]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameLabel(label, sent any) bool {
+	left, leftErr := json.Marshal(label)
+	right, rightErr := json.Marshal(sent)
+	if leftErr == nil && rightErr == nil && string(left) == string(right) {
+		return true
+	}
+	leftDay, leftOK := labelDay(label)
+	rightDay, rightOK := labelDay(sent)
+	return leftOK && rightOK && leftDay == rightDay
+}
+
+// labelDay is a date label's day, "2025-12-01", from a time or its text.
+func labelDay(label any) (string, bool) {
+	switch value := label.(type) {
+	case time.Time:
+		return value.Format(time.DateOnly), true
+	case string:
+		if moment, err := time.Parse(time.RFC3339Nano, value); err == nil {
+			return moment.Format(time.DateOnly), true
+		}
+		if moment, err := time.Parse(time.DateOnly, value); err == nil {
+			return moment.Format(time.DateOnly), true
+		}
+	}
+	return "", false
+}
+
 // rowGroup is one row of the pivot's side: a group of the first fields, with
 // the groups under it.
 type rowGroup struct {
@@ -298,20 +340,6 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			columnTuples = append(columnTuples, tuple)
 		}
 	}
-	// Labels in order, as the pivot sorts them; a ranked pivot keeps its rank.
-	var order func(group *rowGroup)
-	order = func(group *rowGroup) {
-		if !ranked {
-			sort.SliceStable(group.children, func(i, j int) bool {
-				last := len(group.children[i].labels) - 1
-				return compareLabels(group.children[i].labels[last], group.children[j].labels[last]) < 0
-			})
-		}
-		for _, child := range group.children {
-			order(child)
-		}
-	}
-	order(root)
 	sort.SliceStable(columnTuples, func(i, j int) bool {
 		for index := range columnTuples[i] {
 			if c := compareLabels(columnTuples[i][index], columnTuples[j][index]); c != 0 {
@@ -343,12 +371,82 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	byColumns := map[int]map[cellsKey][]any{}
 	byRow := map[int]map[cellsKey][]any{}
+	orderBy := layout.Order
+	if orderBy != nil && orderBy.Value >= values {
+		orderBy = nil
+	}
+	// Rows sorted by their totals need the totals, shown or not.
+	needTotals := totalColumn || (hasColumns && orderBy != nil)
 	for depth := 0; depth <= rowCount; depth++ {
 		byColumns[depth] = index(level(depth, hasColumns), depth, hasColumns)
-		if totalColumn {
+		if needTotals {
 			byRow[depth] = index(level(depth, false), depth, false)
 		}
 	}
+
+	// The rows in order, as the pivot shows them: by their labels (A to Z
+	// unless sorted Z to A), then, when the pivot is sorted by a value, each
+	// group's rows by that value, blanks last either way. A ranked pivot that
+	// says no more keeps the warehouse's rank.
+	var sortColumn []any
+	if orderBy != nil && hasColumns && len(orderBy.Column) == columnCount {
+		for _, tuple := range columnTuples {
+			if sameLabels(tuple, orderBy.Column) {
+				sortColumn = tuple
+				break
+			}
+		}
+	}
+	orderValue := func(group *rowGroup) (float64, bool) {
+		depth := len(group.labels)
+		key := cellsKey{labelKey(group.labels), ""}
+		cells := byRow[depth][key]
+		switch {
+		case sortColumn != nil:
+			key.columns = labelKey(sortColumn)
+			cells = byColumns[depth][key]
+		case !hasColumns:
+			cells = byColumns[depth][key]
+		}
+		if orderBy.Value >= len(cells) {
+			return 0, false
+		}
+		value := cells[orderBy.Value]
+		if total, ok := value.(totalCell); ok {
+			value = total.value
+		}
+		return numericValue(value)
+	}
+	var order func(group *rowGroup)
+	order = func(group *rowGroup) {
+		if !ranked || orderBy != nil {
+			sort.SliceStable(group.children, func(i, j int) bool {
+				last := len(group.children[i].labels) - 1
+				compared := compareLabels(group.children[i].labels[last], group.children[j].labels[last])
+				if layout.LabelOrder == "desc" {
+					return compared > 0
+				}
+				return compared < 0
+			})
+		}
+		if orderBy != nil {
+			sort.SliceStable(group.children, func(i, j int) bool {
+				left, leftOK := orderValue(group.children[i])
+				right, rightOK := orderValue(group.children[j])
+				if !leftOK || !rightOK {
+					return leftOK && !rightOK
+				}
+				if orderBy.Direction == "asc" {
+					return left < right
+				}
+				return left > right
+			})
+		}
+		for _, child := range group.children {
+			order(child)
+		}
+	}
+	order(root)
 
 	// The header: the row fields, then a column for each value under each
 	// column, then the totals.

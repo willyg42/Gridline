@@ -1070,7 +1070,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   when there are several values), a **Total** row for each outer group (over
   the group, or under it when the pivot shows subtotals at the bottom), a
   **Grand total** row and a **Total** column, the totals in bold. The pivot's
-  Subtotals and Grand totals switches apply. Each total is worked out by the
+  Subtotals and Grand totals switches apply. The rows are in the order the
+  pivot shows them: sorted by a value (in total, or under the column you sorted
+  from, such as Dec 2025), each group's rows within it and blanks last, or by
+  their labels A to Z or Z to A. A scheduled file ranks them again on each
+  run, so this week's leader comes first. Each total is worked out by the
   warehouse for its group, so an average, a distinct count or a % of a target
   is right for the group, not a sum of the lines. Months, years, weeks and days
   are dates shown as the pivot shows them (May 2026, 2026), so a spreadsheet
