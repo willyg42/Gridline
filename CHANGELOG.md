@@ -311,6 +311,8 @@ tags.
 
 ### Fixed
 
+- After renaming a sheet with Enter or Escape, or removing a pivot, the grid
+  has the keyboard again, so arrows and Ctrl+Z work at once.
 - Pivot values in Thousands or Millions keep the dollar sign on money, on
   screen and in Excel files; a share that reads exactly 100.0% is no longer
   marked U; a percentage field becomes an Average rather than a Sum; and a new
