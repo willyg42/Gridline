@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- All notes… names the row each note is about (its Order ID, date and region,
+  say) and says why a note is not on screen; Go to brings back the sort,
+  filters and search it was written under and goes to its row.
 - A pivot value's number format, decimals and name apply as soon as they are
   chosen, without Update. Thousands and Millions say K and M, and a rise in a
   bracketed format reads 20,094.0M rather than +20,094.0.

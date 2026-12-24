@@ -481,6 +481,11 @@ happen. Anything else is a finding.
   than the formula; Formats changes only the formats; Skip blanks leaves the
   cell under a blank copied cell alone. Text copied from another app greys out
   Formats.
+- Write a note on D5 with owner Dana, then search for `Central` and open All
+  notes…: the note's row reads "Order ID ORD-0000000005 · Business date
+  2026-10-23 · Region Southwest", its Cell says "Under another sort, filter or
+  search", and Go to clears the search and selects D5 on that order. Ctrl+Z
+  brings the search back.
 - Notes: Shift+F2 on a cell, type two lines and press Ctrl+Enter; the cell gets
   an amber lower-left mark and pointing at it shows both lines, which hide when
   the pointer leaves or the cell is right-clicked. Undo removes the note and
