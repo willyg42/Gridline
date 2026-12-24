@@ -15,10 +15,12 @@ import { currentSelectionReference, selectCell } from "./grid-selection.js";
 import { nameBoxEntry } from "./name-manager.js";
 import { indexToLetters } from "./formula-columns.js";
 import {
-	dueText, workbookNoteEntries, noteAbout, noteAt, noteCounts, noteDue, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, noteView, rowAbout, storedNote,
+	dueText, isPivotNoteKey, workbookNoteEntries, noteAbout, noteAt, noteCounts, noteDue, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, noteView, rowAbout, storedNote,
 } from "./cell-notes-model.js";
 import { refuseEdit } from "./protection.js";
 import { connectedTableForWorksheet } from "./globals.js";
+import { pivotNoteKeyFor } from "./pivot-grid.js";
+import { pickPivotCell, pivotCellAbout, selectPivotCellElement } from "./pivot-selection.js";
 import { onClosed } from "./dialog-close.js";
 
 // The cell whose note the editor is open on.
@@ -34,17 +36,40 @@ function saveKeyedNote(key, note, label) {
 	return true;
 }
 
+// activePivotNote is the note target of the active pivot cell: its key and the
+// cell in words, or null when the active cell is not a value.
+function activePivotNote() {
+	const cell = pickPivotCell(null);
+	const key = pivotNoteKeyFor(cell);
+	return key ? { key, about: pivotCellAbout(cell) } : null;
+}
+
 export function openNoteEditor() {
-	if (!state.page?.rows.length || state.pivotResult) {
-		showToast("Notes go on the cells of a connected table");
+	const pivot = Boolean(state.pivotResult);
+	if (!pivot && !state.page?.rows.length) {
+		showToast("Notes go on the cells of a connected table or a pivot's values");
 		return;
 	}
 	if (refuseEdit("note")) return;
-	const { row, column } = activeFormulaTarget();
-	editing = { row, column };
-	const note = storedNoteForCell(row, column);
+	let note;
+	let place;
+	if (pivot) {
+		const target = activePivotNote();
+		if (!target) {
+			showToast("Notes go on a pivot's values: select one first");
+			return;
+		}
+		editing = { pivotKey: target.key, about: target.about };
+		note = state.notes[target.key] || null;
+		place = target.about;
+	} else {
+		const { row, column } = activeFormulaTarget();
+		editing = { row, column };
+		note = storedNoteForCell(row, column);
+		place = currentSelectionReference().split(":")[0];
+	}
 	const text = noteText(note);
-	elements.noteTitle.textContent = `${text ? "Edit note" : "New note"} on ${currentSelectionReference().split(":")[0]}`;
+	elements.noteTitle.textContent = `${text ? "Edit note" : "New note"} on ${place}`;
 	elements.noteText.value = text;
 	elements.noteText.maxLength = noteLimit;
 	if (elements.noteOwner) elements.noteOwner.value = noteOwner(note);
@@ -76,11 +101,12 @@ function renderNoteCount() {
 function submitNote(event) {
 	event.preventDefault();
 	if (!editing) return;
-	const { row, column } = editing;
-	const before = storedNoteForCell(row, column);
-	const next = storedNote({ text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value, due: elements.noteDue?.value || "", ...rowContext(row) });
+	const { row, column, pivotKey } = editing;
+	const before = pivotKey ? state.notes[pivotKey] || null : storedNoteForCell(row, column);
+	const fields = { text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value, due: elements.noteDue?.value || "" };
+	const next = storedNote(pivotKey ? { ...fields, about: editing.about } : { ...fields, ...rowContext(row) });
 	elements.noteDialog.close();
-	const key = formulaCellKey(row, column);
+	const key = pivotKey || formulaCellKey(row, column);
 	if (saveKeyedNote(key, next, next ? "Note" : "Delete note")) showToast(savedMessage(before, next));
 	elements.grid.focus({ preventScroll: true });
 }
@@ -103,6 +129,12 @@ function savedMessage(before, next) {
 }
 
 export function deleteActiveNote() {
+	if (state.pivotResult) {
+		const target = activePivotNote();
+		if (!target || !state.notes[target.key]) showToast("This cell has no note");
+		else if (saveKeyedNote(target.key, null, "Delete note")) showToast("Note deleted");
+		return;
+	}
 	const { row, column } = activeFormulaTarget();
 	if (!storedNoteForCell(row, column)) {
 		showToast("This cell has no note");
@@ -114,9 +146,7 @@ export function deleteActiveNote() {
 // The note shown beside a cell while the pointer is over it, with its owner
 // and status under the text.
 function showNotePopover(cell) {
-	const row = Number(cell.dataset.row);
-	const column = Number(cell.dataset.column);
-	const note = storedNoteForCell(row, column);
+	const note = cell.pivotPath ? state.notes[pivotNoteKeyFor(cell)] : storedNoteForCell(Number(cell.dataset.row), Number(cell.dataset.column));
 	if (!noteText(note)) return;
 	const popover = elements.notePopover;
 	const meta = noteMeta(note);
@@ -145,8 +175,8 @@ export function hideNotePopover() {
 // --- All notes -------------------------------------------------------------
 
 export function openNoteList() {
-	if (!state.page?.rows.length || state.pivotResult) {
-		showToast("Notes go on the cells of a connected table");
+	if (!state.page?.rows.length && !state.pivotResult) {
+		showToast("Notes go on the cells of a connected table or a pivot's values");
 		return;
 	}
 	if (elements.noteDialog.open) elements.noteDialog.close();
@@ -229,11 +259,12 @@ function otherSheetRow(entry, sheet) {
 	const note = sheet?.notes?.[entry.key];
 	const columnKey = entry.key.slice(entry.key.lastIndexOf("\u001f") + 1);
 	const columns = sheet?.table?.runtime?.page?.columns || sheet?.table?.runtime?.availableColumns || [];
-	const reference = listCell("—", "note-list-cell");
+	const pivot = isPivotNoteKey(entry.key);
+	const reference = listCell(pivot ? "Pivot" : "—", "note-list-cell");
 	const where = document.createElement("small");
 	where.textContent = "On another worksheet";
 	reference.append(where);
-	row.append(listCell(entry.sheetName, "note-list-sheet"), reference, ...noteFacts(entry, note, columns.find((column) => column.key === columnKey)?.label || columnKey));
+	row.append(listCell(entry.sheetName, "note-list-sheet"), reference, ...noteFacts(entry, note, pivot ? "Pivot value" : columns.find((column) => column.key === columnKey)?.label || columnKey));
 	const actionsCell = document.createElement("td");
 	actionsCell.className = "note-list-actions";
 	const goTo = document.createElement("button");
@@ -252,8 +283,15 @@ function otherSheetRow(entry, sheet) {
 async function goToNoteOnSheet(sheetId, key) {
 	elements.noteListDialog.close();
 	actions.switchWorksheet(sheetId);
-	for (let waited = 0; waited < 20000 && (!state.page?.rows?.length || state.activeWorksheetId !== sheetId); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
-	if (state.activeWorksheetId !== sheetId || !state.page?.rows?.length) {
+	// A pivot's note waits for the pivot to be drawn; a table's, for its rows.
+	const pivot = isPivotNoteKey(key);
+	const ready = () => state.activeWorksheetId === sheetId && (pivot ? Boolean(state.pivotResult && drawnPivotCell(key)) : Boolean(state.page?.rows?.length));
+	for (let waited = 0; waited < 20000 && !ready(); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+	if (pivot) {
+		goToPivotNote(key);
+		return;
+	}
+	if (!ready()) {
 		showToast("The worksheet's rows did not load, so the note could not be reached");
 		return;
 	}
@@ -264,7 +302,48 @@ async function goToNoteOnSheet(sheetId, key) {
 	else showToast(`Could not reach the note: ${location.reason.toLowerCase()}`);
 }
 
+// drawnPivotCell is the pivot value cell on screen that a note key is for.
+function drawnPivotCell(key) {
+	return [...elements.body.querySelectorAll("td.pivot-value")].find((cell) => pivotNoteKeyFor(cell) === key) || null;
+}
+
+// goToPivotNote selects the pivot value a note is on, if the pivot draws it.
+function goToPivotNote(key) {
+	elements.noteListDialog.close();
+	const cell = state.pivotResult ? drawnPivotCell(key) : null;
+	if (!cell || !selectPivotCellElement(cell)) {
+		showToast(state.pivotResult ? "The pivot does not show this value now: its fields, filters or collapsed rows have changed" : "Build the pivot to go to this note");
+		return;
+	}
+	elements.grid.focus({ preventScroll: true });
+}
+
+// pivotNoteRow lists a note on one of this worksheet's pivot values.
+function pivotNoteRow(entry, workbook) {
+	const row = document.createElement("tr");
+	row.dataset.key = entry.key;
+	const reference = listCell("Pivot", "note-list-cell");
+	if (workbook) row.append(listCell(state.worksheetName, "note-list-sheet"));
+	row.append(reference, ...noteFacts(entry, state.notes[entry.key], "Pivot value"));
+	const actionsCell = document.createElement("td");
+	actionsCell.className = "note-list-actions";
+	const goTo = document.createElement("button");
+	goTo.type = "button";
+	goTo.className = "name-manager-pick note-list-go";
+	goTo.textContent = "Go to";
+	goTo.addEventListener("click", () => goToPivotNote(entry.key));
+	const toggle = document.createElement("button");
+	toggle.type = "button";
+	toggle.className = "name-manager-pick note-list-toggle";
+	toggle.textContent = entry.status === "done" ? "Reopen" : "Mark done";
+	toggle.addEventListener("click", () => toggleNoteStatus(entry.key));
+	actionsCell.append(goTo, toggle);
+	row.append(actionsCell);
+	return row;
+}
+
 function noteListRow(entry, workbook = false) {
+	if (isPivotNoteKey(entry.key)) return pivotNoteRow(entry, workbook);
 	const row = document.createElement("tr");
 	row.dataset.key = entry.key;
 	const cell = listCell;

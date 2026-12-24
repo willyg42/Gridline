@@ -10,11 +10,12 @@ import { pickPivotCell, writePivotSelection } from "./pivot-selection.js";
 import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
 import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
 import { openConditionalFormatPanel } from "./conditional-format.js";
+import { openNoteEditor } from "./cell-notes.js";
 
 // pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
 // or "other"; measure is the value's index (or -1), drill whether the cell
 // has rows behind it, and sorted the rows' current order.
-export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {} }) {
+export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {}, hasNote = false }) {
 	const entries = [{ id: "copy", label: "Copy" }];
 	if (kind === "value" && measure >= 0) {
 		entries.push(
@@ -33,6 +34,7 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {} }
 		entries.push({ id: "number-format", label: "Number format…" });
 		entries.push({ id: "conditional-format", label: "Conditional formatting…" });
 		entries.push({ id: "value-settings", label: "Value field settings…" });
+		entries.push({ id: "note", label: hasNote ? "Edit note…" : "New note…" });
 	}
 	entries.push({ id: "settings", label: "Pivot settings…" });
 	return entries;
@@ -40,7 +42,7 @@ export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {} }
 
 function describe(cell) {
 	const drillButton = cell.querySelector?.(".pivot-drill, button[aria-label^='Show underlying rows']");
-	if (cell.classList.contains("pivot-value")) return { kind: "value", measure: cell.dataset.measure === undefined ? -1 : Number(cell.dataset.measure), drill: cell.dataset.drill !== undefined };
+	if (cell.classList.contains("pivot-value")) return { kind: "value", measure: cell.dataset.measure === undefined ? -1 : Number(cell.dataset.measure), drill: cell.dataset.drill !== undefined, hasNote: cell.classList.contains("has-note") };
 	if (cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")) return { kind: "label", drill: Boolean(drillButton) };
 	return { kind: "other" };
 }
@@ -71,6 +73,7 @@ function run(id, cell, measure) {
 		openPivotValueSettings(measure);
 		elements.pivotValueFormat?.focus();
 	} else if (id === "conditional-format") openConditionalFormatPanel({ columnIndex: measure });
+	else if (id === "note") openNoteEditor();
 	else if (id === "settings") openPivotSettings();
 }
 

@@ -13,6 +13,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
+import { isPivotNoteKey, noteMeta, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
 import { drawnPartialText, drawnPartials, partialSteps } from "./partial-periods.js";
 
@@ -525,6 +526,7 @@ export function renderPivotGrid() {
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				// The field items this value is for, for GETPIVOTDATA.
 				if (showValues) cell.pivotPath = [...node.path, ...column.path];
+				cell.valueKey = pivotRuleKey(key, measure);
 				if (source && node.leaf) {
 					cell.dataset.drill = "";
 					cell.title = "Double-click to show underlying rows";
@@ -545,6 +547,7 @@ export function renderPivotGrid() {
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 				if (showValues) cell.pivotPath = node.path;
+				cell.valueKey = pivotRuleKey(key, measure);
 				if (total && node.leaf) {
 					cell.dataset.drill = "";
 					cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
@@ -586,6 +589,7 @@ export function renderPivotGrid() {
 			fillValue(cell, measure, key, columnTotal?.[key], { grand, row: grand, column: columnTotal }, typeOf(key), { source: columnTotal, previous: previousTotal, time: timeSeries?.axis === "columns" ? () => timeSeries.compute(measure.showAs, null, column, key) : undefined });
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = column.path;
+			cell.valueKey = pivotRuleKey(key, measure);
 			cell.addEventListener("dblclick", () => drillThroughPivot(column.path));
 			totalRow.append(cell);
 		}
@@ -598,6 +602,7 @@ export function renderPivotGrid() {
 			fillValue(cell, measure, key, grand[key], { grand, row: grand, column: grand }, typeOf(key), { source: grand, previous: null });
 			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
 			cell.pivotPath = [];
+			cell.valueKey = pivotRuleKey(key, measure);
 			cell.addEventListener("dblclick", () => drillThroughPivot([]));
 			totalRow.append(cell);
 		}
@@ -614,8 +619,28 @@ function followedWorksheetName() {
 	return id ? state.worksheets.find((sheet) => sheet.id === id)?.name || "" : "";
 }
 
+// pivotNoteKeyFor is the key of the note a pivot value cell can hold, or "".
+export function pivotNoteKeyFor(cell) {
+	return cell && Array.isArray(cell.pivotPath) && cell.valueKey ? pivotNoteKey(cell.valueKey, cell.pivotPath) : "";
+}
+
+// markPivotNotes marks the value cells that have a note, as a table's cells
+// are marked: a corner, grey once done, and the note for screen readers.
+function markPivotNotes() {
+	if (!state.notes || !Object.keys(state.notes).some(isPivotNoteKey)) return;
+	for (const cell of elements.body.querySelectorAll("td.pivot-value")) {
+		const note = state.notes[pivotNoteKeyFor(cell)];
+		if (!noteText(note)) continue;
+		const meta = noteMeta(note);
+		cell.classList.add("has-note");
+		cell.classList.toggle("note-done", noteStatus(note) === "done");
+		cell.setAttribute("aria-description", `Note: ${noteText(note)}${meta ? ` (${meta})` : ""}`);
+	}
+}
+
 function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.body.replaceChildren(fragment);
+	markPivotNotes();
 	labelGridRoles();
 	describeGrid({ rows: bodyRows, columns: header.children.length, readOnly: true });
 	renderPivotSelection();

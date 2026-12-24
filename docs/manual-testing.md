@@ -578,6 +578,11 @@ happen. Anything else is a finding.
 - On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
   the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
   cells gives 0.3 and 50321491482.3701, not longer float digits.
+- Pivot Region by Sum of Net sales, right-click West's value › New note…,
+  write "West RVP owns this" for Dana and save: the value gets the amber mark
+  and pointing at it shows the note. Sort smallest to largest and reload the
+  page: the mark is still on West. On Worksheet 1, All notes… › Show: All
+  worksheets lists it as Pivot, and Go to opens the Pivot sheet on West.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

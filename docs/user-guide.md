@@ -449,6 +449,13 @@ on that cell, or **Edit note…**, changes it, and **Delete note** removes it.
 Undo and redo cover notes. A note keeps to its row as a typed value does: on a
 table with a verified row key it follows the row through sorts and filters.
 
+A pivot's values take notes too: select one and press Shift+F2, or right-click
+it › **New note…**, to write "West RVP owns this" on West's attainment. The
+note belongs to that value and those field items, so it stays on West when the
+pivot is sorted, filtered or refreshed, and it is saved with the workbook. The
+notes list shows it as *Pivot* with the value it is on; Go to selects it while
+the pivot shows that value.
+
 A note can name an **Owner** (who follows it up; owners already named are
 offered as you type), a **Status**, Open or Done, and a **Due** date. Pointing
 at the cell shows them under the note (*Priya · Open · Due Jan 15, 2027*, or

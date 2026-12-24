@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Notes on pivot values: Shift+F2 or right-click › New note… on a value. The
+  note stays on its value and field items when the pivot is sorted, filtered or
+  refreshed, and All notes… lists it and goes to it.
 - All notes… can show every worksheet's notes together (Show: All
   worksheets), each with its worksheet's name. Go to opens that worksheet and
   goes to the note.
