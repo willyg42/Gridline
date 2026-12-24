@@ -201,6 +201,9 @@ tags.
 
 ### Fixed
 
+- Enter after typing across a row with Tab goes to the next row under the cell
+  where the Tabs began, instead of straight down from the last cell, so typed
+  rows no longer step diagonally.
 - A colour rule on a pivot value colours only that value. When several values
   summed the same field (as it is, as a % difference, as a moving average), the
   rule's column list could not tell them apart and a rule on one coloured all.

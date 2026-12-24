@@ -146,7 +146,7 @@ export function onFormulaKeydown(event) {
 		const committed = commitFormulaInput({ keepOnError: true });
 		if (committed === false && state.formulaEditing) return;
 		elements.grid.focus({ preventScroll: true });
-		if (committed) moveSelection(movement, false);
+		if (committed) moveSelection(movement, false, event.key);
 	}
 	if (event.key === "Escape") {
 		event.preventDefault();
