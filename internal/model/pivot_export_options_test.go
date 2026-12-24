@@ -91,3 +91,30 @@ func TestPivotExportOptionsNameValuesOfThePivotAndAKindAnExportCanWrite(t *testi
 		}
 	}
 }
+
+func TestAComparedTablesPivotMatchesEachFieldOfThePivot(t *testing.T) {
+	pivot := PivotSpec{Source: "S", Rows: []string{"region"}, Columns: []string{"business_date@month"}, Measures: []AggregateMeasure{{Function: "sum", Column: "net_sales"}}, Limit: 500}
+	targets := &PivotSpec{Source: "T", Rows: []string{"region"}, Columns: []string{"month@month"}, Measures: []AggregateMeasure{{Function: "sum", Column: "target"}}, Limit: 500}
+	if err := ValidateComparedPivot(pivot, targets); err != nil {
+		t.Fatal(err)
+	}
+	if got := (PivotExportOptions{Compare: targets}).Summaries(pivot); got != 2 {
+		t.Fatalf("summaries = %d, the pivot's and then the compared table's", got)
+	}
+	for name, change := range map[string]func(*PivotSpec){
+		"a missing field": func(p *PivotSpec) { p.Columns = nil },
+		"an extra field":  func(p *PivotSpec) { p.Rows = append(p.Rows, "status") },
+		"no table":        func(p *PivotSpec) { p.Source = " " },
+		"a search":        func(p *PivotSpec) { p.Search = "x" },
+		"a ranking":       func(p *PivotSpec) { p.RowRule = &PivotRowRule{} },
+		"no values":       func(p *PivotSpec) { p.Measures = nil },
+	} {
+		compare := *targets
+		compare.Rows = append([]string(nil), targets.Rows...)
+		compare.Columns = append([]string(nil), targets.Columns...)
+		change(&compare)
+		if err := ValidateComparedPivot(pivot, &compare); err == nil {
+			t.Fatalf("%s is refused", name)
+		}
+	}
+}

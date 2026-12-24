@@ -1031,6 +1031,8 @@ export async function run(page, baseUrl) {
 		await page.until("/^Region pack: Written — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
 		assert(/last run .*: Written, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
+		assert(await page.eval("$('scheduledExportsList').children.length === 1 && document.activeElement.textContent === 'Keep' && /Delete this schedule\\?/.test($('scheduledExportsList').textContent)"), "Delete asks first, in the row, with Keep focused");
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0 && /Deleted the schedule Region pack/.test($('scheduledExportsStatus').textContent)", "the schedule deleted");
 		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");

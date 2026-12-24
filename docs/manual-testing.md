@@ -783,6 +783,11 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
+  and add Net sales again as **% of another value** of Target sales. Schedule
+  it and **Run now**: the file has Sales, Target and the attainment (about
+  0.92) for each region, and the list shows the run's query ID. **Delete** asks
+  in the row with **Keep** focused; Escape or Keep puts the row back.
 - Build a small pivot (Region in Rows), then **File › Scheduled exports…**: the
   form says it schedules this pivot. Name it, choose Every Week, Monday, 06:30,
   and **Schedule**: the list shows "Every Monday at 6:30 AM", the next Monday

@@ -986,8 +986,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   difference, a % difference or a % of another value is written that way, a
   percentage as a fraction (0.925 for 92.5%). Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values
-  and their headings say so (the Scheduled exports form says so too). Values
-  from a compared table are not in the file yet. Computed numbers are written
+  and their headings say so (the Scheduled exports form says so too). A pivot
+  compared with another table (targets, a budget) has that table's values in
+  the file, matched by the same fields as on screen and covering the same whole
+  periods, so a value shown as a % of the target (attainment) is written too;
+  a target with no sales of its own has a line of its own. Computed numbers are written
   to 15 significant digits, as a spreadsheet keeps them. An Excel file's
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
@@ -1011,8 +1014,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   writes a new file named after the schedule and the date and time it ran, such
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. The list says when
-  each schedule runs next and how its last run went; **Run now** writes one at
-  once and **Delete** removes the schedule but keeps the files it wrote. Runs
+  each schedule runs next and how its last run went, with the warehouse query
+  it read (to find it in the warehouse's query history); **Run now** writes one
+  at once and **Delete** asks in the row first (**Delete schedule** or
+  **Keep**), then removes the schedule but keeps the files it wrote. Runs
   happen only while Gridline is running, and only on the connection the
   schedule was made on (the list names it): a run missed while Gridline was
   closed happens once when it next starts, and one due while you are signed in

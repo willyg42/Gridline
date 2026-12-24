@@ -10,6 +10,7 @@ import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, measureName } from "./pivot-draft.js";
+import { comparedPivot } from "./pivot-blend.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
 import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits } from "./edits-export.js";
@@ -63,13 +64,14 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 
 // pivotExportDefinition asks for every cell of the pivot instead of the rows.
 // Custom value names travel beside the pivot, as the export's column headers.
-// `shown` is the pivot as it is shown ({ measures, wholePeriods }) and
-// `columns` the table's columns: with them the file leaves out the partial
-// periods the pivot does, and has its value columns, named and shown as there.
-export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = []) {
+// `shown` is the pivot as it is shown ({ measures, wholePeriods }), `columns`
+// the columns of its table (and of a compared one) and `compare` the compared
+// table's pivot request: with them the file leaves out the partial periods
+// the pivot does, and has its value columns, named and shown as there.
+export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
-	const values = shown ? exportValueColumns(shown.measures, pivot.measures, columns).values : [];
-	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}) };
+	const values = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || []).values : [];
+	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}) };
 	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };
 }
 
@@ -164,14 +166,23 @@ export function exportLabel() {
 	return exportFileLabel({ worksheetName: state.worksheetName, source: state.source, filtered });
 }
 
+// shownPivotDefinition is the export of the pivot as it is shown, with the
+// values of a table it is compared with, when its fields match there.
+async function shownPivotDefinition(format) {
+	const request = pivotRequest();
+	const compared = await comparedPivot(request);
+	const usable = compared && !compared.problem ? compared : null;
+	return pivotExportDefinition(request, exportLabel(), format, state.pivot, [...state.availableColumns, ...(usable?.columns || [])], usable?.request || null);
+}
+
 // currentExportDefinition is what Export all rows would send for the view or
 // pivot that is showing, for a scheduled export; null on a blank sheet, which
 // has no table to read.
-export function currentExportDefinition(format = "csv") {
+export async function currentExportDefinition(format = "csv") {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	return pivotShowing
-		? pivotExportDefinition(pivotRequest(), exportLabel(), format, state.pivot, state.availableColumns)
+		? shownPivotDefinition(format)
 		: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
 }
 
@@ -186,7 +197,7 @@ async function exportAll(format = "csv") {
 	setExporting(true);
 	try {
 		const definition = pivotShowing
-			? pivotExportDefinition(pivotRequest(), exportLabel(), format, state.pivot, state.availableColumns)
+			? await shownPivotDefinition(format)
 			: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
 		// An Excel file lists the typed cells on a second sheet; other files cannot.
 		const typed = currentEdits();

@@ -20,6 +20,38 @@ type PivotExportOptions struct {
 	// summary twice (a sum, and the same sum as a % difference), and the
 	// warehouse reads it once. With none, each summary is written as it is.
 	Values []PivotExportValue `json:"values,omitempty"`
+	// Compare is the pivot of a second table (targets, a budget) whose values
+	// the pivot shows beside its own: the same fields in the same order, by
+	// that table's names. Its summaries follow the pivot's in the numbering
+	// Values use, so a value can be a % of a target.
+	Compare *PivotSpec `json:"compare,omitempty"`
+}
+
+// Summaries is how many summaries Values may name: the pivot's, then the
+// compared table's.
+func (options PivotExportOptions) Summaries(pivot PivotSpec) int {
+	if options.Compare == nil {
+		return len(pivot.Measures)
+	}
+	return len(pivot.Measures) + len(options.Compare.Measures)
+}
+
+// ValidateComparedPivot checks a compared table's pivot: a valid pivot with
+// as many row and column fields as the pivot it is matched to.
+func ValidateComparedPivot(pivot PivotSpec, compare *PivotSpec) error {
+	if compare == nil {
+		return nil
+	}
+	if strings.TrimSpace(compare.Source) == "" {
+		return errors.New("a compared table must be named")
+	}
+	if len(compare.Rows) != len(pivot.Rows) || len(compare.Columns) != len(pivot.Columns) {
+		return errors.New("a compared table's pivot must match each row and column field of the pivot")
+	}
+	if compare.Search != "" || len(compare.CalculatedColumns) > 0 || compare.RowRule != nil {
+		return errors.New("a compared table's pivot takes only fields, filters and values")
+	}
+	return ValidatePivotSpec(compare)
 }
 
 // PivotExportValue is one value column of a pivot export: the summary it
@@ -47,7 +79,8 @@ var ExportedShowAsKinds = map[string]string{
 }
 
 // ValidatePivotExportOptions checks the options of an export of a pivot with
-// `measures` summaries, and trims the value names.
+// `measures` summaries (its own and a compared table's), and trims the value
+// names.
 func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error {
 	if len(options.Values) > MaximumPivotExportValues {
 		return fmt.Errorf("an export can have at most %d value columns", MaximumPivotExportValues)

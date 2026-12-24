@@ -346,13 +346,16 @@ func (app application) checkExportRequest(r *http.Request, request *exportReques
 			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
 		request.MeasureNames = names
-		if err := model.ValidatePivotExportOptions(&request.PivotOptions, len(request.Pivot.Measures)); err != nil {
-			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
-		}
 		if err := validatePivotExport(provider, request.Pivot); err != nil {
 			if errors.Is(err, errPivotExportUnsupported) {
 				return spec, exportFormat{}, refuse(http.StatusNotFound, err.Error())
 			}
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+		}
+		if err := model.ValidateComparedPivot(*request.Pivot, request.PivotOptions.Compare); err != nil {
+			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
+		}
+		if err := model.ValidatePivotExportOptions(&request.PivotOptions, request.PivotOptions.Summaries(*request.Pivot)); err != nil {
 			return spec, exportFormat{}, refuse(http.StatusBadRequest, err.Error())
 		}
 	} else {
