@@ -1,6 +1,6 @@
 // Smoke test: row counts, matching counts, exports and the freshness stamp.
 // Run on its own with: node scripts/smoke/counts-exports.mjs
-import { assert, fresh, runFeature, step } from "./harness.mjs";
+import { assert, fresh, helpers, runFeature, step } from "./harness.mjs";
 
 export const name = "counts-exports";
 
@@ -51,6 +51,10 @@ export async function run(page, baseUrl) {
 			const status = await page.until("/Page 1 of [\\d,]+$/.test($('visibleRows').textContent) && $('visibleRows').textContent", "a page total from the matching count");
 			assert(Number(status.match(/of ([\d,]+)$/)[1].replace(/,/g, "")) === Math.ceil(matching / 250), `the page total in "${status}" should follow ${matching} matching rows`);
 			assert(Number((await page.eval("$('rowCount').textContent")).replace(/,/g, "")) === table, "the table count must stay the table count");
+			// A reload shows the count it had, from the server's cache, without counting again.
+			await page.reload();
+			await page.eval(helpers);
+			await page.until(`$('matchingCount').textContent === ${JSON.stringify(text)}`, "the count remembered after a reload", 20000);
 			// Adding a search changes the definition, so the old count must not stay on screen.
 			await page.eval("$('searchInput').value = 'Central'; fire($('searchInput'), 'input'); true");
 			await page.until("$('matchingCount').textContent === '—' && $('matchingCountButton').textContent === 'Count matches'", "the old count to be forgotten after the definition changed");

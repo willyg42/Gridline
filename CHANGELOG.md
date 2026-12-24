@@ -192,6 +192,9 @@ tags.
 
 ### Fixed
 
+- **Matching rows** shows a count already made for the same search and filters
+  after a reload, or on returning to that filter, from the server's cache and
+  without counting again, instead of "—".
 - A formula over a currency or percent column, such as `=SUM(E:E)` typed in a
   text column, shows its answer in that format (`$36,827,864,511,351.40`)
   instead of a bare number; a count (`=COUNT(E:E)`) stays a plain number, and
