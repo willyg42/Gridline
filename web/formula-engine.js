@@ -308,6 +308,24 @@
 	}
 
 	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "INDEX"];
+	// The five aggregates that may total a whole column where its data lives.
+	const wholeAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT"];
+
+	// wholeSheetAggregate is SUM, AVERAGE, MIN, MAX or COUNT of one whole
+	// column of another worksheet's table (=SUM(Targets!C:C)), totalled where
+	// that table lives, as SUMIFS with no conditions is.
+	function wholeSheetAggregate(name, args, resolvers) {
+		const [range] = args;
+		if (args.length !== 1 || range.wholeColumns.start !== range.wholeColumns.end || !resolvers.conditional) throw new Error("#VALUE!");
+		const totals = resolvers.conditional({ conditions: [], sum: range.wholeColumns.start, ...(range.sheet ? { sheet: range.sheet } : {}) });
+		const numbers = totals.numbers || 0;
+		if (name === "COUNT") return numbers;
+		if (name === "SUM") return totals.sum || 0;
+		if (name === "MAX") return numbers ? totals.maximum : 0;
+		if (name === "MIN") return numbers ? totals.minimum : 0;
+		if (!numbers) throw new Error("#DIV/0!");
+		return totals.sum / numbers;
+	}
 	const isWhole = (value) => Boolean(value && typeof value === "object" && !Array.isArray(value) && value.wholeColumns);
 	const columnLetters = (index) => { let letters = ""; for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) letters = String.fromCharCode(65 + ((n - 1) % 26)) + letters; return letters; };
 	const columnIndex = (letters) => [...letters].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
@@ -996,7 +1014,8 @@
 							// Whole columns of another sheet's table, in a conditional
 							// aggregate, are totalled where that table lives.
 							const wholeLetters = !/\d/.test(token.start) && !/\d/.test(token.end);
-							const values = wholeLetters && conditionalFunctions.includes(name) && resolvers.sheetColumns ? resolvers.sheetColumns(token.sheet, token.start, token.end) : resolvers.sheetRange(token.sheet, token.start, token.end);
+							const totalled = conditionalFunctions.includes(name) || wholeAggregates.includes(name);
+							const values = wholeLetters && totalled && resolvers.sheetColumns ? resolvers.sheetColumns(token.sheet, token.start, token.end) : resolvers.sheetRange(token.sheet, token.start, token.end);
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
@@ -1010,6 +1029,7 @@
 				consume("punctuation", ")");
 				if (conditionalFunctions.includes(name)) return conditionalAggregate(name, args, resolvers);
 				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers);
+				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
 			};
 			const result = parseExpression();

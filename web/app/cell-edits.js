@@ -15,6 +15,7 @@ import { applyNoteChanges } from "./cell-notes-model.js";
 import { validateEntry } from "./validation.js";
 import { forgetTrace } from "./trace.js";
 import { allowScanQuestion } from "./column-totals.js";
+import { allowSheetScanQuestion } from "./sheet-totals.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
@@ -134,6 +135,11 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		// A formula typed in may ask about reading the whole table again.
 		allowScanQuestion(() => actions.renderVirtualRows(true));
+		// Or about reading another worksheet's whole table.
+		if (allowSheetScanQuestion()) {
+			state.formulaValueCache?.clear();
+			queueMicrotask(() => actions.renderVirtualRows(true));
+		}
 		return { kind: "formula", value: createFormulaRecord(text) };
 	}
 	return valueOverlayFromText(text, column, blankAsValue);

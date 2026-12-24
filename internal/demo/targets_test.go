@@ -3,6 +3,7 @@ package demo
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -103,14 +104,35 @@ func TestTheTargetsTablePagesSortsFiltersAndAggregatesExactly(t *testing.T) {
 
 func TestReadsOnlyTheLargeTableHasSayNotAvailable(t *testing.T) {
 	ctx := context.Background()
-	spec := model.QuerySpec{Source: targetsSource.Identifier}
-	if _, err := (Provider{}).Totals(ctx, spec, model.TotalsRequest{Columns: []string{"target_sales"}}); !errors.Is(err, errSmallTable) {
-		t.Fatalf("totals: %v", err)
-	}
 	if _, err := (Provider{}).Query(ctx, model.QuerySpec{Source: targetsSource.Identifier, Limit: 5, Unique: true}); !errors.Is(err, errSmallTable) {
 		t.Fatalf("unique rows: %v", err)
 	}
 	if _, err := (Provider{}).ColumnStatistics(ctx, model.ColumnStatisticsSpec{Source: targetsSource.Identifier, Column: "target_sales"}); err == nil {
 		t.Fatal("column statistics")
+	}
+}
+
+func TestTheTargetsTableIsTotalledFromItsRows(t *testing.T) {
+	ctx := context.Background()
+	spec := model.QuerySpec{Source: targetsSource.Identifier}
+	var want, west float64
+	var westRows int64
+	for _, row := range targetRows() {
+		want += row["target_sales"].(float64)
+		if row["region"] == "West" {
+			west += row["target_sales"].(float64)
+			westRows++
+		}
+	}
+	all, err := Provider{}.Totals(ctx, spec, model.TotalsRequest{Columns: []string{"target_sales"}})
+	if err != nil || all.Unavailable || all.Sum == nil || math.Abs(*all.Sum-want) > 1e-6 || all.QueryID == "" {
+		t.Fatalf("every target summed: %+v %v, want %v", all, err, want)
+	}
+	only, err := Provider{}.Totals(ctx, spec, model.TotalsRequest{Columns: []string{"target_sales"}, When: []model.TotalsCondition{{Column: "region", Criterion: "West"}}})
+	if err != nil || only.Rows != westRows || only.Sum == nil || math.Abs(*only.Sum-west) > 1e-6 {
+		t.Fatalf("SUMIFS over the West rows: %+v %v, want %v over %d rows", only, err, west, westRows)
+	}
+	if answer, _ := (Provider{}).Totals(ctx, spec, model.TotalsRequest{Columns: []string{"nope"}}); !answer.Unavailable {
+		t.Fatal("a column the table lacks is not totalled")
 	}
 }

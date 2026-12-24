@@ -642,6 +642,10 @@ happen. Anything else is a finding.
 - Sort the data worksheet by Net sales, then click **Pivot**: the new Pivot
   worksheet shows no Sort chip. On a blank worksheet,
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, "Central")` reads as money.
+- Open SALES_TARGETS in a second worksheet (+). On the first, type
+  `=SUMIFS('Worksheet 2'!C:C, 'Worksheet 2'!A:A, "West")`, `=SUM('Worksheet 2'!C:C)`
+  and `=COUNTIFS('Worksheet 2'!A:A, "West")`: each shows a total (13 for the
+  count), not #VALUE! or #REF!.
 - Sort a Region × month pivot from a Dec 2025 value (right-click › Sort
   largest to smallest): the ↓ sits on that Dec 2025 heading, and a scheduled
   Excel export of it lists the regions in the same order.
