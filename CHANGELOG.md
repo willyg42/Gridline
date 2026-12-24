@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- An export record's "Flags" line always names the on-plan band ("no on-plan
+  band" when none is set) and says a change that rounds to nothing at the
+  decimals shown (100.0%) is left blank.
 - A formula showing `#REF!` because the column it reads is hidden says so and
   names the column ("points at Transactions on Worksheet 1 (written F), which
   is hidden"), instead of blaming rows not loaded and suggesting Go to.

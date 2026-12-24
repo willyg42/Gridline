@@ -278,16 +278,17 @@ func flagsText(values []model.PivotExportValue, named []string) string {
 		if flag.Direction == "lower" {
 			better, worse = "below", "above"
 		}
-		band := ""
+		// The band is always named, so a reader can tell why 100.0% has no mark.
+		band := " (no on-plan band)"
 		if flag.Tolerance > 0 {
-			band = fmt.Sprintf(" by more than ±%s%%", strconv.FormatFloat(flag.Tolerance, 'f', -1, 64))
+			band = fmt.Sprintf(" by more than ±%s%% (the on-plan band)", strconv.FormatFloat(flag.Tolerance, 'f', -1, 64))
 		}
 		parts = append(parts, fmt.Sprintf("%s F/U: F (favourable) where it is %s %s%s, U (unfavourable) where %s", name, better, against, band, worse))
 	}
 	if len(parts) == 0 {
 		return ""
 	}
-	return strings.Join(parts, "; ") + "; blank when on plan or no change shows, in a partial period, and on a total that includes one"
+	return strings.Join(parts, "; ") + "; blank when on plan, when the change rounds to nothing at the decimals shown (100.0%), in a partial period, and on a total that includes one"
 }
 
 func firstNonEmpty(values ...string) string {
