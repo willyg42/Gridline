@@ -37,6 +37,10 @@ type calculation struct {
 type table struct {
 	calculations []calculation
 	columns      []model.Column
+	// source names the demo table. fixed holds a small table's rows when it is
+	// not the generated one (see targets.go); such a table is read whole.
+	source model.DataSource
+	fixed  []map[string]any
 	// orderID holds the calculated columns that read the order ID, directly
 	// or through another calculation.
 	orderID map[string]bool
@@ -45,7 +49,27 @@ type table struct {
 }
 
 // plainTable is the table without calculated columns.
-var plainTable = table{columns: Columns}
+var plainTable = table{columns: Columns, source: restaurantSource}
+
+// tableIn is a demo table, by its name ("" is the generated one), as one
+// request sees it, with its calculated columns.
+func tableIn(source string, specs []model.CalculatedColumnSpec) (table, error) {
+	switch {
+	case source == "" || source == restaurantSource.Identifier:
+		return tableFor(specs)
+	case source == targetsSource.Identifier:
+		return tableFrom(targetsTable(), specs)
+	}
+	return table{}, errors.New("unknown demo source")
+}
+
+// rowCount is how many rows the table has.
+func (t table) rowCount() int64 {
+	if t.fixed != nil {
+		return int64(len(t.fixed))
+	}
+	return RowCount
+}
 
 // tableFor reads a request's calculated columns. A formula may use the
 // generated columns, by label or key, and other calculated columns, by name or
@@ -54,9 +78,15 @@ var plainTable = table{columns: Columns}
 // that reads the order ID is, like the order ID, summarized over the first
 // cycle only (see dependsOnOrderID).
 func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
+	return tableFrom(plainTable, specs)
+}
+
+// tableFrom adds a request's calculated columns to a demo table.
+func tableFrom(base table, specs []model.CalculatedColumnSpec) (table, error) {
 	if len(specs) == 0 {
-		return plainTable, nil
+		return base, nil
 	}
+	sourceColumnNamed := base.baseColumnNamed
 	names := make(map[string]int, len(specs)*2)
 	for index, spec := range specs {
 		for _, candidate := range []string{spec.Key, spec.Name} {
@@ -70,7 +100,7 @@ func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 			names[normalized] = index
 		}
 	}
-	result := table{columns: append([]model.Column{}, Columns...), orderID: map[string]bool{}}
+	result := table{columns: append([]model.Column{}, base.columns...), orderID: map[string]bool{}, source: base.source, fixed: base.fixed}
 	done := make([]bool, len(specs))
 	visiting := make([]bool, len(specs))
 	var add func(index int) error
@@ -124,7 +154,15 @@ func tableFor(specs []model.CalculatedColumnSpec) (table, error) {
 
 // row is generated row index with its calculated columns worked out.
 func (t table) row(index int64) map[string]any {
-	row := Row(index)
+	var row map[string]any
+	if t.fixed != nil {
+		row = make(map[string]any, len(t.fixed[index])+len(t.calculations))
+		for key, value := range t.fixed[index] {
+			row[key] = value
+		}
+	} else {
+		row = Row(index)
+	}
 	for _, calculation := range t.calculations {
 		row[calculation.column.Key] = stored(calculation.evaluate(row))
 	}
@@ -153,10 +191,14 @@ func (t table) has(key string) bool {
 	return ok
 }
 
-// sourceColumnNamed finds a generated column by its label or key, ignoring case.
-func sourceColumnNamed(reference string) (model.Column, bool) {
+// baseColumnNamed finds one of the table's own (not calculated) columns by
+// its label or key, ignoring case.
+func (t table) baseColumnNamed(reference string) (model.Column, bool) {
 	reference = strings.TrimSpace(reference)
-	for _, column := range Columns {
+	for _, column := range t.columns {
+		if column.Calculated {
+			continue
+		}
 		if strings.EqualFold(column.Key, reference) || strings.EqualFold(column.Label, reference) {
 			return column, true
 		}

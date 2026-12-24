@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- The demo data has a second table, SALES_TARGETS: each region's monthly target
+  sales and transactions, set near what the region sold. It is small, so its
+  pages are sorted and filtered exactly.
 - Print offers **Fit to one page**: the title, table and charts shrink together
   onto a single page, down to 10%.
 - Double-clicking a column heading's edge fits the column to its heading and

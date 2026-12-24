@@ -238,6 +238,12 @@ happen. Anything else is a finding.
 - The header shows the table, the row count (labelled as exact or not), query
   time and freshness. The count says whether it is the whole table.
 - A new worksheet offers recent and starred tables.
+- The demo database lists RESTAURANT_PERFORMANCE and SALES_TARGETS. Open
+  SALES_TARGETS: 78 rows (six regions by 13 months) with Region, Month, Target
+  sales and Target transactions. Sorting Target sales largest first sorts every
+  row, a Region filter leaves 13, and a pivot by Region sums each region's
+  months. Column statistics on it says "not available on the Sales targets
+  demo table".
 - Changing the page size changes the footer text and the rows loaded.
 
 ### 4.2 Selection and keyboard

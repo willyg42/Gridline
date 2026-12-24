@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The demo provider serves two tables. A demo `table` carries its source and, for a small table, its fixed rows (`internal/demo/targets.go`): `row`, `visitCycle` and `rowCount` read them, so aggregates, pivots and distinct values work unchanged, and `fixedQuery` pages, sorts and filters all of its rows exactly. DEMO.PUBLIC.SALES_TARGETS has one row per region and month, built once from the restaurant table's monthly sales. Column statistics, totals, unique rows, find, lookup, ranking, data edges and export refuse a small table with "not available on the Sales targets demo table". It is the first step toward pivots that compare with a second table.
+
 - The formula bar is shown on pivot sheets (it was hidden by CSS): read-only, filled by `renderPivotSelection`, with the name box set by `pivotCellReference` in `web/app/pivot-selection.js` (the pivot laid out from A1, heading rows first).
 - Print to one page (`pageFitScale` in `web/app/print-model.js`): with Fit to one page, the measured print copy (title, table, charts) is zoomed as one to the printable width and height, with a 10% floor; the setting is saved with the worksheet's page setup.
 - Fit a column by double-clicking its edge (`autoFitColumn` in `web/app/columns-panel.js`, `widthToFit` in `web/app/column-fit.js`): measures the heading and the drawn cells, then sets the width as a hand-set layout width, recorded for undo and saved.

@@ -34,8 +34,8 @@ func (provider Provider) OpenExport(_ context.Context, spec model.QuerySpec, lim
 }
 
 func (Provider) openDemoExport(spec model.QuerySpec, limit int64) (*demoExport, error) {
-	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
-		return nil, errors.New("unknown demo source")
+	if small, err := isSmallTable(spec.Source); err != nil || small {
+		return nil, smallTableError(err)
 	}
 	if spec.Unique {
 		return nil, errors.New("The demo exports source rows only; unique rows export from Snowflake tables")
