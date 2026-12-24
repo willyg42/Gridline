@@ -518,6 +518,22 @@ export function confirmPastePreview() {
 
 export function registerGridEvents() {
 	elements.grid.addEventListener("scroll", onGridScroll, { passive: true });
+	// The rows and columns drawn fit the grid's size: when it grows (a picker or
+	// panel closes, the window is resized) the window is worked out again.
+	// Only a change of at least a row or a narrow column counts (a scrollbar
+	// coming and going does not), and the redraw waits for the next frame.
+	if (typeof ResizeObserver === "function") {
+		let drawn = { width: 0, height: 0 };
+		let pending = false;
+		new ResizeObserver(([entry]) => {
+			const { width, height } = entry.contentRect;
+			if (Math.abs(height - drawn.height) < virtualRowHeight && Math.abs(width - drawn.width) < 40) return;
+			drawn = { width, height };
+			if (pending) return;
+			pending = true;
+			requestAnimationFrame(() => { pending = false; renderVirtualRows(); });
+		}).observe(elements.grid);
+	}
 	elements.grid.addEventListener("keydown", onGridKeydown);
 	elements.grid.addEventListener("copy", onGridCopy);
 	elements.grid.addEventListener("cut", onGridCut);
