@@ -9,6 +9,7 @@ import { formatSummaryNumber, number } from "./format.js";
 import { pointAtActiveCell } from "./grid-a11y.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
+import { renderProtection } from "./protection.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -146,6 +147,7 @@ function clamp(position, size) {
 // (kept inside the pivot if it shrank).
 export function renderPivotSelection() {
 	for (const cell of elements.body.querySelectorAll("td.range-selected, td.active-cell")) cell.classList.remove(...markClasses);
+	renderProtection();
 	if (!pivotShown()) {
 		selection = null;
 		return;
@@ -155,6 +157,7 @@ export function renderPivotSelection() {
 	if (!selection || !size.rows || !size.columns) {
 		selection = null;
 		pointAtActiveCell(null);
+		elements.formula.value = "";
 		elements.selectionSummary.textContent = idleSummary;
 		return;
 	}
@@ -176,8 +179,18 @@ export function renderPivotSelection() {
 	const active = cells[selection.focus.row]?.[selection.focus.column];
 	active?.classList.add("active-cell");
 	pointAtActiveCell(active || null);
+	elements.formula.value = formulaBarText(active);
 	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values)).join("  ·  ");
+}
+
+// formulaBarText is what the formula bar shows for a pivot cell: a value as
+// its number (to 15 significant digits, as other spreadsheets show it), a
+// label or heading as its text.
+export function formulaBarText(cell) {
+	if (!cell) return "";
+	const number = cell.dataset.value === undefined || cell.dataset.value === "" ? Number.NaN : Number(cell.dataset.value);
+	return Number.isFinite(number) ? String(Number(number.toPrecision(15))) : cellText(cell);
 }
 
 function select(anchor, focus = anchor) {
