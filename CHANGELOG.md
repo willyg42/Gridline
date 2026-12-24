@@ -331,6 +331,12 @@ tags.
 
 ### Fixed
 
+- A pivot value's open note past its due date has the red corner a sheet cell's
+  has.
+- Selecting an indented pivot row label, or a pinned column's cell, draws the
+  selection on that cell instead of shifted over the next one.
+- Messages at the bottom of the screen stay long enough to read (4 to 10
+  seconds, by length), and while the pointer rests on them.
 - The On plan within (±%) band is shared by every pivot value compared with the
   same value, so a region no longer reads on plan in its Var % and
   unfavourable in its Attainment.

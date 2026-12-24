@@ -660,6 +660,9 @@ happen. Anything else is a finding.
   target is theirs alone (about 92% attained).
 - Rename a worksheet tab *West review* and export it as Excel: the file's
   first sheet is *West review*, then Provenance.
+- On a Region × month pivot, click an indented month label: the selection
+  box sits on it. Press Shift+F2: a message says notes go on values, and stays
+  while you read it.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
