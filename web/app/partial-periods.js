@@ -52,10 +52,31 @@ export function partialPeriod(value, dimension, spans) {
 	const days = Math.round((dateOf(bounds.last) - dateOf(bounds.first)) / dayMs) + 1;
 	const covered = Math.round((dateOf(to) - dateOf(from)) / dayMs) + 1;
 	const range = from === to ? shortDate(from, true) : `${shortDate(from, from.slice(0, 4) !== to.slice(0, 4))} – ${shortDate(to, true)}`;
-	return { covered, days, text: `Partial ${periodNames[bucket]}: the data covers ${range} only (${covered} of ${days} days), so totals and comparisons for it are not like for like` };
+	return { covered, days, period: periodNames[bucket], range, text: `Partial ${periodNames[bucket]}: the data covers ${range} only (${covered} of ${days} days), so totals and comparisons for it are not like for like` };
 }
 
 // partialSteps are the partial periods among a pivot path's values.
 export function partialSteps(path, spans) {
 	return (path || []).map((step) => partialPeriod(step.value, step.dimension, spans)).filter(Boolean);
+}
+
+// drawnPartials are the partial periods among the other periods a value was
+// worked out from (the weeks of a moving average, last year's week, the week
+// before), each once.
+export function drawnPartials(lines, spans) {
+	const seen = new Map();
+	for (const line of lines || []) {
+		for (const note of partialSteps(line?.path, spans)) if (!seen.has(note.range + note.period)) seen.set(note.range + note.period, note);
+	}
+	return [...seen.values()];
+}
+
+// drawnPartialText says which partial periods a value drew on: "Worked out
+// from a partial week (Oct 26 – Oct 27, 2026: 2 of 7 days), so it is not like
+// for like with values from whole weeks".
+export function drawnPartialText(notes) {
+	if (!notes.length) return "";
+	const parts = notes.map((note) => `a partial ${note.period} (${note.range}: ${note.covered} of ${note.days} days)`);
+	const periods = [...new Set(notes.map((note) => note.period))].join(" or ");
+	return `Worked out from ${parts.join(" and ")}, so it is not like for like with values from whole ${periods}s`;
 }

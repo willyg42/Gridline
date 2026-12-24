@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { partialPeriod, partialSteps, periodBounds } from "./partial-periods.js";
+import { drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -34,4 +34,14 @@ test("a path's partial periods", () => {
 	const path = [{ dimension: "region", value: "West" }, { dimension: "business_date@month", value: "2026-10-01" }];
 	assert.equal(partialSteps(path, spans).length, 1);
 	assert.deepEqual(partialSteps([{ dimension: "business_date@month", value: "2026-05-01" }], spans), []);
+});
+
+test("a value worked out from a partial period says which, once each", () => {
+	const spans = [{ column: "business_date", first: "2026-10-21", last: "2026-11-30" }];
+	const week = (start) => ({ path: [{ dimension: "region", value: "West" }, { dimension: "business_date@week", value: start }] });
+	const notes = drawnPartials([week("2026-10-19"), week("2026-10-26"), week("2026-10-19")], spans);
+	assert.equal(notes.length, 1, "only the first week is partial, and it is named once");
+	assert.equal(drawnPartialText(notes), "Worked out from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days), so it is not like for like with values from whole weeks");
+	assert.equal(drawnPartialText(drawnPartials([week("2026-11-02")], spans)), "", "whole weeks only");
+	assert.deepEqual(drawnPartials(undefined, spans), []);
 });

@@ -383,6 +383,21 @@ async function openDemoTable(page, baseUrl) {
 	await page.until("$('sourceTableSelect').value.includes('RESTAURANT_PERFORMANCE') && !isOff($('openWorksheetButton'))", "the demo table chosen");
 	await page.eval("$('openWorksheetButton').click(); true");
 	await page.until("dataRows().length > 5 && /\\d/.test($('rowCount').textContent)", "rows and a row count in the grid");
+	await agreeToPivots(page);
+}
+
+// agreeToPivots answers the question a pivot of the billion-row demo asks, as
+// a person who has agreed to it once in this tab would have, so the features
+// that build pivots go straight to them. The pivots feature asks it itself.
+async function agreeToPivots(page) {
+	await page.eval(`(async () => {
+		const { state } = await import('/app/state.js');
+		const key = state.source + '\\u001fPivots';
+		const kept = JSON.parse(sessionStorage.getItem('gridline:scan-approved') || '[]');
+		sessionStorage.setItem('gridline:scan-approved', JSON.stringify([...new Set([...kept, key])]));
+		state.scanApproved?.add(key);
+		return true;
+	})()`);
 }
 
 // ---------------------------------------------------------------------- runner
@@ -486,5 +501,5 @@ async function runSmoke(features) {
 }
 
 export {
-	Page, assert, buildBinary, clearSite, findBrowser, freePort, fresh, helpers, pivotUi, runFeature, runSmoke, sleep, step, waitForHttp,
+	Page, agreeToPivots, assert, buildBinary, clearSite, findBrowser, freePort, fresh, helpers, pivotUi, runFeature, runSmoke, sleep, step, waitForHttp,
 };

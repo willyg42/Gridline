@@ -1,6 +1,6 @@
 // Smoke test: pivots: building, rolling up, filtering, ranking and drilling through.
 // Run on its own with: node scripts/smoke/pivots.mjs
-import { assert, fresh, pivotUi, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "pivots";
 
@@ -9,6 +9,35 @@ export async function run(page, baseUrl) {
 
 	await step("keeps automatic pivot updates off for the steps that apply by hand", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
+	await step("asks before the first pivot of a billion-row table, as other whole-table reads do", async () => {
+		try {
+			// The harness agreed to pivots for the other steps; take that back.
+			await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); return true; })()");
+			const build = `(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`;
+			await page.eval(build);
+			await page.until("$('scanDialog').open", "the question before the pivot");
+			const text = await page.eval("$('scanDialogText').textContent");
+			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers pivots, and changes to them, on this table/.test(text), `the question names the read and what agreeing covers: ${text}`);
+			await page.eval("[...$('scanDialog').querySelectorAll('button')].find((b) => b.value === 'cancel').click(); true");
+			await page.until("!$('scanDialog').open", "the question closed");
+			assert(await page.eval("!$('gridHead').textContent.includes('Region') && !$('pivotPanel').hidden"), "Cancel builds nothing and leaves the panel open");
+			await page.eval("$('applyPivotButton').click(); true");
+			await page.until("$('scanDialog').open", "the question again");
+			await page.eval("$('scanDialogConfirm').click(); true");
+			await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot after Continue");
+			// Changing the pivot does not ask again.
+			await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Column")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+			await page.until("$('gridHead').textContent.includes('Total') && !$('scanDialog').open", "the changed pivot, with no question");
+			assert(!(await page.eval("$('scanDialog').open")), "a pivot already agreed to does not ask");
+			await page.eval("$('exitPivotButton').click(); true");
+			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		} finally {
+			// Whatever happened, the steps after this one build pivots without the question.
+			await page.eval("$('scanDialog').open && $('scanDialog').close(); true");
+			await agreeToPivots(page);
+		}
 	});
 
 	await step("draws a trend in each row across the pivot's columns, as a line or columns", async () => {
@@ -665,6 +694,19 @@ export async function run(page, baseUrl) {
 		assert(quarters[0][1] && quarters.at(-1)[1] && quarters.slice(1, -1).every(([, partial]) => !partial), `only the first and last quarters are partial: ${JSON.stringify(quarters)}`);
 		assert(/^Partial quarter: the data covers .* only \(\d+ of 9\d days\)/.test(quarters.at(-1)[2]), `the last quarter says how much it covers: ${quarters.at(-1)[2]}`);
 		assert(!quarters.some((quarter) => quarter[3].includes("partial")), "the tag is drawn, not part of the text a copy reads");
+		// A change from the quarter before draws on the first, partial quarter in the
+		// second quarter's row, and says so; the quarters after it do not.
+		await page.eval(`(async () => {
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(50);
+			$('pivotValueShowAs').value = 'diffFromPreviousRow'; fire($('pivotValueShowAs'), 'change');
+			$('pivotValueDialog').close(); await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		const drawn = "[...$('gridBody').querySelectorAll('tr')].filter((row) => /^Q\\d \\d{4}/.test(row.querySelector('.pivot-row-label')?.textContent || '')).map((row) => [...row.querySelectorAll('td.pivot-value:not(.pivot-total-cell)')].some((cell) => cell.classList.contains('pivot-partial-drawn')))";
+		await page.until(`${drawn}.length >= 3 && ${drawn}[1] === true`, "the second quarter's change flagged as drawn from a partial quarter");
+		const flags = await page.eval(drawn);
+		assert(!flags[0] && flags.slice(2, -1).every((flag) => !flag), `only the quarter after the partial one is flagged: ${JSON.stringify(flags)}`);
+		const note = await page.eval("[...$('gridBody').querySelectorAll('td.pivot-partial-drawn')][0].getAttribute('aria-description')");
+		assert(/^Worked out from a partial quarter \(.*: \d+ of 9\d days\), so it is not like for like with values from whole quarters$/.test(note), `the note says which quarter: ${note}`);
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -849,6 +891,59 @@ export async function run(page, baseUrl) {
 		await page.eval("$('pivotRelink').click(); true");
 		await page.until(onPivotSheet("Southeast", "$('followBar').hidden"), "the pivot worksheet to follow Worksheet 1's search again");
 		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+	});
+
+	await step("a summary sheet reads a pivot's cells by their address, =Pivot!B2", async () => {
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
+		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		await page.until("$('searchInput').value === '' && dataRows().length > 3 && new Set(dataRows().map((tr) => tr.children[3]?.textContent)).size > 1", "every region again");
+		const tabsBefore = await page.eval("$('sheetTabs').children.length");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && dataRows().length > 3`, "a new pivot worksheet");
+		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden && $('pivotFields').querySelectorAll('.pivot-field').length > 3", "the pivot panel");
+		await page.eval(`(async () => {
+			await wait(200);
+			${pivotUi.field("Region", "Row")};
+			const sales = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales').querySelector('input');
+			if (!sales.checked) sales.click();
+			await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6 && /Net sales/.test($('gridHead').textContent)", "a pivot of net sales by region");
+		const pivot = await page.eval("({ name: $('sheetTabs').lastElementChild.textContent.trim(), first: Number(document.querySelector('#gridBody td.pivot-value').dataset.value), firstLabel: document.querySelector('#gridBody td:not(.row-number)').getAttribute('aria-label') || document.querySelector('#gridBody td:not(.row-number)').textContent.trim(), heading: $('gridHead').querySelectorAll('tr').length })");
+		// A blank sheet beside it.
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.querySelectorAll('#gridHead th .column-label').length > 5 && document.activeElement === $('gridWrap') && $('cellReference').value === 'A1' && !$('formulaValue').readOnly", "a blank sheet, ready to type into");
+		const quoted = `'${pivot.name.replaceAll("'", "''")}'`;
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(80);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(80); return true;
+		})()`);
+		const row = pivot.heading + 1;
+		await enter(0, 0, `=${quoted}!B${row}`);
+		await enter(1, 0, `=${quoted}!A${row}`);
+		await enter(2, 0, `=COUNT(${quoted}!B:B)`);
+		const number = (text) => Number(String(text).replace(/[^\d.-]/g, ""));
+		await page.until(`cellText(0, 0) !== '' && cellText(1, 0) === ${JSON.stringify(pivot.firstLabel)}`, "the pivot's first value and label read from the summary sheet");
+		const read = await page.eval("({ value: cellText(0, 0), count: cellText(2, 0) })");
+		assert(Math.abs(number(read.value) - pivot.first) < 1, `=${pivot.name}!B${row} is the pivot's first value: ${read.value} (${pivot.first})`);
+		assert(number(read.count) >= 7, `COUNT over the pivot's value column counts its values and total: ${read.count}`);
+		// After a reload the pivot has not been drawn: #N/A until its sheet is opened.
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("document.querySelectorAll('#gridHead th .column-label').length > 5 && cellText(1, 0) !== null", "the summary sheet after a reload");
+		await page.until("cellText(0, 0) === '#N/A'", "#N/A before the pivot is drawn");
+		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
+		const summary = await page.eval("[...$('sheetTabs').children].find((t) => t.classList.contains('active')).textContent.trim()");
+		await open(pivot.name);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "the pivot drawn again");
+		await open(summary);
+		await page.until(`cellText(0, 0) !== null && Math.abs(Number(cellText(0, 0).replace(/[^\\d.-]/g, '')) - ${pivot.first}) < 1`, "the value back once the pivot is drawn");
 	});
 
 }

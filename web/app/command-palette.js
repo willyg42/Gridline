@@ -8,7 +8,7 @@ import { isUnavailable, unavailableReason } from "./availability.js";
 import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
 import { showGoToDialog } from "./navigation.js";
 import { showNameManager } from "./name-manager.js";
-import { openNoteEditor } from "./cell-notes.js";
+import { openNoteEditor, openNoteList } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
 import { openValidationDialog, toggleInvalidCircles } from "./validation.js";
 import { removeTrace, showTrace } from "./trace.js";
@@ -35,6 +35,7 @@ const runners = {
 	goTo: () => showGoToDialog(),
 	nameManager: () => showNameManager(),
 	cellNote: () => openNoteEditor(),
+	noteList: () => openNoteList(),
 	pasteSpecial: () => openPasteSpecial(),
 	dataValidation: () => openValidationDialog(),
 	circleInvalid: () => toggleInvalidCircles(true),

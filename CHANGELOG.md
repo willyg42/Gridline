@@ -10,6 +10,35 @@ tags.
 - The demo data has a second table, SALES_TARGETS: each region's monthly target
   sales and transactions, set near what the region sold. It is small, so its
   pages are sorted and filtered exactly.
+- On a table of more than 100 million rows, the first pivot asks **Read the
+  whole table?**, as whole-column totals, column statistics and unique rows
+  already do. One Continue covers that table's pivots and changes to them
+  until the tab is closed.
+- Bar and horizontal bar charts can color their bars by the target line:
+  green at or above it, red below, with a legend and the gap in each bar's
+  hover text.
+- **Waterfall charts**: each pivot row's total steps up or down from the last,
+  joined by connectors, to a Total bar, with signed labels. **First value is
+  the starting balance** draws a bridge, such as budget to actual.
+- Pivot values worked out from a partial period (a change from a partial
+  week, a moving average or running total over one, last year's partial week)
+  are flagged in italics with a dotted underline and say which period.
+- **Waterfall charts**: each pivot row's total steps up or down from the last,
+  joined by connectors, to a Total bar, with signed labels. **First value is
+  the starting balance** draws a bridge, such as budget to actual.
+- **Note owners and status**: a note can name who follows it up and be marked
+  Open or Done (a done note's corner is grey). **All notes…** lists the table's
+  notes with their cells, filtered by status and owner, to go to or mark done.
+- **Views**: save the sort, filters and search on screen under a name and
+  switch between them on one worksheet (up to 20 per table, saved with the
+  workbook). Choosing a view can be undone with Ctrl+Z.
+- A cell formula can read a pivot's cells, `=Pivot!B2` or `=SUM(Pivot!B2:B7)`,
+  addressed as the pivot sheet's name box shows them, to build a summary sheet
+  from a pivot. The values are as last drawn this session; after opening the
+  workbook a reference is #N/A until its pivot sheet has been opened.
+- Line and area charts draw a year of days (up to 400 points), as plain lines
+  where markers would crowd, and a chart's default title names every value it
+  plots.
 - Print offers **Fit to one page**: the title, table and charts shrink together
   onto a single page, down to 10%.
 - Double-clicking a column heading's edge fits the column to its heading and
@@ -218,6 +247,11 @@ tags.
 
 ### Fixed
 
+- A formula naming a quoted sheet with brackets, such as `='Pivot (2)'!B2`, is
+  no longer refused as an unknown function, and words inside quoted text are
+  not read as functions.
+- Chart axis labels close together no longer repeat ("3M 3M 3M"); they take
+  the decimals they need.
 - The formula bar stays on a pivot sheet, read-only, showing the active cell's
   full value, and the name box names the pivot cell (B2 for the first value).
 - Whole-column totals on demo data carry a query ID, so Query history offers
