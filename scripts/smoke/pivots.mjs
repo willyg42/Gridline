@@ -812,34 +812,39 @@ export async function run(page, baseUrl) {
 	});
 
 	await step("a pivot worksheet follows its data worksheet's search until it gets its own", async () => {
-		const search = async (text, rows) => {
+		// A pivot worksheet with no fields shows a prompt, not rows, so on it the
+		// search is read from the query it would build.
+		const prompt = "/Choose fields/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && dataRows().length === 0";
+		const onPivotSheet = (text, more = "true") => `(async () => (await import('/app/state.js')).state.search === '${text}' && $('searchInput').value === '${text}' && ${prompt} && ${more})()`;
+		const search = async (text, onPivot = false) => {
 			await page.eval(`$('searchInput').value = '${text}'; fire($('searchInput'), 'input'); true`);
-			await page.until(`$('searchInput').value === '${text}' && (${rows ? "dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('" + text + "'))" : "dataRows().length > 3"})`, `the ${text || "cleared"} search`);
+			if (onPivot) await page.until(onPivotSheet(text), `the ${text} search, under the prompt`);
+			else await page.until(`$('searchInput').value === '${text}' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('${text}'))`, `the ${text} search`);
 		};
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
-		await search("Midwest", true);
+		await search("Midwest");
 		const tabsBefore = await page.eval("$('sheetTabs').children.length");
 		await page.eval("$('pivotButton').click(); true");
-		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && $('searchInput').value === 'Midwest' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Midwest'))`, "the new pivot worksheet with the data worksheet's search");
+		await page.until(onPivotSheet("Midwest", `$('sheetTabs').children.length === ${tabsBefore + 1}`), "the new pivot worksheet with the data worksheet's search");
 		const pivotName = await page.eval("$('sheetTabs').lastElementChild.textContent.trim()");
 		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
 		await open("Worksheet 1");
 		await page.until("$('pivotBanner').hidden && $('searchInput').value === 'Midwest'", "the data worksheet again");
-		await search("Central", true);
+		await search("Central");
 		await open(pivotName);
-		await page.until("$('searchInput').value === 'Central' && dataRows().length > 3 && dataRows().every((tr) => tr.textContent.includes('Central'))", "the pivot worksheet to take the new search");
+		await page.until(onPivotSheet("Central"), "the pivot worksheet to take the new search");
 		// Its own search ends the link.
 		await search("Northeast", true);
 		await open("Worksheet 1");
 		await page.until("$('searchInput').value === 'Central'", "the data worksheet keeps its own search");
-		await search("Southeast", true);
+		await search("Southeast");
 		await open(pivotName);
-		await page.until("$('searchInput').value === 'Northeast' && dataRows().length > 3", "the pivot worksheet to keep its own search");
+		await page.until(onPivotSheet("Northeast"), "the pivot worksheet to keep its own search");
 		// The bar above the grid offers to follow the data worksheet again.
 		await page.until("!$('followBar').hidden && $('pivotRelink').textContent === 'Follow Worksheet 1 again'", "the bar to offer following Worksheet 1 again");
 		await page.eval("$('pivotRelink').click(); true");
-		await page.until("$('followBar').hidden && $('searchInput').value === 'Southeast' && dataRows().length > 3", "the pivot worksheet to follow Worksheet 1's search again");
+		await page.until(onPivotSheet("Southeast", "$('followBar').hidden"), "the pivot worksheet to follow Worksheet 1's search again");
 		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
 	});
 

@@ -172,6 +172,22 @@ test("nothing is drawn for pivot views or with no page", () => {
 	assert.equal(elements.head.children.length, 0);
 });
 
+test("a pivot worksheet with no fields yet keeps its prompt when the grid is drawn again", () => {
+	setUp();
+	const worksheets = state.worksheets;
+	const active = state.activeWorksheetId;
+	state.worksheets = [{ id: "p1", name: "Pivot", objects: [{ id: "t1", type: "connectedTable", source: "DB.S.T", pivotSheet: true }] }];
+	state.activeWorksheetId = "p1";
+	try {
+		elements.head.replaceChildren();
+		render.renderVirtualRows(true);
+		assert.equal(elements.head.children.length, 0, "the source rows are not drawn over the prompt, as a resize would");
+	} finally {
+		state.worksheets = worksheets;
+		state.activeWorksheetId = active;
+	}
+});
+
 test("drawing again without a change does nothing unless forced", () => {
 	setUp();
 	render.renderVirtualRows(true);
