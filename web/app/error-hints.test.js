@@ -34,3 +34,10 @@ test("every error a formula can produce has an explanation for the cell and the 
 	}
 	assert.equal(errorExplanation("plain"), null);
 });
+
+test("a #REF! from a hidden column names the column instead of blaming rows not loaded", () => {
+	const hint = errorHint("#REF!", { first: 1, last: 250 }, "points at Labor % on Worksheet 1 (written F), which is hidden.");
+	assert.equal(hint, "#REF!: this formula points at Labor % on Worksheet 1 (written F), which is hidden. Show the column again and the formula comes back as it was.");
+	assert.doesNotMatch(hint, /Ctrl\+G/);
+	assert.match(errorHint("#REF!", { first: 1, last: 250 }), /Ctrl\+G/, "without a hidden column the hint is as before");
+});
