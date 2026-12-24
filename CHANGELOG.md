@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Scheduled packs: an Excel scheduled export can hold several views and
+  pivots, a sheet each (Add this view on the schedule), written into one file
+  on each run with a Provenance sheet describing every sheet.
 - Notes can have a due date. An open note past its date reads "Overdue since
   …" when you point at it. The notes list has a Due column, the soonest due
   first, an Overdue filter, and a count of overdue notes.

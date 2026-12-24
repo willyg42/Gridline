@@ -574,6 +574,12 @@ happen. Anything else is a finding.
 - On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
   the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
   cells gives 0.3 and 50321491482.3701, not longer float digits.
+- Pivot Region by Sum of Net sales, File › Scheduled exports…, schedule it as
+  Excel (.xlsx). Change the pivot to Region and Status, open Scheduled
+  exports… again and choose Add this pivot: the row says XLSX, 2 sheets and
+  lists Region and Region, Status. Run now writes one file with sheets Region,
+  Region, Status and Provenance, with money as numbers. A CSV schedule has no
+  Add this view.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

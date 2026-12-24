@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Scheduled Excel packs: a schedule's `sheets` are more export requests written into the same file after `request` (`POST`/`DELETE /api/v1/export-schedules/{id}/sheets`, Excel only, at most 10 sheets). `writeScheduledPack` streams each into its own sheet through `xlsxPack` on one connection and export slot, then writes a Provenance sheet with each sheet's source lines; sheet names are made valid by `xlsxSheetNames`.
 - `measureIdentity` (chart-model.js) leaves out settings at their default (`showAs: "normal"`, `direction: "higher"`), which the workbook does not save, so keys built from a pivot value (colour rules, chart value keys) are the same before and after a reload.
 - Notes keep an optional `due` date (YYYY-MM-DD, validated by `noteDue` and kept by `normalizeNoteShapes`). An open note is overdue after its date, by the browser's local day (`todayISO`). The notes list sorts open notes by due date and filters Overdue.
 - `formatSummaryNumber` (status bar) and `formatTSVValue` (Copy) round non-integer numbers to 15 significant digits, matching the cells; text is never rounded.

@@ -1071,6 +1071,15 @@ desktop app, after **File › Save**, it autosaves to that file.
   elsewhere, or not yet, waits and says so, then runs once you are. Schedule
   from the workbook's main connection; tables on its other connections cannot be
   scheduled yet. The same row limit as **Export all rows** applies.
+- **Scheduled packs.** An Excel schedule can write several views and pivots
+  into one file, a sheet each, such as a Monday pack of the region pivot and
+  the targets behind it. Schedule the first as Excel (.xlsx), then show each
+  other view or pivot and choose **Add this view** (or **Add this pivot**) on
+  the schedule. A pivot's sheet is named for its fields (*Region by Month*), a
+  view's for its worksheet. The list names the sheets in order, and **Remove**
+  takes an added one out. Each run reads every sheet in turn and writes them
+  into one file with a last *Provenance* sheet describing each; if any sheet
+  fails, the run fails and no file is written. A pack holds up to 10 sheets.
 
 Each Snowflake connection keeps its own workbooks, so switching accounts or to
 the demo data never opens worksheets against the wrong tables.

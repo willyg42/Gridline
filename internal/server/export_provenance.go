@@ -27,12 +27,23 @@ type recordedSink interface {
 // exportRecordLines describes what an export was asked for, in plain words. It holds no
 // credentials and no SQL.
 func exportRecordLines(ticket model.ExportTicket, person, version string, format exportFormat, exportedAt time.Time) [][2]string {
-	lines := [][2]string{
+	return append(exportHeaderLines(person, version, format, exportedAt), exportSourceLines(ticket)...)
+}
+
+// exportHeaderLines are who exported the file, when, and how.
+func exportHeaderLines(person, version string, format exportFormat, exportedAt time.Time) [][2]string {
+	return [][2]string{
 		{"Exported by", person},
 		{"Exported at (UTC)", exportedAt.UTC().Format(time.RFC3339)},
 		{"Gridline version", firstNonEmpty(version, "unknown")},
 		{"File type", format.Name},
 	}
+}
+
+// exportSourceLines are what one export read: its table, kind, filters,
+// sort, columns or pivot, and limits.
+func exportSourceLines(ticket model.ExportTicket) [][2]string {
+	var lines [][2]string
 	if ticket.Connection != "" {
 		lines = append(lines, [2]string{"Connection", ticket.Connection})
 	}

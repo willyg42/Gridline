@@ -230,3 +230,105 @@ func TestAScheduleWaitsForItsOwnConnection(t *testing.T) {
 		t.Fatalf("nothing but the schedules file is written: %v", entries)
 	}
 }
+
+func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "Scheduled exports")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), folder))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	pivot := `{"format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Sales"]}`
+	targets := `{"format":"csv","pivot":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region","month@month"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500},"measureNames":["Target sales"]}`
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Monday pack","sheet":"Region pivot","every":"week","weekday":1,"at":"07:00","export":`+pivot+`}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("created: %d %s", created.Code, created.Body)
+	}
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil {
+		t.Fatal(err)
+	}
+	if response := send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/sheets", `{"sheet":"","export":`+targets+`}`); response.Code != http.StatusBadRequest {
+		t.Fatalf("a sheet needs a name: %d %s", response.Code, response.Body)
+	}
+	added := send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/sheets", `{"sheet":"Targets: by month","export":`+targets+`}`)
+	if added.Code != http.StatusOK {
+		t.Fatalf("added: %d %s", added.Code, added.Body)
+	}
+	if err := json.NewDecoder(added.Body).Decode(&schedule); err != nil || len(schedule.Sheets) != 1 || schedule.Sheets[0].Request.Format != "xlsx" {
+		t.Fatalf("the sheet is added as Excel, whatever the file type sent: %+v %v", schedule.Sheets, err)
+	}
+	extra := send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/sheets", `{"sheet":"Spare","export":`+targets+`}`)
+	if extra.Code != http.StatusOK {
+		t.Fatalf("added a spare: %d", extra.Code)
+	}
+	if response := send(http.MethodDelete, "/api/v1/export-schedules/"+schedule.ID+"/sheets/1", ""); response.Code != http.StatusOK {
+		t.Fatalf("the spare is removed: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodDelete, "/api/v1/export-schedules/"+schedule.ID+"/sheets/5", ""); response.Code != http.StatusNotFound {
+		t.Fatalf("a sheet that is not there: %d", response.Code)
+	}
+	csv := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Rows","every":"day","at":"07:00","export":`+targets+`}`)
+	var csvSchedule exportSchedule
+	_ = json.NewDecoder(csv.Body).Decode(&csvSchedule)
+	if response := send(http.MethodPost, "/api/v1/export-schedules/"+csvSchedule.ID+"/sheets", `{"sheet":"More","export":`+targets+`}`); response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "Excel") {
+		t.Fatalf("a CSV file has one sheet: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", ""); response.Code != http.StatusAccepted {
+		t.Fatalf("run now: %d", response.Code)
+	}
+	var ran exportSchedule
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		var listed scheduleList
+		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+			t.Fatal(err)
+		}
+		for _, each := range listed.Schedules {
+			if each.ID == schedule.ID {
+				ran = each
+			}
+		}
+		if ran.LastOutcome != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if ran.LastOutcome != "Written, 2 sheets" || ran.LastRows <= 6 {
+		t.Fatalf("the pack is written with both sheets' rows: %q, %d rows", ran.LastOutcome, ran.LastRows)
+	}
+	data, err := os.ReadFile(filepath.Join(folder, ran.LastFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := sheetsOf(t, data)
+	book := parts["xl/workbook.xml"]
+	// A colon is not allowed in a sheet name, so it is left out.
+	if !strings.Contains(book, `<sheet name="Region pivot" sheetId="1" r:id="rId1"/><sheet name="Targets by month" sheetId="2" r:id="rId2"/><sheet name="Provenance" sheetId="3" r:id="rId3"/>`) {
+		t.Errorf("the workbook lists its sheets in order: %s", book)
+	}
+	if !strings.Contains(parts["xl/worksheets/sheet1.xml"], ">Sales<") || !strings.Contains(parts["xl/worksheets/sheet2.xml"], ">Target sales<") {
+		t.Error("each export is on its own sheet, under its own headings")
+	}
+	provenance := parts["xl/worksheets/sheet3.xml"]
+	if strings.Count(provenance, ">Sheet<") != 2 || !strings.Contains(provenance, "DEMO.PUBLIC.SALES_TARGETS") || !strings.Contains(provenance, demoSource) {
+		t.Errorf("the Provenance sheet describes each sheet: %s", provenance)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
+		t.Fatalf("no temporary file is left: %v", entries)
+	}
+}
+
+func TestPackSheetNamesAreOnesASpreadsheetAccepts(t *testing.T) {
+	names := xlsxSheetNames([]string{"Region: pivot", "region  PIVOT", "", "Provenance", "A very long name that goes past thirty-one characters", "[Targets]/*?"})
+	want := []string{"Region pivot", "region PIVOT (2)", "Sheet 3", "Provenance (2)", "A very long name that goes past", "Targets"}
+	if strings.Join(names, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q", names)
+	}
+}

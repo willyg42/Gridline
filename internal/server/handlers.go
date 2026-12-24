@@ -155,6 +155,8 @@ func (app application) routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/export-schedules", app.handleCreateSchedule)
 	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}", app.handleDeleteSchedule)
 	mux.HandleFunc("POST /api/v1/export-schedules/{id}/run", app.handleRunSchedule)
+	mux.HandleFunc("POST /api/v1/export-schedules/{id}/sheets", app.handleAddScheduleSheet)
+	mux.HandleFunc("DELETE /api/v1/export-schedules/{id}/sheets/{sheet}", app.handleRemoveScheduleSheet)
 	mux.HandleFunc("POST /api/v1/export-schedules/open-folder", app.handleOpenScheduleFolder)
 	mux.HandleFunc("GET /api/v1/export-jobs", app.handleListStagedExports)
 	mux.HandleFunc("GET /api/v1/export-jobs/{id}", app.handleGetStagedExport)

@@ -1038,10 +1038,19 @@ export async function run(page, baseUrl) {
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Run now').click(); true");
 		await page.until("/^Region pack: Written — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
 		assert(/last run .*: Written, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
+		assert(await page.eval("![...$('scheduledExportsList').querySelectorAll('button')].some((b) => /^Add this/.test(b.textContent))"), "a CSV schedule takes no more sheets");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
 		assert(await page.eval("$('scheduledExportsList').children.length === 1 && document.activeElement.textContent === 'Keep' && /Delete this schedule\\?/.test($('scheduledExportsList').textContent)"), "Delete asks first, in the row, with Keep focused");
 		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
 		await page.until("$('scheduledExportsList').children.length === 0 && /Deleted the schedule Region pack/.test($('scheduledExportsStatus').textContent)", "the schedule deleted");
+		// An Excel schedule takes more sheets: the same pivot again is named once.
+		await page.eval("$('scheduleName').value = 'Monday pack'; $('scheduleFormat').value = 'xlsx'; $('scheduleAdd').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 1 && [...$('scheduledExportsList').querySelectorAll('button')].some((b) => b.textContent === 'Add this pivot')", "an Excel schedule offers Add this pivot");
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Add this pivot').click(); true");
+		await page.until("/XLSX, 2 sheets/.test($('scheduledExportsList').textContent) && [...$('scheduledExportsList').querySelectorAll('.schedule-sheets li span')].map((s) => s.textContent).join('|') === 'Region|Region (2)'", "the pack lists its two sheets, named once each");
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete schedule').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 0", "the pack deleted");
 		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

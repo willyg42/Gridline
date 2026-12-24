@@ -11,7 +11,8 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
-import { pivotFileNote, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { dimensionLabel } from "./field-keys.js";
+import { addSheetProblem, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -57,15 +58,72 @@ function scheduleItem(schedule) {
 	line.className = "detail";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value));
 	info.append(name, line);
-	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule)), rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions))];
+	const sheets = packSheets(schedule);
+	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
+	const remove = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, remove));
+	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule))];
+	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
+	actions.push(remove);
 	item.append(info, ...actions);
 	return item;
+}
+
+// sheetList names a pack's sheets in order; each added sheet can be removed.
+function sheetList(schedule, sheets) {
+	const list = document.createElement("ol");
+	list.className = "schedule-sheets";
+	list.setAttribute("aria-label", `Sheets of ${schedule.name}`);
+	for (const sheet of sheets) {
+		const entry = document.createElement("li");
+		const label = document.createElement("span");
+		label.textContent = sheet.name;
+		entry.append(label);
+		if (sheet.index >= 0) entry.append(rowAction("Remove", `Take the sheet ${sheet.name} out of ${schedule.name}`, () => removeSheet(schedule, sheet)));
+		list.append(entry);
+	}
+	return list;
+}
+
+// addSheetAction adds the view or pivot showing to an Excel schedule as one
+// more sheet, for a pack such as a pivot and the views behind it.
+function addSheetAction(schedule) {
+	const pivot = Boolean(state.pivotResult && pivotActive());
+	const button = rowAction(pivot ? "Add this pivot" : "Add this view", `Add the ${pivot ? "pivot" : "view"} showing to ${schedule.name} as one more sheet`, () => addSheet(schedule));
+	const problem = !state.page || isBlankSheetSource(state.source) ? "Open a Snowflake table to add it" : addSheetProblem(schedule);
+	if (problem) {
+		button.disabled = true;
+		button.title = problem;
+	}
+	return button;
+}
+
+// sheetLabel names the sheet of what is showing: a pivot by its fields, a
+// view as its file would be named.
+function sheetLabel() {
+	if (!(state.pivotResult && pivotActive())) return exportLabel();
+	const label = (keys) => (keys || []).map((key) => dimensionLabel(state.availableColumns, key));
+	return pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
+}
+
+async function addSheet(schedule) {
+	const definition = await currentExportDefinition("xlsx");
+	if (!definition) return;
+	const sheet = uniqueSheetName(sheetLabel(), schedule);
+	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: definition }) });
+	await refresh();
+	setStatus(`Added ${sheet} to ${saved.name} as sheet ${packSheets(saved).length}. Each run writes every sheet into one Excel file.`);
+}
+
+async function removeSheet(schedule, sheet) {
+	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets/${sheet.index}`, { method: "DELETE" });
+	await refresh();
+	setStatus(`Took ${sheet.name} out of ${saved.name}. Files already written keep it.`);
 }
 
 // askRemove asks in the schedule's own row before deleting it: the row says
 // what goes and what stays, with Delete schedule and Keep (focused, as the
 // safe choice). Keep, or Escape, puts the row back as it was.
-function askRemove(schedule, item, line, actions) {
+function askRemove(schedule, item, line, actions, remove) {
 	const detail = line.textContent;
 	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
 	const restore = () => {
@@ -73,7 +131,7 @@ function askRemove(schedule, item, line, actions) {
 		confirm.remove();
 		keep.remove();
 		item.append(...actions);
-		actions[1].focus();
+		remove.focus();
 	};
 	const confirm = rowAction("Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule));
 	confirm.classList.add("danger");
@@ -173,6 +231,8 @@ function syncForm() {
 		: pivotShowing
 			? `Every cell of this pivot, with its layout and filters, one line per row and column. Each run reads the table as it is then. ${pivotNote()}`.trim()
 			: "Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then.";
+	// A pack is several views in one Excel file, added one by one.
+	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
 	elements.scheduleAdd.disabled = blank;
 }
 
@@ -188,7 +248,7 @@ async function add(event) {
 	if (!definition) return;
 	elements.scheduleAdd.disabled = true;
 	try {
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(scheduleBody(form, definition)) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(scheduleBody(form, definition, sheetLabel())) });
 		await refresh();
 		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.`);
 	} catch (error) {

@@ -89,8 +89,8 @@ improvement-plan steps when it is next.
   are still to come.
 - **Asynchronous delivery.** Staged exports written by Snowflake to a controlled
   stage, with progress, expiry, per-person download authorization and audit.
-  Under way: on a local run, scheduled exports write a view or pivot to a
-  folder at a time of day. Delivery to people from a hosted deployment (mail,
+  Under way: on a local run, scheduled exports write a view or pivot, or an
+  Excel pack of several, to a folder at a time of day. Delivery to people from a hosted deployment (mail,
   a shared stage) needs its own authorization and is still to come.
 - **Controlled writeback.** Annotations and proposed changes in separate
   controlled tables with validation, approvals, concurrency checks and history.
