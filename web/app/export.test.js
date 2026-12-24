@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportDefinition, exportHeading, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportDefinition, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -64,4 +64,9 @@ test("the export record note lines up its items and is named for the export", ()
 	assert.equal(exportRecordFileName("Sales.csv"), "Sales-record.txt");
 	assert.equal(exportRecordFileName("Sales.parquet"), "Sales-record.txt");
 	assert.equal(exportRecordFileName(""), "export-record.txt");
+});
+
+test("an Excel file of a pivot is laid out with the pivot's own totals", () => {
+	assert.equal(exportLayout({ subtotals: true, grandTotalRow: true, grandTotalColumn: true, subtotalsAt: "top" }), null, "as usual, nothing is sent");
+	assert.deepEqual(exportLayout({ subtotals: false, grandTotalRow: true, grandTotalColumn: false, subtotalsAt: "bottom" }), { hideSubtotals: true, hideGrandTotalColumn: true, subtotalsAt: "bottom" });
 });

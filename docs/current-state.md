@@ -4,6 +4,10 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Excel pivot exports and pack sheets are laid out as the pivot is shown, with
+  subtotal, grand total and total-column lines read from the warehouse for
+  each level (bounded by the pivot's 5,000-cell limit; larger pivots fall back
+  to one line per cell). CSV, TSV, JSON Lines and Parquet stay one line per cell.
 - Conditional aggregates over another worksheet's table columns are pushed
   down to Snowflake through a query session of that worksheet's own definition.
 - Exports round computed money to four decimals in every format.

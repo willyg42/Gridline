@@ -127,6 +127,18 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 		stream, err := exporter.OpenExport(ctx, ticket.Spec, ticket.RowLimit)
 		return stream, nil, err
 	}
+	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket)
+	if err != nil {
+		return nil, nil, err
+	}
+	stream, more, err := app.openPivotLines(ctx, provider, ticket)
+	return stream, append(notes, more...), err
+}
+
+// foldWholePeriods turns "leave out partial periods" into filters on the
+// pivot (and on a compared table, by its own date), worked out from the data
+// as it is now, so every summary of one file covers the same periods.
+func (app application) foldWholePeriods(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportTicket, [][2]string, error) {
 	spec := *ticket.Pivot
 	var compare *model.PivotSpec
 	if ticket.PivotOptions.Compare != nil {
@@ -137,26 +149,38 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 	if ticket.PivotOptions.WholePeriods {
 		periods, err := wholePeriodsOf(ctx, provider, spec)
 		if err != nil {
-			return nil, nil, err
+			return ticket, nil, err
 		}
 		if periods.None {
-			return nil, nil, fmt.Errorf("%w: the data covers no whole %s", errNoWholePeriod, periods.Period)
+			return ticket, nil, fmt.Errorf("%w: the data covers no whole %s", errNoWholePeriod, periods.Period)
 		}
 		spec.PivotFilters = append(append([]model.Filter(nil), spec.PivotFilters...), periods.Filters()...)
 		if err := model.ValidatePivotSpec(&spec); err != nil {
-			return nil, nil, err
+			return ticket, nil, err
 		}
 		notes = append(notes, [2]string{"Partial periods", wholePeriodsText(periods)})
 		if compare != nil {
 			// The compared table covers the same whole periods, by its own date.
 			compare.PivotFilters = append(append([]model.Filter(nil), compare.PivotFilters...), comparedFilters(spec, *compare, periods.Filters())...)
 			if err := model.ValidatePivotSpec(compare); err != nil {
-				return nil, nil, err
+				return ticket, nil, err
 			}
 		}
 	}
+	ticket.Pivot = &spec
+	ticket.PivotOptions.Compare = compare
+	ticket.PivotOptions.WholePeriods = false
+	return ticket, notes, nil
+}
+
+// openPivotLines streams a pivot's cells, one line per combination of its
+// row and column fields, with its value columns as shown and any compared
+// table's values beside them.
+func (app application) openPivotLines(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportStream, [][2]string, error) {
+	spec := *ticket.Pivot
+	var notes [][2]string
 	var compared *comparedCells
-	if compare != nil {
+	if compare := ticket.PivotOptions.Compare; compare != nil {
 		var err error
 		if compared, err = app.readComparedCells(ctx, provider, *compare); err != nil {
 			return nil, nil, err

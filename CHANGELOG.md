@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- An Excel export of a pivot, and a pivot's sheet in a scheduled pack, is laid
+  out as the pivot is shown: row fields down the side, column fields across, a
+  bold Total row for each outer group, a Grand total row and a Total column,
+  each worked out by the warehouse for its group, with months and years as
+  dates shown as months and years. Text files keep one line per cell.
 - SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS can total another
   worksheet's table by whole columns (`'Worksheet 1'!E:E`), worked out in
   Snowflake in that worksheet's filters and search, behind the large-table

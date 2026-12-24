@@ -26,6 +26,10 @@ type PivotExportOptions struct {
 	// that table's names. Its summaries follow the pivot's in the numbering
 	// Values use, so a value can be a % of a target.
 	Compare *PivotSpec `json:"compare,omitempty"`
+	// Layout is how an Excel file lays the pivot out, as it is shown: which
+	// totals it has and where its subtotals sit. Text files have one line
+	// per cell.
+	Layout PivotExportLayout `json:"layout,omitzero"`
 }
 
 // Summaries is how many summaries Values may name: the pivot's, then the
@@ -110,6 +114,15 @@ func validFormatCode(code string) bool {
 	return true
 }
 
+// PivotExportLayout is the pivot's layout switches, each off unless sent: a
+// pivot shows its subtotals and grand totals, subtotals over their group.
+type PivotExportLayout struct {
+	HideSubtotals        bool   `json:"hideSubtotals,omitempty"`
+	HideGrandTotalRow    bool   `json:"hideGrandTotalRow,omitempty"`
+	HideGrandTotalColumn bool   `json:"hideGrandTotalColumn,omitempty"`
+	SubtotalsAt          string `json:"subtotalsAt,omitempty"`
+}
+
 // MaximumPivotExportValues bounds the value columns of one export.
 const MaximumPivotExportValues = 24
 
@@ -127,6 +140,9 @@ var ExportedShowAsKinds = map[string]string{
 // `measures` summaries (its own and a compared table's), and trims the value
 // names.
 func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error {
+	if at := options.Layout.SubtotalsAt; at != "" && at != "top" && at != "bottom" {
+		return errors.New("subtotals sit at the top or the bottom of their group")
+	}
 	if len(options.Values) > MaximumPivotExportValues {
 		return fmt.Errorf("an export can have at most %d value columns", MaximumPivotExportValues)
 	}

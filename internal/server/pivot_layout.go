@@ -1,0 +1,518 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/willyg42/gridline/internal/model"
+)
+
+// An Excel file of a pivot is laid out as the pivot is shown: its row fields
+// down the side (each in a column of its own, the outer labels repeated so the
+// sheet filters), its column fields across, a subtotal over (or under) each outer group,
+// a grand total row and a total column, the totals in bold. Each subtotal is
+// the warehouse's own summary of that group, so an average or a distinct count
+// is right, and a value shown as a % of a target is the group's % of its
+// target. Text files keep one line per cell, for other programs.
+//
+// The pivot is read once per level of totals: its cells, then the same pivot
+// by fewer fields. Every level is bounded as the pivot on screen is; a pivot
+// past that bound is written one line per cell instead, and the file's
+// record says so.
+
+// maximumLaidOutCells bounds the cells of a laid-out pivot: the grid's own.
+const maximumLaidOutCells = model.MaximumPivotLeafCells
+
+// totalCell marks a value of a subtotal or total line, written in bold.
+type totalCell struct{ value any }
+
+// pivotLines are one level of a pivot read in full: for each line, its row
+// and column labels and its values.
+type pivotLines struct {
+	columns []model.ExportColumn
+	lines   [][]any
+}
+
+// openExportStream opens what a ticket exports, in the shape its format
+// writes: a laid-out pivot for an Excel file, lines otherwise.
+func (app application) openExportStream(ctx context.Context, provider any, ticket model.ExportTicket, format string) (model.ExportStream, [][2]string, error) {
+	if format != "xlsx" || ticket.Pivot == nil {
+		return app.openTicketStream(ctx, provider, ticket)
+	}
+	ticket, notes, err := app.foldWholePeriods(ctx, provider, ticket)
+	if err != nil {
+		return nil, nil, err
+	}
+	laid, more, err := app.layOutPivot(ctx, provider, ticket)
+	if err != nil {
+		return nil, nil, err
+	}
+	if laid != nil {
+		return laid, append(notes, more...), nil
+	}
+	stream, more, err := app.openPivotLines(ctx, provider, ticket)
+	if err != nil {
+		return nil, nil, err
+	}
+	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
+	return stream, append(notes, more...), nil
+}
+
+// levelTicket is the ticket of the pivot by its first `rows` row fields and,
+// when `columns`, all its column fields: the same on a compared table, whose
+// fields are the pivot's, in the same order.
+func levelTicket(ticket model.ExportTicket, rows int, columns bool) model.ExportTicket {
+	trim := func(spec model.PivotSpec) model.PivotSpec {
+		spec.Rows = append([]string(nil), spec.Rows[:min(rows, len(spec.Rows))]...)
+		if !columns {
+			spec.Columns = nil
+		}
+		// A ranking rule picks rows of the full pivot; its totals are of what it kept.
+		if rows < len(ticket.Pivot.Rows) {
+			spec.RowRule = nil
+		}
+		return spec
+	}
+	level := ticket
+	spec := trim(*ticket.Pivot)
+	level.Pivot = &spec
+	if ticket.PivotOptions.Compare != nil {
+		compare := trim(*ticket.PivotOptions.Compare)
+		level.PivotOptions.Compare = &compare
+	}
+	level.RowLimit = maximumLaidOutCells + 1
+	return level
+}
+
+// readLevel reads one level of the pivot in full, or reports it too large.
+// The level with no fields at all, the grand total, is read as the pivot's
+// own grand total, since a pivot needs a field.
+func (app application) readLevel(ctx context.Context, provider any, ticket model.ExportTicket, grand model.ExportTicket) (*pivotLines, [][2]string, string, bool, error) {
+	if len(ticket.Pivot.Rows)+len(ticket.Pivot.Columns) == 0 {
+		lines, err := app.readGrandLine(ctx, grand)
+		return lines, nil, "", err == nil, err
+	}
+	stream, notes, err := app.openPivotLines(ctx, provider, ticket)
+	if err != nil {
+		return nil, nil, "", false, err
+	}
+	defer stream.Close()
+	read := &pivotLines{columns: stream.Columns()}
+	for {
+		row, ok, err := stream.Next()
+		if err != nil {
+			return nil, nil, "", false, err
+		}
+		if !ok {
+			break
+		}
+		if len(read.lines) >= maximumLaidOutCells {
+			return nil, nil, "", false, nil
+		}
+		read.lines = append(read.lines, append([]any(nil), row...))
+	}
+	if stream.Truncated() {
+		return nil, nil, "", false, nil
+	}
+	return read, notes, stream.QueryID(), true, nil
+}
+
+// layOutPivot builds the laid-out sheet, or gives nil when the pivot is too
+// large to lay out.
+func (app application) layOutPivot(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportStream, [][2]string, error) {
+	rowFields, columnFields := ticket.Pivot.Rows, ticket.Pivot.Columns
+	layout := ticket.PivotOptions.Layout
+	hasColumns := len(columnFields) > 0
+	type levelKey struct {
+		rows    int
+		columns bool
+	}
+	levels := map[levelKey]*pivotLines{}
+	var notes [][2]string
+	var queryID string
+	read := func(rows int, columns bool) (bool, error) {
+		lines, more, id, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket)
+		if err != nil || !ok {
+			return ok, err
+		}
+		levels[levelKey{rows, columns}] = lines
+		if rows == len(rowFields) && columns == hasColumns {
+			notes, queryID = more, id
+		}
+		return true, nil
+	}
+	wanted := []levelKey{{len(rowFields), hasColumns}}
+	if !layout.HideSubtotals {
+		for depth := 1; depth < len(rowFields); depth++ {
+			wanted = append(wanted, levelKey{depth, hasColumns})
+			if hasColumns && !layout.HideGrandTotalColumn {
+				wanted = append(wanted, levelKey{depth, false})
+			}
+		}
+	}
+	if hasColumns && !layout.HideGrandTotalColumn {
+		wanted = append(wanted, levelKey{len(rowFields), false})
+	}
+	if !layout.HideGrandTotalRow && len(rowFields) > 0 {
+		wanted = append(wanted, levelKey{0, hasColumns})
+		if hasColumns && !layout.HideGrandTotalColumn {
+			wanted = append(wanted, levelKey{0, false})
+		}
+	}
+	for _, level := range wanted {
+		if ok, err := read(level.rows, level.columns); err != nil || !ok {
+			return nil, nil, err
+		}
+	}
+	leaf := levels[wanted[0]]
+	values := len(leaf.columns) - len(rowFields) - len(columnFields)
+	if values < 0 {
+		return nil, nil, fmt.Errorf("a pivot export line is shorter than its fields")
+	}
+	laid := buildLayout(ticket, levels[wanted[0]], func(rows int, columns bool) *pivotLines { return levels[levelKey{rows, columns}] }, values)
+	laid.QueryText = queryID
+	return laid, notes, nil
+}
+
+// readGrandLine is the pivot's grand total as one line of its value columns,
+// with a compared table's grand total beside it, shown as the pivot shows it.
+func (app application) readGrandLine(ctx context.Context, ticket model.ExportTicket) (*pivotLines, error) {
+	grandOf := func(spec model.PivotSpec) ([]model.ExportColumn, []any, error) {
+		spec.Limit = 1
+		result, err := app.pivot(ctx, spec)
+		if err != nil {
+			return nil, nil, err
+		}
+		grand := result.GrandTotal
+		columns := make([]model.ExportColumn, len(grand.Columns))
+		values := make([]any, len(grand.Columns))
+		for index, column := range grand.Columns {
+			columns[index] = model.ExportColumn{Header: column.Label, Type: column.Type}
+			if len(grand.Rows) > 0 {
+				values[index] = grand.Rows[0][column.Key]
+			}
+		}
+		return columns, values, nil
+	}
+	columns, values, err := grandOf(*ticket.Pivot)
+	if err != nil {
+		return nil, err
+	}
+	var stream model.ExportStream = &model.SliceExportStream{Header: columns, Rows: [][]any{values}}
+	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(ticket.Pivot.Measures))
+	if compare := ticket.PivotOptions.Compare; compare != nil {
+		comparedColumns, comparedValues, err := grandOf(*compare)
+		if err != nil {
+			return nil, err
+		}
+		cells := &comparedCells{columns: comparedColumns, byFields: map[string]int{fieldsKey(nil): 0}, lines: [][]any{comparedValues}, used: []bool{false}}
+		if stream, err = withComparedCells(stream, cells, len(ticket.Pivot.Measures)); err != nil {
+			return nil, err
+		}
+	}
+	stream = withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(*ticket.Pivot))
+	row, ok, err := stream.Next()
+	if err != nil || !ok {
+		return &pivotLines{columns: stream.Columns()}, err
+	}
+	return &pivotLines{columns: stream.Columns(), lines: [][]any{append([]any(nil), row...)}}, nil
+}
+
+// labelKey identifies a tuple of labels.
+func labelKey(labels []any) string {
+	var builder strings.Builder
+	for _, label := range labels {
+		fmt.Fprintf(&builder, "%v\u001f", label)
+	}
+	return builder.String()
+}
+
+// rowGroup is one row of the pivot's side: a group of the first fields, with
+// the groups under it.
+type rowGroup struct {
+	labels   []any
+	children []*rowGroup
+	index    map[string]*rowGroup
+}
+
+func (group *rowGroup) child(labels []any) *rowGroup {
+	key := labelKey(labels)
+	if found, ok := group.index[key]; ok {
+		return found
+	}
+	child := &rowGroup{labels: labels, index: map[string]*rowGroup{}}
+	group.index[key] = child
+	group.children = append(group.children, child)
+	return child
+}
+
+// compareLabels orders labels as the pivot does: by value, a missing one last.
+func compareLabels(left, right any) int {
+	if left == nil || right == nil {
+		switch {
+		case left == nil && right == nil:
+			return 0
+		case left == nil:
+			return 1
+		default:
+			return -1
+		}
+	}
+	if a, ok := numericValue(left); ok {
+		if b, ok := numericValue(right); ok {
+			switch {
+			case a < b:
+				return -1
+			case a > b:
+				return 1
+			}
+			return 0
+		}
+	}
+	return strings.Compare(strings.ToLower(csvValue(left)), strings.ToLower(csvValue(right)))
+}
+
+func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bool) *pivotLines, values int) *model.SliceExportStream {
+	rowFields, columnFields := ticket.Pivot.Rows, ticket.Pivot.Columns
+	layout := ticket.PivotOptions.Layout
+	rowCount, columnCount := len(rowFields), len(columnFields)
+	hasColumns := columnCount > 0
+	totalColumn := hasColumns && !layout.HideGrandTotalColumn
+	ranked := ticket.Pivot.RowRule != nil
+
+	// The side: every row of the cells, grouped by its outer fields.
+	root := &rowGroup{index: map[string]*rowGroup{}}
+	var columnTuples [][]any
+	seenColumns := map[string]bool{}
+	for _, line := range leaf.lines {
+		group := root
+		for depth := 1; depth <= rowCount; depth++ {
+			group = group.child(line[:depth])
+		}
+		tuple := line[rowCount : rowCount+columnCount]
+		if key := labelKey(tuple); hasColumns && !seenColumns[key] {
+			seenColumns[key] = true
+			columnTuples = append(columnTuples, tuple)
+		}
+	}
+	// Labels in order, as the pivot sorts them; a ranked pivot keeps its rank.
+	var order func(group *rowGroup)
+	order = func(group *rowGroup) {
+		if !ranked {
+			sort.SliceStable(group.children, func(i, j int) bool {
+				last := len(group.children[i].labels) - 1
+				return compareLabels(group.children[i].labels[last], group.children[j].labels[last]) < 0
+			})
+		}
+		for _, child := range group.children {
+			order(child)
+		}
+	}
+	order(root)
+	sort.SliceStable(columnTuples, func(i, j int) bool {
+		for index := range columnTuples[i] {
+			if c := compareLabels(columnTuples[i][index], columnTuples[j][index]); c != 0 {
+				return c < 0
+			}
+		}
+		return false
+	})
+
+	// Values by line: the rows' labels, the columns' labels.
+	type cellsKey struct{ rows, columns string }
+	index := func(lines *pivotLines, rows int, columns bool) map[cellsKey][]any {
+		cells := map[cellsKey][]any{}
+		if lines == nil {
+			return cells
+		}
+		for _, line := range lines.lines {
+			columnLabels := ""
+			if columns {
+				columnLabels = labelKey(line[rows : rows+columnCount])
+			}
+			start := rows
+			if columns {
+				start += columnCount
+			}
+			cells[cellsKey{labelKey(line[:rows]), columnLabels}] = line[start : start+values]
+		}
+		return cells
+	}
+	byColumns := map[int]map[cellsKey][]any{}
+	byRow := map[int]map[cellsKey][]any{}
+	for depth := 0; depth <= rowCount; depth++ {
+		byColumns[depth] = index(level(depth, hasColumns), depth, hasColumns)
+		if totalColumn {
+			byRow[depth] = index(level(depth, false), depth, false)
+		}
+	}
+
+	// The header: the row fields, then a column for each value under each
+	// column, then the totals.
+	valueColumns := leaf.columns[rowCount+columnCount:]
+	var header []model.ExportColumn
+	for index := 0; index < rowCount; index++ {
+		header = append(header, labelColumn(leaf.columns[index], rowFields[index]))
+	}
+	named := func(prefix string, value model.ExportColumn) model.ExportColumn {
+		if values > 1 || prefix == "" {
+			if prefix != "" {
+				value.Header = prefix + " · " + value.Header
+			}
+		} else {
+			value.Header = prefix
+		}
+		return value
+	}
+	if hasColumns {
+		for _, tuple := range columnTuples {
+			parts := make([]string, len(tuple))
+			for index, label := range tuple {
+				parts[index] = periodLabel(label, columnFields[index])
+			}
+			for _, value := range valueColumns {
+				header = append(header, named(strings.Join(parts, " · "), value))
+			}
+		}
+		if totalColumn {
+			for _, value := range valueColumns {
+				header = append(header, named("Total", value))
+			}
+		}
+	} else {
+		header = append(header, valueColumns...)
+	}
+
+	var rows [][]any
+	line := func(labels []any, depth int, total bool) {
+		row := make([]any, len(header))
+		mark := func(value any) any {
+			if total && value != nil {
+				return totalCell{value}
+			}
+			return value
+		}
+		for index := 0; index < rowCount && index < len(labels); index++ {
+			row[index] = mark(labelValue(labels[index], rowFields[index]))
+		}
+		switch {
+		case depth == 0 && rowCount > 0:
+			row[0] = totalCell{"Grand total"}
+		case total && depth < rowCount:
+			row[depth] = totalCell{"Total"}
+		}
+		at := rowCount
+		key := labelKey(labels[:depth])
+		if hasColumns {
+			for _, tuple := range columnTuples {
+				cells := byColumns[depth][cellsKey{key, labelKey(tuple)}]
+				for index := 0; index < values; index++ {
+					if cells != nil {
+						row[at] = mark(cells[index])
+					}
+					at++
+				}
+			}
+			if totalColumn {
+				cells := byRow[depth][cellsKey{key, ""}]
+				for index := 0; index < values; index++ {
+					if cells != nil {
+						row[at] = totalCell{cells[index]}
+						if cells[index] == nil {
+							row[at] = nil
+						}
+					}
+					at++
+				}
+			}
+		} else {
+			cells := byColumns[depth][cellsKey{key, ""}]
+			for index := 0; index < values && cells != nil; index++ {
+				row[at+index] = mark(cells[index])
+			}
+		}
+		rows = append(rows, row)
+	}
+	var walk func(group *rowGroup, depth int)
+	walk = func(group *rowGroup, depth int) {
+		for _, child := range group.children {
+			if depth+1 == rowCount {
+				line(child.labels, rowCount, false)
+				continue
+			}
+			subtotal := !layout.HideSubtotals
+			// As the grid shows them: over their group unless asked for under it.
+			if subtotal && layout.SubtotalsAt != "bottom" {
+				line(child.labels, depth+1, true)
+			}
+			walk(child, depth+1)
+			if subtotal && layout.SubtotalsAt == "bottom" {
+				line(child.labels, depth+1, true)
+			}
+		}
+	}
+	if rowCount == 0 {
+		line(nil, 0, false)
+	} else {
+		walk(root, 0)
+		if !layout.HideGrandTotalRow {
+			line(nil, 0, true)
+		}
+	}
+	return &model.SliceExportStream{Header: header, Rows: rows}
+}
+
+// labelColumn is the column of a row field's labels: a date field grouped by
+// day, week, month or year holds dates shown as the pivot shows them; other
+// groupings, such as quarters, hold their names.
+func labelColumn(column model.ExportColumn, field string) model.ExportColumn {
+	_, bucket := model.SplitDimension(field)
+	switch bucket {
+	case "day", "week":
+		return model.ExportColumn{Header: column.Header, Type: "date", Format: "yyyy-mm-dd"}
+	case "month":
+		return model.ExportColumn{Header: column.Header, Type: "date", Format: "mmm yyyy"}
+	case "year":
+		return model.ExportColumn{Header: column.Header, Type: "date", Format: "yyyy"}
+	case "":
+		return column
+	}
+	return model.ExportColumn{Header: column.Header, Type: "text"}
+}
+
+// labelValue is a row label as its column holds it.
+func labelValue(label any, field string) any {
+	_, bucket := model.SplitDimension(field)
+	if bucket == "" || bucket == "day" || bucket == "week" || bucket == "month" || bucket == "year" {
+		return label
+	}
+	return periodLabel(label, field)
+}
+
+// periodLabel is a label as the pivot writes it: "May 2026", "Q2 2026",
+// "2026", or as it is.
+func periodLabel(label any, field string) string {
+	if label == nil {
+		return "(blank)"
+	}
+	_, bucket := model.SplitDimension(field)
+	text := csvValue(label)
+	day, err := time.Parse("2006-01-02", text[:min(10, len(text))])
+	if err != nil {
+		return text
+	}
+	switch bucket {
+	case "month":
+		return day.Format("Jan 2006")
+	case "quarter":
+		return fmt.Sprintf("Q%d %d", (int(day.Month())-1)/3+1, day.Year())
+	case "year":
+		return day.Format("2006")
+	case "day", "week":
+		return day.Format("2006-01-02")
+	}
+	return text
+}
