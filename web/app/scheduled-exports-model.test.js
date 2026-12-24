@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, cadenceText, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, cadenceText, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -67,4 +67,11 @@ test("an added sheet is named for what it shows, and named once in the pack", ()
 	const pack = { name: "Monday pack", sheet: "Region", sheets: [{ name: "region (2)" }] };
 	assert.equal(uniqueSheetName("Region", pack), "Region (3)");
 	assert.equal(uniqueSheetName("Targets", pack), "Targets");
+});
+
+test("a pack's sheet is named as its worksheet tab, unless the tab has its starting name", () => {
+	assert.equal(packSheetName("Monday sales", "Region by Month"), "Monday sales");
+	assert.equal(packSheetName("Worksheet 2", "Region by Month"), "Region by Month");
+	assert.equal(packSheetName("Pivot", "Region by Month"), "Region by Month");
+	assert.equal(packSheetName("  ", "Orders"), "Orders");
 });
