@@ -274,8 +274,31 @@ function otherSheetRow(entry, sheet) {
 	goTo.title = `Opens ${entry.sheetName}, then goes to the note`;
 	goTo.addEventListener("click", () => goToNoteOnSheet(entry.sheetId, entry.key));
 	actionsCell.append(goTo);
+	if (note && sheet?.table) {
+		const toggle = document.createElement("button");
+		toggle.type = "button";
+		toggle.className = "name-manager-pick note-list-toggle";
+		toggle.textContent = entry.status === "done" ? "Reopen" : "Mark done";
+		toggle.addEventListener("click", () => toggleOtherSheetNote(sheet, entry.key));
+		actionsCell.append(toggle);
+	}
 	row.append(actionsCell);
 	return row;
+}
+
+// toggleOtherSheetNote marks a note on another worksheet done, or reopens it,
+// without leaving this one: the list's Reopen (or Mark done) reverses it.
+function toggleOtherSheetNote(sheet, key) {
+	const table = sheet.table;
+	const note = (table.runtime?.notes || table.notes || {})[key];
+	if (!noteText(note)) return;
+	const done = noteStatus(note) !== "done";
+	const next = { ...(typeof note === "object" ? note : {}), text: noteText(note), owner: noteOwner(note), status: done ? "done" : "open" };
+	table.notes = { ...(table.notes || {}), [key]: next };
+	if (table.runtime?.notes) table.runtime.notes = { ...table.runtime.notes, [key]: next };
+	actions.persistWorkbook();
+	showToast(done ? `Note on ${sheet.name} marked done` : `Note on ${sheet.name} reopened`);
+	renderNoteList();
 }
 
 // goToNoteOnSheet opens a worksheet and, once its rows are read, goes to one
