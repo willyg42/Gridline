@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Filter-aware scan question (`scanConfirmation` in `web/app/scan-rules.js`, `questionFor` in `web/app/scan-guard.js`): with a filter or search on, the question is titled Read the matching rows? and gives the counted matching rows when known; "Totalling the whole table" keeps the whole-table wording. The large-source pivot hint names the rows Update reads.
+
 - Calculated column type (`inheritedCalculatedType` in `web/app/calculated-column-model.js`): until Type is chosen by hand, a formula whose first `[column]` is currency or percent, and which does not count (COUNT, LEN, YEAR…) or answer TRUE/FALSE, starts as that type.
 - Charts following pivot changes (`chartMeasuresAfter` in `web/app/pivot-field-menu-model.js`): values are matched by measure identity first, then by aggregate key only among values whose identity is new, so a sum and the same sum shown another way stay apart.
 - Blank sheet focus (`openBlankSheet` in `web/app/source-setup.js`): after the sheet's page loads, focus moves to the grid on A1, since the picker's button that had it is hidden.

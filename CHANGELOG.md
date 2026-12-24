@@ -201,6 +201,10 @@ tags.
 
 ### Fixed
 
+- The question before a large read states the matching rows when a filter or
+  search is on ("works over the 17.5 million rows that match… found by
+  reading up to 1.2 billion rows"), instead of quoting only the table's size.
+  A pivot on a large table says how many rows Update reads.
 - A new calculated column takes Currency or Percentage from the first column
   its formula names, as a spreadsheet formula does: `[Net sales]/[Transactions]`
   starts as Currency instead of Number. Counts, tests and text keep their own.

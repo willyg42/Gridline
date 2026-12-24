@@ -186,7 +186,10 @@ selection.
   Values you typed over in the grid are not included. On a table of more than
   100 million rows the formula asks before the first whole-table read
   (**Read the whole table?**), naming the warehouse it runs on and its credits
-  an hour. Cancel and it shows `#BLOCKED!` rather than a total of only the
+  an hour. With a filter or search on it asks **Read the matching rows?**
+  instead, giving the number of matching rows once they are counted, and noting
+  that Snowflake may read the whole table to find them; a whole-table total
+  leaves the filters aside and asks about the whole table. Cancel and it shows `#BLOCKED!` rather than a total of only the
   loaded rows; type the formula in again to be asked again. Agreeing covers
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
