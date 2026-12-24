@@ -117,3 +117,9 @@ test("the detail worksheet gets its own copies of the layout, columns and filter
 	assert.notEqual(detail.view.filters[0], original, "filters are copied, not shared");
 	assert.deepEqual(detail.view.filters[0], original);
 });
+
+test("a pivot worksheet's table is named once for its pivot", () => {
+	assert.equal(persistence.pivotTableName("RESTAURANT_PERFORMANCE"), "RESTAURANT_PERFORMANCE pivot");
+	assert.equal(persistence.pivotTableName("RESTAURANT_PERFORMANCE pivot"), "RESTAURANT_PERFORMANCE pivot", "made from a pivot worksheet, not \"pivot pivot\"");
+	assert.equal(persistence.pivotTableName(""), "Connected table pivot");
+});

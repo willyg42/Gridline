@@ -37,6 +37,7 @@ export const commands = [
 	{ id: "clear-filters", name: "Clear all filters", group: "Data", target: "#clearAllFiltersButton", synonyms: ["remove filters", "reset"] },
 	{ id: "search-rows", name: "Search rows", group: "Data", runner: "search", shortcut: "Ctrl+K", synonyms: ["find", "lookup"] },
 	{ id: "count-matches", name: "Count matching rows", group: "Data", target: "#matchingCountButton", synonyms: ["how many", "total rows"] },
+	{ id: "add-calculated-column", name: "Add calculated column…", group: "Data", runner: "addCalculatedColumn", synonyms: ["formula column", "new column", "computed column", "derived"] },
 	{ id: "pivot", name: "Pivot table", group: "Data", target: "#pivotButton", synonyms: ["summarise", "summarize", "group by", "aggregate"] },
 	{ id: "remove-pivot", name: "Remove pivot", group: "Data", target: "#exitPivotButton", synonyms: ["back to rows", "detail"] },
 	{ id: "chart", name: "Insert chart", group: "Data", target: "#chartButton", synonyms: ["graph", "plot", "visualise", "visualize"] },

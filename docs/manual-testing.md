@@ -508,6 +508,14 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Filter Region with Is one of, type `Southeast` and press Enter without
+  ticking: the filter keeps Southeast. Make a pivot worksheet, then go back to
+  Worksheet 1: the Pivot button is not lit. On a table wider than the window,
+  + Add calculated column comes after the last column and covers none; the
+  command palette's Add calculated column… opens the same dialog. A pivot
+  worksheet made from a pivot worksheet is titled "… pivot", not "… pivot
+  pivot". The pivot panel's Row ranking and filter heading is the size of
+  Rows and Layout.
 - Unique rows with every column shown, Order ID included, asks first, then
   shows each row once with Rows 1 (the count tile 1,248,395,172); a filter of
   Rows greater than 1 leaves none.

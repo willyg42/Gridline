@@ -15,7 +15,7 @@ import {
 	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
-import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
+import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
@@ -402,6 +402,7 @@ export function registerFilterEvents() {
 			}
 		}
 		if (filter.operator === "in_list") {
+			pickSearchMatches(elements.filterValue.value);
 			filter.value = "";
 			filter.values = pickedValues();
 			if (!filter.values.length || filter.values.length > maximumListValues) {

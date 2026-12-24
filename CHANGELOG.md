@@ -289,6 +289,12 @@ tags.
 
 ### Fixed
 
+- Enter after searching an Is one of list keeps the values it lists when none
+  is ticked; the Pivot button is no longer lit on a worksheet of rows; + Add
+  calculated column no longer covers the last column (and the command palette
+  offers it); a pivot worksheet made from a pivot worksheet is no longer titled
+  "pivot pivot"; the pivot panel's Row ranking and filter heading matches the
+  others.
 - A date's grouping in the Pivot panel's field list and on its Rows or
   Columns chip no longer disagree: changing either changes both, so a pivot
   chosen by month is not built by day.

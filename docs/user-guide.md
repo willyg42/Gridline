@@ -26,7 +26,9 @@ the source table.
   the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
-  others, and your ticks stay while you search. Up to 500 can be ticked. On an
+  others, and your ticks stay while you search. With nothing ticked, pressing
+  Enter after a search keeps the values it lists (type `Southeast`, press
+  Enter). Up to 500 can be ticked. On an
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
@@ -462,7 +464,8 @@ to 2,000 characters.
 
 ### Calculated columns
 
-**+ Add calculated column**, at the right edge of the grid, applies one formula
+**+ Add calculated column**, after the last column of the grid (or *Add
+calculated column…* in the command palette), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
 and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
