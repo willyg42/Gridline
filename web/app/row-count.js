@@ -93,10 +93,22 @@ export function matchingFiltered() {
 	return Boolean(state.search) || state.filters.length > 0 || state.unique === true;
 }
 
+// countReadsCalculated says whether the matching rows depend on calculated
+// columns: a filter on one, a search that covers one (a search of every column
+// does), or unique rows. Otherwise adding or editing one leaves the count as it is.
+export function countReadsCalculated({ filters = [], search = "", searchColumns = [], unique = false, calculatedKeys = [] }) {
+	if (!calculatedKeys.length) return false;
+	const calculated = new Set(calculatedKeys);
+	if (unique) return true;
+	if (filters.some((filter) => calculated.has(filter.column))) return true;
+	return Boolean(search) && (!searchColumns.length || searchColumns.some((key) => calculated.has(key)));
+}
+
 function matchingDefinition() {
+	const reads = countReadsCalculated({ filters: state.filters, search: state.search, searchColumns: state.searchColumns, unique: state.unique === true, calculatedKeys: state.calculatedColumns.map((column) => column.key) });
 	return {
 		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
-		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
+		...(reads ? { calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets) } : {}),
 		...(state.unique ? { unique: true, columns: (state.page?.columns || []).map((column) => column.key) } : {}),
 	};
 }

@@ -87,6 +87,22 @@ export async function run(page, baseUrl) {
 		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
 		await page.until("$('chartDialog').open", "the dialog for a line chart");
 		assert(await page.eval("$('chartType').value") === "line", "the dialog restores a line chart");
+		// The vertical axis can be given its own minimum and maximum.
+		assert(await page.eval("!$('chartAxisBounds').hidden"), "a line chart offers vertical axis bounds");
+		await page.eval("$('chartAxisMin').value = '200'; $('chartAxisMax').value = '100'; fire($('chartAxisMin'), 'input'); $('chartForm').requestSubmit(); true");
+		assert(await page.eval("$('chartDialog').open && !$('chartAxisMin').validity.valid"), "a minimum above the maximum is refused");
+		await page.eval("$('chartAxisMin').value = '100'; $('chartAxisMax').value = '200'; fire($('chartAxisMin'), 'input'); $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open", "the bounds to be saved");
+		const ticks = await page.eval("[...document.querySelectorAll('#chartDock .chart-axis-label:not(.chart-axis-secondary)')].filter((text) => text.getAttribute('text-anchor') === 'end').map((text) => text.textContent)");
+		assert(ticks.includes("100") && ticks.includes("200") && !ticks.includes("0"), `the axis runs from 100 to 200: ${JSON.stringify(ticks)}`);
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open && $('chartAxisMin').value === '100' && $('chartAxisMax').value === '200'", "the saved bounds in the dialog");
+		await page.eval("$('chartAxisMin').value = ''; $('chartAxisMax').value = ''; fire($('chartAxisMin'), 'input'); $('chartType').value = 'pie'; fire($('chartType'), 'change'); true");
+		assert(await page.eval("$('chartAxisBounds').hidden"), "a pie has no vertical axis to bound");
+		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartForm').requestSubmit(); true");
+		await page.until("!$('chartDialog').open", "Auto bounds to be saved");
+		await page.eval("document.querySelector('#chartDock .chart-card-header button').click(); true");
+		await page.until("$('chartDialog').open", "the dialog for a line chart");
 		await page.eval("$('cancelChartButton').click(); true");
 		await page.until("!$('chartDialog').open", "cancel to close the dialog");
 		// Drill through from a point.

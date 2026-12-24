@@ -7,6 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { scanApprovalKey, scanApprovedFor, scanConfirmation, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
+import { currentMatching } from "./row-count.js";
 
 const storageKey = "gridline:scan-approved";
 let loaded = false;
@@ -36,7 +37,9 @@ function questionFor(what, approved) {
 	const rows = state.exactCount ?? state.page?.approximateRows;
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
-	return scanConfirmation({ rows, what, approved, warehouse, info });
+	const narrowed = Boolean(state.search || state.filters?.length);
+	const matching = narrowed ? currentMatching() : null;
+	return scanConfirmation({ rows, what, approved, warehouse, info, narrowed, matching: matching?.status === "ready" ? matching.rows : null });
 }
 
 // largeScanQuestion is the question to put to the person, or null.

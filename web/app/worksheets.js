@@ -26,6 +26,7 @@ import { normalizeNames } from "./defined-names.js";
 import { renderNameOptions } from "./name-manager.js";
 import { openProtectDialog, renderProtection, unprotectActiveWorksheet } from "./protection.js";
 import { normalizeProtection, worksheetLockLabel } from "./protection-model.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
 
 export function renderWorksheetName() {
@@ -67,15 +68,28 @@ function beginWorksheetRename() {
 	elements.sheetNameInput.select();
 }
 
+// renameActiveWorksheet gives the active worksheet a new name, ignoring a blank
+// one. A blank sheet has no table of its own, so its heading is the sheet's
+// name and changes with it.
+export function renameActiveWorksheet(input) {
+	const nextName = renamedWorksheetName(input);
+	if (!nextName) return false;
+	state.worksheetName = nextName;
+	activeWorksheet().name = nextName;
+	const table = activeConnectedTable();
+	if (table && isBlankSheetSource(table.source)) {
+		table.name = nextName;
+		if (document.activeElement !== elements.connectedTableName) elements.connectedTableName.value = nextName;
+	}
+	actions.persistWorkbook();
+	renderWorksheetName();
+	return true;
+}
+
 function finishWorksheetRename(save = true) {
 	if (elements.sheetNameInput.hidden) return;
 	if (save) {
-		const nextName = renamedWorksheetName(elements.sheetNameInput.value);
-		if (nextName) {
-			state.worksheetName = nextName;
-			activeWorksheet().name = nextName;
-			actions.persistWorkbook();
-		}
+		renameActiveWorksheet(elements.sheetNameInput.value);
 	}
 	elements.sheetNameInput.hidden = true;
 	elements.renameSheet.hidden = false;

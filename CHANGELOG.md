@@ -7,6 +7,12 @@ tags.
 
 ### Added
 
+- A calculated column's header menu offers **Filter this column…** when
+  Snowflake works out its formula.
+- Bar and stacked bar charts draw up to 100 categories, so a year of weeks
+  fits as bars or a combo chart.
+- Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
+  so a weekly trend around a large figure need not start at zero.
 - A secondary axis for bar and line charts: tick Plot them on a secondary axis
   and the values under Also plot get a scale of their own at the right, so a
   percentage or a count beside dollars no longer lies flat at zero. Value labels
@@ -203,6 +209,21 @@ tags.
 
 - Chart data labels use the value's cell format and the same decimals across
   a series: 118.0% beside 134.1%, not 118% beside 134.1%.
+- Adding a calculated column no longer resets **Matching rows** to Not counted
+  when no filter, search or Unique rows reads it.
+- A pivot moving average or running total past the cell limit shows "—" with
+  the reason, instead of $0.00 from periods that were not read.
+- With the periods down the rows and fields across, the Total column shows its
+  moving average or running total instead of "—".
+- The question before a large read states the matching rows when a filter or
+  search is on ("works over the 17.5 million rows that match… found by
+  reading up to 1.2 billion rows"), instead of quoting only the table's size.
+  A pivot on a large table says how many rows Update reads.
+- A blank sheet's column headings show their letter once, instead of "A A".
+- The grid draws enough rows and columns to fill itself when it grows, so a
+  new blank sheet no longer shows only its first nine rows until reloaded.
+- A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
+  beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no
   longer hides fields.
 - A pivot change too small to show at its precision reads as no change, such as

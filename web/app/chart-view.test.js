@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
@@ -445,10 +445,15 @@ test("a named number format shows in chart values, without the alignment padding
 	assert.equal(chartValueText(1234567, { format: "millions" }, true), "1.2M");
 });
 
-test("a line or area shows a year of weeks; bars stay readable at thirty", () => {
-	assert.ok(categoryLimitFor("line") >= 53 && categoryLimitFor("area") >= 53);
-	assert.equal(categoryLimitFor("bar"), maximumChartCategories);
-	assert.equal(categoryLimitFor(undefined), maximumChartCategories);
+test("a line, area or column chart shows a year of weeks; rows and slices stay readable at thirty", () => {
+	for (const type of ["line", "area", "bar", "stacked_bar"]) assert.ok(categoryLimitFor(type) >= 53, type);
+	for (const type of ["horizontal_bar", "pie", "donut", undefined]) assert.equal(categoryLimitFor(type), maximumChartCategories, String(type));
+	const weeks = data({ categories: Array.from({ length: 53 }, (_, index) => ({ label: `Week ${index + 1}`, path: [] })), series: [{ label: "Net sales", path: [], values: Array.from({ length: 53 }, (_, index) => 700 + index) }] });
+	const scale = cartesianScale(size, weeks);
+	const marks = barMarks(weeks, scale);
+	assert.equal(marks.length, 53, "every week has a bar");
+	assert.ok(marks.every((mark) => mark.width >= 1 && mark.x + mark.width <= scale.plot.left + scale.plotWidth + 1), "inside the plot");
+	assert.ok(categoryLabels(weeks, scale).length < 53, "labels thin out so they do not overlap");
 });
 
 test("a legend that wraps pushes the plot down a line per row", () => {
@@ -467,4 +472,20 @@ test("data labels read as the pivot's cells do, with the same decimals across a 
 	assert.deepEqual([9850.5, 120].map((value) => chartLabelText(value, money, [9850.5, 120])), ["$9,850.50", "$120.00"], "short values in full, as cells");
 	assert.deepEqual([1234, 98].map((value) => chartLabelText(value, { format: "automatic", function: "count" }, [1234, 98])), ["1,234", "98"]);
 	assert.equal(chartLabelText(null, money, [1]), "—");
+});
+
+test("a vertical axis set by hand starts and ends where it is told, with round steps", () => {
+	const line = (config) => cartesianScale(size, data({ config: { type: "line", showLegend: false, ...config }, series: [{ label: "TY", path: [], values: [690, 712] }, { label: "LY", path: [], values: [520, 705] }] }));
+	assert.equal(line({}).minimum, 0, "a low line value pulls an automatic axis down to zero");
+	const set = line({ axisMin: 600, axisMax: 750 });
+	assert.deepEqual([set.minimum, set.maximum], [600, 750]);
+	assert.deepEqual(set.ticks, [600, 650, 700, 750]);
+	assert.equal(set.yFor(520), set.yFor(600), "a value below the minimum stops at the bottom of the plot");
+	assert.equal(set.yFor(900), set.plot.top, "and one above the maximum at the top");
+	assert.equal(line({ axisMin: 500 }).maximum, line({}).maximum, "one bound set, the other stays automatic");
+	assert.deepEqual(boundedAxis({ low: 0, high: 800, ticks: [0, 200, 400, 600, 800] }, undefined, undefined).ticks, [0, 200, 400, 600, 800]);
+	assert.deepEqual(boundedAxis({ low: 0, high: 800, ticks: [] }, 900, undefined).low < boundedAxis({ low: 0, high: 800, ticks: [] }, 900, undefined).high, true, "a minimum above the automatic maximum still leaves room");
+	const bars = cartesianScale(size, data({ config: { type: "bar", showLegend: false, axisMin: 15 } }));
+	const marks = barMarks(data({ config: { type: "bar", showLegend: false, axisMin: 15 } }), bars);
+	assert.ok(marks.every((mark) => mark.y + mark.height <= bars.plot.top + bars.plotHeight + 1), "bars stand on the minimum, inside the plot");
 });

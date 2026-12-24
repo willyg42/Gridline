@@ -35,8 +35,9 @@ the source table.
   refused with a note.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
-  totals; and calculated columns. The menu key or Shift+F10 opens it for the
-  active cell.
+  totals; and calculated columns. A header's **Filter this column…** opens the
+  filter on it, calculated columns included when Snowflake works out their
+  formula. The menu key or Shift+F10 opens it for the active cell.
 - Click a column heading to select the column; Shift+click or drag across
   headings to select several. Ctrl+Space selects the active cell's column and
   Shift+Space its row.
@@ -74,7 +75,8 @@ the source table.
   applies, **Matching rows** counts the rows it selects when you ask. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
-  app is restarted).
+  app is restarted). Adding or changing a calculated column keeps the count
+  unless a filter, the search or Unique rows reads it.
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
@@ -186,7 +188,10 @@ selection.
   Values you typed over in the grid are not included. On a table of more than
   100 million rows the formula asks before the first whole-table read
   (**Read the whole table?**), naming the warehouse it runs on and its credits
-  an hour. Cancel and it shows `#BLOCKED!` rather than a total of only the
+  an hour. With a filter or search on it asks **Read the matching rows?**
+  instead, giving the number of matching rows once they are counted, and noting
+  that Snowflake may read the whole table to find them; a whole-table total
+  leaves the filters aside and asks about the whole table. Cancel and it shows `#BLOCKED!` rather than a total of only the
   loaded rows; type the formula in again to be asked again. Agreeing covers
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
@@ -561,7 +566,12 @@ starts it again.
   fiscal year start. They are worked out in the browser from the pivot's exact
   totals, separately for each combination of the other fields. Running totals
   need a Sum or Count value; a moving average works for any summary (a missing
-  period counts as nothing for a sum or count and is skipped otherwise). A period whose year (or
+  period counts as nothing for a sum or count and is skipped otherwise). When
+  the pivot stopped at its cell limit, a period that was not read is not taken
+  as nothing: a moving average or running total that needs it shows "—" and
+  says to raise the limit. With the periods down the rows and fields across
+  the columns, the Total column has its own moving average or running total,
+  worked out from each row's total. A period whose year (or
   quarter, or twelve months) is not fully inside the pivot, for example because a
   filter starts mid-year or the row cap cut it, is left as "—" with the reason in
   its title, rather than showing a total that is too small. With the periods
@@ -686,8 +696,9 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-A line chart draws up to 100
-categories (a year of weeks), other charts 30, and 8 series; a chart says so
+Line, bar and stacked bar charts draw up to 100
+categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
+series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
@@ -716,6 +727,12 @@ at zero.
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
   the axis always reaches it. Leave the box empty for no line.
+- **Vertical axis** Minimum and Maximum, on bar, stacked bar and line charts,
+  fix where the value axis starts and ends; empty is Auto. Automatically the
+  axis starts at zero unless every value is above five sixths of the largest,
+  so a line with a low week or a lower prior year starts at zero; type a
+  minimum such as `600,000,000,000` to spread it out. Values beyond a bound
+  stop at the edge of the plot. A minimum must be below the maximum.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the
@@ -736,8 +753,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
   goes back to the one you were on.
 - **Blank sheet**, at the top of that page, makes the new worksheet a sheet of
-  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
+  empty cells, columns A to Z (each headed by its letter) and 1,000 rows, for
+  quotas, a budget or a summary
   laid out by hand. A1 is selected and ready for typing. Type text, numbers (1,250, $1,250, (40) and 30% are read as
+  empty cells, columns A to Z and 1,000 rows, for quotas, a budget or a summary
+  laid out by hand. A1 is selected and ready for typing. The heading above the
+  grid is the sheet's name, as its tab reads; renaming either renames both. Type text, numbers (1,250, $1,250, (40) and 30% are read as
   numbers) and formulas such as `=SUM(B2:B10)`. What you type is kept with the
   workbook and its files, not in Snowflake, so filters, pivots, charts, search
   and refresh are unavailable there.

@@ -1002,6 +1002,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-also legend { padding: 0 var(--space-1); font-weight: 600; }
 .chart-also-list { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .chart-also-list label { display: flex; align-items: center; gap: var(--space-2); }
+.chart-axis-bounds { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2) var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
+.chart-axis-bounds[hidden] { display: none; }
+.chart-axis-bounds legend { padding: 0 var(--space-1); font-weight: 600; }
 .chart-options label { display: flex; align-items: center; gap: var(--space-2); }
 .chart-options input { accent-color: var(--blue); }
 .chart-dialog-actions { display: flex; align-items: center; gap: var(--space-2); padding-top: var(--space-1); }
@@ -1074,6 +1077,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-label { overflow: hidden; text-overflow: ellipsis; }
 .column-select-handle { width: 22px; height: 21px; padding: 0; border: 0; border-radius: 5px; background: var(--line); color: var(--text-muted); font: 9px "DM Sans", sans-serif; font-weight: 800; }
 .column-select-handle:hover { background: var(--blue-91); color: var(--blue-text); }
+/* A blank sheet's columns are named by their letters: one plain, centred letter. */
+.letter-only-heading .column-select-handle { flex: 1 1 auto; width: auto; background: transparent; color: var(--text); font-size: 12px; font-weight: 600; }
+.letter-only-heading .column-label:empty { display: none; }
+.letter-only-heading .column-heading { grid-template-columns: minmax(0, 1fr) auto; }
 .column-filter-button { flex: 0 0 auto; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; opacity: .7; }
 .data-grid th:hover .column-filter-button, .column-filter-button.active, .column-filter-button:focus-visible { opacity: 1; }
 .column-filter-button:hover, .column-filter-button.active { background: var(--blue-92); color: var(--blue-text); }

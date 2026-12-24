@@ -276,7 +276,10 @@ happen. Anything else is a finding.
   column, change with a filter, and show `#BUSY!` only briefly. On a table of
   over 100 million rows, before whole-column formulas are agreed to, the
   formula asks **Read the whole table?**, naming the warehouse and its
-  credits an hour; Cancel shows `#BLOCKED!`, and typing it in again asks
+  credits an hour (with a search on, and before agreeing, Column statistics
+  asks **Read the matching rows?**, and after **Count** names the matching
+  rows, such as 208 million of 1.2 billion; a Pivot on the demo table says
+  Update reads about 1.2 billion rows); Cancel shows `#BLOCKED!`, and typing it in again asks
   again. Agreeing to Column statistics first does not answer for a formula:
   `=SUM(F:F)` still asks. The question ends "Continue covers whole-column
   formulas on this table until this tab is closed". After Continue, reload:
@@ -300,6 +303,8 @@ happen. Anything else is a finding.
   read the loaded cells; `=ISNUMBER(E2)` is TRUE on a number column. In a
   calculated column `=CHOOSE(QUARTER([Business date]), "Q1", "Q2", "Q3", "Q4")`
   and `=NETWORKDAYS([Business date], TODAY())` are computed in Snowflake.
+- Right-click a calculated column's header: **Filter this column…** opens the
+  filter panel on it.
 - A calculated column `=E2/F2` names Net sales (E) and Transactions (F) in its
   hint, shows each row's ticket, and reopens as `=[Net sales]/[Transactions]`.
   Its Type starts as Currency (from Net sales); `=[Transactions]*2` starts as
@@ -398,6 +403,7 @@ happen. Anything else is a finding.
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such. Reload the page: the same
   count is shown again without clicking, and Query history lists no new count.
+  Add a calculated column the filter does not use: the count stays.
   A Net sales greater than 35000 condition reads *Net sales Greater than
   $35,000* on its chip.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
@@ -497,7 +503,10 @@ happen. Anything else is a finding.
   on or after a Monday: the first week is no longer partial.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
-  periods, and each later week is the mean of it and the three before.
+  periods, and each later week is the mean of it and the three before. Add
+  Status to Columns with the Total column on: Total shows the same weekly
+  averages instead of "—". Business date by Day with Status across at the
+  default 500-cell limit: days past the limit show "—" (cell limit), not $0.00.
 - Rows Region then Business date by Month, no columns: a line chart has a line
   per region across the months, and the legend names the regions.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
@@ -511,10 +520,16 @@ happen. Anything else is a finding.
   axis)".
 - Turn on Show data labels for a percentage value: labels read 118.0% beside
   134.1%, as the cells do, not 118% beside 134.1%.
+- A bar chart of a pivot by Business date (week) over a year draws every week
+  (no "Showing first 30 categories"); its labels thin out to fit.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
   labelled *Target …* sits inside the axis; clear the box and it goes.
+- On a line chart, set Vertical axis Minimum 200 and Maximum 100: it is
+  refused. Set 100 and 200: the left axis runs 100 to 200 and reopening the
+  settings shows both; clear them and the axis is automatic again. A pie has
+  no Vertical axis settings.
 - On a bar chart, ⤓ › Copy as picture, then paste into a document: the
   title, legend, bars and axis labels appear in their colours on white. The
   toast reads "Copying the chart as a picture…", then "Copied the chart as a
@@ -597,6 +612,11 @@ happen. Anything else is a finding.
   original. Delete asks first and the last worksheet cannot be deleted.
 - Click **+**, then press Escape (or Cancel) before choosing a table: the new
   tab goes and the worksheet you were on comes back as it was.
+- Click **+**, then **Blank sheet**: columns A to Z, each heading one letter
+  (not "A A"), rows drawn to the bottom of the grid at once, no query status or paging,
+- Click **+**, then **Blank sheet**: the heading reads as the tab does
+  (*Worksheet 2*); rename it in the heading and the tab follows, and the other
+  way round. Then: columns A to Z, no query status or paging,
 - A pivot value shown as % difference from the previous row: a change that
   rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.

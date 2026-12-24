@@ -27,6 +27,7 @@ const known = [
 	"renderFormattingToolbar",
 	"restoreColumnLayout",
 	"restoreCalculatedColumns",
+	"renameActiveWorksheet",
 ];
 
 function call(name, args) {
