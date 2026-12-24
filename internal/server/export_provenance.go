@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -55,12 +56,12 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	if ticket.Pivot != nil {
 		pivot := ticket.Pivot
 		lines = append(lines, [2]string{"Source", pivot.Source}, [2]string{"Kind", "Pivot table"})
-		lines = append(lines, [2]string{"Pivot rows", listOrNone(pivot.Rows)}, [2]string{"Pivot columns", listOrNone(pivot.Columns)})
+		lines = append(lines, [2]string{"Pivot rows", listOrNone(fieldNames(ticket.Labels, pivot.Rows))}, [2]string{"Pivot columns", listOrNone(fieldNames(ticket.Labels, pivot.Columns))})
 		measures := make([]string, 0, len(pivot.Measures))
 		for index, measure := range pivot.Measures {
 			text := measure.Function
 			if measure.Column != "" {
-				text += " of " + measure.Column
+				text += " of " + fieldName(ticket.Labels, measure.Column)
 			}
 			if index < len(ticket.MeasureNames) && ticket.MeasureNames[index] != "" {
 				text += " (shown as " + ticket.MeasureNames[index] + ")"
@@ -71,14 +72,14 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if columns := valueColumnsText(ticket.PivotOptions.Values); columns != "" {
 			lines = append(lines, [2]string{"Value columns", columns})
 		}
-		lines = append(lines, searchAndFilterLines(pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
+		lines = append(lines, searchAndFilterLines(ticket.Labels, pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
 		lines = append(lines, calculatedColumnLines(pivot.CalculatedColumns)...)
 	} else {
 		spec := ticket.Spec
 		lines = append(lines, [2]string{"Source", spec.Source}, [2]string{"Kind", "Rows"})
-		lines = append(lines, searchAndFilterLines(spec.Search, spec.Filters)...)
-		lines = append(lines, [2]string{"Sort", sortText(spec)})
-		lines = append(lines, [2]string{"Columns", listOrNone(spec.Columns)})
+		lines = append(lines, searchAndFilterLines(ticket.Labels, spec.Search, spec.Filters)...)
+		lines = append(lines, [2]string{"Sort", sortText(ticket.Labels, spec)})
+		lines = append(lines, [2]string{"Columns", listOrNone(fieldNames(ticket.Labels, spec.Columns))})
 		lines = append(lines, calculatedColumnLines(spec.CalculatedColumns)...)
 	}
 	lines = append(lines, [2]string{"Row limit", fmt.Sprintf("%d", ticket.RowLimit)})
@@ -142,6 +143,62 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+// fieldName is a field as the grid names it: "Business date (month)" for
+// business_date@month. A field whose label is not known keeps its key.
+func fieldName(labels map[string]string, key string) string {
+	if key == model.UniqueRowsColumn {
+		return "Rows"
+	}
+	column, bucket := model.SplitDimension(key)
+	label := labels[column]
+	if label == "" {
+		return key
+	}
+	if bucket != "" {
+		return model.BucketedColumn(model.Column{Label: label}, key, bucket).Label
+	}
+	return label
+}
+
+func fieldNames(labels map[string]string, keys []string) []string {
+	names := make([]string, len(keys))
+	for index, key := range keys {
+		names[index] = fieldName(labels, key)
+	}
+	return names
+}
+
+// withFieldLabels gives a ticket the names of its source's fields, for its
+// record: the source's own column labels and its calculated columns' names.
+// A source whose columns cannot be listed keeps its keys in the record.
+func (app application) withFieldLabels(ctx context.Context, provider any, ticket model.ExportTicket) model.ExportTicket {
+	source, calculated := ticket.Spec.Source, ticket.Spec.CalculatedColumns
+	if ticket.Pivot != nil {
+		source, calculated = ticket.Pivot.Source, ticket.Pivot.CalculatedColumns
+	}
+	labels := map[string]string{}
+	if catalog, ok := provider.(model.SourceCatalog); ok && source != "" {
+		lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
+		columns, err := catalog.SourceColumns(lookup, source)
+		cancel()
+		if err != nil {
+			app.logger.Debug("export record keeps field keys: the source's columns could not be listed", "error", err)
+		}
+		for _, column := range columns {
+			if column.Label != "" {
+				labels[column.Key] = column.Label
+			}
+		}
+	}
+	for _, column := range calculated {
+		if column.Name != "" {
+			labels[column.Key] = column.Name
+		}
+	}
+	ticket.Labels = labels
+	return ticket
+}
+
 func listOrNone(values []string) string {
 	if len(values) == 0 {
 		return "none"
@@ -149,24 +206,24 @@ func listOrNone(values []string) string {
 	return strings.Join(values, ", ")
 }
 
-func sortText(spec model.QuerySpec) string {
+func sortText(labels map[string]string, spec model.QuerySpec) string {
 	if spec.Sort == "" {
 		return "source order (sorted by the first column for a repeatable file)"
 	}
-	parts := []string{spec.Sort + " " + firstNonEmpty(spec.Direction, "asc")}
+	parts := []string{fieldName(labels, spec.Sort) + " " + firstNonEmpty(spec.Direction, "asc")}
 	for _, key := range spec.ThenBy {
-		parts = append(parts, key.Column+" "+firstNonEmpty(key.Direction, "asc"))
+		parts = append(parts, fieldName(labels, key.Column)+" "+firstNonEmpty(key.Direction, "asc"))
 	}
 	return strings.Join(parts, ", then ")
 }
 
-func searchAndFilterLines(search string, filters []model.Filter) [][2]string {
+func searchAndFilterLines(labels map[string]string, search string, filters []model.Filter) [][2]string {
 	lines := [][2]string{{"Search", firstNonEmpty(search, "none")}}
 	if len(filters) == 0 {
 		return append(lines, [2]string{"Filters", "none"})
 	}
 	for index, filter := range filters {
-		text := filter.Column + " " + strings.ReplaceAll(filter.Operator, "_", " ")
+		text := fieldName(labels, filter.Column) + " " + strings.ReplaceAll(filter.Operator, "_", " ")
 		switch {
 		case len(filter.Values) > 0:
 			text += " " + strings.Join(filter.Values, " | ")

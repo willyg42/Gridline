@@ -70,7 +70,7 @@ func rowsOfOne(spec model.QuerySpec) (model.QuerySpec, bool) {
 	return plain, passes
 }
 
-var rowsCountColumn = model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 110, Sortable: true}
+var rowsCountColumn = model.Column{Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 124, Sortable: true}
 
 // everyRowQuery is a page of such a view.
 func (provider Provider) everyRowQuery(ctx context.Context, spec model.QuerySpec) (model.QueryPage, error) {

@@ -38,3 +38,13 @@ export function uniqueRowsLabel(unique) {
 		? { checked: true, columnsTitle: "Showing unique rows: one per combination of the shown columns" }
 		: { checked: false, columnsTitle: "" };
 }
+
+// uniqueRowsNote says when turning unique rows on found no duplicates: sorted
+// by their count, most first, a first row that stands for one row means every
+// row is already unique on the shown columns. Null otherwise, or when the
+// sort does not tell.
+export function uniqueRowsNote({ sort, direction, rows = [] }) {
+	if (sort !== uniqueRowsColumn || direction !== "desc" || !rows.length) return null;
+	const most = Number(rows[0]?.[uniqueRowsColumn]);
+	return most === 1 ? "No duplicates: every row is already unique on the shown columns" : null;
+}

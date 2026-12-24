@@ -624,13 +624,15 @@ function openValueSettings(measure) {
 	elements.pivotValueTimeColumn.value = measure.timeColumn && dateColumns.some((column) => column.key === measure.timeColumn) ? measure.timeColumn : dateColumns[0]?.key || "";
 	elements.pivotValueShowAs.replaceChildren(...showAsOptions.map(([value, label]) => new Option(label, value)));
 	elements.pivotValueShowAs.value = measure.showAs;
-	// A value compared with another lists the other values of this pivot, by name.
+	// A value compared with another lists the other values of this pivot, by
+	// name, but not one with the same summary as this value as it now is
+	// (it would read 100% everywhere). Refilled as the value changes here.
 	const others = () => (state.pivotDraft?.measures || []).filter((other) => other !== measure && measureKeyOf(other) !== measureKeyOf(measure));
-	const fillCompare = () => {
+	const fillCompare = (chosen = elements.pivotValueCompare.value) => {
 		elements.pivotValueCompare.replaceChildren(new Option("Choose a value…", ""), ...others().map((other) => new Option(pivotMeasureLabel(other), measureKeyOf(other))));
-		elements.pivotValueCompare.value = measure.compareTo && others().some((other) => measureKeyOf(other) === measure.compareTo) ? measure.compareTo : "";
+		elements.pivotValueCompare.value = chosen && others().some((other) => measureKeyOf(other) === chosen) ? chosen : "";
 	};
-	fillCompare();
+	fillCompare(measure.compareTo || "");
 	// "Only rows where": a condition limiting this value to some rows. Lists of values are not offered.
 	const conditionColumns = state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 	elements.pivotValueWhenColumn.replaceChildren(new Option("All rows", ""), ...conditionColumns.map((column) => new Option(column.label, column.key)));
@@ -720,6 +722,7 @@ function openValueSettings(measure) {
 			delete measure.direction;
 			delete measure.flagAbove;
 		}
+		if (variance.needsValue) fillCompare();
 		if (variance.needsValue && elements.pivotValueCompare.value) measure.compareTo = elements.pivotValueCompare.value;
 		else delete measure.compareTo;
 		// The condition: shown only once a column is chosen; a value is needed unless the operator takes none.

@@ -322,6 +322,16 @@ tags.
 
 ### Fixed
 
+- A new pivot with no fields no longer shows the data sheet's first cell in
+  the formula bar and name box.
+- Unique rows on columns that never repeat says there are no duplicates, and
+  the Rows column is wide enough for its heading and sort arrow.
+- An export's record (the Provenance sheet, Parquet metadata and saved note)
+  names fields as the grid does, such as "Business date (month)", rather than
+  by their column keys.
+- A pivot value's "Compared with" list no longer offers a value with the same
+  summary as the one being edited (which read 100% everywhere), as the value
+  is changed in the dialog.
 - A scheduled pack's sheets are named after their worksheet tabs, and adding
   a sheet whose name the pack already has says so.
 - After renaming a sheet with Enter or Escape, or removing a pivot, the grid

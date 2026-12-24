@@ -83,7 +83,7 @@ func (provider *Provider) uniqueRows(spec model.QuerySpec) (*Provider, model.Que
 	}
 	selects = append(selects, "COUNT(*) AS "+quoteSnowflakeIdentifier(model.UniqueRowsColumn))
 	columns = append(columns, snowflakeColumn{name: model.UniqueRowsColumn, databaseType: "NUMBER(18,0)", ui: model.Column{
-		Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 110, Sortable: true,
+		Key: model.UniqueRowsColumn, Label: "Rows", Type: "number", Format: "number", Width: 124, Sortable: true,
 	}})
 	args = append(append(args, searchArgs(spec.Search, len(searchColumns))...), filterArgs...)
 	source := fmt.Sprintf("(SELECT %s\nFROM %s\nWHERE %s\n  AND %s\nGROUP BY ALL)", strings.Join(selects, ", "), provider.source, searchPredicateSQL(searchColumns), filterSQL)

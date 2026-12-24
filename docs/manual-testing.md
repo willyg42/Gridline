@@ -611,6 +611,12 @@ happen. Anything else is a finding.
   a Grand total row at the end, and the months read "Jan 2026" as dates. With
   Subtotals at the bottom, the Total rows come under each region. CSV of the
   same pivot is one line per cell, without totals.
+- Click **Pivot** on a new data worksheet: the formula bar and name box are
+  empty while the pivot has no fields. Tick **Unique rows** with every column
+  shown: a message says there are no duplicates, and the **Rows ↓** heading is
+  not cut off. In a pivot with Sum of Net sales and Sum of Transactions, open
+  the second value's settings, change its field to Net sales and Show values as
+  to % of another value: Compared with does not offer Sum of Net sales.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
