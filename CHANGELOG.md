@@ -197,6 +197,9 @@ tags.
 
 ### Fixed
 
+- A chart keeps its Also plot values when the pivot changes. A sum shown as a
+  moving average or against last year was matched to the plain sum and dropped
+  when a row field was added, leaving the chart with one value per region.
 - Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
   calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
   down to the last row used in them, instead of failing as an invalid formula.

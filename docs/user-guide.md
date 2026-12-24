@@ -667,7 +667,9 @@ series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
 across the weeks. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart keeps
-the values it plots when the pivot's values are reordered or others are added;
+the values it plots when the pivot's values are reordered, others are added,
+or fields are added (Sum of Net sales and the same sum as a moving average stay
+two values);
 if one it plots is removed, an Also plot value is dropped and the main value
 falls back to the pivot's first. A value shown as
 a share of a total, a difference, a running total, a moving average or the
