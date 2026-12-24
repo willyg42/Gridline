@@ -342,6 +342,9 @@ happen. Anything else is a finding.
   (when the columns are stretched to fill a wide grid, the edge moves a
   little less than the pointer). Narrow Order ID until its values end in "…",
   then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  On a blank sheet, type a long number in A1 and double-click column A's
+  edge: it widens to show the whole number. A single click on the edge
+  changes nothing.
   The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
@@ -790,6 +793,13 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- Pivot Region by month of Sum of Net sales shown as Difference from the previous
+  column. In its value settings choose Millions: the grid shows 18,653.1M F and
+  (1,170.6M) U at once, with no Update and no query.
+- Pivot Region → Business date (month) → Status and compare with
+  SALES_TARGETS (Target sales): the Region and month rows show the target,
+  the Status rows show —, and the banner says SALES_TARGETS has no Status
+  field. File › Scheduled exports says the targets are not in the file.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about

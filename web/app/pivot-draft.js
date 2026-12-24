@@ -395,7 +395,11 @@ function wholeText(whole) {
 // cannot match it.
 function compareText(result) {
 	if (result.blendProblem) return ` · ${result.blendProblem}, so its values are blank`;
-	return result.blendedWith ? ` · compared with ${String(result.blendedWith).split(".").at(-1)}` : "";
+	if (!result.blendedWith) return "";
+	const name = String(result.blendedWith).split(".").at(-1);
+	// Matched on the outer row fields only: its values are on their subtotals.
+	const short = result.blendMissing;
+	return short ? ` · compared with ${name}; it ${short.problem}, so its values show on the subtotals above ${short.label}` : ` · compared with ${name}`;
 }
 
 export function pivotBannerText({ rowFields, columnFields, pivot, result, empty }, columns, formatNumber) {
@@ -475,6 +479,30 @@ export function appliedShape(draft) {
 	// A ranking on a row field goes when that field leaves the rows.
 	if (shape.rowRule?.field && !shape.rows.includes(shape.rowRule.field)) shape.rowRule = null;
 	return shape;
+}
+
+// displayKeys are the settings of a value that change only how it is shown:
+// the warehouse is asked the same thing whatever they are.
+const displayKeys = ["format", "decimals", "name", "direction", "flagAbove"];
+
+// restyledPivot is the applied pivot with the draft's display settings, when
+// the draft differs from it in those alone (a value's format changed to
+// Millions, say), so the change shows at once, with no new query; null when
+// the draft changes anything the warehouse is asked.
+export function restyledPivot(draft, pivot) {
+	if (!draft || !pivot || draftIsApplied(draft, pivot)) return null;
+	const shape = appliedShape(draft);
+	if ((shape.measures || []).length !== (pivot.measures || []).length) return null;
+	const measures = pivot.measures.map((measure, index) => {
+		const next = { ...measure };
+		for (const key of displayKeys) {
+			if (shape.measures[index][key] === undefined) delete next[key];
+			else next[key] = shape.measures[index][key];
+		}
+		return next;
+	});
+	const restyled = { ...pivot, measures };
+	return draftIsApplied(draft, restyled) ? restyled : null;
 }
 
 // draftIsApplied is true when applying the draft would change nothing.

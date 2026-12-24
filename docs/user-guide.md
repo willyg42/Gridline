@@ -315,13 +315,16 @@ currency and percentages round to their usual places.
 
 Finance formats: **Accounting** shows whole numbers with negatives in brackets and
 a dash for zero; **Thousands** and **Millions** show the number divided by 1,000
-or 1,000,000 (the cell still holds the full value). **Custom…** takes a format
+or 1,000,000 with a K or an M (1,235K, 20,094.0M, (9,785.1M)); the cell still
+holds the full value. **Custom…** takes a format
 code of up to four sections, `positive;negative;zero;text`, using `0`, `#` and `?`
 for digits, `,` for thousands (a comma after the digits divides by 1,000), `.`,
 `%`, quoted text, `\c` for one literal character, `_)` for padding, and colours
 such as `[Red]` or `[Blue]`. For example `#,##0;[Red](#,##0)`. Date, scientific
 and conditional codes are refused with a reason. The decimal buttons edit the
-code. Pivot values offer Accounting, Thousands and Millions too. Shortcuts:
+code. Pivot values offer Accounting, Thousands and Millions too; a pivot
+value's number format, decimals and name show at once, without **Update** or a
+new query. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
 Select a whole column (its letter, or Ctrl+Space) to format every row of the
@@ -686,8 +689,9 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured (a change that rounds to zero, such as 0.0%, is shown as no
-  change, unmarked); set a flag threshold in percent and changes at least that large
+  and coloured. A rise reads +20,094.0, or plainly 20,094.0M in a format that
+  brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
+  0.0%, is shown as no change, unmarked. Set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in
@@ -704,9 +708,14 @@ starts it again.
   summarized by its own pivot query, at most the pivot's cell limit, and the
   two are lined up in the browser by their field values, with no join. A
   combination only the other table has, such as a target for a month with no
-  sales, gets a row of its own. When a pivot field has no match (Status in a
-  targets table), the other table's values are left blank and the banner and
-  panel say which field. Values from the other table can be compared with
+  sales, gets a row of its own. When a row field has no match (Status in a
+  targets table) but the row fields above it do (Region, Month), the other
+  table's values show on the subtotal rows of those fields and are blank on
+  the Status rows, and the banner and panel say so; such a pivot's exports
+  and scheduled files leave the other table's values out, and the schedule
+  form says so. When the first row field or a column field has no match, the
+  other table's values are left blank and the banner and panel say which
+  field. Values from the other table can be compared with
   **Show values as**, for example sales as the % difference from the target.
   They cannot be ranked by, or limited with **Only rows where**. Search applies
   only to this table. One other table at a time; choosing **No other table**

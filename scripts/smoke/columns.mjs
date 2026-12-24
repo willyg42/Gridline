@@ -148,7 +148,13 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		await page.until(`${widthOf("order_id")} < 100 && ${cut} > 0`, "the column narrowed until its values are cut short");
-		await page.eval("document.querySelector('#gridHead th[data-column-key=\"order_id\"] .column-resizer').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })); true");
+		// A real double-click, pressed twice where the edge is: the header is drawn
+		// again between the clicks, so this is what a person's double-click does.
+		const edge = await page.eval("(() => { const box = document.querySelector('#gridHead th[data-column-key=\"order_id\"] .column-resizer').getBoundingClientRect(); return { x: box.left + box.width / 2, y: box.top + box.height / 2 }; })()");
+		for (const clickCount of [1, 2]) {
+			await page.send("Input.dispatchMouseEvent", { type: "mousePressed", x: edge.x, y: edge.y, button: "left", clickCount });
+			await page.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: edge.x, y: edge.y, button: "left", clickCount });
+		}
 		await page.until(`${widthOf("order_id")} > 100 && ${cut} === 0`, "the column fitted to its values");
 		const fitted = await page.eval(widthOf("order_id"));
 		await page.eval("$('gridWrap').focus(); true");

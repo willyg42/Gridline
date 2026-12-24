@@ -12,18 +12,30 @@ const colorNames = new Set(["black", "blue", "cyan", "green", "magenta", "red", 
 const padding = "\u2008"; // about the width of a closing bracket, for _) alignment
 export const maximumCodeLength = 100;
 
-// The formats offered by name. Each shows a negative in brackets and zero as a dash.
+// The formats offered by name. Each shows a negative in brackets and zero as a
+// dash; Thousands and Millions say so with a K or an M (20,094.0M).
 export const presetCodes = {
 	accounting: '#,##0_);(#,##0);"–"_)',
-	thousands: '#,##0,_);(#,##0,);"–"_)',
-	millions: '#,##0.0,,_);(#,##0.0,,);"–"_)',
+	thousands: '#,##0,"K"_);(#,##0,"K");"–"_)',
+	millions: '#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)',
 };
+
+// The named codes before they said K and M, still read as those names.
+const earlierPresetCodes = { thousands: '#,##0,_);(#,##0,);"–"_)', millions: '#,##0.0,,_);(#,##0.0,,);"–"_)' };
 
 export const presetLabels = { accounting: "Accounting", thousands: "Thousands", millions: "Millions" };
 
 // presetFor names the preset a code is exactly equal to, or "".
 export function presetFor(code) {
-	return Object.keys(presetCodes).find((name) => presetCodes[name] === code) || "";
+	return Object.keys(presetCodes).find((name) => presetCodes[name] === code || earlierPresetCodes[name] === code) || "";
+}
+
+// bracketsNegatives says whether a code shows a negative number in brackets,
+// as accounting does: (1,234). Such a number needs no + to tell it from a negative.
+export function bracketsNegatives(code) {
+	const split = splitSections(String(code || ""));
+	const negative = split.ok ? split.sections[1]?.text : "";
+	return Boolean(negative) && negative.replace(/"[^"]*"/g, "").includes("(");
 }
 
 const failure = (error) => ({ ok: false, error });

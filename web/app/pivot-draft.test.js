@@ -213,6 +213,7 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /→ Net sales · whole months only, Nov 1, 2025 – Sep 30, 2026 · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { none: true, period: "year" } } }, columns, format), /· no year is covered in full, so partial ones are shown · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS" } }, columns, format), /→ Net sales · compared with SALES_TARGETS · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS", blendMissing: { problem: "has no Status field", label: "Status" } } }, columns, format), /· compared with SALES_TARGETS; it has no Status field, so its values show on the subtotals above Status · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells are shown \(add a filter to narrow it\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
@@ -381,8 +382,25 @@ test("Top 10 works on any row field, ranking it within the field above", async (
 
 test("a named number format gives the measure its code, with the chosen decimals", () => {
 	assert.deepEqual(measureFormat({ format: "accounting" }), { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)' });
-	assert.deepEqual(measureFormat({ format: "thousands", decimals: 1 }), { numberFormat: "custom", code: '#,##0.0,_);(#,##0.0,);"–"_)' });
-	assert.deepEqual(measureFormat({ format: "millions", decimals: 0 }), { numberFormat: "custom", code: '#,##0,,_);(#,##0,,);"–"_)' });
+	assert.deepEqual(measureFormat({ format: "thousands", decimals: 1 }), { numberFormat: "custom", code: '#,##0.0,"K"_);(#,##0.0,"K");"–"_)' });
+	assert.deepEqual(measureFormat({ format: "millions", decimals: 0 }), { numberFormat: "custom", code: '#,##0,,"M"_);(#,##0,,"M");"–"_)' });
+});
+
+test("a change to how a value is shown applies to the pivot at once, with no new query", async () => {
+	const { restyledPivot } = await import("./pivot-draft.js");
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales", format: "automatic" }] };
+	const draft = structuredClone(pivot);
+	assert.equal(restyledPivot(draft, pivot), null, "nothing changed");
+	draft.measures[0].format = "millions";
+	draft.measures[0].decimals = 1;
+	draft.measures[0].name = "Sales";
+	assert.deepEqual(restyledPivot(draft, pivot).measures[0], { function: "sum", column: "net_sales", format: "millions", decimals: 1, name: "Sales" });
+	assert.equal(pivot.measures[0].format, "automatic", "the applied pivot is not changed in place");
+	delete draft.measures[0].name;
+	assert.equal(restyledPivot(draft, { ...pivot, measures: [{ ...pivot.measures[0], name: "Old" }] }).measures[0].name, undefined, "a name taken off goes");
+	assert.equal(restyledPivot({ ...draft, rows: ["status"] }, pivot), null, "a new field needs the warehouse");
+	assert.equal(restyledPivot({ ...draft, measures: [{ ...draft.measures[0], function: "average" }] }, pivot), null, "so does a new summary");
+	assert.equal(restyledPivot({ ...draft, measures: [...draft.measures, { function: "count", column: "" }] }, pivot), null);
 	assert.deepEqual(measureFormat({ format: "currency", decimals: 2 }), { numberFormat: "currency", decimals: 2 });
 });
 

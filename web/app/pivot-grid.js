@@ -3,6 +3,7 @@
 // total row. Double-clicking a cell shows the rows behind it.
 import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
+import { bracketsNegatives } from "./number-format-code.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
@@ -133,12 +134,14 @@ function fillTime(cell, measure, key, type, context) {
 // favourable or unfavourable by the value's direction, and flagged when the change is large.
 // varianceText is how a change shown as `shown` reads: signed, and marked F or U.
 // A change too small to show at that precision reads as none: 0.0%, not -0.0% U.
-export function varianceText(shown, result) {
+// In a format that brackets negatives (Accounting, Thousands, Millions) a rise
+// is written plainly, as such reports do: 20,094.0M and (9,785.1M).
+export function varianceText(shown, result, { bracketed = false } = {}) {
 	const roundsToZero = !/[1-9]/.test(shown);
 	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
 	const favourable = roundsToZero ? null : result.favourable;
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
-	const sign = result.amount > 0 && !roundsToZero && !result.ratio ? "+" : "";
+	const sign = result.amount > 0 && !roundsToZero && !result.ratio && !bracketed ? "+" : "";
 	const mark = favourable === null ? "" : favourable ? " F" : " U";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero };
 }
@@ -166,7 +169,8 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	}
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
-	const marked = varianceText(cell.textContent, result);
+	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
+	const marked = varianceText(cell.textContent, result, { bracketed });
 	const { favourable, roundsToZero } = marked;
 	cell.textContent = marked.text;
 	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");

@@ -27,7 +27,7 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
 } from "./pivot-draft.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
@@ -75,6 +75,13 @@ function liveUpdateEnabled() {
 // draftChanged redraws the panel and, with live update on, applies the draft
 // shortly after the last change.
 function draftChanged() {
+	// A format, decimals or name shows at once: the numbers are already here.
+	const restyled = restyledPivot(state.pivotDraft, state.pivot);
+	if (restyled) {
+		state.pivot = restyled;
+		actions.persistWorkbook();
+		actions.render();
+	}
 	renderPivotPanel();
 	clearTimeout(liveTimer);
 	if (!liveUpdateEnabled()) return;
@@ -442,11 +449,13 @@ function renderOtherTable(draft) {
 			field.append(tick, label);
 			elements.pivotOtherFields.append(field);
 		}
-		const { matches, problem } = matchFields(draft, state.availableColumns, columns, name);
+		const { matches, problem, missing, missingLabel } = matchFields(draft, state.availableColumns, columns, name);
 		const matched = matches.map((match) => `${dimensionLabel(state.availableColumns, match.field)} with ${dimensionLabel(columns, splitDimension(match.other).column)}`);
+		// A row field it has no match for, below ones it has, keeps its values on their subtotals.
+		const below = missing ? ` ${name} ${missing}, so its values show on the subtotals above ${missingLabel}.` : "";
 		elements.pivotOtherHint.textContent = problem
 			? `${problem}, so its values stay blank. Remove that field, or compare by fields both tables have.`
-			: matched.length ? `Matched: ${matched.join(", ")}.` : `Add a field both tables have, such as ${columns.find((column) => column.type === "text")?.label || "a shared field"}, to compare by it.`;
+			: matched.length ? `Matched: ${matched.join(", ")}.${below}` : `Add a field both tables have, such as ${columns.find((column) => column.type === "text")?.label || "a shared field"}, to compare by it.`;
 	}).catch((error) => { elements.pivotOtherHint.textContent = error.message; });
 }
 

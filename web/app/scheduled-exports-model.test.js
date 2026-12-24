@@ -41,6 +41,7 @@ test("the form sends a tidy schedule and says what is missing", () => {
 test("the schedule form says where a pivot's file differs from the pivot", () => {
 	assert.equal(pivotFileNote(), "");
 	assert.equal(pivotFileNote({ wholePeriods: true }), "Partial periods are left out, worked out again on each run.");
+	assert.equal(pivotFileNote({ leftOut: "Values from T are not in the file: T has no Status field.", wholePeriods: true }), "Values from T are not in the file: T has no Status field. Partial periods are left out, worked out again on each run.");
 	assert.equal(pivotFileNote({ plain: ["Running total"] }), "Running total is written as plain values; the headings say so.");
 	assert.equal(pivotFileNote({ plain: ["Running total", "% of row total"] }), "Running total and % of row total are written as plain values; the headings say so.");
 });
