@@ -643,3 +643,23 @@ test("a value moved to another field takes that field's summary, unless one was 
 	assert.equal(summaryForNewField("sum", "net_sales", "transactions", typeOf), "sum");
 	assert.equal(summaryForNewField("count", "", "net_sales", typeOf), "count", "Count of Rows given a field stays a count");
 });
+
+test("the toolbar formats every value under the selection at once", async () => {
+	const { formattedMeasures, sharedMeasureFormat } = await import("./pivot-draft.js");
+	const measures = [
+		{ column: "net_sales", fn: "sum", format: "currency", decimals: 0 },
+		{ column: "transactions", fn: "sum", format: "automatic", decimals: null },
+		{ column: "target_sales", fn: "sum", format: "automatic", decimals: null, source: "compare" },
+	];
+	const millions = formattedMeasures(measures, [0, 2], { format: "millions" });
+	assert.deepEqual(millions.map((measure) => measure.format), ["millions", "automatic", "millions"], "only the selected values change");
+	assert.equal(millions[0].decimals, null, "a new format brings its own decimals back");
+	assert.equal(millions[1], measures[1], "an unselected value is left as it was");
+	assert.equal(sharedMeasureFormat(millions, [0, 2]), "millions");
+	assert.equal(sharedMeasureFormat(millions, [0, 1]), "mixed");
+	const more = formattedMeasures(millions, [0, 2], { decimalsStep: 1 });
+	assert.deepEqual(more.map((measure) => measure.decimals), [2, null, 2], "Millions shows one decimal, so one more is two");
+	assert.deepEqual(formattedMeasures(measures, [1], { decimalsStep: -1 }), null, "no decimals to take away");
+	assert.equal(formattedMeasures(measures, [0], { format: "date" }), null, "a pivot's value takes no date format");
+	assert.equal(formattedMeasures(millions, [0, 2], { format: "millions" }), null, "already applied");
+});

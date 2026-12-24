@@ -463,6 +463,11 @@ function renderOtherTable(draft) {
 	}).catch((error) => { elements.pivotOtherHint.textContent = error.message; });
 }
 
+// refreshPivotPanel redraws the panel when it is open (a value formatted from the toolbar).
+export function refreshPivotPanel() {
+	if (!elements.pivotPanel?.hidden) renderPivotPanel();
+}
+
 function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };

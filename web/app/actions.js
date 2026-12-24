@@ -28,6 +28,8 @@ const known = [
 	"restoreColumnLayout",
 	"restoreCalculatedColumns",
 	"restorePivot",
+	"restorePivotStyle",
+	"refreshPivotPanel",
 	"renameActiveWorksheet",
 	"switchWorksheet",
 ];
