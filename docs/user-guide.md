@@ -221,7 +221,9 @@ selection.
   an hour. With a filter or search on it asks **Read the matching rows?**
   instead, giving the number of matching rows once they are counted, and noting
   that Snowflake may read the whole table to find them; a whole-table total
-  leaves the filters aside and asks about the whole table. Cancel and it shows `#BLOCKED!` rather than a total of only the
+  leaves the filters aside and asks about the whole table. The question opens
+  with Cancel focused, so a key pressed on after typing never agrees to the
+  read. Cancel and it shows `#BLOCKED!` rather than a total of only the
   loaded rows; type the formula in again to be asked again. Agreeing covers
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
@@ -800,9 +802,10 @@ starts it again.
 - Pivots update as you change fields; turn that off with Update automatically.
   With it off (or on a very large table), closing the Pivot panel before
   **Update** keeps your changes: a message says they are not applied yet, with
-  an **Update** button, and opening the panel on that worksheet shows them
-  still waiting. **Discard changes** beside Update goes back to the pivot as
-  it is shown.
+  an **Update** button; the bar above the pivot says "Changes waiting" until
+  you open the panel, and the panel's heading says they are not applied yet.
+  Opening the panel on that worksheet shows them still waiting. **Discard
+  changes** beside Update goes back to the pivot as it is shown.
   Very large tables start with it off.
 - **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
   pivot away at once; Ctrl+Z puts it back as it was, fields, settings and

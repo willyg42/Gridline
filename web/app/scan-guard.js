@@ -89,7 +89,9 @@ export async function askLargeScan(question) {
 	dialog.returnValue = "";
 	const closed = nextClose(dialog);
 	dialog.showModal();
-	elements.scanDialogConfirm.focus();
+	// A key pressed on as the question opens (Enter after typing a formula)
+	// must not agree to read a billion rows: Cancel takes the focus.
+	(dialog.querySelector("button[value=cancel]") || elements.scanDialogConfirm).focus();
 	await closed;
 	const answer = dialog.returnValue === "confirm";
 	if (answer) {

@@ -3,6 +3,7 @@ package demo
 import (
 	"context"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,6 +68,11 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		values map[string]any
 		count  map[string]int64
 		sum    map[string]float64
+		// carry is what float addition dropped from sum (compensated
+		// summation), and places the most decimals an input held: a sum is
+		// exact to the inputs' scale, as the warehouse's NUMBER sums are.
+		carry  map[string]float64
+		places map[string]int
 		min    map[string]float64
 		max    map[string]float64
 		// For a ratio, the sum of the denominator; for a sum over time, the
@@ -139,7 +145,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 		key := strings.Join(parts, "\x1f")
 		group := groups[key]
 		if group == nil {
-			group = &accumulator{values: values, count: map[string]int64{}, sum: map[string]float64{}, min: map[string]float64{}, max: map[string]float64{},
+			group = &accumulator{values: values, count: map[string]int64{}, sum: map[string]float64{}, carry: map[string]float64{}, places: map[string]int{}, min: map[string]float64{}, max: map[string]float64{},
 				denominator: map[string]float64{}, lastDate: map[string]string{}, lastSum: map[string]float64{}, firstDate: map[string]string{}, firstSum: map[string]float64{}, dates: map[string]map[string]bool{},
 				distinct: map[string]map[string]bool{}, weighted: map[string][]weightedNumber{}}
 			groups[key] = group
@@ -168,7 +174,10 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				return fmt.Errorf("measure column %q must be numeric", measure.Column)
 			}
 			weighted := numeric * float64(weight)
-			group.sum[measureKey] += weighted
+			addCompensated(&group.sum, &group.carry, measureKey, weighted)
+			if places := decimalPlaces(fmt.Sprint(row[measure.Column])); places > group.places[measureKey] {
+				group.places[measureKey] = places
+			}
 			if strings.EqualFold(measure.Function, "median") {
 				group.weighted[measureKey] = append(group.weighted[measureKey], weightedNumber{value: numeric, rows: weight})
 			}
@@ -244,7 +253,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				case "average":
 					group.values[measureKey] = group.sum[measureKey] / float64(len(group.dates[measureKey]))
 				default:
-					group.values[measureKey] = group.sum[measureKey]
+					group.values[measureKey] = roundToPlaces(group.sum[measureKey]+group.carry[measureKey], group.places[measureKey])
 				}
 			case "ratio":
 				if group.denominator[measureKey] == 0 {
@@ -321,4 +330,40 @@ func nonEmptySpans(spans []model.DateSpan) []model.DateSpan {
 		return nil
 	}
 	return spans
+}
+
+// addCompensated adds value to sums[key], keeping in carries[key] the low
+// digits float addition drops (Neumaier's summation), so a total of millions
+// of amounts stays exact to the cent instead of drifting by hundredths.
+func addCompensated(sums, carries *map[string]float64, key string, value float64) {
+	sum := (*sums)[key]
+	next := sum + value
+	if math.Abs(sum) >= math.Abs(value) {
+		(*carries)[key] += (sum - next) + value
+	} else {
+		(*carries)[key] += (value - next) + sum
+	}
+	(*sums)[key] = next
+}
+
+// decimalPlaces is how many decimals a number's text holds ("12.50" is 2).
+func decimalPlaces(text string) int {
+	dot := strings.IndexByte(text, '.')
+	if dot < 0 || strings.ContainsAny(text, "eE") {
+		return 0
+	}
+	return len(text) - dot - 1
+}
+
+// roundToPlaces rounds a sum to the scale of the amounts summed, where that
+// is a usual money or quantity scale; other sums are left as they are.
+func roundToPlaces(value float64, places int) float64 {
+	if places < 0 || places > 6 || math.IsNaN(value) || math.IsInf(value, 0) {
+		return value
+	}
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(value, 'f', places, 64), 64)
+	if err != nil {
+		return value
+	}
+	return rounded
 }
