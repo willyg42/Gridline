@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- All notes › Show: All worksheets offers Mark done and Reopen on other
+  worksheets' notes too.
 - Excel exports and scheduled packs show numbers as the grid does (money,
   percentages, and each pivot value's own format) and write dates as real
   dates.

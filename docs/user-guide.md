@@ -470,7 +470,8 @@ soonest due at the top, and overdue ones in red. The heading counts the
 overdue notes. Filter it by status (Open, Overdue, Done or All) and by owner,
 including *No owner*. **Show: All worksheets** lists every worksheet's notes
 together, each with its worksheet's name; Go to on another worksheet's note
-opens that worksheet and goes to the note. **Go to**
+opens that worksheet and goes to the note, and its **Mark done** (or
+**Reopen**) changes it without leaving this worksheet. **Go to**
 selects the note's cell. When its row is not on screen, the Cell column says
 why (*Under another sort, filter or search*, or the row number when it is
 further down), and Go to brings back the sort, filters and search the note was
