@@ -12,6 +12,9 @@ import { normalizeColumnLayout } from "./columns-panel.js";
 import { authoringColumns, handleFormulaAssistantKey, onSuggestionAccepted, renderFormulaAssistant } from "./formula-assistant.js";
 import { calculatedFormulaHint } from "./formula-assistant-model.js";
 import { calculatedState, collectOverlays, recordCalculatedChange } from "./calculated-history.js";
+import { columnFormatFor, columnFormatKey } from "./cell-values.js";
+import { presetCodes, presetFor } from "./number-format-code.js";
+import { mergeCellFormat } from "./globals.js";
 import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
@@ -91,7 +94,7 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
 	elements.calculatedColumnFormula.value = column?.expression || "";
-	elements.calculatedColumnType.value = column?.type || "number";
+	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
 	elements.deleteCalculatedColumn.hidden = !column;
 	elements.calculatedColumnHint.className = "calculated-column-hint";
@@ -126,7 +129,7 @@ function calculatedColumnDraft() {
 		id: existing?.id || crypto.randomUUID(),
 		name: elements.calculatedColumnName.value,
 		expression: rowCells().expression,
-		type: elements.calculatedColumnType.value,
+		type: elements.calculatedColumnType.value === "accounting" ? "currency" : elements.calculatedColumnType.value,
 	}, {
 		sourceColumns: state.availableColumns.filter((column) => !column.calculated),
 		calculatedColumns: state.calculatedColumns,
@@ -144,6 +147,24 @@ function refreshCalculatedColumnMetadata() {
 	normalizeColumnLayout();
 }
 
+// Accounting is a currency column shown the accounting way, (1,234) and a dash
+// for zero: the column's own number format, as Format › Accounting sets it.
+const isAccounting = (key) => presetFor(columnFormatFor(key)?.code) === "accounting";
+const shownType = (column) => (column.type === "currency" && isAccounting(column.key) ? "accounting" : column.type || "number");
+
+// setAccounting turns it on, or off for a column that was shown as Accounting
+// (a format set from the toolbar on a Number column stays).
+function setAccounting(key, on, wasAccounting) {
+	if (on === isAccounting(key) || (!on && !wasAccounting)) return;
+	const formatKey = columnFormatKey(key);
+	const own = { ...(state.formats[formatKey] || {}) };
+	delete own.numberFormat;
+	delete own.code;
+	const next = on ? mergeCellFormat(own, { numberFormat: "custom", code: presetCodes.accounting }) : own;
+	if (next && Object.keys(next).length) state.formats[formatKey] = next;
+	else delete state.formats[formatKey];
+}
+
 function saveCalculatedColumn(event) {
 	event.preventDefault();
 	try {
@@ -151,8 +172,10 @@ function saveCalculatedColumn(event) {
 		const column = calculatedColumnDraft();
 		const index = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
 		const before = calculatedState();
+		const wasAccounting = index >= 0 && shownType(state.calculatedColumns[index]) === "accounting";
 		if (index >= 0) state.calculatedColumns[index] = column;
 		else state.calculatedColumns.push(column);
+		setAccounting(column.key, elements.calculatedColumnType.value === "accounting", wasAccounting);
 		refreshCalculatedColumnMetadata();
 		recordCalculatedChange(before);
 		actions.persistWorkbook();
@@ -217,6 +240,10 @@ function deleteCalculatedColumn() {
 // back (undo and redo). `removed` is the overlays a removal took away: they come
 // back when `bringBack` is true and go again otherwise.
 export function restoreCalculatedColumns(snapshot, removed, bringBack) {
+	if (snapshot.formats) {
+		for (const column of [...state.calculatedColumns, ...snapshot.columns]) delete state.formats[columnFormatKey(column.key)];
+		Object.assign(state.formats, structuredClone(snapshot.formats));
+	}
 	state.calculatedColumns = structuredClone(snapshot.columns);
 	state.columnLayout.order = [...snapshot.layout.order];
 	state.columnLayout.hidden = [...snapshot.layout.hidden];

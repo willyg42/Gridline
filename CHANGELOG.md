@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Calculated columns have an Accounting display format: negatives in
+  brackets and zero as a dash, undone with the column by Ctrl+Z.
 - All notes… names the row each note is about (its Order ID, date and region,
   say) and says why a note is not on screen; Go to brings back the sort,
   filters and search it was written under and goes to its row.
@@ -292,6 +294,9 @@ tags.
 
 ### Fixed
 
+- Conditional formatting… on a pivot value starts its new rule on that value,
+  not the first one, and a new calculated column is made wide enough for its
+  heading.
 - Enter after searching an Is one of list keeps the values it lists when none
   is ticked; the Pivot button is no longer lit on a worksheet of rows; + Add
   calculated column no longer covers the last column (and the command palette
