@@ -192,6 +192,8 @@ tags.
 
 ### Fixed
 
+- A new Pivot worksheet asks for its fields until the first are chosen, instead
+  of showing the table's rows as if they were the pivot.
 - Chart axes leave out a phrase every category starts with, such as "Week of",
   so week labels read "Oct 26, 2026" instead of being cut to "Week of Oct 26…".
 - **Copy as picture** says it is copying straight away, and explains when the

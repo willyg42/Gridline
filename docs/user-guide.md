@@ -498,7 +498,10 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 ## Pivots
 
 **Pivot** opens a new worksheet beside your data, with the same table, filters
-and calculated columns; the data worksheet is left as it was. A calculated column
+and calculated columns; the data worksheet is left as it was. Until you choose
+its first fields, the new worksheet asks for them instead of showing the table's
+rows; **Choose fields** opens the Pivot panel again if you closed it. **Remove
+pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every
