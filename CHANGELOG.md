@@ -201,6 +201,9 @@ tags.
 
 ### Fixed
 
+- A blank sheet's column headings show their letter once, instead of "A A".
+- The grid draws enough rows and columns to fill itself when it grows, so a
+  new blank sheet no longer shows only its first nine rows until reloaded.
 - A new blank sheet takes the keyboard on A1, so typing starts at once instead
   of going nowhere until a cell is clicked.
 - Enter after typing across a row with Tab goes to the next row under the cell
