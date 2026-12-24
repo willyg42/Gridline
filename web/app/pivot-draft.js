@@ -88,8 +88,11 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 	const indexOf = (key) => keys.indexOf(key);
 	const values = [];
 	const plain = [];
+	// positions maps each shown value to its column in the file, or -1.
+	const positions = [];
 	for (const measure of measures || []) {
 		const index = indexOf(measureKeyOf(measure));
+		positions.push(index < 0 ? -1 : values.length);
 		if (index < 0) continue;
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
 		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
@@ -101,7 +104,26 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 		if (kind) plain.push(showAsLabel(measure));
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
-	return { values, plain: [...new Set(plain)] };
+	return { values, plain: [...new Set(plain)], positions };
+}
+
+// exportOrder is the file's row order as the pivot shows it: by the value it
+// is sorted by (under the column it was sorted from, or in total), or by its
+// labels Z to A; null for labels A to Z. `positions` maps shown values to the
+// file's value columns.
+export function exportOrder(pivot, positions) {
+	if (pivot?.labelSort) return pivot.labelSort === "desc" ? { labelOrder: "desc" } : null;
+	const rule = pivot?.rowRule;
+	const value = positions?.[rule?.measureIndex];
+	if (!rule?.direction || !Number.isInteger(value) || value < 0) return null;
+	const sort = activeColumnSort(pivot);
+	let column;
+	try {
+		column = sort ? JSON.parse(sort.key) : undefined;
+	} catch {
+		column = undefined;
+	}
+	return { order: { value, direction: rule.direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}) } };
 }
 
 // pivotLayout reads how the pivot is laid out: the total and subtotal switches
