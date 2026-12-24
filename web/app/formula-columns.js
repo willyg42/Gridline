@@ -19,16 +19,47 @@ const numberPattern = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 const cellPattern = /^(\$?)([A-Za-z]+)(\$?\d+)/;
 const columnsPattern = /^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_])/;
 const identifierPattern = /^[A-Za-z_][A-Za-z0-9_]*/;
+const sheetPrefixPattern = /^(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!/;
+
+// sheetKey is how a sheet's name is compared: unquoted, in lower case.
+export const sheetKey = (name) => String(name || "").trim().toLowerCase();
 
 // mapColumnLetters walks a formula the way the formula tokenizer reads it and
 // hands each column's letters in a cell, range or whole-column reference to
-// `change`, which returns the letters to write in their place.
-export function mapColumnLetters(expression, change) {
+// `change`, which returns the letters to write in their place. A reference to
+// another sheet ('Worksheet 1'!E:E) is that sheet's columns: its letters go to
+// `changeSheet(sheet, letters)` instead, and are kept when there is none.
+export function mapColumnLetters(expression, change, changeSheet = (sheet, letters) => letters) {
 	const text = String(expression);
 	let output = "";
 	let index = 0;
 	while (index < text.length) {
 		const rest = text.slice(index);
+		const prefix = text[index - 1] && /[A-Za-z0-9_.']/.test(text[index - 1]) ? null : rest.match(sheetPrefixPattern);
+		if (prefix) {
+			const sheet = prefix[1] !== undefined ? prefix[1].replaceAll("''", "'") : prefix[2];
+			const after = rest.slice(prefix[0].length);
+			const cell = after.match(cellPattern);
+			const columns = after.match(columnsPattern);
+			output += prefix[0];
+			index += prefix[0].length;
+			if (columns) {
+				output += `${columns[1]}${changeSheet(sheet, columns[2].toUpperCase())}:${columns[3]}${changeSheet(sheet, columns[4].toUpperCase())}`;
+				index += columns[0].length;
+			} else if (cell && !/^[A-Za-z0-9_]/.test(after[cell[0].length] || "")) {
+				// A cell or a range of cells: B2, or B2:C9 with the end's letters too.
+				let written = cell[1] + changeSheet(sheet, cell[2].toUpperCase()) + cell[3];
+				let used = cell[0].length;
+				const end = after.slice(used).match(/^:(\$?)([A-Za-z]+)(\$?\d+)/);
+				if (end) {
+					written += `:${end[1]}${changeSheet(sheet, end[2].toUpperCase())}${end[3]}`;
+					used += end[0].length;
+				}
+				output += written;
+				index += used;
+			}
+			continue;
+		}
 		if (text[index] === '"') {
 			let end = index + 1;
 			while (end < text.length && !(text[end] === '"' && text[end + 1] !== '"')) end += text[end] === '"' ? 2 : 1;
@@ -71,6 +102,66 @@ export function columnLettersOf(expression) {
 	const letters = new Set();
 	mapColumnLetters(expression, (found) => { letters.add(found); return found; });
 	return [...letters];
+}
+
+// sheetColumnLettersOf lists another sheet's column letters a formula refers
+// to, by sheet: { "worksheet 1": ["E"] }.
+export function sheetColumnLettersOf(expression) {
+	const found = {};
+	mapColumnLetters(expression, (letters) => letters, (sheet, letters) => {
+		(found[sheetKey(sheet)] ||= new Set()).add(letters);
+		return letters;
+	});
+	return Object.fromEntries(Object.entries(found).map(([sheet, letters]) => [sheet, [...letters]]));
+}
+
+// sheetColumnKeysFor is which column each other sheet's letter meant when the
+// formula was written: { "worksheet 1": { E: "net_sales" } }. `keysForSheet`
+// gives a sheet's column keys on screen in order, or null when not known; a
+// sheet not known is left out, to be bound once it is.
+export function sheetColumnKeysFor(expression, keysForSheet, known = {}) {
+	const bound = {};
+	for (const [sheet, letters] of Object.entries(sheetColumnLettersOf(expression))) {
+		if (known[sheet]) {
+			bound[sheet] = known[sheet];
+			continue;
+		}
+		const keys = keysForSheet(sheet);
+		if (!keys) continue;
+		bound[sheet] = Object.fromEntries(letters.filter((found) => keys[lettersToIndex(found)] !== undefined).map((found) => [found, keys[lettersToIndex(found)]]));
+	}
+	return bound;
+}
+
+// relabelSheetColumns brings a formula's references to other sheets up to
+// date with those sheets' columns, as relabelFormula does for its own: when
+// Order ID is hidden there, 'Worksheet 1'!E:E (Net sales) becomes D:D. A
+// column no longer shown there marks the formula `sheetMissing` (#REF!) and
+// leaves it as written. It returns the same record when nothing changed.
+export function relabelSheetColumns(record, keysForSheet) {
+	if (!record?.expression) return record;
+	const sheetColumns = sheetColumnKeysFor(record.expression, keysForSheet, record.sheetColumns || {});
+	const change = {};
+	let moved = false;
+	let missing = false;
+	for (const [sheet, letters] of Object.entries(sheetColumns)) {
+		const keys = keysForSheet(sheet);
+		if (!keys) continue;
+		const position = new Map(keys.map((key, index) => [key, index]));
+		change[sheet] = {};
+		for (const [found, key] of Object.entries(letters)) {
+			const now = position.has(key) ? indexToLetters(position.get(key)) : null;
+			if (now === null) missing = true;
+			else if (now !== found) moved = true;
+			change[sheet][found] = now;
+		}
+	}
+	const sameBindings = JSON.stringify(sheetColumns) === JSON.stringify(record.sheetColumns || {});
+	if (missing) return record.sheetMissing && sameBindings ? record : { ...record, sheetColumns, sheetMissing: true };
+	if (!moved) return sameBindings && !record.sheetMissing ? record : { ...record, sheetColumns, sheetMissing: false };
+	const expression = mapColumnLetters(record.expression, (letters) => letters, (sheet, letters) => change[sheetKey(sheet)]?.[letters] ?? letters);
+	const relabelled = Object.fromEntries(Object.entries(sheetColumns).map(([sheet, letters]) => [sheet, Object.fromEntries(Object.entries(letters).map(([found, key]) => [change[sheet]?.[found] ?? found, key]))]));
+	return { ...record, expression, sheetColumns: relabelled, sheetMissing: false };
 }
 
 // columnKeysFor is the `columns` map of a formula written against `keys`, the

@@ -70,3 +70,24 @@ test("a calculated column reads the cells it names by letter as this row's colum
 	assert.equal(cellsAsColumnNames("=Z2+1E2", columns).expression, "=Z2+1E2", "a letter past the last column, and numbers, are left");
 	assert.deepEqual(cellsAsColumnNames("=[Net sales]*1.1", columns).changed, []);
 });
+
+test("another sheet's letters follow its columns, and are not this sheet's", async () => {
+	const { columnLettersOf, mapColumnLetters, relabelSheetColumns, sheetColumnLettersOf } = await import("./formula-columns.js");
+	assert.deepEqual(columnLettersOf("=SUM('Worksheet 1'!E:E)+B2"), ["B"], "only this sheet's letters");
+	assert.deepEqual(sheetColumnLettersOf("=SUMIFS(Targets!C:C, Targets!A:A, A2)+'Q4 pack'!B2:C9"), { targets: ["C", "A"], "q4 pack": ["B", "C"] });
+	assert.equal(mapColumnLetters("=Targets!C2:D9+C2", (letters) => `${letters}x`), "=Targets!C2:D9+Cx2", "this sheet's change leaves another sheet's letters");
+	const sheets = { "worksheet 1": ["order_id", "business_date", "region", "restaurant", "net_sales"] };
+	const keysFor = (sheet) => sheets[sheet] || null;
+	const bound = relabelSheetColumns({ expression: "=SUM('Worksheet 1'!E:E)" }, keysFor);
+	assert.deepEqual(bound.sheetColumns, { "worksheet 1": { E: "net_sales" } });
+	sheets["worksheet 1"] = sheets["worksheet 1"].slice(1);
+	const hidden = relabelSheetColumns(bound, keysFor);
+	assert.equal(hidden.expression, "=SUM('Worksheet 1'!D:D)", "Order ID hidden: Net sales is D now");
+	sheets["worksheet 1"] = ["order_id", ...sheets["worksheet 1"]];
+	assert.equal(relabelSheetColumns(hidden, keysFor).expression, "=SUM('Worksheet 1'!E:E)", "shown again: back to E");
+	sheets["worksheet 1"] = ["order_id", "region"];
+	const gone = relabelSheetColumns(hidden, keysFor);
+	assert.equal(gone.sheetMissing, true, "Net sales not shown: #REF!, not another column's total");
+	assert.equal(gone.expression, "=SUM('Worksheet 1'!D:D)", "left as written until it is shown again");
+	assert.equal(relabelSheetColumns({ expression: "=Unknown!B2" }, keysFor).sheetColumns, undefined, "a sheet not known yet is bound later");
+});

@@ -331,6 +331,11 @@ tags.
 
 ### Fixed
 
+- A formula reading another worksheet's columns keeps to them: hiding Order
+  ID there turns `=SUM('Worksheet 1'!E:E)` into `D:D`, still Net sales, instead
+  of silently totalling Transactions, and a column no longer shown there gives
+  `#REF!`. Moving this sheet's columns no longer rewrites another sheet's
+  letters.
 - Ctrl+Z and Ctrl+Y undo and redo a pivot value's format, name, Show values
   as or On plan band changed in its settings, as from the toolbar. Opened from
   the grid (right-click › Number format…), the settings go back to the grid

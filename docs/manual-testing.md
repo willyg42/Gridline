@@ -694,6 +694,9 @@ happen. Anything else is a finding.
 - On a pivot with Difference from a target and On plan within ±1%, a
   region just under target reads with its minus sign and no F or U; at 1400
   pixels the toolbar is one line and shows Number format on the pivot.
+- On a blank sheet type `=SUM('Worksheet 1'!E:E)` (Net sales), then hide Order
+  ID on Worksheet 1 and come back: the formula reads `D:D` and the total is
+  unchanged.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
