@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Notes can have a due date. An open note past its date reads "Overdue since
+  …" when you point at it. The notes list has a Due column, the soonest due
+  first, an Overdue filter, and a count of overdue notes.
 - Query history lists a compared table's read as its own entry, and reads
   and questions that failed, each with the message it failed with.
 - Calculated columns have an Accounting display format: negatives in

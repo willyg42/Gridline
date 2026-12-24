@@ -450,14 +450,18 @@ Undo and redo cover notes. A note keeps to its row as a typed value does: on a
 table with a verified row key it follows the row through sorts and filters.
 
 A note can name an **Owner** (who follows it up; owners already named are
-offered as you type) and a **Status**, Open or Done. Pointing at the cell shows
-them under the note, and a done note's corner turns grey. **All notes…** (in
+offered as you type), a **Status**, Open or Done, and a **Due** date. Pointing
+at the cell shows them under the note (*Priya · Open · Due Jan 15, 2027*, or
+*Overdue since Dec 1, 2026* once an open note's date has passed), and a done
+note's corner turns grey. **All notes…** (in
 the note editor, a cell's right-click menu once the table has a note, or the
 command palette's *Show all notes*) lists the table's notes with their cell,
 the row they are about (up to three of its names and dates, such as *Order ID
 ORD-0000000005 · Business date 2026-10-23 · Region Southwest*, kept when the
-note is written), column, owner and status, open ones first. Filter it by
-status (Open, Done or All) and by owner, including *No owner*. **Go to**
+note is written), column, owner, due date and status: open ones first, the
+soonest due at the top, and overdue ones in red. The heading counts the
+overdue notes. Filter it by status (Open, Overdue, Done or All) and by owner,
+including *No owner*. **Go to**
 selects the note's cell. When its row is not on screen, the Cell column says
 why (*Under another sort, filter or search*, or the row number when it is
 further down), and Go to brings back the sort, filters and search the note was
