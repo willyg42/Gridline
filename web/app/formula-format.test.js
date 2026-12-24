@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { firstReferencedColumn, inheritedNumberFormat, inheritedPivotFormat } from "./formula-format.js";
+import { firstReferencedColumn, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 
 const columns = [{ type: "text" }, { type: "date" }, { type: "text" }, { type: "text" }, { type: "currency" }, { type: "number" }, { type: "percent" }];
 
@@ -39,4 +39,16 @@ test("a formula reading a pivot takes the format the pivot shows that value with
 	assert.equal(read("=COUNT(Pivot!B2:B9)"), null, "a count is a plain number");
 	assert.equal(read("=Other!B2"), null, "a sheet that is not a pivot leaves the format alone");
 	assert.equal(read('="Pivot!B2"'), null, "text is not a reference");
+});
+
+test("a formula over another sheet's money column reads as money", () => {
+	const sheets = { "Worksheet 1": [{ type: "text" }, { type: "date" }, { type: "text" }, { type: "number" }, { type: "currency" }, { type: "percent" }], Targets: null };
+	const columnsFor = (name) => sheets[name] ?? null;
+	assert.equal(inheritedSheetColumnFormat("=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A1)", columnsFor), "currency", "the sum range comes first");
+	assert.equal(inheritedSheetColumnFormat("=AVERAGEIFS('Worksheet 1'!F2:F90, 'Worksheet 1'!C2:C90, \"Central\")", columnsFor), "percent");
+	assert.equal(inheritedSheetColumnFormat("=COUNTIFS('Worksheet 1'!E:E, \">0\")", columnsFor), "", "a count is a plain number");
+	assert.equal(inheritedSheetColumnFormat("=SUMIFS('Worksheet 1'!D:D, 'Worksheet 1'!C:C, A1)", columnsFor), "", "a plain number column");
+	assert.equal(inheritedSheetColumnFormat("=SUM(Targets!C:C)", columnsFor), "", "a sheet not yet drawn");
+	assert.equal(inheritedSheetColumnFormat("=SUM(E:E)", columnsFor), "", "this sheet's columns are read elsewhere");
+	assert.equal(inheritedSheetColumnFormat("=\"'Worksheet 1'!E:E\"", columnsFor), "", "text is not a reference");
 });

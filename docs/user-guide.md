@@ -1192,7 +1192,10 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   headings and loaded cells it points at carry the same colour.
 - **Formats follow the figures.** A formula with no format of its own takes the
   currency or percent format of the first column it refers to, so `=SUM(E:E)`
-  over Net sales reads `$36,827,864,511,351.40` even in a text column. A count
+  over Net sales reads `$36,827,864,511,351.40` even in a text column. So does
+  a formula over another worksheet's table, such as
+  `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A1)`, once that worksheet
+  has been shown this session. A count
   or a length (`=COUNT(E:E)`, `=LEN(A2)`) stays a plain number; set a format
   on the cell to show it another way.
 - **Errors explained.** A cell showing an error (#DIV/0!, #REF! and so on) has

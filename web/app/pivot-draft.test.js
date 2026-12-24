@@ -190,6 +190,8 @@ test("the controls show the draft's rule only while its value exists", () => {
 test("the ranking in words", () => {
 	const pivot = { measures: [{ function: "sum", column: "net_sales" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, operator: "", value: 0 } };
 	assert.equal(ruleDescription(pivot, columns, format), "Top 5 · largest Sum of Net sales");
+	const share = { ...pivot, measures: [...pivot.measures, { function: "sum", column: "net_sales", showAs: "percentOfColumn" }], rowRule: { measureIndex: pivot.measures.length, direction: "desc", limit: 0 } };
+	assert.match(ruleDescription(share, columns, format), /^largest Sum of Net sales \(.+\)$/, "a value shown as a share is named as shown");
 	pivot.rowRule = { measureIndex: 0, direction: "asc", limit: 0, operator: "greater_than_or_equal", value: 100 };
 	assert.equal(ruleDescription(pivot, columns, format), "smallest Sum of Net sales · greater than or equal 100");
 	pivot.rowRule.limit = 10;
