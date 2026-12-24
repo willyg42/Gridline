@@ -480,7 +480,7 @@ func TestCurrencyAndPercentColumnsAreExportedAsNumbers(t *testing.T) {
 		return recorder.Body.Bytes()
 	}
 	sheet := sheetsOf(t, write("xlsx"))["xl/worksheets/sheet1.xml"]
-	for _, cell := range []string{`<c s="4"><v>6.1377637551864e+12</v></c>`, `<c s="5"><v>0.25</v></c>`, `<c s="4"><v>1200.5</v></c>`} {
+	for _, cell := range []string{`<c s="4"><v>6137763755186.4</v></c>`, `<c s="5"><v>0.25</v></c>`, `<c s="4"><v>1200.5</v></c>`} {
 		if !strings.Contains(sheet, cell) {
 			t.Errorf("the Excel sheet holds %s as a number: %s", cell, sheet)
 		}
@@ -507,15 +507,15 @@ func TestAnExcelFileKeepsNumberFormatsAndRealDates(t *testing.T) {
 	parts := sheetsOf(t, recorder.Body.Bytes())
 	sheet, styles := parts["xl/worksheets/sheet1.xml"], parts["xl/styles.xml"]
 	for _, want := range []string{
-		`<c s="2"><v>46143</v></c>`,               // 1 May 2026 as a day number, shown as a date
-		`<c s="3"><v>46143.3125</v></c>`,          // with its time
-		`<c s="4"><v>1234.5</v></c>`,              // money by its type
-		`<c s="5"><v>6.1377637551864e+12</v></c>`, // the value's own format
-		`<c s="6"><v>0.962</v></c>`,               // a share as a percentage
-		`<c s="6"><v>0.25</v></c>`,                // a percentage by its type, sharing its style
-		`<c><v>12</v></c>`,                        // a plain number stays General
-		`<t xml:space="preserve">2026-05-01</t>`,  // text stays text
-		`<t xml:space="preserve">not a date</t>`,  // a date that is not one stays as written
+		`<c s="2"><v>46143</v></c>`,              // 1 May 2026 as a day number, shown as a date
+		`<c s="3"><v>46143.3125</v></c>`,         // with its time
+		`<c s="4"><v>1234.5</v></c>`,             // money by its type
+		`<c s="5"><v>6137763755186.4</v></c>`,    // the value's own format
+		`<c s="6"><v>0.962</v></c>`,              // a share as a percentage
+		`<c s="6"><v>0.25</v></c>`,               // a percentage by its type, sharing its style
+		`<c><v>12</v></c>`,                       // a plain number stays General
+		`<t xml:space="preserve">2026-05-01</t>`, // text stays text
+		`<t xml:space="preserve">not a date</t>`, // a date that is not one stays as written
 	} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("the sheet holds %s:\n%s", want, sheet)
