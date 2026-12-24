@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A column heading's right-click menu has **Fit column width**, as a
+  double-click on its edge does.
+- A pivot with its own search and filters no longer also says "Search and
+  filters follow Worksheet 1" in its banner.
 - A formula reading another worksheet's columns keeps to them: hiding Order
   ID there turns `=SUM('Worksheet 1'!E:E)` into `D:D`, still Net sales, instead
   of silently totalling Transactions, and a column no longer shown there gives

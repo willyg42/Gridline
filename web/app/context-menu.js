@@ -14,7 +14,7 @@ import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
 import { removeTrace, showTrace, tracing } from "./trace.js";
 import { onGridCopy, onGridCut } from "./grid-events.js";
 import { lastCopiedPayload, requestPaste } from "./clipboard-actions.js";
-import { freezeThroughColumn, groupSelectedColumns, hideColumn, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
+import { autoFitColumn, freezeThroughColumn, groupSelectedColumns, hideColumn, selectionIsGrouped, ungroupSelectedColumns, unfreezeColumns } from "./columns-panel.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { openColumnStats } from "./column-stats.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
@@ -160,6 +160,8 @@ const runners = {
 		actions.resetPaging("Clearing filters…");
 	},
 	hide: ({ column }) => hideColumn(column.key),
+	// As a double-click on the column's border does.
+	fit: ({ column }) => autoFitColumn({ preventDefault() {}, stopPropagation() {} }, state.page.columns.find((item) => item.key === column.key) || column),
 	freeze: ({ index }) => freezeThroughColumn(index),
 	unfreeze: () => unfreezeColumns(),
 	group: () => groupSelectedColumns(),
