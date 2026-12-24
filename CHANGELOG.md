@@ -189,6 +189,8 @@ tags.
 
 ### Fixed
 
+- **Chart**, clicked while the pivot is still being built, opens the chart
+  settings once the pivot is ready, instead of reopening the pivot settings.
 - Query history names a unique-rows view "Unique rows · sorted by Rows", not
   by an internal column name, and a date field by its bucket, such as
   "Business date (month)".

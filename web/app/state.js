@@ -115,6 +115,9 @@ export const state = {
 	pivotController: null,
 	// While a pivot has no result: "building", "cancelled", or why it failed.
 	pivotStatus: "",
+	// Chart was clicked while the pivot was being built: the chart settings
+	// open once it is ready.
+	chartAfterPivot: false,
 	pivotDraft: null,
 	pivotCollapsed: new Set(),
 	// This session's runs per connected table (definitions only; not saved).

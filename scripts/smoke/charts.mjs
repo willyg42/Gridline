@@ -315,11 +315,11 @@ export async function run(page, baseUrl) {
 			$('pivotButton').click(); await pivotReady();
 			const field = (name) => [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name);
 			[...field('Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
-			await wait(100); $('applyPivotButton').click(); return true;
+			await wait(100); $('applyPivotButton').click();
+			// Chart, clicked while the pivot is still being built, opens once it is ready.
+			$('chartButton').click(); return true;
 		})()`);
-		await page.until("!$('pivotBanner').hidden", "the pivot");
-		await page.eval("$('chartButton').click(); true");
-		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.until("$('chartDialog').open && !$('pivotBanner').hidden && $('pivotPanel').hidden", "the chart dialog once the pivot is ready", 20000);
 		await page.eval("$('chartForm').requestSubmit(); true");
 		await page.until("!$('chartDialog').open && !$('chartDock').hidden", "the dock");
 		const before = await page.eval("$('chartDock').getBoundingClientRect().height");
