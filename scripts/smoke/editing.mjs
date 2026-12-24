@@ -396,7 +396,7 @@ export async function run(page, baseUrl) {
 		assert(open.some((row) => row.startsWith("C4|Order ID ORD-0000000004")), `the note's cell and row named: ${open.join(" / ")}`);
 		assert(/2 open notes and 1 done/.test(await page.eval("$('noteListSummary').textContent")), "the count of open and done notes");
 		await page.eval("$('noteListStatus').value = 'all'; $('noteListStatus').dispatchEvent(new Event('change')); $('noteListOwner').value = 'Sam'; $('noteListOwner').dispatchEvent(new Event('change')); true");
-		await page.until(`${rows}.length === 1 && ${rows}[0].endsWith('|Recount the stock|Sam|Done')`, "Sam's notes, done included");
+		await page.until(`${rows}.length === 1 && ${rows}[0].endsWith('|Recount the stock|Sam|—|Done')`, "Sam's notes, done included");
 		await page.eval("$('noteListOwner').value = 'Priya'; $('noteListOwner').dispatchEvent(new Event('change')); true");
 		await page.until(`${rows}.length === 1 && ${rows}[0].includes('Call the DM')`, "Priya's note");
 		await page.eval("$('noteListRows').querySelector('.note-list-toggle').click(); true");
