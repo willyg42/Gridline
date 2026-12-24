@@ -522,7 +522,8 @@ happen. Anything else is a finding.
   Sum of Net sales and the same sum as a moving average, a line chart of both
   keeps both after a row field such as Status is added.) The
   net sales are bars, the transactions a line over them, and the legend shows
-  the line as a line. Tick Plot them on a secondary axis: the transactions
+  the line as a line, in at most two lines; point at "+N more" to see the
+  entries that did not fit. Tick Plot them on a secondary axis: the transactions
   line rises and falls across the plot against plain-number labels at the
   right, the left labels stay in dollars, and the legend reads "… (right
   axis)".

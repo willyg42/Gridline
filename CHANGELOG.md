@@ -213,6 +213,9 @@ tags.
 
 - Whole-column totals on demo data carry a query ID, so Query history offers
   Copy query ID for them as for every other question.
+- A chart legend keeps to two lines across the card, with "+N more" for the
+  rest, instead of taking up to half the chart's height. Pies and scatter
+  charts sit below their legend.
 - On a new pivot, the first value added by dragging to Values or with **+ Add
   value** replaces the starting Count of rows, as ticking a number already did.
 - A new pivot worksheet with no fields yet no longer shows the table's rows

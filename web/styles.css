@@ -971,10 +971,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-table th, .chart-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .chart-table th:first-child { text-align: left; }
 .chart-table thead th { position: sticky; top: 0; background: var(--surface); color: var(--text-muted); }
-.chart-legend { position: absolute; right: 11px; top: 8px; display: flex; max-width: 68%; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2); color: var(--blue-47); font-size: 8px; pointer-events: none; }
+.chart-legend { position: absolute; right: 11px; left: 11px; top: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1) var(--space-2); color: var(--blue-47); font-size: 8px; pointer-events: none; }
 .chart-legend span { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); }
 .chart-legend i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 2px; }
 .chart-legend i.chart-legend-line { width: 12px; height: 2px; border-radius: 1px; }
+.chart-legend-more { color: var(--text-muted); font-weight: 600; pointer-events: auto; cursor: default; }
 .chart-legend b { overflow: hidden; max-width: 120px; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .chart-truncation { position: absolute; left: 12px; bottom: 5px; color: var(--orange-47); font-size: 8px; }
 .chart-kpi { height: 100%; display: grid; place-content: center; gap: var(--space-2); text-align: center; cursor: pointer; }
