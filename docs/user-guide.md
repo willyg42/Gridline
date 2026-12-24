@@ -15,7 +15,9 @@ the source table.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
-  12 frozen), and restore the default layout.
+  12 frozen), and restore the default layout. Drag a column heading's right
+  edge to resize it; double-click the edge to fit the column to its heading and
+  the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. Up to 500 can be ticked. On an
@@ -593,7 +595,9 @@ starts it again.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
-  goes to the edge). The status bar shows the Count, Sum, Average, Min and Max
+  goes to the edge). The formula bar shows the active cell's full value, and
+  the name box names the cell as if the pivot started at A1 with its headings
+  in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
   of what is picked, in the value's format, and Ctrl+C copies it as shown (as
   text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
@@ -832,7 +836,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   way.
 - **Print and PDF.** **File › Print…** (Ctrl+P) sets up the page: paper,
   orientation (Automatic turns a table wider than a portrait page to
-  landscape), *Fit all columns on one page* or *Actual size*, column headings
+  landscape), *Fit all columns on one page*, *Fit to one page* (the title,
+  table and any charts shrink together onto a single page, down to 10%) or
+  *Actual size*, column headings
   repeated on every page, gridlines, row numbers, and a title with the rows,
   search and filters printed. Print then opens the browser's print dialog,
   where you pick a printer or **Save as PDF**. It prints the rows loaded on the
@@ -998,6 +1004,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   filters it was asked under. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
+  **All worksheets** lists the whole workbook's runs together, newest first,
+  each under its worksheet's name, with **Go to worksheet** for those on other
+  sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes.

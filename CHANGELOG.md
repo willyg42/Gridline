@@ -10,6 +10,12 @@ tags.
 - Line and area charts draw a year of days (up to 400 points), as plain lines
   where markers would crowd, and a chart's default title names every value it
   plots.
+- Print offers **Fit to one page**: the title, table and charts shrink together
+  onto a single page, down to 10%.
+- Double-clicking a column heading's edge fits the column to its heading and
+  the values on screen, saved and undone like a drag.
+- Query history can list **All worksheets** together, newest first, each run
+  under its worksheet's name, with Go to worksheet for the others.
 - A format chosen with a whole column selected covers every row of the table,
   including rows loaded later, for source and calculated columns alike.
 - A calculated column's header menu offers **Filter this column…** when
@@ -214,6 +220,10 @@ tags.
 
 - Chart axis labels close together no longer repeat ("3M 3M 3M"); they take
   the decimals they need.
+- The formula bar stays on a pivot sheet, read-only, showing the active cell's
+  full value, and the name box names the pivot cell (B2 for the first value).
+- Whole-column totals on demo data carry a query ID, so Query history offers
+  Copy query ID for them as for every other question.
 - A chart legend keeps to two lines across the card, with "+N more" for the
   rest, instead of taking up to half the chart's height. Pies and scatter
   charts sit below their legend.

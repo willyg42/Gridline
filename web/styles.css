@@ -1281,8 +1281,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .connect-status[data-error="true"] { color: var(--red-46); font-weight: 600; }
 [hidden] { display: none !important; }
 
-/* Grouped and pivot results have no cells to edit or format. */
-.connected-table-frame.summary-view .formula-bar,
+/* Grouped and pivot results have no cells to format. Their formula bar stays,
+   read-only, to show the selected cell's full value. */
 .sheet-card:has(.connected-table-frame.summary-view) .format-bar { display: none; }
 
 .sql-dialog { width: min(760px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 13px; color: var(--blue-23); box-shadow: 0 24px 70px var(--shadow-strong); }
@@ -1466,6 +1466,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .run-history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 190px); overflow: auto; }
 .run-history-entry { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .run-history-entry strong { font-weight: 600; overflow-wrap: anywhere; }
+.run-history-scope { display: flex; gap: var(--space-4); margin-bottom: var(--space-2); font-size: 12px; }
+.run-history-scope label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.run-history-sheet { color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: none; }
 .run-history-facts { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .run-history-tools .button { min-height: 26px; padding: var(--space-half) var(--space-2); font-size: 12px; }

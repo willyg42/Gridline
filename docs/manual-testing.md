@@ -320,7 +320,9 @@ happen. Anything else is a finding.
   stays at the top, and clicking, selecting and opening a cell's note all land
   on the cell under the pointer; dragging a column edge resizes that column
   (when the columns are stretched to fill a wide grid, the edge moves a
-  little less than the pointer). The whole-table scrollbar still covers the
+  little less than the pointer). Narrow Order ID until its values end in "…",
+  then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
   a reload keeps both.
@@ -478,7 +480,10 @@ happen. Anything else is a finding.
   Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
   build a pivot: each is listed with its time and "≈… credits", the unique
   view reads "Unique rows · sorted by Rows ↓", and the newest view stays
-  marked On screen with questions listed above it.
+  marked On screen with questions listed above it. In demo data the
+  whole-column total has a Copy query ID too. Choose All worksheets: a Pivot
+  sheet's runs and Worksheet 1's are listed together, each under its sheet's
+  name, and Go to worksheet opens the other sheet.
 - Unique: with only Region and Status shown, the demo gives 6 combinations of
   208,065,862 rows; ORDERS_BIG gives 12 that add up to 5,000,000, each equal to
   the row count of the matching Region and Status filters. A filter on Rows
@@ -587,6 +592,9 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+- Clicking a pivot value shows the formula bar with its full value (read-only)
+  and the name box with its address, B2 for the first value.
+  Clicking a pivot value and pressing Shift+Down selects two cells; the status
   On a new pivot the first value added (ticked, dragged to Values or + Add
   value) replaces the starting Count of rows; give the count a format first
   and it stays.
@@ -672,8 +680,9 @@ happen. Anything else is a finding.
   loaded rows; with a block selected it offers Selection. Print opens the
   browser's dialog: the preview shows only the table, with the title, "Rows 1–250
   of …", headings on every page, currency and conditional colours as in the
-  grid, and a wide table landscape and shrunk to the page width. Save as PDF
-  works. Cancelling leaves the page as it was, and the paper and options are
+  grid, and a wide table landscape and shrunk to the page width. With Fit to
+  one page, a pivot with its chart, or the loaded rows, prints on a single
+  page under its title and "Printed" date. Save as PDF works. Cancelling leaves the page as it was, and the paper and options are
   remembered for the worksheet after a reload. On a pivot it prints the pivot
   without its ↗ and ▶/▼ buttons, and its charts below it, without their
   buttons; the dialog says so, and unticking Charts below the pivot leaves
