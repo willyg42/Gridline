@@ -660,6 +660,9 @@ happen. Anything else is a finding.
   target is theirs alone (about 92% attained).
 - Rename a worksheet tab *West review* and export it as Excel: the file's
   first sheet is *West review*, then Provenance.
+- At 1100 px wide with the Pivot panel open, the strip under the title shows
+  every note whole, Data freshness on a second line, and the toolbar reads
+  "Refreshed" with its whole time.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
