@@ -705,6 +705,9 @@ happen. Anything else is a finding.
   column width: the column widens to show it; Ctrl+Z narrows it again.
 - Right-click a value of a Region pivot › Sort smallest to largest: the rows
   reorder at once with no "Building" state and no new query in Query history.
+- On a blank sheet type `=MAX('Worksheet 1'!F:F)`, then hide Transactions on
+  Worksheet 1 and come back: the cell shows `#REF!` and the formula bar says it
+  points at Transactions on Worksheet 1, which is hidden.
 - Select a pivot value, focus the Number format menu and press ArrowDown three
   times, then click the value and press Ctrl+Z: the format before the menu
   comes back in one step.

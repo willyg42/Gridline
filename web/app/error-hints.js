@@ -57,10 +57,12 @@ export const errorCodes = Object.keys(explanations);
 // errorExplanation returns { code, summary, full } for a cell showing value, or
 // null when value is not an error. loaded is the first and last row number
 // held in the grid.
-export function errorExplanation(value, loaded) {
+// hidden, when given, is why a #REF! has no column to read (hiddenColumnReason).
+export function errorExplanation(value, loaded, hidden = "") {
 	if (typeof value !== "string" || !value.startsWith("#")) return null;
 	const code = errorCodes.find((candidate) => value.startsWith(candidate));
 	if (!code) return null;
+	if (code === "#REF!" && hidden) return { code, summary: `This formula ${hidden}`, full: `#REF!: this formula ${hidden} Show the column again and the formula comes back as it was.` };
 	const { summary, detail, action } = explanations[code];
 	const range = code === "#REF!" && loaded?.first ? ` The loaded rows are ${loaded.first.toLocaleString("en-US")}–${loaded.last.toLocaleString("en-US")}.` : "";
 	const full = `${code}: this formula ${summary} ${detail}${range}${action ? ` ${action}` : ""}`;
@@ -69,6 +71,6 @@ export function errorExplanation(value, loaded) {
 
 // errorHint returns the tooltip for a cell showing value, or "" when value is
 // not an error.
-export function errorHint(value, loaded) {
-	return errorExplanation(value, loaded)?.full || "";
+export function errorHint(value, loaded, hidden = "") {
+	return errorExplanation(value, loaded, hidden)?.full || "";
 }

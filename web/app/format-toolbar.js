@@ -65,7 +65,7 @@ function showFormatCodeBox(visible, code) {
 // Custom…, which opens the code box to type in.
 export function chooseNumberFormat(choice) {
 	// On a pivot the menu formats the selected values.
-	if (state.pivotResult) return formatPivotValues({ format: choice }, choice === "automatic" ? "Number format" : `${presetLabels[choice] || "Number"} format`);
+	if (state.pivotResult) return formatPivotValues({ format: choice }, formatChoiceLabel(choice));
 	if (presetCodes[choice]) return applySelectionFormat({ numberFormat: "custom", code: presetCodes[choice] }, `${presetLabels[choice]} format`);
 	if (choice === "custom") {
 		const { row, column } = activeFormulaTarget();
@@ -76,7 +76,14 @@ export function chooseNumberFormat(choice) {
 		elements.formatCode.select();
 		return false;
 	}
-	return applySelectionFormat({ numberFormat: choice }, "Number format");
+	return applySelectionFormat({ numberFormat: choice }, formatChoiceLabel(choice));
+}
+
+// formatChoiceLabel names a Number format choice for its undo message:
+// "Percentage format undone", "Automatic format undone".
+const choiceLabels = { automatic: "Automatic", number: "Number", currency: "Currency", percent: "Percentage", date: "Date", text: "Plain text" };
+export function formatChoiceLabel(choice) {
+	return `${presetLabels[choice] || choiceLabels[choice] || "Number"} format`;
 }
 
 // applyFormatCode checks the typed code and applies it, or says what is wrong with it.
