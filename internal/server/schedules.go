@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,11 @@ type exportSchedule struct {
 	// Request is the export as the Export dialog sends it: the query or pivot,
 	// the file type and the value names.
 	Request exportRequest `json:"request"`
+	// Sheet names Request's sheet in an Excel pack, such as "Region pivot".
+	Sheet string `json:"sheet,omitempty"`
+	// Sheets are more exports written into the same Excel file, one sheet
+	// each after Request's, making a pack such as the Monday sales pack.
+	Sheets []scheduleSheet `json:"sheets,omitempty"`
 	// Connection is the connection the schedule runs on, such as
 	// "ACCOUNT as USER", or "demo data".
 	Connection string `json:"connection"`
@@ -68,6 +74,22 @@ type exportSchedule struct {
 	Checked time.Time `json:"checked,omitzero"`
 	// Next is worked out when the schedule is listed; it is not stored.
 	Next time.Time `json:"next,omitzero"`
+}
+
+// scheduleSheet is one more sheet of a scheduled Excel pack: its name and
+// the export it holds.
+type scheduleSheet struct {
+	Name    string        `json:"name"`
+	Request exportRequest `json:"request"`
+}
+
+// sheetNames are the names of a pack's data sheets, in order.
+func (schedule exportSchedule) sheetNames() []string {
+	names := []string{firstNonEmpty(schedule.Sheet, schedule.Name)}
+	for _, sheet := range schedule.Sheets {
+		names = append(names, sheet.Name)
+	}
+	return xlsxSheetNames(names)
 }
 
 // scheduleTime parses "HH:MM" on the 24-hour clock.
@@ -265,6 +287,58 @@ func (store *scheduleStore) remove(id string) (bool, error) {
 	return true, nil
 }
 
+var (
+	errScheduleGone    = errors.New("that scheduled export no longer exists")
+	errNotAPack        = errors.New("only an Excel (.xlsx) scheduled export can hold more sheets; schedule this view on its own, or as Excel")
+	errPackFull        = fmt.Errorf("a scheduled Excel file can hold at most %d sheets", maximumPackSheets)
+	errNoSuchPackSheet = errors.New("that sheet is no longer in the scheduled export")
+)
+
+// addSheet adds a sheet to an Excel schedule, making it a pack.
+func (store *scheduleStore) addSheet(id string, sheet scheduleSheet) (exportSchedule, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
+	if index < 0 {
+		return exportSchedule{}, errScheduleGone
+	}
+	schedule := &store.schedules[index]
+	if schedule.Request.Format != "xlsx" {
+		return exportSchedule{}, errNotAPack
+	}
+	if len(schedule.Sheets)+1 >= maximumPackSheets {
+		return exportSchedule{}, errPackFull
+	}
+	schedule.Sheets = append(schedule.Sheets, sheet)
+	if err := store.saveLocked(); err != nil {
+		schedule.Sheets = schedule.Sheets[:len(schedule.Sheets)-1]
+		return exportSchedule{}, err
+	}
+	return *schedule, nil
+}
+
+// removeSheet takes an added sheet out of a pack; the first sheet is the
+// schedule itself, removed by deleting the schedule.
+func (store *scheduleStore) removeSheet(id string, sheet int) (exportSchedule, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
+	if index < 0 {
+		return exportSchedule{}, errScheduleGone
+	}
+	schedule := &store.schedules[index]
+	if sheet < 0 || sheet >= len(schedule.Sheets) {
+		return exportSchedule{}, errNoSuchPackSheet
+	}
+	removed := schedule.Sheets[sheet]
+	schedule.Sheets = slices.Delete(schedule.Sheets, sheet, sheet+1)
+	if err := store.saveLocked(); err != nil {
+		schedule.Sheets = slices.Insert(schedule.Sheets, sheet, removed)
+		return exportSchedule{}, err
+	}
+	return *schedule, nil
+}
+
 func (store *scheduleStore) get(id string) (exportSchedule, bool) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
@@ -421,16 +495,23 @@ func (app application) scheduleConnection() string {
 }
 
 func scheduleSource(schedule exportSchedule) string {
-	if schedule.Request.Pivot != nil {
-		return schedule.Request.Pivot.Source
+	return requestSource(schedule.Request)
+}
+
+func requestSource(request exportRequest) string {
+	if request.Pivot != nil {
+		return request.Pivot.Source
 	}
-	return schedule.Request.Source
+	return request.Source
 }
 
 // writeScheduledExport runs the export into a temporary file in the folder and
 // gives it its name once it is whole, so a half-written file is never left
 // looking complete. It returns a short outcome for the list.
 func (app application) writeScheduledExport(schedule exportSchedule, started time.Time) scheduleRun {
+	if len(schedule.Sheets) > 0 {
+		return app.writeScheduledPack(schedule, started)
+	}
 	format, ok := exportFormats[schedule.Request.Format]
 	if !ok {
 		return scheduleRun{Outcome: "Failed: the file type is no longer offered"}
@@ -511,12 +592,122 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID()}
 }
 
+// writeScheduledPack writes an Excel pack: each export streamed into its own
+// sheet in turn, on one connection, then a Provenance sheet describing every
+// sheet. Like a one-sheet run it is written to a temporary file and named only
+// once whole, and a sheet that fails fails the run.
+func (app application) writeScheduledPack(schedule exportSchedule, started time.Time) scheduleRun {
+	ctx := context.Background()
+	provider, err := app.providerFor(ctx)
+	if err != nil {
+		return scheduleRun{Outcome: "Failed: no connection to Snowflake"}
+	}
+	release, ok := app.exports.acquire("schedule:" + schedule.ID)
+	if !ok {
+		return scheduleRun{Outcome: "Skipped: another export was running"}
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
+	defer cancel()
+	if err := os.MkdirAll(app.schedules.folder, 0o700); err != nil {
+		app.logger.Error("scheduled export folder", "error", err)
+		return scheduleRun{Outcome: "Failed: the export folder could not be made"}
+	}
+	format := exportFormats["xlsx"]
+	temp, err := os.CreateTemp(app.schedules.folder, ".gridline-*"+format.Extension)
+	if err != nil {
+		app.logger.Error("scheduled export file", "error", err)
+		return scheduleRun{Outcome: "Failed: the file could not be written"}
+	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = temp.Close()
+			_ = os.Remove(temp.Name())
+		}
+	}()
+	names := schedule.sheetNames()
+	pack, err := newXLSXPack(temp, names)
+	if err != nil {
+		app.logger.Error("scheduled pack file", "error", err)
+		return scheduleRun{Outcome: "Failed: the file could not be written"}
+	}
+	version := ""
+	if app.support != nil {
+		version = app.support.version
+	}
+	requests := []exportRequest{schedule.Request}
+	for _, sheet := range schedule.Sheets {
+		requests = append(requests, sheet.Request)
+	}
+	record := exportHeaderLines("scheduled export: "+schedule.Name, version, format, started)
+	var total int64
+	var queries, short []string
+	for index, request := range requests {
+		ticket := model.ExportTicket{Spec: request.QuerySpec, Pivot: request.Pivot, MeasureNames: request.MeasureNames, PivotOptions: request.PivotOptions, RowLimit: app.exports.limitFor(format)}
+		stream, notes, err := app.openTicketStream(ctx, provider, ticket)
+		if errors.Is(err, errNoWholePeriod) {
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], err.Error()), Rows: total}
+		}
+		if err != nil {
+			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; see the run log", names[index]), Rows: total}
+		}
+		rows, truncated, err := writeExport(ctx, io.Discard, stream, pack.format(), func() {})
+		total += rows
+		if id := stream.QueryID(); id != "" {
+			queries = append(queries, id)
+		}
+		record = append(record, [2]string{"Sheet", names[index]})
+		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows)...)
+		stream.Close()
+		if err != nil {
+			app.logger.Error("scheduled pack stopped", "schedule", schedule.ID, "sheet", index+1, "error", err)
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s stopped part way; see the run log", names[index]), Rows: total, QueryID: strings.Join(queries, ", ")}
+		}
+		if truncated {
+			short = append(short, names[index])
+		}
+	}
+	err = pack.finish(record)
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", ")}
+	if err != nil {
+		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
+		run.Outcome = "Failed: the file could not be written"
+		return run
+	}
+	name := scheduleFileName(schedule.Name, format, started)
+	if err := os.Rename(temp.Name(), filepath.Join(app.schedules.folder, name)); err != nil {
+		app.logger.Error("scheduled export rename", "error", err)
+		run.Outcome = "Failed: the file could not be named"
+		return run
+	}
+	keep = true
+	run.File = name
+	run.Outcome = fmt.Sprintf("Written, %d sheets", len(requests))
+	if len(short) > 0 {
+		run.Outcome += fmt.Sprintf("; %s cut short at the %d-row limit", strings.Join(short, ", "), app.exports.limitFor(format))
+	}
+	return run
+}
+
 type scheduleRequest struct {
 	Name    string        `json:"name"`
 	Every   string        `json:"every"`
 	Weekday int           `json:"weekday"`
 	At      string        `json:"at"`
 	Export  exportRequest `json:"export"`
+	// Sheet names the export's sheet should the schedule become a pack.
+	Sheet string `json:"sheet"`
+}
+
+// scheduleSheetRequest adds a sheet to a scheduled Excel file.
+type scheduleSheetRequest struct {
+	Sheet  string        `json:"sheet"`
+	Export exportRequest `json:"export"`
 }
 
 type scheduleList struct {
@@ -552,18 +743,11 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheduled exports run on the workbook's main connection; open the table there to schedule it"})
 		return
 	}
-	export := request.Export
-	// A schedule writes the rows as they are when it runs: no typed cells, no
-	// pinned time, and the file is written here, not staged in Snowflake.
-	export.Edits, export.Staged = nil, false
-	spec, format, problem := app.checkExportRequest(r, &export)
-	if problem != nil {
-		problem(w)
+	export, ok := app.scheduledExport(w, r, request.Export)
+	if !ok {
 		return
 	}
-	export.QuerySpec = spec
-	export.Format = format.Name
-	schedule := exportSchedule{Name: request.Name, Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection()}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection()}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -580,6 +764,84 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	}
 	saved.Next = nextRun(saved, saved.Created)
 	writeJSON(w, http.StatusCreated, saved)
+}
+
+// scheduledExport checks an export to be run by a schedule, writing the
+// problem when there is one. A schedule writes the rows as they are when it
+// runs: no typed cells, no pinned time, and the file is written here, not
+// staged in Snowflake.
+func (app application) scheduledExport(w http.ResponseWriter, r *http.Request, export exportRequest) (exportRequest, bool) {
+	export.Edits, export.Staged = nil, false
+	spec, format, problem := app.checkExportRequest(r, &export)
+	if problem != nil {
+		problem(w)
+		return exportRequest{}, false
+	}
+	export.QuerySpec = spec
+	export.Format = format.Name
+	return export, true
+}
+
+// handleAddScheduleSheet adds the view or pivot showing to a scheduled Excel
+// file as one more sheet.
+func (app application) handleAddScheduleSheet(w http.ResponseWriter, r *http.Request) {
+	if app.schedulesUnavailable(w) {
+		return
+	}
+	var request scheduleSheetRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, scheduleRequestMaxBytes)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a sheet requires a valid JSON definition"})
+		return
+	}
+	if connectionFrom(r.Context()) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheduled exports run on the workbook's main connection; open the table there to schedule it"})
+		return
+	}
+	request.Export.Format = "xlsx"
+	export, ok := app.scheduledExport(w, r, request.Export)
+	if !ok {
+		return
+	}
+	name := truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize)
+	if name == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name the sheet"})
+		return
+	}
+	if schedule, found := app.schedules.get(r.PathValue("id")); found && schedule.Connection != app.scheduleConnection() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this scheduled export runs on " + schedule.Connection + "; connect there to add to it"})
+		return
+	}
+	saved, err := app.schedules.addSheet(r.PathValue("id"), scheduleSheet{Name: name, Request: export})
+	app.writeScheduleChange(w, saved, err)
+}
+
+// handleRemoveScheduleSheet takes an added sheet out of a scheduled pack.
+func (app application) handleRemoveScheduleSheet(w http.ResponseWriter, r *http.Request) {
+	if app.schedulesUnavailable(w) {
+		return
+	}
+	sheet, err := strconv.Atoi(r.PathValue("sheet"))
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errNoSuchPackSheet.Error()})
+		return
+	}
+	saved, err := app.schedules.removeSheet(r.PathValue("id"), sheet)
+	app.writeScheduleChange(w, saved, err)
+}
+
+func (app application) writeScheduleChange(w http.ResponseWriter, saved exportSchedule, err error) {
+	switch {
+	case errors.Is(err, errScheduleGone), errors.Is(err, errNoSuchPackSheet):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, errNotAPack), errors.Is(err, errPackFull):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case err != nil:
+		app.logger.Error("change scheduled export", "error", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "the scheduled export could not be saved"})
+	default:
+		saved.Next = nextRun(saved, saved.Created)
+		writeJSON(w, http.StatusOK, saved)
+	}
 }
 
 func (app application) handleDeleteSchedule(w http.ResponseWriter, r *http.Request) {

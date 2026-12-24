@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Scheduled Excel packs: a schedule's `sheets` are more export requests written into the same file after `request` (`POST`/`DELETE /api/v1/export-schedules/{id}/sheets`, Excel only, at most 10 sheets). `writeScheduledPack` streams each into its own sheet through `xlsxPack` on one connection and export slot, then writes a Provenance sheet with each sheet's source lines; sheet names are made valid by `xlsxSheetNames`.
+- `measureIdentity` (chart-model.js) leaves out settings at their default (`showAs: "normal"`, `direction: "higher"`), which the workbook does not save, so keys built from a pivot value (colour rules, chart value keys) are the same before and after a reload.
 - Typed export files (Excel, JSON Lines, Parquet) write `number`, `currency` and `percent` columns as numbers (`numericExportType`); text formats are unchanged.
 - Notes on pivot values are kept in the pivot worksheet's `notes` under `pivotNoteKey(valueKey, path)`: the value's colour-rule key and the field items the cell is for, prefixed with `\u001e` so no cell key matches. `markPivotNotes` marks them when the pivot is drawn; the note editor, popover, Delete note and the notes list read them like cell notes.
 - The notes list's All worksheets scope reads the active sheet's live `state.notes` and the other worksheets' notes from their connected tables (`runtime.notes`, else `notes`), listed by `workbookNoteEntries`. Go to on another worksheet switches to it, waits for its rows, then goes to the note as its own list would. Mark done stays on the worksheet's own list.

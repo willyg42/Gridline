@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Scheduled packs: an Excel scheduled export can hold several views and
+  pivots, a sheet each (Add this view on the schedule), written into one file
+  on each run with a Provenance sheet describing every sheet.
 - Notes on pivot values: Shift+F2 or right-click › New note… on a value. The
   note stays on its value and field items when the pivot is sorted, filtered or
   refreshed, and All notes… lists it and goes to it.

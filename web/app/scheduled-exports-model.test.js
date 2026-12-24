@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cadenceText, clockText, pivotFileNote, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, cadenceText, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -44,4 +44,27 @@ test("the schedule form says where a pivot's file differs from the pivot", () =>
 	assert.equal(pivotFileNote({ leftOut: "Values from T are not in the file: T has no Status field.", wholePeriods: true }), "Values from T are not in the file: T has no Status field. Partial periods are left out, worked out again on each run.");
 	assert.equal(pivotFileNote({ plain: ["Running total"] }), "Running total is written as plain values; the headings say so.");
 	assert.equal(pivotFileNote({ plain: ["Running total", "% of row total"] }), "Running total and % of row total are written as plain values; the headings say so.");
+});
+
+test("an Excel schedule can hold more sheets, a pack named sheet by sheet", () => {
+	const pack = { name: "Monday pack", sheet: "Region pivot", request: { format: "xlsx", pivot: { source: "DB.S.ORDERS" } }, sheets: [{ name: "Targets", request: { format: "xlsx" } }] };
+	assert.deepEqual(packSheets(pack), [{ name: "Region pivot", index: -1 }, { name: "Targets", index: 0 }]);
+	assert.deepEqual(packSheets({ name: "Rows", request: { format: "csv" } }), [{ name: "Rows", index: -1 }], "a schedule's own sheet is named for it when not named");
+	assert.equal(sourceText(pack), "Pivot of ORDERS and 1 more sheet");
+	assert.match(scheduleDetail({ ...pack, every: "day", at: "07:00" }, count, "en-US"), /XLSX, 2 sheets/);
+	assert.equal(addSheetProblem(pack), "");
+	assert.match(addSheetProblem({ name: "Rows", request: { format: "csv" } }), /Only an Excel/);
+	const full = { ...pack, sheets: Array.from({ length: 9 }, (_, index) => ({ name: `S${index}` })) };
+	assert.match(addSheetProblem(full), /at most 10 sheets/);
+	assert.equal(scheduleBody({ name: "Pack", every: "day", at: "07:00" }, {}, " Region pivot ").sheet, "Region pivot");
+});
+
+test("an added sheet is named for what it shows, and named once in the pack", () => {
+	assert.equal(pivotSheetName(["Region"], ["Month"]), "Region by Month");
+	assert.equal(pivotSheetName(["Region", "Status"], []), "Region, Status");
+	assert.equal(pivotSheetName([], ["Month"]), "By Month");
+	assert.equal(pivotSheetName([], []), "Grand total");
+	const pack = { name: "Monday pack", sheet: "Region", sheets: [{ name: "region (2)" }] };
+	assert.equal(uniqueSheetName("Region", pack), "Region (3)");
+	assert.equal(uniqueSheetName("Targets", pack), "Targets");
 });

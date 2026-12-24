@@ -6,11 +6,13 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/apache/arrow-go/v18/parquet"
@@ -393,17 +395,34 @@ func newXLSXSinkWithRecord(w io.Writer, columns []model.ExportColumn, edits []mo
 			return nil, err
 		}
 	}
-	sheet, err := archive.Create("xl/worksheets/sheet1.xml")
+	sink, err := startXLSXSheet(archive, 1, columns)
 	if err != nil {
 		return nil, err
 	}
-	sink := &xlsxSink{zip: archive, sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns, edits: edits}
+	sink.zip, sink.edits = archive, edits
+	return sink, nil
+}
+
+// startXLSXSheet begins a data sheet: its frozen header row of column names.
+// The sink it returns writes rows into it; the caller ends the sheet.
+func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColumn) (*xlsxSink, error) {
+	sheet, err := archive.Create(fmt.Sprintf("xl/worksheets/sheet%d.xml", number))
+	if err != nil {
+		return nil, err
+	}
+	sink := &xlsxSink{sheet: sheet, out: bufio.NewWriterSize(sheet, 64*1024), columns: columns}
 	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
 	for _, column := range columns {
 		sink.text(column.Header, true)
 	}
 	sink.out.WriteString("</row>")
 	return sink, nil
+}
+
+// endSheet closes a data sheet's rows.
+func (sink *xlsxSink) endSheet() error {
+	sink.out.WriteString("</sheetData></worksheet>")
+	return sink.out.Flush()
 }
 
 func xmlText(text string) string {
@@ -450,8 +469,7 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 func (sink *xlsxSink) Flush() error { return sink.out.Flush() }
 
 func (sink *xlsxSink) Finish() error {
-	sink.out.WriteString("</sheetData></worksheet>")
-	if err := sink.out.Flush(); err != nil {
+	if err := sink.endSheet(); err != nil {
 		return err
 	}
 	if len(sink.edits) > 0 {
@@ -500,7 +518,12 @@ func (sink *xlsxSink) writeRecordSheet() error {
 	if len(sink.edits) > 0 {
 		number = 3
 	}
-	entry, err := sink.zip.Create(fmt.Sprintf("xl/worksheets/sheet%d.xml", number))
+	return writeXLSXRecordSheet(sink.zip, number, sink.record(sink.rows))
+}
+
+// writeXLSXRecordSheet writes a Provenance sheet of item and value lines.
+func writeXLSXRecordSheet(archive *zip.Writer, number int, lines [][2]string) error {
+	entry, err := archive.Create(fmt.Sprintf("xl/worksheets/sheet%d.xml", number))
 	if err != nil {
 		return err
 	}
@@ -513,7 +536,7 @@ func (sink *xlsxSink) writeRecordSheet() error {
 	cell("Item", ` s="1"`)
 	cell("Value", ` s="1"`)
 	out.WriteString("</row>")
-	for _, line := range sink.record(sink.rows) {
+	for _, line := range lines {
 		out.WriteString("<row>")
 		cell(line[0], "")
 		cell(line[1], "")
@@ -521,4 +544,128 @@ func (sink *xlsxSink) writeRecordSheet() error {
 	}
 	out.WriteString("</sheetData></worksheet>")
 	return out.Flush()
+}
+
+// ---- Excel pack ----------------------------------------------------------
+
+// maximumPackSheets is the most sheets one scheduled pack writes.
+const maximumPackSheets = 10
+
+// xlsxPack streams a workbook of several data sheets written one after
+// another, such as a Monday pack of a pivot and two views, then a Provenance
+// sheet. Each sheet is streamed as a one-sheet export is, so a pack holds no
+// more in memory than one sheet's buffer.
+type xlsxPack struct {
+	zip    *zip.Writer
+	sheets int
+	next   int
+}
+
+// newXLSXPack starts a workbook with a data sheet for each name, in order,
+// and a last sheet named Provenance. Names are made safe by xlsxSheetNames.
+func newXLSXPack(w io.Writer, names []string) (*xlsxPack, error) {
+	archive := zip.NewWriter(w)
+	var types, book, rels strings.Builder
+	types.WriteString(xlsxHeader + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>`)
+	book.WriteString(xlsxHeader + `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>`)
+	rels.WriteString(xlsxHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for index, name := range append(xlsxSheetNames(names), "Provenance") {
+		number := index + 1
+		fmt.Fprintf(&types, `<Override PartName="/xl/worksheets/sheet%d.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`, number)
+		fmt.Fprintf(&book, `<sheet name="%s" sheetId="%d" r:id="rId%d"/>`, xmlText(name), number, number)
+		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet%d.xml"/>`, number, number)
+	}
+	types.WriteString(`<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`)
+	book.WriteString(`</sheets></workbook>`)
+	fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`, len(names)+2)
+	for _, part := range []struct{ name, body string }{
+		{"[Content_Types].xml", types.String()}, {"_rels/.rels", xlsxRels}, {"xl/workbook.xml", book.String()},
+		{"xl/_rels/workbook.xml.rels", rels.String()}, {"xl/styles.xml", xlsxStyles},
+	} {
+		entry, err := archive.Create(part.name)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := io.WriteString(entry, part.body); err != nil {
+			return nil, err
+		}
+	}
+	return &xlsxPack{zip: archive, sheets: len(names), next: 1}, nil
+}
+
+// format is the Excel format with Open writing the pack's next data sheet;
+// the sheet's Finish ends that sheet only, not the workbook.
+func (pack *xlsxPack) format() exportFormat {
+	format := exportFormats["xlsx"]
+	format.Open = func(_ io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		if pack.next > pack.sheets {
+			return nil, errors.New("the pack has no more sheets")
+		}
+		sink, err := startXLSXSheet(pack.zip, pack.next, columns)
+		if err != nil {
+			return nil, err
+		}
+		pack.next++
+		return packSheet{sink}, nil
+	}
+	return format
+}
+
+// packSheet is one data sheet of a pack.
+type packSheet struct{ *xlsxSink }
+
+func (sheet packSheet) Finish() error { return sheet.endSheet() }
+
+// finish writes the sheets that were not reached as empty ones, so the
+// workbook is whole, then the Provenance sheet, and closes the file.
+func (pack *xlsxPack) finish(record [][2]string) error {
+	for ; pack.next <= pack.sheets; pack.next++ {
+		sink, err := startXLSXSheet(pack.zip, pack.next, nil)
+		if err != nil {
+			return err
+		}
+		if err := sink.endSheet(); err != nil {
+			return err
+		}
+	}
+	if err := writeXLSXRecordSheet(pack.zip, pack.sheets+1, record); err != nil {
+		return err
+	}
+	return pack.zip.Close()
+}
+
+// xlsxSheetNames makes names a spreadsheet accepts as sheet names: none of
+// : \ / ? * [ ], at most 31 characters, not blank, not Provenance (the pack's
+// own last sheet), and no two the same ignoring case, which gets " (2)".
+func xlsxSheetNames(names []string) []string {
+	out := make([]string, len(names))
+	seen := map[string]bool{"provenance": true}
+	for index, name := range names {
+		clean := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+			if strings.ContainsRune(`:\/?*[]`, r) || unicode.IsControl(r) {
+				return ' '
+			}
+			return r
+		}, name)), " ")
+		clean = strings.Trim(clean, "'")
+		if clean == "" {
+			clean = fmt.Sprintf("Sheet %d", index+1)
+		}
+		base := truncateRunes(clean, 31)
+		candidate := base
+		for count := 2; seen[strings.ToLower(candidate)]; count++ {
+			suffix := fmt.Sprintf(" (%d)", count)
+			candidate = truncateRunes(base, 31-utf8.RuneCountInString(suffix)) + suffix
+		}
+		seen[strings.ToLower(candidate)] = true
+		out[index] = candidate
+	}
+	return out
+}
+
+func truncateRunes(text string, limit int) string {
+	if utf8.RuneCountInString(text) <= limit {
+		return text
+	}
+	return strings.TrimSpace(string([]rune(text)[:limit]))
 }

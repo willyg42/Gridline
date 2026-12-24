@@ -28,7 +28,9 @@ function whenText(value, locale) {
 // scheduleDetail is the line under a schedule's name: when it runs, when it
 // runs next, and how the last run went.
 export function scheduleDetail(schedule, formatNumber, locale) {
-	const parts = [cadenceText(schedule, locale), String(schedule.request?.format || "csv").toUpperCase()];
+	const sheets = packSheets(schedule).length;
+	const format = String(schedule.request?.format || "csv").toUpperCase();
+	const parts = [cadenceText(schedule, locale), sheets > 1 ? `${format}, ${sheets} sheets` : format];
 	const next = whenText(schedule.next, locale);
 	if (next) parts.push(`next ${next}`);
 	if (schedule.waiting) parts.push(schedule.waiting);
@@ -48,12 +50,54 @@ export function sourceText(schedule) {
 	const request = schedule.request || {};
 	const source = String(request.pivot?.source || request.source || "").split(".").at(-1);
 	const what = request.pivot ? `Pivot of ${source}` : source;
-	return schedule.connection ? `${what}, on ${schedule.connection}` : what;
+	const more = (schedule.sheets || []).length;
+	const all = more ? `${what} and ${more} more ${more === 1 ? "sheet" : "sheets"}` : what;
+	return schedule.connection ? `${all}, on ${schedule.connection}` : all;
 }
 
-// scheduleBody is what is sent to save a schedule.
-export function scheduleBody({ name, every, weekday, at }, definition) {
-	return { name: String(name || "").trim(), every, weekday: every === "week" ? Number(weekday) : 0, at, export: definition };
+// The most sheets one scheduled Excel file holds, as the server allows.
+export const maximumPackSheets = 10;
+
+// packSheets are the sheets a scheduled export writes, in order: its own
+// (named for the schedule unless named when it was made) and any added
+// since, each with the index that removes it (the first has none).
+export function packSheets(schedule) {
+	const first = { name: schedule.sheet || schedule.name, index: -1 };
+	return [first, ...(schedule.sheets || []).map((sheet, index) => ({ name: sheet.name, index }))];
+}
+
+// addSheetProblem says why the view showing cannot be added to a schedule as
+// another sheet, or "" when it can: only an Excel file has sheets.
+export function addSheetProblem(schedule) {
+	if (schedule.request?.format !== "xlsx") return "Only an Excel (.xlsx) schedule can hold more sheets";
+	if (packSheets(schedule).length >= maximumPackSheets) return `A scheduled Excel file holds at most ${maximumPackSheets} sheets`;
+	return "";
+}
+
+// pivotSheetName names a pivot's sheet by its fields: "Region by Month", or
+// "Region, Status" with no column field, or "Grand total" with neither.
+export function pivotSheetName(rowLabels, columnLabels) {
+	const rows = rowLabels.filter(Boolean).join(", ");
+	const columns = columnLabels.filter(Boolean).join(", ");
+	if (rows && columns) return `${rows} by ${columns}`;
+	return rows || (columns ? `By ${columns}` : "Grand total");
+}
+
+// uniqueSheetName is a name no sheet of the pack has yet, ignoring case:
+// "Region" again becomes "Region (2)".
+export function uniqueSheetName(name, schedule) {
+	const taken = new Set(packSheets(schedule).map((sheet) => sheet.name.toLowerCase()));
+	let candidate = name;
+	for (let count = 2; taken.has(candidate.toLowerCase()); count += 1) candidate = `${name} (${count})`;
+	return candidate;
+}
+
+// scheduleBody is what is sent to save a schedule: its sheet's name is sent
+// too, for when more sheets are added to it.
+export function scheduleBody({ name, every, weekday, at }, definition, sheet = "") {
+	const body = { name: String(name || "").trim(), every, weekday: every === "week" ? Number(weekday) : 0, at, export: definition };
+	if (String(sheet).trim()) body.sheet = String(sheet).trim();
+	return body;
 }
 
 // scheduleFormProblem is what is wrong with the form, before it is sent.
