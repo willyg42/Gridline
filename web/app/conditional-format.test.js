@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ elements }, { state }, panel] = await loadBrowserModules(["./elements.js", "./state.js", "./conditional-format.js"]);
+const [{ elements }, { state }, panel, pivotGrid] = await loadBrowserModules(["./elements.js", "./state.js", "./conditional-format.js", "./pivot-grid.js"]);
 
 function node(tag = "div") {
 	const listeners = {};
@@ -42,12 +42,41 @@ test("opening the panel starts a rule on the selected column", () => {
 	assert.equal(elements.clearConditionalRules.disabled, true);
 });
 
-test("a pivot has no conditional formatting", () => {
+test("on a pivot the rules choose among its values, and saving draws the pivot again", () => {
 	setUp();
 	state.pivotResult = {};
+	pivotGrid.setPivotRuleColumns([{ key: "pivot:sum_net_sales", label: "Sum of Net sales", type: "currency" }, { key: "pivot:count", label: "Count of rows", type: "number" }]);
 	panel.openConditionalFormatPanel();
-	assert.equal(elements.conditionalFormatPanel.hidden, true);
-	assert.ok(calls.some(([name, message]) => name === "showToast" && /pivot/.test(message)));
+	assert.equal(elements.conditionalFormatPanel.hidden, false);
+	assert.deepEqual(elements.conditionalColumn.children.map((option) => option.textContent), ["Sum of Net sales", "Count of rows"]);
+	elements.conditionalColumn.value = "pivot:sum_net_sales";
+	elements.conditionalCondition.value = "greater_than_or_equal";
+	elements.conditionalValue.value = "$30,000";
+	elements.conditionalStyle.value = "green";
+	assert.equal(panel.submitRule(), true);
+	assert.equal(state.conditionalFormats[0].column, "pivot:sum_net_sales");
+	assert.ok(calls.some(([name]) => name === "render"), "a pivot is drawn whole, so it is drawn again");
+	pivotGrid.setPivotRuleColumns([]);
+});
+
+test("a pivot's body cells are coloured by its rules, ranked across every cell, and totals stay plain", () => {
+	setUp([
+		{ id: "big", column: "pivot:sum_net_sales", condition: "greater_than_or_equal", value: "30000", style: "green" },
+		{ id: "top", column: "pivot:count", condition: "top", count: 1, style: "light-red" },
+	]);
+	state.pivotResult = {};
+	pivotGrid.setPivotRuleColumns([{ key: "pivot:sum_net_sales", label: "Sum of Net sales", type: "currency" }, { key: "pivot:count", label: "Count of rows", type: "number" }]);
+	const cell = (key, value) => Object.assign(node("td"), { dataset: { ruleColumn: key, ...(value === null ? {} : { value: String(value) }) } });
+	const cells = [cell("pivot:sum_net_sales", 30000), cell("pivot:sum_net_sales", 12000), cell("pivot:count", 7), cell("pivot:count", 9), cell("pivot:sum_net_sales", null)];
+	const total = Object.assign(node("td"), { dataset: { value: "99999" } });
+	panel.paintPivotCells({ querySelectorAll: (selector) => (selector === "td[data-rule-column]" ? cells : [...cells, total]) });
+	assert.equal(cells[0].style.backgroundColor, "#c6efce", "30,000 is at least 30,000");
+	assert.equal(cells[1].style.backgroundColor, undefined);
+	assert.equal(cells[3].style.backgroundColor, "#ffc7ce", "the largest count of all the cells");
+	assert.equal(cells[2].style.backgroundColor, undefined);
+	assert.equal(cells[4].style.backgroundColor, undefined, "a cell showing — is not a number");
+	assert.equal(total.style.backgroundColor, undefined, "a total is not among the cells coloured");
+	pivotGrid.setPivotRuleColumns([]);
 });
 
 test("adding a rule saves it with the worksheet and repaints the grid", () => {

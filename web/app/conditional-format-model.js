@@ -5,12 +5,18 @@
 
 export const maximumRules = 20;
 
+// The conditions that compare a cell with a number or date.
+const comparisons = ["greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "between"];
+
 // Highlight conditions compare one cell with the rule's value(s).
 export const conditions = [
 	{ value: "greater_than", label: "Greater than", inputs: 1 },
+	{ value: "greater_than_or_equal", label: "Greater than or equal to", inputs: 1 },
 	{ value: "less_than", label: "Less than", inputs: 1 },
+	{ value: "less_than_or_equal", label: "Less than or equal to", inputs: 1 },
 	{ value: "between", label: "Between", inputs: 2 },
 	{ value: "equal_to", label: "Equal to", inputs: 1 },
+	{ value: "not_equal_to", label: "Not equal to", inputs: 1 },
 	{ value: "text_contains", label: "Text contains", inputs: 1 },
 	{ value: "blank", label: "Is blank", inputs: 0 },
 	{ value: "not_blank", label: "Is not blank", inputs: 0 },
@@ -131,7 +137,7 @@ export function normalizeRule(input, columnType = "text") {
 	if (condition.inputs >= 1) {
 		const value = String(input.value ?? "").trim();
 		if (!value || value.length > 200) return null;
-		if (["greater_than", "less_than", "between"].includes(condition.value) && comparable(value, columnType) === null) return null;
+		if (comparisons.includes(condition.value) && comparable(value, columnType) === null) return null;
 		rule.value = value;
 	}
 	if (condition.inputs === 2) {
@@ -157,7 +163,10 @@ function newRuleId() {
 export function describeRule(rule, columnLabel = rule.column) {
 	switch (rule.condition) {
 		case "greater_than": return `${columnLabel} greater than ${rule.value}`;
+		case "greater_than_or_equal": return `${columnLabel} at least ${rule.value}`;
 		case "less_than": return `${columnLabel} less than ${rule.value}`;
+		case "less_than_or_equal": return `${columnLabel} at most ${rule.value}`;
+		case "not_equal_to": return `${columnLabel} not equal to ${rule.value}`;
 		case "between": return `${columnLabel} between ${rule.value} and ${rule.valueTo}`;
 		case "equal_to": return `${columnLabel} equal to ${rule.value}`;
 		case "text_contains": return `${columnLabel} contains "${rule.value}"`;
@@ -245,12 +254,15 @@ function matches(rule, value, type, context) {
 		case "not_blank": return !isBlank(value);
 		case "text_contains": return !isBlank(value) && String(value).toLowerCase().includes(rule.value.toLowerCase());
 		case "equal_to": return !isBlank(value) && equalValues(value, rule.value, type);
+		case "not_equal_to": return !isBlank(value) && !equalValues(value, rule.value, type);
 	}
 	const cell = comparable(value, type);
 	if (cell === null) return false;
 	switch (rule.condition) {
 		case "greater_than": return cell > comparable(rule.value, type);
+		case "greater_than_or_equal": return cell >= comparable(rule.value, type);
 		case "less_than": return cell < comparable(rule.value, type);
+		case "less_than_or_equal": return cell <= comparable(rule.value, type);
 		case "between": {
 			const low = comparable(rule.value, type);
 			const high = comparable(rule.valueTo, type);

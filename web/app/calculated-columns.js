@@ -98,6 +98,26 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.calculatedColumnHint.textContent = texts.hint;
 	openDocked(elements.calculatedColumnDialog, "calculated-column");
 	elements.calculatedColumnName.focus();
+	openedDraft = draftTexts();
+	escapeWarned = false;
+}
+
+// What the dialog held when it opened, so Escape can tell whether closing it
+// would throw typing away.
+let openedDraft = "";
+let escapeWarned = false;
+const draftTexts = () => JSON.stringify([elements.calculatedColumnName.value, elements.calculatedColumnFormula.value]);
+
+// keepTypedDraft is Escape in the dialog: with nothing changed it closes, as
+// before; with a name or formula typed the first Escape says what a second
+// will do, so a formula is not lost to one key.
+function keepTypedDraft(event) {
+	if (event.key !== "Escape" || event.defaultPrevented) return;
+	if (escapeWarned || draftTexts() === openedDraft) return;
+	event.preventDefault();
+	escapeWarned = true;
+	elements.calculatedColumnHint.className = "calculated-column-hint error";
+	elements.calculatedColumnHint.textContent = "Press Esc again to discard this formula, or Save to keep it.";
 }
 
 function calculatedColumnDraft() {
@@ -224,6 +244,8 @@ export function registerCalculatedColumnEvents() {
 		state.editingCalculatedColumnId = "";
 	});
 	elements.deleteCalculatedColumn.addEventListener("click", deleteCalculatedColumn);
+	elements.calculatedColumnDialog.addEventListener("keydown", keepTypedDraft);
+	elements.calculatedColumnDialog.addEventListener("input", () => { escapeWarned = false; });
 	elements.calculatedColumnDialog.addEventListener("close", refreshFormulaHighlight);
 	elements.calculatedColumnFormula.addEventListener("input", validateCalculatedFormulaDraft);
 	// Only typing moves the type; saving re-checks the formula but keeps the type shown.

@@ -53,6 +53,24 @@ test("highlight rules compare numbers, percentages, dates and text", () => {
 	assert.equal(cellStyle(labor, noContext, { key: "labor_pct", type: "percent" }, 0.2), null);
 });
 
+test("at least, at most and not equal to include or leave out the value itself", () => {
+	const rules = normalizeRules([
+		{ id: "floor", column: "net_sales", condition: "greater_than_or_equal", value: "$30,000", style: "green" },
+		{ id: "ceiling", column: "net_sales", condition: "less_than_or_equal", value: "10000", style: "light-red" },
+	], { net_sales: "currency" });
+	assert.equal(cellStyle(rules, noContext, sales, 30000).fill, "#c6efce", "30,000 is at least 30,000");
+	assert.equal(cellStyle(rules, noContext, sales, 29999.99), null);
+	assert.equal(cellStyle(rules, noContext, sales, 10000).fill, "#ffc7ce", "10,000 is at most 10,000");
+	const notWest = normalizeRules([{ id: "n", column: "region", condition: "not_equal_to", value: "west", style: "yellow" }]);
+	assert.equal(cellStyle(notWest, noContext, region, "West"), null);
+	assert.equal(cellStyle(notWest, noContext, region, "East").fill, "#ffeb9c");
+	assert.equal(cellStyle(notWest, noContext, region, ""), null, "a blank is not compared");
+	assert.equal(normalizeRule({ column: "net_sales", condition: "less_than_or_equal", value: "lots", style: "green" }, "currency"), null, "the value must be a number");
+	assert.equal(describeRule({ condition: "greater_than_or_equal", value: "5" }, "Net sales"), "Net sales at least 5");
+	assert.equal(describeRule({ condition: "less_than_or_equal", value: "5" }, "Net sales"), "Net sales at most 5");
+	assert.equal(describeRule({ condition: "not_equal_to", value: "West" }, "Region"), "Region not equal to West");
+});
+
 test("the first matching rule wins, and equal and blank rules work on text", () => {
 	const rules = normalizeRules([
 		{ id: "a", column: "region", condition: "equal_to", value: "west", style: "green" },

@@ -240,6 +240,15 @@ export function measureForField(columnKey, isNumber) {
 	return isNumber ? { function: "sum", column: columnKey } : { function: "count", column: columnKey };
 }
 
+// nextMeasure is what "+ Add value" adds: the sum of the first number field not
+// yet summed, then of the first number field, and a count of rows when the
+// table has no numbers.
+export function nextMeasure(measures, numberKeys) {
+	const summed = new Set(measures.filter((measure) => measure.function === "sum").map((measure) => measure.column));
+	const column = numberKeys.find((key) => !summed.has(key)) || numberKeys[0];
+	return column ? measureForField(column, true) : { function: "count", column: "" };
+}
+
 // withoutMeasure removes a value and keeps the ranking rule pointing at the
 // same value: the rule is dropped if it ranked the removed one, and moves down
 // by one if it ranked a later one.
