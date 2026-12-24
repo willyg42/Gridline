@@ -226,7 +226,7 @@ test("a workbook survives a round trip through a file", () => {
 		calculatedColumns: [{ key: "__calculated__x", name: "X", expression: "=[a]*2", type: "number" }],
 		conditionalFormats: [{ id: "r1", column: "net", condition: "greater_than", value: "10", style: "green" }, "not a rule", null],
 		validations: [{ column: "status", kind: "list", items: ["Open", "Closed"], onInvalid: "warn" }, "not a rule", { kind: "whole" }],
-		notes: { "row-1\u001fnet": "Checked", "row-2\u001fnet": { text: "Call the DM", owner: "Priya", status: "done", extra: true }, "row-3\u001fnet": { owner: "No text" }, "row-4\u001fnet": { text: "Odd", status: "closed" } },
+		notes: { "row-1\u001fnet": "Checked", "row-2\u001fnet": { text: "Call the DM", owner: "Priya", status: "done", extra: true }, "row-3\u001fnet": { owner: "No text" }, "row-4\u001fnet": { text: "Odd", status: "closed" }, "row-5\u001fnet": { text: "Late", about: "Order ID ORD-5", view: { sort: "net", filters: [] }, at: 5 }, "row-6\u001fnet": { text: "Odd view", view: ["x"] } },
 	}] }] }, sequentialIDs());
 	const text = workbookToFileText(workbook, new Date("2026-12-05T10:00:00Z"));
 	const file = JSON.parse(text);
@@ -248,6 +248,8 @@ test("a workbook survives a round trip through a file", () => {
 	assert.deepEqual(table.validations, [{ column: "status", kind: "list", items: ["Open", "Closed"], onInvalid: "warn" }], "validation rules are kept and anything that is not one is dropped");
 	assert.equal(table.notes["row-1\u001fnet"], "Checked");
 	assert.deepEqual(table.notes["row-2\u001fnet"], { text: "Call the DM", owner: "Priya", status: "done" }, "an owner and state are kept");
+	assert.deepEqual(table.notes["row-5\u001fnet"], { text: "Late", owner: "", status: "open", about: "Order ID ORD-5", view: { sort: "net", filters: [] }, at: 5 }, "the row a note is about, and its view, are kept");
+	assert.deepEqual(table.notes["row-6\u001fnet"], { text: "Odd view", owner: "", status: "open" }, "a view that is not one is dropped");
 	assert.equal(table.notes["row-3\u001fnet"], undefined, "a note with no text is dropped");
 	assert.equal(table.notes["row-4\u001fnet"].status, "open", "an unknown state reads as open");
 	assert.deepEqual(connectedTableForWorksheet(normalizeWorkbook(null).worksheets[0]).validations, [], "a new table has no validation rules");

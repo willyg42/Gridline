@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- Calculated columns have an Accounting display format: negatives in
+  brackets and zero as a dash, undone with the column by Ctrl+Z.
+- All notes… names the row each note is about (its Order ID, date and region,
+  say) and says why a note is not on screen; Go to brings back the sort,
+  filters and search it was written under and goes to its row.
 - Removing a pivot (Clear pivot or Remove pivot) can be undone with Ctrl+Z,
   which puts back its fields, settings and collapsed groups.
 - A pivot value's number format, decimals and name apply as soon as they are
@@ -293,6 +298,15 @@ tags.
   (Moving average)", and names each entry when you point at it. The chart
   builder's note gives the real limits: 400 points on a line, 100 categories
   on a bar or stacked bar, and 30 on other charts.
+- Conditional formatting… on a pivot value starts its new rule on that value,
+  not the first one, and a new calculated column is made wide enough for its
+  heading.
+- Enter after searching an Is one of list keeps the values it lists when none
+  is ticked; the Pivot button is no longer lit on a worksheet of rows; + Add
+  calculated column no longer covers the last column (and the command palette
+  offers it); a pivot worksheet made from a pivot worksheet is no longer titled
+  "pivot pivot"; the pivot panel's Row ranking and filter heading matches the
+  others.
 - The toolbar no longer moves under the pointer: Matching rows no longer wraps
   the line of figures above it, a saved view's name no longer widens the Views
   button, the refresh time turning into a loading message no longer wraps the

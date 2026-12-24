@@ -87,8 +87,10 @@ export function fitNewColumns(grid, relayout) {
 	const fit = state.columnFit;
 	const drawn = new Set([...grid.querySelectorAll("thead th[data-column-key]")].map((header) => header.dataset.columnKey));
 	// A column sized by hand is left for later: if its width is reset, it is fitted then.
+	// Calculated columns are fitted too: their heading carries the fx and filter
+	// buttons, and at the default width the name was cut to nothing but its letter.
 	const handSet = state.columnLayout?.widths || {};
-	const columns = state.page.columns.filter((column) => !column.calculated && !handSet[column.key] && drawn.has(column.key) && !fit.measured.has(column.key));
+	const columns = state.page.columns.filter((column) => !handSet[column.key] && drawn.has(column.key) && !fit.measured.has(column.key));
 	if (!columns.length) return;
 	const widths = fittedWidths({ columns, handSet, measured: measureGrid(grid, new Set(columns.map((column) => column.key))) });
 	for (const column of columns) fit.measured.add(column.key);

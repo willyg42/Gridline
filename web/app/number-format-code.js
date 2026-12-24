@@ -27,6 +27,7 @@ export const presetLabels = { accounting: "Accounting", thousands: "Thousands", 
 
 // presetFor names the preset a code is exactly equal to, or "".
 export function presetFor(code) {
+	if (!code) return "";
 	return Object.keys(presetCodes).find((name) => presetCodes[name] === code || earlierPresetCodes[name] === code) || "";
 }
 

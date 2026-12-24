@@ -203,7 +203,9 @@ function option(value, label) {
 	return element;
 }
 
-export function openConditionalFormatPanel() {
+// openConditionalFormatPanel opens the rules, with a new rule for the column
+// of the active cell, or for `columnIndex` (a pivot value right-clicked).
+export function openConditionalFormatPanel({ columnIndex } = {}) {
 	if (!state.page) {
 		actions.showToast("Open a table first");
 		return;
@@ -217,7 +219,7 @@ export function openConditionalFormatPanel() {
 	elements.conditionalScale.replaceChildren(...scales.map((scale) => option(scale.value, scale.label)));
 	elements.conditionalBar.replaceChildren(...barColors.map((bar) => option(bar.value, bar.label)));
 	elements.conditionalIcons.replaceChildren(...iconSets.map((set) => option(set.value, set.label)));
-	resetForm();
+	resetForm(columnIndex);
 	renderRuleList();
 }
 
@@ -233,9 +235,9 @@ function fillColumns(selected) {
 	if (selected) elements.conditionalColumn.value = selected;
 }
 
-function resetForm() {
+function resetForm(columnIndex) {
 	editingRuleId = "";
-	const focused = pageColumns()[state.selection.focusColumn];
+	const focused = pageColumns()[Number.isInteger(columnIndex) && columnIndex >= 0 ? columnIndex : state.selection.focusColumn];
 	fillColumns(focused?.key);
 	elements.conditionalCondition.value = ["number", "currency", "percent"].includes(focused?.type) ? "greater_than" : "text_contains";
 	elements.conditionalValue.value = "";

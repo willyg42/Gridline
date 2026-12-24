@@ -481,6 +481,11 @@ happen. Anything else is a finding.
   than the formula; Formats changes only the formats; Skip blanks leaves the
   cell under a blank copied cell alone. Text copied from another app greys out
   Formats.
+- Write a note on D5 with owner Dana, then search for `Central` and open All
+  notes…: the note's row reads "Order ID ORD-0000000005 · Business date
+  2026-10-23 · Region Southwest", its Cell says "Under another sort, filter or
+  search", and Go to clears the search and selects D5 on that order. Ctrl+Z
+  brings the search back.
 - Notes: Shift+F2 on a cell, type two lines and press Ctrl+Enter; the cell gets
   an amber lower-left mark and pointing at it shows both lines, which hide when
   the pointer leaves or the cell is right-clicked. Undo removes the note and
@@ -508,6 +513,14 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Filter Region with Is one of, type `Southeast` and press Enter without
+  ticking: the filter keeps Southeast. Make a pivot worksheet, then go back to
+  Worksheet 1: the Pivot button is not lit. On a table wider than the window,
+  + Add calculated column comes after the last column and covers none; the
+  command palette's Add calculated column… opens the same dialog. A pivot
+  worksheet made from a pivot worksheet is titled "… pivot", not "… pivot
+  pivot". The pivot panel's Row ranking and filter heading is the size of
+  Rows and Layout.
 - At 1400 pixels wide, note where the Pivot button sits, then search for
   `Central`: Matching rows appears in the line above and the toolbar does not
   move. Choose a saved view with a long name: the Views button keeps its width
@@ -544,6 +557,11 @@ happen. Anything else is a finding.
   average)": the legend shows both names whole, and pointing at an entry names
   it. The chart builder's note says a line draws up to 400 points, a bar 100
   categories, and other charts 30.
+- Add a calculated column `=[Net sales]-20000` with Display format
+  **Accounting**: negatives read (1,500), its heading is not cut off, Ctrl+Z
+  removes it and Ctrl+Y brings it back still in Accounting; edit it to
+  Currency and it shows -$1,500.00. On a pivot with two values, right-click the
+  second › Conditional formatting… and the new rule starts on that value.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

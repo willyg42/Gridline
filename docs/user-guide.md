@@ -26,7 +26,9 @@ the source table.
   the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
-  others, and your ticks stay while you search. Up to 500 can be ticked. On an
+  others, and your ticks stay while you search. With nothing ticked, pressing
+  Enter after a search keeps the values it lists (type `Southeast`, press
+  Enter). Up to 500 can be ticked. On an
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
@@ -450,12 +452,16 @@ offered as you type) and a **Status**, Open or Done. Pointing at the cell shows
 them under the note, and a done note's corner turns grey. **All notes…** (in
 the note editor, a cell's right-click menu once the table has a note, or the
 command palette's *Show all notes*) lists the table's notes with their cell,
-column, owner and status, open ones first. Filter it by status (Open, Done or
-All) and by owner, including *No owner*. **Go to** selects the note's cell, and
-**Mark done** or **Reopen** changes its status as one undoable step. On a table
-without a row key a note belongs to the sort, filter and search it was written
-in; one written in another of those is listed, but Go to says so instead of
-going there.
+the row they are about (up to three of its names and dates, such as *Order ID
+ORD-0000000005 · Business date 2026-10-23 · Region Southwest*, kept when the
+note is written), column, owner and status, open ones first. Filter it by
+status (Open, Done or All) and by owner, including *No owner*. **Go to**
+selects the note's cell. When its row is not on screen, the Cell column says
+why (*Under another sort, filter or search*, or the row number when it is
+further down), and Go to brings back the sort, filters and search the note was
+written under (Ctrl+Z goes back) and then goes to its row; if the table has
+changed so that row is another record, it says so. **Mark done** or **Reopen**
+changes its status as one undoable step.
 
 Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
@@ -465,7 +471,8 @@ to 2,000 characters.
 
 ### Calculated columns
 
-**+ Add calculated column**, at the right edge of the grid, applies one formula
+**+ Add calculated column**, after the last column of the grid (or *Add
+calculated column…* in the command palette), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
 and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
@@ -477,6 +484,10 @@ what the formula returns on the loaded rows: a label such as
 Date, a number takes Currency or Percentage from the first column the formula
 names (`[Net sales]/[Transactions]` is Currency) unless it counts or tests, and
 anything else is Number; text in a Number column still sits on the left.
+**Accounting** shows a currency column with negatives in brackets and zero as
+a dash, (1,500) and –, the way Format › Accounting does; choosing another
+format takes it off again, and Ctrl+Z undoes the change with the column. A new
+column's width fits its heading as well as its values.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
 where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
@@ -645,7 +656,8 @@ starts it again.
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows); on a row label, **Sort A to Z** and **Sort Z to A**;
   **Show the rows behind this**; on a value, **Number format…** (the value's
-  format list) and **Conditional formatting…** (colour rules for the pivot);
+  format list) and **Conditional formatting…** (colour rules for the pivot,
+  with a new rule starting on the value you clicked);
   **Value field settings…** for the value's
   summary, name and format; and **Pivot settings…**. The order the rows are
   already in is greyed out. A total covers many cells, so it has no rows of its

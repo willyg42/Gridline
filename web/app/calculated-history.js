@@ -2,17 +2,24 @@
 // removing it. They share the stack of cell edits, sorts, filters and layout.
 // An action is { label, domain: "calculated", previous, next, removed } where
 // previous and next each hold the list of calculated columns and the column
-// layout, and `removed` holds the cell overlays a removal took away (so undoing
+// layout (and each calculated column's own number format, which Accounting
+// sets), and `removed` holds the cell overlays a removal took away (so undoing
 // the removal brings them back).
 import { state } from "./state.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { layoutSnapshot } from "./layout-history.js";
+import { columnFormatKey } from "./cell-values.js";
 
 export const emptyOverlays = () => ({ formulas: {}, values: {}, formats: {}, notes: {} });
 
 // calculatedState is a copy that later changes cannot touch.
 export function calculatedState() {
-	return { columns: structuredClone(state.calculatedColumns), layout: layoutSnapshot(state.columnLayout) };
+	const formats = {};
+	for (const column of state.calculatedColumns) {
+		const key = columnFormatKey(column.key);
+		if (state.formats?.[key]) formats[key] = structuredClone(state.formats[key]);
+	}
+	return { columns: structuredClone(state.calculatedColumns), layout: layoutSnapshot(state.columnLayout), formats };
 }
 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
@@ -21,7 +28,7 @@ const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 // does nothing when nothing ended up different.
 export function recordCalculatedChange(previous, removed = emptyOverlays()) {
 	const next = calculatedState();
-	if (same(previous.columns, next.columns)) return false;
+	if (same(previous.columns, next.columns) && same(previous.formats || {}, next.formats)) return false;
 	pushAction(state.editUndo, { label: "Calculated column", domain: "calculated", previous, next, removed }, editHistoryLimit);
 	state.editRedo = [];
 	return true;

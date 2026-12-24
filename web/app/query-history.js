@@ -85,5 +85,5 @@ export function applyQueryDefinition(definition, message) {
 // as choosing a saved view: Ctrl+Z goes back to the rows shown before.
 export function showQueryDefinition(definition, message) {
 	setQueryDefinition(definitionOf(definition));
-	actions.resetPaging(message);
+	return actions.resetPaging(message);
 }

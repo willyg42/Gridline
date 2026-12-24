@@ -1056,7 +1056,9 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid th.calculated-column { background: var(--grey-97); }
 .data-grid th.calculated-column .column-label { color: var(--purple-37); }
 .calculated-edit-button { width: 25px; color: var(--purple-44) !important; font: 700 9px Georgia, serif !important; opacity: 1 !important; }
-.calculated-add-header { position: sticky; right: 0; z-index: 4; width: 150px; min-width: 150px; padding: 0 var(--space-2) !important; background: var(--grey-99) !important; }
+/* The last column, after the table's own: not held at the right edge, where it
+   covered the heading and cells of the column under it. */
+.calculated-add-header { width: 150px; min-width: 150px; padding: 0 var(--space-2) !important; background: var(--grey-99) !important; }
 .calculated-add-header button { width: 100%; height: 27px; border: 1px dashed var(--blue-79); border-radius: 6px; background: var(--surface); color: var(--blue-47); font-size: 9px; font-weight: 700; }
 .calculated-add-header button:hover { border-color: var(--blue-72); background: var(--grey-97-2); color: var(--blue-text); }
 .data-grid td.calculated-add-cell { width: 150px; min-width: 150px; padding: 0; background: var(--grey-99); border-right: 0; }
@@ -1156,10 +1158,13 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .note-dialog .note-list-open { margin-right: auto; }
 .data-grid td.has-note.note-done::after { border-bottom-color: var(--grey-76); }
 .note-popover-meta { display: block; margin-top: var(--space-1); color: var(--text-muted); font-size: 11px; }
-.note-list-dialog { width: min(760px, calc(100vw - 32px)); }
+.note-list-dialog { width: min(920px, calc(100vw - 32px)); }
 .note-list-scroll { max-height: min(420px, 55vh); overflow: auto; }
 .note-list-table td { font-family: inherit; vertical-align: top; }
 .note-list-cell { font-family: "JetBrains Mono", monospace; white-space: nowrap; }
+/* Why a note cannot be gone to from here, under its cell. */
+.note-list-cell small { display: block; max-width: 18ch; font-family: inherit; font-size: 11px; color: var(--text-muted); white-space: normal; }
+.note-list-row { max-width: 220px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
 .note-list-text { max-width: 320px; white-space: normal; overflow-wrap: anywhere; }
 .note-list-status.done { color: var(--text-muted); }
 .note-list-actions { white-space: nowrap; }
@@ -1370,6 +1375,9 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .pivot-filter-form input[hidden] { display: none; }
 .pivot-filter-form button { border: 1px solid var(--line); border-radius: 6px; background: var(--canvas); font-size: 10px; font-weight: 700; padding: 0 var(--space-2); }
 .pivot-row-rules > summary { cursor: pointer; list-style: revert; }
+/* Headed as the panel's other sections are (Rows, Layout), not larger. */
+.pivot-row-rules > summary > strong { font-size: 10px; }
+.pivot-row-rules > summary > span { color: var(--muted); font-size: 10px; }
 .pivot-axis-field .pivot-top { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--canvas); font-size: 9px; padding: var(--space-half) var(--space-1); color: var(--blue-41); }
 .pivot-axis-field .pivot-top.active { background: var(--grey-95-2); border-color: var(--blue-75); color: var(--blue-text); }
 
