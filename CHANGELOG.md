@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- Chart data labels use the value's cell format and the same decimals across
+  a series: 118.0% beside 134.1%, not 118% beside 134.1%.
 - Opening the Pivot panel clears its field search, so the previous search no
   longer hides fields.
 - A pivot change too small to show at its precision reads as no change, such as

@@ -509,6 +509,8 @@ happen. Anything else is a finding.
   line rises and falls across the plot against plain-number labels at the
   right, the left labels stay in dollars, and the legend reads "… (right
   axis)".
+- Turn on Show data labels for a percentage value: labels read 118.0% beside
+  134.1%, as the cells do, not 118% beside 134.1%.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line

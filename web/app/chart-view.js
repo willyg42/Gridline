@@ -5,6 +5,7 @@
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
 import { formatWithCode, presetCodes, withDecimals } from "./number-format-code.js";
+import { formatNumericValue } from "./format.js";
 
 // The series colours are tokens in styles.css, in an order chosen so that
 // neighbours stay apart for colour-blind readers in both themes. They are not
@@ -41,6 +42,28 @@ export function chartValueText(value, measure, compact = false) {
 	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
 	if (compact) options.notation = "compact";
 	if (format === "currency") Object.assign(options, { style: "currency", currency: "USD" });
+	if (format === "percent") Object.assign(options, { style: "percent" });
+	return new Intl.NumberFormat("en-US", options).format(Number(value));
+}
+
+// chartLabelText is a data label: in the value's own format, as its pivot cell
+// shows it ("118.0%", "$9,850.00"), when every value of its series is short
+// enough; otherwise compact, with the same decimals on every label of the
+// series ("$1.2M", "$950.0K"), so neighbouring labels read alike.
+export function chartLabelText(value, measure, seriesValues = []) {
+	const largest = Math.max(0, ...seriesValues.filter((item) => item !== null && Number.isFinite(Number(item))).map((item) => Math.abs(Number(item))), Math.abs(Number(value)) || 0);
+	if (largest < 10_000) {
+		// A percentage with no decimals of its own reads as its cell does: 118.0%.
+		const unset = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "";
+		if (measure?.format === "percent" && unset && Number.isFinite(Number(value))) return formatNumericValue(Number(value), "percent");
+		return chartValueText(value, measure);
+	}
+	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+	const chosen = measure?.decimals === null || measure?.decimals === undefined || measure.decimals === "" ? NaN : Number(measure.decimals);
+	const decimals = Number.isInteger(chosen) ? Math.min(chosen, 2) : 1;
+	const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+	const format = measure?.format || "automatic";
+	if (format === "currency" || format === "accounting") Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }

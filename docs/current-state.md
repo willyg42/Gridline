@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Chart data labels (`chartLabelText` in `web/app/chart-view.js`): full cell format for a series whose values are all under 10,000 (percentages as cells, one decimal by default); otherwise compact with fixed decimals; axis ticks keep their compact form.
+
 - Pivot field search (`openPivotPanel` in `web/app/pivot-panel.js`) is cleared each time the panel opens.
 
 - Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its F/U mark, its colour and its flag.

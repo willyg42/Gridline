@@ -703,7 +703,9 @@ unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
 and the legend marks them "(right axis)". Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
-each value's own format. Axes
+each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
+series with values of 10,000 or more is labelled compactly with the same
+decimals throughout ($1.2M, $950.0K). Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 

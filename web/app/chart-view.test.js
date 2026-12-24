@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
@@ -456,4 +456,15 @@ test("a legend that wraps pushes the plot down a line per row", () => {
 	const scale = cartesianScale(size, many);
 	assert.equal(scale.plot.top, 14 + 18 * 3, "eight long names wrap to three rows");
 	assert.equal(cartesianScale(size, data()).plot.top, 32, "one row as before");
+});
+
+test("data labels read as the pivot's cells do, with the same decimals across a series", () => {
+	const percent = { format: "percent", decimals: null, function: "sum" };
+	assert.deepEqual([1.18, 1.341].map((value) => chartLabelText(value, percent, [1.18, 1.341])), ["118.0%", "134.1%"], "not 118% beside 134.1%");
+	assert.equal(chartLabelText(1.18, { ...percent, decimals: 0 }, [1.18]), "118%", "a value's own decimals win");
+	const money = { format: "currency", decimals: null, function: "sum" };
+	assert.deepEqual([1_234_567, 950_000].map((value) => chartLabelText(value, money, [1_234_567, 950_000])), ["$1.2M", "$950.0K"], "large values stay compact, all with one decimal");
+	assert.deepEqual([9850.5, 120].map((value) => chartLabelText(value, money, [9850.5, 120])), ["$9,850.50", "$120.00"], "short values in full, as cells");
+	assert.deepEqual([1234, 98].map((value) => chartLabelText(value, { format: "automatic", function: "count" }, [1234, 98])), ["1,234", "98"]);
+	assert.equal(chartLabelText(null, money, [1]), "—");
 });
