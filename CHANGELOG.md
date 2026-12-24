@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- Exports' Provenance sheet (and Parquet metadata, and the export record) names
+  the warehouse and its size and estimates the credits, and scheduled exports
+  in Query history have an estimate too. Both read "at most", since the time
+  includes writing the file.
 - Unique rows, with the table's key shown (Order ID in the demo), says at once
   that every row is already unique and offers **Hide Order ID**, instead of
   asking to read 1.2 billion rows to find that out.

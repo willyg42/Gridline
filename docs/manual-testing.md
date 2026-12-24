@@ -670,6 +670,9 @@ happen. Anything else is a finding.
   own Order ID, with no question about reading the table. Click **Hide Order
   ID**: after the usual question, the grid shows each combination with its
   Rows count.
+- After a scheduled export runs, open **Query history**: its entry has "at most
+  ≈… credits". Open its Excel file: Provenance lists "Warehouse: DEMO_WH
+  (X-Small)" and "Estimated credits: at most ≈…".
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
