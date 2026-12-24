@@ -687,6 +687,9 @@ happen. Anything else is a finding.
   Attainment value and On plan within ±1%, to Excel: "Attainment F/U" follows
   Attainment with U and F as on screen, blank for the partial months and for
   the region totals.
+- On a pivot with Difference from a target and On plan within ±1%, a
+  region just under target reads with its minus sign and no F or U; at 1400
+  pixels the toolbar is one line and shows Number format on the pivot.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
