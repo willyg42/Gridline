@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Blank sheet focus (`openBlankSheet` in `web/app/source-setup.js`): after the sheet's page loads, focus moves to the grid on A1, since the picker's button that had it is hidden.
 - Tab then Enter (`tabRun` in `moveSelection`, `web/app/grid-events.js`): Tab remembers the column its run started in; Enter, while the selection is where the last Tab left it, moves to the next row at that column. Both the grid and the formula bar pass the key.
 - Pivot colour-rule keys (`pivotRuleKey(aggregateKey, measure)` in `web/app/pivot-grid.js`): a value shown as it is keeps `pivot:<aggregate key>`; one shown another way adds `#<hash of its measure identity>`, so values summing the same field each get their own rule column.
 - Secondary axis (`secondaryAxis` in a chart's config, `web/chart-model.js`; `secondaryScale`, `seriesScale` and `secondaryTicks` in `web/app/chart-view.js`): bar and line charts with Also plot values may measure those series on a right-hand axis with round ticks in their own format; the legend adds "(right axis)", and data labels use each series' format.

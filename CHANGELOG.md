@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- A new blank sheet takes the keyboard on A1, so typing starts at once instead
+  of going nowhere until a cell is clicked.
 - Enter after typing across a row with Tab goes to the next row under the cell
   where the Tabs began, instead of straight down from the last cell, so typed
   rows no longer step diagonally.

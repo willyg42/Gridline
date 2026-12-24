@@ -120,6 +120,8 @@ export async function run(page, baseUrl) {
 		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker with Blank sheet");
 		await page.eval("$('blankSheetButton').click(); true");
 		await page.until("$('sourceSetup').hidden && $('connectedTableName').value === 'Blank sheet' && document.querySelectorAll('#gridHead th .column-label').length > 5", "a blank sheet's letter columns");
+		// The keyboard is on A1 straight away: typing starts an entry there.
+		await page.until("document.activeElement === $('gridWrap') && $('cellReference').value === 'A1'", "the keyboard on A1 of the new sheet");
 		const enter = (row, column, input) => page.eval(`(async () => {
 			smokePick(${row}, ${column}); await wait(80);
 			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
