@@ -17,6 +17,7 @@ import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
 import { totalsColumns, totalsParts } from "./column-totals-model.js";import { pointAtActiveCell } from "./grid-a11y.js";
 import { nameForSelection } from "./name-manager.js";
+import { renderProtection } from "./protection.js";
 
 
 export function selectCell(row, column, options = {}) {
@@ -228,6 +229,9 @@ export function renderSelection(scroll = false, options = {}) {
 	if (scroll) activeCell?.scrollIntoView({ block: "nearest", inline: "nearest" });
 	actions.renderFormattingToolbar(bounds);
 	if (options.updateInspector === false) return;
+	renderProtection();
+	// A pivot on screen fills the formula bar from its own active cell.
+	if (state.pivotResult && !elements.pivotBanner.hidden) return;
 	const formula = formulaForCell(activeRow, activeColumn);
 	const value = getCellValue(activeRow, activeColumn);
 	elements.reference.value = nameForSelection() || currentSelectionReference();

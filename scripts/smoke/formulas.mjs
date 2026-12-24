@@ -186,6 +186,20 @@ export async function run(page, baseUrl) {
 		await page.until("$('formulaValue').value !== '=SUMM(E2:E4)'", "Escape to give the edit up");
 	});
 
+	await step("a sum of currency in a text cell reads as currency, and a count as a number", async () => {
+		await typeFormula(1, 2, "=SUM(E2:E3)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("/^\\$[\\d,]+\\.\\d\\d$/.test(cellText(1, 2) || '')", "the sum in currency in the Region column");
+		await typeFormula(2, 2, "=COUNT(E2:E3)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(2, 2) === '2'", "the count as a plain number");
+		for (const row of [1, 2]) {
+			await page.eval(`smokePick(${row}, 2); true`);
+			await page.eval("pressKey('Delete'); true");
+		}
+		await page.until("!/^\\$/.test(cellText(1, 2) || '') && cellText(2, 2) !== '2'", "the cells cleared");
+	});
+
 	await step("error cells carry a corner mark, and selecting one explains it in the formula bar", async () => {
 		// Each case is a row index, the formula, the error and its explanation. Row index 7 is H8,
 		// so =H8 there refers to itself.

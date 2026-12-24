@@ -844,6 +844,11 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Formula references in colour.** While you type a formula in the formula
   bar, each reference (B2, E2:E5) is tinted in its own colour, and the column
   headings and loaded cells it points at carry the same colour.
+- **Formats follow the figures.** A formula with no format of its own takes the
+  currency or percent format of the first column it refers to, so `=SUM(E:E)`
+  over Net sales reads `$36,827,864,511,351.40` even in a text column. A count
+  or a length (`=COUNT(E:E)`, `=LEN(A2)`) stays a plain number; set a format
+  on the cell to show it another way.
 - **Errors explained.** A cell showing an error (#DIV/0!, #REF! and so on) has
   a small red corner. Select it and the formula bar says what went wrong; hover
   it for the full explanation. A formula that cannot be used is refused with

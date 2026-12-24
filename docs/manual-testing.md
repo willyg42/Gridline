@@ -319,6 +319,8 @@ happen. Anything else is a finding.
   move one cell left, read `=SUM(E:E)` and `=E1*2`, and keep their answers.
   Hide the column itself: `#REF!`. Undo both: the letters are back as typed.
   On a table without row keys the cells you typed stay put throughout.
+- `=SUM(E:E)` typed in a Region cell reads in dollars; `=COUNT(E:E)` beside it
+  is a plain number.
 - Ctrl+D and Ctrl+R fill and adjust references; the fill handle drags in all
   four directions.
 - Undo and redo (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) cover values, formulas, formats,
@@ -530,6 +532,9 @@ happen. Anything else is a finding.
 - Clicking a pivot value and pressing Shift+Down selects two cells; the status
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
+  The formula bar shows the active value as a plain number (no float noise) or
+  a label's text, and can't be typed into; leaving the pivot makes it typeable
+  again, showing the grid's cell.
   With Sum of Net sales by month, the status bar sum reads in dollars and the
   drilled sheet is named like "Central · Nov 2025".
 - Escape closes the Pivot panel from its field search, and Query history while

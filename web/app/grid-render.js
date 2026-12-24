@@ -26,6 +26,7 @@ import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
 import { conditionalPainter } from "./conditional-format.js";
 import { labelGridRoles } from "./grid-a11y.js";
+import { inheritedNumberFormat } from "./formula-format.js";
 
 function gutterWidth() {
 	return rowNumberWidth(state.pageRowNumbers?.at(-1));
@@ -373,7 +374,10 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("overlay-cell");
 		cell.title = "Worksheet value overlay · Snowflake source unchanged";
 	}
-	const cellFormat = formatForCell(rowIndex, columnIndex);
+	const ownFormat = formatForCell(rowIndex, columnIndex);
+	// A formula with no format of its own takes its references' currency or percent.
+	const inherited = formula && !ownFormat?.numberFormat ? inheritedNumberFormat(formula.expression, columns) : "";
+	const cellFormat = inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
 	const value = getCellValue(rowIndex, columnIndex);
 	const note = noteForCell(rowIndex, columnIndex);
 	if (note) {

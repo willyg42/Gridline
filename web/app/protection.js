@@ -27,12 +27,14 @@ export function refuseEdit(kind) {
 }
 
 // renderProtection shows the active worksheet's protection outside the tabs:
-// the formula bar can't be typed into while cells are protected.
+// the formula bar can't be typed into while cells are protected, or while a
+// pivot is shown (its cells are worked out; the bar shows the active one).
 export function renderProtection() {
-	const locked = Boolean(editRefusal("content"));
 	if (!elements.formula) return;
-	elements.formula.readOnly = locked;
-	elements.formula.title = locked ? "This worksheet is protected" : "";
+	const pivot = Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
+	const locked = Boolean(editRefusal("content"));
+	elements.formula.readOnly = locked || pivot;
+	elements.formula.title = pivot ? "A pivot's cells are worked out from its table and can't be typed in" : locked ? "This worksheet is protected" : "";
 }
 
 export function openProtectDialog() {

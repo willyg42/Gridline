@@ -2,12 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockHtml, blockOf, blockText, cellGrid, cellText, moved, sharedFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ blockHtml, blockOf, blockText, cellGrid, cellText, formulaBarText, moved, sharedFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
 	textContent: text,
 	getAttribute: (name) => attributes[name] ?? null,
+});
+
+test("the formula bar shows a pivot value as its number and a label as its text", () => {
+	const value = { ...cell("pivot-value", "$24,043.40"), dataset: { value: "24043.399999999998" } };
+	assert.equal(formulaBarText(value), "24043.4", "to 15 significant digits, without float noise");
+	const label = { ...cell("pivot-row-label", "Central↗"), dataset: {} };
+	assert.equal(formulaBarText({ ...label, getAttribute: () => "Central" }), "Central");
+	assert.equal(formulaBarText({ ...cell("pivot-value", "—"), dataset: { value: "" } }), "—", "a cell with no number shows what it shows");
+	assert.equal(formulaBarText(null), "");
 });
 
 test("a block is the rectangle between the two picked cells, whichever way it was dragged", () => {

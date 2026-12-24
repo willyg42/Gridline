@@ -196,6 +196,13 @@ tags.
   so week labels read "Oct 26, 2026" instead of being cut to "Week of Oct 26…".
 - **Copy as picture** says it is copying straight away, and explains when the
   browser has not finished after a few seconds, instead of giving no answer.
+- A formula over a currency or percent column, such as `=SUM(E:E)` typed in a
+  text column, shows its answer in that format (`$36,827,864,511,351.40`)
+  instead of a bare number; a count (`=COUNT(E:E)`) stays a plain number, and
+  a format set on the cell still wins.
+- The formula bar shows the selected pivot cell (a value as its number, a label
+  as its text) and can't be typed into while a pivot is shown, instead of
+  keeping the last grid cell's value.
 - **Chart**, clicked while the pivot is still being built, opens the chart
   settings once the pivot is ready, instead of reopening the pivot settings.
 - Query history names a unique-rows view "Unique rows · sorted by Rows", not
