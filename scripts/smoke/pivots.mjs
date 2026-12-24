@@ -291,6 +291,36 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("colours a pivot's cells by a rule, ranking every value cell and leaving totals plain", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Business date", "Column")};
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelector('#gridBody tr:last-child').textContent.includes('Grand total')", "the pivot of Region by month");
+		await page.eval(`(async () => {
+			$('conditionalFormatButton').click(); await wait(50);
+			$('conditionalColumn').value = $('conditionalColumn').options[0].value;
+			$('conditionalCondition').value = 'top'; fire($('conditionalCondition'), 'change');
+			$('conditionalCount').value = '1'; $('conditionalStyle').value = 'green';
+			$('conditionalRuleForm').requestSubmit(); return true;
+		})()`);
+		const painted = "[...document.querySelectorAll('#gridBody td.pivot-value.conditional-format')]";
+		await page.until(`${painted}.length >= 1`, "the largest value cell to be coloured");
+		const seen = await page.eval(`(() => {
+			const values = [...document.querySelectorAll('#gridBody td[data-rule-column]')].filter((td) => td.dataset.ruleColumn === $('conditionalColumn').options[0].value).map((td) => Number(td.dataset.value)).filter(Number.isFinite);
+			const marked = ${painted};
+			return { largest: Math.max(...values), cells: values.length, marked: marked.map((td) => Number(td.dataset.value)), totals: marked.filter((td) => td.closest('.pivot-total-row') || td.classList.contains('pivot-total-cell')).length, option: $('conditionalColumn').options[0].textContent };
+		})()`);
+		// The demo repeats its rows, so cells can tie for the largest: each tie is coloured.
+		assert(seen.marked.length >= 1 && seen.marked.length < seen.cells && seen.marked.every((value) => value === seen.largest) && seen.totals === 0 && /Count|Sum/.test(seen.option), `Top 1 colours the largest body cell, not a total: ${JSON.stringify(seen)}`);
+		// The rule is the pivot worksheet's: leaving the pivot keeps the data plain.
+		await page.eval("$('clearConditionalRulesButton').click(); true");
+		await page.until(`${painted}.length === 0`, "clearing the rules to clear the colours");
+		await page.eval("$('closeConditionalFormatButton').click(); $('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("sums a balance at its last date and divides one sum by another", async () => {
 		const dialog = await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

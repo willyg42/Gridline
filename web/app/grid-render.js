@@ -308,16 +308,12 @@ function buildHeader(window) {
 			openCalculatedColumnDialog(definition);
 		});
 	} else {
-		if (state.filters.some((filter) => filter.column === column.key)) filterButton.classList.add("active");
-		filterButton.textContent = "⌁";
-		filterButton.title = `Filter ${column.label}`;
-		filterButton.setAttribute("aria-label", `Filter ${column.label}`);
-		filterButton.addEventListener("click", (event) => {
-		  event.stopPropagation();
-		  openFilterPanel(column.key);
-		});
+		setUpFilterButton(filterButton, column);
 	}
 	heading.append(selector, label, filterButton);
+	// A calculated column filters like any other once Snowflake works it out;
+	// its heading then has the filter beside the fx that edits it.
+	if (column.calculated && state.page?.supportsWarehouseFormulas) heading.append(columnFilterButton(column));
 	cell.append(heading);
 	const resizer = document.createElement("span");
 	resizer.className = "column-resizer";
@@ -458,5 +454,29 @@ export function setCellContent(cell, value, type, format = "", cellFormat = null
     badge.className = `status-value ${String(value).toLowerCase().replace(" ", "-")}`;
     badge.textContent = value;
     cell.append(badge);
-  } else cell.textContent = value;
+  } else {
+		cell.textContent = value;
+		// Text sits on the left even in a number column, as in any spreadsheet:
+		// an IF that answers "High" or "Low" reads as words, not figures.
+		if (typeof value === "string" && ["currency", "number", "percent"].includes(numberFormat)) cell.classList.add("text-value");
+	}
+}
+
+function setUpFilterButton(button, column) {
+	if (state.filters.some((filter) => filter.column === column.key)) button.classList.add("active");
+	button.textContent = "⌁";
+	button.title = `Filter ${column.label}`;
+	button.setAttribute("aria-label", `Filter ${column.label}`);
+	button.addEventListener("click", (event) => {
+		event.stopPropagation();
+		openFilterPanel(column.key);
+	});
+}
+
+function columnFilterButton(column) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "column-filter-button";
+	setUpFilterButton(button, column);
+	return button;
 }

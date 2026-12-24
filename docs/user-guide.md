@@ -24,10 +24,13 @@ the source table.
   by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
   start on Monday), month, quarter or year, Year to date, and Last N days,
   counted from the warehouse's current date, so a saved filter moves on with
-  the calendar. Click a filter chip to edit it. Amounts can be typed as you would
-  in a cell: `30%`, `1,250`, `$1,250.50` or `(40)`. A chip shows an amount
-  as its column does (*Net sales Greater than $35,000*, *Labor % Less than
-  22%*), and text that isn't a number is refused with a note.
+  the calendar. A relative date's chip says which dates it covers today
+  (*Business date Last quarter (Jul 1 – Sep 30, 2026)*). Click a filter chip to
+  edit it. Amounts can be typed as you would in a cell: `30%`, `1,250`,
+  `$1,250.50` or `(40)`; in a percent column every number is a percentage, so
+  `22` means 22%. A chip shows an amount as its column does (*Net sales Greater
+  than $35,000*, *Labor % Less than 22%*), and text that isn't a number is
+  refused with a note.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. The menu key or Shift+F10 opens it for the
@@ -291,8 +294,9 @@ today's date, from your computer's clock, in the selected cell. **Ctrl+\`** show
 each formula in place of its value, and again to go back; it changes only what you
 see and is not saved. The sums cover loaded rows only, like any cell formula.
 
-**Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than, less
-than, between, equal to, text contains, blank or not blank, top or bottom N
+**Conditional formatting** (the ◧ button in the format bar) colors cells that meet a rule: greater than,
+greater than or equal to, less than, less than or equal to, between, equal to,
+not equal to, text contains, blank or not blank, top or bottom N
 values, a color scale from the lowest value to the highest, data bars, or an
 icon set. Rules apply to a column, are saved with the worksheet (up to 20), and
 the first rule that matches a cell colors it; use ↑ to move a rule earlier.
@@ -317,8 +321,14 @@ Top N, bottom N, color scales, data bars and icon sets rank the whole table, in 
 search: Snowflake works out the cutoff, or the lowest and highest value, and
 each cell is colored against it, so "top 10" means the table's top 10. Until it
 answers, and on a table of more than 100 million rows until you have agreed
-once to read the whole table, they rank the loaded rows. Rules do not apply to
-pivots.
+once to read the whole table, they rank the loaded rows.
+
+On a pivot worksheet the rules choose among the pivot's values (*Sum of Net
+sales*, *Count of rows*) and color its body cells, as shown: a value shown as a
+share is compared as a percent. Subtotals and totals stay plain. The whole
+pivot is in the browser, so Top N, color scales, data bars and icons rank every
+value cell of that value. The pivot's rules are its own worksheet's, so the
+data worksheet keeps its own.
 
 ### Data validation
 
@@ -399,8 +409,12 @@ column in each row, as a formula filled down a sheet does: `=E2/F2` is saved as
 hint says so before you save. Until you pick a Type, a new column's type follows
 what the formula returns on the loaded rows: a label such as
 `=IF([Labor %] > 0.3, "Over 30%", "OK")` is Text (left-aligned), a date is
-Date, anything else Number. Calculated columns can be renamed,
-formatted, hidden, reordered, resized, frozen, sorted, filtered and exported.
+Date, anything else Number; text in a Number column still sits on the left.
+Calculated columns can be renamed, formatted, hidden, reordered, resized,
+frozen, sorted, filtered and exported: the heading's fx edits the column and,
+where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
+settings, but when a name or formula has been typed the first Escape says so
+and a second discards it.
 
 Supported functions: comparisons, `&`, arithmetic, `IF`, `AND`, `OR`, `NOT`,
 `ROUND`, `ABS`, `COALESCE`, `YEAR`, `MONTH`, `DAY`, `UPPER`, `LOWER`, `TRIM`,
@@ -501,6 +515,8 @@ starts it again.
   the pivot's filters on other columns), and use up to eight
   values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
+  **+ Add value** adds the Sum of the next number field not yet summed (a
+  Count of rows when the table has no numbers); its ⚙ changes it.
   Count distinct counts the different values of any field, such as how many
   restaurants sold in a region; Median is the middle value of a number field.
   Snowflake works both out for every row, subtotal, total and grand total.

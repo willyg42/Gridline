@@ -91,8 +91,12 @@ test("a worked-out number shows at most 15 significant digits, whatever the colu
 	assert.equal(cellOf("text", "0.30000000000000004").textContent, "0.30000000000000004", "text from the warehouse is shown as it is");
 });
 
-test("a value that is not a number is shown as is", () => {
-	assert.equal(cellOf("number", "n/a").textContent, "n/a");
+test("a value that is not a number is shown as is, on the left like text", () => {
+	const cell = cellOf("number", "n/a");
+	assert.equal(cell.textContent, "n/a");
+	assert.ok(cell.classes.has("text-value"));
+	assert.ok(!cellOf("number", 12).classes.has("text-value"), "a number stays on the right");
+	assert.ok(!cellOf("number", "#DIV/0!").classes.has("text-value"), "an error is not text");
 });
 
 test("plain format and the text number format show the raw value", () => {

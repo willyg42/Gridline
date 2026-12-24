@@ -142,6 +142,11 @@ test("a value can carry a custom name, which replaces its default name", async (
 	assert.equal(withMeasureName(sales, "x".repeat(100), columns).name.length, 80, "names are at most 80 characters");
 	assert.deepEqual(measureForField("net_sales", true), { function: "sum", column: "net_sales" });
 	assert.deepEqual(measureForField("region", false), { function: "count", column: "region" });
+	const { nextMeasure } = await import("./pivot-draft.js");
+	assert.deepEqual(nextMeasure([], ["net_sales", "transactions"]), { function: "sum", column: "net_sales" }, "Add value sums the first number field");
+	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["net_sales", "transactions"]), { function: "sum", column: "transactions" }, "then the next one not yet summed");
+	assert.deepEqual(nextMeasure([{ function: "sum", column: "net_sales" }], ["net_sales"]), { function: "sum", column: "net_sales" }, "then the first again");
+	assert.deepEqual(nextMeasure([], []), { function: "count", column: "" }, "a table without numbers counts rows");
 });
 
 test("removing a value keeps the ranking on the same value", () => {
