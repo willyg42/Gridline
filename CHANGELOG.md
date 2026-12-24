@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- A pivot change too small to show at its precision reads as no change, such as
+  `0.0%`, instead of `-0.0% U`.
 - A new calculated column takes Currency or Percentage from the first column
   its formula names, as a spreadsheet formula does: `[Net sales]/[Transactions]`
   starts as Currency instead of Number. Counts, tests and text keep their own.
