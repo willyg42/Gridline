@@ -477,6 +477,30 @@ export function appliedShape(draft) {
 	return shape;
 }
 
+// displayKeys are the settings of a value that change only how it is shown:
+// the warehouse is asked the same thing whatever they are.
+const displayKeys = ["format", "decimals", "name", "direction", "flagAbove"];
+
+// restyledPivot is the applied pivot with the draft's display settings, when
+// the draft differs from it in those alone (a value's format changed to
+// Millions, say), so the change shows at once, with no new query; null when
+// the draft changes anything the warehouse is asked.
+export function restyledPivot(draft, pivot) {
+	if (!draft || !pivot || draftIsApplied(draft, pivot)) return null;
+	const shape = appliedShape(draft);
+	if ((shape.measures || []).length !== (pivot.measures || []).length) return null;
+	const measures = pivot.measures.map((measure, index) => {
+		const next = { ...measure };
+		for (const key of displayKeys) {
+			if (shape.measures[index][key] === undefined) delete next[key];
+			else next[key] = shape.measures[index][key];
+		}
+		return next;
+	});
+	const restyled = { ...pivot, measures };
+	return draftIsApplied(draft, restyled) ? restyled : null;
+}
+
 // draftIsApplied is true when applying the draft would change nothing.
 export function draftIsApplied(draft, pivot) {
 	if (!draft || !pivot) return false;

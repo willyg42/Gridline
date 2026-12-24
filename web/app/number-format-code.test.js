@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { adjustCodeDecimals, decimalsOf, formatWithCode, parseFormatCode, presetCodes, presetFor } from "./number-format-code.js";
+import { adjustCodeDecimals, bracketsNegatives, decimalsOf, formatWithCode, parseFormatCode, presetCodes, presetFor } from "./number-format-code.js";
 
 const pad = "\u2008";
 const show = (value, code) => formatWithCode(value, code)?.text;
@@ -83,13 +83,18 @@ test("a colour is reported with the text", () => {
 test("the named presets show accounting, thousands and millions", () => {
 	assert.equal(show(1234567, presetCodes.accounting), `1,234,567${pad}`);
 	assert.equal(show(-1234567, presetCodes.accounting), "(1,234,567)");
-	assert.equal(show(1234567, presetCodes.thousands), `1,235${pad}`);
-	assert.equal(show(-1234567, presetCodes.thousands), "(1,235)");
-	assert.equal(show(1234567, presetCodes.millions), `1.2${pad}`);
-	assert.equal(show(-2500000, presetCodes.millions), "(2.5)");
+	assert.equal(show(1234567, presetCodes.thousands), `1,235K${pad}`);
+	assert.equal(show(-1234567, presetCodes.thousands), "(1,235K)");
+	assert.equal(show(1234567, presetCodes.millions), `1.2M${pad}`);
+	assert.equal(show(-2500000, presetCodes.millions), "(2.5M)");
 	assert.equal(show(0, presetCodes.millions), `–${pad}`);
 	for (const [name, code] of Object.entries(presetCodes)) assert.equal(presetFor(code), name);
+	assert.equal(presetFor('#,##0.0,,_);(#,##0.0,,);"–"_)'), "millions", "a code saved before the M is still Millions");
 	assert.equal(presetFor("0.00"), "");
+	for (const code of Object.values(presetCodes)) assert.equal(bracketsNegatives(code), true);
+	assert.equal(bracketsNegatives("#,##0.00"), false);
+	assert.equal(bracketsNegatives('0;-0'), false);
+	assert.equal(bracketsNegatives('0;"("0'), false, "a bracket in quoted text is not one");
 });
 
 test("values that are not numbers are left to the caller", () => {
@@ -128,8 +133,8 @@ test("adding and removing decimals edits every numeric section", () => {
 	assert.equal(adjustCodeDecimals("#,##0.0", -1), "#,##0");
 	assert.equal(adjustCodeDecimals("#,##0", -1), "#,##0");
 	assert.equal(adjustCodeDecimals(presetCodes.accounting, 1), '#,##0.0_);(#,##0.0);"–"_)');
-	assert.equal(adjustCodeDecimals(presetCodes.millions, 1), '#,##0.00,,_);(#,##0.00,,);"–"_)');
-	assert.equal(adjustCodeDecimals(presetCodes.millions, -1), '#,##0,,_);(#,##0,,);"–"_)');
+	assert.equal(adjustCodeDecimals(presetCodes.millions, 1), '#,##0.00,,"M"_);(#,##0.00,,"M");"–"_)');
+	assert.equal(adjustCodeDecimals(presetCodes.millions, -1), '#,##0,,"M"_);(#,##0,,"M");"–"_)');
 	assert.equal(adjustCodeDecimals("0.0%", 1), "0.00%");
 	assert.equal(adjustCodeDecimals("not a code", 1), "not a code");
 	assert.equal(decimalsOf("#,##0.00"), 2);

@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A pivot value's number format, decimals and name apply as soon as they are
+  chosen, without Update. Thousands and Millions say K and M, and a rise in a
+  bracketed format reads 20,094.0M rather than +20,094.0.
 - A pivot compared with another table exports that table's values too,
   matched as on screen, so attainment against a target is in the file.
 - A scheduled export's last run shows the warehouse query it read, and

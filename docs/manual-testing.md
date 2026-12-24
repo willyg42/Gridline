@@ -783,6 +783,9 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- Pivot Region by month of Sum of Net sales shown as Difference from the previous
+  column. In its value settings choose Millions: the grid shows 18,653.1M F and
+  (1,170.6M) U at once, with no Update and no query.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about

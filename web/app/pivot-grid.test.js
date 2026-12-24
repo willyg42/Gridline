@@ -50,6 +50,10 @@ test("a pivot with no result says it is building, or why it is not there, with a
 test("a change too small to show reads as no change, unmarked", () => {
 	assert.deepEqual(varianceText("-0.0%", { amount: -0.00002, favourable: false }), { text: "0.0%", favourable: null, roundsToZero: true });
 	assert.equal(varianceText("($0.00)", { amount: -0.001, favourable: false }).text, "$0.00");
+	// Where brackets mark a fall, a rise needs no +: 20,094.0M F against (9,785.1M) U.
+	assert.equal(varianceText("20,094.0M", { amount: 2e10, favourable: true }, { bracketed: true }).text, "20,094.0M F");
+	assert.equal(varianceText("(9,785.1M)", { amount: -9.8e9, favourable: false }, { bracketed: true }).text, "(9,785.1M) U");
+	assert.equal(varianceText("20,094.0", { amount: 2e10, favourable: true }).text, "+20,094.0 F", "elsewhere a rise keeps its +");
 	assert.equal(varianceText("92.5%", { amount: 0.925, favourable: false, ratio: true }).text, "92.5% U", "a share of another value has no sign");
 	assert.equal(varianceText("0.0%", { amount: 0.00001, favourable: true }).text, "0.0%", "no plus sign either");
 	assert.equal(varianceText("-2.5%", { amount: -0.025, favourable: false }).text, "-2.5% U");

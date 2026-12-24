@@ -381,8 +381,25 @@ test("Top 10 works on any row field, ranking it within the field above", async (
 
 test("a named number format gives the measure its code, with the chosen decimals", () => {
 	assert.deepEqual(measureFormat({ format: "accounting" }), { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)' });
-	assert.deepEqual(measureFormat({ format: "thousands", decimals: 1 }), { numberFormat: "custom", code: '#,##0.0,_);(#,##0.0,);"–"_)' });
-	assert.deepEqual(measureFormat({ format: "millions", decimals: 0 }), { numberFormat: "custom", code: '#,##0,,_);(#,##0,,);"–"_)' });
+	assert.deepEqual(measureFormat({ format: "thousands", decimals: 1 }), { numberFormat: "custom", code: '#,##0.0,"K"_);(#,##0.0,"K");"–"_)' });
+	assert.deepEqual(measureFormat({ format: "millions", decimals: 0 }), { numberFormat: "custom", code: '#,##0,,"M"_);(#,##0,,"M");"–"_)' });
+});
+
+test("a change to how a value is shown applies to the pivot at once, with no new query", async () => {
+	const { restyledPivot } = await import("./pivot-draft.js");
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales", format: "automatic" }] };
+	const draft = structuredClone(pivot);
+	assert.equal(restyledPivot(draft, pivot), null, "nothing changed");
+	draft.measures[0].format = "millions";
+	draft.measures[0].decimals = 1;
+	draft.measures[0].name = "Sales";
+	assert.deepEqual(restyledPivot(draft, pivot).measures[0], { function: "sum", column: "net_sales", format: "millions", decimals: 1, name: "Sales" });
+	assert.equal(pivot.measures[0].format, "automatic", "the applied pivot is not changed in place");
+	delete draft.measures[0].name;
+	assert.equal(restyledPivot(draft, { ...pivot, measures: [{ ...pivot.measures[0], name: "Old" }] }).measures[0].name, undefined, "a name taken off goes");
+	assert.equal(restyledPivot({ ...draft, rows: ["status"] }, pivot), null, "a new field needs the warehouse");
+	assert.equal(restyledPivot({ ...draft, measures: [{ ...draft.measures[0], function: "average" }] }, pivot), null, "so does a new summary");
+	assert.equal(restyledPivot({ ...draft, measures: [...draft.measures, { function: "count", column: "" }] }, pivot), null);
 	assert.deepEqual(measureFormat({ format: "currency", decimals: 2 }), { numberFormat: "currency", decimals: 2 });
 });
 
