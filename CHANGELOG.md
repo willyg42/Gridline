@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Line and area charts draw a year of days (up to 400 points), as plain lines
+  where markers would crowd, and a chart's default title names every value it
+  plots.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
   fits as bars or a combo chart.
 - Bar, stacked bar and line charts take a vertical axis Minimum and Maximum,
@@ -205,6 +208,8 @@ tags.
 
 ### Fixed
 
+- Chart axis labels close together no longer repeat ("3M 3M 3M"); they take
+  the decimals they need.
 - The question before a large read states the matching rows when a filter or
   search is on ("works over the 17.5 million rows that match… found by
   reading up to 1.2 billion rows"), instead of quoting only the table's size.

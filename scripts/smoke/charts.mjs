@@ -356,6 +356,40 @@ export async function run(page, baseUrl) {
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
 
+	await step("draws a year of days as a line, named by every value it plots", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const rows = () => [...$('pivotRows').querySelectorAll('.pivot-axis-field span')].map((span) => span.textContent);
+			if (rows().includes('Region')) ${pivotUi.field("Region", "Row")};
+			await wait(50);
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'day'; fire(bucket, 'change');
+			if (!rows().some((name) => name.startsWith('Business date'))) [...date.querySelectorAll('button')].find((b) => b.textContent === 'Row').click();
+			// A second value, to plot beside the first.
+			for (const name of ['Transactions', 'Net sales']) {
+				if ($('pivotMeasures').querySelectorAll('.pivot-measure').length >= 2) break;
+				const box = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === name).querySelector('input');
+				if (!box.checked) box.click();
+				await wait(50);
+			}
+			$('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && /Business date \\(day\\)/.test($('pivotBanner').textContent) && !/Region/.test($('pivotBanner').textContent) && document.querySelectorAll('#gridBody tr').length > 300", "a pivot by day");
+		const measures = await page.eval("document.querySelectorAll('#pivotMeasures .pivot-measure').length");
+		await page.eval("$('chartButton').click(); true");
+		await page.until("$('chartDialog').open", "the chart dialog");
+		await page.eval(`$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartTitle').value = ''; ${measures > 1 ? "const also = $('chartAlsoList').querySelector('input'); also.checked = true; fire(also, 'change');" : ""} true`);
+		const placeholder = await page.eval("$('chartTitle').placeholder");
+		await page.eval("$('chartForm').requestSubmit(); true");
+		const card = "[...document.querySelectorAll('#chartDock .chart-card')].at(-1)";
+		await page.until(`${card}?.querySelectorAll('circle.chart-mark').length > 300`, "a point per day");
+		const year = await page.eval(`(() => { const svg = ${card}.querySelector('svg'); const ticks = [...svg.querySelectorAll('text.chart-axis-label[text-anchor=end]')].map((t) => t.textContent); return { title: ${card}.querySelector('header strong').textContent, note: ${card}.textContent.includes('Showing first'), quiet: [...svg.querySelectorAll('circle.chart-mark')].every((c) => c.classList.contains('chart-mark-quiet')), ticks }; })()`);
+		assert(!year.note && year.quiet && new Set(year.ticks).size === year.ticks.length, `every day drawn, as a line without markers, with distinct ticks: ${JSON.stringify(year)}`);
+		assert(year.title === placeholder && / by Business date \(day\)$/.test(year.title) && measures > 1 && / and /.test(year.title), `the title names every value it plots: ${year.title} (${measures} values)`);
+		await page.eval(`${card}.querySelector('.chart-card-header button:last-child').click(); $('exitPivotButton').click(); true`);
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
 	await step("resizes and collapses the chart dock, and keeps both in the workbook", async () => {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();

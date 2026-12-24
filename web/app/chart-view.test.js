@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
@@ -52,6 +52,9 @@ test("a missing or non-numeric value is a dash", () => {
 test("a chart is titled by its own title, or by its value and rows", () => {
 	assert.equal(chartTitleText({ title: "Sales" }, "Sum of Net sales", ["Region"]), "Sales");
 	assert.equal(chartTitleText({ title: "" }, "Sum of Net sales", ["Region", "Status"]), "Sum of Net sales by Region and Status");
+	assert.equal(chartTitleText({}, ["Sum of Net sales", "Count of Rows"], ["Business date (day)"]), "Sum of Net sales and Count of Rows by Business date (day)", "a value it also plots is named");
+	assert.equal(chartTitleText({}, ["A", "B", "C"], ["Region"]), "A, B and C by Region");
+	assert.equal(chartTitleText({}, ["A", "A"], ["Region"]), "A by Region", "a label named twice once");
 });
 
 test("a mark drills into its row values then its column values", () => {
@@ -448,6 +451,8 @@ test("a named number format shows in chart values, without the alignment padding
 test("a line, area or column chart shows a year of weeks; rows and slices stay readable at thirty", () => {
 	for (const type of ["line", "area", "bar", "stacked_bar"]) assert.ok(categoryLimitFor(type) >= 53, type);
 	for (const type of ["horizontal_bar", "pie", "donut", undefined]) assert.equal(categoryLimitFor(type), maximumChartCategories, String(type));
+	for (const type of ["line", "area"]) assert.ok(categoryLimitFor(type) >= 366, `${type} draws a year of days`);
+	assert.equal(categoryLimitFor("bar"), 100, "bars stop at 100");
 	const weeks = data({ categories: Array.from({ length: 53 }, (_, index) => ({ label: `Week ${index + 1}`, path: [] })), series: [{ label: "Net sales", path: [], values: Array.from({ length: 53 }, (_, index) => 700 + index) }] });
 	const scale = cartesianScale(size, weeks);
 	const marks = barMarks(weeks, scale);
@@ -477,4 +482,18 @@ test("a vertical axis set by hand starts and ends where it is told, with round s
 	const bars = cartesianScale(size, data({ config: { type: "bar", showLegend: false, axisMin: 15 } }));
 	const marks = barMarks(data({ config: { type: "bar", showLegend: false, axisMin: 15 } }), bars);
 	assert.ok(marks.every((mark) => mark.y + mark.height <= bars.plot.top + bars.plotHeight + 1), "bars stand on the minimum, inside the plot");
+});
+
+test("a line's markers are left out where its points sit closer than a marker", () => {
+	const scale = { width: 560, plot: { left: 48, right: 12 } };
+	const days = { categories: Array.from({ length: 365 }, (_, index) => ({ label: String(index) })) };
+	const months = { categories: Array.from({ length: 12 }, (_, index) => ({ label: String(index) })) };
+	assert.equal(denseMarkers(scale, days), true);
+	assert.equal(denseMarkers(scale, months), false);
+	assert.equal(denseMarkers(scale, { categories: [{ label: "one" }] }), false);
+});
+
+test("axis ticks close together get the decimals that tell them apart", () => {
+	const texts = axisTickTexts([3380000, 3390000, 3400000, 3410000], { function: "count" });
+	assert.equal(new Set(texts).size, 4, texts.join(" "));
 });

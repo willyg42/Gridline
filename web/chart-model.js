@@ -156,7 +156,7 @@
 			const plain = automatic && matrix.valueType?.(key) === "currency" ? { ...item, format: "currency" } : item;
 			return matrix.shownAsPercent?.(item) ? { ...item, format: "percent", decimals: percentDecimals } : plain;
 		};
-		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 100, 30));
+		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 400, 30));
 		const maxSeries = Math.floor(clamp(limits.maxSeries, 1, 30, 12));
 		const leaves = leafNodes(matrix.rows);
 		// Sorted before the limit is applied, so a long list keeps its largest.

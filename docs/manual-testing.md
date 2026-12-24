@@ -501,6 +501,10 @@ happen. Anything else is a finding.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
   periods, and each later week is the mean of it and the three before.
+- Rows Business date by Day with two values: a line chart with the second
+  ticked under Also plot draws all 365 days with no "Showing first" note, as
+  plain lines; hovering shows a day's value, the axis labels all differ, and the
+  title names both values.
 - Rows Region then Business date by Month, no columns: a line chart has a line
   per region across the months, and the legend names the regions.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar

@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, secondaryTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
+	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendVisible, linePoints, markTitle, categoryLimitFor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -62,17 +62,22 @@ function appendDataLabel(svg, position, value, data, seriesIndex) {
 function renderCartesianChart(body, chart, data, title) {
 	const scale = cartesianScale(chart.size, data);
 	const svg = svgElement("svg", { viewBox: `0 0 ${scale.width} ${scale.height}`, role: "img", "aria-label": title });
-	for (const tick of axisTicks(scale)) {
+	// Tick labels take as many decimals as it needs to tell them apart.
+	const ticks = axisTicks(scale);
+	const tickTexts = axisTickTexts(ticks.map((tick) => tick.value), data.measure);
+	ticks.forEach((tick, index) => {
 		svg.append(svgElement("line", { x1: scale.plot.left, y1: tick.y, x2: scale.width - scale.plot.right, y2: tick.y, class: "chart-grid-line" }));
 		const label = svgElement("text", { x: scale.plot.left - 6, y: tick.y + 3, "text-anchor": "end", class: "chart-axis-label" });
-		label.textContent = chartValueText(tick.value, data.measure, true);
+		label.textContent = tickTexts[index];
 		svg.append(label);
-	}
-	for (const tick of secondaryTicks(scale)) {
+	});
+	const rightTicks = secondaryTicks(scale);
+	const rightTexts = rightTicks.length ? axisTickTexts(rightTicks.map((tick) => tick.value), scale.secondary.measure) : [];
+	rightTicks.forEach((tick, index) => {
 		const label = svgElement("text", { x: tick.x, y: tick.y + 3, "text-anchor": "start", class: "chart-axis-label chart-axis-secondary" });
-		label.textContent = chartValueText(tick.value, scale.secondary.measure, true);
+		label.textContent = rightTexts[index];
 		svg.append(label);
-	}
+	});
 	if (data.config.type === "bar" || data.config.type === "stacked_bar") {
 		const bars = data.config.type === "bar" ? barMarks(data, scale) : stackedBarMarks(data, scale);
 		for (const bar of bars) {
@@ -82,10 +87,13 @@ function renderCartesianChart(body, chart, data, title) {
 		}
 	}
 	// A line chart's lines, or the values a bar chart draws as lines over its bars.
+	// Points closer than a marker's width draw as the line alone; each keeps an
+	// unseen mark to hover or focus for its value.
+	const dense = denseMarkers(scale, data);
 	for (const line of linePoints(data, scale)) {
 		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
 		for (const point of line.points) {
-			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: "chart-mark", tabindex: 0 });
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: dense ? "chart-mark chart-mark-quiet" : "chart-mark", tabindex: 0 });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
 			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}
@@ -115,10 +123,11 @@ function renderCartesianChart(body, chart, data, title) {
 function renderHorizontalBarChart(body, chart, data, title) {
 	const layout = horizontalBarLayout(chart.size, data);
 	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
-	for (const tick of layout.ticks) {
+	const valueTexts = axisTickTexts(layout.ticks.map((tick) => tick.value), data.measure);
+	for (const [index, tick] of layout.ticks.entries()) {
 		svg.append(svgElement("line", { x1: tick.x, y1: layout.plot.top, x2: tick.x, y2: layout.axisY, class: "chart-grid-line" }));
 		const label = svgElement("text", { x: tick.x, y: layout.axisY + 13, "text-anchor": "middle", class: "chart-axis-label" });
-		label.textContent = chartValueText(tick.value, data.measure, true);
+		label.textContent = valueTexts[index];
 		svg.append(label);
 	}
 	for (const bar of layout.bars) {

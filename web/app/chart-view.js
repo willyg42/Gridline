@@ -16,12 +16,13 @@ export const minimumChartSize = { width: 320, height: 220 };
 export const maximumChartSize = { width: 1600, height: 1000 };
 export const defaultChartSize = { width: 560, height: 300 };
 export const maximumChartCategories = 30;
-// A line, an area, or bars standing up along an axis, often of dates, show more
-// before they stop: a year of weeks fits. Bars across the chart and slices of a
-// pie stay at thirty, past which they cannot be read.
-export const maximumLineCategories = 100;
-const alongAxis = new Set(["line", "area", "bar", "stacked_bar"]);
-export const categoryLimitFor = (type) => (alongAxis.has(type) ? maximumLineCategories : maximumChartCategories);
+// Bars standing up along an axis, often of dates, show more before they stop: a
+// year of weeks fits. A line or an area draws a year of days. Bars across the
+// chart and slices of a pie stay at thirty, past which they cannot be read.
+export const maximumColumnCategories = 100;
+export const maximumLineCategories = 400;
+const alongAxis = new Set(["bar", "stacked_bar"]);
+export const categoryLimitFor = (type) => (type === "line" || type === "area" ? maximumLineCategories : alongAxis.has(type) ? maximumColumnCategories : maximumChartCategories);
 export const maximumChartSeries = 8;
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, then click Chart.";
@@ -47,10 +48,16 @@ export function chartValueText(value, measure, compact = false) {
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
 
-// chartTitleText is the chart's own title, or "<value> by <row fields>".
-export function chartTitleText(chart, measureLabel, rowLabels) {
-	return chart.title || `${measureLabel} by ${rowLabels.join(" and ")}`;
+// chartTitleText is the chart's own title, or "<values> by <row fields>":
+// `measureLabels` is the charted value's label, or the labels of every value
+// plotted (the first, then those it also plots).
+export function chartTitleText(chart, measureLabels, rowLabels) {
+	if (chart.title) return chart.title;
+	const values = [...new Set([measureLabels].flat().filter(Boolean))];
+	return `${listText(values)} by ${listText(rowLabels)}`;
 }
+
+const listText = (items) => (items.length > 2 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items.join(" and "));
 
 // chartDrillPath is the pivot path (row values, then column values) behind one mark.
 export function chartDrillPath(data, categoryIndex, seriesIndex) {
@@ -408,6 +415,13 @@ export function niceAxis(values) {
 // axisTickTexts labels a row of ticks as briefly as possible while keeping
 // neighbouring ticks distinct: compact form with up to three decimal places,
 // then the full number with as many as it takes.
+// denseMarkers says whether a line's points sit closer than 8 pixels apart, too
+// close for each to show a marker.
+export function denseMarkers(scale, data) {
+	const across = scale.width - scale.plot.left - scale.plot.right;
+	return data.categories.length > 1 && across / data.categories.length < 8;
+}
+
 export function axisTickTexts(values, measure) {
 	const distinct = (texts) => new Set(texts).size === texts.length;
 	let texts = values.map((value) => chartValueText(value, measure, true));
