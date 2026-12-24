@@ -13,6 +13,7 @@ import { renderFilterControls } from "./filters-panel.js";
 import { renderPivotGrid, renderPivotPending } from "./pivot-grid.js";
 import { paintPivotCells } from "./conditional-format.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { renderCharts } from "./charts.js";
 import { renderSelection } from "./grid-selection.js";
 import { setFormattingControlsDisabled } from "./format-toolbar.js";
@@ -81,14 +82,16 @@ export function render() {
 	renderMatchingCount();
 	renderUniqueRowsButton();
 	const pivotPending = !state.pivotResult && isPivotActive(state.pivot);
-	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult) || pivotPending);
-	elements.pivotBanner.hidden = !state.pivotResult && !pivotPending;
+	// A sheet made for a pivot shows a prompt, not its rows, until fields are chosen.
+	const pivotUnbuilt = !state.pivotResult && !pivotPending && Boolean(activeConnectedTable()?.pivotSheet);
+	elements.connectedTableFrame.classList.toggle("summary-view", Boolean(state.pivotResult) || pivotPending || pivotUnbuilt);
+	elements.pivotBanner.hidden = !state.pivotResult && !pivotPending && !pivotUnbuilt;
 	renderNoRows();
 	// The rows behind a pivot are not what a pivot worksheet shows, so until the
 	// pivot arrives the grid says it is building rather than showing them.
-	if (pivotPending) {
+	if (pivotPending || pivotUnbuilt) {
 		applyOutlineDepth(0);
-		renderPivotPending();
+		renderPivotPending(pivotUnbuilt ? "unbuilt" : state.pivotStatus);
 		disableFormattingForSummary();
 		return;
 	}

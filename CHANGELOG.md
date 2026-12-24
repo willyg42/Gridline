@@ -192,6 +192,8 @@ tags.
 
 ### Fixed
 
+- A new Pivot worksheet asks for its fields until the first are chosen, instead
+  of showing the table's rows as if they were the pivot.
 - A formula over a currency or percent column, such as `=SUM(E:E)` typed in a
   text column, shows its answer in that format (`$36,827,864,511,351.40`)
   instead of a bare number; a count (`=COUNT(E:E)`) stays a plain number, and
