@@ -27,6 +27,7 @@ const known = [
 	"renderFormattingToolbar",
 	"restoreColumnLayout",
 	"restoreCalculatedColumns",
+	"restorePivot",
 	"renameActiveWorksheet",
 	"switchWorksheet",
 ];

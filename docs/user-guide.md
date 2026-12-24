@@ -735,6 +735,9 @@ starts it again.
   cover the whole filtered table.
 - Pivots update as you change fields; turn that off with Update automatically.
   Very large tables start with it off.
+- **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
+  pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
+  collapsed groups included, and Ctrl+Shift+Z takes it away again.
 - Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
   click, and filter rows by a threshold. Clicking a total's heading sorts
   largest first, then smallest first, then not at all; **Default row order**
@@ -748,7 +751,11 @@ starts it again.
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. A value you rename is headed by its new name
-  alone, such as *Oct 2025 · MoM %*.
+  alone, such as *Oct 2025 · MoM %*. The grouping beside a date in the field
+  list and the one on its Rows or Columns chip are the same setting: change
+  either and both show it. A date placed twice (by year in Rows and by month in
+  Columns) has its grouping on each chip, and the field list's choice applies
+  to where it is added next.
 - A first or last week, month, quarter or year that the data covers only in
   part (the data starts on a Wednesday, or this month is not over) is tagged
   **partial**, and its values are set in italics. Point at it to see which
@@ -779,7 +786,8 @@ starts it again.
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
-across the weeks. Titles, legends, labels and widths are saved;
+across the weeks; with several values (sales and its moving average), a line
+for each value of each region, such as *Central · Sum of Net sales*. Titles, legends, labels and widths are saved;
 the numbers are not, so a chart always shows the current pivot. A chart keeps
 the values it plots when the pivot's values are reordered, others are added,
 or fields are added (Sum of Net sales and the same sum as a moving average stay
@@ -836,7 +844,11 @@ at zero.
 - **Target line**, on bar, horizontal bar, stacked bar and line charts, draws
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
-  the axis always reaches it. Leave the box empty for no line.
+  the axis reaches it, unless it is so far from the values that they would be
+  squashed against one edge (a target for all regions on a chart split by
+  region): then it is not drawn and a note under the chart says so. With a
+  Minimum or Maximum set, a target inside that range is drawn. Leave the box
+  empty for no line.
 - **Color bars by target**, on bar and horizontal bar charts with a target,
   draws the bars at or above the target in green and those below it in red,
   with a legend naming both. Pointing at a bar says how far it is from the
@@ -848,7 +860,9 @@ at zero.
   axis starts at zero unless every value is above five sixths of the largest,
   so a line with a low week or a lower prior year starts at zero; type a
   minimum such as `600,000,000,000` to spread it out. Values beyond a bound
-  stop at the edge of the plot. A minimum must be below the maximum.
+  stop at the edge of the plot, and a note under the chart counts them, so a
+  range set for all regions does not quietly flatten a chart split by region.
+  A minimum must be below the maximum.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the

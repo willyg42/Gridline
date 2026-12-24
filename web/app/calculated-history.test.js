@@ -43,3 +43,17 @@ test("removing a column keeps its cell edits so undo can bring them back", () =>
 	edits.redoEdit();
 	assert.deepEqual([calls[1][0].columns.length, calls[1][2]], [0, false], "redo removes them again");
 });
+
+test("undo and redo of removing a pivot put the pivot back and take it away again", () => {
+	const restored = [];
+	fakeActions({ restorePivot: (snapshot) => restored.push(snapshot), persistWorkbook: () => {}, render: () => {}, showToast: () => {} });
+	const previous = { pivot: { rows: ["region"], columns: [], measures: [{ column: "net_sales", function: "sum" }] }, pivotSheet: true, collapsed: [] };
+	const next = { pivot: { rows: [], columns: [], measures: [] }, pivotSheet: false, collapsed: [] };
+	Object.assign(state, { editUndo: [{ label: "Remove pivot", domain: "pivot", previous, next }], editRedo: [] });
+	edits.undoEdit();
+	assert.deepEqual(restored, [previous]);
+	assert.equal(state.editRedo.length, 1);
+	edits.redoEdit();
+	assert.deepEqual(restored, [previous, next]);
+	assert.equal(state.editUndo.length, 1);
+});

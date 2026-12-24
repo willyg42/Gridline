@@ -545,7 +545,9 @@ happen. Anything else is a finding.
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
   the panel on the same worksheet. In a window about 1000 pixels wide, with the
   panel open, the prompt wraps and its button is in view without scrolling.
-  Remove pivot after a build: the rows return.
+  Remove pivot after a build: the rows return, and the message says Ctrl+Z
+  puts it back. Ctrl+Z in the grid brings back the same pivot; Ctrl+Shift+Z
+  removes it again.
   Type in Search fields, close the panel and open it again: the search is empty
   and every field is listed.
 
@@ -593,6 +595,12 @@ happen. Anything else is a finding.
   Grouped by Year it says no year is covered in full and shows them as before.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Pivot Region then Business date by month with Sum of Net sales and Sum of
+  Transactions, then a line chart of both with a target of `9,000,000,000,000`:
+  the months run along the axis with a line per region and value ("Central ·
+  Sum of Net sales"), no target line, and a note that Target $9T is above
+  every value. Set Minimum `600,000,000,000`: the note counts the values
+  outside the axis range.
 - Rows Region, Sum of Net sales, a bar chart with a target between the largest
   and smallest region and Color bars by target ticked: the regions at or above
   it are green, the rest red, the legend reads "At or above target" and "Below
@@ -798,6 +806,9 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- In the Pivot panel click Row for Business date, then choose Month beside it
+  in the field list: the Rows chip says Month too, and Update builds a monthly
+  pivot. Changing the chip to Quarter changes the field list as well.
 - Pivot Region by month of Sum of Net sales shown as Difference from the previous
   column. In its value settings choose Millions: the grid shows 18,653.1M F and
   (1,170.6M) U at once, with no Update and no query.
