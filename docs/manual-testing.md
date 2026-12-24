@@ -264,6 +264,9 @@ happen. Anything else is a finding.
 
 - Typing replaces the cell; F2 edits in the formula bar; Enter commits and
   moves down; Escape cancels.
+- With an input method on (for example Japanese), select a cell holding text
+  and type: the composed text replaces the cell rather than joining the old
+  value.
 - Edited cells carry a marker and a tooltip saying the source is unchanged.
 - `=` starts a formula with a function list that explains each function.
   Cell formulas read loaded rows only and say so, except whole-column

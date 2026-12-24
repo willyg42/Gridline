@@ -74,6 +74,15 @@ function startsTyping(event) {
 	return event.ctrlKey === event.altKey;
 }
 
+// startsComposing reports the first key press of an input method (for
+// Japanese, Chinese or Korean text, or an on-screen keyboard), which browsers
+// announce as "Process". The cell's contents are replaced as for a typed
+// character, but the key press is let through so the browser can put the
+// composed text into the formula bar, which now has focus.
+function startsComposing(event) {
+	return (event.key === "Process" || event.keyCode === 229) && !event.isComposing && !event.ctrlKey && !event.metaKey && !event.altKey;
+}
+
 export function onGridKeydown(event) {
 	if (summaryViewActive()) return;
 	// A focused button in the grid (an outline −, + or level, a hidden-columns
@@ -147,6 +156,10 @@ export function onGridKeydown(event) {
 	if (startsTyping(event)) {
 		event.preventDefault();
 		startTypingInCell(event.key);
+		return;
+	}
+	if (startsComposing(event)) {
+		startTypingInCell("");
 		return;
 	}
 	if (event.key === "Delete" || event.key === "Backspace") {
