@@ -1155,10 +1155,13 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .note-dialog .note-list-open { margin-right: auto; }
 .data-grid td.has-note.note-done::after { border-bottom-color: var(--grey-76); }
 .note-popover-meta { display: block; margin-top: var(--space-1); color: var(--text-muted); font-size: 11px; }
-.note-list-dialog { width: min(760px, calc(100vw - 32px)); }
+.note-list-dialog { width: min(920px, calc(100vw - 32px)); }
 .note-list-scroll { max-height: min(420px, 55vh); overflow: auto; }
 .note-list-table td { font-family: inherit; vertical-align: top; }
 .note-list-cell { font-family: "JetBrains Mono", monospace; white-space: nowrap; }
+/* Why a note cannot be gone to from here, under its cell. */
+.note-list-cell small { display: block; max-width: 18ch; font-family: inherit; font-size: 11px; color: var(--text-muted); white-space: normal; }
+.note-list-row { max-width: 220px; color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
 .note-list-text { max-width: 320px; white-space: normal; overflow-wrap: anywhere; }
 .note-list-status.done { color: var(--text-muted); }
 .note-list-actions { white-space: nowrap; }

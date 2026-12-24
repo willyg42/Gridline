@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- All notes… names the row each note is about (its Order ID, date and region,
+  say) and says why a note is not on screen; Go to brings back the sort,
+  filters and search it was written under and goes to its row.
 - Removing a pivot (Clear pivot or Remove pivot) can be undone with Ctrl+Z,
   which puts back its fields, settings and collapsed groups.
 - A pivot value's number format, decimals and name apply as soon as they are

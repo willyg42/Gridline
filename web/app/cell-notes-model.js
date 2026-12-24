@@ -4,7 +4,11 @@
 //
 // A note may also name who follows it up and whether that is done. A note
 // with neither is kept as its text alone, as notes always were; one with an
-// owner or marked done is { text, owner, status }.
+// owner or marked done is { text, owner, status }. A note also keeps, when it
+// is written, which row it is about in words (`about`: "Order ID ORD-1 ·
+// Region Central"), the sort, filters and search on screen (`view`) and the
+// row's number in them (`at`), so the list can name the row and go back to it
+// after the filters change.
 
 // Longest note, in characters.
 export const noteLimit = 2000;
@@ -42,15 +46,58 @@ export function noteStatus(note) {
 	return note && typeof note === "object" && note.status === "done" ? "done" : "open";
 }
 
+// Longest description of a note's row, in characters.
+export const aboutLimit = 160;
+
+// noteAbout is the words naming a note's row, or "".
+export function noteAbout(note) {
+	return note && typeof note === "object" && typeof note.about === "string" ? note.about.replace(/\s+/g, " ").trim().slice(0, aboutLimit) : "";
+}
+
+// noteView is the sort, filters and search on screen when a note was
+// written, or null for a note kept before notes kept them.
+export function noteView(note) {
+	return note && typeof note === "object" && note.view && typeof note.view === "object" && !Array.isArray(note.view) ? note.view : null;
+}
+
+// noteAt is the number of a note's row in its view, or 0 when not known.
+export function noteAt(note) {
+	const at = note && typeof note === "object" ? Number(note.at) : NaN;
+	return Number.isInteger(at) && at >= 1 ? at : 0;
+}
+
 // storedNote is the note to keep: null for none, its text alone when it has
-// no owner and is open, or { text, owner, status }.
+// no owner, is open and keeps nothing about its row, or { text, owner,
+// status } with `about`, `view` and `at` when it has them.
 export function storedNote(note) {
 	const text = noteText(note);
 	if (!text) return null;
 	const owner = noteOwner(note);
 	const status = noteStatus(note);
-	if (!owner && status === "open") return text;
-	return { text, owner, status };
+	const about = noteAbout(note);
+	const view = noteView(note);
+	const at = noteAt(note);
+	if (!owner && status === "open" && !about && !view && !at) return text;
+	return { text, owner, status, ...(about ? { about } : {}), ...(view ? { view: structuredClone(view) } : {}), ...(at ? { at } : {}) };
+}
+
+// Column types that measure rather than name a row.
+const measureTypes = new Set(["number", "currency", "percent"]);
+
+// rowAbout names a row by up to three of its columns that say what it is (text
+// and dates, left to right, not amounts): "Order ID ORD-1 · Business date
+// 2026-10-27 · Region Central". `columns` are the shown columns, each
+// { key, label, type }; `values` the row's values by key.
+export function rowAbout(columns, values) {
+	const parts = [];
+	for (const column of columns || []) {
+		if (parts.length === 3) break;
+		if (measureTypes.has(column.type) || column.calculated) continue;
+		const value = values?.[column.key];
+		if (value === null || value === undefined || String(value).trim() === "") continue;
+		parts.push(`${column.label || column.key} ${String(value).replace(/\s+/g, " ").trim()}`);
+	}
+	return parts.join(" · ").slice(0, aboutLimit);
 }
 
 // sameNote is whether two stored notes say the same thing.

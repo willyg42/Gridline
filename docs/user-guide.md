@@ -450,12 +450,16 @@ offered as you type) and a **Status**, Open or Done. Pointing at the cell shows
 them under the note, and a done note's corner turns grey. **All notes…** (in
 the note editor, a cell's right-click menu once the table has a note, or the
 command palette's *Show all notes*) lists the table's notes with their cell,
-column, owner and status, open ones first. Filter it by status (Open, Done or
-All) and by owner, including *No owner*. **Go to** selects the note's cell, and
-**Mark done** or **Reopen** changes its status as one undoable step. On a table
-without a row key a note belongs to the sort, filter and search it was written
-in; one written in another of those is listed, but Go to says so instead of
-going there.
+the row they are about (up to three of its names and dates, such as *Order ID
+ORD-0000000005 · Business date 2026-10-23 · Region Southwest*, kept when the
+note is written), column, owner and status, open ones first. Filter it by
+status (Open, Done or All) and by owner, including *No owner*. **Go to**
+selects the note's cell. When its row is not on screen, the Cell column says
+why (*Under another sort, filter or search*, or the row number when it is
+further down), and Go to brings back the sort, filters and search the note was
+written under (Ctrl+Z goes back) and then goes to its row; if the table has
+changed so that row is another record, it says so. **Mark done** or **Reopen**
+changes its status as one undoable step.
 
 Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
