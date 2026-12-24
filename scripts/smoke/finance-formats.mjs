@@ -26,9 +26,9 @@ export async function run(page, baseUrl) {
 		await page.until(`/^[\\d,]+${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(5,000)'`, "whole numbers, with the negative in brackets");
 		assert((await page.eval("$('formattingStatus').textContent")).includes("Accounting"), "the toolbar names the format");
 		await choose("thousands");
-		await page.until(`/^\\d{2}${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(5)'`, "thousands shown without the thousands");
+		await page.until(`/^\\d{2}K${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(5K)'`, "thousands shown without the thousands, with a K");
 		await choose("millions");
-		await page.until(`/^0\\.\\d${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(0.0)'`, "millions with one decimal");
+		await page.until(`/^0\\.\\dM${pad}$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '(0.0M)'`, "millions with one decimal and an M");
 		// The stored values are untouched.
 		await page.eval(`smokePick(3, ${column}); true`);
 		assert(await page.eval("$('formulaValue').value") === "-5000", "the cell still holds -5000");
@@ -103,10 +103,10 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => {
 			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[0].click(); await wait(50);
 			const select = $('pivotValueFormat'); select.value = 'thousands'; fire(select, 'change');
-			$('pivotValueDone').click(); await wait(50);
-			$('applyPivotButton').click(); return true;
+			$('pivotValueDone').click(); return true;
 		})()`);
-		await page.until(`[...document.querySelectorAll('#gridBody td')].some((td) => /^[\\d,]+${pad}$/.test(td.textContent) && td.textContent.replace(/[^\\d]/g, '').length >= 1)`, "a pivot value shown in thousands");
+		// A format shows at once, with no Update.
+		await page.until(`[...document.querySelectorAll('#gridBody td')].some((td) => /^[\\d,]+K${pad}$/.test(td.textContent))`, "a pivot value shown in thousands");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

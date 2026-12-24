@@ -46,6 +46,9 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if t.fixed != nil {
 		return t.fixedQuery(spec)
 	}
+	if everyRowUnique(spec) {
+		return Provider{}.everyRowQuery(ctx, spec)
+	}
 	if spec.Unique {
 		return uniqueQuery(ctx, spec)
 	}

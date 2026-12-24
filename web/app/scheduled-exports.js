@@ -10,6 +10,7 @@ import { currentExportDefinition, exportLabel } from "./export.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
+import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { pivotFileNote, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const path = "/api/v1/export-schedules";
@@ -152,10 +153,14 @@ async function remove(schedule) {
 
 // pivotNote says where the pivot's file differs from the pivot on screen.
 function pivotNote() {
-	// A compared table's values are in the file too (when its fields match).
-	const compared = (state.pivot.measures || []).filter((measure) => measure.from);
+	// A compared table's values are in the file too when it matches every field;
+	// one that matches only the outer row fields is on screen only.
+	const result = state.pivotResult || {};
+	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
+	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
 	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared);
-	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain });
+	const source = comparedSource(state.pivot);
+	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" });
 }
 
 function syncForm() {

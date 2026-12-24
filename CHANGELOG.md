@@ -7,6 +7,12 @@ tags.
 
 ### Added
 
+- A pivot value's number format, decimals and name apply as soon as they are
+  chosen, without Update. Thousands and Millions say K and M, and a rise in a
+  bracketed format reads 20,094.0M rather than +20,094.0.
+- A pivot compared with a table that lacks one of its inner row fields
+  (targets have no Status) shows that table's values on the subtotals of
+  the fields it has, instead of leaving them all blank.
 - A pivot compared with another table exports that table's values too,
   matched as on screen, so attainment against a target is in the file.
 - A scheduled export's last run shows the warehouse query it read, and
@@ -284,6 +290,9 @@ tags.
 - A date's grouping in the Pivot panel's field list and on its Rows or
   Columns chip no longer disagree: changing either changes both, so a pivot
   chosen by month is not built by day.
+- Unique rows with Order ID shown, in the demo, shows each row once with a
+  Rows count of 1, as Snowflake does, instead of asking to read the table and
+  then refusing; a refusal gives one message, without Try again.
 - Double-clicking a column's edge fits the column again; the header was
   drawn again between the two clicks, so the double-click was lost.
 - Asking again right after a Cancel (the pivot question on a very large
