@@ -131,6 +131,20 @@ type AggregateSpec struct {
 	Dimensions        []string               `json:"dimensions"`
 	Measures          []AggregateMeasure     `json:"measures"`
 	Limit             int                    `json:"limit"`
+	// Spans are date columns whose first and last dates among the rows to
+	// report, so a pivot by week or month can tell a partial period.
+	Spans []string `json:"spans,omitempty"`
+}
+
+// MaximumAggregateSpans bounds the date columns one aggregate reports spans for.
+const MaximumAggregateSpans = 4
+
+// DateSpan is the first and last date of a column among the rows aggregated,
+// as YYYY-MM-DD; both are empty when no row has a date.
+type DateSpan struct {
+	Column string `json:"column"`
+	First  string `json:"first"`
+	Last   string `json:"last"`
 }
 
 type AggregateResult struct {
@@ -145,6 +159,8 @@ type AggregateResult struct {
 	Dimensions []string           `json:"dimensions"`
 	Measures   []AggregateMeasure `json:"measures"`
 	Cached     bool               `json:"cached,omitempty"`
+	// Spans answer AggregateSpec.Spans, in the same order.
+	Spans []DateSpan `json:"spans,omitempty"`
 }
 
 type PivotSpec struct {
@@ -209,6 +225,18 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 		return err
 	}
 	spec.SearchColumns = searchColumns
+	if len(spec.Spans) > MaximumAggregateSpans {
+		return fmt.Errorf("at most %d date spans can be reported", MaximumAggregateSpans)
+	}
+	seenSpans := make(map[string]bool, len(spec.Spans))
+	for index, column := range spec.Spans {
+		column = strings.TrimSpace(column)
+		if column == "" || seenSpans[strings.ToLower(column)] {
+			return errors.New("date spans must name different columns")
+		}
+		seenSpans[strings.ToLower(column)] = true
+		spec.Spans[index] = column
+	}
 	if spec.Limit == 0 {
 		spec.Limit = MaximumAggregateRows
 	}
@@ -593,8 +621,26 @@ func PivotAggregateRequests(spec PivotSpec) []AggregateSpec {
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: append(append([]string(nil), spec.Rows...), spec.Columns...), Measures: base.Measures, Limit: spec.Limit},
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Rows, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
 		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: spec.Columns, Measures: base.Measures, Limit: PivotCap(spec.Limit)},
-		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1},
+		{Source: base.Source, Search: base.Search, SearchColumns: base.SearchColumns, Filters: base.Filters, CalculatedColumns: base.CalculatedColumns, Dimensions: nil, Measures: base.Measures, Limit: 1, Spans: PivotSpans(spec)},
 	}
+}
+
+// PivotSpans are the date columns a pivot groups by week, month, quarter or
+// year: the grand total reports their first and last dates, so the browser
+// can mark a first or last period the data covers only in part.
+func PivotSpans(spec PivotSpec) []string {
+	var spans []string
+	seen := map[string]bool{}
+	for _, key := range append(append([]string(nil), spec.Rows...), spec.Columns...) {
+		column, bucket := SplitDimension(key)
+		// Only calendar periods longer than a day can be partial (fiscal ones come back as labels).
+		if _, calendar := DateBuckets[bucket]; !calendar || bucket == "day" || seen[strings.ToLower(column)] || len(spans) == MaximumAggregateSpans {
+			continue
+		}
+		seen[strings.ToLower(column)] = true
+		spans = append(spans, column)
+	}
+	return spans
 }
 
 func AggregateColumnKey(measure AggregateMeasure) string {

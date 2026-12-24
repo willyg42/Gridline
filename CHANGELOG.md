@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A pivot by week, month, quarter or year tags a first or last period the
+  data covers only in part (**partial**, with the days covered), and sets its
+  values in italics, so a short final week's −70% is not taken at face value.
 - Query history lists every question asked of Snowflake about the table, not
   only views: counts, column statistics, lists of values, whole-column totals,
   lookups and finds, each with its query ID and estimated credits. A pivot's

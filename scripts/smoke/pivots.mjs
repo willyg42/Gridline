@@ -597,6 +597,13 @@ export async function run(page, baseUrl) {
 			await wait(100); $('applyPivotButton').click(); return true;
 		})()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.includes('Business date (quarter)') && $('gridHead').textContent.includes('Total')", "the pivot with quarters");
+		// The demo's dates run from late October to late October, so its first
+		// and last quarters are partial and say so; the others are whole.
+		const quarters = await page.eval("[...$('gridBody').querySelectorAll('tr')].filter((row) => /^Q\\d \\d{4}/.test(row.querySelector('.pivot-row-label')?.textContent || '')).map((row) => [row.querySelector('.pivot-row-label').getAttribute('aria-label'), row.classList.contains('pivot-partial-row'), row.querySelector('.pivot-partial-tag')?.title || '', row.querySelector('.pivot-row-label').textContent])");
+		assert(quarters.length >= 3, `the quarters: ${JSON.stringify(quarters)}`);
+		assert(quarters[0][1] && quarters.at(-1)[1] && quarters.slice(1, -1).every(([, partial]) => !partial), `only the first and last quarters are partial: ${JSON.stringify(quarters)}`);
+		assert(/^Partial quarter: the data covers .* only \(\d+ of 9\d days\)/.test(quarters.at(-1)[2]), `the last quarter says how much it covers: ${quarters.at(-1)[2]}`);
+		assert(!quarters.some((quarter) => quarter[3].includes("partial")), "the tag is drawn, not part of the text a copy reads");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

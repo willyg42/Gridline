@@ -76,8 +76,8 @@ func TestAPivotByADateBucketNamesItByAliasAfterGrouping(t *testing.T) {
 func TestAPivotByADateBucketLabelsRowsWithTheDateAlone(t *testing.T) {
 	month := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	db, _ := fakesql.New(t, fakesql.Response{
-		Match: "GROUPING SETS", Columns: []string{"__dimension_0", "__measure_0", "__grouping_id"},
-		Rows: [][]driver.Value{{month, int64(10), int64(0)}, {nil, int64(10), int64(1)}},
+		Match: "GROUPING SETS", Columns: []string{"__dimension_0", "__measure_0", "__first_0", "__last_0", "__grouping_id"},
+		Rows: [][]driver.Value{{month, int64(10), "2026-03-04", "2026-03-28", int64(0)}, {nil, int64(10), "2026-03-04", "2026-03-28", int64(1)}},
 	})
 	result, err := dateTestProvider(db).Pivot(context.Background(), model.PivotSpec{Rows: []string{"business_date@month"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100})
 	if err != nil {
@@ -85,6 +85,10 @@ func TestAPivotByADateBucketLabelsRowsWithTheDateAlone(t *testing.T) {
 	}
 	if got := result.Leaf.Rows[0]["business_date@month"]; got != "2026-03-01" {
 		t.Fatalf("a month bucket = %#v, want 2026-03-01", got)
+	}
+	// The grand total says which days the months cover, for partial periods.
+	if got := result.GrandTotal.Spans; len(got) != 1 || got[0] != (model.DateSpan{Column: "business_date", First: "2026-03-04", Last: "2026-03-28"}) {
+		t.Fatalf("the date span = %#v", got)
 	}
 }
 
@@ -114,5 +118,29 @@ func TestADateDimensionStillTreatsATimestampAsATimestamp(t *testing.T) {
 	}
 	if got := normalizeSnowflakeDimensionValue(int64(7), "date"); got != int64(7) {
 		t.Fatalf("a non-time value = %#v", got)
+	}
+}
+
+func TestAPivotByWeekReportsItsFirstAndLastDateButAnExportDoesNot(t *testing.T) {
+	provider := dateTestProvider(nil)
+	spec := model.PivotSpec{Rows: []string{"business_date@week"}, Columns: []string{"status"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100}
+	plan, err := provider.buildPivotQueryPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan.SQL, `TO_CHAR(TO_DATE(MIN("BUSINESS_DATE")), 'YYYY-MM-DD') AS "__first_0"`) || !strings.Contains(plan.SQL, `TO_CHAR(TO_DATE(MAX("BUSINESS_DATE")), 'YYYY-MM-DD') AS "__last_0"`) || len(plan.Spans) != 1 {
+		t.Fatalf("a pivot by week reads the dates' span in the same query:\n%s", plan.SQL)
+	}
+	ranked := spec
+	ranked.RowRule = &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 5}
+	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__grouping_id"`) {
+		t.Fatalf("a ranked pivot carries the span through its ranking: %v\n%s", err, plan.SQL)
+	}
+	if plan, err = provider.pivotQueryPlanFor(spec, true, 101); err != nil || strings.Contains(plan.SQL, "__first_") || len(plan.Spans) != 0 {
+		t.Fatalf("an export reads only cells: %v\n%s", err, plan.SQL)
+	}
+	daily := model.PivotSpec{Rows: []string{"business_date@day"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100}
+	if plan, err = provider.buildPivotQueryPlan(daily); err != nil || strings.Contains(plan.SQL, "__first_") {
+		t.Fatalf("a day cannot be partial: %v\n%s", err, plan.SQL)
 	}
 }

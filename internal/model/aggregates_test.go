@@ -135,3 +135,22 @@ func TestPivotMeasureConditions(t *testing.T) {
 		}
 	}
 }
+
+func TestAPivotReportsTheSpanOfEachCalendarPeriodField(t *testing.T) {
+	spec := PivotSpec{Rows: []string{"region", "business_date@week"}, Columns: []string{"business_date@month", "ship_date@quarter", "order_date@fq4", "close_date@day"}}
+	if got := PivotSpans(spec); strings.Join(got, ",") != "business_date,ship_date" {
+		t.Fatalf("spans = %v, want each week, month, quarter or year field's column once", got)
+	}
+	requests := PivotAggregateRequests(spec)
+	if len(requests[3].Spans) != 2 || len(requests[0].Spans) != 0 {
+		t.Fatalf("only the grand total reports spans: %#v", requests)
+	}
+	bad := AggregateSpec{Measures: []AggregateMeasure{{Function: "count"}}, Spans: []string{"business_date", "Business_Date"}}
+	if err := ValidateAggregateSpec(&bad); err == nil {
+		t.Fatal("a span is asked for once")
+	}
+	many := AggregateSpec{Measures: []AggregateMeasure{{Function: "count"}}, Spans: []string{"a", "b", "c", "d", "e"}}
+	if err := ValidateAggregateSpec(&many); err == nil {
+		t.Fatal("spans are bounded")
+	}
+}

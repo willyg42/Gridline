@@ -18,10 +18,13 @@ type pivotQueryPlan struct {
 	Args             []any
 	DimensionColumns []snowflakeColumn
 	MeasureColumns   []model.Column
-	LeafMask         int64
-	RowTotalMask     int64
-	ColumnTotalMask  int64
-	GrandTotalMask   int64
+	// Spans are the date columns whose first and last dates the grand total
+	// reports, each read as two text columns after the measures.
+	Spans           []string
+	LeafMask        int64
+	RowTotalMask    int64
+	ColumnTotalMask int64
+	GrandTotalMask  int64
 }
 
 func (provider *Provider) Pivot(parent context.Context, spec model.PivotSpec) (model.PivotResult, error) {
@@ -151,6 +154,23 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		measureColumns[index] = column
 	}
 
+	// A pivot by week or month reports its dates' first and last day, so a
+	// period the data covers only in part can be marked (not for an export).
+	var spans, spanSQL, spanAliases []string
+	if !leafOnly {
+		for index, key := range model.PivotSpans(spec) {
+			column, found := provider.resolveIn(scope, key)
+			if !found || column.ui.Type != "date" {
+				continue
+			}
+			identifier := quoteSnowflakeIdentifier(column.name)
+			first, last := quoteSnowflakeIdentifier(fmt.Sprintf("__first_%d", index)), quoteSnowflakeIdentifier(fmt.Sprintf("__last_%d", index))
+			spans = append(spans, key)
+			spanSQL = append(spanSQL, "TO_CHAR(TO_DATE(MIN("+identifier+")), 'YYYY-MM-DD') AS "+first, "TO_CHAR(TO_DATE(MAX("+identifier+")), 'YYYY-MM-DD') AS "+last)
+			spanAliases = append(spanAliases, first, last)
+		}
+	}
+
 	source := provider.source
 	if calculatedSource.SQL != "" {
 		source = calculatedSourceName
@@ -165,8 +185,10 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 		innerProjection = append(innerProjection, expression)
 	}
 	innerProjection = append(innerProjection, measureSQL...)
+	innerProjection = append(innerProjection, spanSQL...)
 	innerProjection = append(innerProjection, "GROUPING_ID("+strings.Join(dimensionSQL, ", ")+") AS "+groupingAlias)
 	outerProjection := append(append([]string(nil), dimensionRef...), measureAliases...)
+	outerProjection = append(outerProjection, spanAliases...)
 	outerProjection = append(outerProjection, groupingAlias)
 	orderSQL := append([]string{groupingAlias}, dimensionRef...)
 	leafFilter := ""
@@ -216,7 +238,7 @@ ORDER BY %s`, strings.Join(innerProjection, ", "), fromSQL, whereSearch, whereFi
 		for _, identifier := range dimensionRef {
 			prefixedProjection = append(prefixedProjection, "p."+identifier)
 		}
-		for _, alias := range measureAliases {
+		for _, alias := range append(append([]string(nil), measureAliases...), spanAliases...) {
 			prefixedProjection = append(prefixedProjection, "p."+alias)
 		}
 		prefixedProjection = append(prefixedProjection, "p."+groupingAlias)
@@ -270,7 +292,7 @@ ORDER BY p.%s, %s`,
 		args = append(append([]any(nil), calculatedSource.Args...), args...)
 	}
 	return pivotQueryPlan{
-		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns,
+		SQL: query, Args: args, DimensionColumns: dimensionColumns, MeasureColumns: measureColumns, Spans: spans,
 		LeafMask: 0, RowTotalMask: columnMask, ColumnTotalMask: rowMask, GrandTotalMask: columnMask | rowMask,
 	}, nil
 }
@@ -379,8 +401,9 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 	}
 	defer rows.Close()
 	groupedRows := make(map[int64][]map[string]any, 4)
+	var spans []model.DateSpan
 	for rows.Next() {
-		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+1)
+		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+2*len(plan.Spans)+1)
 		destinations := make([]any, len(values))
 		for index := range values {
 			destinations[index] = &values[index]
@@ -398,6 +421,13 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		}
 		for index, column := range plan.MeasureColumns {
 			row[column.Key] = normalizeSnowflakeValue(values[len(plan.DimensionColumns)+index])
+		}
+		if groupingID == plan.GrandTotalMask && len(plan.Spans) > 0 {
+			offset := len(plan.DimensionColumns) + len(plan.MeasureColumns)
+			spans = make([]model.DateSpan, len(plan.Spans))
+			for index, column := range plan.Spans {
+				spans[index] = model.DateSpan{Column: column, First: spanText(values[offset+2*index]), Last: spanText(values[offset+2*index+1])}
+			}
 		}
 		groupedRows[groupingID] = append(groupedRows[groupingID], row)
 	}
@@ -425,13 +455,28 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 		columns = append(columns, plan.MeasureColumns...)
 		return model.AggregateResult{Columns: columns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: elapsed, Warehouse: provider.warehouse, Truncated: truncated, Dimensions: dimensions, Measures: spec.Measures}
 	}
+	grandTotal := buildResult(plan.GrandTotalMask, nil, 1)
+	grandTotal.Spans = spans
 	return model.PivotResult{
 		Leaf:         buildResult(plan.LeafMask, append(append([]string(nil), spec.Rows...), spec.Columns...), spec.Limit),
 		RowTotals:    buildResult(plan.RowTotalMask, spec.Rows, model.PivotCap(spec.Limit)),
 		ColumnTotals: buildResult(plan.ColumnTotalMask, spec.Columns, model.PivotCap(spec.Limit)),
-		GrandTotal:   buildResult(plan.GrandTotalMask, nil, 1),
+		GrandTotal:   grandTotal,
 		Rows:         spec.Rows, Columns: spec.Columns,
 	}, nil
+}
+
+// spanText reads a first or last date column: YYYY-MM-DD text, or "" for none.
+func spanText(value any) string {
+	normalized := normalizeSnowflakeValue(value)
+	if normalized == nil {
+		return ""
+	}
+	text := fmt.Sprint(normalized)
+	if len(text) > 10 {
+		text = text[:10]
+	}
+	return text
 }
 
 func pivotGroupingID(value any) (int64, error) {

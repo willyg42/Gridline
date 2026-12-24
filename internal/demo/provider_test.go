@@ -812,3 +812,26 @@ func TestAFilteredViewPagesThroughEveryMatchingRow(t *testing.T) {
 		t.Fatalf("Ctrl+Down in the West view lands on %d (%v), want %d", edge.Row, err, west)
 	}
 }
+
+func TestAggregateReportsTheFirstAndLastDateOfTheMatchingRows(t *testing.T) {
+	provider := Provider{}
+	spec := model.AggregateSpec{Source: demoSource, Limit: 1, Measures: []model.AggregateMeasure{{Function: "count"}}, Spans: []string{"business_date"}}
+	all, err := provider.Aggregate(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all.Spans) != 1 || all.Spans[0].Column != "business_date" || all.Spans[0].First == "" || all.Spans[0].First >= all.Spans[0].Last {
+		t.Fatalf("the span of every date = %#v", all.Spans)
+	}
+	spec.Filters = []model.Filter{{Column: "business_date", Operator: "after", Value: all.Spans[0].First}}
+	later, err := provider.Aggregate(context.Background(), spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if later.Spans[0].First <= all.Spans[0].First || later.Spans[0].Last != all.Spans[0].Last {
+		t.Fatalf("a filter narrows the span: %#v, all %#v", later.Spans, all.Spans)
+	}
+	if _, err := provider.Aggregate(context.Background(), model.AggregateSpec{Source: demoSource, Limit: 1, Measures: []model.AggregateMeasure{{Function: "count"}}, Spans: []string{"region"}}); err == nil {
+		t.Fatal("a span needs a date column")
+	}
+}

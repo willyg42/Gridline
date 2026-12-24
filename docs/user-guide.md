@@ -628,6 +628,13 @@ starts it again.
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. A value you rename is headed by its new name
   alone, such as *Oct 2025 · MoM %*.
+- A first or last week, month, quarter or year that the data covers only in
+  part (the data starts on a Wednesday, or this month is not over) is tagged
+  **partial**, and its values are set in italics. Point at it to see which
+  days it covers: *the data covers Oct 26 – Oct 27, 2026 only (2 of 7 days)*.
+  Its totals and comparisons are not like for like with whole periods; filter
+  it out, or group by day, to compare evenly. The dates are those left by the
+  pivot's search and filters. Weeks start on Monday.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts

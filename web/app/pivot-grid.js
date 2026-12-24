@@ -13,6 +13,7 @@ import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
+import { partialSteps } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -231,6 +232,21 @@ export function renderPivotPending() {
 
 // The pivot's values as conditional formatting sees them: one column per
 // value, named as its heading, of the type its cells show. Set by each render.
+// markPartial tags a heading whose period the data covers only in part, with
+// how much in its tooltip; the values under it are set in italics (styles.css).
+// The tag's word is drawn by the style sheet, so copying the heading copies
+// the period alone; screen readers hear the note as the cell's description.
+function markPartial(cell, notes) {
+	if (!cell || !notes.length) return;
+	const tag = document.createElement("span");
+	tag.className = "pivot-partial-tag";
+	const text = notes.map((note) => note.text).join("\n");
+	tag.title = text;
+	cell.title = cell.title ? `${cell.title}\n${text}` : text;
+	cell.setAttribute("aria-description", text);
+	(cell.querySelector(".pivot-label") || cell).append(tag);
+}
+
 let ruleColumns = [];
 export const pivotRuleColumns = () => ruleColumns;
 // setPivotRuleColumns is the render's record, and lets tests stand one in.
@@ -249,6 +265,8 @@ function ruleType(measure, type) {
 
 export function renderPivotGrid() {
 	const matrix = buildPivotMatrix(state.pivotResult, state.pivot);
+	// The first and last dates under the pivot's filters, for partial periods.
+	const spans = state.pivotResult?.grandTotal?.spans || [];
 	const measureMetadata = new Map(state.pivotResult.leaf.columns.map((column) => [column.key, column]));
 	const typeOf = (key) => measureMetadata.get(key)?.type || "number";
 	const layout = pivotLayout(state.pivot);
@@ -334,11 +352,13 @@ export function renderPivotGrid() {
 		}
 		return rowHeader;
 	}));
+	const partialColumns = new Map(valueColumns.map((column) => [column.key, partialSteps(column.path, spans)]));
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
 			cell.textContent = `${column.label} · ${heading(measure, key)}`;
+			markPartial(cell, partialColumns.get(column.key));
 			header.append(cell);
 		}
 	}
@@ -381,7 +401,13 @@ export function renderPivotGrid() {
 		const numberCell = document.createElement("td");
 		numberCell.className = "row-number";
 		numberCell.textContent = number.format(++visibleIndex);
-		row.append(numberCell, ...labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length)));
+		const labelCells = labels.map((label, index) => labelCellFor(label, index, node, tabular, matrix.rowFields.length));
+		row.append(numberCell, ...labelCells);
+		const partialRow = partialSteps(node.path, spans);
+		if (partialRow.length) {
+			row.classList.add("pivot-partial-row");
+			markPartial(labelCells.findLast((cell) => cell.textContent), partialRow);
+		}
 		const total = node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key);
 		const cellsOf = (item, column) => (column && item ? (item.leaf ? matrix.cells.get(`${item.key}\u001f${column.key}`) : matrix.parentCells.get(`${item.key}\u001f${column.key}`)) : undefined);
 		const sourceFor = (column) => cellsOf(node, column);
@@ -393,7 +419,7 @@ export function renderPivotGrid() {
 			for (const measure of matrix.measures) {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
-				cell.className = "pivot-value";
+				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key);
