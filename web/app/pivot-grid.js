@@ -131,6 +131,17 @@ function fillTime(cell, measure, key, type, context) {
 // fillVariance shows how a value differs from another value in the same cell, or from the
 // same value in the column before: the difference (or the percentage), marked F or U for
 // favourable or unfavourable by the value's direction, and flagged when the change is large.
+// varianceText is how a change shown as `shown` reads: signed, and marked F or U.
+// A change too small to show at that precision reads as none: 0.0%, not -0.0% U.
+export function varianceText(shown, result) {
+	const roundsToZero = !/[1-9]/.test(shown);
+	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
+	const favourable = roundsToZero ? null : result.favourable;
+	const sign = result.amount > 0 && !roundsToZero ? "+" : "";
+	const mark = favourable === null ? "" : favourable ? " F" : " U";
+	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero };
+}
+
 function fillVariance(cell, measure, key, value, context, type, format, choice) {
 	if (choice.needsValue && !measure.compareTo) {
 		cell.textContent = "—";
@@ -154,17 +165,17 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	}
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
-	const sign = result.amount > 0 ? "+" : "";
-	const mark = result.favourable === null ? "" : result.favourable ? " F" : " U";
-	cell.textContent = `${sign}${cell.textContent}${mark}`;
-	if (result.favourable !== null) cell.classList.add(result.favourable ? "variance-favourable" : "variance-unfavourable");
-	if (result.flagged) cell.classList.add("variance-flag");
+	const marked = varianceText(cell.textContent, result);
+	const { favourable, roundsToZero } = marked;
+	cell.textContent = marked.text;
+	if (favourable !== null) cell.classList.add(favourable ? "variance-favourable" : "variance-unfavourable");
+	if (result.flagged && !roundsToZero) cell.classList.add("variance-flag");
 	const shown = (amount) => {
 		const scratch = document.createElement("td");
 		actions.setCellContent(scratch, Number(amount), type, "", format);
 		return scratch.textContent;
 	};
-	cell.title = `${result.favourable === null ? "No change" : result.favourable ? "Favourable" : "Unfavourable"}${result.flagged ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
+	cell.title = `${favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable"}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.

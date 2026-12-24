@@ -620,7 +620,8 @@ starts it again.
   more than once, so Sum of Net sales can sit beside the same sum shown as a %
   difference from the previous column. Say whether a higher or a lower
   value is favourable (revenue or cost) and each change is marked **F** or **U**
-  and coloured; set a flag threshold in percent and changes at least that large
+  and coloured (a change that rounds to zero, such as 0.0%, is shown as no
+  change, unmarked); set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the
   pivot's exact totals, so they never query again, and a value that is blank in

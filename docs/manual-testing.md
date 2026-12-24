@@ -580,6 +580,8 @@ happen. Anything else is a finding.
   original. Delete asks first and the last worksheet cannot be deleted.
 - Click **+**, then press Escape (or Cancel) before choosing a table: the new
   tab goes and the worksheet you were on comes back as it was.
+- A pivot value shown as % difference from the previous row: a change that
+  rounds to zero reads `0.0%` with no F or U, and its tooltip says No change.
 - Click **+**, then **Blank sheet**: columns A to Z, no query status or paging.
   Type a heading, `$120,000`, `95000` and `=SUM(B2:B3)`: the numbers are
   right-aligned, the sum is 215,000, and selecting column B shows Count and Sum
