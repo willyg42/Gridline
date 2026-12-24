@@ -59,6 +59,9 @@ type exportSchedule struct {
 	LastOutcome string    `json:"lastOutcome,omitempty"`
 	LastFile    string    `json:"lastFile,omitempty"`
 	LastRows    int64     `json:"lastRows,omitempty"`
+	// LastQueryID is the warehouse query the last run read, to find it in
+	// the warehouse's history.
+	LastQueryID string `json:"lastQueryId,omitempty"`
 	// Waiting says why a due run has not happened yet, such as the connection
 	// not being open; Checked is when that was last looked at.
 	Waiting string    `json:"waiting,omitempty"`
@@ -284,9 +287,17 @@ func (store *scheduleStore) begin(id string) bool {
 }
 
 // finish records how a run went and ends it.
-func (store *scheduleStore) finish(id string, at time.Time, outcome, file string, rows int64) {
+// scheduleRun is how a run of a schedule ended.
+type scheduleRun struct {
+	Outcome string
+	File    string
+	Rows    int64
+	QueryID string
+}
+
+func (store *scheduleStore) finish(id string, at time.Time, run scheduleRun) {
 	store.update(id, func(schedule *exportSchedule) {
-		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows = at, outcome, file, rows
+		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID = at, run.Outcome, run.File, run.Rows, run.QueryID
 		schedule.Waiting, schedule.Checked = "", at
 	})
 }
@@ -391,9 +402,9 @@ func (app application) runSchedule(schedule exportSchedule) {
 		store.wait(schedule.ID, started, "Waiting for Gridline to connect to "+schedule.Connection)
 		return
 	}
-	outcome, file, rows := app.writeScheduledExport(schedule, started)
-	store.finish(schedule.ID, started, outcome, file, rows)
-	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", outcome, "rows", rows, "duration", time.Since(started))
+	run := app.writeScheduledExport(schedule, started)
+	store.finish(schedule.ID, started, run)
+	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
 }
 
 // scheduleConnection names the main connection that is open: the demo, or a
@@ -419,19 +430,19 @@ func scheduleSource(schedule exportSchedule) string {
 // writeScheduledExport runs the export into a temporary file in the folder and
 // gives it its name once it is whole, so a half-written file is never left
 // looking complete. It returns a short outcome for the list.
-func (app application) writeScheduledExport(schedule exportSchedule, started time.Time) (outcome, file string, rows int64) {
+func (app application) writeScheduledExport(schedule exportSchedule, started time.Time) scheduleRun {
 	format, ok := exportFormats[schedule.Request.Format]
 	if !ok {
-		return "Failed: the file type is no longer offered", "", 0
+		return scheduleRun{Outcome: "Failed: the file type is no longer offered"}
 	}
 	ctx := context.Background()
 	provider, err := app.providerFor(ctx)
 	if err != nil {
-		return "Failed: no connection to Snowflake", "", 0
+		return scheduleRun{Outcome: "Failed: no connection to Snowflake"}
 	}
 	release, ok := app.exports.acquire("schedule:" + schedule.ID)
 	if !ok {
-		return "Skipped: another export was running", "", 0
+		return scheduleRun{Outcome: "Skipped: another export was running"}
 	}
 	defer release()
 	ctx, cancel := context.WithTimeout(ctx, app.exports.timeout)
@@ -439,22 +450,22 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	ticket := model.ExportTicket{Spec: schedule.Request.QuerySpec, Pivot: schedule.Request.Pivot, MeasureNames: schedule.Request.MeasureNames, PivotOptions: schedule.Request.PivotOptions, RowLimit: app.exports.limitFor(format)}
 	stream, notes, err := app.openTicketStream(ctx, provider, ticket)
 	if errors.Is(err, errNoWholePeriod) {
-		return "Failed: " + err.Error(), "", 0
+		return scheduleRun{Outcome: "Failed: " + err.Error()}
 	}
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
-		return "Failed: the export could not start; see the run log", "", 0
+		return scheduleRun{Outcome: "Failed: the export could not start; see the run log"}
 	}
 	defer stream.Close()
 	if err := os.MkdirAll(app.schedules.folder, 0o700); err != nil {
 		app.logger.Error("scheduled export folder", "error", err)
-		return "Failed: the export folder could not be made", "", 0
+		return scheduleRun{Outcome: "Failed: the export folder could not be made"}
 	}
 	name := scheduleFileName(schedule.Name, format, started)
 	temp, err := os.CreateTemp(app.schedules.folder, ".gridline-*"+format.Extension)
 	if err != nil {
 		app.logger.Error("scheduled export file", "error", err)
-		return "Failed: the file could not be written", "", 0
+		return scheduleRun{Outcome: "Failed: the file could not be written"}
 	}
 	keep := false
 	defer func() {
@@ -487,17 +498,17 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	}
 	if err != nil {
 		app.logger.Error("scheduled export stopped", "schedule", schedule.ID, "error", err)
-		return "Failed: the export stopped part way; see the run log", "", rows
+		return scheduleRun{Outcome: "Failed: the export stopped part way; see the run log", Rows: rows, QueryID: stream.QueryID()}
 	}
 	if err := os.Rename(temp.Name(), filepath.Join(app.schedules.folder, name)); err != nil {
 		app.logger.Error("scheduled export rename", "error", err)
-		return "Failed: the file could not be named", "", rows
+		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
 	if truncated {
-		return fmt.Sprintf("Written, cut short at the %d-row limit", ticket.RowLimit), name, rows
+		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the %d-row limit", ticket.RowLimit), File: name, Rows: rows, QueryID: stream.QueryID()}
 	}
-	return "Written", name, rows
+	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID()}
 }
 
 type scheduleRequest struct {

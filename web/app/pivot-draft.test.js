@@ -495,6 +495,14 @@ test("a pivot's file has the value columns the pivot shows, each named and shown
 		{ measure: 0, name: "Sum of Net sales (values, not running total)" },
 	], "one summary twice; a share written as one; a running total as plain values; a compared table's value left out");
 	assert.deepEqual(plain, ["Running total"]);
+	const target = { function: "sum", column: "target", from: "DEMO.PUBLIC.SALES_TARGETS" };
+	// The columns are both tables', so a compared value is named by its own column.
+	const both = [...columns, { key: "target", label: "Target sales" }];
+	const attainment = exportValueColumns([sales, target, { ...sales, name: "Attainment", showAs: "percentOfValue", compareTo: aggregateKey(target) }], [sales], both, [{ function: "sum", column: "target" }]);
+	assert.deepEqual(attainment.values.slice(1), [
+		{ measure: 1, name: "Sum of Target sales" },
+		{ measure: 0, name: "Attainment", kind: "percentOfValue", compareTo: 1 },
+	], "a compared table's values follow the pivot's, and a value can be a share of one");
 	const missing = exportValueColumns([{ ...sales, showAs: "diffFromValue", compareTo: "gone" }], [sales], columns);
 	assert.deepEqual(missing.values, [{ measure: 0, name: "Sum of Net sales (values, not difference from another value)" }], "compared with a value not read, it is written as it is");
 });

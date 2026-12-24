@@ -174,6 +174,9 @@ func TestAScheduledPivotExportIsWrittenToTheFolder(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimPrefix(lines[0], "\ufeff"), "Region,Sales") || len(lines) != 7 || listed.Schedules[0].LastRows != 6 {
 		t.Fatalf("a header with the value's name and a line per region: %q (%d rows)", lines, listed.Schedules[0].LastRows)
 	}
+	if listed.Schedules[0].LastQueryID == "" {
+		t.Fatal("the run keeps the warehouse query it read, to look it up")
+	}
 	entries, _ := os.ReadDir(folder)
 	if len(entries) != 1 {
 		t.Fatalf("no temporary file is left: %v", entries)

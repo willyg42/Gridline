@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A pivot compared with another table exports that table's values too,
+  matched as on screen, so attainment against a target is in the file.
+- A scheduled export's last run shows the warehouse query it read, and
+  Delete asks first, in the row.
 - A pivot's export (downloaded or scheduled) matches the pivot as shown:
   partial periods left out as the pivot does, worked out again on each run;
   a column for each value with the pivot's heading; and values shown as a

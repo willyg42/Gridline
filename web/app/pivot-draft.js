@@ -72,17 +72,19 @@ export function shownMeasureLabel(measure, measures, columns) {
 export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", "percentOfValue"]);
 
 // exportValueColumns are the value columns of a pivot's file, as the pivot
-// shows them: `measures` are the pivot's values and `requested` the distinct
-// summaries the request reads (a value shown twice is read once). Each column
-// names its summary by index, its heading, and how it is shown. Values from a
-// compared table are not in the file. `plain` lists the ways of showing that
-// the file writes as plain values.
-export function exportValueColumns(measures, requested, columns) {
-	const indexOf = (key) => (requested || []).findIndex((measure) => measureKeyOf(measure) === key);
+// shows them: `measures` are the pivot's values, `requested` the distinct
+// summaries the request reads (a value shown twice is read once) and
+// `compared` those it reads from a compared table, numbered after the
+// pivot's. Each column names its summary by that number, its heading, and how
+// it is shown. A compared table's value is left out when `compared` does not
+// have it. `plain` lists the ways of showing that the file writes as plain
+// values.
+export function exportValueColumns(measures, requested, columns, compared = []) {
+	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
+	const indexOf = (key) => keys.indexOf(key);
 	const values = [];
 	const plain = [];
 	for (const measure of measures || []) {
-		if (measure.from) continue;
 		const index = indexOf(measureKeyOf(measure));
 		if (index < 0) continue;
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";

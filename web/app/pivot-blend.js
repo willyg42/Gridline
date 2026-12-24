@@ -2,7 +2,7 @@
 // other table's columns, fetched once each, and its values added to the
 // pivot's result. The rules are in pivot-blend-model.js.
 import { state } from "./state.js";
-import { api } from "./globals.js";
+import { aggregateKey, api } from "./globals.js";
 import { blendResults, matchFields, otherRequest } from "./pivot-blend-model.js";
 
 const columnCache = new Map();
@@ -24,29 +24,42 @@ export const otherTableName = (source) => String(source || "").split(".").at(-1)
 // comparedSource is the table a pivot takes values from besides its own, if any.
 export const comparedSource = (pivot) => (pivot?.measures || []).find((measure) => measure.from)?.from || "";
 
-// blendPivot adds the compared table's values to a pivot's result. When a
-// pivot field has no match in that table the result comes back as it is, with
-// blendProblem saying why, and its values show as blank.
-export async function blendPivot(result, request, signal) {
+// comparedPivot is what a pivot request needs from the table the pivot is
+// compared with: that table's pivot request, its columns and how the fields
+// match. null when the pivot compares with no table; { problem, columns }
+// when a field has no match there.
+export async function comparedPivot(request, signal) {
 	const source = comparedSource(state.pivot);
-	if (!source) return result;
+	if (!source) return null;
 	const name = otherTableName(source);
 	const columns = await otherTableColumns(source, signal);
 	const { matches, problem } = matchFields(state.pivot, state.availableColumns, columns, name);
-	if (problem) return { ...result, blendProblem: problem };
+	if (problem) return { problem, columns };
 	// Filters on a field both tables have narrow the other table too: West's sales, West's target.
 	const filterMatches = [...matches];
 	for (const column of state.availableColumns) {
 		const other = columns.find((candidate) => candidate.key.toLowerCase() === column.key.toLowerCase() || candidate.label.toLowerCase() === column.label.toLowerCase());
 		if (other && !filterMatches.some((match) => match.field === column.key)) filterMatches.push({ field: column.key, other: other.key });
 	}
-	const measures = state.pivot.measures.filter((measure) => measure.from === source);
+	// Each summary once, as for the pivot's own values.
+	const seen = new Set();
+	const measures = state.pivot.measures.filter((measure) => measure.from === source && !seen.has(aggregateKey(measure)) && seen.add(aggregateKey(measure)));
+	return { source, name, columns, matches, request: otherRequest(request, { source, measures }, filterMatches) };
+}
+
+// blendPivot adds the compared table's values to a pivot's result. When a
+// pivot field has no match in that table the result comes back as it is, with
+// blendProblem saying why, and its values show as blank.
+export async function blendPivot(result, request, signal) {
+	const compared = await comparedPivot(request, signal);
+	if (!compared) return result;
+	if (compared.problem) return { ...result, blendProblem: compared.problem };
 	const other = await api("/api/v1/pivot", {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(otherRequest(request, { source, measures }, filterMatches)),
+		body: JSON.stringify(compared.request),
 		signal,
-		fallbackMessage: `Could not read ${name}`,
+		fallbackMessage: `Could not read ${compared.name}`,
 	});
-	return { ...blendResults(result, other, matches), blendedWith: source };
+	return { ...blendResults(result, other, compared.matches), blendedWith: compared.source };
 }

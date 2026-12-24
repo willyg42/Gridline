@@ -17,6 +17,7 @@ test("the list says what is next and how the last run went", () => {
 	assert.equal(scheduleDetail(fresh, count, "en-US"), "Every day at 7:00 AM · XLSX · next Mon, Dec 28, 7:00 AM · not run yet");
 	const ran = { ...fresh, lastRun: "2026-12-24T07:00:00", lastOutcome: "Written", lastFile: "Pack 2026-12-24 0700.xlsx", lastRows: 1250 };
 	assert.match(scheduleDetail(ran, count, "en-US"), /last run Thu, Dec 24, 7:00 AM: Written, 1,250 rows$/);
+	assert.match(scheduleDetail({ ...ran, lastQueryId: "01b2-c3" }, count, "en-US"), /: Written, 1,250 rows · query 01b2-c3$/, "the query the run read");
 	const skipped = { ...fresh, lastRun: "2026-12-24T07:00:00", lastOutcome: "Skipped: not connected to Snowflake" };
 	assert.match(scheduleDetail(skipped, count, "en-US"), /: Skipped: not connected to Snowflake$/, "no row count when nothing was written");
 	assert.match(scheduleDetail({ ...fresh, waiting: "Waiting for Gridline to connect to ACME as ANA" }, count, "en-US"), / · Waiting for Gridline to connect to ACME as ANA · not run yet$/);
@@ -41,5 +42,5 @@ test("the schedule form says where a pivot's file differs from the pivot", () =>
 	assert.equal(pivotFileNote(), "");
 	assert.equal(pivotFileNote({ wholePeriods: true }), "Partial periods are left out, worked out again on each run.");
 	assert.equal(pivotFileNote({ plain: ["Running total"] }), "Running total is written as plain values; the headings say so.");
-	assert.equal(pivotFileNote({ plain: ["Running total", "% of row total"], compared: true }), "Running total and % of row total are written as plain values; the headings say so. Values from the compared table are not in the file.");
+	assert.equal(pivotFileNote({ plain: ["Running total", "% of row total"] }), "Running total and % of row total are written as plain values; the headings say so.");
 });

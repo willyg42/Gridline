@@ -35,6 +35,8 @@ export function scheduleDetail(schedule, formatNumber, locale) {
 	if (schedule.lastRun) {
 		const rows = schedule.lastFile ? `, ${formatNumber(schedule.lastRows || 0)} ${schedule.lastRows === 1 ? "row" : "rows"}` : "";
 		parts.push(`last run ${whenText(schedule.lastRun, locale)}: ${schedule.lastOutcome || "unknown"}${rows}`);
+		// The warehouse query it read, to look it up in the warehouse's history.
+		if (schedule.lastQueryId) parts.push(`query ${schedule.lastQueryId}`);
 	} else {
 		parts.push("not run yet");
 	}
@@ -62,13 +64,11 @@ export function scheduleFormProblem({ name, at }) {
 }
 
 // pivotFileNote says where a pivot's file differs from the pivot, or what it
-// works out on each run: partial periods left out, ways of showing a value
-// that are written as plain values, and values from a compared table, which
-// are not in the file. "" when the file matches the pivot.
-export function pivotFileNote({ wholePeriods = false, plain = [], compared = false } = {}) {
+// works out on each run: partial periods left out, and ways of showing a value
+// that are written as plain values. "" when the file matches the pivot.
+export function pivotFileNote({ wholePeriods = false, plain = [] } = {}) {
 	const notes = [];
 	if (wholePeriods) notes.push("Partial periods are left out, worked out again on each run.");
 	if (plain.length) notes.push(`${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.`);
-	if (compared) notes.push("Values from the compared table are not in the file.");
 	return notes.join(" ");
 }

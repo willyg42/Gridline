@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -148,5 +149,74 @@ func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {
 	}
 	if valueColumnsText(nil) != "" {
 		t.Fatal("summaries written as they are need no line")
+	}
+}
+
+func TestAPivotExportJoinsTheComparedTablesValuesByTheFieldsBothHave(t *testing.T) {
+	handler := identityApp().routes()
+	pivot := `"pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500}`
+	compare := `"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500}`
+	values := `"values":[{"measure":0,"name":"Sales"},{"measure":1,"name":"Target"},{"measure":0,"name":"Attainment","kind":"percentOfValue","compareTo":1}]`
+	code, created, text := createExport(handler, "ana", `{"fileName":"Attainment",`+pivot+`,"pivotOptions":{`+compare+`,`+values+`}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+	lines := strings.Split(strings.TrimSpace(strings.TrimPrefix(recorder.Body.String(), "\xef\xbb\xbf")), "\r\n")
+	if lines[0] != "Region,Sales,Target,Attainment" {
+		t.Fatalf("header = %q", lines[0])
+	}
+	if len(lines) < 3 {
+		t.Fatalf("a line per region: %q", lines)
+	}
+	for _, line := range lines[1:] {
+		fields := strings.Split(line, ",")
+		sales, _ := strconv.ParseFloat(fields[1], 64)
+		target, err := strconv.ParseFloat(fields[2], 64)
+		if err != nil || target <= 0 {
+			t.Fatalf("each region has its target: %q", line)
+		}
+		share, _ := strconv.ParseFloat(fields[3], 64)
+		if math.Abs(share-sales/target) > 1e-12 || share < 0.5 || share > 1.5 {
+			t.Fatalf("attainment is sales over target: %q", line)
+		}
+	}
+	for _, bad := range []string{
+		`"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":[],"columns":["month@month"],"measures":[{"function":"sum","column":"target_sales"}],"limit":500}`,
+		`"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500},"values":[{"measure":2}]`,
+	} {
+		if code, _, _ := createExport(handler, "ana", `{`+pivot+`,"pivotOptions":{`+bad+`}}`); code != http.StatusBadRequest {
+			t.Fatalf("%s must be refused: %d", bad, code)
+		}
+	}
+}
+
+func TestAComparedTableOnlyCombinationFollowsAsALineOfItsOwn(t *testing.T) {
+	main := &model.SliceExportStream{Header: []model.ExportColumn{{Header: "Region"}, {Header: "Sales", Type: "number"}}, Rows: [][]any{{"East", 10.0}, {"West", 20.0}}}
+	cells := &comparedCells{columns: []model.ExportColumn{{Header: "Target", Type: "number"}}, fields: 1, lines: [][]any{{"West", 25.0}, {"North", 5.0}}, byFields: map[string]int{"West": 0, "North": 1}, used: make([]bool, 2)}
+	stream, err := withComparedCells(main, cells, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := drain(t, stream)
+	want := [][]any{{"East", 10.0, nil}, {"West", 20.0, 25.0}, {"North", nil, 5.0}}
+	if len(got) != len(want) {
+		t.Fatalf("lines = %v", got)
+	}
+	for index := range want {
+		for column := range want[index] {
+			if got[index][column] != want[index][column] {
+				t.Fatalf("line %d = %v, want %v", index, got[index], want[index])
+			}
+		}
+	}
+	if headers := stream.Columns(); len(headers) != 3 || headers[2].Header != "Target" {
+		t.Fatalf("columns = %v", headers)
+	}
+	pivot := model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}
+	compare := model.PivotSpec{Rows: []string{"region"}, Columns: []string{"month@month"}}
+	moved := comparedFilters(pivot, compare, []model.Filter{{Column: "business_date", Operator: "between", Value: "2025-11-01", ValueTo: "2026-09-30"}})
+	if len(moved) != 1 || moved[0].Column != "month" {
+		t.Fatalf("the whole months move to the compared table's date: %#v", moved)
 	}
 }

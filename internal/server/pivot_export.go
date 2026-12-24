@@ -128,6 +128,11 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 		return stream, nil, err
 	}
 	spec := *ticket.Pivot
+	var compare *model.PivotSpec
+	if ticket.PivotOptions.Compare != nil {
+		copied := *ticket.PivotOptions.Compare
+		compare = &copied
+	}
 	var notes [][2]string
 	if ticket.PivotOptions.WholePeriods {
 		periods, err := wholePeriodsOf(ctx, provider, spec)
@@ -142,13 +147,33 @@ func (app application) openTicketStream(ctx context.Context, provider any, ticke
 			return nil, nil, err
 		}
 		notes = append(notes, [2]string{"Partial periods", wholePeriodsText(periods)})
+		if compare != nil {
+			// The compared table covers the same whole periods, by its own date.
+			compare.PivotFilters = append(append([]model.Filter(nil), compare.PivotFilters...), comparedFilters(spec, *compare, periods.Filters())...)
+			if err := model.ValidatePivotSpec(compare); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	var compared *comparedCells
+	if compare != nil {
+		var err error
+		if compared, err = app.readComparedCells(ctx, provider, *compare); err != nil {
+			return nil, nil, err
+		}
+		notes = append(notes, comparedNote(*compare, compared))
 	}
 	stream, err := app.openPivotExport(ctx, provider, spec, ticket.RowLimit)
 	if err != nil {
 		return nil, nil, err
 	}
 	stream = withMeasureHeaders(stream, ticket.MeasureNames, len(spec.Measures))
-	return withValueColumns(stream, ticket.PivotOptions.Values, len(spec.Measures)), notes, nil
+	if compared != nil {
+		if stream, err = withComparedCells(stream, compared, len(spec.Measures)); err != nil {
+			return nil, nil, err
+		}
+	}
+	return withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec)), notes, nil
 }
 
 // wholePeriodsOf works out, from the first and last date of the rows the
@@ -245,4 +270,151 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 		export.row[export.first+index] = model.ShownValue(value.Kind, number, other, numberOK, otherOK)
 	}
 	return export.row, true, nil
+}
+
+// comparedFilters are the pivot's filters for the compared table: each on a
+// date field of the pivot moves to the compared table's field in the same
+// place (Business date by month, Month by month).
+func comparedFilters(pivot, compare model.PivotSpec, filters []model.Filter) []model.Filter {
+	fields := append(append([]string(nil), pivot.Rows...), pivot.Columns...)
+	others := append(append([]string(nil), compare.Rows...), compare.Columns...)
+	var moved []model.Filter
+	for _, filter := range filters {
+		for index, field := range fields {
+			column, _ := model.SplitDimension(field)
+			if index < len(others) && strings.EqualFold(column, filter.Column) {
+				filter.Column, _ = model.SplitDimension(others[index])
+				moved = append(moved, filter)
+				break
+			}
+		}
+	}
+	return moved
+}
+
+// comparedCells are the cells of a compared table's pivot, held to be joined
+// to the pivot's lines by their field values, as the pivot on screen does. A
+// compared table's pivot is bounded by the pivot cell limit, as on screen.
+type comparedCells struct {
+	columns   []model.ExportColumn
+	fields    int
+	lines     [][]any
+	byFields  map[string]int
+	used      []bool
+	truncated bool
+	queryID   string
+}
+
+func (app application) readComparedCells(ctx context.Context, provider any, spec model.PivotSpec) (*comparedCells, error) {
+	stream, err := app.openPivotExport(ctx, provider, spec, int64(model.MaximumPivotLeafCells))
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	columns := stream.Columns()
+	fields := len(columns) - len(spec.Measures)
+	if fields < 0 {
+		return nil, errors.New("the compared table's pivot has fewer columns than values")
+	}
+	cells := &comparedCells{columns: columns[fields:], fields: fields, byFields: map[string]int{}, queryID: stream.QueryID()}
+	for {
+		row, ok, err := stream.Next()
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			break
+		}
+		line := append([]any(nil), row...)
+		cells.byFields[fieldsKey(line[:fields])] = len(cells.lines)
+		cells.lines = append(cells.lines, line)
+	}
+	cells.used = make([]bool, len(cells.lines))
+	cells.truncated = stream.Truncated()
+	return cells, nil
+}
+
+// fieldsKey is the text of a line's field values, the key it is matched by.
+func fieldsKey(values []any) string {
+	parts := make([]string, len(values))
+	for index, value := range values {
+		if value == nil {
+			parts[index] = "\x00"
+			continue
+		}
+		parts[index] = csvValue(value)
+	}
+	return strings.Join(parts, "\x1f")
+}
+
+func comparedNote(spec model.PivotSpec, cells *comparedCells) [2]string {
+	text := fmt.Sprintf("values from %s, matched by %s", spec.Source, listOrNone(append(append([]string(nil), spec.Rows...), spec.Columns...)))
+	if cells.truncated {
+		text += fmt.Sprintf("; only its first %d cells, as on screen", model.MaximumPivotLeafCells)
+	}
+	return [2]string{"Compared table", text}
+}
+
+// comparedExport adds a compared table's values to each line of a pivot
+// export, matched by the field values; a combination only the compared table
+// has (a target for a region with no sales) follows as a line of its own.
+type comparedExport struct {
+	model.ExportStream
+	cells    *comparedCells
+	columns  []model.ExportColumn
+	fields   int
+	measures int
+	done     bool
+	next     int
+}
+
+func withComparedCells(stream model.ExportStream, cells *comparedCells, measures int) (model.ExportStream, error) {
+	columns := stream.Columns()
+	fields := len(columns) - measures
+	if fields != cells.fields {
+		return nil, errors.New("the compared table's pivot does not match the pivot's fields")
+	}
+	return &comparedExport{ExportStream: stream, cells: cells, columns: append(append([]model.ExportColumn(nil), columns...), cells.columns...), fields: fields, measures: measures}, nil
+}
+
+func (export *comparedExport) Columns() []model.ExportColumn { return export.columns }
+
+func (export *comparedExport) Truncated() bool {
+	return export.ExportStream.Truncated() || export.cells.truncated
+}
+
+func (export *comparedExport) Next() ([]any, bool, error) {
+	width := len(export.columns)
+	if !export.done {
+		row, ok, err := export.ExportStream.Next()
+		if err != nil {
+			return nil, false, err
+		}
+		if ok {
+			if len(row) < export.fields+export.measures {
+				return nil, false, errors.New("a pivot export line is shorter than its columns")
+			}
+			line := make([]any, width)
+			copy(line, row[:export.fields+export.measures])
+			if index, found := export.cells.byFields[fieldsKey(row[:export.fields])]; found {
+				export.cells.used[index] = true
+				copy(line[export.fields+export.measures:], export.cells.lines[index][export.cells.fields:])
+			}
+			return line, true, nil
+		}
+		export.done = true
+	}
+	for export.next < len(export.cells.lines) {
+		index := export.next
+		export.next++
+		if export.cells.used[index] {
+			continue
+		}
+		other := export.cells.lines[index]
+		line := make([]any, width)
+		copy(line, other[:export.fields])
+		copy(line[export.fields+export.measures:], other[export.cells.fields:])
+		return line, true, nil
+	}
+	return nil, false, nil
 }

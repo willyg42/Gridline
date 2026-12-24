@@ -56,8 +56,43 @@ function scheduleItem(schedule) {
 	line.className = "detail";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value));
 	info.append(name, line);
-	item.append(info, rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule)), rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => remove(schedule)));
+	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule)), rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions))];
+	item.append(info, ...actions);
 	return item;
+}
+
+// askRemove asks in the schedule's own row before deleting it: the row says
+// what goes and what stays, with Delete schedule and Keep (focused, as the
+// safe choice). Keep, or Escape, puts the row back as it was.
+function askRemove(schedule, item, line, actions) {
+	const detail = line.textContent;
+	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
+	const restore = () => {
+		line.textContent = detail;
+		confirm.remove();
+		keep.remove();
+		item.append(...actions);
+		actions[1].focus();
+	};
+	const confirm = rowAction("Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule));
+	confirm.classList.add("danger");
+	const keep = document.createElement("button");
+	keep.type = "button";
+	keep.className = "row-action";
+	keep.textContent = "Keep";
+	keep.addEventListener("click", restore);
+	for (const button of [confirm, keep]) {
+		button.addEventListener("keydown", (event) => {
+			if (event.key !== "Escape") return;
+			// Escape cancels here, not the whole dialog.
+			event.preventDefault();
+			event.stopPropagation();
+			restore();
+		});
+	}
+	for (const action of actions) action.remove();
+	item.append(confirm, keep);
+	keep.focus();
 }
 
 function rowAction(label, title, run) {
@@ -117,8 +152,10 @@ async function remove(schedule) {
 
 // pivotNote says where the pivot's file differs from the pivot on screen.
 function pivotNote() {
-	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns);
-	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, compared: (state.pivot.measures || []).some((measure) => measure.from) });
+	// A compared table's values are in the file too (when its fields match).
+	const compared = (state.pivot.measures || []).filter((measure) => measure.from);
+	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared);
+	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain });
 }
 
 function syncForm() {
@@ -142,7 +179,7 @@ async function add(event) {
 		setStatus(problem, true);
 		return;
 	}
-	const definition = currentExportDefinition(elements.scheduleFormat.value);
+	const definition = await currentExportDefinition(elements.scheduleFormat.value);
 	if (!definition) return;
 	elements.scheduleAdd.disabled = true;
 	try {
