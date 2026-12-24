@@ -207,6 +207,8 @@ tags.
 
 ### Fixed
 
+- Chart data labels use the value's cell format and the same decimals across
+  a series: 118.0% beside 134.1%, not 118% beside 134.1%.
 - Adding a calculated column no longer resets **Matching rows** to Not counted
   when no filter, search or Unique rows reads it.
 - A pivot moving average or running total past the cell limit shows "—" with

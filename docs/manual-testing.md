@@ -518,6 +518,8 @@ happen. Anything else is a finding.
   line rises and falls across the plot against plain-number labels at the
   right, the left labels stay in dollars, and the legend reads "… (right
   axis)".
+- Turn on Show data labels for a percentage value: labels read 118.0% beside
+  134.1%, as the cells do, not 118% beside 134.1%.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
