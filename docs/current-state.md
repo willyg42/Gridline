@@ -5,6 +5,15 @@ What works today and where its limits are. Update it in the pull request that ch
 ## Implemented now
 
 - The pivot prompt fits the grid's width (`.data-grid:has(td.pivot-pending)` in `web/styles.css`): the pending cell wraps instead of taking the source columns' width, so its button stays in view beside a docked panel.
+- Whole-column formats (`columnFormatKey` and `formatForCell` in `web/app/cell-values.js`, `wholeColumnKeys` in `web/app/format-toolbar.js`): a whole-column or select-all selection writes one format per column into the worksheet's format overlay, which every row shows beneath its own cell format; undo, reload and deleting a calculated column treat it like any cell format.
+- Chart data labels (`chartLabelText` in `web/app/chart-view.js`): full cell format for a series whose values are all under 10,000 (percentages as cells, one decimal by default); otherwise compact with fixed decimals; axis ticks keep their compact form.
+- Matching count and calculated columns (`countReadsCalculated` in `web/app/row-count.js`): the count's definition carries calculated columns only when a filter, a search covering them, or Unique rows reads one, so an unrelated calculated column keeps the count.
+- Time values past the cell limit and in the Total column (`buildTimeSeries` in `web/pivot-model.js`): `matrix.cutShort` makes a missing cell unknown rather than zero for moving averages, running totals and to-date sums; a `rowTotalColumn` reads each row's total, used by the grid's Total column and `shownRowTotal`.
+- Header filter for calculated columns (`contextMenuItems` in `web/app/context-menu-model.js`): offered when the page reports `supportsWarehouseFormulas`; a calculated cell's "Filter by this value" stays off, as its computed value is not matched exactly.
+
+- Filter-aware scan question (`scanConfirmation` in `web/app/scan-rules.js`, `questionFor` in `web/app/scan-guard.js`): with a filter or search on, the question is titled Read the matching rows? and gives the counted matching rows when known; "Totalling the whole table" keeps the whole-table wording. The large-source pivot hint names the rows Update reads.
+
+- Letter-only headings and grid resizing (`web/app/grid-render.js`, `registerGridEvents` in `web/app/grid-events.js`): a column whose label is its own letter shows it once, and a ResizeObserver redraws the virtual window, in the next frame, when the grid grows or shrinks by at least a row or 40px.
 
 - Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
 

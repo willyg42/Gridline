@@ -47,3 +47,10 @@ test("with a sort in place another column can be added to it", () => {
 	const full = contextMenuItems(context({ kind: "header", column: other, sort: "net", thenBy: ["a", "b", "c"].map((column) => ({ column, direction: "asc" })) }));
 	assert.equal(find(full, "sort-then-asc").disabled, true);
 });
+
+test("a calculated column's header offers Filter when Snowflake works out its formula", () => {
+	const calculated = { ...column, calculated: true };
+	assert.ok(find(contextMenuItems(context({ column: calculated, warehouseFormulas: true })), "filter"), "worked out in Snowflake: it can be filtered");
+	assert.equal(find(contextMenuItems(context({ column: calculated, warehouseFormulas: false })), "filter"), undefined, "worked out in the browser: it cannot");
+	assert.equal(find(contextMenuItems(context({ kind: "cell", column: calculated, warehouseFormulas: true })), "filter-value"), undefined, "a cell's computed value is not matched exactly");
+});
