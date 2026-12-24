@@ -484,6 +484,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		if values > 1 || prefix == "" {
 			if prefix != "" {
 				value.Header = prefix + " · " + value.Header
+				value.Above = prefix
 			}
 		} else {
 			value.Header = prefix

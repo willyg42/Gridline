@@ -355,6 +355,8 @@ type xlsxSink struct {
 	// columnStyles is each column's style for its numbers.
 	styles       *xlsxStyleSet
 	columnStyles []int
+	// merges are the cell ranges merged in the header (a month over its values).
+	merges []string
 }
 
 func (sink *xlsxSink) setRecord(record exportRecord) { sink.record = record }
@@ -431,17 +433,63 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	for index, column := range columns {
 		sink.columnStyles[index] = styles.forColumn(column)
 	}
-	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+	above := false
 	for _, column := range columns {
-		sink.text(column.Header, true)
+		above = above || column.Above != ""
+	}
+	if !above {
+		sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+		for _, column := range columns {
+			sink.text(column.Header, true)
+		}
+		sink.out.WriteString("</row>")
+		return sink, nil
+	}
+	// Two header rows, as a pivot is laid out: each heading above (a month)
+	// merged across its values, then the values' own names under it.
+	sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
+	for index := 0; index < len(columns); {
+		end := index
+		for end+1 < len(columns) && columns[index].Above != "" && columns[end+1].Above == columns[index].Above {
+			end++
+		}
+		sink.text(columns[index].Above, true)
+		for blank := index + 1; blank <= end; blank++ {
+			sink.out.WriteString(`<c s="1"/>`)
+		}
+		if end > index {
+			sink.merges = append(sink.merges, fmt.Sprintf("%s1:%s1", xlsxColumnName(index), xlsxColumnName(end)))
+		}
+		index = end + 1
+	}
+	sink.out.WriteString("</row><row>")
+	for _, column := range columns {
+		sink.text(strings.TrimPrefix(column.Header, column.Above+" · "), true)
 	}
 	sink.out.WriteString("</row>")
 	return sink, nil
 }
 
+// xlsxColumnName is a column's letters: 0 is A, 26 is AA.
+func xlsxColumnName(index int) string {
+	name := ""
+	for index++; index > 0; index = (index - 1) / 26 {
+		name = string(rune('A'+(index-1)%26)) + name
+	}
+	return name
+}
+
 // endSheet closes a data sheet's rows.
 func (sink *xlsxSink) endSheet() error {
-	sink.out.WriteString("</sheetData></worksheet>")
+	sink.out.WriteString("</sheetData>")
+	if len(sink.merges) > 0 {
+		sink.out.WriteString(fmt.Sprintf(`<mergeCells count="%d">`, len(sink.merges)))
+		for _, ref := range sink.merges {
+			sink.out.WriteString(`<mergeCell ref="` + ref + `"/>`)
+		}
+		sink.out.WriteString("</mergeCells>")
+	}
+	sink.out.WriteString("</worksheet>")
 	return sink.out.Flush()
 }
 

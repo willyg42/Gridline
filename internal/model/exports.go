@@ -20,6 +20,11 @@ type ExportColumn struct {
 	// Format is how a spreadsheet shows the column's numbers, as a number
 	// format code such as `"$"#,##0.0,,"M"`; empty means by its type.
 	Format string
+	// Above is the heading the column shares with those beside it, such as
+	// a pivot's month over each of its values. Header already begins with it
+	// ("Oct 2025 · Sum of Net sales") for files with one header row; a
+	// workbook writes it as a header row of its own, merged across the run.
+	Above string
 }
 
 // ExportStream yields the rows of one export, one at a time.

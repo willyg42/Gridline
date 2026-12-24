@@ -164,6 +164,21 @@ func TestPartialPeriodsKeptAreMarkedAsThePivotMarksThem(t *testing.T) {
 	if strings.Join(headers, "|") != "Region|Jan 2026|Feb 2026 (partial)|Total" {
 		t.Errorf("headings: %v", headers)
 	}
+	// Two values under each month: the month is the heading above them.
+	leaf = &pivotLines{columns: []model.ExportColumn{column("Region", "text"), column("Month", "date"), column("Sales", "currency"), column("Target", "currency")}, lines: [][]any{{"West", "2026-01-01", 1.0, 2.0}}}
+	laid = buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return leaf
+		}
+		return nil
+	}, 2)
+	above := []string{}
+	for _, header := range laid.Header {
+		above = append(above, header.Above+"/"+header.Header)
+	}
+	if strings.Join(above, "|") != "/Region|Jan 2026/Jan 2026 · Sales|Jan 2026/Jan 2026 · Target|Total/Total · Sales|Total/Total · Target" {
+		t.Errorf("each month is above its values: %v", above)
+	}
 }
 
 func TestPartialPeriodsTextSaysWhatIsKept(t *testing.T) {

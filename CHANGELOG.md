@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- An Excel pivot with several values under each month has two heading rows,
+  as the pivot shows them: the month merged across its values, then each
+  value's name. Other files keep one joined heading row.
 - Closing the Pivot panel before **Update** no longer drops the changes
   silently: they are kept for that worksheet, and a message offers **Update**.
   **Discard changes** in the panel drops them.
