@@ -636,7 +636,7 @@
 		  <label>Minimum <input id="chartAxisMin" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		  <label>Maximum <input id="chartAxisMax" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		</fieldset>
-		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. Up to 100 categories (30 for horizontal bars, pies and donuts) and 8 series are rendered. The chart below the pivot shows your changes as you make them.</p>
+		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>
 		  <span></span>
@@ -661,6 +661,7 @@
         <select id="calculatedColumnType">
           <option value="number">Number</option>
           <option value="currency">Currency</option>
+          <option value="accounting">Accounting</option>
           <option value="percent">Percentage</option>
           <option value="text">Text</option>
           <option value="date">Date</option>

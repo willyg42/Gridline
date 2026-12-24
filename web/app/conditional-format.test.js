@@ -191,3 +191,18 @@ test("with more rows than are loaded, top N ranks the whole table once Snowflake
 	assert.equal(asked.length, 1, "the answer is remembered");
 	state.exactCount = null;
 });
+
+test("from a pivot value's right-click menu the rule starts on that value", () => {
+	setUp();
+	state.pivotResult = {};
+	state.selection.focusColumn = 0;
+	pivotGrid.setPivotRuleColumns([{ key: "pivot:sum_net_sales", label: "Sum of Net sales", type: "currency" }, { key: "pivot:pct", label: "% of total", type: "percent" }]);
+	panel.openConditionalFormatPanel({ columnIndex: 1 });
+	assert.equal(elements.conditionalColumn.value, "pivot:pct", "the value clicked, not the first");
+	panel.closeConditionalFormatPanel();
+	panel.openConditionalFormatPanel();
+	assert.equal(elements.conditionalColumn.value, "pivot:sum_net_sales", "otherwise the active cell's");
+	pivotGrid.setPivotRuleColumns([]);
+	panel.closeConditionalFormatPanel();
+	state.pivotResult = null;
+});

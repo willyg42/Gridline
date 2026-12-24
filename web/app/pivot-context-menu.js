@@ -70,7 +70,7 @@ function run(id, cell, measure) {
 		// The value's format lives in its settings; open them at that list.
 		openPivotValueSettings(measure);
 		elements.pivotValueFormat?.focus();
-	} else if (id === "conditional-format") openConditionalFormatPanel();
+	} else if (id === "conditional-format") openConditionalFormatPanel({ columnIndex: measure });
 	else if (id === "settings") openPivotSettings();
 }
 

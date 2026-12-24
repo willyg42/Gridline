@@ -66,6 +66,14 @@ export function drillThroughPath(path, options = {}) {
 	switchWorksheet(sheet.id);
 }
 
+// pivotTableName names the table of a new pivot worksheet after the one it
+// summarizes: "SALES pivot", not "SALES pivot pivot" when made from a pivot
+// worksheet.
+export function pivotTableName(name) {
+	const base = String(name || "").trim() || "Connected table";
+	return /\spivot$/i.test(base) ? base : `${base} pivot`;
+}
+
 // insertPivotWorksheet adds a worksheet beside the current one with the same
 // source, filters and calculated columns, and no pivot yet, and shows it. The
 // new worksheet follows the current one's search and filters until its own are
@@ -78,7 +86,7 @@ export function insertPivotWorksheet() {
 	const sheet = createDetailWorksheet({
 		index: nextWorksheetNumber(state.worksheets),
 		name: uniqueWorksheetName("Pivot", names),
-		tableName: `${activeConnectedTable()?.name || "Connected table"} pivot`,
+		tableName: pivotTableName(activeConnectedTable()?.name),
 		source: state.source,
 		connection: activeConnectedTable()?.connection || "",
 		asOf: activeConnectedTable()?.asOf || "",

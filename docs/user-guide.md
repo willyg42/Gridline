@@ -26,7 +26,9 @@ the source table.
   the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
-  others, and your ticks stay while you search. Up to 500 can be ticked. On an
+  others, and your ticks stay while you search. With nothing ticked, pressing
+  Enter after a search keeps the values it lists (type `Southeast`, press
+  Enter). Up to 500 can be ticked. On an
   amount (a number, currency or percent column) it starts on **Greater than**
   with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
@@ -469,7 +471,8 @@ to 2,000 characters.
 
 ### Calculated columns
 
-**+ Add calculated column**, at the right edge of the grid, applies one formula
+**+ Add calculated column**, after the last column of the grid (or *Add
+calculated column…* in the command palette), applies one formula
 to every row of the table, computed in Snowflake. Typing `=` suggests functions
 and typing `[` searches columns, for example
 `=ROUND([Net sales] / [Transactions], 2)`. A cell named by letter reads that
@@ -481,6 +484,10 @@ what the formula returns on the loaded rows: a label such as
 Date, a number takes Currency or Percentage from the first column the formula
 names (`[Net sales]/[Transactions]` is Currency) unless it counts or tests, and
 anything else is Number; text in a Number column still sits on the left.
+**Accounting** shows a currency column with negatives in brackets and zero as
+a dash, (1,500) and –, the way Format › Accounting does; choosing another
+format takes it off again, and Ctrl+Z undoes the change with the column. A new
+column's width fits its heading as well as its values.
 Calculated columns can be renamed, formatted, hidden, reordered, resized,
 frozen, sorted, filtered and exported: the heading's fx edits the column and,
 where Snowflake works it out, ⌁ beside it filters by it. Escape closes the
@@ -649,7 +656,8 @@ starts it again.
   largest** by that value (a value shown as a difference, a percentage or a
   share is ranked by what it shows, within each group of rows); on a row label, **Sort A to Z** and **Sort Z to A**;
   **Show the rows behind this**; on a value, **Number format…** (the value's
-  format list) and **Conditional formatting…** (colour rules for the pivot);
+  format list) and **Conditional formatting…** (colour rules for the pivot,
+  with a new rule starting on the value you clicked);
   **Value field settings…** for the value's
   summary, name and format; and **Pivot settings…**. The order the rows are
   already in is greyed out. A total covers many cells, so it has no rows of its
@@ -834,7 +842,9 @@ unless **Plot them on a secondary axis** is ticked (bar and line charts): the
 extra values then get a scale of their own at the right, in their own format,
 and the legend marks them "(right axis)". The legend keeps to two lines
 across the top of the card; entries that do not fit are counted in a last
-"+N more" entry, which names them when you point at it. Use it for a percentage or a count
+"+N more" entry, which names them when you point at it. A name such as
+*Sum of Net sales (Moving average)* is shown whole; a longer one is cut short
+and shown whole when you point at it. Use it for a percentage or a count
 beside dollars, such as attainment over net sales. Value labels are always in
 each value's own format, as its pivot cells show it (118.0%, $9,850.50); a
 series with values of 10,000 or more is labelled compactly with the same

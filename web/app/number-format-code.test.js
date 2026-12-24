@@ -90,6 +90,7 @@ test("the named presets show accounting, thousands and millions", () => {
 	assert.equal(show(0, presetCodes.millions), `–${pad}`);
 	for (const [name, code] of Object.entries(presetCodes)) assert.equal(presetFor(code), name);
 	assert.equal(presetFor('#,##0.0,,_);(#,##0.0,,);"–"_)'), "millions", "a code saved before the M is still Millions");
+	for (const none of [undefined, "", null]) assert.equal(presetFor(none), "", "no code is no preset");
 	assert.equal(presetFor("0.00"), "");
 	for (const code of Object.values(presetCodes)) assert.equal(bracketsNegatives(code), true);
 	assert.equal(bracketsNegatives("#,##0.00"), false);

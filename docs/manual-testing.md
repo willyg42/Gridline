@@ -513,6 +513,14 @@ happen. Anything else is a finding.
 - Go to (Ctrl+G) accepts `A1`, `E400`, and ranges. A row past the end lands on
   the last row with a note and closes the dialog; it never both errors and
   moves. Deep jumps say they may take longer.
+- Filter Region with Is one of, type `Southeast` and press Enter without
+  ticking: the filter keeps Southeast. Make a pivot worksheet, then go back to
+  Worksheet 1: the Pivot button is not lit. On a table wider than the window,
+  + Add calculated column comes after the last column and covers none; the
+  command palette's Add calculated column… opens the same dialog. A pivot
+  worksheet made from a pivot worksheet is titled "… pivot", not "… pivot
+  pivot". The pivot panel's Row ranking and filter heading is the size of
+  Rows and Layout.
 - At 1400 pixels wide, note where the Pivot button sits, then search for
   `Central`: Matching rows appears in the line above and the toolbar does not
   move. Choose a saved view with a long name: the Views button keeps its width
@@ -550,6 +558,15 @@ happen. Anything else is a finding.
   read that fails (for example while the warehouse is suspended) is listed
   with "Failed:" and its message, and the next read that works is a new
   entry.
+- Chart a pivot of two values, one renamed "Sum of Net sales (Moving
+  average)": the legend shows both names whole, and pointing at an entry names
+  it. The chart builder's note says a line draws up to 400 points, a bar 100
+  categories, and other charts 30.
+- Add a calculated column `=[Net sales]-20000` with Display format
+  **Accounting**: negatives read (1,500), its heading is not cut off, Ctrl+Z
+  removes it and Ctrl+Y brings it back still in Accounting; edit it to
+  Currency and it shows -$1,500.00. On a pivot with two values, right-click the
+  second › Conditional formatting… and the new rule starts on that value.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

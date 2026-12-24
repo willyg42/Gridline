@@ -57,3 +57,15 @@ test("undo and redo of removing a pivot put the pivot back and take it away agai
 	assert.deepEqual(restored, [previous, next]);
 	assert.equal(state.editUndo.length, 1);
 });
+
+test("a calculated column's own number format is part of its record", () => {
+	setUp();
+	state.calculatedColumns.push({ id: "1", key: "calc_1", name: "Variance", expression: "[a]-[b]", type: "currency" });
+	state.formats = { "3:a": { bold: true } };
+	const before = history.calculatedState();
+	state.formats["\u001ecolumn\u001fcalc_1"] = { numberFormat: "custom", code: '#,##0_);(#,##0);"–"_)' };
+	assert.equal(history.recordCalculatedChange(before), true, "turning on Accounting alone is a change to undo");
+	const action = state.editUndo.at(-1);
+	assert.deepEqual(action.previous.formats, {}, "only the calculated columns' own formats are kept");
+	assert.equal(action.next.formats["\u001ecolumn\u001fcalc_1"].numberFormat, "custom");
+});

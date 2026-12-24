@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
-	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
+	legendLabelWidth, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
 } from "./chart-view.js";
 
 const data = (overrides = {}) => ({
@@ -626,4 +626,22 @@ test("values cut off by an axis set by hand are counted and named in the note", 
 	assert.equal(truncationText(set), "2 values are outside the axis range set for this chart · clear Minimum and Maximum to fit them");
 	assert.equal(beyondBounds(data({ config: { type: "line", axisMin: 0 } })), 0);
 	assert.equal(beyondBounds(data()), 0, "an automatic axis fits every value");
+});
+
+test("the chart dialog's note gives the limits the charts use", async () => {
+	const { readFile } = await import("node:fs/promises");
+	const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+	const note = html.match(/<p class="chart-dialog-note">([^<]*)<\/p>/)[1];
+	assert.ok(note.includes(`up to ${categoryLimitFor("line")} points`), note);
+	assert.ok(note.includes(`stacked bar ${categoryLimitFor("stacked_bar")} categories`), note);
+	assert.ok(note.includes(`other charts ${categoryLimitFor("pie")}`) && categoryLimitFor("horizontal_bar") === categoryLimitFor("pie"), note);
+	assert.ok(note.includes("up to 8 series"), note);
+});
+
+test("a long value name is given room in the legend before it is cut", () => {
+	const named = data({ series: [{ label: "Sum of Net sales", path: [], values: [1, 2] }, { label: "Sum of Net sales (Moving average)", path: [], values: [1, 2] }] });
+	const { shown, hidden } = legendLayout(named, 560);
+	assert.equal(shown.length, 2);
+	assert.equal(hidden.length, 0);
+	assert.ok("Sum of Net sales (Moving average)".length * 4.4 <= legendLabelWidth, "the name fits under the cap the legend draws with");
 });
