@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- A scheduled Parquet export is written: it failed with "the export stopped
+  part way" because the file was closed twice. A failed scheduled run now
+  points to File › Download support bundle for the details.
 - Changing a pivot value's Show values as or Compared with shows at once, with
   no Update or new query, as a number format does.
 - A scheduled export cut short says how many rows it wrote ("cut short at

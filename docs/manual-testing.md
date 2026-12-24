@@ -637,6 +637,8 @@ happen. Anything else is a finding.
 - Schedule an export of the demo table and click **Run now**, then open Query
   history: *Scheduled export "<name>"* is listed with today's date and time,
   its outcome, rows and Copy query ID, among the session's own reads.
+- Schedule a pivot as Parquet and click **Run now**: the run reads Written and
+  its .parquet file is in the folder.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
