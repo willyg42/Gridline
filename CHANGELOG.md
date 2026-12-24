@@ -311,6 +311,8 @@ tags.
 
 ### Fixed
 
+- A scheduled pack's sheets are named after their worksheet tabs, and adding
+  a sheet whose name the pack already has says so.
 - Sorting a pivot by a value shown as a percentage or difference (such as
   attainment) now orders the outer groups (regions) by their subtotals too,
   not only the rows inside each group.
