@@ -463,7 +463,7 @@ A note can name an **Owner** (who follows it up; owners already named are
 offered as you type), a **Status**, Open or Done, and a **Due** date. Pointing
 at the cell shows them under the note (*Priya · Open · Due Jan 15, 2027*, or
 *Overdue since Dec 1, 2026* once an open note's date has passed), and a done
-note's corner turns grey; an overdue note's corner is red and a little larger. **All notes…** (in
+note's corner turns grey; an overdue note's corner is red and a little larger, on a pivot's values as on a sheet's cells. **All notes…** (in
 the note editor, a cell's right-click menu once the table has a note, or the
 command palette's *Show all notes*) lists the table's notes with their cell,
 the row they are about (up to three of its names and dates, such as *Order ID
