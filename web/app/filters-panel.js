@@ -12,7 +12,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
-	describeFilter, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
+	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
@@ -77,10 +77,17 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	updateFilterOperators();
 	renderFilterSort();
 	resetPickedValues(editing?.operator === "in_list" ? listValues(editing) : []);
-	// Opened from a column, the values are offered to tick.
-	if (columnKey && !editing && picksValues(chosenColumn()?.type)) {
+	// Opened from a column, words are offered to tick and amounts start on Greater than.
+	const first = columnKey && !editing ? firstFilterOperator(chosenColumn()?.type) : "";
+	if (first === "in_list" && picksValues(chosenColumn()?.type)) {
 		elements.filterOperator.value = "in_list";
 		elements.filterValue.value = "";
+		updateSecondFilterValue();
+		elements.filterHint.textContent = hintFor(chosenColumn().type);
+	} else if (first === "greater_than") {
+		elements.filterOperator.value = first;
+		// The value box and its hint follow the condition, as when it is picked.
+		updateFilterOperators();
 		updateSecondFilterValue();
 		elements.filterHint.textContent = hintFor(chosenColumn().type);
 	}

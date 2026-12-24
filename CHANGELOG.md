@@ -195,6 +195,9 @@ tags.
 
 ### Fixed
 
+- A filter opened from an amount column's heading starts on Greater than, as
+  number filters do in other spreadsheets, instead of a long list of amounts
+  to tick.
 - Agreeing to read a very large table lasts until the browser tab is closed,
   so a reload no longer asks again for every whole-column formula; the
   question says what Continue covers, and an agreed formula that reads the

@@ -165,6 +165,14 @@ test("an is-one-of condition keeps listed values whole and reads older ones", as
 	assert.equal(picksValues("date"), false);
 });
 
+test("a filter opened from a column starts on ticking words, and on Greater than for amounts", async () => {
+	const { firstFilterOperator, operatorsFor } = await import("./filter-model.js");
+	assert.equal(firstFilterOperator("text"), "in_list");
+	assert.equal(firstFilterOperator("status"), "in_list");
+	for (const type of ["number", "currency", "percent"]) assert.equal(firstFilterOperator(type), "greater_than", type);
+	assert.equal(firstFilterOperator("date"), operatorsFor("date")[0][0]);
+});
+
 test("the same condition in the same group counts as already applied", () => {
 	const applied = [{ column: "REGION", operator: "equals", value: "West", group: "group-1", groupLogic: "and" }];
 	assert.equal(hasSameFilter(applied, { column: "REGION", operator: "equals", value: "West", group: "group-1", groupLogic: "or" }), true);

@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Filter start (`firstFilterOperator` in `web/app/filter-model.js`): a filter opened from a column starts on `in_list` for text and status columns and on `greater_than` for number, currency and percent columns.
+
 - Whole-table agreements (`web/app/scan-guard.js`): agreeing to a kind of read of a large table is kept in the tab's session storage (`gridline:scan-approved`, only `table\u001fkind` keys, read back by `storedApprovals`), so it lasts until the tab closes. The question names its scope (`scanScope`). A whole-column formula that runs under an earlier agreement shows a toast (at most once per 2 seconds, and not right after agreeing).
 
 - Pivot cell menu (`web/app/pivot-context-menu.js`): `pivotCellMenu` decides the entries from the cell's kind (value cells carry `data-measure` and, when they have rows behind them, `data-drill`); the actions reuse the grid's copy handler (`execCommand("copy")`, with a Ctrl+C hint when the browser refuses), `sortPivotRowsBy` / `sortPivotLabelsTo` in `pivot-grid.js`, the cell's drill, and `openPivotValueSettings` in `pivot-panel.js`. The right-clicked cell is selected unless it is inside the selection (`pickPivotCell`).
