@@ -660,6 +660,9 @@ happen. Anything else is a finding.
   target is theirs alone (about 92% attained).
 - Rename a worksheet tab *West review* and export it as Excel: the file's
   first sheet is *West review*, then Provenance.
+- At 1100 px wide with the Pivot panel open, the strip under the title shows
+  every note whole, Data freshness on a second line, and the toolbar reads
+  "Refreshed" with its whole time.
 - On a Region × month pivot, click an indented month label: the selection
   box sits on it. Press Shift+F2: a message says notes go on values, and stays
   while you read it.

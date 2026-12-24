@@ -331,6 +331,11 @@ tags.
 
 ### Fixed
 
+- In a narrower window the status strip under the title wraps onto a second
+  line instead of cutting its notes short ("Full source tab…"), and the
+  toolbar's "Refreshed 11:00 AM" is no longer cut off below 1480 px.
+- The Pivot panel's Rows and Columns headings have a space before their hint
+  ("Rows  Up to four").
 - A pivot value's open note past its due date has the red corner a sheet cell's
   has.
 - Selecting an indented pivot row label, or a pinned column's cell, draws the
