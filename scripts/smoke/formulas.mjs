@@ -281,8 +281,15 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(2, 1).replace(/,/g, '') === '2521134042822'", "the sum over every row", 20000);
 		// COUNTIF and SUMIF over whole columns count and add up the matching rows
 		// of the whole table: regions take turns, so exactly a sixth are West.
+		assert(/Continue covers whole-column formulas on this table until this tab is closed/.test(asked.text), `the question says what Continue covers: ${asked.text}`);
+		// Past the moment of agreeing, a later read is pointed out.
+		await page.eval("new Promise((resolve) => setTimeout(() => resolve(true), 2200))");
+		await page.eval("window.__toasts = []; new MutationObserver(() => window.__toasts.push($('toast').textContent)).observe($('toast'), { childList: true, characterData: true, subtree: true }); true");
 		await typeFormula(3, 1, '=COUNTIF(C:C, "West")');
 		await page.eval("pressKey('Enter'); true");
+		// Agreed once, a whole-table formula runs without asking, and says it does.
+		await page.until("window.__toasts.some((text) => /over the whole table, as agreed for this tab/.test(text))", "a note that the agreed read runs", 20000);
+		assert(!(await page.eval("$('scanDialog').open")), "an agreed read does not ask again");
 		await page.until("cellText(3, 1).replace(/,/g, '') === '208065862'", "every West row counted", 20000);
 		await typeFormula(4, 1, '=SUMIF(C:C, "West", F:F) / COUNTIF(C:C, "West")');
 		await page.eval("pressKey('Enter'); true");

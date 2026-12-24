@@ -7,7 +7,8 @@
 // formula asks that question itself, and shows #BLOCKED! if it is declined.
 import { state } from "./state.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
-import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
 
 const settleMs = 200;
@@ -50,6 +51,9 @@ function askWhole(key, ask, rerender, summary, action = "Totalling whole columns
 		summaryKey = key;
 	}
 	if (pending.size >= maximumPending) return { status: "loading" };
+	// A formula agreed to earlier reads the whole table again when its data or
+	// definition changes; say so rather than spend credits without a word.
+	if (!summary && agreedLargeScan(action)) noteRerun(action);
 	const controller = new AbortController();
 	const timer = setTimeout(() => {
 		ask(controller.signal)
@@ -82,7 +86,11 @@ function scanAnswer(question, rerender, summary) {
 		const source = state.source;
 		// Asked after this render, so the cell shows #BUSY! behind the question.
 		queueMicrotask(() => askLargeScan(question)
-			.then((agreed) => { if (!agreed) state.scanDeclined.add(source); })
+			.then((agreed) => {
+				if (!agreed) state.scanDeclined.add(source);
+				// The reads that follow are the ones just agreed to: nothing to point out.
+				else lastNote = Date.now();
+			})
 			.finally(() => { asking = false; state.formulaValueCache?.clear(); rerender(); }));
 	}
 	return { status: "loading" };
@@ -95,6 +103,15 @@ export function allowScanQuestion(rerender) {
 	// The same formula typed in again changes nothing, so its #BLOCKED! is dropped here.
 	state.formulaValueCache?.clear();
 	queueMicrotask(rerender);
+}
+
+// noteRerun tells the person once for each burst of formula reads.
+let lastNote = 0;
+function noteRerun(action) {
+	const now = Date.now();
+	if (now - lastNote < 2000) return;
+	lastNote = now;
+	showToast(`${action} in Snowflake over the whole table, as agreed for this tab`);
 }
 
 function remember(key, answer) {

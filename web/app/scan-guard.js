@@ -1,21 +1,55 @@
 // The question before an action that reads a very large table. Agreeing covers
-// that kind of read of that table for the session; "Don't ask again" covers every
-// kind. Callers ask only when there is a question, so the common case (a table
+// that kind of read of that table until the browser tab is closed (a reload
+// keeps it); "Don't ask again" covers every kind. Only the table's name and the
+// kind are kept, in the tab's session storage. Callers ask only when there is a question, so the common case (a table
 // that is not large) stays synchronous.
 import { elements } from "./elements.js";
 import { state } from "./state.js";
-import { scanApprovalKey, scanApprovedFor, scanConfirmation } from "./scan-rules.js";
+import { scanApprovalKey, scanApprovedFor, scanConfirmation, storedApprovals } from "./scan-rules.js";
 import { actions } from "./actions.js";
+
+const storageKey = "gridline:scan-approved";
+let loaded = false;
+
+function approvals() {
+	state.scanApproved ||= new Set();
+	if (!loaded) {
+		loaded = true;
+		try {
+			for (const key of storedApprovals(globalThis.sessionStorage?.getItem(storageKey))) state.scanApproved.add(key);
+		} catch {
+			// Storage may be off; agreements then last until the page is reloaded.
+		}
+	}
+	return state.scanApproved;
+}
+
+function keepApprovals() {
+	try {
+		globalThis.sessionStorage?.setItem(storageKey, JSON.stringify([...state.scanApproved].slice(-200)));
+	} catch {
+		// As above.
+	}
+}
+
+function questionFor(what, approved) {
+	const rows = state.exactCount ?? state.page?.approximateRows;
+	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
+	return scanConfirmation({ rows, what, approved, warehouse, info });
+}
 
 // largeScanQuestion is the question to put to the person, or null.
 export function largeScanQuestion(what) {
-	state.scanApproved ||= new Set();
-	const rows = state.exactCount ?? state.page?.approximateRows;
 	const dialog = elements.scanDialog;
 	if (!dialog?.showModal) return null;
-	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
-	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
-	return scanConfirmation({ rows, what, approved: scanApprovedFor(state.scanApproved, state.source, what), warehouse, info });
+	return questionFor(what, scanApprovedFor(approvals(), state.source, what));
+}
+
+// agreedLargeScan says whether `what` reads a very large table that the person
+// already agreed to read, so it may run without asking but should say so.
+export function agreedLargeScan(what) {
+	return Boolean(questionFor(what, false)) && scanApprovedFor(approvals(), state.source, what);
 }
 
 // askLargeScan shows the question and resolves true when the action may go ahead.
@@ -33,7 +67,8 @@ export async function askLargeScan(question) {
 		elements.scanDialogConfirm.focus();
 	});
 	if (answer) {
-		state.scanApproved.add(scanApprovalKey(state.source, question.what, Boolean(elements.scanDialogAll?.checked)));
+		approvals().add(scanApprovalKey(state.source, question.what, Boolean(elements.scanDialogAll?.checked)));
+		keepApprovals();
 		// Colors that rank the whole table, and whole-column formulas, can now ask for it.
 		state.formulaValueCache?.clear();
 		actions.renderVirtualRows?.(true);

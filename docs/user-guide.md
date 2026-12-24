@@ -179,10 +179,13 @@ selection.
   (**Read the whole table?**), naming the warehouse it runs on and its credits
   an hour. Cancel and it shows `#BLOCKED!` rather than a total of only the
   loaded rows; type the formula in again to be asked again. Agreeing covers
-  that kind of read of that table for the session: whole-column formulas, a
-  selected column (its statistics, Total all rows and the selection's summary),
-  colour rules that rank, or Unique rows each ask on their own. Tick **Don't ask
-  again for this table in this session** to agree to all of them at once.
+  that kind of read of that table until you close the browser tab (a reload
+  keeps it), and the question says which: whole-column formulas, a selected
+  column (its statistics, Total all rows and the selection's summary), colour
+  rules that rank, or Unique rows each ask on their own. Tick **Don't ask again
+  for any read of this table until this tab is closed** to agree to all of them
+  at once. When an agreed formula reads the whole table again by itself, after
+  a filter or a calculated column changes, a message says so.
   For a calculated column worked out in the browser, `F:F` covers the loaded
   rows. Copying the formula sideways moves the columns (`$F:$F` stays put).
 - A range that runs past the loaded rows, such as `=SUM(F2:F5000000)`, is

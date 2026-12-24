@@ -192,6 +192,10 @@ tags.
 
 ### Fixed
 
+- Agreeing to read a very large table lasts until the browser tab is closed,
+  so a reload no longer asks again for every whole-column formula; the
+  question says what Continue covers, and an agreed formula that reads the
+  whole table again by itself says so instead of spending credits silently.
 - A new Pivot worksheet asks for its fields until the first are chosen, instead
   of showing the table's rows as if they were the pivot.
 - Chart axes leave out a phrase every category starts with, such as "Week of",

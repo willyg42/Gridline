@@ -273,8 +273,12 @@ happen. Anything else is a finding.
   formula asks **Read the whole table?**, naming the warehouse and its
   credits an hour; Cancel shows `#BLOCKED!`, and typing it in again asks
   again. Agreeing to Column statistics first does not answer for a formula:
-  `=SUM(F:F)` still asks. With **Don't ask again for this table in this
-  session** ticked, nothing on that table asks again.
+  `=SUM(F:F)` still asks. The question ends "Continue covers whole-column
+  formulas on this table until this tab is closed". After Continue, reload:
+  the formula reads without asking. Type `=COUNTIF(C:C, "West")` a few
+  seconds later: the toast says it runs over the whole table, as agreed for
+  this tab. With **Don't ask again for any read of this table until this tab
+  is closed** ticked, nothing on that table asks again.
   `=COUNTIF(C:C, "West")` and `=SUMIF(C:C, "West", E:E)` match the row count
   and Net sales sum with a Region = West filter.
   `=COUNTIFS(C:C, "West", H:H, "Open")` and `=SUMIFS(E:E, C:C, "West", H:H, "Open")`
