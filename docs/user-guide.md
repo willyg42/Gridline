@@ -735,7 +735,10 @@ starts it again.
   0.0%, is shown as no change, unmarked. Set a flag threshold in percent and changes at least that large
   are marked with a bar so they can be commented on. Set **On plan within (±%)**
   and a value within that percent of the compared value, either way, is on
-  plan: shown without F or U, and its tooltip says so. Compared with another
+  plan: shown without F or U, and its tooltip says so. The band is one setting
+  for every value compared with the same one (Attainment, Var vs target and
+  Var % against Target sales): setting or clearing it on one sets it on all,
+  and a value newly compared with it takes it. Compared with another
   value, such as a whole month's target, a partial period (and a total that
   includes one) is shown but not marked F or U. A percentage is not shown
   when the compared value is zero. These are worked out in the browser from the

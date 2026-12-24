@@ -649,6 +649,9 @@ happen. Anything else is a finding.
 - Sort a Region × month pivot from a Dec 2025 value (right-click › Sort
   largest to smallest): the ↓ sits on that Dec 2025 heading, and a scheduled
   Excel export of it lists the regions in the same order.
+- With Attainment, Var vs target and Var % compared with Target sales, set On
+  plan within 0.5 on Var %: the other two show 0.5 in their settings, and a
+  region within the band loses its F or U in all three.
 - On a blank sheet, type two GETPIVOTDATA formulas in B2 and C2 and `=B2-C2`
   in D2: D2 shows currency. In a pivot value's settings, change Labor % to
   Net sales: Summarize with turns from Average to Sum.
