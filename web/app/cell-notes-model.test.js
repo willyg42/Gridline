@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyNoteChanges, cleanNote, dueText, noteDue, noteOverdue, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
+import { applyNoteChanges, cleanNote, dueText, noteDue, noteOverdue, workbookNoteEntries, cleanOwner, noteCounts, noteEntries, noteLimit, noteMeta, noteOwners, notePreview, noteStatus, noteText, ownerLimit, sameNote, storedNote } from "./cell-notes-model.js";
 
 test("a note is trimmed, keeps its lines, and is cut at the limit", () => {
 	assert.equal(cleanNote("  Checked with finance \r\n refund pending  "), "Checked with finance \n refund pending");
@@ -122,4 +122,17 @@ test("a note can be due on a date, and an open one past it is overdue", () => {
 	assert.deepEqual(noteEntries(notes, { today }).map((entry) => entry.key), ["late", "soon", "later", "none", "done"], "open notes soonest due first, undated after");
 	assert.deepEqual(noteEntries(notes, { status: "overdue", today }).map((entry) => entry.key), ["late"]);
 	assert.deepEqual(noteCounts(notes, today), { open: 4, done: 1, overdue: 1 });
+});
+
+test("the workbook's notes are listed together, each with its worksheet", () => {
+	const today = "2026-12-24";
+	const sheets = [
+		{ sheetId: "s1", name: "Orders", notes: { a: { text: "Later", due: "2027-02-01" }, b: { text: "Done", status: "done" } } },
+		{ sheetId: "s2", name: "Targets", notes: { c: { text: "Soon", owner: "Sam", due: "2026-12-30" }, d: "Plain" } },
+		{ sheetId: "s3", name: "Empty", notes: {} },
+	];
+	const entries = workbookNoteEntries(sheets, { today });
+	assert.deepEqual(entries.map((entry) => `${entry.sheetName}:${entry.key}`), ["Targets:c", "Orders:a", "Targets:d", "Orders:b"]);
+	assert.deepEqual(workbookNoteEntries(sheets, { status: "done", today }).map((entry) => entry.sheetId), ["s1"]);
+	assert.deepEqual(workbookNoteEntries([], {}), []);
 });

@@ -562,6 +562,10 @@ happen. Anything else is a finding.
   first says "Overdue since …", All notes… lists it first in red, the
   summary counts 1 overdue, and the Overdue filter shows only it. Mark it done
   and it is no longer overdue.
+- Write a note on Worksheet 1, open SALES_TARGETS on Worksheet 2 and write one
+  there. All notes… › Show: All worksheets lists both with their worksheet's
+  name, and the heading counts the workbook's notes. Go to on Worksheet 1's note
+  opens Worksheet 1 and selects its cell.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

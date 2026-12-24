@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- The notes list's All worksheets scope reads the active sheet's live `state.notes` and the other worksheets' notes from their connected tables (`runtime.notes`, else `notes`), listed by `workbookNoteEntries`. Go to on another worksheet switches to it, waits for its rows, then goes to the note as its own list would. Mark done stays on the worksheet's own list.
 - Notes keep an optional `due` date (YYYY-MM-DD, validated by `noteDue` and kept by `normalizeNoteShapes`). An open note is overdue after its date, by the browser's local day (`todayISO`). The notes list sorts open notes by due date and filters Overdue.
 - Calculated columns offer an Accounting display format, stored as the column's own custom number format (the Accounting preset) on a Currency column; undo snapshots of calculated columns include those column formats. `presetFor` returns no preset for an empty code. Conditional formatting opened from a pivot value's menu preselects that value, and `fitNewColumns` fits calculated columns too.
 - Round-5 polish: `pickSearchMatches` (`web/app/filter-values.js`) ticks an Is one of search's matches on Enter when none is ticked; `renderPage` lights the Pivot button only for a pivot or its open panel; `.calculated-add-header` is an ordinary last column, with an `addCalculatedColumn` palette runner; `pivotTableName` (`web/app/workbook-persistence.js`) names a pivot sheet's table once.

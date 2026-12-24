@@ -1066,11 +1066,14 @@
 		  <label>Owner
 			<select id="noteListOwner"></select>
 		  </label>
+		  <label>Show
+			<select id="noteListScope"><option value="sheet">This worksheet</option><option value="workbook">All worksheets</option></select>
+		  </label>
 		</div>
 		<p class="name-manager-empty" id="noteListEmpty" hidden></p>
 		<div class="note-list-scroll">
 		  <table class="name-manager-table note-list-table" id="noteListTable">
-			<thead><tr><th scope="col">Cell</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Note</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+			<thead><tr><th scope="col" id="noteListSheetHeading" hidden>Worksheet</th><th scope="col">Cell</th><th scope="col">Row</th><th scope="col">Column</th><th scope="col">Note</th><th scope="col">Owner</th><th scope="col">Due</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
 			<tbody id="noteListRows"></tbody>
 		  </table>
 		</div>
