@@ -331,6 +331,8 @@ tags.
 
 ### Fixed
 
+- Closing the Pivot panel before **Update** no longer drops the changes
+  silently: they are kept for that worksheet, and a message offers **Update**.
 - Arrowing through the Number format menu is one change: one Ctrl+Z goes back
   to the format before it, not to the step before the last.
 - A difference of two large totals in an exported file keeps only the digits

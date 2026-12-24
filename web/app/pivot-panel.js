@@ -137,7 +137,10 @@ export function openPivotValueSettings(index) {
 function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");
-	state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+	// Changes left without Update on this worksheet are still waiting.
+	const kept = pendingDraft?.sheetId === state.activeWorksheetId && pendingDraft.pivot === JSON.stringify(state.pivot) ? pendingDraft.draft : null;
+	pendingDraft = null;
+	state.pivotDraft = kept || draftFromPivot(state.pivot, pivotActive());
 	// The other table compared with is this pivot's own, not the last one's.
 	elements.pivotOtherSource.dataset.chosen = comparedSource(state.pivotDraft) || "";
 	elements.pivotPanel.hidden = false;
@@ -149,8 +152,31 @@ function openPivotPanel() {
 	elements.pivotFieldSearch.focus();
 }
 
+// pendingDraft is a draft the panel was closed on before Update: changes are
+// kept for its worksheet, as a field list with updates deferred keeps them,
+// and opening the panel there again shows them still waiting.
+let pendingDraft = null;
+
 function closePivotPanel() {
 	if (elements.pivotValueDialog?.open) elements.pivotValueDialog.close();
+	const draft = state.pivotDraft;
+	const wasOpen = !elements.pivotPanel.hidden;
+	pendingDraft = null;
+	if (wasOpen && draft && state.pivot && !draftProblem(draft) && !draftIsApplied(draft, state.pivot)) {
+		const sheetId = state.activeWorksheetId;
+		// Kept against the pivot as it is: a change made meanwhile (a sort from the
+		// grid, an undo) means the kept changes no longer apply to it.
+		pendingDraft = { sheetId, draft, pivot: JSON.stringify(state.pivot) };
+		actions.showToast("Pivot changes not applied yet: they are kept in the Pivot panel", {
+			label: "Update",
+			run: () => {
+				if (state.activeWorksheetId !== sheetId || pendingDraft?.draft !== draft || pendingDraft.pivot !== JSON.stringify(state.pivot)) return;
+				state.pivotDraft = draft;
+				pendingDraft = null;
+				applyPivot();
+			},
+		});
+	}
 	elements.pivotPanel.hidden = true;
 	undockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.toggle("active", pivotActive());

@@ -708,6 +708,9 @@ happen. Anything else is a finding.
 - Select a pivot value, focus the Number format menu and press ArrowDown three
   times, then click the value and press Ctrl+Z: the format before the menu
   comes back in one step.
+- With Update automatically off, add a value in the Pivot panel and close it
+  without Update: a message says the changes are kept, reopening shows them,
+  and the message's Update applies them.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
