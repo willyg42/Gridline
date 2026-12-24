@@ -673,7 +673,7 @@ export function regroupField(draft, column, bucket) {
 // and the value compared with are among them: every way of showing a value
 // (a share, a difference, a running total, the prior year) is worked out in
 // the browser from the totals the pivot already has.
-const displayKeys = ["format", "decimals", "name", "direction", "flagAbove", "tolerance", "showAs", "compareTo"];
+export const displayKeys = ["format", "decimals", "name", "direction", "flagAbove", "tolerance", "showAs", "compareTo"];
 
 // restyledPivot is the applied pivot with the draft's display settings, when
 // the draft differs from it in those alone (a value's format changed to

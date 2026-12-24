@@ -8,7 +8,7 @@ import { elements } from "./elements.js";
 import { actions } from "./actions.js";
 import { setUnavailable } from "./availability.js";
 import { editHistoryLimit, pushAction } from "./edit-history.js";
-import { draftIsApplied, formattedMeasures, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
+import { displayKeys, draftIsApplied, formattedMeasures, measureLabel, pivotMeasureFormats, sharedMeasureFormat } from "./pivot-draft.js";
 import { showToast } from "./toast.js";
 
 export const pickValuesFirst = "Select a pivot's values to format them";
@@ -83,8 +83,10 @@ function restyle(measures) {
 	state.pivot = { ...state.pivot, measures };
 	if (draftShown && draft.measures?.length === measures.length) {
 		draft.measures.forEach((measure, index) => {
-			measure.format = measures[index].format;
-			measure.decimals = measures[index].decimals;
+			for (const key of displayKeys) {
+				if (measures[index][key] === undefined) delete measure[key];
+				else measure[key] = structuredClone(measures[index][key]);
+			}
 		});
 		actions.refreshPivotPanel();
 	}

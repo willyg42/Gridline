@@ -982,7 +982,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   that reads a pivot cell, or GETPIVOTDATA, is shown in the format the pivot
   shows that value with (currency, Millions, a percentage), unless the cell has
   a number format of its own. A formula that starts from such a cell, as
-  `=B2-C2` does from B2, shows B2's format too, a few cells deep.
+  `=B2-C2` does from B2, shows B2's format too, a few cells deep, Millions
+  included; so does a total of cells (`=SUM(A1:A9)` from A1). Money divided by
+  money (`=B2/C2`, `=A2/GETPIVOTDATA(…)`) is a ratio, shown as a percentage;
+  divided by a number or a count it stays money. A formula entered with
+  parentheses still open is closed, as `=SUM(A1:A9` becomes `=SUM(A1:A9)`, and
+  no function is suggested for the letters of a reference (`Targets!C:C`).
 - **GETPIVOTDATA** reads a pivot value by what it is rather than where it
   sits, so a summary keeps the right number when the pivot is rearranged,
   sorted or gains rows:
