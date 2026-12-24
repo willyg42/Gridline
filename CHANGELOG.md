@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Query history lists the table's scheduled-export runs (each schedule keeps
+  its latest 10), with when they ran, how they went, their rows and query ID.
 - A pivot value compared with another value has **On plan within (±%)**: a
   value within that band of the compared value is not marked F or U. A partial
   period compared with another value, such as a whole month's target, is not

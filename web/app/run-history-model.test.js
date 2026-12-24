@@ -83,3 +83,22 @@ test("a failed read is its own entry and says why", () => {
 	assert.equal(list.length, 3, "the view working again is a new entry, not the failure's repeat");
 	assert.equal(list[0].failed, undefined);
 });
+
+test("scheduled exports of a table are listed with their runs, newest first", async () => {
+	const { byTime, describeRun, runFacts, scheduledRuns } = await import("./run-history-model.js");
+	const schedules = [
+		{ name: "Monday pack", request: { pivot: { source: "sales" } }, runs: [{ at: "2026-12-21T07:30:00Z", durationMs: 2400, outcome: "Written, 2 sheets", rows: 92, queryId: "q2, q3" }] },
+		{ name: "Daily orders", request: { source: "sales" }, runs: [{ at: "2026-12-22T07:30:00Z", durationMs: 800, outcome: "Failed: sheet Orders could not start; see the run log", rows: 0 }] },
+		{ name: "Other table", request: { source: "orders" }, runs: [{ at: "2026-12-23T07:30:00Z", outcome: "Written", rows: 5 }] },
+	];
+	const runs = byTime([...scheduledRuns(schedules, ["sales", ""]), { kind: "rows", at: "2026-12-21T09:00:00Z" }]);
+	assert.deepEqual(runs.map((run) => run.name || run.kind), ["Daily orders", "rows", "Monday pack"], "only this table's schedules, merged by time");
+	assert.equal(describeRun(runs[2], (key) => key), 'Scheduled export "Monday pack"');
+	assert.equal(runs[2].queryId, "q2, q3");
+	const facts = runFacts(runs[2], () => "0.01 credits");
+	assert.ok(/^Dec 21 /.test(facts[0]), `a scheduled run gives its date: ${facts[0]}`);
+	assert.deepEqual(facts.slice(1), ["2,400 ms", "Written, 2 sheets", "92 rows"], "no credit estimate: its time includes writing the file");
+	assert.equal(runs[0].failed, "sheet Orders could not start; see the run log");
+	assert.equal(runs[0].rows, undefined, "a failed run gives no row count");
+	assert.deepEqual(scheduledRuns(undefined, ["sales"]), []);
+});

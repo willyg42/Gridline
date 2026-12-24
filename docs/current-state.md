@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Each scheduled export keeps a run log of its latest 10 runs, listed in Query
+  history beside the session's own reads of the table.
 - Pivot variances have an on-plan tolerance band, and a partial period compared
   with another value is shown without an F or U mark.
 - Export records name the warehouse user and role (read once per connection

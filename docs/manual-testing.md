@@ -631,6 +631,9 @@ happen. Anything else is a finding.
 - Export a pivot compared with SALES_TARGETS as Excel: the Provenance sheet
   has Warehouse user and Warehouse role lines (DEMO_USER and DEMO_ANALYST on
   the demo), and its Compared table line ends with a warehouse query ID.
+- Schedule an export of the demo table and click **Run now**, then open Query
+  history: *Scheduled export "<name>"* is listed with today's date and time,
+  its outcome, rows and Copy query ID, among the session's own reads.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

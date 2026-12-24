@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -177,6 +178,9 @@ func TestAScheduledPivotExportIsWrittenToTheFolder(t *testing.T) {
 	if listed.Schedules[0].LastQueryID == "" {
 		t.Fatal("the run keeps the warehouse query it read, to look it up")
 	}
+	if runs := listed.Schedules[0].Runs; len(runs) != 1 || runs[0].QueryID != listed.Schedules[0].LastQueryID || runs[0].Outcome != "Written" || runs[0].Rows != 6 || runs[0].DurationMs < 0 {
+		t.Fatalf("the run log lists the run for Query history: %+v", runs)
+	}
 	entries, _ := os.ReadDir(folder)
 	if len(entries) != 1 {
 		t.Fatalf("no temporary file is left: %v", entries)
@@ -339,5 +343,18 @@ func TestPackSheetNamesAreOnesASpreadsheetAccepts(t *testing.T) {
 	want := []string{"Region pivot", "region PIVOT (2)", "Sheet 3", "Provenance (2)", "A very long name that goes past", "Targets"}
 	if strings.Join(names, "|") != strings.Join(want, "|") {
 		t.Fatalf("got %q", names)
+	}
+}
+
+func TestAScheduleKeepsItsLatestRunsNewestFirst(t *testing.T) {
+	store := newScheduleStore("", "", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	store.schedules = []exportSchedule{{ID: "s"}}
+	start := time.Date(2026, 12, 1, 7, 30, 0, 0, time.UTC)
+	for index := range maximumScheduleRuns + 3 {
+		store.finish("s", start.Add(time.Duration(index)*time.Hour), 1500*time.Millisecond, scheduleRun{Outcome: "Written", Rows: int64(index), QueryID: fmt.Sprintf("q%d", index)})
+	}
+	runs := store.schedules[0].Runs
+	if len(runs) != maximumScheduleRuns || runs[0].QueryID != fmt.Sprintf("q%d", maximumScheduleRuns+2) || runs[len(runs)-1].QueryID != "q3" || runs[0].DurationMs != 1500 {
+		t.Fatalf("the latest %d runs, newest first: %+v", maximumScheduleRuns, runs)
 	}
 }

@@ -12,7 +12,7 @@ import { openDocked } from "./docked-panels.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { definitionOf } from "./query-history.js";
 import { queryHistoryLink } from "./query-info.js";
-import { describeRun, runFacts, runKey, withRows, withRun, workbookRuns } from "./run-history-model.js";
+import { byTime, describeRun, runFacts, runKey, scheduledRuns, withRows, withRun, workbookRuns } from "./run-history-model.js";
 import { connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { adoptPivot } from "./pivot-panel.js";
@@ -21,6 +21,8 @@ import { questionHooks } from "./warehouse-questions.js";
 import { dimensionLabel } from "./field-keys.js";
 
 let account = null;
+// The scheduled exports, with their latest runs, read once per opening.
+let schedules = [];
 
 const tableId = () => activeConnectedTable()?.id || "";
 const listFor = (id = tableId()) => state.runHistory.get(id) || [];
@@ -139,8 +141,8 @@ function entryFor(run, current) {
 		go.textContent = "Go to worksheet";
 		go.addEventListener("click", () => actions.switchWorksheet(run.sheetId));
 		tools.append(go);
-	} else if (run.kind === "question") {
-		// A question is not a view to return to.
+	} else if (run.kind === "question" || run.kind === "scheduled") {
+		// A question or a scheduled export is not a view to return to.
 	} else if (current) {
 		const badge = document.createElement("span");
 		badge.className = "run-history-current";
@@ -162,7 +164,8 @@ function entryFor(run, current) {
 		copy.title = run.queryId;
 		copy.addEventListener("click", () => copyQueryId(run.queryId, copy));
 		tools.append(copy);
-		const link = account ? queryHistoryLink(account, run.queryId) : "";
+		// A pack's runs read several queries: copied together, opened one at a time in Snowflake.
+		const link = account && !run.queryId.includes(",") ? queryHistoryLink(account, run.queryId) : "";
 		if (link) {
 			const open = document.createElement("a");
 			open.href = link;
@@ -181,18 +184,22 @@ export function renderRunHistory() {
 	if (scope === "workbook") {
 		const sheets = state.worksheets.map((sheet) => ({ name: sheet.name, sheetId: sheet.id, tableId: connectedTableForWorksheet(sheet)?.id || "" })).filter((sheet) => sheet.tableId);
 		const sheetOf = new Map(sheets.map((sheet) => [sheet.tableId, sheet.sheetId]));
-		const list = workbookRuns(state.runHistory, sheets).map((run) => ({ ...run, sheetId: sheetOf.get(run.tableId) }));
-		const newestHere = list.findIndex((run) => run.tableId === tableId() && run.kind !== "question");
-		elements.runHistoryList.replaceChildren(...list.map((run, index) => entryFor(run, index === newestHere && runKey(run) === currentKey)));
+		const own = workbookRuns(state.runHistory, sheets).map((run) => ({ ...run, sheetId: sheetOf.get(run.tableId) }));
+		const newestHere = own.find((run) => run.tableId === tableId() && run.kind !== "question");
+		const sources = state.worksheets.map((sheet) => connectedTableForWorksheet(sheet)?.source);
+		const list = byTime([...own, ...scheduledRuns(schedules, sources).map((run) => ({ ...run, sheetName: "Scheduled" }))]);
+		elements.runHistoryList.replaceChildren(...list.map((run) => entryFor(run, run === newestHere && runKey(run) === currentKey)));
 		elements.runHistoryEmpty.textContent = "Nothing has run in this workbook yet.";
 		elements.runHistoryEmpty.hidden = list.length > 0;
 		return;
 	}
-	const list = listFor();
+	const own = listFor();
 	// The newest view is the one on screen, if it is still what is shown;
 	// questions asked since then do not change that.
-	const newestView = list.findIndex((run) => run.kind !== "question");
-	elements.runHistoryList.replaceChildren(...list.map((run, index) => entryFor(run, index === newestView && runKey(run) === currentKey)));
+	const newestView = own.find((run) => run.kind !== "question");
+	// Scheduled exports of this table are listed with the session's own reads.
+	const list = byTime([...own, ...scheduledRuns(schedules, [state.source])]);
+	elements.runHistoryList.replaceChildren(...list.map((run) => entryFor(run, run === newestView && runKey(run) === currentKey)));
 	elements.runHistoryEmpty.textContent = "Nothing has run on this table yet.";
 	elements.runHistoryEmpty.hidden = list.length > 0;
 }
@@ -209,10 +216,23 @@ async function loadAccount() {
 	if (elements.runHistoryDialog.open) renderRunHistory();
 }
 
+// loadSchedules reads the scheduled exports and their runs; where schedules
+// are off (a hosted deployment) the list is empty.
+async function loadSchedules() {
+	try {
+		const response = await fetch("/api/v1/export-schedules");
+		schedules = response.ok ? (await response.json()).schedules || [] : [];
+	} catch {
+		schedules = [];
+	}
+	if (elements.runHistoryDialog.open) renderRunHistory();
+}
+
 export function openRunHistory() {
 	renderRunHistory();
 	openDocked(elements.runHistoryDialog, "run-history", { returnTo: () => elements.runHistoryButton });
 	loadAccount();
+	loadSchedules();
 }
 
 export function registerRunHistoryEvents() {
