@@ -27,11 +27,14 @@ type ExportTicket struct {
 	// Labels name the source's fields as the grid does, for the file's record
 	// (keyed by column key). The server fills them from the source's own
 	// columns; a request never sets them.
-	Labels    map[string]string `json:"-"`
-	FileName  string            `json:"fileName"`
-	Format    string            `json:"format"`
-	RowLimit  int64             `json:"rowLimit"`
-	ExpiresAt time.Time         `json:"-"`
+	Labels map[string]string `json:"-"`
+	// Identity is who the warehouse ran the export as, for its record, when
+	// the provider can say. The server fills it; a request never sets it.
+	Identity  *WarehouseIdentity `json:"-"`
+	FileName  string             `json:"fileName"`
+	Format    string             `json:"format"`
+	RowLimit  int64              `json:"rowLimit"`
+	ExpiresAt time.Time          `json:"-"`
 }
 
 // ExportEdit is one typed cell: where it is and what was typed.

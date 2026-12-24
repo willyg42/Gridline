@@ -92,7 +92,9 @@ type Provider struct {
 	// other value after the select list.
 	grouped    bool
 	sourceArgs []any
-	available  []model.Column // the grouped table's columns, as its pages list them
+	// identity is who the warehouse says this connection runs as (identity.go).
+	identity  warehouseIdentityCache
+	available []model.Column // the grouped table's columns, as its pages list them
 }
 
 type snowflakeColumn struct {
