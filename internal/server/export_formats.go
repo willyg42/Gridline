@@ -42,6 +42,17 @@ type exportFormat struct {
 	Open    func(w io.Writer, columns []model.ExportColumn) (rowSink, error)
 }
 
+// numericExportType says whether a column's values are numbers in a typed
+// file: plain numbers, money and percentages alike, so a spreadsheet can add
+// up an exported revenue column. How they are shown stays in the grid.
+func numericExportType(columnType string) bool {
+	switch columnType {
+	case "number", "currency", "percent":
+		return true
+	}
+	return false
+}
+
 // xlsxMaxRows is a worksheet's row limit minus the header row.
 const xlsxMaxRows = 1_048_575
 
@@ -164,7 +175,7 @@ func (sink *jsonLinesSink) WriteRow(row []any) error {
 		sink.out.WriteByte(':')
 		encoded := []byte("null")
 		if value != nil {
-			if sink.columns[index].Type == "number" {
+			if numericExportType(sink.columns[index].Type) {
 				if number, ok := numericValue(value); ok {
 					// Keep the warehouse's own digits when it sent them as text.
 					if text, isText := value.(string); isText {
@@ -221,7 +232,7 @@ func newParquetSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) 
 		}
 		var node schema.Node
 		var err error
-		if column.Type == "number" {
+		if numericExportType(column.Type) {
 			numeric[index] = true
 			node, err = schema.NewPrimitiveNode(name, parquet.Repetitions.Optional, parquet.Types.Double, -1, -1)
 		} else {
@@ -422,7 +433,7 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 		switch {
 		case value == nil:
 			sink.out.WriteString("<c/>")
-		case sink.columns[index].Type == "number":
+		case numericExportType(sink.columns[index].Type):
 			if number, ok := numericValue(value); ok {
 				sink.out.WriteString("<c><v>" + numberText(value, number, 'g') + "</v></c>")
 			} else {
