@@ -735,7 +735,11 @@ starts it again.
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. A value you rename is headed by its new name
-  alone, such as *Oct 2025 · MoM %*.
+  alone, such as *Oct 2025 · MoM %*. The grouping beside a date in the field
+  list and the one on its Rows or Columns chip are the same setting: change
+  either and both show it. A date placed twice (by year in Rows and by month in
+  Columns) has its grouping on each chip, and the field list's choice applies
+  to where it is added next.
 - A first or last week, month, quarter or year that the data covers only in
   part (the data starts on a Wednesday, or this month is not over) is tagged
   **partial**, and its values are set in italics. Point at it to see which

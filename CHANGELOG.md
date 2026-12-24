@@ -281,6 +281,9 @@ tags.
 
 ### Fixed
 
+- A date's grouping in the Pivot panel's field list and on its Rows or
+  Columns chip no longer disagree: changing either changes both, so a pivot
+  chosen by month is not built by day.
 - Double-clicking a column's edge fits the column again; the header was
   drawn again between the two clicks, so the double-click was lost.
 - Asking again right after a Cancel (the pivot question on a very large

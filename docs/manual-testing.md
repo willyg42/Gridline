@@ -790,6 +790,9 @@ happen. Anything else is a finding.
   Provenance sheet lists the value columns and the whole months kept. Add a
   running total value: its heading says "values, not running total", and
   File › Scheduled exports says so under Schedule this pivot.
+- In the Pivot panel click Row for Business date, then choose Month beside it
+  in the field list: the Rows chip says Month too, and Update builds a monthly
+  pivot. Changing the chip to Quarter changes the field list as well.
 - Compare a Region pivot of Sum of Net sales with SALES_TARGETS (Target sales)
   and add Net sales again as **% of another value** of Target sales. Schedule
   it and **Run now**: the file has Sales, Target and the attainment (about

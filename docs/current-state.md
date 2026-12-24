@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- One grouping per placed date field in the Pivot panel. `fieldGrouping`, `regroupField` and `regroupPlace` (`web/app/pivot-draft.js`) make the field list show and change the grouping of a date placed once, and a chip's change update the list; a date placed twice keeps a grouping per place.
 - A column edge fits its column on the second press of a double-click (`event.detail` in `startColumnResize`), since a press redraws the header and the browser's `dblclick` never reached the edge; a press without a drag no longer records a layout change.
 - Dialogs ignore a late close event. The browser delivers `close` a moment after the dialog closes; `web/app/dialog-close.js` (`onClosed`, `nextClose`) skips one that arrives after the same dialog was opened again, for the scan question, large exports, Save changes?, notes, paste special and the command palette.
 - Pivot exports carry a compared table. `pivotOptions.compare` is the compared table's pivot request (built by `comparedPivot` in `web/app/pivot-blend.js`, shared with the grid's blend). The server validates it (`model.ValidateComparedPivot`), moves whole-period filters to its date (`comparedFilters`), reads its cells (bounded by the pivot cell limit) and joins them to each line by field values (`withComparedCells`); value columns number the compared summaries after the pivot's. Scheduled runs keep `lastQueryId`, and Delete asks in the row.
