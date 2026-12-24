@@ -48,6 +48,14 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 	if ticket.Connection != "" {
 		lines = append(lines, [2]string{"Connection", ticket.Connection})
 	}
+	if identity := ticket.Identity; identity != nil {
+		if identity.User != "" {
+			lines = append(lines, [2]string{"Warehouse user", identity.User})
+		}
+		if identity.Role != "" {
+			lines = append(lines, [2]string{"Warehouse role", identity.Role})
+		}
+	}
 	if ticket.AsOf != "" {
 		lines = append(lines, [2]string{"Table read as of", ticket.AsOf})
 	} else {
@@ -168,10 +176,22 @@ func fieldNames(labels map[string]string, keys []string) []string {
 	return names
 }
 
-// withFieldLabels gives a ticket the names of its source's fields, for its
-// record: the source's own column labels and its calculated columns' names.
-// A source whose columns cannot be listed keeps its keys in the record.
-func (app application) withFieldLabels(ctx context.Context, provider any, ticket model.ExportTicket) model.ExportTicket {
+// withRecordContext gives a ticket what its record says beyond the request:
+// the names of its source's fields (the source's own column labels and its
+// calculated columns' names) and the warehouse user and role it runs as. A
+// source whose columns cannot be listed keeps its keys in the record; a
+// provider that cannot say who it runs as leaves those lines out.
+func (app application) withRecordContext(ctx context.Context, provider any, ticket model.ExportTicket) model.ExportTicket {
+	if identifier, ok := provider.(model.WarehouseIdentifier); ok {
+		lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
+		identity, err := identifier.WarehouseIdentity(lookup)
+		cancel()
+		if err != nil {
+			app.logger.Debug("export record leaves out the warehouse user and role", "error", err)
+		} else {
+			ticket.Identity = &identity
+		}
+	}
 	source, calculated := ticket.Spec.Source, ticket.Spec.CalculatedColumns
 	if ticket.Pivot != nil {
 		source, calculated = ticket.Pivot.Source, ticket.Pivot.CalculatedColumns

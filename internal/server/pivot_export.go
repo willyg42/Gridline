@@ -378,6 +378,9 @@ func comparedNote(spec model.PivotSpec, cells *comparedCells) [2]string {
 	if cells.truncated {
 		text += fmt.Sprintf("; only its first %d cells, as on screen", model.MaximumPivotLeafCells)
 	}
+	if cells.queryID != "" {
+		text += "; warehouse query ID " + cells.queryID
+	}
 	return [2]string{"Compared table", text}
 }
 

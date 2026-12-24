@@ -628,6 +628,9 @@ happen. Anything else is a finding.
   within (±%)** 1: changes under 1% read like 0.2% with no F or U, and the
   tooltip says On plan. Compare a value with a target: the partial first month
   shows its share with no U.
+- Export a pivot compared with SALES_TARGETS as Excel: the Provenance sheet
+  has Warehouse user and Warehouse role lines (DEMO_USER and DEMO_ANALYST on
+  the demo), and its Compared table line ends with a warehouse query ID.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

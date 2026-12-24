@@ -6,6 +6,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 - Pivot variances have an on-plan tolerance band, and a partial period compared
   with another value is shown without an F or U mark.
+- Export records name the warehouse user and role (read once per connection
+  with CURRENT_USER() and CURRENT_ROLE()) and a compared table's query ID.
 - Excel pivot exports and pack sheets are laid out as the pivot is shown, with
   subtotal, grand total and total-column lines read from the warehouse for
   each level (bounded by the pivot's 5,000-cell limit; larger pivots fall back
