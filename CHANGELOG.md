@@ -201,6 +201,9 @@ tags.
 
 ### Fixed
 
+- A new calculated column takes Currency or Percentage from the first column
+  its formula names, as a spreadsheet formula does: `[Net sales]/[Transactions]`
+  starts as Currency instead of Number. Counts, tests and text keep their own.
 - A chart keeps its Also plot values when the pivot changes. A sum shown as a
   moving average or against last year was matched to the plain sum and dropped
   when a row field was added, leaving the chart with one value per region.
