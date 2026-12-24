@@ -51,6 +51,7 @@ func TestAnExcelExportCarriesItsProvenance(t *testing.T) {
 	record := recordMap(parts["xl/worksheets/sheet2.xml"])
 	for item, want := range map[string]string{
 		"Exported by": "ana", "File type": "xlsx", "Source": demoSource, "Kind": "Rows",
+		"Warehouse user": "DEMO_USER", "Warehouse role": "DEMO_ANALYST",
 		"Filter 1": "Region equals West", "Filter 2": "Net sales greater than 1",
 		"Sort": "Region desc", "Columns": "Order ID, Region", "Calculated column Double": "=[net_sales]*2",
 		"All matching rows included": "stopped at the row limit", "Search": "none",

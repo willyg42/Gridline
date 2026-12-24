@@ -481,7 +481,7 @@ func (app application) handleExportDownload(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(requestCtx, app.exports.timeout)
 	defer cancel()
 	started := time.Now()
-	ticket = app.withFieldLabels(ctx, provider, ticket)
+	ticket = app.withRecordContext(ctx, provider, ticket)
 	stream, notes, err := app.openExportStream(ctx, provider, ticket, format.Name)
 	if errors.Is(err, errExportUnsupported) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})

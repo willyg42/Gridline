@@ -617,6 +617,9 @@ happen. Anything else is a finding.
   not cut off. In a pivot with Sum of Net sales and Sum of Transactions, open
   the second value's settings, change its field to Net sales and Show values as
   to % of another value: Compared with does not offer Sum of Net sales.
+- Export a pivot compared with SALES_TARGETS as Excel: the Provenance sheet
+  has Warehouse user and Warehouse role lines (DEMO_USER and DEMO_ANALYST on
+  the demo), and its Compared table line ends with a warehouse query ID.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

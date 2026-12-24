@@ -1037,10 +1037,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   Excel, up to 1,000,000 rows by default.
 - **Where an export came from.** An Excel file ends with a **Provenance** sheet
   and a Parquet file carries the same items as file metadata: who exported it,
-  when, the table, search, filters, sort, columns, calculated columns, the time the
+  when, the warehouse user and role the data was read as (as Snowflake reports
+  them), the table, search, filters, sort, columns, calculated columns, the time the
   table was read as of, the rows written, whether every matching row is in the
   file, the warehouse query ID and the Gridline version. Fields are named as the
-  grid names them ("Business date (month)", "Labor %"), not by their column keys.
+  grid names them ("Business date (month)", "Labor %"), not by their column keys. A pivot compared with another table
+  names that table and the warehouse query that read it.
   CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
   **File › Save export record…** saves the same items as a text note. A very large

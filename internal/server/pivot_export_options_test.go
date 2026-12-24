@@ -181,6 +181,16 @@ func TestAPivotExportJoinsTheComparedTablesValuesByTheFieldsBothHave(t *testing.
 			t.Fatalf("attainment is sales over target: %q", line)
 		}
 	}
+	// An Excel file's record says which query read the compared table.
+	code, created, text = createExport(handler, "ana", `{"fileName":"Attainment","format":"xlsx",`+pivot+`,"pivotOptions":{`+compare+`,`+values+`}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create xlsx: %d %s", code, text)
+	}
+	workbook := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+	record := recordMap(sheetsOf(t, workbook.Body.Bytes())["xl/worksheets/sheet2.xml"])
+	if !strings.Contains(record["Compared table"], "warehouse query ID ") {
+		t.Errorf("the compared table's query is named: %q", record["Compared table"])
+	}
 	for _, bad := range []string{
 		`"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":[],"columns":["month@month"],"measures":[{"function":"sum","column":"target_sales"}],"limit":500}`,
 		`"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500},"values":[{"measure":2}]`,
