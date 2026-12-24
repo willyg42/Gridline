@@ -201,6 +201,8 @@ tags.
 
 ### Fixed
 
+- A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
+  beside a tab called Worksheet 2; renaming the heading renames the tab.
 - A new blank sheet takes the keyboard on A1, so typing starts at once instead
   of going nowhere until a cell is clicked.
 - Enter after typing across a row with Tab goes to the next row under the cell
