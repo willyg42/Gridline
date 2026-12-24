@@ -205,6 +205,8 @@ tags.
 
 ### Fixed
 
+- On a new pivot, the first value added by dragging to Values or with **+ Add
+  value** replaces the starting Count of rows, as ticking a number already did.
 - A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
   beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no

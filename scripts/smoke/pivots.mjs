@@ -600,10 +600,10 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		const values = await page.eval(pivotUi.measures);
-		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "count:,sum:net_sales,count:status", `a number is summed and a text field counted: ${JSON.stringify(values)}`);
+		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "sum:net_sales,count:status", `the first value takes the starting count's place; a number is summed and a text field counted: ${JSON.stringify(values)}`);
 		// Name the sum in its settings; the name replaces "Sum of Net sales" everywhere.
 		await page.eval(`(async () => {
-			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[1].click(); await wait(50);
+			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[0].click(); await wait(50);
 			$('pivotValueName').value = 'Revenue'; fire($('pivotValueName'), 'input');
 			$('pivotValueDone').click(); await wait(50);
 			$('applyPivotButton').click(); return true;
@@ -613,7 +613,7 @@ export async function run(page, baseUrl) {
 		assert(heads.some((text) => /^Count of Status/.test(text)) && !heads.some((text) => /Sum of Net sales/.test(text)), `the name replaces the default heading: ${heads}`);
 		assert(await page.eval("$('pivotValueName').placeholder") === "Sum of Net sales", "the name box shows the default name until one is typed");
 		// The workbook is saved a moment after a change.
-		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["","Revenue",""]')`, "the name saved with the workbook");
+		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["Revenue",""]')`, "the name saved with the workbook");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -734,6 +734,8 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
+			// A count given a format of its own was chosen, so the value added next goes beside it.
+			await ${pivotUi.setMeasure(0, "count", "", "number", 0)};
 			$('addPivotMeasureButton').click();
 			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
 			$('pivotSortMeasure').value = '1'; fire($('pivotSortMeasure'), 'change');
