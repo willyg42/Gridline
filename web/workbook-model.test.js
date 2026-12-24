@@ -517,3 +517,17 @@ test("a table's named views are kept through saving and reading back, shaped and
 	assert.deepEqual(views[0], { id: "v1", name: "Southeast DM", definition: { filters: [{ column: "region", operator: "equals", value: "Southeast" }], sort: "net_sales", direction: "desc" } });
 	assert.ok(!views.some((view) => view.name === "No id" || view.name === "Bad definition"));
 });
+
+test("a pivot value is the same value once the workbook is saved and opened again", () => {
+	const { measureIdentity } = require("./chart-model.js");
+	// As the pivot panel makes them: a plain sum, and a variance that is better higher.
+	const drafted = [
+		{ function: "sum", column: "net_sales", format: "automatic", showAs: "normal", decimals: null },
+		{ function: "sum", column: "net_sales", format: "automatic", showAs: "diffFromValue", compareTo: "target", direction: "higher", flagAbove: null },
+	];
+	const workbook = normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
+		id: "table", type: "connectedTable", source: "DB.SCHEMA.TABLE", view: { pivot: { rows: ["region"], columns: [], measures: drafted } },
+	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, sequentialIDs());
+	const reopened = connectedTableForWorksheet(workbook.worksheets[0]).view.pivot.measures;
+	assert.deepEqual(reopened.map(measureIdentity), drafted.map(measureIdentity), "colour rules, charts and notes keyed by a value find it after a reload");
+});

@@ -77,9 +77,13 @@
 	// shown, not by its place or its look, so a chart can find it again after
 	// the pivot's values are reordered, added to or removed.
 	const presentation = new Set(["name", "format", "decimals", "code", "negative", "favourable"]);
+	// Settings left at their default are not saved with the workbook, so they
+	// are not part of what a value is either: a value is the same one before
+	// and after the workbook is saved and opened again.
+	const defaults = { showAs: "normal", direction: "higher" };
 	function measureIdentity(measure) {
 		if (!measure || typeof measure !== "object") return "";
-		const parts = Object.keys(measure).filter((key) => !presentation.has(key) && measure[key] !== undefined && measure[key] !== null && measure[key] !== "").sort();
+		const parts = Object.keys(measure).filter((key) => !presentation.has(key) && measure[key] !== undefined && measure[key] !== null && measure[key] !== "" && defaults[key] !== measure[key]).sort();
 		return JSON.stringify(parts.map((key) => [key, measure[key]]));
 	}
 
