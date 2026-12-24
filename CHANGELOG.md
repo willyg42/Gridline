@@ -343,6 +343,13 @@ tags.
 
 ### Fixed
 
+- Query history names whom a scheduled file was emailed to, or why not. A
+  file not emailed is named in red on its schedule, with the mail server it
+  tried and where to fix it (Email settings), and in the Run now message.
+- A difference of two pivot values in the formula bar keeps only the digits
+  they hold (-399297614.6, not -399297614.599976), as the file does.
+- At desktop widths the status strip keeps **Details** on its line, shortening
+  the compute detail (whole on hover) instead of wrapping.
 - Email addresses for scheduled exports must be plain addresses: a quoted
   local part (`"a b"@example.com`) is refused, as it could carry spaces or
   envelope parameters into the message to the mail server. The mail server may

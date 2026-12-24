@@ -553,6 +553,11 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
    whole; the query ID next. */
 .metrics.compact #warehouseMetric { flex-shrink: 100; }
 .metrics.compact .metric:has(#queryId) { flex-shrink: 20; }
+/* A desktop-wide window keeps the strip and Details on one line: the items
+   above shorten (with an ellipsis) instead of pushing Details to a second line. */
+@media (min-width: 1100px) {
+	.metrics.compact { flex-wrap: nowrap; }
+}
 /* Count matches stays whole: the others shorten first. */
 .metrics.compact .matching-metric small { flex: none; }
 .metrics.compact .metric > span, .metrics.compact .primary-metric > span { display: inline; color: var(--muted); font-size: 11px; }
@@ -1477,6 +1482,7 @@ body.blank-sheet .views-menu { display: none; }
 .mail-settings-dialog { width: min(560px, calc(100vw - 32px)); }
 .server-workbook-list .stacked { display: flex; flex-direction: column; gap: var(--space-half); }
 .server-workbook-list .detail { color: var(--blue-47); font-size: 12px; }
+.server-workbook-list .detail.schedule-problem { color: var(--red-40); font-weight: 600; }
 .server-workbook-list button[aria-pressed="true"] { background: var(--grey-95-2); box-shadow: inset 3px 0 0 var(--selection-edge); }
 .server-workbook-list button:is(:disabled, [aria-disabled="true"]):not(.row-action) { background: transparent; cursor: default; }
 .server-trash-toggle { margin-right: auto; }

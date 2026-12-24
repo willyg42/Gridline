@@ -1201,8 +1201,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   kept in your computer's credential store, never in a file, and **Remove**
   forgets it. Each message names the schedule, its rows and when it ran, with
   the file attached (a file over 20 MB is named instead, as it stays in the
-  folder). The list says whom the last run went to, or why it was not sent:
-  the file is written either way. A server without encryption is allowed only
+  folder). The list and Query history say whom the last run went to; a file
+  not emailed is named in red with the mail server it tried and where to fix
+  it. The file is written either way. A server without encryption is allowed only
   on your own computer.
 - **Scheduled packs.** An Excel schedule can write several views and pivots
   into one file, a sheet each, such as a Monday pack of the region pivot and

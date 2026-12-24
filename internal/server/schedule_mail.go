@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -82,7 +83,12 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	message.Text = text.String()
 	if err := app.mail.deliver(context.Background(), schedule.EmailTo, message); err != nil {
 		app.logger.Warn("scheduled file not emailed", "schedule", schedule.ID, "error", err)
-		return "Not emailed: " + mailProblem(err)
+		problem := mailProblem(err)
+		if address := app.mail.address(); address != "" && !errors.Is(err, errNoMailServer) {
+			// Where it tried, and where to look: the file itself was written.
+			problem += " (" + address + "); check File › Scheduled exports › Email settings"
+		}
+		return "Not emailed: " + problem
 	}
 	return emailedText(schedule.EmailTo)
 }

@@ -268,6 +268,8 @@ export function renderFreshness() {
 	const compute = computeDisplay({ warehouse: active?.warehouse, info, lastMs: active?.elapsedMs, spend, today: todaySpend(), workbook: workbookSpend(), shared: serverLedger, cap: serverLedger ? serverCap : null, limit: globalThis.localStorage ? readLimit(globalThis.localStorage) : null });
 	elements.warehouse.textContent = compute.value;
 	elements.warehouseDetail.textContent = compute.detail;
+	// The strip may shorten it with an ellipsis; the whole text stays at hand.
+	elements.warehouseDetail.title = compute.detail;
 	elements.warehouseMetric.title = compute.title;
 }
 

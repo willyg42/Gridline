@@ -183,6 +183,17 @@ func (store *mailStore) remove() error {
 	return nil
 }
 
+// address is the mail server's host and port, as the run log names it, or
+// "" when none is set.
+func (store *mailStore) address() string {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.settings == nil {
+		return ""
+	}
+	return net.JoinHostPort(store.settings.Host, strconv.Itoa(store.settings.Port))
+}
+
 // errNoMailServer is the reason a file is not emailed when no server is set.
 var errNoMailServer = errors.New("no mail server is set up: File › Scheduled exports › Email settings")
 

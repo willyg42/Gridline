@@ -12,7 +12,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addSheetProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 
 const path = "/api/v1/export-schedules";
@@ -59,6 +59,14 @@ function scheduleItem(schedule) {
 	line.className = "detail";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value));
 	info.append(name, line);
+	const problem = emailProblem(schedule);
+	if (problem) {
+		const warning = document.createElement("span");
+		warning.className = "detail schedule-problem";
+		warning.setAttribute("role", "status");
+		warning.textContent = problem;
+		info.append(warning);
+	}
 	const emails = emailToText(schedule);
 	if (emails) {
 		const to = document.createElement("span");
@@ -261,7 +269,11 @@ function watchRun(id, before) {
 		const now = schedules.find((schedule) => schedule.id === id);
 		if (now && now.checked !== before) {
 			if (now.waiting) setStatus(`${now.name}: ${now.waiting}.`, true);
-			else setStatus(`${now.name}: ${now.lastOutcome}${now.lastFile ? ` — ${now.lastFile}` : ""}`, !/^Written/.test(now.lastOutcome || ""));
+			else {
+				const problem = emailProblem(now);
+				const written = `${now.name}: ${now.lastOutcome}${now.lastFile ? ` — ${now.lastFile}` : ""}`;
+				setStatus(problem ? `${written}. ${problem}.` : written, Boolean(problem) || !/^Written/.test(now.lastOutcome || ""));
+			}
 			return;
 		}
 		if (tries < 120 && elements.scheduledExportsDialog.open) poll = setTimeout(check, 1000);
