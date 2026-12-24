@@ -9,12 +9,13 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { formulaCellKey, noteColumnLabel, noteLocation, storedNoteForCell } from "./cell-values.js";
+import { definitionOf, showQueryDefinition } from "./query-history.js";
 import { activeFormulaTarget, commitEditAction } from "./cell-edits.js";
 import { currentSelectionReference, selectCell } from "./grid-selection.js";
 import { nameBoxEntry } from "./name-manager.js";
 import { indexToLetters } from "./formula-columns.js";
 import {
-	noteCounts, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, storedNote,
+	noteAbout, noteAt, noteCounts, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, noteView, rowAbout, storedNote,
 } from "./cell-notes-model.js";
 import { refuseEdit } from "./protection.js";
 import { onClosed } from "./dialog-close.js";
@@ -75,12 +76,22 @@ function submitNote(event) {
 	if (!editing) return;
 	const { row, column } = editing;
 	const before = storedNoteForCell(row, column);
-	const next = storedNote({ text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value });
+	const next = storedNote({ text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value, ...rowContext(row) });
 	elements.noteDialog.close();
 	const key = formulaCellKey(row, column);
 	if (saveKeyedNote(key, next, next ? "Note" : "Delete note")) showToast(savedMessage(before, next));
 	elements.grid.focus({ preventScroll: true });
 }
+
+// rowContext is what a note keeps about its row when written: the row in
+// words, the sort, filters and search on screen, and the row's number in them.
+function rowContext(row) {
+	const about = rowAbout(state.page.columns, state.page.rows[row]);
+	return { ...(about ? { about } : {}), view: definitionOf(state), at: actions.globalRowNumber(row) };
+}
+
+// sameView is whether two sorts, filters and searches show the same rows.
+const sameView = (a, b) => JSON.stringify(definitionOf(a)) === JSON.stringify(definitionOf(b));
 
 function savedMessage(before, next) {
 	if (!next) return "Note deleted";
@@ -187,20 +198,32 @@ function noteListRow(entry) {
 	const textCell = cell(notePreview(entry.text, 80), "note-list-text");
 	textCell.title = entry.text;
 	const location = noteLocation(entry.key);
+	const note = state.notes[entry.key];
+	const view = noteView(note);
+	// A note whose row is not on screen can still be reached: Go to shows the
+	// rows it was written in, if they are not the ones on screen (Ctrl+Z goes
+	// back), then its row.
+	const elsewhere = [otherViewReason, notLoadedReason].includes(location.reason);
+	const reachable = !location.reason || (view && elsewhere && (noteAt(note) || location.reason === otherViewReason));
 	const reference = cell(noteReference(location), "note-list-cell");
-	if (location.reason) reference.title = location.reason;
-	row.append(reference, cell(noteColumnLabel(entry.key)), textCell, cell(entry.owner || "—"), cell(status, `note-list-status ${entry.status}`));
+	if (location.reason) {
+		const why = document.createElement("small");
+		why.textContent = !reachable ? location.reason : sameView(view, state) ? `Row ${noteAt(note).toLocaleString("en-US")}, not on this page` : "Under another sort, filter or search";
+		reference.append(why);
+	}
+	const about = noteAbout(state.notes[entry.key]);
+	row.append(reference, cell(about || "—", "note-list-row"), cell(noteColumnLabel(entry.key)), textCell, cell(entry.owner || "—"), cell(status, `note-list-status ${entry.status}`));
 	const actionsCell = document.createElement("td");
 	actionsCell.className = "note-list-actions";
 	const goTo = document.createElement("button");
 	goTo.type = "button";
 	goTo.className = "name-manager-pick note-list-go";
 	goTo.textContent = "Go to";
-	if (location.reason) {
+	if (!reachable) {
 		goTo.disabled = true;
 		goTo.title = location.reason;
-	}
-	goTo.addEventListener("click", () => goToNote(location));
+	} else if (location.reason) goTo.title = sameView(view, state) ? "Goes to its row" : "Shows the rows with the sort, filters and search the note was written under, then goes to its row";
+	goTo.addEventListener("click", () => (location.reason ? goToNoteInItsView(entry.key, view, noteAt(note)) : goToNote(location)));
 	const toggle = document.createElement("button");
 	toggle.type = "button";
 	toggle.className = "name-manager-pick note-list-toggle";
@@ -219,8 +242,35 @@ function noteReference(location) {
 	return `${indexToLetters(location.column)}${row}`;
 }
 
-async function goToNote(location) {
+// The reasons noteLocation gives for a note whose row is not on screen.
+const otherViewReason = "Written with another sort, filter or search";
+const notLoadedReason = "Its row is not loaded";
+
+// goToNoteInItsView shows the rows a note was written in, if they are not the
+// ones on screen, then goes to its row number there and checks the row is the
+// note's (the table may have changed since).
+async function goToNoteInItsView(key, view, at) {
 	elements.noteListDialog.close();
+	try {
+		if (!sameView(view, state)) await showQueryDefinition(view, "Showing the rows this note was written in…");
+		let location = noteLocation(key);
+		if (location.reason === notLoadedReason && at) {
+			const column = state.page.columns.findIndex((entry) => entry.key === key.slice(key.lastIndexOf("\u001f") + 1));
+			await nameBoxEntry(`${indexToLetters(Math.max(0, column))}${at}`);
+			location = noteLocation(key);
+		}
+		if (location.reason) {
+			showToast(location.reason === notLoadedReason ? "Its row is no longer where the note was written; the table may have changed" : `Could not reach the note: ${location.reason.toLowerCase()}`);
+			return;
+		}
+		await goToNote(location, false);
+	} catch (error) {
+		showToast(error.message);
+	}
+}
+
+async function goToNote(location, closeList = true) {
+	if (closeList) elements.noteListDialog.close();
 	try {
 		if (Number.isInteger(location.row)) selectCell(location.row, location.column);
 		else await nameBoxEntry(`${indexToLetters(location.column)}${location.globalRow}`);
@@ -234,7 +284,7 @@ function toggleNoteStatus(key) {
 	const note = state.notes[key];
 	if (!noteText(note)) return;
 	const done = noteStatus(note) !== "done";
-	const next = { text: noteText(note), owner: noteOwner(note), status: done ? "done" : "open" };
+	const next = { ...(typeof note === "object" ? note : {}), text: noteText(note), owner: noteOwner(note), status: done ? "done" : "open" };
 	if (saveKeyedNote(key, next, done ? "Mark note done" : "Reopen note")) showToast(done ? "Note marked done" : "Note reopened");
 	renderNoteList();
 }

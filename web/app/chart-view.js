@@ -141,9 +141,64 @@ export function truncationText(data) {
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
-	if (!data.truncatedCategories && !data.truncatedSeries) return "";
-	return `Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""} · narrow the pivot to chart the rest`;
+	const parts = [];
+	if (data.truncatedCategories || data.truncatedSeries) parts.push(`Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""} · narrow the pivot to chart the rest`);
+	const outside = targetOutside(data);
+	if (outside) parts.push(`Target ${chartValueText(data.config.target, data.measure, true)} is ${outside} every value, so it is not drawn`);
+	const beyond = beyondBounds(data);
+	if (beyond) parts.push(`${beyond} ${beyond === 1 ? "value is" : "values are"} outside the axis range set for this chart · clear Minimum and Maximum to fit them`);
+	return parts.join(" · ");
 }
+
+// hasBounds is whether the chart's vertical axis has a minimum or maximum set by hand.
+const hasBounds = (data) => Number.isFinite(data.config.axisMin) || Number.isFinite(data.config.axisMax);
+
+// beyondBounds counts the values a minimum or maximum set by hand cuts off
+// (they stop at the edge of the plot), so a chart can say so.
+export function beyondBounds(data) {
+	if (!hasBounds(data)) return 0;
+	const low = Number.isFinite(data.config.axisMin) ? data.config.axisMin : -Infinity;
+	const high = Number.isFinite(data.config.axisMax) ? data.config.axisMax : Infinity;
+	return axisValues(data).filter((value) => value < low || value > high).length;
+}
+
+// axisValues are the amounts a chart's main axis must show: every plotted
+// value (a stacked bar's stacks), not those on the right-hand axis.
+function axisValues(data) {
+	if (data.steps) return data.steps.flatMap((step) => [step.from, step.to]);
+	if (data.config.type === "stacked_bar") return stackedExtents(data);
+	const right = data.config.type !== "horizontal_bar" && data.series.some((series) => series.secondary);
+	return data.series.filter((series) => !(right && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
+}
+
+// targetOutside is "above" or "below" when a chart's target sits so far from
+// its values that showing it would squash them against one edge (the values
+// would fill less than a third of the axis), as after a pivot is split by
+// region under a target for all of them; otherwise "". The target is then
+// left off the axis and a note says so, instead of flattening the lines.
+export function targetOutside(data) {
+	const target = data?.config?.target;
+	if (!Number.isFinite(target) || data.config.type === "kpi" || isPie(data.config.type) || data.config.type === "scatter") return "";
+	// An axis set by hand shows a target inside its range wherever the values are.
+	if (hasBounds(data)) {
+		if (Number.isFinite(data.config.axisMax) && target > data.config.axisMax) return "above";
+		if (Number.isFinite(data.config.axisMin) && target < data.config.axisMin) return "below";
+		return "";
+	}
+	const values = axisValues(data);
+	if (!values.length) return "";
+	const fromZero = data.config.type !== "line";
+	const low = Math.min(...values, ...(fromZero ? [0] : []));
+	const high = Math.max(...values, ...(fromZero ? [0] : []));
+	const span = high - low || Math.abs(high) || 1;
+	if (target > high && target - low > span * 3) return "above";
+	if (target < low && high - target > span * 3) return "below";
+	return "";
+}
+
+// shownTarget is the target a chart draws: null when it has none or it is
+// too far from the values (see targetOutside).
+const shownTarget = (data) => (Number.isFinite(data.config.target) && !targetOutside(data) ? data.config.target : null);
 
 // chartBodyState decides what a chart card shows: a message, the number tile, or the plot.
 export function chartBodyState(matrix, data) {
@@ -166,8 +221,8 @@ export function chartBodyState(matrix, data) {
 // targetLine is where a chart's target line runs, and its label at the right
 // end ("Target $25K"), or null for a chart without one.
 export function targetLine(data, scale) {
-	const target = data.config.target;
-	if (!Number.isFinite(target)) return null;
+	const target = shownTarget(data);
+	if (target === null) return null;
 	const y = scale.yFor(target);
 	return { y, x1: scale.plot.left, x2: scale.width - scale.plot.right, label: { x: scale.width - scale.plot.right, y: y - 4, text: `Target ${chartValueText(target, data.measure, true)}` } };
 }
@@ -186,7 +241,8 @@ export function horizontalBarLayout(size, data) {
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.series.flatMap((series) => series.values).filter((value) => value !== null);
-	const values = Number.isFinite(data.config.target) ? [...plotted, data.config.target] : plotted;
+	const target = shownTarget(data);
+	const values = target !== null ? [...plotted, target] : plotted;
 	const axis = values.length ? niceAxis([0, ...values]) : { low: 0, high: 1, ticks: [0, 1] };
 	const span = axis.high - axis.low || 1;
 	const xFor = (value) => plot.left + (value - axis.low) / span * plotWidth;
@@ -218,10 +274,10 @@ export function horizontalBarLayout(size, data) {
 		text: String(category.label).length > room ? `${String(category.label).slice(0, room - 1)}…` : String(category.label),
 	}]));
 	const ticks = axis.ticks.map((value) => ({ x: xFor(value), value }));
-	const target = Number.isFinite(data.config.target)
-		? { x: xFor(data.config.target), y1: plot.top, y2: height - plot.bottom, label: { x: xFor(data.config.target), y: plot.top - 3, text: `Target ${chartValueText(data.config.target, data.measure, true)}` } }
+	const targetMark = target !== null
+		? { x: xFor(target), y1: plot.top, y2: height - plot.bottom, label: { x: xFor(target), y: plot.top - 3, text: `Target ${chartValueText(target, data.measure, true)}` } }
 		: null;
-	return { width, height, plot, zero, bars, categoryLabels, ticks, target, axisY: height - plot.bottom };
+	return { width, height, plot, zero, bars, categoryLabels, ticks, target: targetMark, axisY: height - plot.bottom };
 }
 
 // legendLayout fits the legend across the top of a card (labels up to 120px
@@ -268,8 +324,10 @@ export function cartesianScale(size, data) {
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
-	// A target line is always in view, even above every bar.
-	const values = plotted.length && Number.isFinite(data.config.target) ? [...plotted, data.config.target] : plotted;
+	// A target line is in view, even above every bar, unless it is too far
+	// from the values to show without flattening them (see targetOutside).
+	const target = shownTarget(data);
+	const values = plotted.length && target !== null ? [...plotted, target] : plotted;
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
 	// leave it out when its values sit far from it, so a weekly trend is not flat.
 	const fromZero = data.config.type !== "line";

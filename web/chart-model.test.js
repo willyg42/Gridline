@@ -261,6 +261,23 @@ test("a line of two row fields draws a line per outer value across the inner one
 	assert.equal(buildChartData(matrix, { type: "bar" }).categories.length, 4);
 });
 
+test("a line of two row fields with several values draws each value for each outer value", () => {
+	const measures = [{ function: "sum", column: "sales" }, { function: "sum", column: "last_year" }];
+	const [sales, lastYear] = measures.map(aggregateKey);
+	const rows = [
+		{ region: "East", week: "W1", [sales]: 1, [lastYear]: 5 }, { region: "East", week: "W2", [sales]: 2, [lastYear]: 6 },
+		{ region: "West", week: "W1", [sales]: 3, [lastYear]: 7 }, { region: "West", week: "W2", [sales]: 4, [lastYear]: 8 },
+	];
+	const matrix = buildPivotMatrix({ leaf: { rows }, rowTotals: { rows }, columnTotals: { rows: [{ [sales]: 10, [lastYear]: 26 }] }, grandTotal: { rows: [{ [sales]: 10, [lastYear]: 26 }] } }, { rows: ["region", "week"], columns: [], measures });
+	const line = buildChartData(matrix, { type: "line", alsoMeasures: [1] }, { measureLabel: (item) => item.column });
+	assert.deepEqual(line.categories.map((category) => category.label), ["W1", "W2"], "the weeks along the axis, not region and week run together");
+	assert.deepEqual(line.series.map((series) => [series.label, series.values]), [["East · sales", [1, 2]], ["East · last_year", [5, 6]], ["West · sales", [3, 4]], ["West · last_year", [7, 8]]]);
+	assert.equal(new Set(line.series.map((series) => series.key)).size, 4, "each line has its own key");
+	const few = buildChartData(matrix, { type: "line", alsoMeasures: [1] }, { maxSeries: 3 });
+	assert.equal(few.series.length, 3);
+	assert.equal(few.truncatedSeries, true);
+});
+
 test("a bar or line chart keeps vertical axis bounds; a pair with no room between is dropped", () => {
 	assert.deepEqual(pick(normalizeChartObject({ config: { type: "line", axisMin: "600", axisMax: 750 } }).config), { axisMin: 600, axisMax: 750 });
 	assert.deepEqual(pick(normalizeChartObject({ config: { type: "bar", axisMin: 10, axisMax: null } }).config), { axisMin: 10 });

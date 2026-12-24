@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- All notes… names the row each note is about (its Order ID, date and region,
+  say) and says why a note is not on screen; Go to brings back the sort,
+  filters and search it was written under and goes to its row.
 - Removing a pivot (Clear pivot or Remove pivot) can be undone with Ctrl+Z,
   which puts back its fields, settings and collapsed groups.
 - A pivot value's number format, decimals and name apply as soon as they are
@@ -295,6 +298,16 @@ tags.
   offers it); a pivot worksheet made from a pivot worksheet is no longer titled
   "pivot pivot"; the pivot panel's Row ranking and filter heading matches the
   others.
+- The toolbar no longer moves under the pointer: Matching rows no longer wraps
+  the line of figures above it, a saved view's name no longer widens the Views
+  button, the refresh time turning into a loading message no longer wraps the
+  toolbar, and a chart dialog that is not docked stays at the top as its
+  options change.
+- A line chart of two row fields with several values draws a line per region
+  and value along the inner field, instead of one long axis of every region
+  and week. A target far from every value is not drawn (a note says so)
+  rather than squashing the lines, and values cut off by a Minimum or Maximum
+  set by hand are counted under the chart.
 - A date's grouping in the Pivot panel's field list and on its Rows or
   Columns chip no longer disagree: changing either changes both, so a pivot
   chosen by month is not built by day.

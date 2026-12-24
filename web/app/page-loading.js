@@ -430,6 +430,7 @@ export function setLoading(active, message = "Querying warehouse…", cancel = n
 	if (active) {
 		renderConnectedTableHeader();
 		elements.connectedTableRefreshState.textContent = message;
+		elements.connectedTableRefreshState.title = message;
 		elements.connectedTableRefreshState.className = "querying";
 	} else renderConnectedTableHeader();
 }
@@ -481,6 +482,7 @@ function setEdgeLoading(edge, message) {
 	else elements.body.append(row);
 	elements.grid.setAttribute("aria-busy", "true");
 	elements.connectedTableRefreshState.textContent = message;
+	elements.connectedTableRefreshState.title = message;
 	elements.connectedTableRefreshState.className = "querying";
 }
 
