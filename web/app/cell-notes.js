@@ -17,6 +17,7 @@ import {
 	noteCounts, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, storedNote,
 } from "./cell-notes-model.js";
 import { refuseEdit } from "./protection.js";
+import { onClosed } from "./dialog-close.js";
 
 // The cell whose note the editor is open on.
 let editing = null;
@@ -255,7 +256,8 @@ export function registerCellNotes() {
 			elements.noteForm.requestSubmit();
 		}
 	});
-	elements.noteDialog.addEventListener("close", () => { editing = null; });
+	// Not on a late close of the last note, once the next one is open.
+	onClosed(elements.noteDialog, () => { editing = null; });
 	elements.noteListStatus?.addEventListener("change", renderNoteList);
 	elements.noteListOwner?.addEventListener("change", renderNoteList);
 	elements.body.addEventListener?.("mouseover", (event) => {
