@@ -430,12 +430,23 @@ export async function run(page, baseUrl) {
 		})()`);
 		const choose = (label) => page.eval(`[...document.querySelectorAll('[role=menu][aria-label="Pivot cell actions"] .menu-item')].find((item) => item.textContent === ${JSON.stringify(label)}).click(); true`);
 		const valueMenu = await menuOn("#gridBody tr:nth-child(3) td.pivot-value");
-		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Value field settings…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
+		assert(JSON.stringify(valueMenu) === JSON.stringify(["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "Pivot settings…"]), `a value cell's menu: ${JSON.stringify(valueMenu)}`);
 		assert(await page.eval("document.querySelector('#gridBody tr:nth-child(3) td.pivot-value').classList.contains('active-cell')"), "the right-clicked cell is selected");
 		await choose("Copy");
 		// A scripted click carries no user gesture, so the browser may refuse the copy
 		// and the menu then says to press Ctrl+C; a real click copies the cell.
 		await page.until("/1 cell copied from the pivot|Press Ctrl\\+C to copy/.test($('toast').textContent)", "Copy from the menu copies the cell, or says how");
+		// Formatting is a right-click away: the value's number format, and colour rules.
+		await menuOn("#gridBody tr:nth-child(2) td.pivot-value");
+		await choose("Number format…");
+		await page.until("!$('pivotPanel').hidden && document.activeElement === $('pivotValueFormat')", "Number format… opens the value's format list");
+		await page.eval("$('closePivotButton').click(); true");
+		await page.until("$('pivotPanel').hidden", "the Pivot panel closed");
+		await menuOn("#gridBody tr:nth-child(2) td.pivot-value");
+		await choose("Conditional formatting…");
+		await page.until("!$('conditionalFormatPanel').hidden", "Conditional formatting… opens the rules panel");
+		await page.eval("$('closeConditionalFormatButton').click(); true");
+		await page.until("$('conditionalFormatPanel').hidden", "the rules panel closed");
 		await menuOn("#gridBody tr:nth-child(2) td.pivot-value");
 		await choose("Sort largest to smallest");
 		const ordered = "(() => { const v = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-value')].map((c) => Number(c.dataset.value)); return v.length > 3 && v.every((x, i) => !i || v[i - 1] >= x); })()";

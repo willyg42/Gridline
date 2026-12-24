@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Pivot cell menu formatting (`web/app/pivot-context-menu.js`): a value cell's menu adds `number-format` (opens value field settings and focuses `#pivotValueFormat`) and `conditional-format` (opens the conditional formatting panel).
+
 - Input-method typing (`startsComposing` in `web/app/grid-events.js`): the first key press of an input method (`key` "Process", keyCode 229) on the grid clears the active cell and moves focus to the formula bar without preventing the key, so the composed text lands there and replaces the cell.
 
 - Filter start (`firstFilterOperator` in `web/app/filter-model.js`): a filter opened from a column starts on `in_list` for text and status columns and on `greater_than` for number, currency and percent columns.
