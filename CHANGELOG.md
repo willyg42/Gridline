@@ -215,6 +215,8 @@ tags.
 
 ### Fixed
 
+- The formula bar stays on a pivot sheet, read-only, showing the active cell's
+  full value, and the name box names the pivot cell (B2 for the first value).
 - Whole-column totals on demo data carry a query ID, so Query history offers
   Copy query ID for them as for every other question.
 - A chart legend keeps to two lines across the card, with "+N more" for the

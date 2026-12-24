@@ -1279,8 +1279,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .connect-status[data-error="true"] { color: var(--red-46); font-weight: 600; }
 [hidden] { display: none !important; }
 
-/* Grouped and pivot results have no cells to edit or format. */
-.connected-table-frame.summary-view .formula-bar,
+/* Grouped and pivot results have no cells to format. Their formula bar stays,
+   read-only, to show the selected cell's full value. */
 .sheet-card:has(.connected-table-frame.summary-view) .format-bar { display: none; }
 
 .sql-dialog { width: min(760px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 13px; color: var(--blue-23); box-shadow: 0 24px 70px var(--shadow-strong); }

@@ -587,6 +587,9 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+- Clicking a pivot value shows the formula bar with its full value (read-only)
+  and the name box with its address, B2 for the first value.
+  Clicking a pivot value and pressing Shift+Down selects two cells; the status
   On a new pivot the first value added (ticked, dragged to Values or + Add
   value) replaces the starting Count of rows; give the count a format first
   and it stays.
