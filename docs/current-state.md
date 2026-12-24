@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Pivot references (`web/app/pivot-values.js`, `sheetReader` in `web/app/sheet-references.js`): each pivot drawn this session is kept in memory by worksheet id (up to 24, never persisted) as its drawn cells laid out from A1, headings first, captured by `renderPivotSelection`. Cell formulas read them through `sheetReader(worksheets, { pivotValues })`; a pivot sheet not yet drawn is #N/A, cells beside it are empty. Calculated columns pass no `pivotValues`, so they still read only blank sheets. `formulaDiagnostic` blanks quoted sheet names and quoted text before checking brackets and function names.
+
 - The formula bar is shown on pivot sheets (it was hidden by CSS): read-only, filled by `renderPivotSelection`, with the name box set by `pivotCellReference` in `web/app/pivot-selection.js` (the pivot laid out from A1, heading rows first).
 - Print to one page (`pageFitScale` in `web/app/print-model.js`): with Fit to one page, the measured print copy (title, table, charts) is zoomed as one to the printable width and height, with a 10% floor; the setting is saved with the worksheet's page setup.
 - Fit a column by double-clicking its edge (`autoFitColumn` in `web/app/columns-panel.js`, `widthToFit` in `web/app/column-fit.js`): measures the heading and the drawn cells, then sets the width as a hand-set layout width, recorded for undo and saved.

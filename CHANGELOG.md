@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A cell formula can read a pivot's cells, `=Pivot!B2` or `=SUM(Pivot!B2:B7)`,
+  addressed as the pivot sheet's name box shows them, to build a summary sheet
+  from a pivot. The values are as last drawn this session; after opening the
+  workbook a reference is #N/A until its pivot sheet has been opened.
 - Line and area charts draw a year of days (up to 400 points), as plain lines
   where markers would crowd, and a chart's default title names every value it
   plots.
@@ -218,6 +222,9 @@ tags.
 
 ### Fixed
 
+- A formula naming a quoted sheet with brackets, such as `='Pivot (2)'!B2`, is
+  no longer refused as an unknown function, and words inside quoted text are
+  not read as functions.
 - Chart axis labels close together no longer repeat ("3M 3M 3M"); they take
   the decimals they need.
 - The formula bar stays on a pivot sheet, read-only, showing the active cell's

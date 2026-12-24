@@ -7,6 +7,7 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { sheetReader } from "./sheet-references.js";
+import { pivotValuesOf } from "./pivot-values.js";
 import { columnKeysFor, relabelFormula } from "./formula-columns.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
@@ -366,6 +367,11 @@ export function nameReference(name) {
 	return entry?.reference || null;
 }
 
+// A cell formula reads other sheets' blank cells and, as last drawn this
+// session, their pivots. A calculated column runs in Snowflake, so it reads
+// only blank sheets, which are kept in the workbook.
+const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id) });
+
 function evaluateFormula(formula, stack = new Set()) {
 	// A column the formula refers to is not on screen (hidden or removed).
 	if (formula.missing) return "#REF!";
@@ -378,8 +384,8 @@ function evaluateFormula(formula, stack = new Set()) {
 		columns: (start, end) => resolveWholeColumns(start, end, stack, formula),
 		conditional: (question) => resolveConditionalColumns(question, stack, formula),
 		lookup: (question) => resolveLookupColumns(question, stack, formula),
-		sheetReference: (sheet, reference) => sheetReader(state.worksheets).reference(sheet, reference),
-		sheetRange: (sheet, start, end) => sheetReader(state.worksheets).range(sheet, start, end),
+		sheetReference: (sheet, reference) => cellSheetReader().reference(sheet, reference),
+		sheetRange: (sheet, start, end) => cellSheetReader().range(sheet, start, end),
 	});
 }
 

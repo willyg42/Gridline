@@ -785,9 +785,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
   `=XLOOKUP(A2, Quotas!A:A, Quotas!B:B)`, reading down to the last row used in
   them. Put the name in single quotes
-  when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
-  no longer exists, shows #REF!. Cells on a worksheet that shows a table
-  cannot be read from another worksheet yet.
+  when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
+  name that no longer exists shows #REF!. Cells on a worksheet that shows a
+  table cannot be read from another worksheet yet.
+- A cell formula can also read a **pivot**'s cells, for a summary sheet built
+  from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
+  is the one the name box shows on the pivot sheet: the pivot laid out from A1
+  with its heading rows first, so under one heading row the first value is B2.
+  The formula reads the pivot as last drawn, and follows it when it changes.
+  The values are not saved with the workbook, so after the workbook opens a
+  reference shows #N/A until its pivot sheet has been opened once. A cell
+  beside the pivot is empty. Calculated columns do not read pivots.
 - A calculated column can look up in a blank sheet, so every row of the table
   gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
   or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.
