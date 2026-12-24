@@ -54,6 +54,8 @@
 			} } : {}),
 			// A target line across the plot at one amount, such as a quota.
 			...(targetTypes.has(source.type) && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { target: Number(source.target) } : {}),
+			// Bars at or above the target in one colour and those below it in another.
+			...(["bar", "horizontal_bar"].includes(source.type) && source.targetColors === true && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { targetColors: true } : {}),
 			// The vertical axis's bounds, when set by hand; otherwise worked out.
 			...axisBounds(source),
 			// A waterfall whose first row is a starting balance, not a change.

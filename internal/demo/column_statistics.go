@@ -2,7 +2,6 @@ package demo
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -19,8 +18,8 @@ func (Provider) ColumnStatistics(_ context.Context, spec model.ColumnStatisticsS
 	if err := model.ValidateColumnStatisticsSpec(&spec); err != nil {
 		return model.ColumnStatistics{}, err
 	}
-	if spec.Source != "" && spec.Source != "DEMO.PUBLIC.RESTAURANT_PERFORMANCE" {
-		return model.ColumnStatistics{}, errors.New("unknown demo source")
+	if small, err := isSmallTable(spec.Source); err != nil || small {
+		return model.ColumnStatistics{}, smallTableError(err)
 	}
 	t, err := tableFor(spec.CalculatedColumns)
 	if err != nil {

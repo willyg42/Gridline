@@ -1,6 +1,6 @@
 // Smoke test: pivots: building, rolling up, filtering, ranking and drilling through.
 // Run on its own with: node scripts/smoke/pivots.mjs
-import { assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
+import { agreeToPivots, assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "pivots";
 
@@ -9,6 +9,35 @@ export async function run(page, baseUrl) {
 
 	await step("keeps automatic pivot updates off for the steps that apply by hand", async () => {
 		await page.eval("localStorage.setItem('gridline:pivot-live', 'off'); true");
+	});
+
+	await step("asks before the first pivot of a billion-row table, as other whole-table reads do", async () => {
+		try {
+			// The harness agreed to pivots for the other steps; take that back.
+			await page.eval("(async () => { const { state } = await import('/app/state.js'); state.scanApproved?.clear(); sessionStorage.removeItem('gridline:scan-approved'); return true; })()");
+			const build = `(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`;
+			await page.eval(build);
+			await page.until("$('scanDialog').open", "the question before the pivot");
+			const text = await page.eval("$('scanDialogText').textContent");
+			assert(/^Building a pivot reads about 1\.2 billion rows in Snowflake/.test(text) && /Continue covers pivots, and changes to them, on this table/.test(text), `the question names the read and what agreeing covers: ${text}`);
+			await page.eval("[...$('scanDialog').querySelectorAll('button')].find((b) => b.value === 'cancel').click(); true");
+			await page.until("!$('scanDialog').open", "the question closed");
+			assert(await page.eval("!$('gridHead').textContent.includes('Region') && !$('pivotPanel').hidden"), "Cancel builds nothing and leaves the panel open");
+			await page.eval("$('applyPivotButton').click(); true");
+			await page.until("$('scanDialog').open", "the question again");
+			await page.eval("$('scanDialogConfirm').click(); true");
+			await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot after Continue");
+			// Changing the pivot does not ask again.
+			await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Column")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+			await page.until("$('gridHead').textContent.includes('Total') && !$('scanDialog').open", "the changed pivot, with no question");
+			assert(!(await page.eval("$('scanDialog').open")), "a pivot already agreed to does not ask");
+			await page.eval("$('exitPivotButton').click(); true");
+			await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+		} finally {
+			// Whatever happened, the steps after this one build pivots without the question.
+			await page.eval("$('scanDialog').open && $('scanDialog').close(); true");
+			await agreeToPivots(page);
+		}
 	});
 
 	await step("draws a trend in each row across the pivot's columns, as a line or columns", async () => {
@@ -33,6 +62,51 @@ export async function run(page, baseUrl) {
 		await page.until("document.querySelectorAll('#gridBody td.pivot-trend-cell svg rect').length > 3 && !document.querySelector('#gridBody td.pivot-trend-cell polyline')", "columns instead of lines");
 		await page.eval("$('pivotSparkline').value = ''; fire($('pivotSparkline'), 'change'); true");
 		await page.until("!document.querySelector('#gridHead th.pivot-trend-cell')", "no trend column when it is off");
+		await page.eval("$('clearPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
+
+	await step("compares a pivot with the sales targets table, by region and by month", async () => {
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			${pivotUi.field("Region", "Row")};
+			[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales').querySelector('input[type=checkbox]').click();
+			return true;
+		})()`);
+		await page.until("[...$('pivotOtherSource').options].some((o) => o.value === 'DEMO.PUBLIC.SALES_TARGETS')", "the targets table offered to compare with");
+		await page.eval("$('pivotOtherSource').value = 'DEMO.PUBLIC.SALES_TARGETS'; fire($('pivotOtherSource'), 'change'); true");
+		await page.until("[...$('pivotOtherFields').querySelectorAll('.pivot-field')].some((f) => f.textContent === 'Target sales')", "the targets table's number fields");
+		const fields = await page.eval("[...$('pivotOtherFields').querySelectorAll('.pivot-field')].map((f) => f.textContent)");
+		assert(JSON.stringify(fields) === JSON.stringify(["Target sales", "Target transactions"]), `only its number fields are listed: ${fields}`);
+		await page.until("$('pivotOtherHint').textContent === 'Matched: Region with Region.'", "the matched field named");
+		await page.eval("[...$('pivotOtherFields').querySelectorAll('.pivot-field')].find((f) => f.textContent === 'Target sales').querySelector('input').click(); $('applyPivotButton').click(); true");
+		await page.until("/Sum of Target sales/.test($('gridHead').textContent) && /compared with SALES_TARGETS/.test($('pivotBannerText').textContent) && document.querySelectorAll('#gridBody tr').length >= 6", "Net sales beside Target sales, by region");
+		const cells = await page.eval("[...document.querySelectorAll('#gridBody tr')].filter((tr) => !tr.classList.contains('pivot-total-row')).map((tr) => [...tr.querySelectorAll('td.pivot-value')].map((td) => td.textContent))");
+		assert(cells.length === 6 && cells.every((row) => row.length === 2 && row.every((text) => /\$[\d,]+/.test(text))), `each region has its sales and its target: ${JSON.stringify(cells)}`);
+		// By month, and as the % difference from the target.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await pivotReady();
+			const date = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Business date');
+			const bucket = date.querySelector('select'); bucket.value = 'month'; fire(bucket, 'change');
+			[...date.querySelectorAll('button')].find((b) => b.textContent === 'Column').click(); await wait(50);
+			$('pivotMeasures').querySelectorAll('.pivot-measure-settings')[0].click(); await wait(30);
+			$('pivotValueShowAs').value = 'percentDiffFromValue'; fire($('pivotValueShowAs'), 'change'); await wait(20);
+			const compare = $('pivotValueCompare'); compare.value = [...compare.options].find((o) => o.text === 'Sum of Target sales').value; fire(compare, 'change');
+			$('pivotValueDialog').close(); await wait(30);
+			return true;
+		})()`);
+		await page.until("$('pivotOtherHint').textContent === 'Matched: Region with Region, Business date (month) with Month.'", "the month matched with the targets' Month");
+		await page.eval("$('applyPivotButton').click(); true");
+		await page.until("/Nov 2025 · Sum of Net sales \\(% difference from Sum of Target sales\\)/.test($('gridHead').textContent)", "each month's sales as the % difference from its target", 30000);
+		// The first and last months are partial, so short of a whole month's target; the rest land near it.
+		const variances = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].flatMap((tr) => [...tr.querySelectorAll('td.pivot-value')].filter((td, index) => index % 2 === 0).map((td) => Number.parseFloat(td.textContent.replace('\\u2212', '-'))))");
+		const near = variances.filter((value) => Math.abs(value) <= 5);
+		assert(near.length >= 60 && near.some((value) => value > 0) && near.some((value) => value < 0), `whole months land within a few percent of target, some over and some under: ${variances.slice(0, 14)}`);
+		// A field the targets do not have leaves their values blank, and says why.
+		await page.eval(`(async () => { $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Status", "Row")}; await wait(50); return true; })()`);
+		await page.until("$('pivotOtherHint').textContent.startsWith('SALES_TARGETS has no Status field')", "the unmatched field named in the panel");
+		await page.eval("$('pivotOtherSource').value = ''; fire($('pivotOtherSource'), 'change'); true");
+		assert(await page.eval("(async () => !(await import('/app/state.js')).state.pivotDraft.measures.some((measure) => measure.from))()"), "choosing no other table takes its values off");
 		await page.eval("$('clearPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

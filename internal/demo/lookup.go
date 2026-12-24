@@ -15,6 +15,9 @@ import (
 // order ID names its row. Sorted, filtered or searched views would need every
 // row read, so they stay with the loaded rows.
 func (Provider) Lookup(_ context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
+	if small, err := isSmallTable(spec.Source); err != nil || small {
+		return model.LookupResult{}, smallTableError(err)
+	}
 	if spec.Unique || spec.Search != "" || len(spec.Filters) > 0 || spec.Sort != "" {
 		return model.LookupResult{Unavailable: true}, nil
 	}

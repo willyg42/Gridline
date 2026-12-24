@@ -293,6 +293,7 @@ function openChartDialog(chart = null) {
 	elements.chartAlsoAs.value = chart?.config?.alsoAs === "line" ? "line" : "same";
 	elements.chartSecondaryAxis.checked = chart?.config?.secondaryAxis === true;
 	if (elements.chartWaterfallStart) elements.chartWaterfallStart.checked = chart?.config?.waterfallStart === true;
+	if (elements.chartTargetColors) elements.chartTargetColors.checked = chart?.config?.targetColors === true;
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
@@ -345,6 +346,8 @@ function updateChartDialogOptions() {
 	elements.chartSecondaryAxisLabel.hidden = !["bar", "line"].includes(elements.chartType.value);
 	// A waterfall may start from a balance (budget) and step to the end (actual).
 	if (elements.chartWaterfallStartLabel) elements.chartWaterfallStartLabel.hidden = elements.chartType.value !== "waterfall";
+	// Bars, upright or across, can be coloured by whether they meet the target.
+	if (elements.chartTargetColorsLabel) elements.chartTargetColorsLabel.hidden = !["bar", "horizontal_bar"].includes(elements.chartType.value);
 	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
@@ -402,6 +405,7 @@ function chartFromForm(existing, id) {
 			alsoAs: elements.chartAlsoAs.value,
 			secondaryAxis: !elements.chartSecondaryAxisLabel.hidden && elements.chartSecondaryAxis.checked,
 			waterfallStart: Boolean(elements.chartWaterfallStartLabel && !elements.chartWaterfallStartLabel.hidden && elements.chartWaterfallStart.checked),
+			targetColors: Boolean(elements.chartTargetColorsLabel && !elements.chartTargetColorsLabel.hidden && elements.chartTargetColors.checked),
 			showLegend: elements.chartShowLegend.checked,
 			showLabels: elements.chartShowLabels.checked,
 			sort: elements.chartSort.value,

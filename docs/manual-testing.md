@@ -238,6 +238,22 @@ happen. Anything else is a finding.
 - The header shows the table, the row count (labelled as exact or not), query
   time and freshness. The count says whether it is the whole table.
 - A new worksheet offers recent and starred tables.
+- The demo database lists RESTAURANT_PERFORMANCE and SALES_TARGETS. Open
+  SALES_TARGETS: 78 rows (six regions by 13 months) with Region, Month, Target
+  sales and Target transactions. Sorting Target sales largest first sorts every
+  row, a Region filter leaves 13, and a pivot by Region sums each region's
+  months. Column statistics on it says "not available on the Sales targets
+  demo table".
+- Pivot Region by Sum of Net sales, then **Compare with** SALES_TARGETS: Target
+  sales and Target transactions are listed and the panel says "Matched: Region
+  with Region." Tick Target sales and apply: each region shows its sales and
+  target, and the banner says "compared with SALES_TARGETS". Add Business date
+  by month to Columns and show Net sales as the % difference from Sum of Target
+  sales: whole months land within a few percent, marked F or U, and the partial
+  first and last months fall short. Add Status to Rows: the panel says
+  "SALES_TARGETS has no Status field" and the targets go blank. Choose **No
+  other table**: the target values come off. Save and reopen the workbook: the
+  comparison is kept.
 - Changing the page size changes the footer text and the rows loaded.
 
 ### 4.2 Selection and keyboard
@@ -280,7 +296,11 @@ happen. Anything else is a finding.
   asks **Read the matching rows?**, and after **Count** names the matching
   rows, such as 208 million of 1.2 billion; a Pivot on the demo table says
   Update reads about 1.2 billion rows); Cancel shows `#BLOCKED!`, and typing it in again asks
-  again. Agreeing to Column statistics first does not answer for a formula:
+  again. In a fresh tab, Insert › Pivot, Region in Rows, Apply: it asks
+  **Read the whole table?** ("Building a pivot reads about 1.2 billion rows",
+  "Continue covers pivots, and changes to them, on this table"). Cancel builds
+  nothing and the panel stays open; Apply again and Continue builds it, and
+  adding Status to Columns then applies with no question. Agreeing to Column statistics first does not answer for a formula:
   `=SUM(F:F)` still asks. The question ends "Continue covers whole-column
   formulas on this table until this tab is closed". After Continue, reload:
   the formula reads without asking. Type `=COUNTIF(C:C, "West")` a few
@@ -554,6 +574,11 @@ happen. Anything else is a finding.
   partial first week are flagged the same way.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Rows Region, Sum of Net sales, a bar chart with a target between the largest
+  and smallest region and Color bars by target ticked: the regions at or above
+  it are green, the rest red, the legend reads "At or above target" and "Below
+  target", and pointing at a bar says how far above or below it is. With
+  Status in Columns as well the bars keep a colour per status.
 - Rows Region, Sum of Net sales, chart type Waterfall with data labels: six
   green rises joined by dotted connectors, each labelled +$6.1T, then a blue
   Total of $36.8T level with the top of the last rise; the legend reads

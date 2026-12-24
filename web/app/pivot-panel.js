@@ -11,6 +11,9 @@ import { recordRun } from "./run-history.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { rowsInWords } from "./scan-rules.js";
+import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
+import { matchFields, requestRowRule } from "./pivot-blend-model.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -387,6 +390,65 @@ function topRowsButton(draft, field) {
 	return button;
 }
 
+// The tables a pivot can be compared with: the others in its database.
+let otherSources = { database: "", list: [] };
+async function loadOtherSources() {
+	const database = String(state.source || "").split(".")[0];
+	if (!database || otherSources.database === database) return;
+	otherSources = { database, list: [] };
+	try {
+		const { sources = [] } = await api(`/api/v1/sources?${new URLSearchParams({ database })}`, { fallbackMessage: "Could not load tables" });
+		otherSources = { database, list: sources.map((source) => source.identifier).filter((identifier) => identifier && identifier !== state.source) };
+	} catch {
+		otherSources = { database: "", list: [] };
+	}
+	renderPivotPanel();
+}
+
+// otherMeasure is a total of another table's column, named for it, as a
+// spreadsheet names a value from a second table.
+const otherMeasure = (source, column) => ({ function: "sum", column: column.key, from: source, name: `Sum of ${column.label}`, format: "automatic", showAs: "normal", decimals: null });
+
+// renderOtherTable shows the table the pivot is compared with, its number
+// fields to tick as values, and which pivot fields it matches.
+function renderOtherTable(draft) {
+	loadOtherSources();
+	const chosen = comparedSource(draft) || elements.pivotOtherSource.dataset.chosen || "";
+	const names = [...new Set([...otherSources.list, ...(chosen ? [chosen] : [])])];
+	elements.pivotOtherSource.replaceChildren(new Option("No other table", ""), ...names.map((source) => new Option(otherTableName(source), source)));
+	elements.pivotOtherSource.value = chosen;
+	elements.pivotOtherFields.replaceChildren();
+	elements.pivotOtherHint.textContent = chosen ? "" : names.length ? "Bring in values from another table, such as targets or a budget, matched by the fields both tables have." : "";
+	if (!chosen) return;
+	const shownFor = chosen;
+	otherTableColumns(chosen).then((columns) => {
+		if ((comparedSource(state.pivotDraft) || elements.pivotOtherSource.dataset.chosen || "") !== shownFor) return;
+		const name = otherTableName(chosen);
+		for (const column of numericColumns(columns, false)) {
+			const field = document.createElement("div");
+			field.className = "pivot-field";
+			const tick = document.createElement("input");
+			tick.type = "checkbox";
+			tick.checked = draft.measures.some((measure) => measure.from === chosen && measure.column === column.key);
+			tick.setAttribute("aria-label", `Show the total of ${column.label} from ${name}`);
+			tick.addEventListener("change", () => {
+				if (tick.checked) draft.measures.push(otherMeasure(chosen, column));
+				else draft.measures = draft.measures.filter((measure) => !(measure.from === chosen && measure.column === column.key));
+				draftChanged();
+			});
+			const label = document.createElement("span");
+			label.textContent = column.label;
+			field.append(tick, label);
+			elements.pivotOtherFields.append(field);
+		}
+		const { matches, problem } = matchFields(draft, state.availableColumns, columns, name);
+		const matched = matches.map((match) => `${dimensionLabel(state.availableColumns, match.field)} with ${dimensionLabel(columns, splitDimension(match.other).column)}`);
+		elements.pivotOtherHint.textContent = problem
+			? `${problem}, so its values stay blank. Remove that field, or compare by fields both tables have.`
+			: matched.length ? `Matched: ${matched.join(", ")}.` : `Add a field both tables have, such as ${columns.find((column) => column.type === "text")?.label || "a shared field"}, to compare by it.`;
+	}).catch((error) => { elements.pivotOtherHint.textContent = error.message; });
+}
+
 function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
@@ -462,6 +524,7 @@ function renderPivotPanel() {
 			container.append(item);
 		});
 	}
+	renderOtherTable(draft);
 	elements.pivotMeasures.replaceChildren();
 	draft.measures.forEach((measure, index) => elements.pivotMeasures.append(buildPivotMeasureControl(measure, index)));
 	renderPivotRowRule(draft);
@@ -571,7 +634,27 @@ function openValueSettings(measure) {
 	elements.pivotValueFormat.value = measure.format;
 	elements.pivotValueDecimals.value = measure.decimals ?? "";
 	elements.pivotValueName.value = measureName(measure.name);
+	// A value from another table keeps its summary and column: they are that table's.
+	const fromOther = Boolean(measure.from);
+	// Its name is the one it was given: this table cannot name the other's column.
+	const otherName = measure.name;
+	if (fromOther) {
+		elements.pivotValueColumn.replaceChildren(new Option(measure.column, measure.column));
+		otherTableColumns(measure.from).then((columns) => {
+			const column = columns.find((candidate) => candidate.key === measure.column);
+			if (column && elements.pivotValueColumn.options[0]?.value === measure.column) elements.pivotValueColumn.options[0].text = `${column.label} (${otherTableName(measure.from)})`;
+		}).catch(() => {});
+	}
+	for (const control of [elements.pivotValueFunction, elements.pivotValueColumn, elements.pivotValueWhenColumn]) {
+		control.disabled = fromOther;
+		control.title = fromOther ? `This value comes from ${otherTableName(measure.from)}; untick it there and tick another to change it` : "";
+	}
 	const sync = () => {
+		if (fromOther) {
+			for (const label of [elements.pivotValueDenominatorLabel, elements.pivotValueTimeRuleLabel, elements.pivotValueTimeColumnLabel]) label.hidden = true;
+			syncShared();
+			return;
+		}
 		const reconciled = reconcileMeasure({ function: elements.pivotValueFunction.value, column: elements.pivotValueColumn.value }, numeric.map((column) => column.key), countable.map((column) => column.key));
 		measure.function = reconciled.function;
 		measure.column = reconciled.column;
@@ -593,6 +676,11 @@ function openValueSettings(measure) {
 			delete measure.timeRule;
 			delete measure.timeColumn;
 		}
+		syncShared();
+	};
+	// syncShared reads the settings every value has: format, show as, the
+	// condition, decimals and name.
+	const syncShared = () => {
 		measure.format = elements.pivotValueFormat.value;
 		measure.showAs = elements.pivotValueShowAs.value;
 		const variance = varianceChoice(measure);
@@ -626,9 +714,10 @@ function openValueSettings(measure) {
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
 		const named = withMeasureName(measure, elements.pivotValueName.value, state.availableColumns);
 		if (named.name) measure.name = named.name;
+		else if (fromOther) measure.name = otherName;
 		else delete measure.name;
 		// The box shows the default name until one is typed.
-		elements.pivotValueName.placeholder = defaultMeasureLabel(measure, state.availableColumns);
+		elements.pivotValueName.placeholder = fromOther ? otherName : defaultMeasureLabel(measure, state.availableColumns);
 	};
 	elements.pivotValueWhenColumn.onchange = () => {
 		fillWhenOperators();
@@ -698,13 +787,16 @@ export function adoptPivot(next) {
 // pivotRequest is the structured definition of the applied pivot, as the server
 // takes it for the grid and for "Export full pivot".
 export function pivotRequest() {
+	// Values from a table the pivot is compared with come from that table's own request.
+	const measures = distinctAggregates(state.pivot.measures.filter((measure) => !measure.from));
 	return {
 		source: state.source, search: state.search, searchColumns: state.searchColumns.length ? state.searchColumns : undefined, filters: state.filters,
 		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
 		pivotFilters: state.pivot.filters?.length ? pivotFiltersForRequest(state.pivot.filters) : undefined,
-		rows: state.pivot.rows, columns: state.pivot.columns, measures: distinctAggregates(state.pivot.measures), rowRule: state.pivot.rowRule || undefined, limit: leafCap(state.pivot),
+		rows: state.pivot.rows, columns: state.pivot.columns, measures, rowRule: requestRowRule(state.pivot, measures, measureKeyOf), limit: leafCap(state.pivot),
 	};
 }
+
 
 // distinctAggregates is each different summary the values need, once. A value
 // shown twice, such as Sum of Net sales and the same sum as a % difference,
@@ -734,13 +826,16 @@ export async function loadPivot() {
 	if (state.page && !state.pivotResult) actions.render();
 	actions.setLoading(true, "Building pivot table in Snowflake…", () => controller.abort());
 	try {
-		const result = await api("/api/v1/pivot", {
+		const request = pivotRequest();
+		const own = await api("/api/v1/pivot", {
 			method: "POST",
 			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(pivotRequest()),
+			body: JSON.stringify(request),
 			signal: controller.signal,
 			fallbackMessage: "Pivot table failed",
 		});
+		// Values from a table the pivot is compared with join its cells by field values.
+		const result = await blendPivot(own, request, controller.signal);
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = "";
 		state.pivotResult = result;
@@ -763,7 +858,7 @@ export async function loadPivot() {
 	}
 }
 
-function applyPivot({ keepOpen = false } = {}) {
+async function applyPivot({ keepOpen = false } = {}) {
 	clearTimeout(liveTimer);
 	const draft = state.pivotDraft;
 	const problem = draftProblem(draft);
@@ -771,6 +866,12 @@ function applyPivot({ keepOpen = false } = {}) {
 		elements.pivotHint.textContent = problem;
 		return;
 	}
+	// A pivot groups every row the filters leave, as a whole-column total does,
+	// so on a very large table it asks first, by the same rule. Sorting,
+	// collapsing or refreshing a pivot already agreed to does not ask again.
+	const question = largeScanQuestion("Building a pivot");
+	if (question && !(await askLargeScan(question))) return;
+	if (state.pivotDraft !== draft) return;
 	adoptPivot(withoutCarriedSort(appliedShape(draft), state.pivot));
 	actions.persistWorkbook();
 	if (!keepOpen) closePivotPanel();
@@ -796,6 +897,14 @@ function clearPivot() {
 }
 
 export function registerPivotEvents() {
+	elements.pivotOtherSource.addEventListener("change", () => {
+		const draft = state.pivotDraft;
+		const chosen = elements.pivotOtherSource.value;
+		elements.pivotOtherSource.dataset.chosen = chosen;
+		// One other table at a time: its values go when another is chosen, or none.
+		if (draft) draft.measures = draft.measures.filter((measure) => !measure.from || measure.from === chosen);
+		draftChanged();
+	});
 	registerPanel("pivot", closePivotPanel);
 	elements.pivotButton.addEventListener("click", () => {
 		if (!elements.pivotPanel.hidden) closePivotPanel();

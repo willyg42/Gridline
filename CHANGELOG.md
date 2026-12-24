@@ -11,6 +11,27 @@ tags.
   (`=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", "West")`), so a
   summary sheet keeps the right number however the pivot is laid out; fields
   left out give the subtotals and the grand total.
+- A pivot can be compared with another table, such as a targets or budget
+  table: **Compare with** in the Pivot panel adds its number fields as values,
+  matched to the pivot's rows and columns by field name (a date by month,
+  quarter or year with the other table's date), so sales sit beside targets
+  and can be shown as the % difference from them.
+- The demo data has a second table, SALES_TARGETS: each region's monthly target
+  sales and transactions, set near what the region sold. It is small, so its
+  pages are sorted and filtered exactly.
+- The demo data has a second table, SALES_TARGETS: each region's monthly target
+  sales and transactions, set near what the region sold. It is small, so its
+  pages are sorted and filtered exactly.
+- On a table of more than 100 million rows, the first pivot asks **Read the
+  whole table?**, as whole-column totals, column statistics and unique rows
+  already do. One Continue covers that table's pivots and changes to them
+  until the tab is closed.
+- Bar and horizontal bar charts can color their bars by the target line:
+  green at or above it, red below, with a legend and the gap in each bar's
+  hover text.
+- **Waterfall charts**: each pivot row's total steps up or down from the last,
+  joined by connectors, to a Total bar, with signed labels. **First value is
+  the starting balance** draws a bridge, such as budget to actual.
 - Pivot values worked out from a partial period (a change from a partial
   week, a moving average or running total over one, last year's partial week)
   are flagged in italics with a dotted underline and say which period.
