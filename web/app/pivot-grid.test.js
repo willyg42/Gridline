@@ -13,13 +13,26 @@ function setUp(rowRule) {
 	return calls;
 }
 
-test("sorting by a total ranks the rows, saves the workbook and reloads the pivot", () => {
+test("sorting by a total ranks the rows here when every row is here, without asking Snowflake again", () => {
 	const calls = setUp(undefined);
+	const result = state.pivotResult;
 	sortPivotRows(1);
 	assert.deepEqual(state.pivot.rowRule, { measureIndex: 1, direction: "desc", limit: 0, operator: "", value: 0 });
-	assert.equal(state.pivotResult, null, "the old result is dropped while the new order loads");
-	assert.deepEqual(calls.map((call) => call[0]), ["persistWorkbook", "loadPivot"]);
+	assert.equal(state.pivotResult, result, "the rows here are put in the new order");
+	assert.deepEqual(calls.map((call) => call[0]), ["persistWorkbook", "render"]);
 	assert.deepEqual(state.pivot.rows, ["a"], "the rest of the pivot is unchanged");
+});
+
+test("a sort that must choose rows, or over rows cut off, reloads the pivot", () => {
+	let calls = setUp({ measureIndex: 0, direction: "desc", limit: 10, operator: "", value: 0 });
+	sortPivotRows(1);
+	assert.equal(state.pivotResult, null, "a Top 10 is chosen by Snowflake");
+	assert.deepEqual(calls.map((call) => call[0]), ["persistWorkbook", "loadPivot"]);
+	calls = setUp(undefined);
+	state.pivotResult = { leaf: { rows: [], truncated: true } };
+	sortPivotRows(1);
+	assert.equal(state.pivotResult, null, "rows cut off may rank above the ones here");
+	assert.deepEqual(calls.map((call) => call[0]), ["persistWorkbook", "loadPivot"]);
 });
 
 test("sorting the same total again flips it, and a third time clears the ranking", () => {
