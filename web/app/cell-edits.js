@@ -1,6 +1,6 @@
 // Changing cells: committing the formula bar, clearing a range, the shared edit
 // path that records history, undo and redo, and focusing the formula bar.
-import { applyFormatChanges, applyOverlayChanges, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
+import { applyFormatChanges, applyOverlayChanges, closedFormula, evaluateFormulaExpression, formulaDiagnostic, tokenizeFormula, translateFormula } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -125,7 +125,8 @@ export function commitFormulaToSelection() {
 }
 
 export function overlayFromInput(input, column, blankAsValue = true) {
-	const text = String(input ?? "");
+	// Parentheses left open are closed, as on Enter in a spreadsheet.
+	const text = String(input ?? "").startsWith("=") ? closedFormula(String(input), "cell") : String(input ?? "");
 	if (text.startsWith("=")) {
 		const diagnostic = formulaDiagnostic(text, "cell");
 		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });

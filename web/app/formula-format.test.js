@@ -64,3 +64,23 @@ test("a formula's first single-cell reference on this sheet", async () => {
 	assert.equal(firstReferencedCell('="B2"&C3')?.row, 3, "quoted text is not a reference");
 	assert.equal(firstReferencedCell("=1+2"), null);
 });
+
+test("money over money is a ratio; over a number or a count it stays money", async () => {
+	const { isMoneyFormat, isRatio } = await import("./formula-format.js");
+	for (const formula of ["=B2/C2", "=A2/GETPIVOTDATA(\"Sum of Target sales\",Pivot!A1,\"Region\",\"West\")", "=SUM(E:E)/SUM(F:F)", "=Pivot!B2/Pivot!C2", "='Q4 pack'!B2 / $C$2"]) assert.equal(isRatio(formula), true, formula);
+	for (const formula of ["=A2/12", "=SUM(E:E)/COUNT(E:E)", "=B2-C2", "=B2/C2*100", "=(B2-C2)/C2", "=B2/C2/D2", "=SUM(B2/C2)"]) assert.equal(isRatio(formula), false, formula);
+	assert.equal(isMoneyFormat({ numberFormat: "currency" }), true);
+	assert.equal(isMoneyFormat({ numberFormat: "custom", code: '"$"#,##0.0,,"M"' }), true, "money in millions");
+	assert.equal(isMoneyFormat({ numberFormat: "custom", code: '#,##0.0,,"M"' }), false, "a count in millions");
+	assert.equal(isMoneyFormat({ numberFormat: "number" }), false);
+});
+
+test("a total of cells starts from its range's first cell", async () => {
+	const { firstReferencedRangeStart } = await import("./formula-format.js");
+	assert.deepEqual(firstReferencedRangeStart("=SUM(A1:A9)"), { column: 0, row: 1 });
+	assert.deepEqual(firstReferencedRangeStart("=AVERAGE($B$2:$B$40)"), { column: 1, row: 2 });
+	assert.equal(firstReferencedRangeStart("=COUNT(A1:A9)"), null, "a count is a plain number");
+	assert.equal(firstReferencedRangeStart("=SUM(E:E)"), null, "a whole column reads as its column");
+	assert.equal(firstReferencedRangeStart("=B2+SUM(A1:A9)"), null, "it starts with a single cell");
+	assert.equal(firstReferencedRangeStart("=SUM(Targets!C2:C9)"), null, "another sheet's range is not this sheet's");
+});

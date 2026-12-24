@@ -331,6 +331,15 @@ tags.
 
 ### Fixed
 
+- Ctrl+Z and Ctrl+Y undo and redo a pivot value's format, name, Show values
+  as or On plan band changed in its settings, as from the toolbar. Opened from
+  the grid (right-click › Number format…), the settings go back to the grid
+  when done.
+- A formula on a pivot value in Millions or Thousands keeps that format
+  instead of a raw number, and `=SUM(A1:A9)` takes A1's format. Money divided
+  by money shows as a percentage (92.5%, not $0.92).
+- Entering a formula with parentheses still open closes them, and Enter after
+  `=SUM(Targets!C:C` no longer turns the reference into a function name.
 - A pivot variance within its on-plan band keeps its sign: a shortfall reads
   -$6,959,210.40, unmarked, not $6,959,210.40 as if it were a beat.
 - A pivot worksheet shows the toolbar's Number format menu and decimal

@@ -30,6 +30,18 @@ export function firstReferencedCell(expression) {
 	return { column: columnIndex(match[1]), row: Number(match[2]) };
 }
 
+// firstReferencedRangeStart is the first cell of the formula's first
+// reference on this sheet when that is a range of cells, as =SUM(A1:A9)
+// starts with A1; null otherwise. A total of cells reads as they do.
+export function firstReferencedRangeStart(expression) {
+	const source = String(expression || "");
+	if (!source.startsWith("=") || counting.test(source)) return null;
+	const plain = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length)).replace(/(?:'[^']*'|[A-Za-z_][\w.]*)!\$?[A-Za-z]{1,3}\$?\d*(?::\$?[A-Za-z]{1,3}\$?\d*)?/g, (text) => " ".repeat(text.length));
+	const match = /(?<![A-Za-z0-9_.$])\$?([A-Za-z]{1,3})\$?(\d+):\$?[A-Za-z]{1,3}\$?\d+(?![A-Za-z0-9_(])/.exec(plain);
+	if (!match || match.index !== /(?<![A-Za-z0-9_.$])\$?[A-Za-z]{1,3}(?:\$?\d+|:)/.exec(plain)?.index) return null;
+	return { column: columnIndex(match[1]), row: Number(match[2]) };
+}
+
 // A pivot sheet's cell (=Pivot!B2) or a GETPIVOTDATA formula takes the format
 // the pivot shows that value with, as a formula over a currency column does.
 const sheetName = String.raw`(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))`;
@@ -81,4 +93,34 @@ export function inheritedNumberFormat(expression, columns) {
 	if (!source.startsWith("=") || counting.test(source)) return "";
 	const type = columns?.[firstReferencedColumn(source)]?.type;
 	return inheritable.has(type) ? type : "";
+}
+
+// isMoneyFormat says whether a cell format shows money: currency, accounting,
+// or a custom code with a currency sign (Millions of money).
+export function isMoneyFormat(format) {
+	if (!format?.numberFormat) return false;
+	if (format.numberFormat === "currency" || format.numberFormat === "accounting") return true;
+	return format.numberFormat === "custom" && /[$\u00a3\u20ac\u00a5]/.test(String(format.code || ""));
+}
+
+// isRatio says whether a formula is one amount divided by another, as
+// =B2/C2, =A2/GETPIVOTDATA(…) or =SUM(E:E)/SUM(F:F): money over money is then
+// a ratio, not money. Dividing by a plain number or a count (=A2/12,
+// =SUM(E:E)/COUNT(E:E)) keeps the amount's format.
+const amount = String.raw`(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}\$?\d+|(?:GETPIVOTDATA|SUM|SUMIF|SUMIFS)\s*\(.*\)`;
+const ratioShape = new RegExp(String.raw`^=\s*(?:${amount})\s*/\s*(${amount})\s*$`, "i");
+export function isRatio(expression) {
+	const source = String(expression || "");
+	const match = ratioShape.exec(source);
+	if (!match) return false;
+	// One division at the top: no other operator outside parentheses and quotes.
+	let depth = 0;
+	let divisions = 0;
+	for (const character of source.slice(1).replace(/"[^"]*"/g, "")) {
+		if (character === "(") depth += 1;
+		else if (character === ")") depth -= 1;
+		else if (depth === 0 && character === "/") divisions += 1;
+		else if (depth === 0 && "+-*^&".includes(character)) return false;
+	}
+	return divisions === 1;
 }
