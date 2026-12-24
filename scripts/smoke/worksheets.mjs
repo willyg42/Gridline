@@ -119,7 +119,10 @@ export async function run(page, baseUrl) {
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker with Blank sheet");
 		await page.eval("$('blankSheetButton').click(); true");
-		await page.until("$('sourceSetup').hidden && $('connectedTableName').value === 'Blank sheet' && document.querySelectorAll('#gridHead th .column-label').length > 5", "a blank sheet's letter columns");
+		await page.until("$('sourceSetup').hidden && document.querySelectorAll('#gridHead th .column-label').length > 5", "a blank sheet's letter columns");
+		// It has no table to be named after: the heading reads as its tab does.
+		const named = await page.eval("({ heading: $('connectedTableName').value, tab: document.querySelector('#sheetTabs .sheet-tab.active').textContent })");
+		assert(named.heading === named.tab && /^Worksheet \d+$/.test(named.tab), `the heading is the tab's name: ${JSON.stringify(named)}`);
 		// The keyboard is on A1 straight away: typing starts an entry there.
 		await page.until("document.activeElement === $('gridWrap') && $('cellReference').value === 'A1'", "the keyboard on A1 of the new sheet");
 		const enter = (row, column, input) => page.eval(`(async () => {
@@ -154,11 +157,11 @@ export async function run(page, baseUrl) {
 		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
 		await page.reload();
 		await page.eval(helpers);
-		await page.until("$('connectedTableName').value === 'Blank sheet' && cellText(3, 1) === '215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
+		await page.until("/^Worksheet \\d+$/.test($('connectedTableName').value) && cellText(3, 1) === '215,000' && cellText(1, 0) === 'Avery'", "the blank sheet and its cells after a reload");
 		// Another worksheet reads the blank sheet's cells by its name.
 		await page.eval("$('renameSheetButton').click(); true");
 		await page.eval("$('sheetNameInput').value = 'Quotas'; $('sheetNameInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); true");
-		await page.until("[...$('sheetTabs').children].some((tab) => tab.textContent.includes('Quotas'))", "the blank sheet renamed Quotas");
+		await page.until("[...$('sheetTabs').children].some((tab) => tab.textContent.includes('Quotas')) && $('connectedTableName').value === 'Quotas'", "the blank sheet and its heading renamed Quotas");
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
 		await page.until("dataRows().length > 5 && cellText(1, 3) === 'Edited'", "worksheet 1 again");
 		await enter(8, 4, "=Quotas!B4*2");
@@ -170,7 +173,7 @@ export async function run(page, baseUrl) {
 		// A calculated column looks up in the sheet, and follows it when it changes.
 		const tab = (name) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(name)})).click(); true`);
 		await tab("Quotas");
-		await page.until("$('connectedTableName').value === 'Blank sheet'", "the Quotas sheet");
+		await page.until("$('connectedTableName').value === 'Quotas'", "the Quotas sheet");
 		await enter(0, 3, "Central");
 		await enter(0, 4, "500");
 		await enter(1, 3, "West");
@@ -186,14 +189,19 @@ export async function run(page, baseUrl) {
 		const quotas = "(() => { const key = document.querySelector('#gridHead [data-calculated-column-key]')?.dataset.calculatedColumnKey; return [...document.querySelectorAll('#gridBody tr')].map((tr) => [tr.querySelector('td[data-column=\"2\"]')?.textContent, tr.querySelector('td[data-column-key=\"' + key + '\"]')?.textContent]).filter(([region, quota]) => ['Central', 'Midwest', 'Northeast', 'Southeast', 'Southwest', 'West'].includes(region) && quota !== undefined); })()";
 		await page.until(`(${quotas}).length > 3 && (${quotas}).every(([region, quota]) => money(quota) === (region === 'Central' ? 500 : region === 'West' ? 700 : 0))`, "each row's quota looked up by its region");
 		await tab("Quotas");
-		await page.until("$('connectedTableName').value === 'Blank sheet'", "the Quotas sheet");
+		await page.until("$('connectedTableName').value === 'Quotas'", "the Quotas sheet");
 		await enter(0, 4, "900");
 		await tab("Worksheet 1");
 		await page.until(`(${quotas}).length > 3 && (${quotas}).some(([region]) => region === 'Central') && (${quotas}).every(([region, quota]) => region !== 'Central' || money(quota) === 900)`, "the changed quota read again");
 		await page.eval("(async () => { $('gridWrap').focus(); pressKey('z', { ctrlKey: true }); await wait(200); return true; })()");
 		await page.until("!document.querySelector('#gridHead [data-calculated-column-key]')", "the Quota column undone");
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Quotas')).click(); true");
-		await page.until("$('connectedTableName').value === 'Blank sheet'", "the Quotas sheet again");
+		await page.until("$('connectedTableName').value === 'Quotas'", "the Quotas sheet again");
+		// Renaming the heading of a blank sheet renames its tab too.
+		await page.eval("{ const box = $('connectedTableName'); box.focus(); box.value = 'Targets'; box.dispatchEvent(new Event('change', { bubbles: true })); box.blur(); } true");
+		await page.until("document.querySelector('#sheetTabs .sheet-tab.active')?.textContent === 'Targets'", "the tab renamed from the heading");
+		await page.eval("{ const box = $('connectedTableName'); box.focus(); box.value = 'Quotas'; box.dispatchEvent(new Event('change', { bubbles: true })); box.blur(); } true");
+		await page.until("document.querySelector('#sheetTabs .sheet-tab.active')?.textContent === 'Quotas'", "and back to Quotas");
 		await page.eval("$('deleteSheetButton').click(); true");
 		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");

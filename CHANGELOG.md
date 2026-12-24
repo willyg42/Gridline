@@ -205,6 +205,8 @@ tags.
 
 ### Fixed
 
+- A blank sheet's heading is its worksheet's name, instead of "Blank sheet"
+  beside a tab called Worksheet 2; renaming the heading renames the tab.
 - Opening the Pivot panel clears its field search, so the previous search no
   longer hides fields.
 - A pivot change too small to show at its precision reads as no change, such as

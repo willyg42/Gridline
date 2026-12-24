@@ -361,7 +361,8 @@ async function openBlankSheet() {
 	Object.assign(state, sourceChangeState({ source: blankSheetSource, columns: page.columns, selectedKeys: new Set(page.columns.map((column) => column.key)) }), { search: "", searchColumns: [], filters: [] });
 	state.calculatedColumnCache.clear();
 	const table = activeConnectedTable();
-	table.name = "Blank sheet";
+	// It has no table to be named after: the heading is the worksheet's name.
+	table.name = state.worksheetName || "Blank sheet";
 	actions.persistWorkbook();
 	elements.sourceSetup.hidden = true;
 	await actions.loadPage("", { pageIndex: 1, history: newCursorHistory() });

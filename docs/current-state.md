@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Blank sheet heading (`renameActiveWorksheet` in `web/app/worksheets.js`, `renderConnectedTableHeader`): a blank sheet's heading shows the worksheet's name, and a rename from either place updates both.
+
 - Column chart cap (`categoryLimitFor` in `web/app/chart-view.js`): bar and stacked bar charts draw up to 100 categories, as lines do, so a 53-week year is not cut at week 30.
 
 - Chart axis bounds (`axisMin`/`axisMax` in `web/chart-model.js`, `boundedAxis` in `web/app/chart-view.js`): bar, stacked bar and line charts keep a typed minimum and maximum for the left axis; marks beyond them are clamped to the plot. The secondary axis stays automatic.
