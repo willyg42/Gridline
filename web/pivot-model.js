@@ -217,9 +217,12 @@
 		// With the periods across the columns, a subtotal row reads its own
 		// subtotals and the grand total row (rowNode null) the column totals.
 		const grandRow = "\u001egrand";
+		// With the periods down the rows, the row-total column reads each row's total.
+		const rowTotalColumn = { key: "\u001erowtotal", path: [] };
 		const valueAt = (line, other, aggKey) => {
 			let source;
-			if (axis === "rows") source = matrix.cells.get(`${line.key}\u001f${other}`);
+			if (axis === "rows" && other === rowTotalColumn.key) source = matrix.rowTotals.get(line.key);
+			else if (axis === "rows") source = matrix.cells.get(`${line.key}\u001f${other}`);
 			else if (other === grandRow) source = matrix.columnTotals.get(line.key);
 			else source = matrix.cells.get(`${other}\u001f${line.key}`) ?? matrix.parentCells?.get(`${other}\u001f${line.key}`);
 			const value = Number(source?.[aggKey]);
@@ -238,7 +241,11 @@
 			const item = itemOf(line);
 			if (!item) return { reason: "Not a period" };
 			const series = seriesFor(line, other);
-			const total = (from, to) => series.filter((entry) => entry.item.start >= from && entry.item.start <= to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0);
+			// Past the cell limit a missing cell was not read: a figure that needs it is not given.
+			const unread = (entries) => Boolean(matrix.cutShort) && entries.some((entry) => valueAt(entry.line, other, aggKey) === null);
+			const cutReason = "The pivot stopped at its cell limit before these periods; raise the limit to see this";
+			const within = (from, to) => series.filter((entry) => entry.item.start >= from && entry.item.start <= to);
+			const total = (from, to) => within(from, to).reduce((sum, entry) => sum + (valueAt(entry.line, other, aggKey) ?? 0), 0);
 			if (kind === "priorYear" || kind === "diffFromPriorYear" || kind === "percentDiffFromPriorYear") {
 				const covered = earliest <= item.start - item.lastYear;
 				const before = series.find((entry) => entry.item.start === item.start - item.lastYear && entry.item.span === item.span);
@@ -254,14 +261,16 @@
 				const periods = Number(moving[1]);
 				const from = item.start - (periods - 1) * item.span;
 				if (earliest > from) return { reason: `The pivot has fewer than ${periods} periods up to this one` };
-				const values = series.filter((entry) => entry.item.span === item.span && entry.item.start >= from && entry.item.start <= item.start).map((entry) => valueAt(entry.line, other, aggKey)).filter((value) => value !== null);
+				const window = series.filter((entry) => entry.item.span === item.span && entry.item.start >= from && entry.item.start <= item.start);
+				if (unread(window)) return { reason: cutReason };
+				const values = window.map((entry) => valueAt(entry.line, other, aggKey)).filter((value) => value !== null);
 				const count = additive(aggKey) ? periods : values.length;
 				if (!count) return { reason: "No values in these periods" };
 				return { value: values.reduce((sum, value) => sum + value, 0) / count };
 			}
 			if (!additive(aggKey)) return { reason: "Running totals need a Sum or Count value" };
 			// A running total adds up every period of the pivot up to this one.
-			if (kind === "runningTotal") return { value: total(earliest, item.start) };
+			if (kind === "runningTotal") return unread(within(earliest, item.start)) ? { reason: cutReason } : { value: total(earliest, item.start) };
 			let from;
 			if (kind === "yearToDate") from = item.yearStart;
 			else if (kind === "quarterToDate") from = item.quarterStart;
@@ -270,9 +279,10 @@
 			// start a few days after the year does.
 			const reaches = item.unit === "day" ? earliest < from + item.span : earliest <= from;
 			if (!reaches) return { reason: kind === "trailingTwelveMonths" ? "The pivot has less than twelve months before this period" : "The pivot does not reach back to the start of the period" };
+			if (unread(within(from, item.start))) return { reason: cutReason };
 			return { value: total(from, item.start) };
 		};
-		return { axis, problem: "", compute };
+		return { axis, problem: "", compute, rowTotalColumn };
 	}
 
 	// varianceOf compares a value with a base. amount is the difference, or the difference as
@@ -392,7 +402,7 @@
 				const visit = (nodes) => nodes.forEach((node) => { nodeByKey.set(node.key, node); visit(node.children); });
 				visit(rows);
 			}
-			const column = columns.find((candidate) => candidate.key === columnKey);
+			const column = columnKey === series.rowTotalColumn?.key ? series.rowTotalColumn : columns.find((candidate) => candidate.key === columnKey);
 			const node = nodeByKey.get(rowKey);
 			if (!column || !node) return null;
 			const shown = series.compute(measure.showAs, node, column, aggregateKey(measure));
@@ -432,9 +442,14 @@
 			const value = total?.[key];
 			const kind = measure?.showAs;
 			if (!kind || kind === "normal") return value;
-			// As in the grid, a time value has a row total only with no column
-			// fields, when the total is the row's one value.
-			if (timeKinds.includes(kind)) return columnFields.length ? null : timeValue(measure, rowKey, columns[0]?.key);
+			// As in the grid, a time value's row total is the row's one value with
+			// no column fields; with them, and the periods down the rows, it is
+			// worked out from each row's own totals.
+			if (timeKinds.includes(kind)) {
+				if (!columnFields.length) return timeValue(measure, rowKey, columns[0]?.key);
+				series ??= buildTimeSeries(matrix, config?.fiscalStart || 1);
+				return series.axis === "rows" ? timeValue(measure, rowKey, series.rowTotalColumn.key) : null;
+			}
 			if (varianceKinds.includes(kind)) {
 				if (kind.endsWith("FromValue")) return varianceOf(kind, value, total?.[measure.compareTo])?.amount ?? null;
 				const before = kind.endsWith("PreviousRow") ? previousRow.get(rowKey) : null;
@@ -463,6 +478,9 @@
 			rowTotals,
 			columnTotals,
 			grandTotal: result?.grandTotal?.rows?.[0] || {},
+			// cutShort says the cells stopped at the cell limit: a cell that is not
+			// there may not have been read, rather than had no rows.
+			cutShort: Boolean(result?.leaf?.truncated),
 			aggregateKey,
 			labelFor,
 			shownValue,

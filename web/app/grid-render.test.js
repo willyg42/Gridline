@@ -172,6 +172,22 @@ test("nothing is drawn for pivot views or with no page", () => {
 	assert.equal(elements.head.children.length, 0);
 });
 
+test("a pivot worksheet with no fields yet keeps its prompt when the grid is drawn again", () => {
+	setUp();
+	const worksheets = state.worksheets;
+	const active = state.activeWorksheetId;
+	state.worksheets = [{ id: "p1", name: "Pivot", objects: [{ id: "t1", type: "connectedTable", source: "DB.S.T", pivotSheet: true }] }];
+	state.activeWorksheetId = "p1";
+	try {
+		elements.head.replaceChildren();
+		render.renderVirtualRows(true);
+		assert.equal(elements.head.children.length, 0, "the source rows are not drawn over the prompt, as a resize would");
+	} finally {
+		state.worksheets = worksheets;
+		state.activeWorksheetId = active;
+	}
+});
+
 test("drawing again without a change does nothing unless forced", () => {
 	setUp();
 	render.renderVirtualRows(true);
@@ -283,6 +299,21 @@ test("the header has a select-all corner, a heading per column and an add-column
 	assert.equal(find(headerOf(row, "name"), "column-label").title, "Name");
 	assert.equal(row.children.at(-1).classes.has("calculated-add-header"), true);
 	assert.equal(row.children.at(-1).children[0].textContent, "+ Add calculated column");
+});
+
+test("a column named by its own letter shows the letter once", () => {
+	setUp();
+	state.page.columns[0] = { key: "A", label: "A", type: "general", width: 100, sortable: false };
+	state.page.columns[1] = { ...state.page.columns[1], label: "C" };
+	state.availableColumns = [{ key: "A" }, { key: "name" }, { key: "state" }];
+	const row = headerCells();
+	const letter = headerOf(row, "A");
+	assert.equal(find(letter, "column-select-handle").textContent, "A");
+	assert.equal(find(letter, "column-label").textContent, "", "no second A beside the letter");
+	assert.ok(letter.className.includes("letter-only-heading"));
+	assert.equal(find(letter, "column-label").title, "A");
+	assert.equal(find(headerOf(row, "name"), "column-label").textContent, "C", "a column named after another letter keeps its name");
+	assert.equal(headerOf(row, "state").className.includes("letter-only-heading"), false);
 });
 
 test("the heading shows the sort arrow and the active filter", () => {

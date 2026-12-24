@@ -55,6 +55,16 @@ export async function run(page, baseUrl) {
 			await page.reload();
 			await page.eval(helpers);
 			await page.until(`$('matchingCount').textContent === ${JSON.stringify(text)}`, "the count remembered after a reload", 20000);
+			// A calculated column the filter does not read leaves the matching rows, and the count, as they are.
+			await page.eval("document.querySelector('.calculated-add-header button').click(); true");
+			await page.until("$('calculatedColumnDialog').open", "the add calculated column dialog");
+			await page.eval("(async () => { $('calculatedColumnName').value = 'Ticket'; const input = $('calculatedColumnFormula'); input.focus(); input.value = '=[Net sales] / [Transactions]'; fire(input, 'input'); await wait(120); $('calculatedColumnForm').requestSubmit(); return true; })()");
+			await page.until("!$('calculatedColumnDialog').open && document.querySelector('#gridHead [data-calculated-column-key]')", "the calculated column");
+			await page.until(`$('matchingCount').textContent === ${JSON.stringify(text)}`, "the count kept after adding a calculated column", 20000);
+			await page.eval("document.querySelector('#gridHead th [data-calculated-column-key]').closest('th').querySelector('.calculated-edit-button').click(); true");
+			await page.until("$('calculatedColumnDialog').open && !$('deleteCalculatedColumnButton').hidden", "the edit dialog");
+			await page.eval("$('deleteCalculatedColumnButton').click(); true");
+			await page.until("!$('calculatedColumnDialog').open && !document.querySelector('#gridHead [data-calculated-column-key]')", "the calculated column deleted");
 			// Adding a search changes the definition, so the old count must not stay on screen.
 			await page.eval("$('searchInput').value = 'Central'; fire($('searchInput'), 'input'); true");
 			await page.until("$('matchingCount').textContent === '—' && $('matchingCountButton').textContent === 'Count matches'", "the old count to be forgotten after the definition changed");

@@ -54,16 +54,33 @@ export function warehouseNote(warehouse, info) {
 	return ` It runs on ${[name, size && `(${size}${credits})`].filter(Boolean).join(" ")}.`;
 }
 
+// rowsInWords is a large row count as a person says it: 1.2 billion, 17.5 million.
+export function rowsInWords(count) {
+	if (count >= 1_000_000_000) return `${(count / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} billion`;
+	if (count >= 100_000_000) return `${Math.round(count / 1_000_000).toLocaleString("en-US")} million`;
+	if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1).replace(/\.0$/, "")} million`;
+	return Math.round(count).toLocaleString("en-US");
+}
+
 // scanConfirmation is the question to ask before `what` runs over a table of
 // `rows` rows, or null when no question is needed: the table is not large (or
 // its size is unknown), or the person already agreed to this read this session.
-export function scanConfirmation({ rows, what, approved, warehouse = "", info = null }) {
+// With a filter or search on (`narrowed`), it says how many rows match when
+// that is known (`matching`): the work is over those, though Snowflake may
+// read the whole table to find them.
+export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
-	const size = count >= 1_000_000_000 ? `${(count / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} billion` : `${Math.round(count / 1_000_000).toLocaleString("en-US")} million`;
+	// A total of the whole table, for comparing, leaves the filters aside.
+	if (what === "Totalling the whole table") narrowed = false;
+	const size = rowsInWords(count);
+	const matched = Number.isFinite(Number(matching)) && matching !== null ? Number(matching) : null;
+	const reads = !narrowed
+		? `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)} A filter or search narrows what it works over.`
+		: `${what} works over ${matched === null ? "the rows that match the filters and search" : `the ${rowsInWords(matched)} row${matched === 1 ? "" : "s"} that match the filters and search`}, which Snowflake finds by reading up to ${size} rows. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}`;
 	return {
-		title: "Read the whole table?",
-		text: `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)} A filter or search narrows it. Continue covers ${scanScope(what)} on this table until this tab is closed; they then run again by themselves when the data or the formulas change.`,
+		title: narrowed ? "Read the matching rows?" : "Read the whole table?",
+		text: `${reads} Continue covers ${scanScope(what)} on this table until this tab is closed; they then run again by themselves when the data or the formulas change.`,
 		confirm: "Continue",
 		what,
 	};

@@ -62,6 +62,24 @@ export async function run(page, baseUrl) {
 		await page.until(`/^\\$/.test(cellText(1, ${column})) && cellText(3, ${column}) === '-$5,000.00' && !cell(3, ${column}).classList.contains('format-color-red')`, "the source format to return");
 	});
 
+	await step("a format chosen for a whole column covers rows loaded later, and the next reload", async () => {
+		const accounting = `[...document.querySelectorAll('#gridBody td[data-column="${column}"]')].filter((td) => td.textContent).every((td) => /^(\\(?[\\d,]+\\)?|–)${pad}?$/.test(td.textContent))`;
+		await page.eval(`smokePick(1, ${column}); pressKey(' ', { ctrlKey: true }); true`);
+		await page.until(`document.querySelectorAll('#gridBody td.range-selected[data-column="${column}"]').length > 5`, "the whole column selected");
+		await choose("accounting");
+		await page.until(accounting, "every loaded row in Accounting");
+		// Rows far below were not loaded when the format was chosen.
+		await page.eval(`smokePick(1, ${column}); pressKey('ArrowDown', { ctrlKey: true }); true`);
+		await page.until(`!/Page 1 of/.test($('visibleRows').textContent) && ${accounting}`, "the last rows, loaded after, in Accounting too", 30000);
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 5 && ${accounting}`, "the column's format after a reload");
+		await page.eval(`smokePick(1, ${column}); pressKey(' ', { ctrlKey: true }); true`);
+		await page.until("$('formattingStatus').textContent.includes('Accounting')", "the toolbar names the column's format");
+		await page.eval("$('clearFormattingButton').click(); true");
+		await page.until(`/^\\$/.test(cellText(1, ${column}))`, "the source format back on the column");
+	});
+
 	await step("Ctrl+Shift with 1, 4 and 5 formats the selected cell, as in other spreadsheets", async () => {
 		await page.eval(`smokePick(2, ${column}); true`);
 		await page.press("4", { ctrl: true, shift: true });
@@ -334,6 +352,19 @@ export async function run(page, baseUrl) {
 			const expected = plain.slice(index - 3, index + 1).reduce((sum, [, value]) => sum + value, 0) / 4;
 			const shown = Number(moving[index][1].replace(/,/g, ""));
 			assert(Math.abs(shown - expected) <= 0.5, `${moving[index][0]}: ${moving[index][1]} should be ${expected}, rounded as the count is`);
+		}
+		// With Status across the columns, the Total column has the same weekly average.
+		await page.eval(`(async () => {
+			$('pivotButton').click(); await wait(50);
+			const field = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Status');
+			[...field.querySelectorAll('button')].find((b) => b.textContent === 'Column').click();
+			await wait(100); $('pivotGrandTotalColumn').checked = true; fire($('pivotGrandTotalColumn'), 'change'); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("document.querySelectorAll('#gridBody tr:not(.pivot-total-row) td.pivot-total-cell').length > 6 && document.querySelectorAll('#gridHead th').length > 4", "a Status column per week with a Total column");
+		const totals = await page.eval("[...document.querySelectorAll('#gridBody tr:not(.pivot-total-row)')].map((row) => [row.querySelector('td.pivot-total-cell').textContent, row.querySelector('td.pivot-total-cell').title])");
+		assert(/fewer than 4 periods/.test(totals[0][1]), `the first week's total says why it has none: ${JSON.stringify(totals[0])}`);
+		for (let index = 3; index < Math.min(totals.length, moving.length); index++) {
+			assert(Math.abs(Number(totals[index][0].replace(/,/g, "")) - Number(moving[index][1].replace(/,/g, ""))) <= 1, `week ${index + 1}'s Total is its moving average: ${totals[index][0]} vs ${moving[index][1]}`);
 		}
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
