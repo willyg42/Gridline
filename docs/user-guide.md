@@ -69,7 +69,10 @@ the source table.
   column into the middle of an open group adds it to the group, and dragging it
   away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
-  applies, **Matching rows** counts the rows it selects when you ask.
+  applies, **Matching rows** counts the rows it selects when you ask. A count
+  already made for the same search and filters comes back by itself after a
+  reload, or when you return to that filter, without running again (until the
+  app is restarted).
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
@@ -498,7 +501,10 @@ loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
 ## Pivots
 
 **Pivot** opens a new worksheet beside your data, with the same table, filters
-and calculated columns; the data worksheet is left as it was. A calculated column
+and calculated columns; the data worksheet is left as it was. Until you choose
+its first fields, the new worksheet asks for them instead of showing the table's
+rows; **Choose fields** opens the Pivot panel again if you closed it. **Remove
+pivot** takes the worksheet back to its rows. A calculated column
 is a pivot field like any other: group rows or columns by it, summarize it as a
 value, filter the pivot by it, and drill into it. (In the demo data, summaries
 of a calculated column that reads the order ID, which is different on every

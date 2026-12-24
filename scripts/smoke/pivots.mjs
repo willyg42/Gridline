@@ -513,6 +513,13 @@ export async function run(page, baseUrl) {
 		await page.eval("$('filterChips').textContent; true");
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("$('sheetTabs').children.length === 2 && !$('pivotPanel').hidden && $('sheetTabs').querySelector('.active').textContent.trim().startsWith('Pivot')", "a Pivot worksheet with its panel open");
+		// Before any field is chosen the new sheet asks for fields, not the table's rows,
+		// and keeps asking with the panel closed; its button opens the panel again.
+		await page.until("/Choose fields in the Pivot panel/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && dataRows().length === 0 && $('pivotBannerText').textContent === 'Pivot: no fields yet'", "a prompt for fields instead of rows");
+		await page.eval("$('closePivotButton').click(); true");
+		await page.until("$('pivotPanel').hidden && /Choose fields/.test(document.querySelector('#gridBody .pivot-pending')?.textContent || '') && $('sheetTabs').children.length === 2", "the prompt stays with the panel closed");
+		await page.eval("document.querySelector('#gridBody .pivot-pending button').click(); true");
+		await page.until("!$('pivotPanel').hidden && $('sheetTabs').children.length === 2", "Choose fields opens the panel on the same sheet");
 		await page.eval(`(async () => { ${"[...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click()"}; $('applyPivotButton').click(); return true; })()`);
 		await page.until("!$('pivotBanner').hidden && $('pivotBannerText').textContent.startsWith('Pivot: Region')", "the pivot on the new worksheet");
 		// The data worksheet is untouched: no pivot, its rows still there.

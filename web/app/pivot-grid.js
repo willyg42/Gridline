@@ -223,6 +223,7 @@ function labelCellFor(label, index, node, tabular, depth) {
 
 // pivotPendingText is what a pivot worksheet says while it has no pivot to show.
 export function pivotPendingText(status) {
+	if (status === "unbuilt") return { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" };
 	if (!status || status === "building") return { text: "Building the pivot table in Snowflake…", action: "" };
 	if (status === "cancelled") return { text: "The pivot table was not built: it was cancelled.", action: "Build it" };
 	return { text: `The pivot table could not be built: ${status}`, action: "Try again" };
@@ -230,8 +231,8 @@ export function pivotPendingText(status) {
 
 // renderPivotPending fills the grid while a pivot builds, or after it was
 // cancelled or failed, with a way to build it again.
-export function renderPivotPending() {
-	const { text, action } = pivotPendingText(state.pivotStatus);
+export function renderPivotPending(status = state.pivotStatus) {
+	const { text, action } = pivotPendingText(status);
 	elements.head.replaceChildren();
 	const row = document.createElement("tr");
 	const cell = document.createElement("td");
@@ -244,14 +245,16 @@ export function renderPivotPending() {
 		button.type = "button";
 		button.className = "button";
 		button.textContent = action;
-		button.addEventListener("click", () => actions.loadPivot());
+		// A sheet with no fields yet opens the panel; otherwise the pivot is built again.
+		button.addEventListener("click", () => status === "unbuilt" ? elements.pivotButton.click() : actions.loadPivot());
 		cell.append(button);
 	}
 	row.append(cell);
 	elements.body.replaceChildren(row);
 	describeGrid({ rows: 0, columns: 1, readOnly: true });
-	elements.pivotBannerText.textContent = state.pivotStatus === "building" || !state.pivotStatus ? "Pivot: building…" : "Pivot: not built";
-	elements.visibleRows.textContent = state.pivotStatus === "building" || !state.pivotStatus ? "Building pivot…" : "";
+	const building = status !== "unbuilt" && (status === "building" || !status);
+	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
+	elements.visibleRows.textContent = building ? "Building pivot…" : "";
 	elements.pivotButton.classList.add("active");
 }
 

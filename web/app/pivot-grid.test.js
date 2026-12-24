@@ -40,6 +40,7 @@ test("a header with no value to rank is ignored", () => {
 test("a pivot with no result says it is building, or why it is not there, with a way to build it", () => {
 	assert.deepEqual(pivotPendingText("building"), { text: "Building the pivot table in Snowflake…", action: "" });
 	assert.deepEqual(pivotPendingText(""), pivotPendingText("building"));
+	assert.deepEqual(pivotPendingText("unbuilt"), { text: "Choose fields in the Pivot panel to build the pivot table: a field to group the rows by, and a value to add up.", action: "Choose fields" }, "a sheet made for a pivot, before its first fields");
 	assert.equal(pivotPendingText("cancelled").action, "Build it");
 	const failed = pivotPendingText("Warehouse is suspended");
 	assert.match(failed.text, /could not be built: Warehouse is suspended/);

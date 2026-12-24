@@ -19,7 +19,8 @@ test("a warehouse question is timed and reported, and its response passed on unt
 	seen.length = 0;
 	await observedFetch(async () => response({}, false), "/api/v1/matching-count", {});
 	await observedFetch(async () => response({ rows: [] }), "/api/v1/query-sessions/s1/pages", {});
+	await observedFetch(async () => response({ rows: 0, found: false }), "/api/v1/matching-count", {});
 	await new Promise((resolve) => setTimeout(resolve, 0));
-	assert.deepEqual(seen, [], "failed questions and row reads are not listed");
+	assert.deepEqual(seen, [], "failed questions, row reads and cache looks that found nothing are not listed");
 	questionHooks.onQuestion = null;
 });

@@ -383,7 +383,8 @@ happen. Anything else is a finding.
   cell shows `#NAME?`. Reload and the names are still there.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
-  an exact filtered count, clearly labelled as such.
+  an exact filtered count, clearly labelled as such. Reload the page: the same
+  count is shown again without clicking, and Query history lists no new count.
   A Net sales greater than 35000 condition reads *Net sales Greater than
   $35,000* on its chip.
 - Search (Ctrl+K) shows a loading state, marks matching text in the cells of
@@ -463,6 +464,11 @@ happen. Anything else is a finding.
   quarter's first and last day.
 
 ### 4.6 Pivots and charts
+
+- Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
+  fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
+  no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
+  the panel on the same worksheet. Remove pivot after a build: the rows return.
 
 - Rows Business date by Week, Sum of Net sales shown as % difference from the
   previous row: the first and last weeks (row 1 and the week of Oct 26, 2026

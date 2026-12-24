@@ -125,11 +125,34 @@ export function renderMatchingCount() {
 	elements.matchingMetric.hidden = !display.visible;
 	elements.datasetMetrics.classList.toggle("with-matching", display.visible);
 	if (!display.visible) return;
+	if (current.status === "idle") lookUpCountedMatches();
 	elements.matchingCount.textContent = display.text;
 	elements.matchingCount.title = display.title;
 	elements.matchingDetail.textContent = display.detail;
 	elements.matchingCountButton.textContent = display.button;
 	setUnavailable(elements.matchingCountButton, display.buttonDisabled ? "Counting in Snowflake…" : "");
+}
+
+// lookUpCountedMatches shows a count this server already holds for the current
+// search and filters, as after a reload: it asks the server's cache only, never
+// Snowflake, once for each definition, and says nothing when there is none.
+let lookedUp = "";
+function lookUpCountedMatches() {
+	if (!state.source || !matchingFiltered() || state.unique) return;
+	const key = matchingKey();
+	if (lookedUp === key) return;
+	lookedUp = key;
+	api("/api/v1/matching-count", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ ...matchingDefinition(), cachedOnly: true }),
+		fallbackMessage: "Matching count failed",
+	}).then((result) => {
+		if (result?.found !== true || key !== matchingKey() || currentMatching().status !== "idle") return;
+		state.matchingCount = { key, status: "ready", rows: result.rows, cached: true, elapsedMs: result.elapsedMs };
+		renderMatchingCount();
+		renderPagination();
+	}, () => {});
 }
 
 // loadMatchingCount asks Snowflake how many rows the current search and
