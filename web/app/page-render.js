@@ -1,5 +1,6 @@
 // Whole-page render: the connected table header, the grid in its detail
 // or pivot form, the row count, query stats and side panels.
+import { renderViewsMenu } from "./saved-views.js";
 import { applyOutlineDepth } from "./row-density.js";
 import { renderBlankSheetControls } from "./blank-sheet.js";
 import { elements } from "./elements.js";
@@ -78,6 +79,7 @@ export function render() {
 	state.formulaValueCache.clear();
 	renderConnectedTableHeader();
 	renderBlankSheetControls();
+	renderViewsMenu();
 	elements.grid.setAttribute?.("aria-label", elements.connectedTableName?.value || "Data grid");
 	renderMatchingCount();
 	renderUniqueRowsButton();

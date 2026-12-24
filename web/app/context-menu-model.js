@@ -42,7 +42,7 @@ export function contextMenuItems(context) {
 	if (kind === "cell") {
 		const filter = calculated || context.edited ? [] : [item("filter-value", context.blank ? "Filter to blank cells" : "Filter by this value", context.filtersFull ? "The table has as many filters as it can take" : when(context.alreadyFiltered, "Already filtered to this value"))];
 		const layout = [hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])];
-		const note = [item("note-edit", context.note ? "Edit note…" : "New note…"), ...(context.note ? [item("note-delete", "Delete note")] : [])];
+		const note = [item("note-edit", context.note ? "Edit note…" : "New note…"), ...(context.note ? [item("note-delete", "Delete note")] : []), ...(context.hasNotes ? [item("note-list", "All notes…")] : [])];
 		const trace = [
 			...(context.formula ? [item("trace-precedents", "Trace precedents")] : []),
 			item("trace-dependents", "Trace dependents"),

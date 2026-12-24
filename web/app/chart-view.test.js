@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
-	defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, legendItems, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
+	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 } from "./chart-view.js";
 
@@ -52,6 +52,9 @@ test("a missing or non-numeric value is a dash", () => {
 test("a chart is titled by its own title, or by its value and rows", () => {
 	assert.equal(chartTitleText({ title: "Sales" }, "Sum of Net sales", ["Region"]), "Sales");
 	assert.equal(chartTitleText({ title: "" }, "Sum of Net sales", ["Region", "Status"]), "Sum of Net sales by Region and Status");
+	assert.equal(chartTitleText({}, ["Sum of Net sales", "Count of Rows"], ["Business date (day)"]), "Sum of Net sales and Count of Rows by Business date (day)", "a value it also plots is named");
+	assert.equal(chartTitleText({}, ["A", "B", "C"], ["Region"]), "A, B and C by Region");
+	assert.equal(chartTitleText({}, ["A", "A"], ["Region"]), "A by Region", "a label named twice once");
 });
 
 test("a mark drills into its row values then its column values", () => {
@@ -448,6 +451,8 @@ test("a named number format shows in chart values, without the alignment padding
 test("a line, area or column chart shows a year of weeks; rows and slices stay readable at thirty", () => {
 	for (const type of ["line", "area", "bar", "stacked_bar"]) assert.ok(categoryLimitFor(type) >= 53, type);
 	for (const type of ["horizontal_bar", "pie", "donut", undefined]) assert.equal(categoryLimitFor(type), maximumChartCategories, String(type));
+	for (const type of ["line", "area"]) assert.ok(categoryLimitFor(type) >= 366, `${type} draws a year of days`);
+	assert.equal(categoryLimitFor("bar"), 100, "bars stop at 100");
 	const weeks = data({ categories: Array.from({ length: 53 }, (_, index) => ({ label: `Week ${index + 1}`, path: [] })), series: [{ label: "Net sales", path: [], values: Array.from({ length: 53 }, (_, index) => 700 + index) }] });
 	const scale = cartesianScale(size, weeks);
 	const marks = barMarks(weeks, scale);
@@ -459,8 +464,25 @@ test("a line, area or column chart shows a year of weeks; rows and slices stay r
 test("a legend that wraps pushes the plot down a line per row", () => {
 	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
 	const scale = cartesianScale(size, many);
-	assert.equal(scale.plot.top, 14 + 18 * 3, "eight long names wrap to three rows");
+	assert.equal(scale.plot.top, 14 + 18 * 2, "eight long names take two rows at most, however many there are");
 	assert.equal(cartesianScale(size, data()).plot.top, 32, "one row as before");
+});
+
+test("a legend that does not fit in two lines counts the rest in a last entry", () => {
+	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
+	const { shown, hidden, rows } = legendLayout(many, 480);
+	assert.equal(rows, 2);
+	assert.ok(shown.length >= 4 && hidden.length >= 1 && shown.length + hidden.length === 8, `${shown.length} shown, ${hidden.length} counted`);
+	assert.deepEqual(hidden.map((item) => item.label), many.series.slice(shown.length).map((item) => item.label), "the rest in order");
+	const few = legendLayout(data(), 480);
+	assert.equal(few.hidden.length, 0, "a short legend shows every entry");
+	assert.equal(legendLayout(many, 2400).hidden.length, 0, "a wide card has room for all of them");
+});
+
+test("a pie sits below its legend", () => {
+	const pie = data({ config: { type: "pie", showLegend: true }, categories: Array.from({ length: 12 }, (_, index) => ({ label: `Restaurant number ${index}`, path: [] })), totals: Array.from({ length: 12 }, () => 5), series: [{ label: "Sum", path: [], values: Array.from({ length: 12 }, () => 5) }] });
+	const layout = pieSlices(pie, size);
+	assert.ok(layout.cy - layout.radius >= 6 + 18 * 2 - 1, `the pie's top (${layout.cy - layout.radius}) is below two legend rows`);
 });
 
 test("data labels read as the pivot's cells do, with the same decimals across a series", () => {
@@ -488,4 +510,72 @@ test("a vertical axis set by hand starts and ends where it is told, with round s
 	const bars = cartesianScale(size, data({ config: { type: "bar", showLegend: false, axisMin: 15 } }));
 	const marks = barMarks(data({ config: { type: "bar", showLegend: false, axisMin: 15 } }), bars);
 	assert.ok(marks.every((mark) => mark.y + mark.height <= bars.plot.top + bars.plotHeight + 1), "bars stand on the minimum, inside the plot");
+});
+
+
+test("a waterfall steps from each row's total to the next and ends on a Total bar", () => {
+	const currency = { format: "currency", decimals: null };
+	const bridge = data({ config: { type: "waterfall", showLegend: true, showLabels: true }, measure: currency, categories: [{ label: "Price", path: [{ dimension: "driver", value: "Price" }] }, { label: "Volume", path: [] }, { label: "Mix", path: [] }, { label: "Blank", path: [] }], totals: [500, -200, 100, null] });
+	const waterfall = waterfallData(bridge);
+	assert.deepEqual(waterfall.steps.map((step) => [step.kind, step.from, step.to]), [["increase", 0, 500], ["decrease", 500, 300], ["increase", 300, 400], ["total", 0, 400]], "a row with no value is skipped");
+	assert.equal(waterfall.categories.at(-1).label, "Total");
+	assert.deepEqual(waterfall.series[0].values, [500, -200, 100, null, 400]);
+	const scale = cartesianScale(size, waterfall);
+	assert.equal(scale.minimum, 0);
+	assert.ok(scale.maximum >= 500, "the axis reaches the highest running total");
+	const { marks, connectors } = waterfallMarks(waterfall, scale);
+	assert.equal(marks.length, 4);
+	const [up, down] = marks;
+	assert.equal(Math.round(up.y + up.height), Math.round(scale.baseline), "the first rise stands on zero");
+	assert.equal(Math.round(down.y), Math.round(scale.yFor(500)), "a fall hangs from where the last bar ended");
+	assert.equal(Math.round(down.y + down.height), Math.round(scale.yFor(300)));
+	assert.ok(down.label.y > down.y + down.height, "a fall's label sits below it");
+	assert.ok(up.label.y < up.y, "a rise's label sits above it");
+	assert.equal(connectors.length, 3, "a connector between each pair of bars");
+	assert.equal(Math.round(connectors[0].y), Math.round(scale.yFor(500)));
+	assert.equal(marks.at(-1).color, "var(--series-1)");
+	assert.equal(up.color, "var(--positive)");
+	assert.equal(down.color, "var(--negative)");
+	assert.equal(waterfallLabelText(down, currency), "\u2212$200");
+	assert.equal(waterfallLabelText(up, currency), "+$500");
+	assert.equal(waterfallLabelText(marks.at(-1), currency), "$400");
+	assert.equal(waterfallTitle(waterfall, down), "Volume · Decrease: \u2212$200.00 (running total $300.00)");
+	assert.equal(waterfallTitle(waterfall, marks.at(-1)), "Total: $400.00");
+	assert.deepEqual(legendItems(waterfall).map((item) => item.label), ["Increase", "Decrease", "Total"], "the legend says what the colours mean");
+	assert.equal(legendVisible(waterfall), true, "even with one series");
+});
+
+test("a waterfall may start from a balance, as a bridge from budget to actual", () => {
+	const bridge = data({ config: { type: "waterfall", showLegend: true, waterfallStart: true }, categories: [{ label: "Budget", path: [] }, { label: "Price", path: [] }, { label: "Volume", path: [] }], totals: [1000, 150, -400] });
+	const waterfall = waterfallData(bridge);
+	assert.deepEqual(waterfall.steps.map((step) => [step.kind, step.from, step.to]), [["start", 0, 1000], ["increase", 1000, 1150], ["decrease", 1150, 750], ["total", 0, 750]]);
+	assert.equal(waterfallTitle(waterfall, waterfall.steps[0]), "Budget · Start: 1,000.00");
+	assert.deepEqual(legendItems(waterfall).map((item) => item.label), ["Increase", "Decrease", "Total"], "the start shares the Total colour");
+	const falling = waterfallData(data({ config: { type: "waterfall", showLabels: true }, categories: [{ label: "A", path: [] }], totals: [-50] }));
+	const marks = waterfallMarks(falling, cartesianScale(size, falling)).marks;
+	assert.ok(marks[1].label.y > marks[1].y + marks[1].height, "a negative total's label sits below it");
+});
+
+test("a waterfall always names its Total, even when other names give way for room", () => {
+	const categories = Array.from({ length: 13 }, (_, index) => ({ label: `Store ${index + 1}`, path: [] }));
+	const waterfall = waterfallData(data({ config: { type: "waterfall" }, categories, totals: categories.map(() => 10) }));
+	const scale = cartesianScale({ width: 400, height: 300 }, waterfall);
+	const labels = waterfallCategoryLabels(waterfall, scale);
+	assert.equal(labels.at(-1).text, "Total");
+	assert.ok(labels.length < waterfall.categories.length, "some names give way");
+	assert.ok(labels.slice(0, -1).every((label) => labels.at(-1).x - label.x >= 60), "none crowds the Total");
+});
+
+test("a line's markers are left out where its points sit closer than a marker", () => {
+	const scale = { width: 560, plot: { left: 48, right: 12 } };
+	const days = { categories: Array.from({ length: 365 }, (_, index) => ({ label: String(index) })) };
+	const months = { categories: Array.from({ length: 12 }, (_, index) => ({ label: String(index) })) };
+	assert.equal(denseMarkers(scale, days), true);
+	assert.equal(denseMarkers(scale, months), false);
+	assert.equal(denseMarkers(scale, { categories: [{ label: "one" }] }), false);
+});
+
+test("axis ticks close together get the decimals that tell them apart", () => {
+	const texts = axisTickTexts([3380000, 3390000, 3400000, 3410000], { function: "count" });
+	assert.equal(new Set(texts).size, 4, texts.join(" "));
 });

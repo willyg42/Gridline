@@ -365,6 +365,57 @@ export async function run(page, baseUrl) {
 		await page.eval("$('noteDeleteButton').click(); true");
 		await page.until(`!$('noteDialog').open && !${noted}?.classList.contains('has-note')`, "the note deleted");
 	});
+
+	await step("notes name an owner and a status, and the notes list filters, goes to and closes them", async () => {
+		const cellAt = (row, column) => `document.querySelector('#gridBody td[data-row="${row}"][data-column="${column}"]')`;
+		const write = async (row, column, text, owner, status = "open") => {
+			await page.eval(`smokePick(${row}, ${column}); pressKey('F2', { shiftKey: true }); true`);
+			await page.until("$('noteDialog').open && $('noteText').value === ''", `the editor on row ${row + 1}`);
+			await page.eval(`(() => { $('noteText').value = ${JSON.stringify(text)}; $('noteOwner').value = ${JSON.stringify(owner)}; $('noteStatus').value = '${status}'; $('noteForm').requestSubmit(); return true; })()`);
+			await page.until(`!$('noteDialog').open && ${cellAt(row, column)}?.classList.contains('has-note')`, `the note on row ${row + 1}`);
+		};
+		await write(3, 2, "Call the DM about the refund", "Priya");
+		await write(5, 4, "Recount the stock", "Sam", "done");
+		await write(7, 4, "No owner yet", "");
+		assert(await page.eval(`${cellAt(5, 4)}.classList.contains('note-done') && !${cellAt(3, 2)}.classList.contains('note-done')`), "a done note's corner differs from an open one's");
+		assert(await page.eval(`${cellAt(3, 2)}.getAttribute('aria-description') === 'Note: Call the DM about the refund (Priya · Open)'`), "the owner and status are read out with the cell");
+		await page.eval(`${cellAt(3, 2)}.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); true`);
+		await page.until("!$('notePopover').hidden && $('notePopover').querySelector('.note-popover-meta')?.textContent === 'Priya · Open'", "the owner and status under the note on hover");
+		await page.eval(`${cellAt(3, 2)}.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); true`);
+		// The owner already used is offered when typing the next one.
+		await page.eval("smokePick(9, 2); pressKey('F2', { shiftKey: true }); true");
+		await page.until("$('noteDialog').open", "the editor again");
+		assert(await page.eval("[...$('noteOwnerOptions').options].map((option) => option.value).join(',') === 'Priya,Sam'"), "owners named before are offered");
+		await page.eval("$('noteListOpenButton').click(); true");
+		await page.until("!$('noteDialog').open && $('noteListDialog').open", "All notes… from the editor");
+		const rows = "[...$('noteListRows').children].map((tr) => [...tr.children].slice(0, 5).map((td) => td.textContent).join('|'))";
+		await page.until(`${rows}.length === 2`, "the open notes listed");
+		const open = await page.eval(rows);
+		assert(open.some((row) => row.endsWith("|Call the DM about the refund|Priya|Open")) && open.some((row) => row.endsWith("|No owner yet|—|Open")), `the open notes with their columns: ${open.join(" / ")}`);
+		assert(open.some((row) => row.startsWith("C4|")), `the note's cell named: ${open.join(" / ")}`);
+		assert(/2 open notes and 1 done/.test(await page.eval("$('noteListSummary').textContent")), "the count of open and done notes");
+		await page.eval("$('noteListStatus').value = 'all'; $('noteListStatus').dispatchEvent(new Event('change')); $('noteListOwner').value = 'Sam'; $('noteListOwner').dispatchEvent(new Event('change')); true");
+		await page.until(`${rows}.length === 1 && ${rows}[0].endsWith('|Recount the stock|Sam|Done')`, "Sam's notes, done included");
+		await page.eval("$('noteListOwner').value = 'Priya'; $('noteListOwner').dispatchEvent(new Event('change')); true");
+		await page.until(`${rows}.length === 1 && ${rows}[0].includes('Call the DM')`, "Priya's note");
+		await page.eval("$('noteListRows').querySelector('.note-list-toggle').click(); true");
+		await page.until(`${rows}[0].endsWith('|Done') && ${cellAt(3, 2)}.classList.contains('note-done') && /Note marked done/.test($('toast').textContent)`, "Mark done from the list");
+		await page.eval("$('noteListRows').querySelector('.note-list-go').click(); true");
+		await page.until(`!$('noteListDialog').open && ${cellAt(3, 2)}.classList.contains('active-cell')`, "Go to selects the note's cell");
+		await page.eval("$('gridWrap').focus(); pressKey('z', { ctrlKey: true }); true");
+		await page.until(`!${cellAt(3, 2)}.classList.contains('note-done')`, "Ctrl+Z reopens it");
+		// Kept with the workbook, owner and status included.
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until(`dataRows().length > 7 && ${cellAt(5, 4)}?.classList.contains('note-done')`, "the notes after a reload");
+		for (const [row, column] of [[3, 2], [5, 4], [7, 4]]) {
+			await page.eval(`smokePick(${row}, ${column}); true`);
+			await page.eval("$('gridWrap').focus(); true");
+			await page.eval(`(async () => { (await import('/app/cell-notes.js')).deleteActiveNote(); return true; })()`);
+			await page.until(`!${cellAt(row, column)}?.classList.contains('has-note')`, `the note on row ${row + 1} removed`);
+		}
+	});
 }
 
 runFeature(import.meta.url, { name, run });

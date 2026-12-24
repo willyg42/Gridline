@@ -1,6 +1,6 @@
 // Smoke test: pivots: building, rolling up, filtering, ranking and drilling through.
 // Run on its own with: node scripts/smoke/pivots.mjs
-import { assert, fresh, pivotUi, runFeature, step } from "./harness.mjs";
+import { assert, fresh, helpers, pivotUi, runFeature, step } from "./harness.mjs";
 
 export const name = "pivots";
 
@@ -409,7 +409,7 @@ export async function run(page, baseUrl) {
 			const picked = document.querySelectorAll('#gridBody td.range-selected').length;
 			const summary = $('selectionSummary').textContent;
 			// The formula bar shows the active pivot cell, and can't be typed into.
-			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly };
+			const bar = { value: $('formulaValue').value, readOnly: $('formulaValue').readOnly, shown: $('formulaValue').getBoundingClientRect().height > 0, reference: $('cellReference').value };
 			const data = new DataTransfer();
 			const copy = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data });
 			$('gridWrap').dispatchEvent(copy);
@@ -417,6 +417,7 @@ export async function run(page, baseUrl) {
 			return { picked, summary, bar, copied: data.getData('text/plain'), shown: [values[0].textContent, values[1].textContent], second, sum: first + second };
 		})()`);
 		assert(seen.bar.readOnly && seen.bar.value === String(Number(seen.second.toPrecision(15))), `the formula bar shows the active value, read-only: ${JSON.stringify(seen.bar)} (${seen.second})`);
+		assert(seen.bar.shown && /^[A-Z]+2:[A-Z]+3$/.test(seen.bar.reference), `the formula bar is on screen and the name box names the block from its headings: ${JSON.stringify(seen.bar)}`);
 		assert(seen.picked === 2, `two cells picked: ${JSON.stringify(seen)}`);
 		assert(seen.summary.startsWith("Count 2") && seen.summary.includes(`Sum ${seen.sum.toLocaleString("en-US")}`), `the status bar adds them up: ${seen.summary} (${seen.sum})`);
 		assert(seen.copied === seen.shown.join("\n"), `the copy is the cells as shown: ${JSON.stringify(seen.copied)}`);
@@ -607,10 +608,10 @@ export async function run(page, baseUrl) {
 			return true;
 		})()`);
 		const values = await page.eval(pivotUi.measures);
-		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "count:,sum:net_sales,count:status", `a number is summed and a text field counted: ${JSON.stringify(values)}`);
+		assert(values.map((value) => `${value.fn}:${value.column}`).join() === "sum:net_sales,count:status", `the first value takes the starting count's place; a number is summed and a text field counted: ${JSON.stringify(values)}`);
 		// Name the sum in its settings; the name replaces "Sum of Net sales" everywhere.
 		await page.eval(`(async () => {
-			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[1].click(); await wait(50);
+			document.querySelectorAll('#pivotMeasures .pivot-measure-settings')[0].click(); await wait(50);
 			$('pivotValueName').value = 'Revenue'; fire($('pivotValueName'), 'input');
 			$('pivotValueDone').click(); await wait(50);
 			$('applyPivotButton').click(); return true;
@@ -620,7 +621,7 @@ export async function run(page, baseUrl) {
 		assert(heads.some((text) => /^Count of Status/.test(text)) && !heads.some((text) => /Sum of Net sales/.test(text)), `the name replaces the default heading: ${heads}`);
 		assert(await page.eval("$('pivotValueName').placeholder") === "Sum of Net sales", "the name box shows the default name until one is typed");
 		// The workbook is saved a moment after a change.
-		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["","Revenue",""]')`, "the name saved with the workbook");
+		await page.until(`window.GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((text) => JSON.stringify(JSON.parse(text).worksheets.flatMap((sheet) => sheet.objects).find((object) => object.view?.pivot?.measures?.length)?.view.pivot.measures.map((measure) => measure.name || '')) === '["Revenue",""]')`, "the name saved with the workbook");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});
@@ -754,6 +755,8 @@ export async function run(page, baseUrl) {
 		await page.eval(`(async () => {
 			$('pivotButton').click(); await pivotReady();
 			${pivotUi.field("Region", "Row")}; ${pivotUi.field("Status", "Column")};
+			// A count given a format of its own was chosen, so the value added next goes beside it.
+			await ${pivotUi.setMeasure(0, "count", "", "number", 0)};
 			$('addPivotMeasureButton').click();
 			await ${pivotUi.setMeasure(1, "sum", "", "currency", 1)};
 			$('pivotSortMeasure').value = '1'; fire($('pivotSortMeasure'), 'change');
@@ -859,6 +862,59 @@ export async function run(page, baseUrl) {
 		await page.eval("$('pivotRelink').click(); true");
 		await page.until(onPivotSheet("Southeast", "$('followBar').hidden"), "the pivot worksheet to follow Worksheet 1's search again");
 		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+	});
+
+	await step("a summary sheet reads a pivot's cells by their address, =Pivot!B2", async () => {
+		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Worksheet 1')).click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 3", "the data worksheet");
+		await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+		await page.until("$('searchInput').value === '' && dataRows().length > 3 && new Set(dataRows().map((tr) => tr.children[3]?.textContent)).size > 1", "every region again");
+		const tabsBefore = await page.eval("$('sheetTabs').children.length");
+		await page.eval("$('pivotButton').click(); true");
+		await page.until(`$('sheetTabs').children.length === ${tabsBefore + 1} && dataRows().length > 3`, "a new pivot worksheet");
+		await page.eval("$('pivotPanel').hidden && $('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden && $('pivotFields').querySelectorAll('.pivot-field').length > 3", "the pivot panel");
+		await page.eval(`(async () => {
+			await wait(200);
+			${pivotUi.field("Region", "Row")};
+			const sales = [...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Net sales').querySelector('input');
+			if (!sales.checked) sales.click();
+			await wait(50); $('applyPivotButton').click(); return true;
+		})()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6 && /Net sales/.test($('gridHead').textContent)", "a pivot of net sales by region");
+		const pivot = await page.eval("({ name: $('sheetTabs').lastElementChild.textContent.trim(), first: Number(document.querySelector('#gridBody td.pivot-value').dataset.value), firstLabel: document.querySelector('#gridBody td:not(.row-number)').getAttribute('aria-label') || document.querySelector('#gridBody td:not(.row-number)').textContent.trim(), heading: $('gridHead').querySelectorAll('tr').length })");
+		// A blank sheet beside it.
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.querySelectorAll('#gridHead th .column-label').length > 5 && document.activeElement === $('gridWrap') && $('cellReference').value === 'A1' && !$('formulaValue').readOnly", "a blank sheet, ready to type into");
+		const quoted = `'${pivot.name.replaceAll("'", "''")}'`;
+		const enter = (row, column, input) => page.eval(`(async () => {
+			smokePick(${row}, ${column}); await wait(80);
+			const bar = $('formulaValue'); bar.focus(); bar.value = ${JSON.stringify(input)};
+			bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await wait(80); return true;
+		})()`);
+		const row = pivot.heading + 1;
+		await enter(0, 0, `=${quoted}!B${row}`);
+		await enter(1, 0, `=${quoted}!A${row}`);
+		await enter(2, 0, `=COUNT(${quoted}!B:B)`);
+		const number = (text) => Number(String(text).replace(/[^\d.-]/g, ""));
+		await page.until(`cellText(0, 0) !== '' && cellText(1, 0) === ${JSON.stringify(pivot.firstLabel)}`, "the pivot's first value and label read from the summary sheet");
+		const read = await page.eval("({ value: cellText(0, 0), count: cellText(2, 0) })");
+		assert(Math.abs(number(read.value) - pivot.first) < 1, `=${pivot.name}!B${row} is the pivot's first value: ${read.value} (${pivot.first})`);
+		assert(number(read.count) >= 7, `COUNT over the pivot's value column counts its values and total: ${read.count}`);
+		// After a reload the pivot has not been drawn: #N/A until its sheet is opened.
+		await page.eval("(async () => { await (await import('/app/workbook-persistence.js')).workbookWritten(); return true; })()");
+		await page.reload();
+		await page.eval(helpers);
+		await page.until("document.querySelectorAll('#gridHead th .column-label').length > 5 && cellText(1, 0) !== null", "the summary sheet after a reload");
+		await page.until("cellText(0, 0) === '#N/A'", "#N/A before the pivot is drawn");
+		const open = (label) => page.eval(`[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)})).click(); true`);
+		const summary = await page.eval("[...$('sheetTabs').children].find((t) => t.classList.contains('active')).textContent.trim()");
+		await open(pivot.name);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "the pivot drawn again");
+		await open(summary);
+		await page.until(`cellText(0, 0) !== null && Math.abs(Number(cellText(0, 0).replace(/[^\\d.-]/g, '')) - ${pivot.first}) < 1`, "the value back once the pivot is drawn");
 	});
 
 }

@@ -32,6 +32,11 @@ test("a cell filters by its value; calculated or edited cells do not", () => {
 	assert.equal(ids(calculated), "cut copy paste paste-special clear - note-edit - trace-dependents - hide freeze");
 });
 
+test("a cell with a note can be edited or deleted, and any note opens the notes list", () => {
+	assert.equal(ids(contextMenuItems(context({ kind: "cell", note: "Check", hasNotes: true }))).split(" - ")[1], "note-edit note-delete note-list");
+	assert.equal(ids(contextMenuItems(context({ kind: "cell", hasNotes: true }))).split(" - ")[1], "note-edit note-list", "the list is offered from any cell once the table has a note");
+});
+
 test("a row offers the clipboard", () => {
 	assert.equal(ids(contextMenuItems({ kind: "row" })), "cut copy paste paste-special clear");
 });

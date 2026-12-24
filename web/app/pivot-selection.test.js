@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockHtml, blockOf, blockText, cellGrid, cellText, formulaBarText, moved, sharedFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ blockHtml, blockOf, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -72,4 +72,11 @@ test("a selection's numbers share a format only when every one is shown alike", 
 
 test("a copied block is also an HTML table, with its text escaped", () => {
 	assert.equal(blockHtml([["Region", "Sum"], ["<West>", "—"]]), "<table><tr><td>Region</td><td>Sum</td></tr><tr><td>&lt;West&gt;</td><td></td></tr></table>");
+});
+
+test("a pivot cell is named as if the pivot sat at A1, its headings first", () => {
+	assert.equal(pivotCellReference({ row: 0, column: 1 }), "B2", "the first value under one heading row");
+	assert.equal(pivotCellReference({ row: 0, column: 0 }, 2), "A3", "two heading rows");
+	assert.equal(pivotCellReference({ row: 9, column: 26 }), "AA11");
+	assert.equal(pivotCellReference(null), "");
 });

@@ -269,3 +269,15 @@ test("a bar or line chart keeps vertical axis bounds; a pair with no room betwee
 	assert.deepEqual(pick(normalizeChartObject({ config: { type: "bar", axisMin: "x", axisMax: "" } }).config), {});
 	function pick(config) { return Object.fromEntries(Object.entries(config).filter(([key]) => key === "axisMin" || key === "axisMax")); }
 });
+
+test("a waterfall keeps the pivot's order and may start from a balance", () => {
+	const { normalizeChartConfig } = require("./chart-model.js");
+	assert.equal(normalizeChartConfig({ type: "waterfall" }).type, "waterfall");
+	assert.equal(normalizeChartConfig({ type: "waterfall", waterfallStart: true }).waterfallStart, true);
+	assert.equal(normalizeChartConfig({ type: "bar", waterfallStart: true }).waterfallStart, undefined, "only a waterfall has a starting balance");
+	const data = buildChartData(sampleMatrix(), { type: "waterfall", sort: "value" });
+	assert.equal(data.config.type, "waterfall");
+	assert.equal(data.totals.length, data.categories.length, "each row's total is a step");
+	const chart = normalizeChartObject({ type: "chart", config: { type: "waterfall", waterfallStart: true } });
+	assert.equal(chart.config.type, "waterfall");
+});

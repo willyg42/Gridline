@@ -96,3 +96,19 @@ export function runFacts(run, credits = () => "") {
 	if (run.repeats > 1) facts.push(`run ${run.repeats} times`);
 	return facts.filter(Boolean);
 }
+
+// workbookRuns lists every worksheet's runs together, newest first, each
+// labelled with its worksheet, for an auditor's view of the whole workbook.
+// histories maps a connected table's id to its runs; sheets are the
+// worksheets with the id of the table on each.
+export function workbookRuns(histories, sheets) {
+	const runs = [];
+	for (const { name, tableId } of sheets) {
+		for (const run of histories.get(tableId) || []) runs.push({ ...run, sheetName: name, tableId });
+	}
+	const time = (run) => {
+		const at = Date.parse(run.at);
+		return Number.isNaN(at) ? 0 : at;
+	};
+	return runs.sort((left, right) => time(right) - time(left));
+}

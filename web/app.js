@@ -27,7 +27,7 @@ import { registerThemeEvents } from "./app/theme.js";
 import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerRunHistoryEvents } from "./app/run-history.js";
-import { registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName } from "./app/worksheets.js";
+import { registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { loadConnections, registerConnectionEvents } from "./app/connections.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
@@ -38,6 +38,7 @@ import { registerColumnStatsEvents } from "./app/column-stats.js";
 import { registerConditionalFormatEvents } from "./app/conditional-format.js";
 import { loadPivot, registerPivotEvents } from "./app/pivot-panel.js";
 import { registerChartEvents } from "./app/charts.js";
+import { registerSavedViews } from "./app/saved-views.js";
 import { registerCalculatedColumnEvents, restoreCalculatedColumns } from "./app/calculated-columns.js";
 import { getCellValue } from "./app/cell-values.js";
 import { renderFormattingToolbar } from "./app/format-toolbar.js";
@@ -73,6 +74,7 @@ registerActions({
 	restoreColumnLayout,
 	restoreCalculatedColumns,
 	renameActiveWorksheet,
+	switchWorksheet,
 	setLoading,
 	setCellContent,
 	drillThroughPath,
@@ -100,6 +102,7 @@ registerColumnStatsEvents();
 registerConditionalFormatEvents();
 registerPivotEvents();
 registerChartEvents();
+registerSavedViews();
 registerExportEvents();
 registerSearchScopeEvents();
 registerSupportBundleEvents();
