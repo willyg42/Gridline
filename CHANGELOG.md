@@ -331,6 +331,11 @@ tags.
 
 ### Fixed
 
+- `=B2-C2` on a report sheet, over GETPIVOTDATA cells shown as currency, shows
+  currency too (−$10,546,685,972.90) instead of a raw number with float noise.
+- A pivot value whose field is changed in its settings takes the new field's
+  summary (Labor % on Average, then Net sales, is a Sum), unless another
+  summary was chosen for the old field.
 - `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table
   worksheet's whole column, total that table where it lives instead of showing
   #REF!.
