@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- Arrowing through the Number format menu is one change: one Ctrl+Z goes back
+  to the format before it, not to the step before the last.
+- A difference of two large totals in an exported file keeps only the digits
+  they hold (-6959210.4, not -6959210.4007).
 - Large money amounts in exported files no longer carry float noise: a total
   of $521,447,326,478.90 is written 521447326478.9, not 521447326478.899, and
   Excel cells hold plain decimals instead of exponents (5.21447326478899e+11).

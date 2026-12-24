@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -262,6 +263,26 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 	return nil
 }
 
+// differenceOf is value - base kept to the 15 significant digits its larger
+// operand holds: two totals near 6e12 differ by 6959210.4, not the
+// 6959210.4007 their float error leaves.
+func differenceOf(value, base float64) float64 {
+	difference := value - base
+	scale := math.Max(math.Abs(value), math.Abs(base))
+	if difference == 0 || scale < 1 || math.IsInf(difference, 0) || math.IsNaN(difference) {
+		return difference
+	}
+	places := 15 - (int(math.Floor(math.Log10(scale))) + 1)
+	if places < 0 {
+		places = 0
+	}
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(difference, 'f', places, 64), 64)
+	if err != nil {
+		return difference
+	}
+	return rounded
+}
+
 // ShownValue is a value shown against another (`base`): their difference,
 // the difference as a fraction of the other, or the value as a fraction of
 // it. It is nil when either is blank, or for a fraction of zero.
@@ -271,7 +292,7 @@ func ShownValue(kind string, value, base float64, valueOK, baseOK bool) any {
 	}
 	switch kind {
 	case "diffFromValue":
-		return value - base
+		return differenceOf(value, base)
 	case "percentDiffFromValue":
 		if base == 0 {
 			return nil

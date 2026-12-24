@@ -705,6 +705,9 @@ happen. Anything else is a finding.
   column width: the column widens to show it; Ctrl+Z narrows it again.
 - Right-click a value of a Region pivot › Sort smallest to largest: the rows
   reorder at once with no "Building" state and no new query in Query history.
+- Select a pivot value, focus the Number format menu and press ArrowDown three
+  times, then click the value and press Ctrl+Z: the format before the menu
+  comes back in one step.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
