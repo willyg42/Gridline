@@ -447,5 +447,13 @@ test("a conditional aggregate over another sheet's whole columns asks for that s
 	assert.deepEqual(asked[0], { conditions: [{ column: "C", criterion: "West" }], sum: "E", sheet: "id:Worksheet 1" });
 	assert.equal(evaluateFormulaExpression("=COUNTIFS(Orders!C:C, \"West\")", resolvers), 3);
 	assert.equal(evaluateFormulaExpression("=SUMIFS(Orders!E:E, C:C, \"West\")", { ...resolvers, columns: () => [] }), "#VALUE!", "ranges on two sheets are not one table");
-	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:E)", resolvers), "#REF!", "other functions read a sheet's cells as before");
+	// SUM and the other whole-column aggregates total another table where it lives too.
+	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:E)", resolvers), 42);
+	assert.deepEqual(asked.at(-1), { conditions: [], sum: "E", sheet: "id:Orders" });
+	assert.equal(evaluateFormulaExpression("=AVERAGE(Orders!E:E)", resolvers), 14);
+	assert.equal(evaluateFormulaExpression("=COUNT(Orders!E:E)", resolvers), 3);
+	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:F)", resolvers), "#VALUE!", "one column at a time");
+	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:E, 1)", resolvers), "#VALUE!");
+	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:E)", { ...resolvers, sheetColumns: () => [1, 2, 3] }), 6, "a blank sheet's cells are summed as they are");
+	assert.equal(evaluateFormulaExpression("=CONCAT(Orders!E:E)", resolvers), "#REF!", "other functions read a sheet's cells as before");
 });

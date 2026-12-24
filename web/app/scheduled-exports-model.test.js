@@ -69,9 +69,9 @@ test("an added sheet is named for what it shows, and named once in the pack", ()
 	assert.equal(uniqueSheetName("Targets", pack), "Targets");
 });
 
-test("a pack's sheet is named as its worksheet tab, unless the tab has its starting name", () => {
+test("a pack's sheet is named as its worksheet tab, as a workbook's sheets are", () => {
 	assert.equal(packSheetName("Monday sales", "Region by Month"), "Monday sales");
-	assert.equal(packSheetName("Worksheet 2", "Region by Month"), "Region by Month");
-	assert.equal(packSheetName("Pivot", "Region by Month"), "Region by Month");
+	assert.equal(packSheetName("Worksheet 2", "Region by Month"), "Worksheet 2", "a tab under its starting name keeps it, as a workbook does");
+	assert.equal(packSheetName("Pivot", "Region by Month"), "Pivot");
 	assert.equal(packSheetName("  ", "Orders"), "Orders");
 });
