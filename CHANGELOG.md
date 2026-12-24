@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- Pivot values worked out from a partial period (a change from a partial
+  week, a moving average or running total over one, last year's partial week)
+  are flagged in italics with a dotted underline and say which period.
 - **Waterfall charts**: each pivot row's total steps up or down from the last,
   joined by connectors, to a Total bar, with signed labels. **First value is
   the starting balance** draws a bridge, such as budget to actual.

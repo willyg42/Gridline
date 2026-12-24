@@ -181,6 +181,10 @@ improvement plan turns it on.
 
 ## Ideas
 
+- Pivot option to leave out partial periods: restrict a bucketed date field to
+  whole periods in the warehouse query, so totals and comparisons are like for
+  like.
+- Saved views: export and import a worksheet's query definition.
 - Saved views: export and import a view's definition, and share one by link.
 - A command palette for every action.
 - Natural language to a structured filter and pivot (never raw SQL from the

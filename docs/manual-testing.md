@@ -545,6 +545,13 @@ happen. Anything else is a finding.
   axis)".
 - Turn on Show data labels for a percentage value: labels read 118.0% beside
   134.1%, as the cells do, not 118% beside 134.1%.
+- Pivot Business date by Quarter in Rows and a value shown as Difference from
+  the previous row: the first and last quarters are tagged partial, and the
+  second quarter's values are in italics with a dotted underline, because they
+  compare with the partial first quarter. Pointing at one says "Worked out from
+  a partial quarter (…: N of 92 days)". The quarters after it are plain. With
+  a 4-week moving average by week, the first weeks whose window takes in the
+  partial first week are flagged the same way.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
 - Rows Region, Sum of Net sales, chart type Waterfall with data labels: six
