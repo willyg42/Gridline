@@ -287,6 +287,10 @@ tags.
 
 ### Fixed
 
+- The toolbar no longer moves under the pointer: Matching rows no longer wraps
+  the line of figures above it, a saved view's name no longer widens the Views
+  button, and a chart dialog that is not docked stays at the top as its
+  options change.
 - Unique rows with Order ID shown, in the demo, shows each row once with a
   Rows count of 1, as Snowflake does, instead of asking to read the table and
   then refusing; a refusal gives one message, without Try again.

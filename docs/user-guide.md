@@ -45,8 +45,9 @@ the source table.
   name, so one worksheet can hold several ways of looking at its table
   (*Southeast DM*, *Over 30% labor*, *Last week*). **Save current view…** names
   it; choosing a view from the menu reads its rows, as any sort or filter
-  change does, and Ctrl+Z goes back. The button shows the view on screen, and
-  goes back to *Views* when you change the rows. **Update** saves what is on
+  change does, and Ctrl+Z goes back. The button shows the view on screen (a
+  long name is cut short, with the whole name on hover, so the buttons beside
+  it stay put), and goes back to *Views* when you change the rows. **Update** saves what is on
   screen into the view, and **Rename** and **Delete** (with Undo) manage it;
   **Show all rows** clears the sort, filters and search. A table keeps up to 20
   views, saved with the workbook and copied when its worksheet is duplicated.
@@ -90,7 +91,9 @@ the source table.
   column into the middle of an open group adds it to the group, and dragging it
   away takes it out. Groups are saved with the worksheet and undo with Ctrl+Z.
 - **Rows available** is the size of the whole table. While a search or filter
-  applies, **Matching rows** counts the rows it selects when you ask. A count
+  applies, **Matching rows** counts the rows it selects when you ask. The line
+  of figures stays on one line, shortening its details, so the toolbar below
+  it does not move when Matching rows appears. A count
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
   app is restarted). Adding or changing a calculated column keeps the count
