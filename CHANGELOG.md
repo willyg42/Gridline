@@ -278,6 +278,8 @@ tags.
   rows inside each group by what is shown.
 - Rows available on a pivot sheet no longer keeps a blank sheet's 1,000 after
   switching from it.
+- Continue on the question before a pivot of a very large table always builds
+  the pivot; it could do nothing when the panel had been opened again meanwhile.
 
 - A formula naming a quoted sheet with brackets, such as `='Pivot (2)'!B2`, is
   no longer refused as an unknown function, and words inside quoted text are
