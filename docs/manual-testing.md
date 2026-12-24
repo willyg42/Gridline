@@ -342,6 +342,9 @@ happen. Anything else is a finding.
   (when the columns are stretched to fill a wide grid, the edge moves a
   little less than the pointer). Narrow Order ID until its values end in "…",
   then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  On a blank sheet, type a long number in A1 and double-click column A's
+  edge: it widens to show the whole number. A single click on the edge
+  changes nothing.
   The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and

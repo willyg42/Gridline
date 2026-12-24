@@ -281,6 +281,8 @@ tags.
 
 ### Fixed
 
+- Double-clicking a column's edge fits the column again; the header was
+  drawn again between the two clicks, so the double-click was lost.
 - Numbers worked out for an export (averages, shares) are written to 15
   significant digits, so 0.1 + 0.2 reads 0.3.
 

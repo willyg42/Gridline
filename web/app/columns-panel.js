@@ -71,16 +71,25 @@ export function applyPinnedCellStyle(cell, column, offsets) {
 }
 
 // startColumnResize follows a drag on a column's edge, resizing live and saving on release.
+// The second press of a double-click fits the column: the browser's dblclick
+// does not reach the edge when the header has been drawn again between the clicks.
 export function startColumnResize(event, column) {
+	if (event.detail >= 2) {
+		autoFitColumn(event, column);
+		return;
+	}
 	event.preventDefault();
 	event.stopPropagation();
 	const startX = event.clientX;
 	const startWidth = column.width;
+	let moved = false;
 	const before = layoutSnapshot(state.columnLayout);
 	document.body.classList.add("resizing-column");
 	const onMove = (moveEvent) => {
 		// The pointer moves in screen pixels; the grid's widths are in its own.
 		const width = clampColumnWidth(startWidth + (moveEvent.clientX - startX) / gridScale());
+		if (width === column.width && !moved) return;
+		moved = true;
 		state.columnLayout.widths[column.key] = width;
 		column.width = width;
 		document.querySelectorAll("#dataGrid [data-column-key]").forEach((cell) => {
@@ -101,6 +110,8 @@ export function startColumnResize(event, column) {
 		document.body.classList.remove("resizing-column");
 		document.removeEventListener("mousemove", onMove);
 		document.removeEventListener("mouseup", onUp);
+		// A press that did not drag changes nothing (and keeps the edge for a second click).
+		if (!moved) return;
 		recordLayoutChange(before);
 		actions.persistWorkbook();
 		applyColumnLayoutToPage();
