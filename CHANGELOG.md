@@ -331,6 +331,13 @@ tags.
 
 ### Fixed
 
+- `=SUM(Targets!C:C)`, and AVERAGE, MIN, MAX and COUNT of another table
+  worksheet's whole column, total that table where it lives instead of showing
+  #REF!.
+- SUMIFS and the other conditional totals over the demo's Sales targets table
+  give its totals instead of #VALUE!.
+- A formula typed in again asks once more about reading another worksheet's
+  large table, after the question was declined, instead of keeping #BLOCKED!.
 - An Excel pivot export, and a pivot's sheet in a scheduled pack, keeps the
   rows in the order the pivot shows them: by the value it is sorted by (under
   the column sorted from, or in total) or by its labels Z to A.

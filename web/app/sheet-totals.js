@@ -156,6 +156,15 @@ function rerender() {
 	actions.renderVirtualRows?.(true);
 }
 
+// allowSheetScanQuestion lets a formula typed in again ask once more about
+// reading another worksheet's whole table, after it was declined. It says
+// whether there was an answer to forget.
+export function allowSheetScanQuestion() {
+	if (!declined.size) return false;
+	declined.clear();
+	return true;
+}
+
 // forgetSheetTotals drops what is known and the sessions asked through, when
 // the connection changes and for tests.
 export function forgetSheetTotals() {
