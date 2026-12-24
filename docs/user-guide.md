@@ -1035,9 +1035,21 @@ desktop app, after **File › Save**, it autosaves to that file.
   Exports** that saves the note, with the rows written, whether the result is
   complete, the warehouse query ID and the file names.
 - With a pivot showing, the same items read **Export full pivot**: they save
-  every cell of the pivot, not only the cells on screen, as a flat table with
-  one line per row and column combination and a column for each value. The
-  pivot's filters and ranking apply; totals are left out. The file matches the
+  every cell of the pivot, not only the cells on screen. A CSV, TSV, JSON Lines
+  or Parquet file is a flat table with one line per row and column combination
+  and a column for each value, without totals, for other programs. An Excel
+  file (and a pivot's sheet in a scheduled pack) is laid out as the pivot is
+  shown: a column for each row field, the column fields across ("West · Sales"
+  when there are several values), a **Total** row for each outer group (over
+  the group, or under it when the pivot shows subtotals at the bottom), a
+  **Grand total** row and a **Total** column, the totals in bold. The pivot's
+  Subtotals and Grand totals switches apply. Each total is worked out by the
+  warehouse for its group, so an average, a distinct count or a % of a target
+  is right for the group, not a sum of the lines. Months, years, weeks and days
+  are dates shown as the pivot shows them (May 2026, 2026), so a spreadsheet
+  still sorts and filters them as dates. A pivot with more than 5,000 cells is
+  written one line per cell instead, and the Provenance sheet says so. The
+  pivot's filters and ranking apply. The file matches the
   pivot as shown: with **Leave out partial periods** on, the same partial weeks
   or months are left out (worked out again each time the file is written, so a
   scheduled file follows new data); each value has its own column with the

@@ -9,7 +9,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
-import { exportValueColumns, measureName } from "./pivot-draft.js";
+import { exportValueColumns, measureName, pivotLayout } from "./pivot-draft.js";
 import { comparedPivot } from "./pivot-blend.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
@@ -54,6 +54,13 @@ function exportCSV() {
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }
 
+// exportLayout is how an Excel file lays the pivot out, as it is shown: only
+// the switches turned off, and subtotals at the bottom. Null when it is as usual.
+export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt }) {
+	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}) };
+	return Object.keys(layout).length ? layout : null;
+}
+
 // exportDefinition is the structured query the server exports: the same
 // definition the grid shows, without paging. Never SQL.
 export function exportDefinition(snapshot, fileName, format = "csv") {
@@ -71,7 +78,8 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
 	const values = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || []).values : [];
-	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}) };
+	const layout = shown ? exportLayout(pivotLayout(shown)) : null;
+	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}) };
 	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };
 }
 

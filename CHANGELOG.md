@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- An Excel export of a pivot, and a pivot's sheet in a scheduled pack, is laid
+  out as the pivot is shown: row fields down the side, column fields across, a
+  bold Total row for each outer group, a Grand total row and a Total column,
+  each worked out by the warehouse for its group, with months and years as
+  dates shown as months and years. Text files keep one line per cell.
 - All notes › Show: All worksheets offers Mark done and Reopen on other
   worksheets' notes too.
 - Excel exports and scheduled packs show numbers as the grid does (money,

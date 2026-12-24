@@ -316,6 +316,15 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	if !strings.Contains(parts["xl/worksheets/sheet1.xml"], ">Sales<") || !strings.Contains(parts["xl/worksheets/sheet2.xml"], ">Target sales<") {
 		t.Error("each export is on its own sheet, under its own headings")
 	}
+	// A pivot's sheet is laid out as the pivot is shown: a subtotal under each
+	// region, a grand total, and its months as dates shown as months.
+	targetsSheet := parts["xl/worksheets/sheet2.xml"]
+	if strings.Count(targetsSheet, ">Total<") < 2 || strings.Count(targetsSheet, ">Grand total<") != 1 || !strings.Contains(parts["xl/worksheets/sheet1.xml"], ">Grand total<") {
+		t.Errorf("each pivot sheet has its subtotals and a grand total: %s", targetsSheet)
+	}
+	if !strings.Contains(parts["xl/styles.xml"], `formatCode="mmm yyyy"`) {
+		t.Errorf("months are shown as months: %s", parts["xl/styles.xml"])
+	}
 	provenance := parts["xl/worksheets/sheet3.xml"]
 	if strings.Count(provenance, ">Sheet<") != 2 || !strings.Contains(provenance, "DEMO.PUBLIC.SALES_TARGETS") || !strings.Contains(provenance, demoSource) {
 		t.Errorf("the Provenance sheet describes each sheet: %s", provenance)

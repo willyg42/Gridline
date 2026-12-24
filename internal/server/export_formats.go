@@ -455,28 +455,41 @@ func (sink *xlsxSink) WriteRow(row []any) error {
 	sink.rows++
 	sink.out.WriteString("<row>")
 	for index, value := range row {
+		// A total (of a laid-out pivot) is the same value in bold.
+		total, bold := value.(totalCell)
+		if bold {
+			value = total.value
+		}
+		styled := func(style int) string {
+			if bold {
+				style = sink.styles.bold(style)
+			}
+			return styleAttribute(style)
+		}
 		switch {
 		case value == nil:
 			sink.out.WriteString("<c/>")
 		case numericExportType(sink.columns[index].Type):
 			if number, ok := numericValue(value); ok {
-				sink.out.WriteString("<c" + styleAttribute(sink.columnStyles[index]) + "><v>" + numberText(value, number, 'g') + "</v></c>")
+				sink.out.WriteString("<c" + styled(sink.columnStyles[index]) + "><v>" + numberText(value, number, 'g') + "</v></c>")
 			} else {
-				sink.text(csvValue(value), false)
+				sink.text(csvValue(value), bold)
 			}
 		case sink.columns[index].Type == "date":
 			// A date is a spreadsheet date, so it sorts, groups and adds up as one.
 			if serial, withTime, ok := excelDate(value); ok {
-				style := xlsxDateStyle
+				style := sink.columnStyles[index]
 				if withTime {
 					style = xlsxDateTimeStyle
+				} else if style == 0 {
+					style = xlsxDateStyle
 				}
-				sink.out.WriteString("<c" + styleAttribute(style) + "><v>" + strconv.FormatFloat(serial, 'f', -1, 64) + "</v></c>")
+				sink.out.WriteString("<c" + styled(style) + "><v>" + strconv.FormatFloat(serial, 'f', -1, 64) + "</v></c>")
 			} else {
-				sink.text(csvValue(value), false)
+				sink.text(csvValue(value), bold)
 			}
 		default:
-			sink.text(csvValue(value), false)
+			sink.text(csvValue(value), bold)
 		}
 	}
 	_, err := sink.out.WriteString("</row>")
@@ -711,32 +724,64 @@ var xlsxTypeFormats = map[string]string{
 	"percent":  `0.0%`,
 }
 
-// xlsxStyleSet collects the number formats a workbook's columns use and
-// writes them as its styles part once every sheet is written.
+// xlsxStyleSet collects the cell styles a workbook's sheets use, each a
+// number format and whether it is bold, and writes them as its styles part
+// once every sheet is written. The first four are fixed (see above).
 type xlsxStyleSet struct {
-	codes []string
-	index map[string]int
+	codes   []string
+	formats map[string]int
+	styles  []xlsxCellStyle
+	index   map[xlsxCellStyle]int
 }
 
-func newXLSXStyleSet() *xlsxStyleSet { return &xlsxStyleSet{index: map[string]int{}} }
+type xlsxCellStyle struct {
+	format int
+	bold   bool
+}
+
+func newXLSXStyleSet() *xlsxStyleSet {
+	set := &xlsxStyleSet{formats: map[string]int{}, index: map[xlsxCellStyle]int{}}
+	for _, style := range []xlsxCellStyle{{0, false}, {0, true}, {14, false}, {163, false}} {
+		set.style(style)
+	}
+	return set
+}
+
+func (set *xlsxStyleSet) style(style xlsxCellStyle) int {
+	if found, ok := set.index[style]; ok {
+		return found
+	}
+	set.styles = append(set.styles, style)
+	set.index[style] = len(set.styles) - 1
+	return len(set.styles) - 1
+}
 
 // forColumn is the style of a column's numbers: its own format, or its
-// type's, or plain (0).
+// type's, or plain (0). A date column may have a format of its own (a month
+// as "mmm yyyy"); without one it is shown as a date (2).
 func (set *xlsxStyleSet) forColumn(column model.ExportColumn) int {
 	code := column.Format
 	if code == "" {
 		code = xlsxTypeFormats[column.Type]
 	}
-	if code == "" || !numericExportType(column.Type) {
+	if code == "" || !(numericExportType(column.Type) || column.Type == "date") {
 		return 0
 	}
-	if style, ok := set.index[code]; ok {
-		return style
+	format, ok := set.formats[code]
+	if !ok {
+		set.codes = append(set.codes, code)
+		format = 163 + len(set.codes)
+		set.formats[code] = format
 	}
-	set.codes = append(set.codes, code)
-	style := xlsxDateTimeStyle + len(set.codes)
-	set.index[code] = style
-	return style
+	return set.style(xlsxCellStyle{format: format})
+}
+
+// bold is the bold form of a style, for a total.
+func (set *xlsxStyleSet) bold(style int) int {
+	if style < 0 || style >= len(set.styles) {
+		return xlsxHeaderStyle
+	}
+	return set.style(xlsxCellStyle{format: set.styles[style].format, bold: true})
 }
 
 func styleAttribute(style int) string {
@@ -746,8 +791,8 @@ func styleAttribute(style int) string {
 	return ` s="` + strconv.Itoa(style) + `"`
 }
 
-// write adds the styles part: the fixed styles, then a custom number format
-// (ids from 164, as spreadsheets number theirs) for each code used.
+// write adds the styles part: a custom number format (ids from 164, as
+// spreadsheets number theirs) for each code used, then every cell style.
 func (set *xlsxStyleSet) write(archive *zip.Writer) error {
 	var out strings.Builder
 	out.WriteString(xlsxHeader + `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`)
@@ -756,9 +801,16 @@ func (set *xlsxStyleSet) write(archive *zip.Writer) error {
 		fmt.Fprintf(&out, `<numFmt numFmtId="%d" formatCode="%s"/>`, 164+index, xmlAttribute(code))
 	}
 	out.WriteString(`</numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>`)
-	fmt.Fprintf(&out, `<cellXfs count="%d"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="163" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`, 4+len(set.codes))
-	for index := range set.codes {
-		fmt.Fprintf(&out, `<xf numFmtId="%d" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`, 164+index)
+	fmt.Fprintf(&out, `<cellXfs count="%d">`, len(set.styles))
+	for _, style := range set.styles {
+		font, apply := 0, ""
+		if style.bold {
+			font, apply = 1, ` applyFont="1"`
+		}
+		if style.format != 0 {
+			apply += ` applyNumberFormat="1"`
+		}
+		fmt.Fprintf(&out, `<xf numFmtId="%d" fontId="%d" fillId="0" borderId="0" xfId="0"%s/>`, style.format, font, apply)
 	}
 	out.WriteString(`</cellXfs></styleSheet>`)
 	entry, err := archive.Create("xl/styles.xml")

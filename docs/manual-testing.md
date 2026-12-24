@@ -602,6 +602,12 @@ happen. Anything else is a finding.
   worksheets and click Mark done: the note on Worksheet 1 reads Done there too.
 - Rename a sheet and press Enter, then press an arrow key: the selection moves.
   Remove a pivot from its banner and press Ctrl+Z: the pivot comes back.
+- With a pivot by region and month (business_date › Month) across by a
+  column field, File › Export full pivot as Excel (.xlsx): the sheet has the
+  column field across with a Total column, a bold Total row over each region,
+  a Grand total row at the end, and the months read "Jan 2026" as dates. With
+  Subtotals at the bottom, the Total rows come under each region. CSV of the
+  same pivot is one line per cell, without totals.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens
