@@ -541,8 +541,9 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 /* One thin line of status instead of cards: the grid gets the room. */
 /* One line that never wraps, so a tile that appears (Matching rows, while a
    search or filter is on) shortens the details beside it rather than pushing
-   the toolbar down under the pointer. */
-.metrics.compact { display: flex; flex-wrap: nowrap; align-items: baseline; gap: var(--space-1) var(--space-5); margin: 0 0 var(--space-1); padding: 0 var(--space-half); overflow: hidden; white-space: nowrap; }
+   the toolbar down under the pointer. It keeps its height (flex: none): with
+   overflow hidden it would otherwise shrink away in a short window. */
+.metrics.compact { display: flex; flex: none; flex-wrap: nowrap; align-items: baseline; gap: var(--space-1) var(--space-5); margin: 0 0 var(--space-1); padding: 0 var(--space-half); overflow: hidden; white-space: nowrap; }
 .metrics.compact .metric, .metrics.compact .primary-metric { display: flex; flex: 0 1 auto; min-width: 0; align-items: baseline; gap: var(--space-1); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--ink); }
 .metrics.compact .metric > span, .metrics.compact .metric strong { flex: none; }
 .metrics.compact .metric small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -593,9 +594,12 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .toolbar { flex: 0 0 auto; min-height: 42px; padding: var(--space-1) var(--space-2); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-half) var(--space-2); border-bottom: 1px solid var(--line); }
 .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: var(--space-1); }
 .toolbar-right { margin-left: auto; }
-#connectedTableRefreshState { margin-right: var(--space-1); color: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A fixed width, so "Refreshed 6:04 AM" turning into "Reading rows from
+   Snowflake…" while a query runs does not push the toolbar onto a second line
+   under the pointer; a longer message is cut short, whole on hover. */
+#connectedTableRefreshState { display: inline-block; width: 14.5ch; margin-right: var(--space-1); overflow: hidden; color: var(--text-muted); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 #connectedTableRefreshState.querying { color: var(--blue-text); }
-#connectedTableRefreshState.error { color: var(--red-46); display: inline-block; max-width: 36em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+#connectedTableRefreshState.error { width: auto; color: var(--red-46); display: inline-block; max-width: 36em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
 .tool-button, .icon-button { height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--blue-41); font-size: 12px; font-weight: 600; }
 .tool-button { padding: 0 var(--space-2); }
 .tool-button span { margin-right: var(--space-1); color: var(--text-muted); }
@@ -1390,9 +1394,10 @@ body.blank-sheet .views-menu { display: none; }
 /* Room for the Views menu on a laptop-width window: a narrower search box, its
    shortcut hint left out (Ctrl+K still works). */
 @media (max-width: 1480px) {
-	.search { width: 140px; }
+	.search { width: 124px; }
 	#searchShortcut, .clear-formatting .wide-only { display: none; }
-	#viewsMenuLabel { width: 9ch; }
+	#viewsMenuLabel { width: 7ch; }
+	#connectedTableRefreshState { width: 13ch; }
 }
 .menu-item { display: flex; justify-content: space-between; gap: var(--space-6); text-align: left; background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: 4px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--canvas); outline: none; }
