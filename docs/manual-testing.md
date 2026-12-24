@@ -381,6 +381,8 @@ happen. Anything else is a finding.
   selection and `=SUM` of it matches the summary. In the Name Manager
   (Ctrl+F3) rename `Txn` and the formula changes with it; delete it and the
   cell shows `#NAME?`. Reload and the names are still there.
+- A Net sales heading's filter button opens on Greater than with a value box;
+  a Region heading's opens on the values to tick.
 - Filter panel opens on the **selected** column. Right-click "Filter by this
   value" adds a chip; chips can be edited and removed; "Count matches" returns
   an exact filtered count, clearly labelled as such. Reload the page: the same

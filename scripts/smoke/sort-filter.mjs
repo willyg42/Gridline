@@ -38,6 +38,9 @@ export async function run(page, baseUrl) {
 		// The panel's buttons name the directions for the column's type.
 		await page.eval(`${heading("net_sales")}.querySelector('.column-filter-button').click(); true`);
 		await page.until("!$('filterPanel').hidden && $('sortAscendingButton').textContent === 'Smallest to largest' && $('sortDescendingButton').textContent === 'Largest to smallest'", "number wording");
+		// An amount's filter starts on Greater than with a value box, not a list of amounts to tick.
+		const start = await page.eval("({ operator: $('filterOperator').value, value: !$('filterValue').hidden, type: $('filterValue').type })");
+		assert(start.operator === "greater_than" && start.value, `a Net sales filter starts on Greater than: ${JSON.stringify(start)}`);
 		await page.eval("$('filterColumn').value = 'region'; fire($('filterColumn'), 'change'); true");
 		await page.until("$('sortAscendingButton').textContent === 'A to Z'", "text wording when the panel's column changes");
 		await page.eval("$('sortDescendingButton').click(); true");

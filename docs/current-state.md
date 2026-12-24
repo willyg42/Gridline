@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Filter start (`firstFilterOperator` in `web/app/filter-model.js`): a filter opened from a column starts on `in_list` for text and status columns and on `greater_than` for number, currency and percent columns.
+
 - Pivot worksheets (`pivotSheet` on the connected table, `web/workbook-model.js`): set by `insertPivotWorksheet` and saved with the workbook. While it is set and no pivot is active, `page-render.js` draws `renderPivotPending("unbuilt")` (a prompt and a **Choose fields** button) instead of the detail rows. The Pivot button edits such a sheet in place; `clearPivot` clears the flag, so Remove pivot returns to the rows.
 
 - Chart axis labels (`categoryLabels` in `web/app/chart-view.js`): a leading phrase ending in "of" that every category shares ("Week of ") is dropped from the tick text by `sharedLeadingWords`; marks' hover text and the table view keep the full label. Copy as picture (`web/app/charts.js`) shows a "Copying…" toast and races the clipboard write against a 6-second wait that ends in an explanation.

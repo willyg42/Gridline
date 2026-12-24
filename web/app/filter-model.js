@@ -60,6 +60,16 @@ export function picksValues(columnType) {
 	return operatorsFor(columnType).some(([operator]) => operator === "in_list");
 }
 
+// firstFilterOperator is the condition a filter opened from a column starts
+// on: ticking values for words, Greater than for amounts (as other
+// spreadsheets' number filters do), and the list's first one otherwise.
+export function firstFilterOperator(columnType) {
+	const offered = operatorsFor(columnType).map(([operator]) => operator);
+	if (["number", "currency", "percent"].includes(columnType) && offered.includes("greater_than")) return "greater_than";
+	if (offered.includes("in_list")) return "in_list";
+	return offered[0] || "";
+}
+
 // relativeDateOperators are spans of days counted from today, worked out in
 // the warehouse from its current date; they take no value. Weeks start on Monday.
 export const relativeDateOperators = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date"];

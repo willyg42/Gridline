@@ -18,7 +18,9 @@ the source table.
   12 frozen), and restore the default layout.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
-  others, and your ticks stay while you search. Up to 500 can be ticked.
+  others, and your ticks stay while you search. Up to 500 can be ticked. On an
+  amount (a number, currency or percent column) it starts on **Greater than**
+  with a box for the amount instead; pick **Is one of** to tick values.
 - **Filter** also builds conditions by column type: text, ranges, blanks and
   relative dates, grouped with All or Any. Dates are filtered by condition, not
   by ticking. Relative dates are Today, Yesterday, This or Last week (weeks
