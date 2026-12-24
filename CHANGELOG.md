@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Removing a pivot (Clear pivot or Remove pivot) can be undone with Ctrl+Z,
+  which puts back its fields, settings and collapsed groups.
 - A pivot compared with another table exports that table's values too,
   matched as on screen, so attainment against a target is in the file.
 - A scheduled export's last run shows the warehouse query it read, and

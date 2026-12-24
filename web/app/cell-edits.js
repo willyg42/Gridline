@@ -197,6 +197,10 @@ export function undoEdit() {
 		actions.restoreCalculatedColumns(action.previous, action.removed, true);
 		return;
 	}
+	if (action.domain === "pivot") {
+		actions.restorePivot(action.previous);
+		return;
+	}
 	applyEditAction(action, "previous");
 	actions.persistWorkbook();
 	actions.render();
@@ -222,6 +226,10 @@ export function redoEdit() {
 	}
 	if (action.domain === "calculated") {
 		actions.restoreCalculatedColumns(action.next, action.removed, false);
+		return;
+	}
+	if (action.domain === "pivot") {
+		actions.restorePivot(action.next);
 		return;
 	}
 	applyEditAction(action, "next");
