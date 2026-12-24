@@ -337,7 +337,10 @@ once to read the whole table, they rank the loaded rows.
 
 On a pivot worksheet the rules choose among the pivot's values (*Sum of Net
 sales*, *Count of rows*) and color its body cells, as shown: a value shown as a
-share is compared as a percent. Subtotals and totals stay plain. The whole
+share is compared as a percent. Each value is listed separately, even when
+several sum the same field shown different ways (as it is, as a % difference,
+as a moving average), and a rule colours only its own value's cells. Subtotals
+and totals stay plain. The whole
 pivot is in the browser, so Top N, color scales, data bars and icons rank every
 value cell of that value. The pivot's rules are its own worksheet's, so the
 data worksheet keeps its own.
@@ -689,7 +692,12 @@ more under **Also plot**, such as Sum of Net sales beside the same sum as a
 moving average. Each value is a series of its own, named for it, or for its
 column and the value when the pivot has column fields. On a bar chart, **Draw
 them as** Lines makes a combo chart: the first value as bars, the others as
-lines over them. All values share one axis, in the first value's format. Axes
+lines over them. All values share one axis, in the first value's format,
+unless **Plot them on a secondary axis** is ticked (bar and line charts): the
+extra values then get a scale of their own at the right, in their own format,
+and the legend marks them "(right axis)". Use it for a percentage or a count
+beside dollars, such as attainment over net sales. Value labels are always in
+each value's own format. Axes
 tick at round values, and a line whose values sit far from zero does not start
 at zero.
 

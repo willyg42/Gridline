@@ -408,6 +408,10 @@ happen. Anything else is a finding.
 - On a pivot of Region by month, ◧ lists the pivot's values. A color scale on
   Sum of Net sales colors every month's cells from red to green and leaves the
   Grand total row and column plain; the data worksheet has no colors.
+- Add Sum of Net sales twice more, shown as % difference from the previous row
+  and as a moving average: the rule's column list has three distinct entries,
+  and a rule Sum of Net sales less than 117.5B colours only the plain sum's
+  cells, not the % or moving-average cells.
 - Data bars on Net sales: bars grow with the value, start at zero, keep showing
   on the hovered row and the active cell, and are measured against the whole
   table (the largest loaded value need not fill the cell). With negative
@@ -495,7 +499,10 @@ happen. Anything else is a finding.
 - A pivot of Region with Sum of Net sales and Sum of Transactions: create a bar
   chart, tick Sum of Transactions under Also plot and Draw them as Lines. The
   net sales are bars, the transactions a line over them, and the legend shows
-  the line as a line.
+  the line as a line. Tick Plot them on a secondary axis: the transactions
+  line rises and falls across the plot against plain-number labels at the
+  right, the left labels stay in dollars, and the legend reads "… (right
+  axis)".
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
