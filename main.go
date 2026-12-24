@@ -64,6 +64,11 @@ func newRuntime(logger *slog.Logger) (server.Runtime, error) {
 		} else {
 			options = append(options, server.WithSpendLedger(path))
 		}
+		if path, folder, err := server.DefaultSchedulePaths(); err != nil {
+			logger.Warn("scheduled exports are off: no user config directory", "error", err)
+		} else {
+			options = append(options, server.WithExportSchedules(path, folder))
+		}
 	}
 	if !managed && supportLogs != nil {
 		logDir := ""

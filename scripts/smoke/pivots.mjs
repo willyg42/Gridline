@@ -1015,6 +1015,25 @@ export async function run(page, baseUrl) {
 		await page.until(`cellText(0, 0) !== null && Math.abs(Number(cellText(0, 0).replace(/[^\\d.-]/g, '')) - ${pivot.first}) < 1`, "the value back once the pivot is drawn");
 	});
 
+	await step("schedules a pivot's export, runs it now and lists the file it wrote", async () => {
+		await page.eval(`(async () => { if ($('pivotPanel').hidden) $('pivotButton').click(); await pivotReady(); ${pivotUi.field("Region", "Row")}; await wait(50); $('applyPivotButton').click(); return true; })()`);
+		await page.until("!$('pivotBanner').hidden && document.querySelectorAll('#gridBody td.pivot-value').length >= 6", "a pivot by region");
+		await page.until("!$('scheduledExportsButton').hidden", "the Scheduled exports item on a local run");
+		await page.eval("fileMenu('#scheduledExportsButton'); true");
+		await page.until("$('scheduledExportsDialog').open && /No scheduled exports yet/.test($('scheduledExportsStatus').textContent)", "the empty list");
+		assert(await page.eval("$('scheduleHeading').textContent === 'Schedule this pivot' && /^Every cell of this pivot/.test($('scheduleWhat').textContent)"), "the form says it schedules the pivot");
+		await page.eval("$('scheduleName').value = 'Region pack'; $('scheduleEvery').value = 'week'; fire($('scheduleEvery'), 'change'); $('scheduleWeekday').value = '1'; $('scheduleAt').value = '06:30'; $('scheduleAdd').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 1", "the new schedule in the list");
+		const line = await page.eval("$('scheduledExportsList').textContent");
+		assert(/Region pack — Pivot of RESTAURANT_PERFORMANCE, on demo data/.test(line) && /Every Monday at 6:30/.test(line) && /not run yet/.test(line), `the schedule says what, when and that it has not run: ${line}`);
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Run now').click(); true");
+		await page.until("/^Region pack: Written — Region-pack .*\\.csv$/.test($('scheduledExportsStatus').textContent)", "the run written to the folder");
+		assert(/last run .*: Written, \d+ rows/.test(await page.eval("$('scheduledExportsList').textContent")), "the list says how the last run went");
+		await page.eval("[...$('scheduledExportsList').querySelectorAll('button')].find((b) => b.textContent === 'Delete').click(); true");
+		await page.until("$('scheduledExportsList').children.length === 0 && /Deleted the schedule Region pack/.test($('scheduledExportsStatus').textContent)", "the schedule deleted");
+		await page.eval("$('scheduledExportsClose').click(); $('exitPivotButton').click(); true");
+		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
+	});
 }
 
 runFeature(import.meta.url, { name, run });

@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { loadBrowserModules, fakeActions } from "./test-env.js";
+
+const [scheduled, { state }, { elements }] = await loadBrowserModules(["./scheduled-exports.js", "./state.js", "./elements.js"]);
+
+// A server with scheduled exports on, or off (a hosted run answers 404).
+function scheduleServer(enabled = true) {
+	const server = { schedules: [], calls: [] };
+	globalThis.fetch = async (path, options = {}) => {
+		server.calls.push({ path, method: options.method || "GET", body: options.body });
+		if (!enabled) return { ok: false, status: 404, json: async () => ({ error: "scheduled exports run only when Gridline runs on your computer" }) };
+		let body = { schedules: server.schedules, folder: "C:/Gridline/Scheduled exports" };
+		let status = 200;
+		if (options.method === "POST" && path === "/api/v1/export-schedules") {
+			const sent = JSON.parse(options.body);
+			body = { id: "s1", ...sent, request: sent.export };
+			server.schedules = [body];
+			status = 201;
+		}
+		return { ok: status < 300, status, json: async () => body };
+	};
+	return server;
+}
+
+function listen(element) {
+	const listeners = {};
+	element.addEventListener = (name, listener) => { listeners[name] = listener; };
+	return listeners;
+}
+
+test("scheduled exports: shown only where this computer writes the files", async () => {
+	fakeActions();
+	scheduleServer(false);
+	await scheduled.registerScheduledExportEvents();
+	assert.equal(elements.scheduledExportsButton.hidden, true, "a hosted run has no scheduled exports");
+	scheduleServer(true);
+	await scheduled.registerScheduledExportEvents();
+	assert.equal(elements.scheduledExportsButton.hidden, false);
+});
+
+test("scheduled exports: the form schedules the view that is showing", async () => {
+	fakeActions({ createQuerySnapshot: () => ({ source: "DB.S.ORDERS", search: "", filters: [{ column: "region", operator: "equals", value: "West" }], pageSize: 100 }) });
+	const server = scheduleServer(true);
+	const button = listen(elements.scheduledExportsButton);
+	const form = listen(elements.scheduleForm);
+	elements.scheduledExportsDialog.showModal = () => { elements.scheduledExportsDialog.open = true; };
+	Object.assign(state, { page: { rows: [] }, source: "DB.S.ORDERS", worksheetName: "Orders", search: "", filters: [{ column: "region" }], pivotResult: null });
+	await scheduled.registerScheduledExportEvents();
+	await button.click();
+	assert.equal(elements.scheduledExportsDialog.open, true);
+	assert.equal(elements.scheduleAdd.disabled, false);
+	assert.match(elements.scheduleWhat.textContent, /^Every row of this view, with its filters/);
+	assert.equal(elements.scheduleHeading.textContent, "Schedule this view");
+	Object.assign(elements.scheduleName, { value: "West orders" });
+	Object.assign(elements.scheduleEvery, { value: "week" });
+	Object.assign(elements.scheduleWeekday, { value: "1" });
+	Object.assign(elements.scheduleAt, { value: "07:30" });
+	Object.assign(elements.scheduleFormat, { value: "xlsx" });
+	await form.submit({ preventDefault() {} });
+	const sent = JSON.parse(server.calls.find((call) => call.method === "POST").body);
+	assert.deepEqual({ name: sent.name, every: sent.every, weekday: sent.weekday, at: sent.at }, { name: "West orders", every: "week", weekday: 1, at: "07:30" });
+	assert.equal(sent.export.source, "DB.S.ORDERS");
+	assert.equal(sent.export.format, "xlsx");
+	assert.deepEqual(sent.export.filters, [{ column: "region", operator: "equals", value: "West" }], "the view's own filters");
+	assert.equal(sent.export.pageSize, undefined, "no paging travels with an export");
+	assert.equal(elements.scheduledExportsStatus.textContent, "Scheduled West orders. Files are written to C:/Gridline/Scheduled exports while Gridline is running.");
+
+	// A blank form is caught before anything is sent.
+	const posts = server.calls.filter((call) => call.method === "POST").length;
+	Object.assign(elements.scheduleName, { value: " " });
+	await form.submit({ preventDefault() {} });
+	assert.equal(server.calls.filter((call) => call.method === "POST").length, posts);
+	assert.equal(elements.scheduledExportsStatus.textContent, "Name the scheduled export.");
+});
