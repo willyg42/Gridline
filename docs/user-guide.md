@@ -296,7 +296,9 @@ selection.
   cells within the loaded rows.
 - The status bar shows Count, Sum, Average, Min and Max for the selection, in
   the cells' own number format (currency, percent, decimals or a format code)
-  when they all share one; a mix of formats shows plain numbers.
+  when they all share one; a mix of formats shows plain numbers, to 15
+  significant digits as the cells keep them (Copy does the same, so `=0.1+0.2`
+  copies as 0.3).
   Select whole columns (click a column letter, or Ctrl+Space) and it covers
   every row, in your filters and search: it starts with **All 5,000,000 rows**
   once Snowflake has worked it out, usually in a moment. A table of more than

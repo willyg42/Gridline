@@ -68,3 +68,10 @@ test("a calculated result rounds to two decimals unless decimals are chosen", ()
 	assert.equal(formatNumericValue(22.5609756097561, "number", 4, true), "22.5610");
 	assert.equal(formatNumericValue(22.5609756097561, "number"), "22.5609756097561", "a stored value keeps its digits");
 });
+
+test("a status bar figure keeps to 15 significant digits", () => {
+	assert.equal(formatSummaryNumber(50321491482.370056), "50,321,491,482.3701");
+	assert.equal(formatSummaryNumber(1056751321130.1702), "1,056,751,321,130.17");
+	assert.equal(formatSummaryNumber(0.1 + 0.2), "0.3");
+	assert.equal(formatSummaryNumber(1234.5), "1,234.5", "a short figure is unchanged");
+});

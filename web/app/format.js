@@ -37,9 +37,13 @@ export function formatDateValue(value) {
 
 // A summary such as an average keeps six decimals, and six digits when it is
 // smaller than one, so a small value never reads as zero.
+// A figure is first cut to 15 significant digits, as a spreadsheet keeps, so
+// a sum of decimals reads 50,321,491,482.3701, not 50,321,491,482.370056.
 export function formatSummaryNumber(value) {
-	const options = Math.abs(Number(value)) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 6 };
-	return new Intl.NumberFormat("en-US", options).format(value);
+	const number = Number(value);
+	const rounded = Number.isFinite(number) ? Number(number.toPrecision(15)) : number;
+	const options = Math.abs(rounded) < 1 ? { maximumSignificantDigits: 6 } : { maximumFractionDigits: 6 };
+	return new Intl.NumberFormat("en-US", options).format(rounded);
 }
 
 export function compactNumber(value) {

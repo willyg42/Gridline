@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- `formatSummaryNumber` (status bar) and `formatTSVValue` (Copy) round non-integer numbers to 15 significant digits, matching the cells; text is never rounded.
 - Query history records failures: `recordFailure` for row and pivot reads (a failed pivot is named from `state.pivot`), and `observedFetch` passes a failed question's server `error` as `failed`. A failed run has its own `runKey`, so it is never counted as a repeat of a run that worked. `blendPivot` returns `comparedRead` (time and query ID of the other table's pivot), listed as *Compare with <table>*.
 - Chart legend names are cut at `legendLabelWidth` (240 px, matched in CSS) with the full name as each entry's title; the chart builder's note states the limits from `categoryLimitFor`, and a test keeps the two in step.
 - Calculated columns offer an Accounting display format, stored as the column's own custom number format (the Accounting preset) on a Currency column; undo snapshots of calculated columns include those column formats. `presetFor` returns no preset for an empty code. Conditional formatting opened from a pivot value's menu preselects that value, and `fitNewColumns` fits calculated columns too.
