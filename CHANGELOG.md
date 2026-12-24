@@ -195,6 +195,9 @@ tags.
 
 ### Fixed
 
+- A colour rule on a pivot value colours only that value. When several values
+  summed the same field (as it is, as a % difference, as a moving average), the
+  rule's column list could not tell them apart and a rule on one coloured all.
 - Whole columns of a blank sheet, such as `Quotas!A:A`, work in formulas and in
   calculated columns (`=XLOOKUP([Region], Quotas!A:A, Quotas!B:B)`), reading
   down to the last row used in them, instead of failing as an invalid formula.
