@@ -57,6 +57,7 @@ export function withRows(list, key, rows) {
 
 // describeRun names a run the way the chips above the grid do.
 export function describeRun(run, labelFor, columnFor = () => null) {
+	if (run.kind === "scheduled") return `Scheduled export "${run.name}"`;
 	const { definition = {} } = run;
 	const parts = [];
 	if (run.kind === "question") parts.push(run.question);
@@ -78,6 +79,47 @@ export function describeRun(run, labelFor, columnFor = () => null) {
 	return text ? text[0].toUpperCase() + text.slice(1) : "All rows";
 }
 
+const dated = (at) => {
+	const date = new Date(at);
+	return Number.isNaN(date.getTime()) ? "" : `${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${clock(at)}`;
+};
+
+// scheduledRuns lists the runs of the scheduled exports that read one of
+// `sources` (a table's source, as a connected table names it), as Query
+// history entries: each schedule keeps its latest runs on the server.
+export function scheduledRuns(schedules, sources) {
+	const wanted = new Set((sources || []).filter(Boolean));
+	const runs = [];
+	for (const schedule of schedules || []) {
+		const source = schedule?.request?.pivot?.source || schedule?.request?.source || "";
+		if (!wanted.has(source)) continue;
+		for (const run of schedule.runs || []) {
+			const failed = String(run.outcome || "").startsWith("Failed");
+			runs.push({
+				kind: "scheduled",
+				name: schedule.name,
+				source,
+				at: run.at,
+				elapsedMs: Number.isFinite(run.durationMs) ? run.durationMs : undefined,
+				rows: failed ? undefined : run.rows,
+				queryId: run.queryId || "",
+				outcome: run.outcome || "",
+				...(failed ? { failed: String(run.outcome).replace(/^Failed:\s*/, "") } : {}),
+			});
+		}
+	}
+	return runs;
+}
+
+// byTime orders runs newest first.
+export function byTime(runs) {
+	const time = (run) => {
+		const at = Date.parse(run.at);
+		return Number.isNaN(at) ? 0 : at;
+	};
+	return [...runs].sort((left, right) => time(right) - time(left));
+}
+
 const clock = (at) => {
 	const date = new Date(at);
 	return Number.isNaN(date.getTime()) ? "" : date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -86,14 +128,17 @@ const clock = (at) => {
 // runFacts are the short facts shown under a run's name. `credits` turns its
 // warehouse time into an estimate ("" when the warehouse size is unknown).
 export function runFacts(run, credits = () => "") {
-	const facts = [clock(run.at)];
+	// A scheduled run may be from another day: it gives the date too.
+	const facts = [run.kind === "scheduled" ? dated(run.at) : clock(run.at)];
 	if (run.failed) facts.push(`Failed: ${run.failed}`);
 	else if (run.cached) facts.push("from the page cache");
 	else if (Number.isFinite(run.elapsedMs)) {
 		facts.push(`${run.elapsedMs.toLocaleString("en-US")} ms`);
-		const estimate = credits(run.elapsedMs);
+		// A scheduled run's time includes writing its file: no credit estimate.
+		const estimate = run.kind === "scheduled" ? "" : credits(run.elapsedMs);
 		if (estimate) facts.push(`≈${estimate}`);
 	}
+	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} leaf cells` : `${run.rows.toLocaleString("en-US")} rows`);
 	if (run.repeats > 1) facts.push(`run ${run.repeats} times`);
 	return facts.filter(Boolean);
