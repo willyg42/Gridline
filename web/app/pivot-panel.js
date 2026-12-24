@@ -964,6 +964,9 @@ function clearPivot() {
 	pushAction(state.editUndo, { label: "Remove pivot", domain: "pivot", previous: before, next: pivotSnapshot() }, editHistoryLimit);
 	state.editRedo = [];
 	actions.showToast("Pivot removed · Ctrl+Z puts it back");
+	// The button that removed it is gone with the pivot: the grid keeps the
+	// keyboard, so Ctrl+Z works at once.
+	elements.grid.focus({ preventScroll: true });
 }
 
 const pivotHasFields = (pivot) => Boolean(pivot?.rows?.length || pivot?.columns?.length || pivot?.measures?.length);

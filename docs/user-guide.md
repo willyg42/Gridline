@@ -1050,7 +1050,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   the file, matched by the same fields as on screen and covering the same whole
   periods, so a value shown as a % of the target (attainment) is written too;
   a target with no sales of its own has a line of its own. Computed numbers are written
-  to 15 significant digits, as a spreadsheet keeps them. An Excel file's
+  to 15 significant digits, as a spreadsheet keeps them, and money to at most
+  four decimals, so a large sum or difference reads -399297614.6 rather than
+  -399297614.599976. A difference of money is written as money. An Excel file's
   Provenance sheet lists the filters, the value columns and the whole periods
   kept.
 - **Number formats and dates in Excel.** An Excel file shows numbers as the
