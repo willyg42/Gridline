@@ -4,6 +4,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Exports round computed money to four decimals in every format.
 - Excel exports carry number formats (by column type, and each pivot value's
   chosen format, validated server-side) and write dates as date serials.
 - Scheduled Excel packs: a schedule's `sheets` are more export requests written into the same file after `request` (`POST`/`DELETE /api/v1/export-schedules/{id}/sheets`, Excel only, at most 10 sheets). `writeScheduledPack` streams each into its own sheet through `xlsxPack` on one connection and export slot, then writes a Provenance sheet with each sheet's source lines; sheet names are made valid by `xlsxSheetNames`.

@@ -311,6 +311,8 @@ tags.
 
 ### Fixed
 
+- Exported money is written without float noise (at most four decimals), and
+  a pivot's difference of money is written as money.
 - Money and percentage columns are written as numbers in Excel, JSON Lines
   and Parquet exports, so an exported revenue column can be added up. They
   were written as text.
