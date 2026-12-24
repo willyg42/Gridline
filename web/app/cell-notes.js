@@ -15,7 +15,7 @@ import { currentSelectionReference, selectCell } from "./grid-selection.js";
 import { nameBoxEntry } from "./name-manager.js";
 import { indexToLetters } from "./formula-columns.js";
 import {
-	noteAbout, noteAt, noteCounts, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, noteView, rowAbout, storedNote,
+	dueText, noteAbout, noteAt, noteCounts, noteDue, noteEntries, noteLimit, noteMeta, noteOwner, noteOwners, notePreview, noteStatus, noteStatuses, noteText, noteView, rowAbout, storedNote,
 } from "./cell-notes-model.js";
 import { refuseEdit } from "./protection.js";
 import { onClosed } from "./dialog-close.js";
@@ -48,6 +48,7 @@ export function openNoteEditor() {
 	elements.noteText.maxLength = noteLimit;
 	if (elements.noteOwner) elements.noteOwner.value = noteOwner(note);
 	if (elements.noteStatus) elements.noteStatus.value = noteStatus(note);
+	if (elements.noteDue) elements.noteDue.value = noteDue(note);
 	renderOwnerOptions();
 	elements.noteDelete.hidden = !text;
 	renderNoteCount();
@@ -76,7 +77,7 @@ function submitNote(event) {
 	if (!editing) return;
 	const { row, column } = editing;
 	const before = storedNoteForCell(row, column);
-	const next = storedNote({ text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value, ...rowContext(row) });
+	const next = storedNote({ text: elements.noteText.value, owner: elements.noteOwner?.value, status: elements.noteStatus?.value, due: elements.noteDue?.value || "", ...rowContext(row) });
 	elements.noteDialog.close();
 	const key = formulaCellKey(row, column);
 	if (saveKeyedNote(key, next, next ? "Note" : "Delete note")) showToast(savedMessage(before, next));
@@ -171,16 +172,16 @@ function renderOwnerFilter() {
 export function renderNoteList() {
 	if (!elements.noteListDialog) return;
 	renderOwnerFilter();
-	const { open, done } = noteCounts(state.notes);
+	const { open, done, overdue } = noteCounts(state.notes);
 	const plural = (count, word) => `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
 	elements.noteListSummary.textContent = open + done
-		? `${plural(open, "open note")} and ${done.toLocaleString("en-US")} done on this table. Notes are saved with the workbook.`
+		? `${plural(open, "open note")}${overdue ? ` (${overdue.toLocaleString("en-US")} overdue)` : ""} and ${done.toLocaleString("en-US")} done on this table. Notes are saved with the workbook.`
 		: "";
 	const entries = noteEntries(state.notes, { status: elements.noteListStatus.value, owner: elements.noteListOwner.value });
 	elements.noteListEmpty.hidden = entries.length > 0;
 	elements.noteListTable.hidden = entries.length === 0;
 	elements.noteListEmpty.textContent = open + done
-		? "No notes match. Choose another status or owner."
+		? elements.noteListStatus.value === "overdue" ? "No open note is past its due date." : "No notes match. Choose another status or owner."
 		: "This table has no notes yet. Press Shift+F2 on a cell to write one.";
 	elements.noteListRows.replaceChildren(...entries.map(noteListRow));
 }
@@ -194,7 +195,7 @@ function noteListRow(entry) {
 		td.textContent = text;
 		return td;
 	};
-	const status = noteStatuses.find((option) => option.value === entry.status).label;
+	const status = entry.overdue ? "Overdue" : noteStatuses.find((option) => option.value === entry.status).label;
 	const textCell = cell(notePreview(entry.text, 80), "note-list-text");
 	textCell.title = entry.text;
 	const location = noteLocation(entry.key);
@@ -212,7 +213,7 @@ function noteListRow(entry) {
 		reference.append(why);
 	}
 	const about = noteAbout(state.notes[entry.key]);
-	row.append(reference, cell(about || "—", "note-list-row"), cell(noteColumnLabel(entry.key)), textCell, cell(entry.owner || "—"), cell(status, `note-list-status ${entry.status}`));
+	row.append(reference, cell(about || "—", "note-list-row"), cell(noteColumnLabel(entry.key)), textCell, cell(entry.owner || "—"), cell(dueText(entry.due) || "—", entry.overdue ? "note-list-due overdue" : "note-list-due"), cell(status, `note-list-status ${entry.overdue ? "overdue" : entry.status}`));
 	const actionsCell = document.createElement("td");
 	actionsCell.className = "note-list-actions";
 	const goTo = document.createElement("button");

@@ -567,6 +567,10 @@ happen. Anything else is a finding.
   removes it and Ctrl+Y brings it back still in Accounting; edit it to
   Currency and it shows -$1,500.00. On a pivot with two values, right-click the
   second › Conditional formatting… and the new rule starts on that value.
+- Write notes with Due dates of a past day and a later one: pointing at the
+  first says "Overdue since …", All notes… lists it first in red, the
+  summary counts 1 overdue, and the Overdue filter shows only it. Mark it done
+  and it is no longer overdue.
 - On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
   the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
   cells gives 0.3 and 50321491482.3701, not longer float digits.

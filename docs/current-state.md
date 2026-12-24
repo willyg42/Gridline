@@ -5,6 +5,7 @@ What works today and where its limits are. Update it in the pull request that ch
 ## Implemented now
 
 - `measureIdentity` (chart-model.js) leaves out settings at their default (`showAs: "normal"`, `direction: "higher"`), which the workbook does not save, so keys built from a pivot value (colour rules, chart value keys) are the same before and after a reload.
+- Notes keep an optional `due` date (YYYY-MM-DD, validated by `noteDue` and kept by `normalizeNoteShapes`). An open note is overdue after its date, by the browser's local day (`todayISO`). The notes list sorts open notes by due date and filters Overdue.
 - `formatSummaryNumber` (status bar) and `formatTSVValue` (Copy) round non-integer numbers to 15 significant digits, matching the cells; text is never rounded.
 - Query history records failures: `recordFailure` for row and pivot reads (a failed pivot is named from `state.pivot`), and `observedFetch` passes a failed question's server `error` as `failed`. A failed run has its own `runKey`, so it is never counted as a repeat of a run that worked. `blendPivot` returns `comparedRead` (time and query ID of the other table's pivot), listed as *Compare with <table>*.
 - Chart legend names are cut at `legendLabelWidth` (240 px, matched in CSS) with the full name as each entry's title; the chart builder's note states the limits from `categoryLimitFor`, and a test keeps the two in step.

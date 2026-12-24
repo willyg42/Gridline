@@ -2,9 +2,10 @@
 // with the workbook beside typed values and formats. The governed table is
 // never changed.
 //
-// A note may also name who follows it up and whether that is done. A note
-// with neither is kept as its text alone, as notes always were; one with an
-// owner or marked done is { text, owner, status }. A note also keeps, when it
+// A note may also name who follows it up, by when (`due`, a date as
+// YYYY-MM-DD) and whether that is done. A note with none of these is kept as
+// its text alone, as notes always were; otherwise it is { text, owner,
+// status, due }. A note also keeps, when it
 // is written, which row it is about in words (`about`: "Order ID ORD-1 ·
 // Region Central"), the sort, filters and search on screen (`view`) and the
 // row's number in them (`at`), so the list can name the row and go back to it
@@ -46,6 +47,32 @@ export function noteStatus(note) {
 	return note && typeof note === "object" && note.status === "done" ? "done" : "open";
 }
 
+// noteDue is the date a note is due, as YYYY-MM-DD, or "" for none.
+export function noteDue(note) {
+	const due = note && typeof note === "object" && typeof note.due === "string" ? note.due.trim() : "";
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return "";
+	const date = new Date(`${due}T00:00:00Z`);
+	return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === due ? due : "";
+}
+
+// todayISO is the local date as YYYY-MM-DD, the day a note falls overdue after.
+export function todayISO(now = new Date()) {
+	const pad = (number) => String(number).padStart(2, "0");
+	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// noteOverdue is whether an open note's due date has passed.
+export function noteOverdue(note, today = todayISO()) {
+	const due = noteDue(note);
+	return Boolean(due) && noteStatus(note) === "open" && due < today;
+}
+
+// dueText writes a due date the way people read one: "Dec 31, 2026".
+export function dueText(due) {
+	if (!due) return "";
+	return new Date(`${due}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+}
+
 // Longest description of a note's row, in characters.
 export const aboutLimit = 160;
 
@@ -67,8 +94,8 @@ export function noteAt(note) {
 }
 
 // storedNote is the note to keep: null for none, its text alone when it has
-// no owner, is open and keeps nothing about its row, or { text, owner,
-// status } with `about`, `view` and `at` when it has them.
+// no owner or due date, is open and keeps nothing about its row, or { text,
+// owner, status } with `due`, `about`, `view` and `at` when it has them.
 export function storedNote(note) {
 	const text = noteText(note);
 	if (!text) return null;
@@ -77,8 +104,9 @@ export function storedNote(note) {
 	const about = noteAbout(note);
 	const view = noteView(note);
 	const at = noteAt(note);
-	if (!owner && status === "open" && !about && !view && !at) return text;
-	return { text, owner, status, ...(about ? { about } : {}), ...(view ? { view: structuredClone(view) } : {}), ...(at ? { at } : {}) };
+	const due = noteDue(note);
+	if (!owner && status === "open" && !due && !about && !view && !at) return text;
+	return { text, owner, status, ...(due ? { due } : {}), ...(about ? { about } : {}), ...(view ? { view: structuredClone(view) } : {}), ...(at ? { at } : {}) };
 }
 
 // Column types that measure rather than name a row.
@@ -102,7 +130,7 @@ export function rowAbout(columns, values) {
 
 // sameNote is whether two stored notes say the same thing.
 export function sameNote(a, b) {
-	return noteText(a) === noteText(b) && noteOwner(a) === noteOwner(b) && noteStatus(a) === noteStatus(b);
+	return noteText(a) === noteText(b) && noteOwner(a) === noteOwner(b) && noteStatus(a) === noteStatus(b) && noteDue(a) === noteDue(b);
 }
 
 // applyNoteChanges moves `notes` to each change's `property` side ("previous"
@@ -121,14 +149,18 @@ export function notePreview(note, length = 60) {
 	return line.length > length ? `${line.slice(0, length - 1)}…` : line;
 }
 
-// noteMeta is the owner and state of a note in a few words, as the pointer
-// shows them under its text: "Priya · Open", "Done", or "" for a plain note.
-export function noteMeta(note) {
+// noteMeta is the owner, state and due date of a note in a few words, as the
+// pointer shows them under its text: "Priya · Open · Due Dec 31, 2026",
+// "Overdue since Dec 1, 2026", "Done", or "" for a plain note.
+export function noteMeta(note, today = todayISO()) {
 	const owner = noteOwner(note);
 	const status = noteStatus(note);
-	if (!owner && status === "open") return "";
+	const due = noteDue(note);
+	if (!owner && status === "open" && !due) return "";
 	const label = noteStatuses.find((entry) => entry.value === status).label;
-	return owner ? `${owner} · ${label}` : label;
+	const parts = [owner, noteOverdue(note, today) ? `Overdue since ${dueText(due)}` : label];
+	if (due && !noteOverdue(note, today) && status === "open") parts.push(`Due ${dueText(due)}`);
+	return parts.filter(Boolean).join(" · ");
 }
 
 // noteOwners is every owner named in `notes`, in alphabetical order.
@@ -141,32 +173,36 @@ export function noteOwners(notes) {
 	return [...owners.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-// noteEntries lists `notes` for the notes list: open ones first, then by
-// owner, keeping those that match `filter` ({ status: "open" | "done" | "all",
-// owner: a name, "none" for notes without one, or "" for any }).
+// noteEntries lists `notes` for the notes list: open ones first, the soonest
+// due first (those without a date after), then by owner, keeping those that
+// match `filter` ({ status: "open" | "overdue" | "done" | "all", owner: a
+// name, "none" for notes without one, or "" for any }).
 export function noteEntries(notes, filter = {}) {
 	const status = filter.status || "all";
 	const owner = String(filter.owner || "").toLowerCase();
 	const entries = [];
 	for (const [key, note] of Object.entries(notes || {})) {
-		const entry = { key, text: noteText(note), owner: noteOwner(note), status: noteStatus(note) };
+		const entry = { key, text: noteText(note), owner: noteOwner(note), status: noteStatus(note), due: noteDue(note), overdue: noteOverdue(note, filter.today) };
 		if (!entry.text) continue;
-		if (status !== "all" && entry.status !== status) continue;
+		if (status === "overdue" ? !entry.overdue : status !== "all" && entry.status !== status) continue;
 		if (owner === "none" ? entry.owner : owner && entry.owner.toLowerCase() !== owner) continue;
 		entries.push(entry);
 	}
 	const rank = (entry) => (entry.status === "open" ? 0 : 1);
-	return entries.sort((a, b) => rank(a) - rank(b) || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" }));
+	const byDue = (a, b) => (a.status === "open" && (a.due || b.due) ? (a.due || "9999").localeCompare(b.due || "9999") : 0);
+	return entries.sort((a, b) => rank(a) - rank(b) || byDue(a, b) || a.owner.localeCompare(b.owner, undefined, { sensitivity: "base" }));
 }
 
 // noteCounts is how many notes are open and done, for the list's heading.
-export function noteCounts(notes) {
+export function noteCounts(notes, today = todayISO()) {
 	let open = 0;
 	let done = 0;
+	let overdue = 0;
 	for (const note of Object.values(notes || {})) {
 		if (!noteText(note)) continue;
 		if (noteStatus(note) === "done") done += 1;
 		else open += 1;
+		if (noteOverdue(note, today)) overdue += 1;
 	}
-	return { open, done };
+	return { open, done, overdue };
 }

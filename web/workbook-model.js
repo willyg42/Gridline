@@ -284,6 +284,8 @@
 				text: note.text.slice(0, 2000),
 				owner: typeof note.owner === "string" ? note.owner.slice(0, 60) : "",
 				status: note.status === "done" ? "done" : "open",
+				// When it is due, a date as YYYY-MM-DD (checked where used).
+				...(typeof note.due === "string" && /^\d{4}-\d{2}-\d{2}$/.test(note.due) ? { due: note.due } : {}),
 				// Which row it is about in words, and the sort, filters and search
 				// its row is counted in (checked where used, as saved views are).
 				...(typeof note.about === "string" && note.about.trim() ? { about: note.about.slice(0, 160) } : {}),
