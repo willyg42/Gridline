@@ -719,6 +719,16 @@ starts it again.
   or last year's value for a week that was partial then. It is set in italics
   with a dotted underline, and pointing at it names the period: *Worked out
   from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*.
+- **Leave out partial periods** (in Layout) keeps only the weeks, months,
+  quarters or years the data covers in full. The pivot first reads which dates
+  its search and filters leave, then, if a period at either end is partial,
+  runs again with a date filter to the whole periods. The banner names the
+  range kept, such as *whole months only, Nov 1, 2025 – Sep 30, 2026*.
+  Totals cover only those dates too. A date grouped two ways (weeks and months)
+  keeps the days whole in both. When no period is whole (a year of data that
+  starts in October), the partial ones are shown and the banner says so. The
+  first build costs two queries; the range is remembered for the session, so
+  changing values or the layout asks once. Fiscal periods are not covered yet.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts

@@ -80,3 +80,59 @@ export function drawnPartialText(notes) {
 	const periods = [...new Set(notes.map((note) => note.period))].join(" or ");
 	return `Worked out from ${parts.join(" and ")}, so it is not like for like with values from whole ${periods}s`;
 }
+
+// periodStartOf is the first day of the period holding `date`, as Snowflake's
+// DATE_TRUNC gives it (weeks start on Monday).
+export function periodStartOf(date, bucket) {
+	const ms = dateOf(date);
+	if (ms === null || !periodNames[bucket]) return null;
+	const day = new Date(ms);
+	const year = day.getUTCFullYear();
+	const month = day.getUTCMonth();
+	if (bucket === "week") return iso(ms - ((day.getUTCDay() + 6) % 7) * dayMs);
+	if (bucket === "month") return iso(Date.UTC(year, month, 1));
+	if (bucket === "quarter") return iso(Date.UTC(year, Math.floor(month / 3) * 3, 1));
+	return iso(Date.UTC(year, 0, 1));
+}
+
+// wholePeriodRange is the first and last day of the whole periods within a
+// span: from the first period that starts on or after its first date to the
+// last that ends on or before its last. null when no period is whole.
+export function wholePeriodRange(span, bucket) {
+	if (!span?.first || !span?.last || !periodNames[bucket]) return null;
+	const firstStart = periodStartOf(span.first, bucket);
+	const first = firstStart === span.first.slice(0, 10) ? firstStart : iso(dateOf(periodBounds(firstStart, bucket).last) + dayMs);
+	const lastBounds = periodBounds(periodStartOf(span.last, bucket), bucket);
+	const last = lastBounds.last === span.last.slice(0, 10) ? lastBounds.last : iso(dateOf(lastBounds.first) - dayMs);
+	return first <= last ? { first, last } : null;
+}
+
+// wholePeriodFilters are the date filters that leave a pivot's partial periods
+// out: for each date field grouped by week, month, quarter or year, its dates
+// from the first whole period to the last. A date grouped two ways keeps the
+// days whole in both. { filters, kept: [{ column, period, first, last }] },
+// or { none: true } when a field has no whole period at all.
+export function wholePeriodFilters(fields, spans) {
+	const byColumn = new Map();
+	for (const field of fields || []) {
+		const position = String(field).lastIndexOf("@");
+		if (position <= 0) continue;
+		const column = field.slice(0, position);
+		const bucket = field.slice(position + 1).toLowerCase();
+		const span = (spans || []).find((item) => item?.column === column);
+		if (!periodNames[bucket] || !span?.first) continue;
+		const range = wholePeriodRange(span, bucket);
+		if (!range) return { none: true, period: periodNames[bucket] };
+		const known = byColumn.get(column);
+		byColumn.set(column, known ? { ...known, first: range.first > known.first ? range.first : known.first, last: range.last < known.last ? range.last : known.last } : { column, period: periodNames[bucket], ...range });
+	}
+	const kept = [...byColumn.values()];
+	if (kept.some((range) => range.first > range.last)) return { none: true, period: kept[0].period };
+	return { kept, filters: kept.map(({ column, first, last }) => ({ column, operator: "between", value: first, valueTo: last, group: "whole-periods", groupLogic: "and" })) };
+}
+
+// wholePeriodText says what a pivot that leaves partial periods out covers:
+// "whole weeks only, Oct 27, 2025 – Oct 18, 2026".
+export function wholePeriodText(kept) {
+	return (kept || []).map((range) => `whole ${range.period}s only, ${shortDate(range.first, true)} – ${shortDate(range.last, true)}`).join("; ");
+}

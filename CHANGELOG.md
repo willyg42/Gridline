@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Leave out partial periods** in a pivot's Layout keeps only the weeks,
+  months, quarters or years the data covers in full, and the banner names the
+  dates kept.
 - On a table of more than 100 million rows, the first pivot asks **Read the
   whole table?**, as whole-column totals, column statistics and unique rows
   already do. One Continue covers that table's pivots and changes to them

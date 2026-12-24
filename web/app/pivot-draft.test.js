@@ -210,6 +210,8 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	const base = { rowFields: ["region"], columnFields: ["status", "net_sales"], pivot: { measures: [] }, result: { leaf: { truncated: false } }, empty: false };
 	assert.equal(pivotBannerText(base, columns, format), "Pivot: Region by Status → Net sales · totals cover the full filtered source");
 	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· only the first 500 cells are shown \(raise the cell limit in the Pivot panel\) · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /→ Net sales · whole months only, Nov 1, 2025 – Sep 30, 2026 · totals/);
+	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { none: true, period: "year" } } }, columns, format), /· no year is covered in full, so partial ones are shown · totals/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells are shown \(add a filter to narrow it\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };

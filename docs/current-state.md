@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Pivots can leave partial periods out (`pivot.wholePeriods`). `pivotLeavingOutPartials` in `web/app/pivot-panel.js` reads the grand total's date spans from a first run. `wholePeriodFilters` (`web/app/partial-periods.js`) turns each week, month, quarter or year field into a `between` pivot filter from the first whole period to the last, and the pivot runs again with it. The range is cached per query definition for the session (at most 50), so later changes to values ask once. Fiscal buckets are not covered.
+
 - Pivots follow the whole-table read rule: `applyPivot` in `web/app/pivot-panel.js` asks `largeScanQuestion("Building a pivot")` (approval kind `Pivots` in `scan-rules.js`) before applying from the panel. Re-queries of an agreed pivot (sorting, collapsing, refreshing, restoring) do not ask. The smoke harness agrees to pivots for the demo table (`agreeToPivots`) so features that build pivots do not stop at the question.
 
 - Bars colored by a chart's target: `targetColors` in `web/chart-model.js` (bar and horizontal bar charts with a target), `targetColoured`, `barColor` and the target legend in `web/app/chart-view.js`, and the hover gap in `markTitle`. It applies with one series of bars on the target's axis.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds } from "./partial-periods.js";
+import { drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -44,4 +44,21 @@ test("a value worked out from a partial period says which, once each", () => {
 	assert.equal(drawnPartialText(notes), "Worked out from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days), so it is not like for like with values from whole weeks");
 	assert.equal(drawnPartialText(drawnPartials([week("2026-11-02")], spans)), "", "whole weeks only");
 	assert.deepEqual(drawnPartials(undefined, spans), []);
+});
+
+test("leaving partial periods out keeps the whole weeks, months, quarters or years between the first and last dates", () => {
+	assert.equal(periodStartOf("2026-10-25", "week"), "2026-10-19", "a Sunday is in the week from Monday");
+	assert.equal(periodStartOf("2026-08-14", "quarter"), "2026-07-01");
+	const span = { column: "business_date", first: "2025-10-28", last: "2026-10-27" };
+	assert.deepEqual(wholePeriodRange(span, "week"), { first: "2025-11-03", last: "2026-10-25" }, "Tuesday to Tuesday keeps Monday to Sunday weeks");
+	assert.deepEqual(wholePeriodRange(span, "month"), { first: "2025-11-01", last: "2026-09-30" });
+	assert.deepEqual(wholePeriodRange({ first: "2026-01-01", last: "2026-03-31" }, "quarter"), { first: "2026-01-01", last: "2026-03-31" }, "already whole");
+	assert.equal(wholePeriodRange(span, "year"), null, "no year is covered in full");
+	const months = wholePeriodFilters(["region", "business_date@month"], [span]);
+	assert.deepEqual(months.filters, [{ column: "business_date", operator: "between", value: "2025-11-01", valueTo: "2026-09-30", group: "whole-periods", groupLogic: "and" }]);
+	assert.equal(wholePeriodText(months.kept), "whole months only, Nov 1, 2025 – Sep 30, 2026");
+	const both = wholePeriodFilters(["business_date@week", "business_date@month"], [span]);
+	assert.deepEqual([both.kept[0].first, both.kept[0].last], ["2025-11-03", "2026-09-30"], "grouped two ways, the days are whole in both");
+	assert.deepEqual(wholePeriodFilters(["business_date@year"], [span]), { none: true, period: "year" });
+	assert.deepEqual(wholePeriodFilters(["region", "business_date@day"], [span]).filters, [], "a day is always whole");
 });

@@ -444,6 +444,13 @@ test("keeps a ratio's denominator and a balance's rule across dates", () => {
 	]);
 });
 
+test("a pivot that leaves partial periods out keeps the choice", () => {
+	const load = (wholePeriods) => connectedTableForWorksheet(normalizeWorkbook({ version: 2, worksheets: [{ objects: [{ id: "t", type: "connectedTable", source: "DB.S.T", view: { pivot: { rows: ["d@month"], columns: [], measures: [{ function: "count", column: "" }], wholePeriods } } }] }] }, sequentialIDs()).worksheets[0]).view.pivot.wholePeriods;
+	assert.equal(load(true), true);
+	assert.equal(load("yes"), undefined);
+	assert.equal(load(false), undefined);
+});
+
 test("a saved zoom is kept when it is a whole percentage from 50 to 200, otherwise 100", () => {
 	const zoomOf = (zoom) => {
 		const workbook = normalizeWorkbook({ activeId: "sheet-1", worksheets: [{ id: "sheet-1", name: "Zoomed", source: "PROD.ANALYTICS.ORDERS", view: { zoom } }] }, sequentialIDs());
