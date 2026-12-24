@@ -119,15 +119,27 @@ async function savePicture(choice, card) {
 	if (choice === "png") return downloadBlob(await pngBlob(image), chartImageFileName(title, "png"));
 	if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") throw new Error("This browser cannot copy pictures; use Download PNG instead");
 	// The picture is made inside the write, so the copy keeps the click's permission.
+	// The browser may wait on a permission or the window's focus; say so rather
+	// than leave the click with no answer.
+	actions.showToast("Copying the chart as a picture…");
+	let waited;
+	const slow = new Promise((resolve, reject) => {
+		waited = setTimeout(() => reject(new Error("The browser has not finished copying the picture. Click the page and try again, or use Download PNG.")), pictureCopyWaitMs);
+	});
 	try {
-		await navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob(image) })]);
+		await Promise.race([navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob(image) })]), slow]);
 	} catch (error) {
 		// The browser may refuse pictures on the clipboard; the file still works.
 		if (error?.name === "NotAllowedError" || /permission/i.test(error?.message || "")) throw new Error("This browser did not allow a picture on the clipboard. Use Download PNG instead.");
 		throw error;
+	} finally {
+		clearTimeout(waited);
 	}
 	actions.showToast("Copied the chart as a picture");
 }
+
+// pictureCopyWaitMs is how long a picture copy may take before the person is told.
+const pictureCopyWaitMs = 6000;
 
 function downloadBlob(blob, fileName) {
 	const link = document.createElement("a");

@@ -411,16 +411,37 @@ export function linePoints(data, scale) {
 	});
 }
 
-// categoryLabels are the axis labels: every nth category so they do not collide, shortened if long.
+// sharedLeadingWords is the phrase every label starts with when it ends in
+// "of" ("Week of "), or "". A shared word such as "North" in "North East" is
+// part of the name and stays.
+export function sharedLeadingWords(labels) {
+	if (labels.length < 2) return "";
+	let shared = String(labels[0]);
+	for (const label of labels.slice(1)) {
+		let length = 0;
+		while (length < shared.length && length < label.length && shared[length] === label[length]) length += 1;
+		shared = shared.slice(0, length);
+	}
+	const words = /^(.*\bof )/i.exec(shared)?.[1] || "";
+	if (!words) return "";
+	return labels.every((label) => String(label).length > words.length) ? words : "";
+}
+
+// categoryLabels are the axis labels: every nth category so they do not
+// collide, shortened if long. Words every label starts with ("Week of ") are
+// left out of the axis, so the part that differs shows; the hover text keeps
+// the whole label.
 export function categoryLabels(data, scale) {
 	const step = Math.max(1, Math.ceil(data.categories.length / Math.max(1, Math.floor(scale.plotWidth / 75))));
+	const leading = sharedLeadingWords(data.categories.map((category) => String(category.label)));
 	const labels = [];
 	data.categories.forEach((category, index) => {
 		if (index % step) return;
+		const label = String(category.label).slice(leading.length);
 		labels.push({
 			x: scale.plot.left + scale.categoryWidth * (index + .5),
 			y: scale.height - 19,
-			text: category.label.length > 16 ? `${category.label.slice(0, 15)}…` : category.label,
+			text: label.length > 16 ? `${label.slice(0, 15)}…` : label,
 		});
 	});
 	return labels;
