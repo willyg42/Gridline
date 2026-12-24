@@ -598,6 +598,9 @@ happen. Anything else is a finding.
 - Pivot Sum of Net sales by Region in Millions: it reads "$…M". Tick Labor %:
   it is added as an Average. Open a new pivot after one compared with
   SALES_TARGETS: Compare with says No other table.
+- Open the demo table, add a Blank sheet, type West in A1 and
+  `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A1)` in B1: the large-table
+  question names the table's size; after Continue B1 is West's Net sales.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

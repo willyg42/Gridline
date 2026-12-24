@@ -259,9 +259,13 @@
 		if (ranges.some(whole)) {
 			if (!ranges.every(whole) || !resolvers.conditional) throw new Error("#VALUE!");
 			if (ranges.some((range) => range.wholeColumns.start !== range.wholeColumns.end)) throw new Error("#VALUE!");
+			// Every range is on one sheet: this one, or one other.
+			const sheet = ranges[0].sheet;
+			if (ranges.some((range) => range.sheet !== sheet)) throw new Error("#VALUE!");
 			const totals = resolvers.conditional({
 				conditions: conditions.map((condition) => ({ column: condition.range.wholeColumns.start, criterion: String(condition.criterion ?? "") })),
 				sum: (values ?? conditions[0].range).wholeColumns.start,
+				...(sheet ? { sheet } : {}),
 			});
 			// The resolver may hand back loaded values when the whole column is not totalled.
 			if (totals.cells) return conditionalResult(measure, totals.cells.map((cells, index) => ({ range: cells, criterion: conditions[index].criterion })), totals.sums);
@@ -989,7 +993,10 @@
 						} else if (current()?.type === "sheetrange") {
 							const token = consume("sheetrange");
 							if (!resolvers.sheetRange) throw new Error("#REF!");
-							const values = resolvers.sheetRange(token.sheet, token.start, token.end);
+							// Whole columns of another sheet's table, in a conditional
+							// aggregate, are totalled where that table lives.
+							const wholeLetters = !/\d/.test(token.start) && !/\d/.test(token.end);
+							const values = wholeLetters && conditionalFunctions.includes(name) && resolvers.sheetColumns ? resolvers.sheetColumns(token.sheet, token.start, token.end) : resolvers.sheetRange(token.sheet, token.start, token.end);
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;

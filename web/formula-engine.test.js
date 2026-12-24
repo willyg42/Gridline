@@ -434,3 +434,18 @@ test("whole columns on another worksheet are read as one range", () => {
 	assert.deepEqual(asked, ["Quotas!A:A", "Quotas!B:B", "Quotas!B:B"]);
 	assert.deepEqual(tokenizeFormula("'Q4 targets'!A:C").map((token) => [token.type, token.start, token.end]), [["sheetrange", "A", "C"]]);
 });
+
+test("a conditional aggregate over another sheet's whole columns asks for that sheet's totals", () => {
+	const asked = [];
+	const resolvers = {
+		sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet: `id:${sheet}` }),
+		sheetRange: () => { throw new Error("#REF!"); },
+		conditional: (question) => { asked.push(question); return { rows: 3, numbers: 3, sum: 42 }; },
+		reference: () => "West",
+	};
+	assert.equal(evaluateFormulaExpression("=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)", resolvers), 42);
+	assert.deepEqual(asked[0], { conditions: [{ column: "C", criterion: "West" }], sum: "E", sheet: "id:Worksheet 1" });
+	assert.equal(evaluateFormulaExpression("=COUNTIFS(Orders!C:C, \"West\")", resolvers), 3);
+	assert.equal(evaluateFormulaExpression("=SUMIFS(Orders!E:E, C:C, \"West\")", { ...resolvers, columns: () => [] }), "#VALUE!", "ranges on two sheets are not one table");
+	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:E)", resolvers), "#REF!", "other functions read a sheet's cells as before");
+});

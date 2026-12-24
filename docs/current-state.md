@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Conditional aggregates over another worksheet's table columns are pushed
+  down to Snowflake through a query session of that worksheet's own definition.
 - Exports round computed money to four decimals in every format.
 - A pivot sorted by a shown value orders every row level by it, outer groups
   by their subtotals.
