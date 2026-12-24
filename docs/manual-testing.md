@@ -637,6 +637,8 @@ happen. Anything else is a finding.
 - Schedule an export of the demo table and click **Run now**, then open Query
   history: *Scheduled export "<name>"* is listed with today's date and time,
   its outcome, rows and Copy query ID, among the session's own reads.
+- Schedule a pivot as Parquet and click **Run now**: the run reads Written and
+  its .parquet file is in the folder.
 - Sort the data worksheet by Net sales, then click **Pivot**: the new Pivot
   worksheet shows no Sort chip. On a blank worksheet,
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, "Central")` reads as money.

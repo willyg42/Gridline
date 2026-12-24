@@ -225,6 +225,11 @@ type parquetSink struct {
 
 func (sink *parquetSink) setRecord(record exportRecord) { sink.record = record }
 
+// writeOnly hides a writer's Close: the Parquet writer closes what it
+// writes to when it can, and the file belongs to the caller, which closes it
+// itself (a scheduled export's temporary file, before naming it).
+type writeOnly struct{ io.Writer }
+
 func newParquetSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
 	fields := make(schema.FieldList, len(columns))
 	numeric := make([]bool, len(columns))
@@ -252,7 +257,7 @@ func newParquetSink(w io.Writer, columns []model.ExportColumn) (rowSink, error) 
 	}
 	props := parquet.NewWriterProperties(parquet.WithCompression(compress.Codecs.Snappy), parquet.WithMaxRowGroupLength(parquetRowGroupRows))
 	sink := &parquetSink{
-		writer: file.NewParquetWriter(w, root, file.WithWriterProps(props)), columns: columns, numeric: numeric,
+		writer: file.NewParquetWriter(writeOnly{w}, root, file.WithWriterProps(props)), columns: columns, numeric: numeric,
 		numbers: make([][]float64, len(columns)), texts: make([][]parquet.ByteArray, len(columns)), defLevels: make([][]int16, len(columns)),
 	}
 	return sink, nil

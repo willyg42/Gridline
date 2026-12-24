@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- A scheduled Parquet export is written: it failed with "the export stopped
+  part way" because the file was closed twice. A failed scheduled run now
+  points to File › Download support bundle for the details.
 - A formula totalling another worksheet's money or percent column, such as
   `=SUMIFS('Worksheet 1'!E:E, …)`, shows as money or a percentage.
 - A pivot sorted by a value shown as a share names it as shown in its banner

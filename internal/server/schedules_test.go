@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -397,5 +398,44 @@ func TestAScheduleKeepsItsLatestRunsNewestFirst(t *testing.T) {
 	runs := store.schedules[0].Runs
 	if len(runs) != maximumScheduleRuns || runs[0].QueryID != fmt.Sprintf("q%d", maximumScheduleRuns+2) || runs[len(runs)-1].QueryID != "q3" || runs[0].DurationMs != 1500 {
 		t.Fatalf("the latest %d runs, newest first: %+v", maximumScheduleRuns, runs)
+	}
+}
+
+func TestAScheduledParquetPivotIsWritten(t *testing.T) {
+	dir := t.TempDir()
+	folder := filepath.Join(dir, "Scheduled exports")
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), folder))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	pivot := `{"format":"parquet","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500},"measureNames":["Sales"]}`
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Region parquet","every":"day","at":"07:00","export":`+pivot+`}`)
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated {
+		t.Fatalf("created: %d %v", created.Code, err)
+	}
+	send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+	var listed scheduleList
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Schedules) == 1 && listed.Schedules[0].LastOutcome != "" {
+			break
+		}
+	}
+	got := listed.Schedules[0]
+	if got.LastOutcome != "Written" || !strings.HasSuffix(got.LastFile, ".parquet") || got.LastRows != 6 {
+		t.Fatalf("the Parquet file is written, not closed twice: %q %q %d rows", got.LastOutcome, got.LastFile, got.LastRows)
+	}
+	data, err := os.ReadFile(filepath.Join(folder, got.LastFile))
+	if err != nil || !bytes.HasPrefix(data, []byte("PAR1")) || !bytes.HasSuffix(data, []byte("PAR1")) {
+		t.Fatalf("a whole Parquet file: %d bytes, %v", len(data), err)
 	}
 }

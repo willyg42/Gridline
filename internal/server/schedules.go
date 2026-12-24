@@ -553,7 +553,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	}
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
-		return scheduleRun{Outcome: "Failed: the export could not start; see the run log"}
+		return scheduleRun{Outcome: "Failed: the export could not start; File › Download support bundle has the details"}
 	}
 	defer stream.Close()
 	if err := os.MkdirAll(app.schedules.folder, 0o700); err != nil {
@@ -597,7 +597,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	}
 	if err != nil {
 		app.logger.Error("scheduled export stopped", "schedule", schedule.ID, "error", err)
-		return scheduleRun{Outcome: "Failed: the export stopped part way; see the run log", Rows: rows, QueryID: stream.QueryID()}
+		return scheduleRun{Outcome: "Failed: the export stopped part way; File › Download support bundle has the details", Rows: rows, QueryID: stream.QueryID()}
 	}
 	if err := os.Rename(temp.Name(), filepath.Join(app.schedules.folder, name)); err != nil {
 		app.logger.Error("scheduled export rename", "error", err)
@@ -672,7 +672,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		}
 		if err != nil {
 			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
-			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; see the run log", names[index]), Rows: total}
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; File › Download support bundle has the details", names[index]), Rows: total}
 		}
 		rows, truncated, err := writeExport(ctx, io.Discard, stream, pack.format(), func() {})
 		total += rows
@@ -684,7 +684,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		stream.Close()
 		if err != nil {
 			app.logger.Error("scheduled pack stopped", "schedule", schedule.ID, "sheet", index+1, "error", err)
-			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s stopped part way; see the run log", names[index]), Rows: total, QueryID: strings.Join(queries, ", ")}
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s stopped part way; File › Download support bundle has the details", names[index]), Rows: total, QueryID: strings.Join(queries, ", ")}
 		}
 		if truncated {
 			short = append(short, names[index])
