@@ -625,7 +625,11 @@ happen. Anything else is a finding.
   with nothing asked of Snowflake. Filter, Pivot, Chart and search say why they
   are unavailable. Reload: the cells return. Rename that sheet Quotas, go to
   another worksheet and type `=Quotas!B4*2` (430,000) and
-  `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000); fill the first down a row and it
+  `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000). Build a pivot of Net sales by
+  Region, then on a blank sheet type `='Pivot'!B2` (the pivot's first value,
+  as its name box names it), `=Pivot!A2` (Central) and `=COUNT(Pivot!B:B)`;
+  reload and the first reads #N/A, with a hint to open the pivot's sheet; open
+  it, come back, and the values return. Fill the first `=Quotas!B4*2` down a row and it
   reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
   type Central 500 and West 700 in D1:E2; on the table add a calculated column
   `=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)` (whole columns, read down

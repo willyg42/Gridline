@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Pivot references (`web/app/pivot-values.js`, `sheetReader` in `web/app/sheet-references.js`): each pivot drawn this session is kept in memory by worksheet id (up to 24, never persisted) as its drawn cells laid out from A1, headings first, captured by `renderPivotSelection`. Cell formulas read them through `sheetReader(worksheets, { pivotValues })`; a pivot sheet not yet drawn is #N/A, cells beside it are empty. Calculated columns pass no `pivotValues`, so they still read only blank sheets. `formulaDiagnostic` blanks quoted sheet names and quoted text before checking brackets and function names.
+
 - Matching count and calculated columns (`countReadsCalculated` in `web/app/row-count.js`): the count's definition carries calculated columns only when a filter, a search covering them, or Unique rows reads one, so an unrelated calculated column keeps the count.
 - Time values past the cell limit and in the Total column (`buildTimeSeries` in `web/pivot-model.js`): `matrix.cutShort` makes a missing cell unknown rather than zero for moving averages, running totals and to-date sums; a `rowTotalColumn` reads each row's total, used by the grid's Total column and `shownRowTotal`.
 - Header filter for calculated columns (`contextMenuItems` in `web/app/context-menu-model.js`): offered when the page reports `supportsWarehouseFormulas`; a calculated cell's "Filter by this value" stays off, as its computed value is not matched exactly.

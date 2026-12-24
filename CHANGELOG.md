@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A cell formula can read a pivot's cells, `=Pivot!B2` or `=SUM(Pivot!B2:B7)`,
+  addressed as the pivot sheet's name box shows them, to build a summary sheet
+  from a pivot. The values are as last drawn this session; after opening the
+  workbook a reference is #N/A until its pivot sheet has been opened.
 - A calculated column's header menu offers **Filter this column…** when
   Snowflake works out its formula.
 - Bar and stacked bar charts draw up to 100 categories, so a year of weeks
@@ -207,6 +211,9 @@ tags.
 
 ### Fixed
 
+- A formula naming a quoted sheet with brackets, such as `='Pivot (2)'!B2`, is
+  no longer refused as an unknown function, and words inside quoted text are
+  not read as functions.
 - Adding a calculated column no longer resets **Matching rows** to Not counted
   when no filter, search or Unique rows reads it.
 - A pivot moving average or running total past the cell limit shows "—" with

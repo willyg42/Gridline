@@ -10,6 +10,8 @@ import { pointAtActiveCell } from "./grid-a11y.js";
 import { state } from "./state.js";
 import { showToast } from "./toast.js";
 import { renderProtection } from "./protection.js";
+import { pivotGridFromCells, rememberPivotValues } from "./pivot-values.js";
+import { activeWorksheet } from "./workbook-access.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -153,6 +155,7 @@ export function renderPivotSelection() {
 		return;
 	}
 	const cells = currentGrid();
+	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);
 	if (!selection || !size.rows || !size.columns) {
 		selection = null;
@@ -191,6 +194,21 @@ export function formulaBarText(cell) {
 	if (!cell) return "";
 	const number = cell.dataset.value === undefined || cell.dataset.value === "" ? Number.NaN : Number(cell.dataset.value);
 	return Number.isFinite(number) ? String(Number(number.toPrecision(15))) : cellText(cell);
+}
+
+// rememberDrawnPivot keeps the pivot's values as drawn, for formulas on other
+// sheets that refer to it (=Pivot!B2).
+function rememberDrawnPivot(cells) {
+	const sheet = activeWorksheet();
+	if (!sheet?.id) return;
+	const valueOf = (cell) => {
+		const raw = cell.dataset?.value;
+		const number = raw === undefined || raw === "" ? Number.NaN : Number(raw);
+		// A row-field heading has no label of its own; its text is the field.
+		return { text: cellText(cell) || cell.textContent.trim(), ...(Number.isFinite(number) ? { value: number } : {}) };
+	};
+	const headings = [...(elements.head?.querySelectorAll?.("tr") || [])].map((row) => [...row.children].filter((cell) => !cell.classList.contains("row-number")).map(valueOf));
+	rememberPivotValues(sheet.id, pivotGridFromCells(headings, cells.map((line) => line.map(valueOf))));
 }
 
 function select(anchor, focus = anchor) {
