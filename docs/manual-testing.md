@@ -691,6 +691,9 @@ happen. Anything else is a finding.
   keyboard is on the grid and Ctrl+Z puts the old format back. On a blank
   sheet, `=A1-A2` and `=SUM(A1:A2` over two GETPIVOTDATA cells in Millions read
   in Millions, and `=A1/A2` reads as a percentage.
+- On a pivot with Difference from a target and On plan within ±1%, a
+  region just under target reads with its minus sign and no F or U; at 1400
+  pixels the toolbar is one line and shows Number format on the pivot.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

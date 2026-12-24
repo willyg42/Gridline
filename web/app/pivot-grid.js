@@ -147,12 +147,15 @@ function fillTime(cell, measure, key, type, context) {
 export function varianceText(shown, result, { bracketed = false, unmarked = false } = {}) {
 	// On target: a ratio reading 100%, or within the value's on-plan band.
 	const onTarget = (Boolean(result.ratio) && Number(shown.replace(/[^0-9.]/g, "")) === 100) || Boolean(result.onPlan);
-	const roundsToZero = onTarget || !/[1-9]/.test(shown);
-	const plain = roundsToZero ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
+	// Only a change that shows as none loses its sign: one within the on-plan
+	// band keeps it (-$6,959,210.40 is still below target), unmarked.
+	const none = !/[1-9]/.test(shown);
+	const roundsToZero = onTarget || none;
+	const plain = none ? shown.replace(/^[-\u2212(]|\)$/g, "") : shown;
 	// A partial period against a whole period's target is not marked either way.
 	const favourable = roundsToZero || unmarked ? null : result.favourable;
 	// A share of another value (92.5% of target) is a level, not a change: no sign.
-	const sign = result.amount > 0 && !roundsToZero && !result.ratio && !bracketed ? "+" : "";
+	const sign = result.amount > 0 && !none && !result.ratio && !bracketed ? "+" : "";
 	const mark = favourable === null ? "" : favourable ? " F" : " U";
 	return { text: `${sign}${plain}${mark}`, favourable, roundsToZero, onTarget };
 }

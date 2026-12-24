@@ -51,6 +51,9 @@ test("a change too small to show reads as no change, unmarked", () => {
 	assert.deepEqual(varianceText("-0.0%", { amount: -0.00002, favourable: false }), { text: "0.0%", favourable: null, roundsToZero: true, onTarget: false });
 	assert.equal(varianceText("100.0%", { amount: 0.9996, favourable: false, ratio: true }).text, "100.0%", "a share that reads 100% is on target, not U");
 	assert.deepEqual(varianceText("99.2%", { amount: 0.992, favourable: null, ratio: true, onPlan: true }), { text: "99.2%", favourable: null, roundsToZero: true, onTarget: true }, "within the band is on plan");
+	assert.equal(varianceText("-$6,959,210.40", { amount: -6959210.4, favourable: null, onPlan: true }).text, "-$6,959,210.40", "on plan keeps its sign: still below target, unmarked");
+	assert.equal(varianceText("$38,795.92", { amount: 38795.92, favourable: null, onPlan: true }).text, "+$38,795.92", "a rise within the band keeps its +");
+	assert.equal(varianceText("(1.2M)", { amount: -1.2e6, favourable: null, onPlan: true }, { bracketed: true }).text, "(1.2M)");
 	assert.equal(varianceText("12.9%", { amount: 0.129, favourable: false, ratio: true }, { unmarked: true }).text, "12.9%", "a partial month against a whole month's target is not marked U");
 	assert.equal(varianceText("99.9%", { amount: 0.999, favourable: false, ratio: true }).text, "99.9% U");
 	assert.equal(varianceText("100.1%", { amount: 1.001, favourable: true, ratio: true }).text, "100.1% F");
