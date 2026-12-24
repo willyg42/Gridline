@@ -121,7 +121,25 @@ type PivotExportLayout struct {
 	HideGrandTotalRow    bool   `json:"hideGrandTotalRow,omitempty"`
 	HideGrandTotalColumn bool   `json:"hideGrandTotalColumn,omitempty"`
 	SubtotalsAt          string `json:"subtotalsAt,omitempty"`
+	// Order is the order of the rows when the pivot is sorted by a value: each
+	// group's rows by that value as written, under one column or in total, so
+	// a scheduled file ranks the rows again on each run. LabelOrder is "desc"
+	// for labels Z to A; without either, rows follow their labels A to Z.
+	Order      *PivotExportOrder `json:"order,omitempty"`
+	LabelOrder string            `json:"labelOrder,omitempty"`
 }
+
+// PivotExportOrder sorts a pivot's rows by Value, an index into the value
+// columns written, "asc" or "desc". Column is the column's labels (Dec 2025),
+// as the pivot read them; with none the rows sort by their totals.
+type PivotExportOrder struct {
+	Value     int    `json:"value"`
+	Direction string `json:"direction"`
+	Column    []any  `json:"column,omitempty"`
+}
+
+// maximumOrderColumnLabels bounds the labels of the column a pivot sorts by.
+const maximumOrderColumnLabels = 8
 
 // MaximumPivotExportValues bounds the value columns of one export.
 const MaximumPivotExportValues = 24
@@ -142,6 +160,32 @@ var ExportedShowAsKinds = map[string]string{
 func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error {
 	if at := options.Layout.SubtotalsAt; at != "" && at != "top" && at != "bottom" {
 		return errors.New("subtotals sit at the top or the bottom of their group")
+	}
+	if order := options.Layout.LabelOrder; order != "" && order != "asc" && order != "desc" {
+		return errors.New("labels sort A to Z or Z to A")
+	}
+	if order := options.Layout.Order; order != nil {
+		written := measures
+		if len(options.Values) > 0 {
+			written = len(options.Values)
+		}
+		if order.Value < 0 || order.Value >= written || (order.Direction != "asc" && order.Direction != "desc") {
+			return errors.New("rows sort by one of the values written, largest or smallest first")
+		}
+		if len(order.Column) > maximumOrderColumnLabels {
+			return errors.New("rows sort under one column of the pivot")
+		}
+		for _, label := range order.Column {
+			switch value := label.(type) {
+			case nil, bool, float64:
+			case string:
+				if utf8.RuneCountInString(value) > 200 {
+					return errors.New("a column label may be at most 200 characters")
+				}
+			default:
+				return errors.New("a column label is text, a number or blank")
+			}
+		}
 	}
 	if len(options.Values) > MaximumPivotExportValues {
 		return fmt.Errorf("an export can have at most %d value columns", MaximumPivotExportValues)

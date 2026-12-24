@@ -9,7 +9,7 @@ import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { buildCsv, csvFileName, exportFileLabel, exportQualifier } from "./csv.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
-import { exportValueColumns, measureName, pivotLayout } from "./pivot-draft.js";
+import { exportOrder, exportValueColumns, measureName, pivotLayout } from "./pivot-draft.js";
 import { comparedPivot } from "./pivot-blend.js";
 import { chooseExport, prepareExport } from "./large-exports.js";
 import { exportRows } from "./large-export-client.js";
@@ -56,8 +56,8 @@ function exportCSV() {
 
 // exportLayout is how an Excel file lays the pivot out, as it is shown: only
 // the switches turned off, and subtotals at the bottom. Null when it is as usual.
-export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt }) {
-	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}) };
+export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt }, order = null) {
+	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}), ...(order || {}) };
 	return Object.keys(layout).length ? layout : null;
 }
 
@@ -77,8 +77,11 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 // the pivot does, and has its value columns, named and shown as there.
 export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
-	const values = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || []).values : [];
-	const layout = shown ? exportLayout(pivotLayout(shown)) : null;
+	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || []) : null;
+	const values = written?.values || [];
+	// The rows in the order they are shown: by value, or by labels.
+	const order = shown ? exportOrder(shown, written.positions) : null;
+	const layout = shown ? exportLayout(pivotLayout(shown), order) : null;
 	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}) };
 	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };
 }
