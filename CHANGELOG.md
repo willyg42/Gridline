@@ -343,6 +343,12 @@ tags.
 
 ### Fixed
 
+- Email addresses for scheduled exports must be plain addresses: a quoted
+  local part (`"a b"@example.com`) is refused, as it could carry spaces or
+  envelope parameters into the message to the mail server. The mail server may
+  be `::1`, TLS to a server without it says the encryption failed rather than
+  that the server could not be reached, and a line break in the user name is
+  named as one.
 - **Read the whole table?** opens with Cancel focused: an Enter pressed on
   after typing a formula no longer agrees to read a billion rows.
 - Pivot changes closed without Update are named in the bar above the pivot
