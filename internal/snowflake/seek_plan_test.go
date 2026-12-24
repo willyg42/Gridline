@@ -130,3 +130,17 @@ func TestReceivedQueryID(t *testing.T) {
 		t.Fatalf("blank id = %q", got)
 	}
 }
+
+func TestPagesNameTheVerifiedKeyOnlyForTheTablesOwnRows(t *testing.T) {
+	provider := seekTestProvider()
+	if got := provider.uniqueKey(model.QuerySpec{}); len(got) != 1 || got[0] != "OrderId" {
+		t.Fatalf("unique key = %v, want [OrderId]", got)
+	}
+	if got := provider.uniqueKey(model.QuerySpec{Unique: true}); got != nil {
+		t.Fatalf("a unique-rows page's rows are combinations, got key %v", got)
+	}
+	provider.cursorColumns = nil
+	if got := provider.uniqueKey(model.QuerySpec{}); got != nil {
+		t.Fatalf("no verified key, got %v", got)
+	}
+}

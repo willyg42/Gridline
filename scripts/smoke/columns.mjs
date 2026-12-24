@@ -283,15 +283,11 @@ export async function run(page, baseUrl) {
 	await step("Unique rows, in the Columns panel, show each combination of the visible columns once, with its row count", async () => {
 		await page.eval("$('columnsButton').click(); true");
 		await page.until("!$('columnsPanel').hidden", "the columns panel");
-		// With Order ID shown every row is its own combination, standing for 1 row.
+		// With Order ID, the table's key, shown every row is already its own: it
+		// says so at once, without asking to read the table, and offers to hide it.
 		await page.eval("$('uniqueRowsToggle').click(); true");
-		if (await page.until("$('scanDialog').open || $('uniqueRowsToggle').checked", "the question or the toggle").then(() => page.eval("$('scanDialog').open"))) {
-			await page.eval("$('scanDialogConfirm').click(); true");
-		}
-		await page.until("$('uniqueRowsToggle').checked && dataRows().length > 6 && dataRows().every((tr) => tr.querySelector('td[data-column-key=GRIDLINE_ROWS]')?.textContent === '1')", "every row once, each standing for 1 row");
-		assert(await page.eval("document.querySelector('#loadError').hidden && !/Unique rows not shown/.test($('toast').textContent)"), "no refusal");
-		await page.eval("$('uniqueRowsToggle').click(); true");
-		await page.until("!$('uniqueRowsToggle').checked && !document.querySelector('#gridHead th[data-column-key=GRIDLINE_ROWS]')", "every row again");
+		await page.until("/No duplicates: every row has its own Order ID/.test($('toast').textContent) && [...$('toast').querySelectorAll('button')].some((b) => b.textContent === 'Hide Order ID')", "already unique, said at once");
+		assert(await page.eval("!$('scanDialog').open && !$('uniqueRowsToggle').checked && !document.querySelector('#gridHead th[data-column-key=GRIDLINE_ROWS]')"), "no question and no grouping");
 		for (const key of ["order_id", "business_date", "restaurant", "net_sales", "transactions", "labor_pct"]) {
 			await page.eval(`document.querySelector('#columnList [data-column-key=${key}] input[type=checkbox]').click(); true`);
 			await page.until(`!document.querySelector('#gridHead th[data-column-key=${key}]')`, `${key} to hide`);

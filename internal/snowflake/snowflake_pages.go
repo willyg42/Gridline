@@ -280,12 +280,26 @@ func (provider *Provider) queryCurrent(parent context.Context, spec model.QueryS
 		Columns: uiColumns(plan.Selected), AvailableColumns: provider.uiColumns(), Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source:  provider.sourceMetadata,
 		QueryID: receivedQueryID(queryIDs), SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
-		CountMode: provider.countMode, SupportsWarehouseFormulas: true,
+		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec),
 	}
 	if hasMore && len(scanned) > 0 {
 		page.NextCursor = encodeSnowflakeCursor(scanned[len(scanned)-1].cursor)
 	}
 	return page, nil
+}
+
+// uniqueKey is the key the operator verified for seek paging, by the grid's
+// column keys, for a page of the table's own rows; a grouped (unique rows)
+// page has none, as its rows are combinations.
+func (provider *Provider) uniqueKey(spec model.QuerySpec) []string {
+	if spec.Unique || provider.grouped || len(provider.cursorColumns) == 0 {
+		return nil
+	}
+	keys := make([]string, len(provider.cursorColumns))
+	for index, column := range provider.cursorColumns {
+		keys[index] = column.ui.Key
+	}
+	return keys
 }
 
 // scanRowValues reads one result row into generic values.
@@ -406,7 +420,7 @@ func (provider *Provider) queryOffsetCurrent(parent context.Context, spec model.
 	page := model.QueryPage{
 		Columns: returnedColumns, AvailableColumns: availableColumns, Rows: result, RowIDs: rowIDs, ApproximateRows: provider.approximateRows,
 		Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(statement, arguments), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse,
-		CountMode: provider.countMode, SupportsWarehouseFormulas: true,
+		CountMode: provider.countMode, SupportsWarehouseFormulas: true, UniqueKey: provider.uniqueKey(spec),
 	}
 	if plan.Cursor.Offset > 0 {
 		previousOffset := max(int64(0), plan.Cursor.Offset-int64(spec.Limit))

@@ -331,6 +331,9 @@ tags.
 
 ### Fixed
 
+- Unique rows, with the table's key shown (Order ID in the demo), says at once
+  that every row is already unique and offers **Hide Order ID**, instead of
+  asking to read 1.2 billion rows to find that out.
 - In a narrower window the status strip under the title wraps onto a second
   line instead of cutting its notes short ("Full source tab…"), and the
   toolbar's "Refreshed 11:00 AM" is no longer cut off below 1480 px.
