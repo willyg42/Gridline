@@ -125,7 +125,8 @@ export async function run(page, baseUrl) {
 			await wait(20);
 			return $('toast').textContent;
 		})()`);
-		const copying = await copyPicture("(items) => Promise.all(items.map((item) => item.getType('image/png'))).then(() => undefined)");
+		// The stub takes a moment, as a real copy does, so the first message can be read.
+		const copying = await copyPicture("(items) => Promise.all(items.map((item) => item.getType('image/png'))).then(() => new Promise((resolve) => setTimeout(resolve, 300)))");
 		assert(/Copying the chart/.test(copying), `the copy says it has started: ${copying}`);
 		await page.until("$('toast').textContent === 'Copied the chart as a picture'", "the copy confirmed");
 		await copyPicture("() => new Promise(() => {})");
