@@ -1,0 +1,92 @@
+// The right-click menu on a pivot's cells: copy what is selected, sort the rows
+// by the value or the label clicked, show the rows behind it, and open the
+// value's settings or the Pivot panel. It calls what the headings, the
+// double-click and the panel already do.
+import { elements } from "./elements.js";
+import { state } from "./state.js";
+import { showToast } from "./toast.js";
+import { openPivotFieldMenu } from "./pivot-field-menu.js";
+import { pickPivotCell, writePivotSelection } from "./pivot-selection.js";
+import { sortPivotLabelsTo, sortPivotRowsBy } from "./pivot-grid.js";
+import { openPivotSettings, openPivotValueSettings } from "./pivot-panel.js";
+
+// pivotCellMenu is what the menu offers for a cell: kind is "value", "label"
+// or "other"; measure is the value's index (or -1), drill whether the cell
+// has rows behind it, and sorted the rows' current order.
+export function pivotCellMenu({ kind, measure = -1, drill = false, sorted = {} }) {
+	const entries = [{ id: "copy", label: "Copy" }];
+	if (kind === "value" && measure >= 0) {
+		entries.push(
+			{ id: "sort-desc", label: "Sort largest to smallest", disabled: sorted.measure === measure && sorted.direction === "desc", reason: "The rows are in this order" },
+			{ id: "sort-asc", label: "Sort smallest to largest", disabled: sorted.measure === measure && sorted.direction === "asc", reason: "The rows are in this order" },
+		);
+	}
+	if (kind === "label") {
+		entries.push(
+			{ id: "label-asc", label: "Sort A to Z", disabled: sorted.labels === "asc", reason: "The rows are in this order" },
+			{ id: "label-desc", label: "Sort Z to A", disabled: sorted.labels === "desc", reason: "The rows are in this order" },
+		);
+	}
+	if (kind === "value" || kind === "label") entries.push({ id: "drill", label: "Show the rows behind this", disabled: !drill, reason: "A total covers many cells; double-click a cell inside the pivot instead" });
+	if (kind === "value" && measure >= 0) entries.push({ id: "value-settings", label: "Value field settings…" });
+	entries.push({ id: "settings", label: "Pivot settings…" });
+	return entries;
+}
+
+function describe(cell) {
+	const drillButton = cell.querySelector?.(".pivot-drill, button[aria-label^='Show underlying rows']");
+	if (cell.classList.contains("pivot-value")) return { kind: "value", measure: cell.dataset.measure === undefined ? -1 : Number(cell.dataset.measure), drill: cell.dataset.drill !== undefined };
+	if (cell.classList.contains("pivot-row-label") || cell.classList.contains("pivot-field-label")) return { kind: "label", drill: Boolean(drillButton) };
+	return { kind: "other" };
+}
+
+function run(id, cell, measure) {
+	if (id === "copy") {
+		elements.grid.focus({ preventScroll: true });
+		// The copy goes wherever the page's text selection is, so this one copy is
+		// caught at the document and given the pivot's selected cells.
+		const write = (event) => {
+			event.preventDefault();
+			event.stopImmediatePropagation();
+			writePivotSelection(event.clipboardData);
+		};
+		document.addEventListener("copy", write, { capture: true, once: true });
+		const copied = document.execCommand?.("copy");
+		document.removeEventListener("copy", write, { capture: true });
+		if (!copied) showToast("Press Ctrl+C to copy the selected cells");
+	} else if (id === "sort-desc" || id === "sort-asc") sortPivotRowsBy(measure, id === "sort-desc" ? "desc" : "asc");
+	else if (id === "label-asc" || id === "label-desc") sortPivotLabelsTo(id === "label-asc" ? "asc" : "desc");
+	else if (id === "drill") {
+		const button = cell.querySelector(".pivot-drill, button[aria-label^='Show underlying rows']");
+		if (button) button.click();
+		else cell.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+	} else if (id === "value-settings") openPivotValueSettings(measure);
+	else if (id === "settings") openPivotSettings();
+}
+
+function onContextMenu(event) {
+	if (!state.pivotResult || elements.pivotBanner.hidden) return;
+	const fromKeyboard = event.target === elements.grid;
+	const cell = pickPivotCell(fromKeyboard ? null : event.target);
+	if (!cell) return;
+	event.preventDefault();
+	const about = describe(cell);
+	const rule = state.pivot.rowRule;
+	const sorted = { measure: rule && !rule.limit && !rule.operator ? rule.measureIndex : -1, direction: rule?.direction, labels: state.pivot.labelSort || "" };
+	const rect = cell.getBoundingClientRect();
+	const x = event.clientX || rect.left + 12;
+	const y = event.clientY || rect.bottom;
+	// The menu opens at the pointer; Escape puts the focus back on the grid.
+	const anchor = { getBoundingClientRect: () => ({ left: x, bottom: y - 2 }), focus: () => elements.grid.focus({ preventScroll: true }) };
+	openPivotFieldMenu(anchor, "", pivotCellMenu({ ...about, sorted }), (id) => run(id, cell, about.measure), "Pivot cell actions");
+}
+
+export function registerPivotContextMenu() {
+	elements.grid.addEventListener("contextmenu", onContextMenu);
+	elements.grid.addEventListener("keydown", (event) => {
+		if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+		if (!state.pivotResult || elements.pivotBanner.hidden) return;
+		event.preventDefault();
+		onContextMenu({ target: elements.grid, clientX: 0, clientY: 0, preventDefault() {} });
+	});
+}

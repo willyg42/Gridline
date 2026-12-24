@@ -564,6 +564,13 @@ starts it again.
   text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
+- **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
+  **Copy**; on a value, **Sort largest to smallest** and **Sort smallest to
+  largest** by that value; on a row label, **Sort A to Z** and **Sort Z to A**;
+  **Show the rows behind this**; **Value field settings…** for the value's
+  summary, name and format; and **Pivot settings…**. The order the rows are
+  already in is greyed out. A total covers many cells, so it has no rows of its
+  own to show; double-click a cell inside the pivot instead.
 - **Fiscal calendar.** Under **Layout**, set the month the fiscal year starts
   in. A date field can then be grouped by **Fiscal year**, **Fiscal quarter** or
   **Fiscal period** (the fiscal month). A fiscal year is named by the calendar year
