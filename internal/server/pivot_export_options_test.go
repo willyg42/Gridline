@@ -230,3 +230,27 @@ func TestAComparedTableOnlyCombinationFollowsAsALineOfItsOwn(t *testing.T) {
 		t.Fatalf("the whole months move to the compared table's date: %#v", moved)
 	}
 }
+
+func TestAnExcelPivotHasThePivotsFlagsBesideItsAttainment(t *testing.T) {
+	handler := identityApp().routes()
+	pivot := `"pivot":{"source":"` + demoSource + `","rows":["region","business_date@month"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":500}`
+	compare := `"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["region","month@month"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":500}`
+	values := `"values":[{"measure":0,"name":"Sales"},{"measure":0,"name":"Attainment","kind":"percentOfValue","compareTo":1,"code":"0.0%","flag":{"direction":"higher","tolerance":1,"zero":0.0005}}]`
+	code, created, text := createExport(handler, "ana", `{"fileName":"Attainment","format":"xlsx",`+pivot+`,"pivotOptions":{`+compare+`,`+values+`}}`)
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %s", code, text)
+	}
+	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
+	parts := sheetsOf(t, recorder.Body.Bytes())
+	sheet := parts["xl/worksheets/sheet1.xml"]
+	if !strings.Contains(sheet, ">Attainment F/U<") {
+		t.Fatalf("the flag column follows Attainment: %.600s", sheet)
+	}
+	marks := strings.Count(sheet, `<t xml:space="preserve">U</t>`) + strings.Count(sheet, `<t xml:space="preserve">F</t>`)
+	if marks == 0 {
+		t.Errorf("whole months against their targets are marked: %.2000s", sheet)
+	}
+	if !strings.Contains(parts["xl/worksheets/sheet2.xml"], "Partial periods") {
+		t.Errorf("the record names the partial months")
+	}
+}

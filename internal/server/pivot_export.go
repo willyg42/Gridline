@@ -212,7 +212,7 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 			return nil, nil, err
 		}
 	}
-	return withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec)), notes, nil
+	return withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), spec.Rows...), spec.Columns...))), notes, nil
 }
 
 // wholePeriodsOf works out, from the first and last date of the rows the
@@ -279,9 +279,51 @@ type valueColumnsExport struct {
 	first   int
 	columns []model.ExportColumn
 	row     []any
+	flags   *lineFlags
 }
 
-func withValueColumns(stream model.ExportStream, values []model.PivotExportValue, measures int) model.ExportStream {
+// lineFlags is what an Excel pivot's lines need for their F and U: the
+// fields of these lines (a total's are fewer), all the pivot's fields, and
+// its whole periods. A line of a partial period, or a total over one, is not
+// marked against a whole period's value, as on screen.
+type lineFlags struct {
+	fields  []string
+	all     []string
+	partial *model.WholePeriods
+}
+
+// flagsOf is the flags of a ticket's lines with `fields`, or nil when its
+// file does not mark values.
+func flagsOf(ticket model.ExportTicket, fields []string) *lineFlags {
+	if len(ticket.FlagFields) == 0 {
+		return nil
+	}
+	return &lineFlags{fields: fields, all: ticket.FlagFields, partial: ticket.Partial}
+}
+
+// partialLine says whether a line covers a partial period: its own date
+// label is one, or it totals over a date that has them.
+func (flags *lineFlags) partialLine(labels []any) bool {
+	if flags.partial == nil {
+		return false
+	}
+	for index, field := range flags.fields {
+		if index >= len(labels) {
+			break
+		}
+		if day, ok := labelDay(labels[index]); ok && flags.partial.Partial(field, day) {
+			return true
+		}
+	}
+	for _, field := range flags.all {
+		if !slices.Contains(flags.fields, field) && flags.partial.HasPartial(field) {
+			return true
+		}
+	}
+	return false
+}
+
+func withValueColumns(stream model.ExportStream, values []model.PivotExportValue, measures int, flags *lineFlags) model.ExportStream {
 	source := stream.Columns()
 	first := len(source) - measures
 	if first < 0 || len(values) == 0 {
@@ -299,8 +341,11 @@ func withValueColumns(stream model.ExportStream, values []model.PivotExportValue
 		}
 		column.Format = value.Code
 		columns = append(columns, column)
+		if flags != nil && value.Flag != nil && value.Kind != "" {
+			columns = append(columns, model.ExportColumn{Header: column.Header + " F/U", Type: "text"})
+		}
 	}
-	return &valueColumnsExport{ExportStream: stream, values: values, first: first, columns: columns, row: make([]any, len(columns))}
+	return &valueColumnsExport{ExportStream: stream, values: values, first: first, columns: columns, row: make([]any, len(columns)), flags: flags}
 }
 
 func (export *valueColumnsExport) Columns() []model.ExportColumn { return export.columns }
@@ -315,17 +360,29 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 	}
 	copy(export.row, source[:export.first])
 	summaries := source[export.first:]
-	for index, value := range export.values {
+	partial := export.flags != nil && export.flags.partialLine(source[:export.first])
+	at := export.first
+	for _, value := range export.values {
 		if value.Measure >= len(summaries) || value.CompareTo >= len(summaries) {
 			return nil, false, errors.New("a pivot export line is shorter than its columns")
 		}
 		if value.Kind == "" {
-			export.row[export.first+index] = summaries[value.Measure]
+			export.row[at] = summaries[value.Measure]
+			at++
 			continue
 		}
 		number, numberOK := numericValue(summaries[value.Measure])
 		other, otherOK := numericValue(summaries[value.CompareTo])
-		export.row[export.first+index] = model.ShownValue(value.Kind, number, other, numberOK, otherOK)
+		export.row[at] = model.ShownValue(value.Kind, number, other, numberOK, otherOK)
+		at++
+		if export.flags != nil && value.Flag != nil {
+			mark := ""
+			if numberOK && otherOK && !partial {
+				mark = value.Flag.Mark(value.Kind, number, other)
+			}
+			export.row[at] = mark
+			at++
+		}
 	}
 	return export.row, true, nil
 }

@@ -133,3 +133,43 @@ func TestAValueColumnsFormatMustBeANumberFormat(t *testing.T) {
 		}
 	}
 }
+
+func TestAFlagMarksAValueAsThePivotDoes(t *testing.T) {
+	higher := PivotExportFlag{Direction: "higher", Tolerance: 1, Zero: 0.0005}
+	cases := []struct {
+		name        string
+		kind        string
+		value, base float64
+		want        string
+	}{
+		{"a miss beyond the band", "percentOfValue", 90, 100, "U"},
+		{"a beat beyond the band", "percentOfValue", 105, 100, "F"},
+		{"within ±1% is on plan", "percentOfValue", 99.5, 100, ""},
+		{"no change", "diffFromValue", 100, 100, ""},
+		{"no base", "percentDiffFromValue", 5, 0, ""},
+	}
+	for _, test := range cases {
+		if got := higher.Mark(test.kind, test.value, test.base); got != test.want {
+			t.Errorf("%s: %q, want %q", test.name, got, test.want)
+		}
+	}
+	cost := PivotExportFlag{Direction: "lower"}
+	if cost.Mark("diffFromValue", 90, 100) != "F" || cost.Mark("diffFromValue", 110, 100) != "U" {
+		t.Error("lower is better: under budget is favourable")
+	}
+	// 99.96% reads 100.0% at one decimal: on target, no mark.
+	if (PivotExportFlag{Direction: "higher", Zero: 0.0005}).Mark("percentOfValue", 99.96, 100) != "" {
+		t.Error("a share that reads 100.0% is on target")
+	}
+}
+
+func TestPartialPeriodsAreKnownByTheirData(t *testing.T) {
+	periods := WholePeriodsOf([]string{"d@month"}, []DateSpan{{Column: "d", First: "2025-10-27", Last: "2026-10-27"}})
+	if !periods.HasPartial("d@month") || periods.HasPartial("region") {
+		t.Fatalf("partial months at both ends: %+v", periods)
+	}
+	whole := WholePeriodsOf([]string{"d@month"}, []DateSpan{{Column: "d", First: "2025-11-01", Last: "2026-09-30"}})
+	if whole.HasPartial("d@month") {
+		t.Fatalf("whole months only: %+v", whole)
+	}
+}

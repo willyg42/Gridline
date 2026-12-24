@@ -522,7 +522,7 @@ test("a pivot's file has the value columns the pivot shows, each named and shown
 	const { values, plain } = exportValueColumns(measures, requested, columns);
 	assert.deepEqual(values, [
 		{ measure: 0, name: "Sum of Net sales" },
-		{ measure: 0, name: "Sum of Net sales (% of Orders)", kind: "percentOfValue", compareTo: 1, code: "0.0%" },
+		{ measure: 0, name: "Sum of Net sales (% of Orders)", kind: "percentOfValue", compareTo: 1, code: "0.0%", flag: { direction: "higher", zero: 0.0005 } },
 		{ measure: 1, name: "Orders" },
 		{ measure: 0, name: "Sum of Net sales (values, not running total)" },
 	], "one summary twice; a share written as one; a running total as plain values; a compared table's value left out");
@@ -533,7 +533,7 @@ test("a pivot's file has the value columns the pivot shows, each named and shown
 	const attainment = exportValueColumns([sales, target, { ...sales, name: "Attainment", showAs: "percentOfValue", compareTo: aggregateKey(target) }], [sales], both, [{ function: "sum", column: "target" }]);
 	assert.deepEqual(attainment.values.slice(1), [
 		{ measure: 1, name: "Sum of Target sales" },
-		{ measure: 0, name: "Attainment", kind: "percentOfValue", compareTo: 1, code: "0.0%" },
+		{ measure: 0, name: "Attainment", kind: "percentOfValue", compareTo: 1, code: "0.0%", flag: { direction: "higher", zero: 0.0005 } },
 	], "a compared table's values follow the pivot's, and a value can be a share of one");
 	const missing = exportValueColumns([{ ...sales, showAs: "diffFromValue", compareTo: "gone" }], [sales], columns);
 	assert.deepEqual(missing.values, [{ measure: 0, name: "Sum of Net sales (values, not difference from another value)" }], "compared with a value not read, it is written as it is");
@@ -662,4 +662,12 @@ test("the toolbar formats every value under the selection at once", async () => 
 	assert.deepEqual(formattedMeasures(measures, [1], { decimalsStep: -1 }), null, "no decimals to take away");
 	assert.equal(formattedMeasures(measures, [0], { format: "date" }), null, "a pivot's value takes no date format");
 	assert.equal(formattedMeasures(millions, [0, 2], { format: "millions" }), null, "already applied");
+});
+
+test("a value against another carries its flag rule to the file", async () => {
+	const { exportFlag } = await import("./pivot-draft.js");
+	assert.deepEqual(exportFlag({ showAs: "percentOfValue", tolerance: 1 }, "percentOfValue"), { direction: "higher", tolerance: 1, zero: 0.0005 }, "a share reads to one decimal of a percent");
+	assert.deepEqual(exportFlag({ showAs: "diffFromValue", direction: "lower", format: "millions" }, "diffFromValue"), { direction: "lower", zero: 50000 }, "$0.0M is no change");
+	assert.deepEqual(exportFlag({ showAs: "diffFromValue", format: "currency", decimals: 0 }, "diffFromValue"), { direction: "higher", zero: 0.5 });
+	assert.equal(exportFlag({ showAs: "percentDiffFromValue", format: "percent", decimals: 2 }, "percentDiffFromValue").zero, 0.00005, "12.34% reads to a ten-thousandth");
 });

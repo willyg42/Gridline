@@ -331,6 +331,10 @@ tags.
 
 ### Fixed
 
+- A pivot's Excel file has the pivot's F and U: each value shown against
+  another (attainment, a variance to target) is followed by an "F/U" column
+  marked by the value's direction and on-plan band. As on screen, there is no
+  mark on target, in a partial period, or on a total that includes one.
 - A pivot's Excel file marks the partial periods it keeps, as the pivot does:
   "Oct 2025 (partial)" down the side (still a date) or in a heading, and a
   Provenance line saying which periods are partial. Before this, a partial

@@ -175,3 +175,40 @@ func TestPartialPeriodsTextSaysWhatIsKept(t *testing.T) {
 		t.Fatal("nothing partial, no text")
 	}
 }
+
+func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {
+	periods := &model.WholePeriods{Kept: []model.WholePeriod{{Column: "d", Period: "month", First: "2026-01-01", Last: "2026-01-31", DataFirst: "2025-12-15", DataLast: "2026-01-31"}}}
+	columns := []model.ExportColumn{{Header: "Month", Type: "date"}, {Header: "Sales", Type: "currency"}, {Header: "Target", Type: "currency"}}
+	values := []model.PivotExportValue{{Measure: 0, Name: "Sales"}, {Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1, Flag: &model.PivotExportFlag{Direction: "higher", Tolerance: 1}}}
+	lines := &model.SliceExportStream{Header: columns, Rows: [][]any{{"2025-12-01", 10.0, 100.0}, {"2026-01-01", 90.0, 100.0}}}
+	flags := &lineFlags{fields: []string{"d@month"}, all: []string{"d@month"}, partial: periods}
+	stream := withValueColumns(lines, values, 2, flags)
+	headers := []string{}
+	for _, column := range stream.Columns() {
+		headers = append(headers, column.Header)
+	}
+	if strings.Join(headers, "|") != "Month|Sales|Attainment|Attainment F/U" {
+		t.Fatalf("headers: %v", headers)
+	}
+	partial, _, _ := stream.Next()
+	if partial[3] != "" {
+		t.Errorf("a partial month is not marked against a whole month's target: %v", partial)
+	}
+	whole, _, _ := stream.Next()
+	if whole[3] != "U" || whole[2] != 0.9 {
+		t.Errorf("January is a miss: %v", whole)
+	}
+	// A total over the months includes the partial one: not marked either.
+	total := withValueColumns(&model.SliceExportStream{Header: columns[1:], Rows: [][]any{{100.0, 200.0}}}, values, 2, &lineFlags{all: []string{"d@month"}, partial: periods})
+	if row, _, _ := total.Next(); row[2] != "" {
+		t.Errorf("a total over a partial month: %v", row)
+	}
+	// Without flags (a text file), no F/U column.
+	if plain := withValueColumns(&model.SliceExportStream{Header: columns, Rows: nil}, values, 2, nil); len(plain.Columns()) != 3 {
+		t.Errorf("text files have no flags: %v", plain.Columns())
+	}
+	moved := withFlagColumns(&model.PivotExportOrder{Value: 2, Direction: "desc"}, append(values, model.PivotExportValue{Measure: 1}))
+	if moved.Value != 3 {
+		t.Errorf("a sort by the third value moves past the F/U column: %d", moved.Value)
+	}
+}

@@ -683,6 +683,10 @@ happen. Anything else is a finding.
 - Export a Region × Business date (month) pivot to Excel with **Leave out
   partial periods** off: Oct 2025 and Oct 2026 read "(partial)" and still sort
   as dates. The Provenance sheet's "Partial periods" line names them.
+- Export a Region × month pivot compared with SALES_TARGETS, with an
+  Attainment value and On plan within ±1%, to Excel: "Attainment F/U" follows
+  Attainment with U and F as on screen, blank for the partial months and for
+  the region totals.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

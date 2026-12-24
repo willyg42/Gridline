@@ -1108,7 +1108,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled file follows new data). With it off, the partial periods kept are
   marked as the pivot marks them: an Excel file shows "Oct 2025 (partial)"
   (the labels stay dates), "Q4 2025 (partial)" and "Oct 2026 (partial)" in
-  a heading, and its Provenance sheet says which periods are partial. Each value has its own column with the
+  a heading, and its Provenance sheet says which periods are partial. A value
+  shown against another (attainment, a variance to target) is followed in an
+  Excel file by its F/U column, marked as the pivot marks it: by the value's
+  direction and on-plan band, with no mark on target, in a partial period or
+  on a total that includes one. Each value has its own column with the
   pivot's heading, even one summary shown twice; and a value shown as a
   difference, a % difference or a % of another value is written that way, a
   percentage as a fraction (0.925 for 92.5%). Other ways of showing a value,

@@ -119,7 +119,8 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
 		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
 		if (other >= 0 && other !== index) {
-			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind, typeOf(measure))));
+			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind, typeOf(measure)));
+			values.push({ ...value, flag: exportFlag(measure, kind) });
 			continue;
 		}
 		const name = kind ? `${measureLabel(measure, columns)} (values, not ${showAsLabel(measure).toLowerCase()})` : measureLabel(measure, columns);
@@ -127,6 +128,23 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
 	return { values, plain: [...new Set(plain)], positions };
+}
+
+// exportFlag is how a value shown against another is marked F or U in a
+// file, as the pivot marks it: its direction, its on-plan band, and the
+// smallest change that shows at its precision (a share reading 100.0% is
+// on target, a difference reading $0.0M is none).
+export function exportFlag(measure, kind) {
+	const choice = varianceChoice(measure);
+	let zero;
+	if (kind === "percentOfValue" || kind === "percentDiffFromValue") {
+		zero = 0.5 * 10 ** -(percentDecimals(measure) + 2);
+	} else {
+		const decimals = Number.isInteger(chosenDecimals(measure)) ? chosenDecimals(measure) : impliedDecimals(measure?.format || "");
+		const scale = { thousands: 1e3, millions: 1e6 }[measure?.format] || 1;
+		zero = 0.5 * 10 ** -decimals * scale;
+	}
+	return { direction: choice.direction, ...(choice.tolerance ? { tolerance: choice.tolerance } : {}), zero };
 }
 
 // exportOrder is the file's row order as the pivot shows it: by the value it
