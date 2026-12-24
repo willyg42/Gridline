@@ -4,6 +4,8 @@ What works today and where its limits are. Update it in the pull request that ch
 
 ## Implemented now
 
+- Chart axis bounds (`axisMin`/`axisMax` in `web/chart-model.js`, `boundedAxis` in `web/app/chart-view.js`): bar, stacked bar and line charts keep a typed minimum and maximum for the left axis; marks beyond them are clamped to the plot. The secondary axis stays automatic.
+
 - Pivot colour-rule keys (`pivotRuleKey(aggregateKey, measure)` in `web/app/pivot-grid.js`): a value shown as it is keeps `pivot:<aggregate key>`; one shown another way adds `#<hash of its measure identity>`, so values summing the same field each get their own rule column.
 - Secondary axis (`secondaryAxis` in a chart's config, `web/chart-model.js`; `secondaryScale`, `seriesScale` and `secondaryTicks` in `web/app/chart-view.js`): bar and line charts with Also plot values may measure those series on a right-hand axis with round ticks in their own format; the legend adds "(right axis)", and data labels use each series' format.
 

@@ -505,6 +505,10 @@ happen. Anything else is a finding.
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
   labelled *Target …* sits inside the axis; clear the box and it goes.
+- On a line chart, set Vertical axis Minimum 200 and Maximum 100: it is
+  refused. Set 100 and 200: the left axis runs 100 to 200 and reopening the
+  settings shows both; clear them and the axis is automatic again. A pie has
+  no Vertical axis settings.
 - On a bar chart, ⤓ › Copy as picture, then paste into a document: the
   title, legend, bars and axis labels appear in their colours on white. The
   toast reads "Copying the chart as a picture…", then "Copied the chart as a

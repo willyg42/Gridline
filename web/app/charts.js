@@ -295,6 +295,8 @@ function openChartDialog(chart = null) {
 	elements.chartShowLegend.checked = chart?.config?.showLegend !== false;
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
+	elements.chartAxisMin.value = Number.isFinite(chart?.config?.axisMin) ? targetText(chart.config.axisMin, saved.measureIndex) : "";
+	elements.chartAxisMax.value = Number.isFinite(chart?.config?.axisMax) ? targetText(chart.config.axisMax, saved.measureIndex) : "";
 	elements.chartCategories.textContent = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
 	elements.chartSeries.textContent = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
 	elements.deleteChart.hidden = !chart;
@@ -346,6 +348,7 @@ function updateChartDialogOptions() {
 	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
 	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value);
+	elements.chartAxisBounds.hidden = !["bar", "stacked_bar", "line"].includes(elements.chartType.value);
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 	// The title box shows the title the chart gets when it is left empty.
 	const measure = state.pivot.measures[Number(elements.chartMeasure.value)] || state.pivot.measures[0];
@@ -355,8 +358,8 @@ function updateChartDialogOptions() {
 // A target is typed as an amount is in a cell: $25,000, 1,250 or 30%. For a
 // value shown as a percent, a number is a percentage, as in a percent filter.
 const percentValue = (index) => state.pivot.measures[Number(index)]?.format === "percent";
-function typedTarget() {
-	const text = elements.chartTarget.value.trim();
+function typedTarget(input = elements.chartTarget) {
+	const text = input.value.trim();
 	if (!text) return null;
 	const parsed = parseFilterNumber(text, percentValue(elements.chartMeasure.value) ? "percent" : "");
 	return parsed === null ? null : Number(parsed);
@@ -389,6 +392,8 @@ function chartFromForm(existing, id) {
 			sort: elements.chartSort.value,
 			showTable: existing?.config?.showTable === true,
 			target: elements.chartTargetLabel.hidden ? null : typedTarget(),
+			axisMin: elements.chartAxisBounds.hidden ? null : typedTarget(elements.chartAxisMin),
+			axisMax: elements.chartAxisBounds.hidden ? null : typedTarget(elements.chartAxisMax),
 		},
 	});
 }
@@ -410,6 +415,18 @@ function saveChart(event) {
 		elements.chartTarget.reportValidity?.();
 		elements.chartTarget.focus();
 		return;
+	}
+	// So is an axis bound that is not an amount, or a minimum at or above the maximum.
+	if (!elements.chartAxisBounds.hidden) {
+		const [low, high] = [typedTarget(elements.chartAxisMin), typedTarget(elements.chartAxisMax)];
+		const bad = [elements.chartAxisMin, elements.chartAxisMax].find((input) => input.value.trim() && typedTarget(input) === null);
+		const problem = bad ? [bad, "Type an amount such as 600,000 or 30%, or leave it empty for Auto."] : low !== null && high !== null && low >= high ? [elements.chartAxisMin, "The minimum must be below the maximum."] : null;
+		if (problem) {
+			problem[0].setCustomValidity?.(problem[1]);
+			problem[0].reportValidity?.();
+			problem[0].focus();
+			return;
+		}
 	}
 	const sheet = activeWorksheet();
 	const existing = editedChart();
@@ -453,6 +470,7 @@ export function registerChartEvents() {
 	elements.chartAlsoList.addEventListener("change", limitAlsoValues);
 	elements.chartForm.addEventListener("input", previewChart);
 	elements.chartTarget.addEventListener("input", () => elements.chartTarget.setCustomValidity?.(""));
+	for (const input of [elements.chartAxisMin, elements.chartAxisMax]) input.addEventListener("input", () => [elements.chartAxisMin, elements.chartAxisMax].forEach((item) => item.setCustomValidity?.("")));
 	elements.chartForm.addEventListener("change", previewChart);
 	elements.chartDialog.addEventListener("close", () => {
 		// A late close must not drop the chart a reopened panel is showing.

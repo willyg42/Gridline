@@ -706,6 +706,12 @@ at zero.
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
   the axis always reaches it. Leave the box empty for no line.
+- **Vertical axis** Minimum and Maximum, on bar, stacked bar and line charts,
+  fix where the value axis starts and ends; empty is Auto. Automatically the
+  axis starts at zero unless every value is above five sixths of the largest,
+  so a line with a low week or a lower prior year starts at zero; type a
+  minimum such as `600,000,000,000` to spread it out. Values beyond a bound
+  stop at the edge of the plot. A minimum must be below the maximum.
 - **Stacked bar** puts each row's series on top of one another.
 - **Pie** and **donut** draw one slice per row from its row total; values that
   are zero or negative cannot be slices and are left out. A donut shows the
