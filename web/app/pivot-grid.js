@@ -277,6 +277,10 @@ export function renderPivotPending(status = state.pivotStatus) {
 	row.append(cell);
 	elements.body.replaceChildren(row);
 	describeGrid({ rows: 0, columns: 1, readOnly: true });
+	// No cell is selected on a sheet with nothing to show, so nothing from the
+	// sheet shown before stays in the formula bar or the name box.
+	elements.formula.value = "";
+	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
 	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";

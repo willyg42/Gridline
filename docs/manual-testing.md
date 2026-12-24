@@ -617,6 +617,12 @@ happen. Anything else is a finding.
   note on a Restaurant cell with a past due date: its corner is red, and All
   notes lists it as "Restaurant R1001 · …". Give a calculated column a long
   name and sort by it: the heading stays on one line with its arrow.
+- Click **Pivot** on a new data worksheet: the formula bar and name box are
+  empty while the pivot has no fields. Tick **Unique rows** with every column
+  shown: a message says there are no duplicates, and the **Rows ↓** heading is
+  not cut off. In a pivot with Sum of Net sales and Sum of Transactions, open
+  the second value's settings, change its field to Net sales and Show values as
+  to % of another value: Compared with does not offer Sum of Net sales.
 - Click **Pivot** on the data worksheet: the new Pivot worksheet says "Choose
   fields in the Pivot panel…", not Order ID rows, and the banner reads "Pivot:
   no fields yet". Close the panel: the prompt stays, and **Choose fields** opens

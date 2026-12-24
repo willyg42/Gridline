@@ -51,8 +51,8 @@ func TestAnExcelExportCarriesItsProvenance(t *testing.T) {
 	record := recordMap(parts["xl/worksheets/sheet2.xml"])
 	for item, want := range map[string]string{
 		"Exported by": "ana", "File type": "xlsx", "Source": demoSource, "Kind": "Rows",
-		"Filter 1": "region equals West", "Filter 2": "net_sales greater than 1",
-		"Sort": "region desc", "Columns": "order_id, region", "Calculated column Double": "=[net_sales]*2",
+		"Filter 1": "Region equals West", "Filter 2": "Net sales greater than 1",
+		"Sort": "Region desc", "Columns": "Order ID, Region", "Calculated column Double": "=[net_sales]*2",
 		"All matching rows included": "stopped at the row limit", "Search": "none",
 	} {
 		if got := record[item]; !strings.Contains(got, want) {
@@ -102,7 +102,7 @@ func TestAParquetExportCarriesItsProvenanceAsFileMetadata(t *testing.T) {
 	for _, entry := range metadata {
 		found[entry.GetKey()] = entry.GetValue()
 	}
-	for key, want := range map[string]string{"gridline.exported_by": "ana", "gridline.source": demoSource, "gridline.filter_1": "region equals West"} {
+	for key, want := range map[string]string{"gridline.exported_by": "ana", "gridline.source": demoSource, "gridline.filter_1": "Region equals West"} {
 		if !strings.Contains(found[key], want) {
 			t.Errorf("%s = %q; want %q", key, found[key], want)
 		}
@@ -135,7 +135,18 @@ func TestAPivotExportRecordNamesItsMeasuresAndFilters(t *testing.T) {
 	_, id, _ = createExport(handler, "ana", body)
 	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+id.ID+"/download", "")
 	record := recordMap(sheetsOf(t, recorder.Body.Bytes())["xl/worksheets/sheet2.xml"])
-	if record["Kind"] != "Pivot table" || record["Pivot rows"] != "region" || !strings.Contains(record["Pivot values"], "sum of net_sales (shown as Revenue)") || record["Filter 1"] != "status equals On plan" {
+	if record["Kind"] != "Pivot table" || record["Pivot rows"] != "Region" || !strings.Contains(record["Pivot values"], "sum of Net sales (shown as Revenue)") || record["Filter 1"] != "Status equals On plan" {
 		t.Errorf("pivot record: %v", record)
+	}
+}
+
+// The record names fields as the grid does; one whose label is not known
+// keeps its key.
+func TestTheRecordNamesFieldsAsTheGridDoes(t *testing.T) {
+	labels := map[string]string{"business_date": "Business date", "labor_pct": "Labor %"}
+	for key, want := range map[string]string{"business_date@month": "Business date (month)", "labor_pct": "Labor %", "mystery": "mystery", "GRIDLINE_ROWS": "Rows"} {
+		if got := fieldName(labels, key); got != want {
+			t.Errorf("%s is named %q, want %q", key, got, want)
+		}
 	}
 }

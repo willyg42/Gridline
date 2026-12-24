@@ -126,7 +126,8 @@ the source table.
   stands for, most first. Hide columns to choose what to group by: Region and
   Status alone give one row per pair. Snowflake does the grouping; the table is
   not changed. While a column whose values never repeat is shown (Order ID),
-  each row is its own combination, standing for 1 row. If the combinations
+  each row is its own combination, standing for 1 row, and a message says there
+  are no duplicates on the shown columns. If the combinations
   cannot be shown (the demo groups a few columns at a time), the grid keeps
   every row and one message says why. The search and filters choose rows before they are grouped, and a
   filter on Rows (for example Rows greater than 1, to find duplicates) chooses
@@ -1043,7 +1044,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   and a Parquet file carries the same items as file metadata: who exported it,
   when, the table, search, filters, sort, columns, calculated columns, the time the
   table was read as of, the rows written, whether every matching row is in the
-  file, the warehouse query ID and the Gridline version. CSV, TSV and JSON Lines
+  file, the warehouse query ID and the Gridline version. Fields are named as the
+  grid names them ("Business date (month)", "Labor %"), not by their column keys.
+  CSV, TSV and JSON Lines
   stay plain data so other tools can read them; after one of those exports,
   **File › Save export record…** saves the same items as a text note. A very large
   export prepared in Snowflake has a **Record** button beside it in **File ›
