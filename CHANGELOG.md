@@ -12,6 +12,10 @@ tags.
   bold Total row for each outer group, a Grand total row and a Total column,
   each worked out by the warehouse for its group, with months and years as
   dates shown as months and years. Text files keep one line per cell.
+- SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS can total another
+  worksheet's table by whole columns (`'Worksheet 1'!E:E`), worked out in
+  Snowflake in that worksheet's filters and search, behind the large-table
+  question.
 - All notes › Show: All worksheets offers Mark done and Reopen on other
   worksheets' notes too.
 - Excel exports and scheduled packs show numbers as the grid does (money,
@@ -318,6 +322,8 @@ tags.
 
 ### Fixed
 
+- A scheduled pack's sheets are named after their worksheet tabs, and adding
+  a sheet whose name the pack already has says so.
 - After renaming a sheet with Enter or Escape, or removing a pivot, the grid
   has the keyboard again, so arrows and Ctrl+Z work at once.
 - Exported money is written without float noise (at most four decimals), and

@@ -83,6 +83,14 @@ export function pivotSheetName(rowLabels, columnLabels) {
 	return rows || (columns ? `By ${columns}` : "Grand total");
 }
 
+// packSheetName names the sheet of what is showing as its worksheet tab is
+// named, as a workbook's sheets are; a tab still under its starting name
+// ("Worksheet 2", "Pivot") says less than the fields, so `fallback` names it.
+export function packSheetName(worksheetName, fallback) {
+	const name = String(worksheetName || "").trim();
+	return !name || /^(worksheet|sheet|pivot)( \d+)?$/i.test(name) ? fallback : name;
+}
+
 // uniqueSheetName is a name no sheet of the pack has yet, ignoring case:
 // "Region" again becomes "Region (2)".
 export function uniqueSheetName(name, schedule) {

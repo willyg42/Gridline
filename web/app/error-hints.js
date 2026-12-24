@@ -6,7 +6,7 @@
 const explanations = {
 	"#REF!": {
 		summary: "points at a cell that is not loaded.",
-		detail: "Row numbers count across the whole result, not the page you see, and a formula can only read the rows held in the grid.",
+		detail: "Row numbers count across the whole result, not the page you see, and a formula can only read the rows held in the grid. Another worksheet's table is read cell by cell only while it is open; SUMIFS, COUNTIFS, AVERAGEIFS, MAXIFS and MINIFS over its whole columns, such as 'Orders'!E:E, work from any sheet.",
 		action: "Use Go to (Ctrl+G) to load the rows it refers to.",
 	},
 	"#NAME?": {

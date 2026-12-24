@@ -931,8 +931,18 @@ desktop app, after **File › Save**, it autosaves to that file.
   any of them, so the two columns stay the same size even when one has a total
   below the others. Put the name in single quotes
   when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
-  name that no longer exists shows #REF!. Cells on a worksheet that shows a
-  table cannot be read from another worksheet yet.
+  name that no longer exists shows #REF!.
+- A report sheet can total a **table worksheet** by condition:
+  `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` adds the Net sales of
+  every row of that worksheet's table whose Region is in A2, and COUNTIFS,
+  AVERAGEIFS, MAXIFS and MINIFS work the same way. Snowflake works it out over
+  the whole table, in that worksheet's own filters and search, without opening
+  it; its columns are read by their letters as that worksheet shows them. The
+  cell shows #BUSY! while it is worked out, and, as on the table itself, a very
+  large table is read only once you agree to it (until then the cell shows
+  #BUSY!, and #BLOCKED! if you decline). Other cells of a table worksheet
+  (`='Worksheet 1'!B2`, `SUM` over its columns) cannot be read from another
+  worksheet yet.
 - A cell formula can also read a **pivot**'s cells, for a summary sheet built
   from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
   is the one the name box shows on the pivot sheet: the pivot laid out from A1
@@ -1108,8 +1118,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
   other view or pivot and choose **Add this view** (or **Add this pivot**) on
-  the schedule. A pivot's sheet is named for its fields (*Region by Month*), a
-  view's for its worksheet. The list names the sheets in order, and **Remove**
+  the schedule. Each sheet is named as its worksheet tab is (*Monday sales*);
+  a tab still under its starting name (*Worksheet 2*, *Pivot*) gives a pivot's
+  sheet its fields' name (*Region by Month*) and a view's its file's. A name the
+  pack already has gets a number (*Region (2)*), and the status says so in case
+  it was added twice. The list names the sheets in order, and **Remove**
   takes an added one out. Each run reads every sheet in turn and writes them
   into one file with a last *Provenance* sheet describing each; if any sheet
   fails, the run fails and no file is written. A pack holds up to 10 sheets.

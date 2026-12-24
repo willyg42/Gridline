@@ -43,6 +43,27 @@ function questionFor(what, approved) {
 	return scanConfirmation({ rows, what, approved, warehouse, info, narrowed, matching: matching?.status === "ready" ? matching.rows : null });
 }
 
+// largeScanQuestionFor is the question before reading another worksheet's
+// whole table, from what is known of it ({ source, rows, warehouse, narrowed }),
+// or null. Agreeing covers that table, as for the one on screen.
+export function largeScanQuestionFor({ source, rows, warehouse, narrowed }, what) {
+	if (!elements.scanDialog?.showModal) return null;
+	const approved = scanApprovedFor(approvals(), source, what);
+	// Its size is known once it has been shown; until then it is asked about
+	// as a table that may be large, rather than read without a word.
+	if (!approved && !Number.isFinite(Number(rows ?? NaN))) {
+		return {
+			title: narrowed ? "Read the matching rows?" : "Read the whole table?",
+			text: `${what} reads ${source} in Snowflake, which may be a very large table: it can take a while and uses warehouse credits. Continue covers formulas like this one on that table until this tab is closed.`,
+			confirm: "Continue",
+			what,
+			source,
+		};
+	}
+	const question = scanConfirmation({ rows, what, approved, warehouse, info: null, narrowed, matching: null });
+	return question ? { ...question, source } : null;
+}
+
 // largeScanQuestion is the question to put to the person, or null.
 export function largeScanQuestion(what) {
 	const dialog = elements.scanDialog;
@@ -72,7 +93,7 @@ export async function askLargeScan(question) {
 	await closed;
 	const answer = dialog.returnValue === "confirm";
 	if (answer) {
-		approvals().add(scanApprovalKey(state.source, question.what, Boolean(elements.scanDialogAll?.checked)));
+		approvals().add(scanApprovalKey(question.source || state.source, question.what, Boolean(elements.scanDialogAll?.checked)));
 		keepApprovals();
 		// Colors that rank the whole table, and whole-column formulas, can now ask for it.
 		state.formulaValueCache?.clear();
