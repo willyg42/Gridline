@@ -185,6 +185,8 @@ tags.
 
 ### Fixed
 
+- **Chart**, clicked while the pivot is still being built, opens the chart
+  settings once the pivot is ready, instead of reopening the pivot settings.
 - A chart keeps the values it plots when the pivot's values are reordered or
   added to, instead of drawing whichever value took their place; its Also
   plot values follow too.

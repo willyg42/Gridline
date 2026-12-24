@@ -650,7 +650,8 @@ A line chart draws up to 100
 categories (a year of weeks), other charts 30, and 8 series; a chart says so
 when it leaves some out. Left empty, the title is the value and the row fields,
 such as *Sum of Net sales by Business date (week)*, and the title box shows it.
-Click a bar, slice, point or KPI to see its rows.
+Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
+still being built, **Chart** opens its settings as soon as the pivot is ready.
 
 Bar, horizontal bar, stacked bar and line charts can draw more than one value: tick up to three
 more under **Also plot**, such as Sum of Net sales beside the same sum as a

@@ -141,6 +141,13 @@ function downloadBlob(blob, fileName) {
 
 // kept in the workbook and come back when the pivot does.
 export function renderCharts() {
+	if (state.chartAfterPivot) {
+		// The pivot is ready: open the chart asked for. A failed, cancelled or
+		// closed pivot drops the request.
+		const ready = Boolean(state.pivotResult) && pivotActive();
+		if (ready || state.pivotStatus !== "building" || !pivotActive()) state.chartAfterPivot = false;
+		if (ready && !elements.chartDialog.open) queueMicrotask(() => openChartDialog());
+	}
 	const allCharts = activeCharts();
 	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
 	// The preview stands in for the chart being edited, or adds a new one.
@@ -240,6 +247,13 @@ export function renderCharts() {
 }
 
 function openChartDialog(chart = null) {
+	// While the pivot is being built, the chart waits for it rather than
+	// sending the user back to the pivot settings.
+	if (!chart && pivotActive() && !state.pivotResult && state.pivotStatus === "building") {
+		state.chartAfterPivot = true;
+		actions.showToast("The chart settings open once the pivot is ready");
+		return;
+	}
 	if (!chart && (!state.pivotResult || !pivotActive())) {
 		// A chart summarises a pivot, which Snowflake aggregates over the whole table, so
 		// take the user there instead of stopping at a message.
