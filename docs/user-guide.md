@@ -15,7 +15,9 @@ the source table.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
-  12 frozen), and restore the default layout.
+  12 frozen), and restore the default layout. Drag a column heading's right
+  edge to resize it; double-click the edge to fit the column to its heading and
+  the values on screen, for a number cut short with "…". Ctrl+Z undoes either.
 - A column's filter button lists its values with their row counts. Tick the
   ones to keep and apply. The list shows the 100 most common; search to find
   others, and your ticks stay while you search. Up to 500 can be ticked. On an
@@ -33,6 +35,16 @@ the source table.
   `22` means 22%. A chip shows an amount as its column does (*Net sales Greater
   than $35,000*, *Labor % Less than 22%*), and text that isn't a number is
   refused with a note.
+- **Views** keeps the sort, filters, search and unique rows on screen under a
+  name, so one worksheet can hold several ways of looking at its table
+  (*Southeast DM*, *Over 30% labor*, *Last week*). **Save current view…** names
+  it; choosing a view from the menu reads its rows, as any sort or filter
+  change does, and Ctrl+Z goes back. The button shows the view on screen, and
+  goes back to *Views* when you change the rows. **Update** saves what is on
+  screen into the view, and **Rename** and **Delete** (with Undo) manage it;
+  **Show all rows** clears the sort, filters and search. A table keeps up to 20
+  views, saved with the workbook and copied when its worksheet is duplicated.
+  The column layout and pivot are not part of a view.
 - Right-click a cell, row number or column header for a menu: cut, copy, paste
   and clear; filter by that cell's value; sort, hide or freeze the column; its
   totals; and calculated columns. A header's **Filter this column…** opens the
@@ -420,6 +432,18 @@ on that cell, or **Edit note…**, changes it, and **Delete note** removes it.
 Undo and redo cover notes. A note keeps to its row as a typed value does: on a
 table with a verified row key it follows the row through sorts and filters.
 
+A note can name an **Owner** (who follows it up; owners already named are
+offered as you type) and a **Status**, Open or Done. Pointing at the cell shows
+them under the note, and a done note's corner turns grey. **All notes…** (in
+the note editor, a cell's right-click menu once the table has a note, or the
+command palette's *Show all notes*) lists the table's notes with their cell,
+column, owner and status, open ones first. Filter it by status (Open, Done or
+All) and by owner, including *No owner*. **Go to** selects the note's cell, and
+**Mark done** or **Reopen** changes its status as one undoable step. On a table
+without a row key a note belongs to the sort, filter and search it was written
+in; one written in another of those is listed, but Go to says so instead of
+going there.
+
 Notes are saved with the workbook, beside typed values and formats, so they
 travel with a saved workbook file. They are not written to Snowflake: the table
 stays as it is, and someone who opens the same table in another workbook does
@@ -596,7 +620,9 @@ starts it again.
 - **Selecting and copying.** Pivot cells are picked like a sheet's: click a
   cell, drag or Shift+click for a block, click a row number for the whole row,
   or press Ctrl+A for the whole pivot. Arrow keys move (Shift extends, Ctrl
-  goes to the edge). The status bar shows the Count, Sum, Average, Min and Max
+  goes to the edge). The formula bar shows the active cell's full value, and
+  the name box names the cell as if the pivot started at A1 with its headings
+  in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
   of what is picked, in the value's format, and Ctrl+C copies it as shown (as
   text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
@@ -687,12 +713,17 @@ starts it again.
   days it covers: *the data covers Oct 26 – Oct 27, 2026 only (2 of 7 days)*.
   Its totals and comparisons are not like for like with whole periods; filter
   it out, or group by day, to compare evenly. The dates are those left by the
-  pivot's search and filters. Weeks start on Monday.
+  pivot's search and filters. Weeks start on Monday. A value worked out from a
+  partial period is flagged too, even in a whole period's row: the change from
+  a partial week before, a moving average or running total that takes one in,
+  or last year's value for a week that was partial then. It is set in italics
+  with a dotted underline, and pointing at it names the period: *Worked out
+  from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
 ## Charts
 
-**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter or KPI chart from
+**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
@@ -708,13 +739,26 @@ change from last year (its **Show values as**) is drawn that way, in percent
 where the grid shows percent, and is named that way in the chart's value lists
 and title, as on its Values chip: *Sum of Net sales (Running total)*. A value
 on Automatic format takes its column's currency, so the axis reads $3.1T.
-Line, bar and stacked bar charts draw up to 100
-categories (a year of weeks), horizontal bars, pies and donuts 30, and 8
-series; a chart says so
-when it leaves some out. Left empty, the title is the value and the row fields,
-such as *Sum of Net sales by Business date (week)*, and the title box shows it.
+Line and area charts draw up to 400 categories (a year of days), bar and
+stacked bar charts 100 (a year of weeks), horizontal bars, pies and donuts 30,
+and 8 series; a chart says so when it leaves some out. Where a line's points
+sit too close for markers, it is drawn as the line alone, and hovering a point
+still shows its value. Axis labels take the decimals they need to differ
+(3.41M, 3.415M). Left empty, the title is the value and the row fields, such as
+*Sum of Net sales by Business date (week)*, with every value it also plots
+(*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+A **waterfall** shows how each row's total moves a running total: a rise
+starts where the last bar ended and goes up (green), a fall goes down (red),
+and thin connectors join them. A **Total** bar at the end stands on zero at the
+sum. Data labels show each change with its sign (*+$1.2M*, *−$400K*), and
+pointing at a bar gives the change and the running total. Tick **First value is
+the starting balance** for a bridge, for example rows Budget, then Price,
+Volume and Mix variances: the first row is a bar of its own from zero, in the
+Total colour. A waterfall keeps the pivot's row order and plots each row's
+total. Clicking a bar opens its rows; the Total opens them all.
 
 Bar, horizontal bar, stacked bar and line charts can draw more than one value: tick up to three
 more under **Also plot**, such as Sum of Net sales beside the same sum as a
@@ -741,6 +785,12 @@ at zero.
   a dashed line at an amount such as a quota, labelled *Target $25K*. Type it
   as in a cell (`25,000`, `$25,000`, `30%`; for a percent value `30` is 30%);
   the axis always reaches it. Leave the box empty for no line.
+- **Color bars by target**, on bar and horizontal bar charts with a target,
+  draws the bars at or above the target in green and those below it in red,
+  with a legend naming both. Pointing at a bar says how far it is from the
+  target: *West · Sum of Net sales: $5.2M · $300K below target*. With more than
+  one series of bars the colours keep telling the series apart, so the option
+  has no effect; lines drawn with the bars keep their own colour.
 - **Vertical axis** Minimum and Maximum, on bar, stacked bar and line charts,
   fix where the value axis starts and ends; empty is Auto. Automatically the
   axis starts at zero unless every value is above five sixths of the largest,
@@ -781,9 +831,17 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=XLOOKUP(A2, Quotas!A2:A20, Quotas!B2:B20)`. Whole columns work too,
   `=XLOOKUP(A2, Quotas!A:A, Quotas!B:B)`, reading down to the last row used in
   them. Put the name in single quotes
-  when it has spaces: `='Q4 targets'!A1`. A name that is not a blank sheet, or
-  no longer exists, shows #REF!. Cells on a worksheet that shows a table
-  cannot be read from another worksheet yet.
+  when it has spaces or brackets: `='Q4 targets'!A1`, `='Pivot (2)'!B2`. A
+  name that no longer exists shows #REF!. Cells on a worksheet that shows a
+  table cannot be read from another worksheet yet.
+- A cell formula can also read a **pivot**'s cells, for a summary sheet built
+  from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
+  is the one the name box shows on the pivot sheet: the pivot laid out from A1
+  with its heading rows first, so under one heading row the first value is B2.
+  The formula reads the pivot as last drawn, and follows it when it changes.
+  The values are not saved with the workbook, so after the workbook opens a
+  reference shows #N/A until its pivot sheet has been opened once. A cell
+  beside the pivot is empty. Calculated columns do not read pivots.
 - A calculated column can look up in a blank sheet, so every row of the table
   gets, say, its rep's quota: `=XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0)`
   or, with whole columns, `=XLOOKUP([Rep], Quotas!A:A, Quotas!B:B, 0)`.
@@ -832,7 +890,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   way.
 - **Print and PDF.** **File › Print…** (Ctrl+P) sets up the page: paper,
   orientation (Automatic turns a table wider than a portrait page to
-  landscape), *Fit all columns on one page* or *Actual size*, column headings
+  landscape), *Fit all columns on one page*, *Fit to one page* (the title,
+  table and any charts shrink together onto a single page, down to 10%) or
+  *Actual size*, column headings
   repeated on every page, gridlines, row numbers, and a title with the rows,
   search and filters printed. Print then opens the browser's print dialog,
   where you pick a printer or **Save as PDF**. It prints the rows loaded on the
@@ -998,6 +1058,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   filters it was asked under. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all
   of its queries. Unique rows read as such: *Unique rows · sorted by Rows ↓*.
+  **All worksheets** lists the whole workbook's runs together, newest first,
+  each under its worksheet's name, with **Go to worksheet** for those on other
+  sheets; **This worksheet** goes back to the sheet's own.
   **Return to this** asks Snowflake for that view again;
   Ctrl+Z puts back the sort, filters and search you had. Only what was asked is kept, not the rows, and the list
   clears when the page closes.

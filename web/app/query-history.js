@@ -56,9 +56,9 @@ export function recordQueryChange() {
 	return true;
 }
 
-// applyQueryDefinition makes a stored definition current and reloads the rows.
-export function applyQueryDefinition(definition, message) {
-	const target = definitionOf(definition);
+// setQueryDefinition puts a definition's sort, filters and search on screen,
+// without reading the rows.
+function setQueryDefinition(target) {
 	state.sort = target.sort;
 	state.direction = target.direction;
 	state.thenBy = target.thenBy;
@@ -66,10 +66,24 @@ export function applyQueryDefinition(definition, message) {
 	state.searchColumns = target.searchColumns;
 	state.filters = target.filters;
 	state.unique = target.unique;
-	state.queryBaseline = target;
 	if (elements.search) {
 		elements.search.value = target.search;
 		updateSearchScope();
 	}
+}
+
+// applyQueryDefinition makes a stored definition current and reloads the rows,
+// as undo and redo do: the change is not put on the history again.
+export function applyQueryDefinition(definition, message) {
+	const target = definitionOf(definition);
+	setQueryDefinition(target);
+	state.queryBaseline = target;
 	actions.resetPaging(message, { recordHistory: false });
+}
+
+// showQueryDefinition makes a definition current as a change of its own, such
+// as choosing a saved view: Ctrl+Z goes back to the rows shown before.
+export function showQueryDefinition(definition, message) {
+	setQueryDefinition(definitionOf(definition));
+	actions.resetPaging(message);
 }

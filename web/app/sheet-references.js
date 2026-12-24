@@ -1,10 +1,27 @@
 // References to cells on another worksheet: Quotas!B2, 'Q4 targets'!A1:B20.
-// For now they reach blank sheets, whose cells are all typed and kept in the
-// workbook, so any of them can be read without a query. A cell on a sheet that
-// shows a table is not loaded unless that sheet is open, so it is #REF!.
-// Pure functions over plain workbook data.
+// They reach blank sheets, whose cells are all typed and kept in the
+// workbook, so any of them can be read without a query, and, where the caller
+// passes `pivotValues`, pivot sheets as last drawn this session (laid out from
+// A1, headings first). A pivot not drawn since the workbook opened is #N/A. A
+// cell on a sheet that shows a table is not loaded unless that sheet is open,
+// so it is #REF!. Pure functions over plain workbook data.
 import { connectedTableForWorksheet, evaluateFormulaExpression, parseCellReference } from "./globals.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { pivotGridValue } from "./pivot-values.js";
+
+// pivotRange is the values of a block of a drawn pivot, row by row; whole
+// columns (B:B) cover the pivot's rows.
+function pivotRange(grid, start, end) {
+	if (!/\d/.test(start) && !/\d/.test(end)) [start, end] = [`${start}1`, `${end}${Math.max(1, grid.length)}`];
+	const from = parseCellReference(start);
+	const to = parseCellReference(end);
+	if (from.column < 0 || to.column < 0 || from.globalRow < 1 || to.globalRow < 1) throw new Error("#REF!");
+	const values = [];
+	for (let row = Math.min(from.globalRow, to.globalRow); row <= Math.max(from.globalRow, to.globalRow); row += 1) {
+		for (let column = Math.min(from.column, to.column); column <= Math.max(from.column, to.column); column += 1) values.push(pivotGridValue(grid, row, column));
+	}
+	return values;
+}
 
 const cellKey = (row, letter) => `sheet:${row}\u001f${letter}`;
 const columnLetter = (index) => String.fromCharCode(65 + index);
@@ -47,20 +64,47 @@ export function boundedColumns(table, start, end) {
 	return [`${from}1`, `${to}${lastUsedRow(table, columnNumber(from), columnNumber(to))}`];
 }
 
-// sheetReader answers references into the blank sheets among `worksheets`. `stack`
-// carries the cells being worked out, so a loop between sheets is #CYCLE!.
-export function sheetReader(worksheets) {
+// isPivotWorksheet says whether a worksheet shows a pivot (or is made for one).
+export function isPivotWorksheet(worksheet) {
+	const table = worksheet ? connectedTableForWorksheet(worksheet) : null;
+	const pivot = table?.view?.pivot;
+	return Boolean(table && (table.pivotSheet || (pivot?.measures?.length && (pivot.rows?.length || pivot.columns?.length))));
+}
+
+// The value a pivot sheet's cell reads as: the pivot as drawn, or #N/A until it is.
+function pivotCellValue(grid, row, column) {
+	return grid ? pivotGridValue(grid, row, column) : "#N/A";
+}
+
+// sheetReader answers references into the blank sheets among `worksheets`, and
+// into their pivot sheets when `pivotValues(worksheet)` gives a drawn pivot's
+// grid. `stack` carries the cells being worked out, so a loop between sheets
+// is #CYCLE!.
+export function sheetReader(worksheets, { pivotValues = null } = {}) {
+	const pivotGrid = (worksheet) => (pivotValues && isPivotWorksheet(worksheet) ? { grid: pivotValues(worksheet) } : null);
 	const reader = {
 		reference(sheetName, reference, stack = new Set()) {
-			const table = blankSheetTable(findWorksheet(worksheets, sheetName));
-			if (!table) return "#REF!";
+			const worksheet = findWorksheet(worksheets, sheetName);
+			const table = blankSheetTable(worksheet);
+			if (!table) {
+				const pivot = pivotGrid(worksheet);
+				if (!pivot) return "#REF!";
+				const { column, globalRow } = parseCellReference(reference);
+				return column < 0 || globalRow < 1 ? "#REF!" : pivotCellValue(pivot.grid, globalRow, column);
+			}
 			const { column, globalRow } = parseCellReference(reference);
 			if (column < 0 || column > 25 || globalRow < 1) return "#REF!";
 			return reader.cell(sheetName, table, globalRow, columnLetter(column), stack);
 		},
 		range(sheetName, start, end, stack = new Set()) {
-			const table = blankSheetTable(findWorksheet(worksheets, sheetName));
-			if (!table) throw new Error("#REF!");
+			const worksheet = findWorksheet(worksheets, sheetName);
+			const table = blankSheetTable(worksheet);
+			if (!table) {
+				const pivot = pivotGrid(worksheet);
+				if (!pivot) throw new Error("#REF!");
+				if (!pivot.grid) throw new Error("#N/A");
+				return pivotRange(pivot.grid, start, end);
+			}
 			// Whole columns (A:B) read from row 1 down to the last row used in them.
 			if (!/\d/.test(start) && !/\d/.test(end)) [start, end] = boundedColumns(table, start, end);
 			const from = parseCellReference(start);

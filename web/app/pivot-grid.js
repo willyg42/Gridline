@@ -13,7 +13,7 @@ import { measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { fillSparkline, fillSparklineNote } from "./sparkline.js";
-import { partialSteps } from "./partial-periods.js";
+import { drawnPartialText, drawnPartials, partialSteps } from "./partial-periods.js";
 
 // sortPivotRows ranks the pivot's rows by one value's totals, cycling largest
 // first, smallest first, and off, and asks Snowflake for the new order.
@@ -286,6 +286,30 @@ function markPartial(cell, notes) {
 	(cell.querySelector(".pivot-label") || cell).append(tag);
 }
 
+// drawnFrom are the other periods a shown value was worked out from: those
+// along the time field for a moving average, running total or last year's
+// value, or the row or column before for a difference from it.
+function drawnFrom(measure, timeResult, before, previousColumn) {
+	const kind = measure.showAs || "";
+	if (timeKinds.includes(kind)) return timeResult && !timeResult.reason ? timeResult.drew || [] : [];
+	if (kind.endsWith("FromPreviousRow")) return before ? [before] : [];
+	if (kind.endsWith("FromPreviousColumn")) return previousColumn ? [previousColumn] : [];
+	return [];
+}
+
+// markDrawnPartial flags a value worked out from a partial period (a week's
+// change from a partial week, a moving average over one): set in italics, as
+// the partial period's own values are, with a dotted underline and a note
+// saying which.
+function markDrawnPartial(cell, lines, spans) {
+	const notes = drawnPartials(lines, spans);
+	if (!notes.length || cell.textContent === "—") return;
+	const text = drawnPartialText(notes);
+	cell.classList.add("pivot-partial", "pivot-partial-drawn");
+	cell.title = cell.title ? `${cell.title}\n${text}` : text;
+	cell.setAttribute("aria-description", text);
+}
+
 let ruleColumns = [];
 export const pivotRuleColumns = () => ruleColumns;
 // setPivotRuleColumns is the render's record, and lets tests stand one in.
@@ -477,7 +501,8 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => timeSeries.compute(measure.showAs, node, column, key) : undefined });
+				let timeResult;
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -486,6 +511,7 @@ export function renderPivotGrid() {
 					cell.title = "Double-click to show underlying rows";
 					cell.addEventListener("dblclick", () => drillThroughPivot([...node.path, ...column.path]));
 				}
+				if (showValues) markDrawnPartial(cell, drawnFrom(measure, timeResult, before, valueColumns[columnIndex - 1]), spans);
 				row.append(cell);
 			}
 		}
@@ -494,7 +520,8 @@ export function renderPivotGrid() {
 				const key = matrix.aggregateKey(measure);
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key) : undefined });
+				let timeResult;
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key)) : undefined });
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -502,6 +529,7 @@ export function renderPivotGrid() {
 					cell.dataset.drill = "";
 					cell.addEventListener("dblclick", () => drillThroughPivot(node.path));
 				}
+				if (showValues) markDrawnPartial(cell, drawnFrom(measure, timeResult, before, null), spans);
 				row.append(cell);
 			}
 		}

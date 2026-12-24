@@ -22,6 +22,10 @@ test("reports precise incomplete and unsupported formula diagnostics", () => {
 	assert.deepEqual(formulaDiagnostic("SUM(A1)", "cell"), { state: "error", position: 0, message: "Formulas must start with =" });
 	assert.match(formulaDiagnostic("=IF(A1 > 0", "cell").message, /Complete the function/);
 	assert.match(formulaDiagnostic("=UNSAFE(A1)", "cell").message, /UNSAFE.*character 2/);
+	assert.equal(formulaDiagnostic("='Pivot (2)'!B2", "cell").state, "ready", "a quoted sheet name with brackets is not a function");
+	assert.equal(formulaDiagnostic("=SUM('Q4 (draft'!B2:B9)", "cell").state, "ready", "an unmatched bracket in a sheet name");
+	assert.equal(formulaDiagnostic('=CONCAT("total (", A1)', "cell").state, "ready", "words in quoted text are not functions");
+	assert.match(formulaDiagnostic("='Pivot (2)'!B2 + NOPE(1)", "cell").message, /NOPE.*character 19/, "positions are kept");
 	assert.match(formulaDiagnostic("=[Missing] + 1", "calculated", columns).message, /Unknown column.*character 2/);
 	assert.equal(formulaDiagnostic("=ROUND([Net Sales], 2)", "calculated", columns).state, "ready");
 });

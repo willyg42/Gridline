@@ -954,6 +954,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-card svg { width: 100%; height: 100%; overflow: visible; }
 .chart-grid-line { stroke: var(--grey-95); stroke-width: 1; }
 .chart-zero-line { stroke: var(--blue-54); stroke-width: 1; }
+/* The thin step from the end of one waterfall bar to the start of the next. */
+.chart-waterfall-connector { stroke: var(--grey-76); stroke-width: 1; stroke-dasharray: 2 2; }
 .chart-axis-label { fill: var(--blue-54); font: 9px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
@@ -964,6 +966,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-slice { stroke: var(--surface); stroke-width: 1.5; }
 .chart-mark { cursor: pointer; transition: opacity .12s; }
 .chart-mark:hover { opacity: .72; }
+.chart-mark-quiet { opacity: 0; }
+.chart-mark-quiet:hover, .chart-mark-quiet:focus-visible { opacity: 1; }
 .chart-card-header button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .chart-table { height: 100%; overflow: auto; }
 .chart-table table { width: 100%; border-collapse: collapse; font-size: 11px; }
@@ -1050,6 +1054,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-partial-tag { flex: 0 0 auto; margin-left: var(--space-1); padding: 0 var(--space-1); border: 1px solid var(--grey-85); border-radius: 4px; color: var(--text-muted); font-size: 10px; font-weight: 500; font-style: normal; line-height: 14px; vertical-align: middle; }
 .pivot-partial-tag::after { content: "partial"; }
 .data-grid :is(tr.pivot-partial-row td.pivot-value, td.pivot-value.pivot-partial) { font-style: italic; }
+/* A value worked out from a partial period (a change from it, an average over it). */
+.data-grid td.pivot-value.pivot-partial-drawn { text-decoration: underline dotted var(--grey-76); text-underline-offset: 3px; }
 .pivot-label .pivot-drill { margin-left: auto; opacity: 0; background: transparent; color: var(--blue-text); font-size: 12px; }
 .pivot-label:hover .pivot-drill, .pivot-drill:focus-visible { opacity: 1; }
 .pivot-parent-row td { background: var(--grey-99); font-weight: 700; }
@@ -1120,6 +1126,22 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .note-popover { position: fixed; z-index: 60; max-width: 280px; padding: var(--space-2) var(--space-3); border: 1px solid var(--amber-68); border-radius: 6px; background: var(--surface); color: var(--text); box-shadow: 0 8px 24px var(--shadow); font-size: 12px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
 .note-dialog textarea { min-height: 96px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--blue-27); font-family: inherit; font-size: 12px; line-height: 1.5; font-weight: 400; resize: vertical; }
 .note-dialog textarea:focus { outline: 0; border-color: var(--blue-68); box-shadow: 0 0 0 3px var(--focus-ring); }
+/* An owner and status under the note; the corner turns grey once it is done. */
+.note-fields { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.note-fields label { flex: 1 1 140px; }
+.note-fields input { font-family: inherit; }
+.note-dialog .note-list-open { margin-right: auto; }
+.data-grid td.has-note.note-done::after { border-bottom-color: var(--grey-76); }
+.note-popover-meta { display: block; margin-top: var(--space-1); color: var(--text-muted); font-size: 11px; }
+.note-list-dialog { width: min(760px, calc(100vw - 32px)); }
+.note-list-scroll { max-height: min(420px, 55vh); overflow: auto; }
+.note-list-table td { font-family: inherit; vertical-align: top; }
+.note-list-cell { font-family: "JetBrains Mono", monospace; white-space: nowrap; }
+.note-list-text { max-width: 320px; white-space: normal; overflow-wrap: anywhere; }
+.note-list-status.done { color: var(--text-muted); }
+.note-list-actions { white-space: nowrap; }
+.note-list-actions button + button { margin-left: var(--space-2); }
+.note-list-actions button:disabled { color: var(--text-muted); text-decoration: none; cursor: default; }
 .go-to-actions .note-delete { margin-right: auto; }
 .data-grid td.overlay-cell::before { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 7px solid var(--green-60); border-left: 7px solid transparent; }
 .data-grid .header-selected { background: var(--blue-92) !important; color: var(--blue-text) !important; }
@@ -1279,8 +1301,8 @@ td.format-color-yellow { color: var(--format-yellow); }
 .connect-status[data-error="true"] { color: var(--red-46); font-weight: 600; }
 [hidden] { display: none !important; }
 
-/* Grouped and pivot results have no cells to edit or format. */
-.connected-table-frame.summary-view .formula-bar,
+/* Grouped and pivot results have no cells to format. Their formula bar stays,
+   read-only, to show the selected cell's full value. */
 .sheet-card:has(.connected-table-frame.summary-view) .format-bar { display: none; }
 
 .sql-dialog { width: min(760px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--line-strong); border-radius: 13px; color: var(--blue-23); box-shadow: 0 24px 70px var(--shadow-strong); }
@@ -1335,6 +1357,23 @@ td.pivot-value.variance-flag { font-weight: 700; box-shadow: inset 3px 0 0 curre
 .file-menu[open] summary { background: var(--canvas); }
 .file-menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; min-width: 240px; padding: var(--space-1); background: var(--surface); border: 1px solid var(--line, var(--grey-88)); border-radius: 6px; box-shadow: 0 6px 20px var(--shadow); display: grid; }
 .file-menu-list [hidden] { display: none; }
+/* The Views menu opens under its toolbar button, from the left. */
+.views-menu-list { left: 0; right: auto; min-width: 300px; max-height: min(70vh, 520px); overflow-y: auto; }
+.views-menu summary.active { background: var(--blue-soft); color: var(--blue-text); }
+#viewsMenuLabel { display: inline-block; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.menu-item.saved-view-item { display: grid; gap: var(--space-half); white-space: normal; }
+.saved-view-item small { color: var(--muted); font-size: 11px; }
+.saved-view-item[aria-checked="true"] .saved-view-name::before { content: "✓ "; }
+.views-menu-list .menu-note { margin: var(--space-1) var(--space-2); color: var(--muted); font-size: 12px; max-width: 34ch; }
+body.blank-sheet .views-menu { display: none; }
+.views-menu summary.tool-button { display: inline-flex; align-items: center; gap: var(--space-1); }
+/* Room for the Views menu on a laptop-width window: a narrower search box, its
+   shortcut hint left out (Ctrl+K still works). */
+@media (max-width: 1480px) {
+	.search { width: 140px; }
+	#searchShortcut, .clear-formatting .wide-only { display: none; }
+	#viewsMenuLabel { max-width: 12ch; }
+}
 .menu-item { display: flex; justify-content: space-between; gap: var(--space-6); text-align: left; background: none; border: 0; padding: var(--space-1) var(--space-2); border-radius: 4px; font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-item:hover, .menu-item:focus-visible { background: var(--canvas); outline: none; }
 .menu-item:is(:disabled, [aria-disabled="true"]) { color: var(--muted); cursor: default; background: none; }
@@ -1464,6 +1503,9 @@ input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outlin
 .run-history-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 190px); overflow: auto; }
 .run-history-entry { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: 8px; }
 .run-history-entry strong { font-weight: 600; overflow-wrap: anywhere; }
+.run-history-scope { display: flex; gap: var(--space-4); margin-bottom: var(--space-2); font-size: 12px; }
+.run-history-scope label { display: inline-flex; align-items: center; gap: var(--space-1); }
+.run-history-sheet { color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: none; }
 .run-history-facts { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-history-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .run-history-tools .button { min-height: 26px; padding: var(--space-half) var(--space-2); font-size: 12px; }

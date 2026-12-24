@@ -324,7 +324,9 @@ happen. Anything else is a finding.
   stays at the top, and clicking, selecting and opening a cell's note all land
   on the cell under the pointer; dragging a column edge resizes that column
   (when the columns are stretched to fill a wide grid, the edge moves a
-  little less than the pointer). The whole-table scrollbar still covers the
+  little less than the pointer). Narrow Order ID until its values end in "…",
+  then double-click the edge: the column fits them; Ctrl+Z narrows it again.
+  The whole-table scrollbar still covers the
   grid's own. Ctrl+wheel over the grid or that scrollbar steps one level per
   notch. Set 150% on one worksheet: another worksheet keeps its own zoom, and
   a reload keeps both.
@@ -466,6 +468,15 @@ happen. Anything else is a finding.
   redo brings it back; a reload keeps it; on a table with a row key, sorting keeps it on its row. The
   right-click menu offers Edit note… and Delete note. Go To Special, Notes
   selects it.
+- Note owners and status: write notes on three cells, one owned by Priya, one
+  by Sam marked Done, one with no owner. The done corner is grey; pointing at
+  Priya's shows "Priya · Open". The owner box offers Priya and Sam. **All
+  notes…** lists the two open notes with their cells (C4 and so on) and says
+  "2 open notes and 1 done"; All plus Sam shows only Sam's; Mark done on
+  Priya's greys its corner and Ctrl+Z reopens it; Go to selects the cell. A
+  reload keeps owners and status. Change the sort on a table without a row key:
+  the list still shows the notes, with Go to unavailable and a tooltip saying
+  why.
 - Go To Special (Ctrl+G, Special…): with `=1/0` in two cells, Errors selects
   just those cells and the summary says "2 separate cells"; typing 0 and
   Ctrl+Enter fills both, one undo brings both back, Formulas then Delete
@@ -482,7 +493,10 @@ happen. Anything else is a finding.
   Run Column statistics, type `=SUM(E:E)` in a cell, turn on Unique rows and
   build a pivot: each is listed with its time and "≈… credits", the unique
   view reads "Unique rows · sorted by Rows ↓", and the newest view stays
-  marked On screen with questions listed above it.
+  marked On screen with questions listed above it. In demo data the
+  whole-column total has a Copy query ID too. Choose All worksheets: a Pivot
+  sheet's runs and Worksheet 1's are listed together, each under its sheet's
+  name, and Go to worksheet opens the other sheet.
 - Unique: with only Region and Status shown, the demo gives 6 combinations of
   208,065,862 rows; ORDERS_BIG gives 12 that add up to 5,000,000, each equal to
   the row count of the matching Region and Status filters. A filter on Rows
@@ -512,6 +526,11 @@ happen. Anything else is a finding.
   on or after a Monday: the first week is no longer partial.
 - Business date by Week in Rows, Count of Rows shown as Moving average (4
   periods): the first three weeks show "—" saying there are fewer than 4
+  periods, and each later week is the mean of it and the three before.
+- Rows Business date by Day with two values: a line chart with the second
+  ticked under Also plot draws all 365 days with no "Showing first" note, as
+  plain lines; hovering shows a day's value, the axis labels all differ, and the
+  title names both values.
   periods, and each later week is the mean of it and the three before. Add
   Status to Columns with the Total column on: Total shows the same weekly
   averages instead of "—". Business date by Day with Status across at the
@@ -530,8 +549,27 @@ happen. Anything else is a finding.
   axis)".
 - Turn on Show data labels for a percentage value: labels read 118.0% beside
   134.1%, as the cells do, not 118% beside 134.1%.
+- Pivot Business date by Quarter in Rows and a value shown as Difference from
+  the previous row: the first and last quarters are tagged partial, and the
+  second quarter's values are in italics with a dotted underline, because they
+  compare with the partial first quarter. Pointing at one says "Worked out from
+  a partial quarter (…: N of 92 days)". The quarters after it are plain. With
+  a 4-week moving average by week, the first weeks whose window takes in the
+  partial first week are flagged the same way.
 - A bar chart of a pivot by Business date (week) over a year draws every week
   (no "Showing first 30 categories"); its labels thin out to fit.
+- Rows Region, Sum of Net sales, a bar chart with a target between the largest
+  and smallest region and Color bars by target ticked: the regions at or above
+  it are green, the rest red, the legend reads "At or above target" and "Below
+  target", and pointing at a bar says how far above or below it is. With
+  Status in Columns as well the bars keep a colour per status.
+- Rows Region, Sum of Net sales, chart type Waterfall with data labels: six
+  green rises joined by dotted connectors, each labelled +$6.1T, then a blue
+  Total of $36.8T level with the top of the last rise; the legend reads
+  Increase, Total. Pointing at a rise says its change and running total. Edit
+  it and tick First value is the starting balance: Central becomes a blue bar
+  from zero. The option is hidden for other chart types. With 13 or more rows
+  in a narrow card, names thin out but Total is always named.
 - Make it a Horizontal bar with Largest first: the regions run down the left,
   largest at the top, bars from zero to the right. Type `lots` as the Target
   line and save: it is refused. Type a figure above every bar: a dashed line
@@ -586,6 +624,16 @@ happen. Anything else is a finding.
 - Fields can be added as Row, Column and Value; value display (percent of
   total, decimals) and Top N work; drilling into a cell opens the rows behind it.
   **+ Add value** adds Sum of Net sales, then Sum of Transactions, and so on.
+- Search Southeast and sort by Net sales, then **Views › Save current view…**
+  as *Southeast DM*: the button reads Southeast DM. Clear the search: it reads
+  Views. Save that as *Everything*; saving *southeast dm* again is refused.
+  Choose Southeast DM: its rows return; Ctrl+Z goes back. Reload: both views
+  are listed with what they show. Rename one, delete it and press Undo in the
+  toast, then **Show all rows**. On a blank sheet the menu is not shown. At
+  1440 px wide the toolbar stays on one row with a view name on the button.
+- Clicking a pivot value shows the formula bar with its full value (read-only)
+  and the name box with its address, B2 for the first value.
+  Clicking a pivot value and pressing Shift+Down selects two cells; the status
   On a new pivot the first value added (ticked, dragged to Values or + Add
   value) replaces the starting Count of rows; give the count a format first
   and it stays.
@@ -640,7 +688,11 @@ happen. Anything else is a finding.
   with nothing asked of Snowflake. Filter, Pivot, Chart and search say why they
   are unavailable. Reload: the cells return. Rename that sheet Quotas, go to
   another worksheet and type `=Quotas!B4*2` (430,000) and
-  `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000); fill the first down a row and it
+  `=SUM(Quotas!B2:B3)+'Quotas'!B2` (335,000). Build a pivot of Net sales by
+  Region, then on a blank sheet type `='Pivot'!B2` (the pivot's first value,
+  as its name box names it), `=Pivot!A2` (Central) and `=COUNT(Pivot!B:B)`;
+  reload and the first reads #N/A, with a hint to open the pivot's sheet; open
+  it, come back, and the values return. Fill the first `=Quotas!B4*2` down a row and it
   reads `Quotas!B5`. A sheet name that does not exist shows #REF!. On Quotas
   type Central 500 and West 700 in D1:E2; on the table add a calculated column
   `=XLOOKUP([Region], Quotas!D:D, Quotas!E:E, 0)` (whole columns, read down
@@ -671,8 +723,9 @@ happen. Anything else is a finding.
   loaded rows; with a block selected it offers Selection. Print opens the
   browser's dialog: the preview shows only the table, with the title, "Rows 1–250
   of …", headings on every page, currency and conditional colours as in the
-  grid, and a wide table landscape and shrunk to the page width. Save as PDF
-  works. Cancelling leaves the page as it was, and the paper and options are
+  grid, and a wide table landscape and shrunk to the page width. With Fit to
+  one page, a pivot with its chart, or the loaded rows, prints on a single
+  page under its title and "Printed" date. Save as PDF works. Cancelling leaves the page as it was, and the paper and options are
   remembered for the worksheet after a reload. On a pivot it prints the pivot
   without its ↗ and ▶/▼ buttons, and its charts below it, without their
   buttons; the dialog says so, and unticking Charts below the pivot leaves

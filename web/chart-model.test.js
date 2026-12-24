@@ -269,3 +269,23 @@ test("a bar or line chart keeps vertical axis bounds; a pair with no room betwee
 	assert.deepEqual(pick(normalizeChartObject({ config: { type: "bar", axisMin: "x", axisMax: "" } }).config), {});
 	function pick(config) { return Object.fromEntries(Object.entries(config).filter(([key]) => key === "axisMin" || key === "axisMax")); }
 });
+
+test("a waterfall keeps the pivot's order and may start from a balance", () => {
+	const { normalizeChartConfig } = require("./chart-model.js");
+	assert.equal(normalizeChartConfig({ type: "waterfall" }).type, "waterfall");
+	assert.equal(normalizeChartConfig({ type: "waterfall", waterfallStart: true }).waterfallStart, true);
+	assert.equal(normalizeChartConfig({ type: "bar", waterfallStart: true }).waterfallStart, undefined, "only a waterfall has a starting balance");
+	const data = buildChartData(sampleMatrix(), { type: "waterfall", sort: "value" });
+	assert.equal(data.config.type, "waterfall");
+	assert.equal(data.totals.length, data.categories.length, "each row's total is a step");
+	const chart = normalizeChartObject({ type: "chart", config: { type: "waterfall", waterfallStart: true } });
+	assert.equal(chart.config.type, "waterfall");
+});
+
+test("bars can be coloured by their target, only with a target and only for bars", () => {
+	assert.equal(normalizeChartObject({ config: { type: "bar", target: 30, targetColors: true } }).config.targetColors, true);
+	assert.equal(normalizeChartObject({ config: { type: "horizontal_bar", target: 30, targetColors: true } }).config.targetColors, true);
+	assert.equal("targetColors" in normalizeChartObject({ config: { type: "bar", targetColors: true } }).config, false, "no target, nothing to colour by");
+	assert.equal("targetColors" in normalizeChartObject({ config: { type: "line", target: 30, targetColors: true } }).config, false, "a line has no bars");
+	assert.equal("targetColors" in normalizeChartObject({ config: { type: "bar", target: 30, targetColors: "yes" } }).config, false);
+});

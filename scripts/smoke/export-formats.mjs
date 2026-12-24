@@ -59,7 +59,7 @@ export async function run(page, baseUrl) {
 
 	await step("prints the loaded rows or the selection as the grid shows them, from Ctrl+P", async () => {
 		// The browser's own print dialog would stop the test, so the page is read where it would print.
-		await page.eval(`(() => { window.__printed = null; window.print = () => { const view = $('printView'); window.__printed = { rows: view.querySelectorAll('tbody tr').length, headings: [...view.querySelectorAll('thead th')].map((th) => th.textContent), subtitle: view.querySelector('.print-subtitle')?.textContent || '', rule: $('printPageRule').textContent, money: view.querySelector('tbody td.currency')?.textContent || '', gridlines: view.classList.contains('print-gridlines') }; }; return true; })()`);
+		await page.eval(`(() => { window.__printed = null; window.print = () => { const view = $('printView'); window.__printed = { rows: view.querySelectorAll('tbody tr').length, headings: [...view.querySelectorAll('thead th')].map((th) => th.textContent), subtitle: view.querySelector('.print-subtitle')?.textContent || '', rule: $('printPageRule').textContent, money: view.querySelector('tbody td.currency')?.textContent || '', gridlines: view.classList.contains('print-gridlines'), zoom: Number(view.style.zoom || 1) }; }; return true; })()`);
 		await page.eval("$('gridWrap').focus(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, bubbles: true, cancelable: true })); true");
 		await page.until("$('printDialog').open && $('printScopeFieldset').hidden && /^Prints the \\d[\\d,]* rows loaded on this page/.test($('printScopeNote').textContent)", "the print dialog, printing the loaded rows");
 		await page.eval("$('printPaper').value = 'a4'; $('printOrientation').value = 'landscape'; $('printSubmitButton').click(); true");
@@ -74,6 +74,13 @@ export async function run(page, baseUrl) {
 		await page.eval("$('printSubmitButton').click(); true");
 		const block = await page.until("window.__printed", "the selection to print");
 		assert(block.rows === 5 && block.headings.length === 3, `5 rows and 3 columns print: ${block.rows} × ${block.headings.length}`);
+		// Fit to one page shrinks every loaded row, title and all, onto one A4 landscape page.
+		await page.eval("window.dispatchEvent(new Event('afterprint')); window.__printed = null; $('printButton').click(); true");
+		await page.until("$('printDialog').open", "the print dialog again");
+		await page.eval("$('printScopeLoaded').checked = true; fire($('printScopeLoaded'), 'change'); $('printFit').value = 'page'; fire($('printFit'), 'change'); $('printSubmitButton').click(); true");
+		const page1 = await page.until("window.__printed", "the one-page printout");
+		assert(page1.rows > 10 && page1.zoom < 1 && page1.zoom >= 0.1, `every loaded row shrunk onto the page, down to 10% at most: ${page1.rows} rows, zoom ${page1.zoom}`);
+		assert(/Printed /.test(page1.subtitle), `the printout is dated: ${page1.subtitle}`);
 		await page.eval("window.dispatchEvent(new Event('afterprint')); true");
 		await page.until("!$('printView')", "the print-only copy to be removed after printing");
 	});

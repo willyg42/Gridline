@@ -12,7 +12,8 @@ import { openDocked } from "./docked-panels.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { definitionOf } from "./query-history.js";
 import { queryHistoryLink } from "./query-info.js";
-import { describeRun, runFacts, runKey, withRows, withRun } from "./run-history-model.js";
+import { describeRun, runFacts, runKey, withRows, withRun, workbookRuns } from "./run-history-model.js";
+import { connectedTableForWorksheet } from "./globals.js";
 import { updateSearchScope } from "./search-scope-view.js";
 import { adoptPivot } from "./pivot-panel.js";
 import { creditsFor, formatCredits } from "./freshness.js";
@@ -98,9 +99,18 @@ function returnToRun(run) {
 	actions.resetPaging("Returning to an earlier view…");
 }
 
+// The panel lists this worksheet's runs, or every worksheet's together.
+let scope = "sheet";
+
 function entryFor(run, current) {
 	const item = document.createElement("li");
 	item.className = "run-history-entry";
+	if (run.sheetName !== undefined) {
+		const sheet = document.createElement("span");
+		sheet.className = "run-history-sheet";
+		sheet.textContent = run.sheetName;
+		item.append(sheet);
+	}
 	const name = document.createElement("strong");
 	name.textContent = describeRun(run, labelFor, columnFor);
 	const facts = document.createElement("span");
@@ -108,7 +118,15 @@ function entryFor(run, current) {
 	facts.textContent = runFacts(run, creditsText).join(" · ");
 	const tools = document.createElement("div");
 	tools.className = "run-history-tools";
-	if (run.kind === "question") {
+	const elsewhere = run.tableId !== undefined && run.tableId !== tableId();
+	if (elsewhere) {
+		const go = document.createElement("button");
+		go.type = "button";
+		go.className = "button ghost";
+		go.textContent = "Go to worksheet";
+		go.addEventListener("click", () => actions.switchWorksheet(run.sheetId));
+		tools.append(go);
+	} else if (run.kind === "question") {
 		// A question is not a view to return to.
 	} else if (current) {
 		const badge = document.createElement("span");
@@ -146,12 +164,23 @@ function entryFor(run, current) {
 }
 
 export function renderRunHistory() {
-	const list = listFor();
 	const currentKey = runKey(currentRun());
+	if (scope === "workbook") {
+		const sheets = state.worksheets.map((sheet) => ({ name: sheet.name, sheetId: sheet.id, tableId: connectedTableForWorksheet(sheet)?.id || "" })).filter((sheet) => sheet.tableId);
+		const sheetOf = new Map(sheets.map((sheet) => [sheet.tableId, sheet.sheetId]));
+		const list = workbookRuns(state.runHistory, sheets).map((run) => ({ ...run, sheetId: sheetOf.get(run.tableId) }));
+		const newestHere = list.findIndex((run) => run.tableId === tableId() && run.kind !== "question");
+		elements.runHistoryList.replaceChildren(...list.map((run, index) => entryFor(run, index === newestHere && runKey(run) === currentKey)));
+		elements.runHistoryEmpty.textContent = "Nothing has run in this workbook yet.";
+		elements.runHistoryEmpty.hidden = list.length > 0;
+		return;
+	}
+	const list = listFor();
 	// The newest view is the one on screen, if it is still what is shown;
 	// questions asked since then do not change that.
 	const newestView = list.findIndex((run) => run.kind !== "question");
 	elements.runHistoryList.replaceChildren(...list.map((run, index) => entryFor(run, index === newestView && runKey(run) === currentKey)));
+	elements.runHistoryEmpty.textContent = "Nothing has run on this table yet.";
 	elements.runHistoryEmpty.hidden = list.length > 0;
 }
 
@@ -180,4 +209,11 @@ export function registerRunHistoryEvents() {
 		else openRunHistory();
 	});
 	elements.runHistoryClose.addEventListener("click", () => elements.runHistoryDialog.close());
+	for (const input of elements.runHistoryScope || []) {
+		input.addEventListener("change", () => {
+			if (!input.checked) return;
+			scope = input.value === "workbook" ? "workbook" : "sheet";
+			renderRunHistory();
+		});
+	}
 }

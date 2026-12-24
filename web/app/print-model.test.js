@@ -5,7 +5,7 @@ import { fitScale, orientationFor, pageRule, printDefaults, printScopeNote, prin
 test("page setup keeps only what the dialog offers", () => {
 	assert.deepEqual(validPrint(null), { ...printDefaults });
 	assert.deepEqual(validPrint({ paper: "a4", orientation: "landscape", fit: "actual", headings: false, gridlines: false, rowNumbers: true, title: false }), { paper: "a4", orientation: "landscape", fit: "actual", headings: false, gridlines: false, rowNumbers: true, title: false, charts: true });
-	assert.deepEqual(validPrint({ paper: "tabloid", orientation: "sideways", fit: "page", rowNumbers: "yes" }), { ...printDefaults });
+	assert.deepEqual(validPrint({ paper: "tabloid", orientation: "sideways", fit: "two pages", rowNumbers: "yes" }), { ...printDefaults });
 });
 
 test("a worksheet saves only the settings that differ from the defaults", () => {
@@ -58,4 +58,20 @@ test("the dialog says what will print, including a selection that runs past the 
 	assert.equal(printScopeNote({ selection: { rows: 10, columns: 1, selectedRows: 10 } }), "Prints the selected 10 rows and 1 column.");
 	assert.equal(printScopeNote({ selection: { rows: 245, columns: 3, selectedRows: 895 } }), "Prints the 245 rows of the selection loaded on this page (of 895 selected) and 3 columns. To print the rest, go to their pages.");
 	assert.match(printScopeNote({ selection: { rows: 250, columns: 2, selectedRows: 1000, wholeColumns: true } }), /^Prints the selected 2 columns for the 250 rows loaded on this page/);
+});
+
+test("fit to one page shrinks the whole printout across and down, and is kept", async () => {
+	const { pageFitScale, printableHeight, printableWidth, smallestPageScale, validPrint, savedPrint } = await import("./print-model.js");
+	assert.equal(validPrint({ fit: "page" }).fit, "page");
+	assert.deepEqual(savedPrint({ fit: "page" }), { fit: "page" });
+	const width = printableWidth("letter", "portrait");
+	const height = printableHeight("letter", "portrait");
+	assert.equal(height, (11 - 1) * 96);
+	assert.equal(pageFitScale({ fit: "page" }, width - 10, height - 10, "portrait"), 1, "a printout that fits is not shrunk");
+	const tall = pageFitScale({ fit: "page" }, width / 2, height * 3, "portrait");
+	assert.ok(tall <= 1 / 3 && tall > 0.3, `three pages tall shrink to a third: ${tall}`);
+	const wide = pageFitScale({ fit: "page" }, width * 2, height / 2, "portrait");
+	assert.ok(wide <= 0.5 && wide > 0.45, `twice as wide shrinks to half: ${wide}`);
+	assert.equal(pageFitScale({ fit: "page" }, width * 100, height, "portrait"), smallestPageScale, "never smaller than the floor");
+	assert.ok(pageFitScale({ fit: "page" }, 1500, 1500, "landscape") > pageFitScale({ fit: "page" }, 1500, 1500, "portrait") - 1e-9);
 });

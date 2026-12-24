@@ -37,3 +37,21 @@ test("whole columns of a blank sheet read down to the last row used in them", ()
 	assert.deepEqual(reader.range("Quotas", "D", "D"), [""], "an empty column is one blank cell");
 	assert.throws(() => reader.range("Missing", "A", "A"), /#REF!/);
 });
+
+test("a pivot sheet reads as last drawn, laid out from A1, and is #N/A until drawn", () => {
+	const pivotSheet = (name) => ({ id: name, name, activeObjectId: `${name}-t`, objects: [{ id: `${name}-t`, type: "connectedTable", source: "DEMO.PUBLIC.T", pivotSheet: true, view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales" }] } }, values: {}, formulas: {} }] });
+	const table = { id: "Data", name: "Data", activeObjectId: "d", objects: [{ id: "d", type: "connectedTable", source: "DEMO.PUBLIC.T", values: {}, formulas: {} }] };
+	const drawn = { Pivot: [["Region", "Sum of Net sales"], ["Central", 10], ["West", 32], ["Grand total", 42]] };
+	const summary = blank("Summary", {}, { [key(1, "A")]: formula("=Pivot!B2") });
+	const reader = sheetReader([pivotSheet("Pivot"), pivotSheet("Later"), table, summary], { pivotValues: (worksheet) => drawn[worksheet.name] || null });
+	assert.equal(reader.reference("Pivot", "B2"), 10);
+	assert.equal(reader.reference("pivot", "A4"), "Grand total");
+	assert.equal(reader.reference("Pivot", "Z99"), "", "beside the pivot is empty");
+	assert.deepEqual(reader.range("Pivot", "B2", "B3"), [10, 32]);
+	assert.deepEqual(reader.range("Pivot", "B", "B"), ["Sum of Net sales", 10, 32, 42], "a whole column covers the pivot's rows");
+	assert.equal(reader.reference("Summary", "A1"), 10, "a blank sheet's formula reads it too");
+	assert.equal(reader.reference("Later", "B2"), "#N/A", "not drawn yet this session");
+	assert.throws(() => reader.range("Later", "B2", "B3"), /#N\/A/);
+	assert.equal(reader.reference("Data", "A1"), "#REF!", "a table's sheet is still not read");
+	assert.equal(sheetReader([pivotSheet("Pivot")]).reference("Pivot", "B2"), "#REF!", "without pivot values (a calculated column), a pivot is not read");
+});

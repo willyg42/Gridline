@@ -15,13 +15,14 @@ import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
-import { applyColumnLayoutToPage, applyPinnedCellStyle, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
+import { applyColumnLayoutToPage, applyPinnedCellStyle, autoFitColumn, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
 import { outlineDepth, outlineMarks } from "./column-groups.js";
 import { applyOutlineDepth, outlineRowHeight } from "./row-density.js";
 import { fitNewColumns } from "./column-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, noteForCell, valueForCell } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, storedNoteForCell, valueForCell } from "./cell-values.js";
+import { noteMeta, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
 import { renderSelection, selectAllCells, selectColumn } from "./grid-selection.js";
@@ -323,8 +324,9 @@ function buildHeader(window) {
 	cell.append(heading);
 	const resizer = document.createElement("span");
 	resizer.className = "column-resizer";
-	resizer.title = `Resize ${column.label}`;
+	resizer.title = `Resize ${column.label} · double-click to fit`;
 	resizer.addEventListener("mousedown", (event) => startColumnResize(event, column));
+	resizer.addEventListener("dblclick", (event) => autoFitColumn(event, column));
 	cell.append(resizer);
 	return cell;
 	};
@@ -384,10 +386,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	const inherited = formula && !ownFormat?.numberFormat ? inheritedNumberFormat(formula.expression, columns) : "";
 	const cellFormat = inherited ? { ...ownFormat, numberFormat: inherited } : ownFormat;
 	const value = getCellValue(rowIndex, columnIndex);
-	const note = noteForCell(rowIndex, columnIndex);
-	if (note) {
+	const note = storedNoteForCell(rowIndex, columnIndex);
+	if (noteText(note)) {
+		const meta = noteMeta(note);
 		cell.classList.add("has-note");
-		cell.setAttribute("aria-description", `Note: ${note}`);
+		cell.classList.toggle("note-done", noteStatus(note) === "done");
+		cell.setAttribute("aria-description", `Note: ${noteText(note)}${meta ? ` (${meta})` : ""}`);
 	}
 	if (state.showFormulas && formula) {
 		cell.classList.add("showing-formula");
