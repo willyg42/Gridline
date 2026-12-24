@@ -207,6 +207,8 @@ tags.
 
 ### Fixed
 
+- Adding a calculated column no longer resets **Matching rows** to Not counted
+  when no filter, search or Unique rows reads it.
 - A pivot moving average or running total past the cell limit shows "—" with
   the reason, instead of $0.00 from periods that were not read.
 - With the periods down the rows and fields across, the Total column shows its
