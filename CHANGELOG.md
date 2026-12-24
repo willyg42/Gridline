@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- The right-click menu on a pivot value offers Number format… and Conditional
+  formatting…, so formatting a pivot no longer needs the command palette.
 - A right-click menu on pivot cells: Copy, sort the rows by the value or the
   label clicked, Show the rows behind this, Value field settings… and Pivot
   settings….

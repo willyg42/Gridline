@@ -8,8 +8,8 @@ const ids = (entries) => entries.map((entry) => entry.id);
 
 test("a value cell offers copy, sorting by its value, its rows and its settings", () => {
 	const entries = pivotCellMenu({ kind: "value", measure: 1, drill: true });
-	assert.deepEqual(ids(entries), ["copy", "sort-desc", "sort-asc", "drill", "value-settings", "settings"]);
-	assert.deepEqual(entries.map((entry) => entry.label), ["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Value field settings…", "Pivot settings…"]);
+	assert.deepEqual(ids(entries), ["copy", "sort-desc", "sort-asc", "drill", "number-format", "conditional-format", "value-settings", "settings"]);
+	assert.deepEqual(entries.map((entry) => entry.label), ["Copy", "Sort largest to smallest", "Sort smallest to largest", "Show the rows behind this", "Number format…", "Conditional formatting…", "Value field settings…", "Pivot settings…"]);
 	assert.ok(entries.every((entry) => !entry.disabled));
 });
 

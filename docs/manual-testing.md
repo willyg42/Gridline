@@ -548,7 +548,9 @@ happen. Anything else is a finding.
   bar shows their Count and Sum, Ctrl+C pastes them into a text editor as two
   lines, Ctrl+A selects the whole pivot, and Enter on a value opens its rows.
   Right-click a value: Copy, Sort largest to smallest, Sort smallest to
-  largest, Show the rows behind this, Value field settings…, Pivot settings….
+  largest, Show the rows behind this, Number format…, Conditional formatting…,
+  Value field settings…, Pivot settings…. Number format… opens the Pivot panel
+  at the value's format list; Conditional formatting… opens the rules panel.
   Sort largest to smallest orders the rows and is then greyed out; right-click
   a label and Sort Z to A orders them by label. A real click on Copy copies
   the cell.
