@@ -319,3 +319,61 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 		t.Errorf("written, and why it was not emailed: %q %q", got, listed.Schedules[0].LastOutcome)
 	}
 }
+
+func TestAnAddressCannotCarryEnvelopeParameters(t *testing.T) {
+	for _, bad := range []string{
+		`"victim@example.com> NOTIFY=SUCCESS ORCPT=rfc822;x"@example.com`,
+		`"a b"@example.com`,
+		`a@exa mple.com`,
+		`a@[127.0.0.1]`,
+		`a..b@example.com`,
+		`.a@example.com`,
+		`a@-example.com`,
+		`a@example..com`,
+		`ana@exämple.com`,
+		`änä@example.com`,
+		`a<b>@example.com`,
+	} {
+		if address, err := cleanAddress(bad); err == nil {
+			t.Errorf("%s is refused, got %q", bad, address)
+		}
+	}
+	for text, want := range map[string]string{
+		"ana@example.com":                       "ana@example.com",
+		"Ana Lee <ana.lee+q4@mail.example.com>": "ana.lee+q4@mail.example.com",
+		"o'neil@example.co.uk":                  "o'neil@example.co.uk",
+		"x_y-z@sub-domain.example.com":          "x_y-z@sub-domain.example.com",
+	} {
+		if got, err := cleanAddress(text); err != nil || got != want {
+			t.Errorf("cleanAddress(%q) = %q, %v; want %q", text, got, err, want)
+		}
+	}
+}
+
+func TestMailSettingsTakeIPv6LoopbackAndSayWhatIsWrong(t *testing.T) {
+	for _, host := range []string{"::1", "[::1]"} {
+		settings := mailSettings{Host: host, Port: 2525, Security: "none", From: "a@example.com"}
+		if err := validateMailSettings(&settings); err != nil || settings.Host != "::1" {
+			t.Errorf("%s is this computer: %+v %v", host, settings, err)
+		}
+	}
+	if err := validateMailSettings(&mailSettings{Host: "smtp.example.com:25", Security: "tls", From: "a@example.com"}); err == nil {
+		t.Error("a port in the host name is refused")
+	}
+	settings := mailSettings{Host: "smtp.example.com", Security: "tls", From: "a@example.com", Username: "ana\r\nRCPT TO:<x@y.z>"}
+	if err := validateMailSettings(&settings); err == nil || !strings.Contains(err.Error(), "line break") {
+		t.Errorf("a line break in the user name is named as one: %v", err)
+	}
+}
+
+func TestTLSToAPlainServerSaysTheEncryptionFailed(t *testing.T) {
+	server := startFakeMailServer(t)
+	settings := mailSettings{Host: "127.0.0.1", Port: server.port(), Security: "tls", From: "a@example.com"}
+	err := sendMail(t.Context(), settings, "", []string{"b@example.com"}, []byte("x"))
+	if err == nil || !strings.Contains(mailProblem(err), "TLS could not be started") {
+		t.Fatalf("reached, but not over TLS: %v", err)
+	}
+	if _, _, _, messages := server.received(); len(messages) != 0 {
+		t.Error("nothing is sent")
+	}
+}

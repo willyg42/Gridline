@@ -205,9 +205,11 @@ func (store *mailStore) deliver(ctx context.Context, to []string, message mailMe
 }
 
 func validateMailSettings(settings *mailSettings) error {
-	settings.Host = strings.TrimSpace(settings.Host)
+	settings.Host = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(settings.Host), "["), "]")
 	settings.Username = strings.TrimSpace(settings.Username)
-	if settings.Host == "" || len(settings.Host) > 253 || strings.ContainsAny(settings.Host, " /\\@:\r\n") {
+	// An IPv6 address such as ::1 has colons; a host name never does.
+	ipLiteral := net.ParseIP(settings.Host) != nil
+	if settings.Host == "" || len(settings.Host) > 253 || strings.ContainsAny(settings.Host, " /\\@\r\n") || (!ipLiteral && strings.Contains(settings.Host, ":")) {
 		return errors.New("give the mail server's name, such as smtp.example.com")
 	}
 	if settings.Port == 0 {
@@ -235,7 +237,10 @@ func validateMailSettings(settings *mailSettings) error {
 		return errors.New("give the address the files are sent from, such as reports@example.com")
 	}
 	settings.From = from
-	if len(settings.Username) > 254 || strings.ContainsAny(settings.Username, "\r\n") {
+	if strings.ContainsAny(settings.Username, "\r\n") {
+		return errors.New("the user name cannot hold a line break")
+	}
+	if len(settings.Username) > 254 {
 		return errors.New("the user name is too long")
 	}
 	return nil
@@ -256,10 +261,49 @@ func cleanAddress(text string) (string, error) {
 		return "", errors.New("not an email address")
 	}
 	address, err := mail.ParseAddress(text)
-	if err != nil || !strings.Contains(address.Address, "@") {
+	if err != nil || !plainAddress(address.Address) {
 		return "", errors.New("not an email address")
 	}
 	return address.Address, nil
+}
+
+// plainAddress says an address can be written as it is into the mail
+// envelope and headers: a dot-atom local part and a host name, in ASCII.
+// The parser accepts a quoted local part ("a b"@x) and hands it back without
+// its quotes, which would let spaces, angle brackets and envelope parameters
+// through; such addresses are refused instead.
+func plainAddress(address string) bool {
+	at := strings.LastIndexByte(address, '@')
+	if at <= 0 || at == len(address)-1 || len(address) > 254 {
+		return false
+	}
+	local, domain := address[:at], address[at+1:]
+	if len(local) > 64 || !dotAtom(local, "!#$%&'*+/=?^_`{|}~-") {
+		return false
+	}
+	labels := strings.Split(domain, ".")
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' || !dotAtom(label, "-") {
+			return false
+		}
+	}
+	return true
+}
+
+// dotAtom says text is letters, digits and the given symbols, in dot-separated
+// parts that are not empty.
+func dotAtom(text, symbols string) bool {
+	for _, part := range strings.Split(text, ".") {
+		if part == "" {
+			return false
+		}
+		for _, r := range part {
+			if !(r < 0x80 && (r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune(symbols, r))) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // cleanRecipients checks a schedule's recipients: addresses, at most
@@ -378,15 +422,18 @@ func sendMail(ctx context.Context, settings mailSettings, password string, to []
 	address := net.JoinHostPort(settings.Host, strconv.Itoa(settings.Port))
 	dialer := &net.Dialer{Timeout: mailDialTimeout}
 	security := &tls.Config{ServerName: settings.Host, MinVersion: tls.VersionTLS12}
-	var conn net.Conn
-	var err error
-	if settings.Security == "tls" {
-		conn, err = (&tls.Dialer{NetDialer: dialer, Config: security}).DialContext(ctx, "tcp", address)
-	} else {
-		conn, err = dialer.DialContext(ctx, "tcp", address)
-	}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return fmt.Errorf("the mail server could not be reached: %w", err)
+	}
+	if settings.Security == "tls" {
+		// Reached, so a failure now is the encryption, not the network.
+		encrypted := tls.Client(conn, security)
+		if err := encrypted.HandshakeContext(ctx); err != nil {
+			conn.Close()
+			return fmt.Errorf("the mail server's TLS could not be started (is it STARTTLS, port 587?): %w", err)
+		}
+		conn = encrypted
 	}
 	deadline, ok := ctx.Deadline()
 	if !ok {
