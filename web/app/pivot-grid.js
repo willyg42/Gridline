@@ -305,6 +305,7 @@ export function renderPivotPending(status = state.pivotStatus) {
 	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
 	elements.pivotBannerText.textContent = status === "unbuilt" ? "Pivot: no fields yet" : building ? "Pivot: building…" : "Pivot: not built";
+	elements.pivotBannerText.textContent += pendingChangesNote();
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";
 	elements.pivotButton.classList.add("active");
 }
@@ -710,6 +711,12 @@ export function renderPivotGrid() {
 // followedWorksheetName is the worksheet whose search and filters the pivot
 // follows, or "": none while it has its own (the bar above offers to follow
 // again), so the banner and that bar never say both.
+// pendingChangesNote tells the banner that Pivot panel changes on this
+// worksheet are waiting for Update, once the message about them has gone.
+function pendingChangesNote() {
+	return state.pivotPendingDraft?.sheetId === state.activeWorksheetId ? " · Changes waiting: open Pivot and click Update" : "";
+}
+
 function followedWorksheetName() {
 	const table = activeConnectedTable();
 	const id = table?.followPaused ? "" : table?.followsWorksheetId;
@@ -747,6 +754,7 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
+	elements.pivotBannerText.textContent += pendingChangesNote();
 	elements.pivotButton.classList.add("active");
 }
 

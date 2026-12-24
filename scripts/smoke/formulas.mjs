@@ -227,7 +227,7 @@ export async function run(page, baseUrl) {
 			[2, '=VALUE("x")', "#VALUE!", /wrong kind/],
 			[3, '=DATEDIF("2026-02-01", "2026-01-01", "D")', "#NUM!", /cannot use/],
 			[4, "=A99999999", "#REF!", /not loaded/],
-			[7, "=H8", "#CYCLE!", /refers back to itself/],
+			[7, "=H8", "#CYCLE!", /circular reference/],
 		];
 		for (const [row, formula, code] of cases) {
 			await typeFormula(row, 7, formula);

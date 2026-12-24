@@ -138,8 +138,11 @@ function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");
 	// Changes left without Update on this worksheet are still waiting.
-	const kept = pendingDraft?.sheetId === state.activeWorksheetId && pendingDraft.pivot === JSON.stringify(state.pivot) ? pendingDraft.draft : null;
-	pendingDraft = null;
+	const kept = state.pivotPendingDraft?.sheetId === state.activeWorksheetId && state.pivotPendingDraft.pivot === JSON.stringify(state.pivot) ? state.pivotPendingDraft.draft : null;
+	const hadPending = Boolean(state.pivotPendingDraft);
+	state.pivotPendingDraft = null;
+	// The banner's "changes waiting" goes: the panel now shows them.
+	if (hadPending) queueMicrotask(() => actions.render());
 	state.pivotDraft = kept || draftFromPivot(state.pivot, pivotActive());
 	// The other table compared with is this pivot's own, not the last one's.
 	elements.pivotOtherSource.dataset.chosen = comparedSource(state.pivotDraft) || "";
@@ -161,27 +164,27 @@ function unappliedDraft(draft) {
 	return unbuilt || !draftIsApplied(draft, state.pivot);
 }
 
-// pendingDraft is a draft the panel was closed on before Update: changes are
+// state.pivotPendingDraft is a draft the panel was closed on before Update: changes are
 // kept for its worksheet, as a field list with updates deferred keeps them,
 // and opening the panel there again shows them still waiting.
-let pendingDraft = null;
 
 function closePivotPanel() {
 	if (elements.pivotValueDialog?.open) elements.pivotValueDialog.close();
 	const draft = state.pivotDraft;
 	const wasOpen = !elements.pivotPanel.hidden;
-	pendingDraft = null;
+	state.pivotPendingDraft = null;
 	if (wasOpen && unappliedDraft(draft)) {
 		const sheetId = state.activeWorksheetId;
 		// Kept against the pivot as it is: a change made meanwhile (a sort from the
 		// grid, an undo) means the kept changes no longer apply to it.
-		pendingDraft = { sheetId, draft, pivot: JSON.stringify(state.pivot) };
+		state.pivotPendingDraft = { sheetId, draft, pivot: JSON.stringify(state.pivot) };
+		queueMicrotask(() => actions.render());
 		actions.showToast("Pivot changes not applied yet: they are kept in the Pivot panel", {
 			label: "Update",
 			run: () => {
-				if (state.activeWorksheetId !== sheetId || pendingDraft?.draft !== draft || pendingDraft.pivot !== JSON.stringify(state.pivot)) return;
+				if (state.activeWorksheetId !== sheetId || state.pivotPendingDraft?.draft !== draft || state.pivotPendingDraft.pivot !== JSON.stringify(state.pivot)) return;
 				state.pivotDraft = draft;
-				pendingDraft = null;
+				state.pivotPendingDraft = null;
 				applyPivot();
 			},
 		});
@@ -623,6 +626,12 @@ function renderPivotPanel() {
 	elements.applyPivot.textContent = liveUpdateEnabled() ? "Apply" : "Update";
 	// Changes not applied yet can be thrown away, back to the pivot shown.
 	if (elements.discardPivot) elements.discardPivot.hidden = !unappliedDraft(draft);
+	// Said at the top too, where it stays in view when the buttons scroll away.
+	if (elements.pivotPanelNote) {
+		const waiting = unappliedDraft(draft);
+		elements.pivotPanelNote.textContent = waiting ? "Changes not applied yet: click Update" : "Summarized in Snowflake";
+		elements.pivotPanelNote.classList.toggle("pending", waiting);
+	}
 	const sourceRows = Number(state.exactCount ?? state.page?.approximateRows);
 	// A pivot over a large table states what Update reads, as other full reads ask.
 	if (!liveUpdateEnabled() && !localStorage.getItem(livePreferenceKey) && sourceRows >= largeSourceRows) elements.pivotHint.textContent = `Large source: automatic updates are off. Change fields, then click Update, which reads ${state.search || state.filters?.length ? `the rows matching the filters, found among up to ${rowsInWords(sourceRows)}` : `about ${rowsInWords(sourceRows)}`} rows in Snowflake.`;
@@ -1195,7 +1204,7 @@ export function registerPivotEvents() {
 	elements.applyPivot.addEventListener("click", () => applyPivot());
 	elements.discardPivot?.addEventListener("click", () => {
 		clearTimeout(liveTimer);
-		pendingDraft = null;
+		state.pivotPendingDraft = null;
 		state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
 		renderPivotPanel();
 	});
