@@ -195,6 +195,10 @@ tags.
 
 ### Fixed
 
+- Agreeing to read a very large table lasts until the browser tab is closed,
+  so a reload no longer asks again for every whole-column formula; the
+  question says what Continue covers, and an agreed formula that reads the
+  whole table again by itself says so instead of spending credits silently.
 - **Matching rows** shows a count already made for the same search and filters
   after a reload, or on returning to that filter, from the server's cache and
   without counting again, instead of "—".

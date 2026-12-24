@@ -13,6 +13,25 @@ export function scanKind(what) {
 	return text;
 }
 
+// scanScope is what agreeing to a kind of read covers, in words.
+export function scanScope(what) {
+	const kind = scanKind(what);
+	if (kind === "Columns") return "column statistics and totals";
+	if (kind === "Formulas") return "whole-column formulas";
+	return String(what).toLocaleLowerCase();
+}
+
+// storedApprovals reads the agreements kept for this browser tab, ignoring
+// anything that is not a list of table and kind keys.
+export function storedApprovals(text) {
+	try {
+		const list = JSON.parse(text || "[]");
+		return new Set(Array.isArray(list) ? list.filter((key) => typeof key === "string" && key.includes("\u001f")).slice(0, 200) : []);
+	} catch {
+		return new Set();
+	}
+}
+
 // scanApprovalKey is what one agreement covers: one kind of read of one table,
 // or, with all, every kind of read of that table, for the rest of the session.
 export function scanApprovalKey(source, what, all = false) {
@@ -44,7 +63,7 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 	const size = count >= 1_000_000_000 ? `${(count / 1_000_000_000).toFixed(1).replace(/\.0$/, "")} billion` : `${Math.round(count / 1_000_000).toLocaleString("en-US")} million`;
 	return {
 		title: "Read the whole table?",
-		text: `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)} A filter or search narrows it.`,
+		text: `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)} A filter or search narrows it. Continue covers ${scanScope(what)} on this table until this tab is closed; they then run again by themselves when the data or the formulas change.`,
 		confirm: "Continue",
 		what,
 	};
