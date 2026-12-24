@@ -126,6 +126,8 @@ function openPivotPanel() {
 	if (!state.page) return;
 	closeOtherPanels("pivot");
 	state.pivotDraft = draftFromPivot(state.pivot, pivotActive());
+	// The other table compared with is this pivot's own, not the last one's.
+	elements.pivotOtherSource.dataset.chosen = comparedSource(state.pivotDraft) || "";
 	elements.pivotPanel.hidden = false;
 	dockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.add("active");
@@ -171,7 +173,7 @@ function addValueFromField(key) {
 		return;
 	}
 	// The same field may be a value more than once, as Sum and as its % change.
-	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0);
+	const measure = measureForField(columnKey, numericColumns([column], warehouseFormulas()).length > 0, column?.type);
 	draft.rows = draft.rows.filter((item) => item !== key);
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures = withAddedMeasure(draft.measures, measure);
@@ -263,7 +265,7 @@ function setLayoutOption(field, value) {
 function toggleFieldUse(column, key, checked) {
 	const draft = state.pivotDraft;
 	if (!draft) return;
-	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0) : untickField(draft, column.key);
+	const next = checked ? tickField(draft, column.key, key, numericColumns([column], warehouseFormulas()).length > 0, column.type) : untickField(draft, column.key);
 	if (next.refused) {
 		renderPivotPanel();
 		elements.pivotHint.textContent = next.refused;
@@ -1026,8 +1028,9 @@ export function registerPivotEvents() {
 	}
 	elements.addPivotMeasure.addEventListener("click", () => {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
-		const numberKeys = numericColumns(state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas()).map((column) => column.key);
-		state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, nextMeasure(state.pivotDraft.measures, numberKeys));
+		const numbers = numericColumns(state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas());
+		const percentKeys = numbers.filter((column) => column.type === "percent").map((column) => column.key);
+		state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, nextMeasure(state.pivotDraft.measures, numbers.map((column) => column.key), percentKeys));
 		draftChanged();
 	});
 	for (const zone of [elements.pivotRows, elements.pivotColumns]) {

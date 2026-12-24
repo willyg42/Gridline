@@ -20,6 +20,15 @@ export const presetCodes = {
 	millions: '#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)',
 };
 
+// inDollars is a named code for money: each section of numbers starts with a
+// dollar sign, so Millions of sales reads "$503,214.9M" and "($9,785.1M)".
+export function inDollars(code) {
+	return code
+		.split(";")
+		.map((section) => (section.includes('"$"') ? section : section.replace(/[#0]/, (digit) => `"$"${digit}`)))
+		.join(";");
+}
+
 // The named codes before they said K and M, still read as those names.
 const earlierPresetCodes = { thousands: '#,##0,_);(#,##0,);"–"_)', millions: '#,##0.0,,_);(#,##0.0,,);"–"_)' };
 

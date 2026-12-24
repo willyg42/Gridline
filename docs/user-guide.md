@@ -329,8 +329,8 @@ for digits, `,` for thousands (a comma after the digits divides by 1,000), `.`,
 `%`, quoted text, `\c` for one literal character, `_)` for padding, and colours
 such as `[Red]` or `[Blue]`. For example `#,##0;[Red](#,##0)`. Date, scientific
 and conditional codes are refused with a reason. The decimal buttons edit the
-code. Pivot values offer Accounting, Thousands and Millions too; a pivot
-value's number format, decimals and name show at once, without **Update** or a
+code. Pivot values offer Accounting, Thousands and Millions too (money keeps
+its dollar sign: $503,214.9M); a pivot value's number format, decimals and name show at once, without **Update** or a
 new query. Shortcuts:
 Ctrl+Shift+1 (number), 3 (date), 4 (currency) and 5 (percentage).
 
@@ -613,8 +613,10 @@ starts it again.
   the pivot's filters on other columns), and use up to eight
   values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
-  **+ Add value** adds the Sum of the next number field not yet summed (a
-  Count of rows when the table has no numbers); its ⚙ changes it. A new pivot
+  **+ Add value** adds the Sum of the next number field not yet used, amounts
+  before percentages (a Count of rows when the table has no numbers); its ⚙
+  changes it. A percentage field becomes an Average, however it is added, since
+  a sum of rates means nothing. A new pivot
   shows a Count of rows until you choose a value: the first value you add, by
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
   have changed (its name, format or Show as) stays.
@@ -710,7 +712,7 @@ starts it again.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, a percentage difference, or a percentage (**% of another value**,
   such as attainment: 92.5% of target, marked F or U like a change but with no
-  sign), from another value of the same pivot
+  sign, and unmarked when it reads exactly 100%), from another value of the same pivot
   (for example Actual against Budget, added as two values), from the previous
   column (for example this year against last), or from the previous row (each
   month against the one before when the months are in Rows; the first row of
