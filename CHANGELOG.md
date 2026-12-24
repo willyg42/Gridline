@@ -339,6 +339,10 @@ tags.
 - `#CYCLE!` explains a cell that only reads a circular one ("is in a
   circular reference, or reads a cell that is"), and values typed on a
   blank sheet no longer claim a Snowflake source in their tooltip.
+- Demo data sums are exact to the cent, as the warehouse's NUMBER sums are:
+  a month's Net sales is 521447326478.9, not 521447326478.8994, so a
+  difference shown against a target and the files written from it carry no
+  float noise.
 - An Excel pivot with several values under each month has two heading rows,
   as the pivot shows them: the month merged across its values, then each
   value's name. Other files keep one joined heading row.
