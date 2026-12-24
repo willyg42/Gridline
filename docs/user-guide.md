@@ -1259,7 +1259,7 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   Recent commands come first, and each shows its shortcut. A command that is
   unavailable is greyed out with the reason. Some browsers keep Ctrl+Shift+P
   for a private window; the ⌕ button always works.
-- **Row density.** The ☰ button beside the format controls steps the grid
+- **Row density.** The ⇕ button beside the format controls steps the grid
   through Standard (the default), Comfortable and Compact rows. The header and
   the text size step with the rows, and your choice is kept in this browser.
 - **Zoom.** The − and + at the foot of the window, beside the worksheet
