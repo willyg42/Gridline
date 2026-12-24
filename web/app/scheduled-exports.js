@@ -60,10 +60,10 @@ function scheduleItem(schedule) {
 	info.append(name, line);
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
-	const remove = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, remove));
+	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton));
 	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule))];
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
-	actions.push(remove);
+	actions.push(deleteButton);
 	item.append(info, ...actions);
 	return item;
 }
@@ -123,7 +123,7 @@ async function removeSheet(schedule, sheet) {
 // askRemove asks in the schedule's own row before deleting it: the row says
 // what goes and what stays, with Delete schedule and Keep (focused, as the
 // safe choice). Keep, or Escape, puts the row back as it was.
-function askRemove(schedule, item, line, actions, remove) {
+function askRemove(schedule, item, line, actions, deleteButton) {
 	const detail = line.textContent;
 	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
 	const restore = () => {
@@ -131,7 +131,7 @@ function askRemove(schedule, item, line, actions, remove) {
 		confirm.remove();
 		keep.remove();
 		item.append(...actions);
-		remove.focus();
+		deleteButton.focus();
 	};
 	const confirm = rowAction("Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule));
 	confirm.classList.add("danger");
