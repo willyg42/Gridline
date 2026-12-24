@@ -90,6 +90,9 @@ func (provider Provider) Totals(ctx context.Context, spec model.QuerySpec, reque
 }
 
 func (Provider) totals(ctx context.Context, spec model.QuerySpec, request model.TotalsRequest) (model.Totals, error) {
+	if everyRowUnique(spec) && request.Rows == nil && len(request.When) == 0 {
+		return Provider{}.everyRowTotals(ctx, spec, request)
+	}
 	if spec.Unique {
 		if request.Rows != nil || len(request.When) > 0 {
 			return model.Totals{Unavailable: true}, nil

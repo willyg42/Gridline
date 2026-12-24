@@ -127,6 +127,9 @@ export async function loadPage(cursor = "", options = {}) {
 	}
 	if (error.name !== "AbortError") {
 		state.connectedTableError = error.message;
+		// A caller that answers a failure itself (Unique rows goes back to every
+		// row and says why) needs no second message or Try again.
+		if (options.quietFailure) return;
 		showToast(error.message);
 		showLoadFailure(error.message, requestContext.query, () => loadPage("", { pageIndex: 1, history: newCursorHistory(), force: true }));
 	}
@@ -499,7 +502,7 @@ export function resetPaging(message, options = {}) {
 		state.prefetches = new Map();
 	}
 	actions.persistWorkbook();
-	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey });
+	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, quietFailure: options.quietFailure });
 }
 
 export function visibleRowIndex() {

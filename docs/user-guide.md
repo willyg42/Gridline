@@ -120,9 +120,10 @@ the source table.
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and
   Status alone give one row per pair. Snowflake does the grouping; the table is
-  not changed. If the combinations cannot be shown (in the demo, while Order ID
-  is visible every row is already unique), the grid keeps every row and a
-  message says why. The search and filters choose rows before they are grouped, and a
+  not changed. While a column whose values never repeat is shown (Order ID),
+  each row is its own combination, standing for 1 row. If the combinations
+  cannot be shown (the demo groups a few columns at a time), the grid keeps
+  every row and one message says why. The search and filters choose rows before they are grouped, and a
   filter on Rows (for example Rows greater than 1, to find duplicates) chooses
   combinations. Sort, find, totals and exports work on the combinations; pivots,
   charts and column statistics still read every row. The tile beside the table's
@@ -731,6 +732,9 @@ starts it again.
   cover the whole filtered table.
 - Pivots update as you change fields; turn that off with Update automatically.
   Very large tables start with it off.
+- **Clear pivot** in the panel, or Remove pivot in the bar above it, takes the
+  pivot away at once; Ctrl+Z puts it back as it was, fields, settings and
+  collapsed groups included, and Ctrl+Shift+Z takes it away again.
 - Sort rows by a value, keep the Top or Bottom 5, 10 or 25, or Top 10 with one
   click, and filter rows by a threshold. Clicking a total's heading sorts
   largest first, then smallest first, then not at all; **Default row order**
@@ -744,7 +748,11 @@ starts it again.
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. A value you rename is headed by its new name
-  alone, such as *Oct 2025 · MoM %*.
+  alone, such as *Oct 2025 · MoM %*. The grouping beside a date in the field
+  list and the one on its Rows or Columns chip are the same setting: change
+  either and both show it. A date placed twice (by year in Rows and by month in
+  Columns) has its grouping on each chip, and the field list's choice applies
+  to where it is added next.
 - A first or last week, month, quarter or year that the data covers only in
   part (the data starts on a Wednesday, or this month is not over) is tagged
   **partial**, and its values are set in italics. Point at it to see which
