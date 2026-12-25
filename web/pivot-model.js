@@ -144,6 +144,31 @@
 		return into;
 	}
 
+	// rankKinds are the "show values as" choices that rank a value among its
+	// row's siblings (the employees of one department, or the regions), 1 for
+	// the largest or for the smallest.
+	const rankKinds = ["rankLargest", "rankSmallest"];
+
+	// siblingGroups maps each row of the hierarchy to the rows it is ranked
+	// among: those under the same parent.
+	function siblingGroups(nodes, into = new Map()) {
+		(nodes || []).forEach((node) => {
+			into.set(node.key, nodes);
+			siblingGroups(node.children, into);
+		});
+		return into;
+	}
+
+	// rankOf is a value's rank among others (itself included): 1 for the
+	// largest ("rankLargest") or the smallest; ties share a rank. Null when the
+	// value is not a number.
+	function rankOf(kind, value, others) {
+		const number = Number(value);
+		if (value === null || value === undefined || value === "" || !Number.isFinite(number)) return null;
+		const numbers = others.filter((other) => other !== null && other !== undefined && other !== "" && Number.isFinite(Number(other))).map(Number);
+		return 1 + numbers.filter((other) => (kind === "rankSmallest" ? other < number : other > number)).length;
+	}
+
 	// timeKinds are the "show values as" choices worked out along a time field: year to date,
 	// quarter to date and the trailing twelve months (running totals), the same period a
 	// year earlier, and the change from it (a variance kind, see above).
@@ -443,6 +468,7 @@
 		// reworked here and come back as they are, as do plain values.
 		const grandTotal = result?.grandTotal?.rows?.[0] || {};
 		const previousRow = previousRows(rows);
+		const siblings = siblingGroups(rows);
 		// A value worked out along the time field (a moving average, a running
 		// total, the change from last year) comes from the same series as the
 		// grid's, built when first asked for.
@@ -469,6 +495,12 @@
 			const value = cell?.[key];
 			const kind = measure?.showAs;
 			if (!kind || kind === "normal") return value;
+			if (rankKinds.includes(kind)) {
+				const valueOf = (node) => (node.children?.length ? parentCells : cells).get(`${node.key}\u001f${columnKey}`)?.[key];
+				const group = siblings.get(rowKey) || [];
+				const own = group.find((node) => node.key === rowKey);
+				return own ? rankOf(kind, valueOf(own), group.map(valueOf)) : null;
+			}
 			if (timeKinds.includes(kind)) return timeValue(measure, rowKey, columnKey);
 			if (varianceKinds.includes(kind)) {
 				let base;
@@ -496,6 +528,10 @@
 			const value = total?.[key];
 			const kind = measure?.showAs;
 			if (!kind || kind === "normal") return value;
+			if (rankKinds.includes(kind)) {
+				const totalOf = (node) => (rowTotals.get(node.key) ?? parentTotals.get(node.key))?.[key];
+				return rankOf(kind, value, (siblings.get(rowKey) || []).map(totalOf));
+			}
 			// As in the grid, a time value's row total is the row's one value with
 			// no column fields; with them, and the periods down the rows, it is
 			// worked out from each row's own totals.
@@ -514,7 +550,7 @@
 		// shownAsPercent is whether shownValue gives a fraction to show as a percentage.
 		const shownAsPercent = (measure) => {
 			const kind = measure?.showAs;
-			if (!kind || kind === "normal") return false;
+			if (!kind || kind === "normal" || rankKinds.includes(kind)) return false;
 			return varianceKinds.includes(kind) || timeKinds.includes(kind) ? kind.startsWith("percent") : true;
 		};
 		const valueTypes = new Map((result?.leaf?.columns || []).map((column) => [column.key, column.type]));
@@ -544,5 +580,5 @@
 		return matrix;
 	}
 
-	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
+	return { aggregateKey, previousRows, buildPivotMatrix, buildTimeSeries, labelFor, periodText, rankKinds, rankOf, showAsFraction, sortRowNodes, sortRowNodesByValue, timeItem, timeKinds, tupleKey, varianceKinds, varianceOf };
 });

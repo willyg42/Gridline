@@ -108,7 +108,9 @@ class Page {
 		let target;
 		let askedForTab = false;
 		while (!target) {
-			if (browserState.exited) throw new Error(`the browser exited before it could be driven (code ${browserState.exitCode})\n${browserState.stderr()}`);
+			// On Windows the browser's launcher can hand over to a browser already
+			// starting and exit cleanly, so only a failed exit ends the wait.
+			if (browserState.exited && browserState.exitCode !== 0) throw new Error(`the browser exited before it could be driven (code ${browserState.exitCode})\n${browserState.stderr()}`);
 			try {
 				const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
 				target = list.find((entry) => entry.type === "page");
@@ -240,7 +242,12 @@ class Page {
 		await this.until("document.readyState === 'complete' && !!window.GridlineApi", "the page to reload");
 	}
 
-	close() { try { this.socket.close(); } catch { /* already closed */ } }
+	// close shuts the browser, which may not be the process the harness
+	// started (see connect), and then the connection to it.
+	close() {
+		try { this.socket.send(JSON.stringify({ id: ++this.nextId, method: "Browser.close" })); } catch { /* already closed */ }
+		try { this.socket.close(); } catch { /* already closed */ }
+	}
 }
 
 // --------------------------------------------------------------------- the app
@@ -423,12 +430,16 @@ async function runSmoke(features) {
 	const temp = fs.mkdtempSync(path.join(os.tmpdir(), "gridline-smoke-"));
 	const children = [];
 	let page;
-	const cleanup = () => {
+	// cleanup closes the browser and the server, then removes the temporary
+	// folder once the browser has let go of its profile (a few seconds at most).
+	const cleanup = async () => {
 		page?.close();
 		for (const child of children) { try { child.kill(); } catch { /* gone */ } }
-		setTimeout(() => { try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* browser still releasing files */ } }, 500).unref();
+		for (let attempt = 0; attempt < 20; attempt++) {
+			try { fs.rmSync(temp, { recursive: true, force: true }); return; } catch { await sleep(250); }
+		}
 	};
-	process.on("SIGINT", () => { cleanup(); process.exit(130); });
+	process.on("SIGINT", () => { cleanup().finally(() => process.exit(130)); });
 
 	try {
 		const binary = option("--bin") || buildBinary(temp);
@@ -490,11 +501,11 @@ async function runSmoke(features) {
 		}
 	} catch (error) {
 		console.error("smoke test could not run: " + (error.stack || error));
-		cleanup();
+		await cleanup();
 		process.exit(2);
 	}
 
-	cleanup();
+	await cleanup();
 	const failed = results.filter((result) => !result.ok);
 	console.log(`\n${results.length - failed.length} of ${results.length} steps passed`);
 	process.exit(failed.length ? 1 : 0);

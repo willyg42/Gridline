@@ -69,6 +69,12 @@
 		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\")", "Returns a column of another table for the row whose key equals the value (an exact match). The key must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
 		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
 		["MEDIAN", "MEDIAN(number, …)", "Returns the middle number, or the average of the two middle numbers.", "=MEDIAN(D2:D10)", ["cell"]],
+		["RANK", "RANK(number, range, [order])", "Returns a number's rank in a range: 1 for the largest, or for the smallest when order is 1. Ties share a rank. RANK.EQ is the same.", "=RANK(D2, D$2:D$13)", ["cell"]],
+		["LARGE", "LARGE(range, k)", "Returns the k-th largest number in a range: LARGE(range, 1) is the largest.", "=LARGE(D2:D13, 3)", ["cell"]],
+		["SMALL", "SMALL(range, k)", "Returns the k-th smallest number in a range: SMALL(range, 1) is the smallest.", "=SMALL(D2:D13, 3)", ["cell"]],
+		["PERCENTILE", "PERCENTILE(range, k)", "Returns the value below which the fraction k (0 to 1) of a range's numbers fall, between the nearest two. PERCENTILE.INC is the same.", "=PERCENTILE(D2:D13, 0.9)", ["cell"]],
+		["QUARTILE", "QUARTILE(range, quart)", "Returns a quartile of a range's numbers: 0 the smallest, 1 the 25th percentile, 2 the median, 3 the 75th, 4 the largest. QUARTILE.INC is the same.", "=QUARTILE(D2:D13, 3)", ["cell"]],
+		["PERCENTRANK", "PERCENTRANK(range, x, [digits])", "Returns where a value falls in a range, from 0 (the smallest) to 1 (the largest), cut to 3 digits or the number given. PERCENTRANK.INC is the same.", "=PERCENTRANK(D$2:D$13, D2)", ["cell"]],
 		["TEXTJOIN", "TEXTJOIN(delimiter, ignore_empty, text, …)", "Joins values with a delimiter between them, skipping empty ones when ignore_empty is TRUE.", "=TEXTJOIN(\", \", TRUE, [City], [Region])", ["cell", "calculated"]],
 		["MID", "MID(text, start, count)", "Returns count characters of text from a starting position, counting from 1.", "=MID([Account], 4, 3)", ["cell", "calculated"]],
 		["PROPER", "PROPER(text)", "Capitalizes the first letter of each word and lowers the rest.", "=PROPER([Customer])", ["cell", "calculated"]],
@@ -165,6 +171,9 @@
 
 	const didYouMean = (suggestion, wrap = (name) => name) => (suggestion ? ` Did you mean ${wrap(suggestion)}?` : "");
 
+	// The dotted names spreadsheets also accept, for the functions they name.
+	const dottedNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK" };
+
 	function formulaDiagnostic(text, mode, columns = []) {
 		const source = String(text || "");
 		if (!source) return { state: "idle", message: mode === "calculated" ? "Enter = to build a full-dataset calculated column." : "Enter = to create a formula for loaded worksheet cells." };
@@ -206,10 +215,12 @@
 			}
 		}
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
-		// Function names outside quoted text.
+		// Function names outside quoted text; a dotted name (RANK.EQ) is read as
+		// the function it is another name for.
 		const unquoted = scanned.replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length));
-		for (const match of unquoted.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) {
-			const name = match[1].toUpperCase();
+		for (const match of unquoted.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9]+)*)\s*\(/g)) {
+			const typed = match[1].toUpperCase();
+			const name = dottedNames[typed] || typed;
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);
 				return { state: "error", position: match.index, suggestion, message: `Unsupported function ${name} at character ${match.index + 1}.${didYouMean(suggestion)}` };
