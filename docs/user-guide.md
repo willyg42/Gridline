@@ -1205,8 +1205,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   or TLS (port 465), the address files are sent from, and the user name and
   password if it needs them; **Send test email** checks them. The password is
   kept in your computer's credential store, never in a file, and **Remove**
-  forgets it. Each message names the schedule, its rows and when it ran, with
-  the file attached (a file over 20 MB is named instead, as it stays in the
+  forgets it. Each message names the schedule, its rows and when it ran; for
+  a pivot laid out in Excel it also gives the grand total of each value
+  (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
+  opening the file. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only

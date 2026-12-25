@@ -744,6 +744,10 @@ happen. Anything else is a finding.
   **Send test email**: the test arrives, the password field says "Saved", and
   neither `mail.json` nor the log holds the password. Schedule a pivot as Excel
   with two addresses in **Email to** and click **Run now**: both receive one
+  message with the file attached, and the row says "Emailed to …". The
+  message's text has "Grand total" with a line for each value, as the pivot's
+  grand total row reads. Change the
+  people with **Email…** (Enter saves, Escape cancels). Stop the mail server
   message with the file attached, and the row says "Emailed to …". Change the
   people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,
   ben; cy@` in **Email to** and press Tab: the field turns red and "ben and cy@

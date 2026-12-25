@@ -343,3 +343,45 @@ func TestAFileChartOfManyMonthsKeepsTheLatest(t *testing.T) {
 		t.Errorf("the latest 12 months, Mar 2025 to Feb 2026: %s to %s", first, last)
 	}
 }
+
+func TestALaidOutPivotCarriesItsGrandTotalsForTheMessage(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Average of Labor %", Type: "number", Format: "0.0%"}, {Header: "Sum of Transactions", Type: "number"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"East", 1234567.5, 0.25, int64(800)}, {"West", 100.0, 0.35, int64(434)}}}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{1234667.5, 0.3, int64(1234)}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}}}
+	laid := buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		switch rows {
+		case 1:
+			return leaf
+		case 0:
+			return grand
+		}
+		return nil
+	}, 3)
+	var got []string
+	for _, item := range laid.Headline {
+		got = append(got, headlineName(item.Column)+": "+headlineValue(item))
+	}
+	if want := "Sum of Net sales: $1,234,667.50|Average of Labor %: 30.0%|Sum of Transactions: 1,234"; strings.Join(got, "|") != want {
+		t.Errorf("each value's grand total, as its column reads:\n got %s\nwant %s", strings.Join(got, "|"), want)
+	}
+}
+
+func TestAHeadlineValueReadsAsItsColumn(t *testing.T) {
+	for _, check := range []struct {
+		item model.ExportHeadline
+		want string
+	}{
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "currency"}, Value: -42}, "-$42.00"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "number"}, Value: 999999.126}, "999,999.13"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "number"}, Value: 12}, "12"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "percent"}, Value: 1}, "100.0%"},
+	} {
+		if got := headlineValue(check.item); got != check.want {
+			t.Errorf("%+v: %s, want %s", check.item, got, check.want)
+		}
+	}
+	if got := headlineName(model.ExportColumn{Header: "Total · Sum of Net sales"}); got != "Sum of Net sales" {
+		t.Errorf("a grand total column's value is named for the value: %s", got)
+	}
+}

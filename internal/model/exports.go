@@ -64,6 +64,15 @@ type SliceExportStream struct {
 	QueryText string
 	// Chart, when present, is drawn in an Excel file from these rows.
 	Chart *ExportChart
+	// Headline is a laid-out pivot's grand total of each value, for the text
+	// of a message that carries the file.
+	Headline []ExportHeadline
+}
+
+// ExportHeadline is one value's grand total: Column says how it reads.
+type ExportHeadline struct {
+	Column ExportColumn
+	Value  float64
 }
 
 // ExportChart is a chart a workbook draws beside its data sheet from the
