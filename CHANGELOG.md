@@ -384,6 +384,10 @@ tags.
 
 ### Fixed
 
+- In the demo, a calculated column with LOOKUP no longer says the demo has
+  only one table, since SALES_TARGETS is there too. It says LOOKUP from
+  another table runs once you connect to Snowflake, and suggests XLOOKUP
+  over a blank sheet's range.
 - The pivot field list is one Tab stop, moved through with the arrow keys,
   so Close to Apply is 26 Tabs instead of 62. Adding a field keeps the focus
   on the button you used. Row and Column are named in full ("Add Region to
