@@ -434,6 +434,9 @@ type scheduleRun struct {
 	Rows    int64
 	QueryID string
 	Emailed string
+	// Headline is a laid-out pivot's grand totals, for the message's text;
+	// not kept in the run log.
+	Headline []model.ExportHeadline
 }
 
 // scheduleRunRecord is one run in a schedule's run log.
@@ -670,12 +673,16 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
+	var headline []model.ExportHeadline
+	if laid, ok := stream.(*model.SliceExportStream); ok {
+		headline = laid.Headline
+	}
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
 		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)), File: name, Rows: rows, QueryID: stream.QueryID()}
 	}
-	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID()}
+	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID(), Headline: headline}
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own

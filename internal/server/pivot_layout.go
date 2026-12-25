@@ -258,6 +258,40 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	return notes
 }
 
+// headline pairs each numeric value column with its grand total.
+func headline(columns []model.ExportColumn, totals []any) []model.ExportHeadline {
+	var out []model.ExportHeadline
+	for index, total := range totals {
+		if index >= len(columns) {
+			break
+		}
+		if value, ok := headlineNumber(total); ok {
+			out = append(out, model.ExportHeadline{Column: columns[index], Value: value})
+		}
+	}
+	return out
+}
+
+func headlineNumber(value any) (float64, bool) {
+	switch number := value.(type) {
+	case float64:
+		return number, !math.IsNaN(number) && !math.IsInf(number, 0)
+	case float32:
+		return float64(number), true
+	case int64:
+		return float64(number), true
+	case int:
+		return float64(number), true
+	case json.Number:
+		parsed, err := number.Float64()
+		return parsed, err == nil
+	case string:
+		parsed, err := strconv.ParseFloat(number, 64)
+		return parsed, err == nil
+	}
+	return 0, false
+}
+
 // targetText is a chart's target as its value column reads: a percentage,
 // or the number.
 func targetText(target float64, column model.ExportColumn) string {
@@ -829,7 +863,13 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			line(nil, 0, true)
 		}
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots)}
+	// The pivot's overall value of each value: its one cell without column
+	// fields, else its grand total column's, when that was read.
+	grand := byColumns[0][cellsKey{"", ""}]
+	if hasColumns {
+		grand = byRow[0][cellsKey{"", ""}]
+	}
+	return &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand)}
 }
 
 // labelColumn is the column of a row field's labels: a date field grouped by

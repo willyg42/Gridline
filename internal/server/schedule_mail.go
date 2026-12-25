@@ -5,12 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/willyg42/gridline/internal/model"
 )
 
 // setEmail changes whom a schedule emails its files to; none stops emailing.
@@ -61,6 +65,13 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", schedule.Name, at.Format("15:04 on Monday 2 January 2006"))
 	fmt.Fprintf(&text, "%s: %s rows from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), scheduleSource(schedule), schedule.Connection)
+	if len(run.Headline) > 0 {
+		// The numbers a reader opens the file for, readable in the message.
+		text.WriteString("\nGrand total\n")
+		for _, item := range run.Headline {
+			fmt.Fprintf(&text, "  %s: %s\n", headlineName(item.Column), headlineValue(item))
+		}
+	}
 	info, err := os.Stat(path)
 	switch {
 	case err != nil:
@@ -91,6 +102,53 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		return "Not emailed: " + problem
 	}
 	return emailedText(schedule.EmailTo)
+}
+
+// headlineName is a value's name without the "Total · " its grand total
+// column carries.
+func headlineName(column model.ExportColumn) string {
+	name := strings.TrimPrefix(column.Header, "Total · ")
+	if name == "Total" || name == "" {
+		return "Value"
+	}
+	return name
+}
+
+// headlineValue is a grand total as its column reads: a percentage, dollars
+// and cents, or a number grouped in thousands.
+func headlineValue(item model.ExportHeadline) string {
+	value, column := item.Value, item.Column
+	if strings.Contains(column.Format, "%") || column.Type == "percent" {
+		return strconv.FormatFloat(value*100, 'f', 1, 64) + "%"
+	}
+	decimals := 0
+	if column.Type == "currency" || value != math.Trunc(value) {
+		decimals = 2
+	}
+	text := groupedDecimal(math.Abs(value), decimals)
+	if column.Type == "currency" {
+		text = "$" + text
+	}
+	if value < 0 {
+		text = "-" + text
+	}
+	return text
+}
+
+// groupedDecimal writes a non-negative number with thousands separators.
+func groupedDecimal(value float64, decimals int) string {
+	whole, fraction, _ := strings.Cut(strconv.FormatFloat(value, 'f', decimals, 64), ".")
+	var out strings.Builder
+	for index, digit := range whole {
+		if index > 0 && (len(whole)-index)%3 == 0 {
+			out.WriteByte(',')
+		}
+		out.WriteRune(digit)
+	}
+	if fraction != "" {
+		out.WriteString("." + fraction)
+	}
+	return out.String()
 }
 
 // emailedText names the people a file went to: each of up to three, or how many.

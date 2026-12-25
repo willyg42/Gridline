@@ -10,6 +10,9 @@ tags.
 - An Excel file's chart of a pivot with two row fields, such as Region then
   Month, as a line chart: a line for each region across its months, as on
   screen, instead of no chart.
+- A scheduled pivot's email gives the grand total of each value in its text,
+  such as "Sum of Net sales: $36,827,864,511,351.40", so the headline reads
+  without opening the attachment.
 - An Excel file's chart now matches the chart shown: its title (typed or
   shown), values drawn as lines over the bars, and the target as a dashed
   line. A wide pivot has its chart below it, where it is seen on opening, and
