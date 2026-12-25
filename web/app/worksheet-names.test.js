@@ -151,6 +151,10 @@ test("a drilled sheet keeps one of each repeated filter", () => {
 	const west = { column: "region", operator: "equals", value: "West" };
 	assert.deepEqual(withoutRepeats([{ ...west }, { column: "status", operator: "equals", value: "Open" }, { value: "West", operator: "equals", column: "region" }]), [west, { column: "status", operator: "equals", value: "Open" }], "the same condition written in any key order");
 	assert.equal(withoutRepeats([west, { ...west, id: "f2" }]).length, 1, "an id does not make it different");
+	// A sheet's own filter has its group; the drill-down's does not.
+	assert.equal(withoutRepeats([{ ...west, id: "f1", group: "group-1", groupLogic: "and" }, west]).length, 1, "a sheet's filter and the drill-down's are one");
+	assert.equal(withoutRepeats([{ column: west.column, operator: "in_list", value: "", values: [west.value] }, west]).length, 1, "a list of one value is the same as Equals");
+	assert.equal(withoutRepeats([{ ...west, group: "group-2" }, west]).length, 2, "another group is another condition");
 	assert.equal(withoutRepeats([west, { ...west, value: "East" }]).length, 2);
 	assert.equal(withoutRepeats([west, { ...west, group: 2 }]).length, 2, "in another group it is another condition");
 });

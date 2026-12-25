@@ -8,6 +8,7 @@ tags.
 ### Added
 
 - Going to a column by name takes the start of its name or one of its words: Go to (Ctrl+G) goes to *transac* as Transactions, and suggests the column names as you type. The command palette offers *Go to column Transactions* when what you type matches a column.
+- Pivot values can be the 25th, 75th or 90th percentile of a number field (*90th percentile of Pay*), worked out in Snowflake for every row, subtotal and total. Like Median they keep a money column's format in files, and a value condition (*where Grade is Senior*) applies to them.
 - **Email only when there are rows** on a schedule: an exceptions report writes its file every run but sends it only when it has data rows (not just totals); the run log says when it was held back. The message's list of the rows a Top N or value filter keeps now covers pivots of several row fields, each row named by all its fields (*West · R1186*).
 - A pivot cut off at its cell limit (R10000, R10001… by label) offers **Show the 100 largest** in its banner: one click ranks its rows by the first value, with a total of all rows. Row ranking also offers Top/Bottom 100.
 - Pivot **Layout › Sort as one list**: with Tabular row labels and Subtotals off, rows sorted by a value are ranked together across their groups (every region-month, worst first), on screen and in a scheduled file.
@@ -435,6 +436,10 @@ tags.
 
 ### Fixed
 
+- More screen reader fixes:
+  - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
+  - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).
+  - Drilling into West on a sheet already filtered to West gives the detail sheet one *Region Equals West* filter, not two.
 - A pivot stopped with Cancel or Esc is listed in Query history as *Cancelled before it finished*.
 - A table that refreshes by itself says so beside its refresh time (*Refreshed 3:54 PM · 12 queries an hour*), not only in a tooltip and a toast.
 - The no-rows hint for a search reads *Clear the search box to see the rows again (Ctrl+K goes to it)*: Ctrl+K moves to the box, it does not clear it.

@@ -10,8 +10,8 @@ const columns = [
 	{ key: "avg", label: "Average", type: "number", calculated: true },
 ];
 
-test("the summaries offered are the usual ones, count distinct and median, and a ratio", () => {
-	assert.deepEqual(aggregateFunctions.map(([value]) => value), ["count", "distinct", "sum", "average", "median", "min", "max", "ratio"]);
+test("the summaries offered are the usual ones, count distinct, median and percentiles, and a ratio", () => {
+	assert.deepEqual(aggregateFunctions.map(([value]) => value), ["count", "distinct", "sum", "average", "median", "p25", "p75", "p90", "min", "max", "ratio"]);
 });
 
 test("calculated columns cannot be summed", () => {
