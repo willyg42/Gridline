@@ -369,6 +369,10 @@ tags.
 
 ### Fixed
 
+- A pivot value shown as a difference or % difference from the previous
+  column is written that way in a scheduled or exported Excel file, with its
+  F or U, and the email's summary reads it. Before, the file had the plain
+  values again and the email led with the sales a second time.
 - A server with a fixed connection asks for `GRIDLINE_ACCESS_TOKEN` when it is
   set. Before, the token was ignored in that mode, so a server started on
   this computer from a saved connection file answered anyone who could

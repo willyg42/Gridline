@@ -95,6 +95,12 @@ export function shownMeasureLabel(measure, measures, columns) {
 // shares of a row) are written as plain values, and their headers say so.
 export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", "percentOfValue"]);
 
+// previousColumnShowAs are the ways of showing a value against itself a
+// column before (this month against last), with the way each is worked out
+// as. An Excel file of a pivot with column fields, laid out as it is shown,
+// works them out across its columns; any other file writes the values.
+export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFromValue"], ["percentDiffFromPreviousColumn", "percentDiffFromValue"]]);
+
 // exportValueColumns are the value columns of a pivot's file, as the pivot
 // shows them: `measures` are the pivot's values, `requested` the distinct
 // summaries the request reads (a value shown twice is read once) and
@@ -102,8 +108,9 @@ export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", 
 // pivot's. Each column names its summary by that number, its heading, and how
 // it is shown. A compared table's value is left out when `compared` does not
 // have it. `plain` lists the ways of showing that the file writes as plain
-// values.
-export function exportValueColumns(measures, requested, columns, compared = []) {
+// values. `previousColumns` says the file can compare a column with the one
+// before it (an Excel file of a pivot with column fields).
+export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false } = {}) {
 	// A value of money keeps its dollar sign in thousands or millions.
 	const typeOf = (measure) => (measure.function === "sum" || measure.function === "average" || measure.function === "min" || measure.function === "max" ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
 	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
@@ -117,6 +124,12 @@ export function exportValueColumns(measures, requested, columns, compared = []) 
 		positions.push(index < 0 ? -1 : values.length);
 		if (index < 0) continue;
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
+		const base = previousColumnShowAs.get(kind);
+		if (base && previousColumns) {
+			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, base, typeOf(measure)));
+			values.push({ ...value, flag: exportFlag(measure, base) });
+			continue;
+		}
 		const other = kind && exportedShowAs.has(kind) ? indexOf(measure.compareTo) : -1;
 		if (other >= 0 && other !== index) {
 			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: other }, valueFileCode(measure, kind, typeOf(measure)));

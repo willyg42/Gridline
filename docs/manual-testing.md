@@ -580,6 +580,12 @@ happen. Anything else is a finding.
 - On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
   the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
   cells gives 0.3 and 50321491482.3701, not longer float digits.
+- Pivot Region rows by Business date (Month) columns with Sum of Net sales
+  and Sum of Net sales shown as % difference from the previous column.
+  Schedule it as Excel: the form does not say the change is written as values.
+  Run now: in the file Central's Dec 2025 change reads 3.7% F as on screen,
+  Oct 2025 (the first column) and Total are blank, and Nov 2025 has no mark
+  (against the partial Oct). As CSV the form says it is written as values.
 - Pivot Region by Sum of Net sales and schedule it (File › Scheduled
   exports…): the row has no note. Add Sum of Transactions and open Scheduled
   exports… again: the row says the pivot on this sheet has changed since it

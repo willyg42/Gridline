@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,15 +59,41 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	if laid != nil {
 		return laid, append(append(notes, more...), chartNotes(ticket, laid)...), nil
 	}
+	// One line per cell has no columns before it to compare with.
+	var plain bool
+	ticket.PivotOptions.Values, plain = plainPreviousColumns(ticket.PivotOptions.Values)
 	stream, more, err := app.openPivotLines(ctx, provider, ticket)
 	if err != nil {
 		return nil, nil, err
 	}
 	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
+	if plain {
+		notes = append(notes, [2]string{"Values", "A value shown against the previous column is written as its values: one line per cell has no column before it"})
+	}
 	if ticket.PivotOptions.Chart != nil {
 		notes = append(notes, [2]string{"Chart", "Left out: a chart is drawn beside a pivot laid out as it is shown"})
 	}
 	return stream, append(notes, more...), nil
+}
+
+// plainPreviousColumns writes values shown against the previous column as
+// the values themselves, their headers saying so, and says whether any were.
+func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportValue, bool) {
+	out := slices.Clone(values)
+	plain := false
+	for index := range out {
+		if _, ok := model.PreviousColumnKinds[out[index].Kind]; !ok {
+			continue
+		}
+		plain = true
+		name := out[index].Name
+		if cut := strings.LastIndex(name, " ("); cut > 0 {
+			name = name[:cut]
+		}
+		out[index].Name = truncateRunes(name+" (values, not compared with the previous column)", 80)
+		out[index].Kind, out[index].CompareTo, out[index].Flag, out[index].Code = "", 0, nil, ""
+	}
+	return out, plain
 }
 
 // withFlagColumns moves a sort by a value to that value's column once the F/U
@@ -294,7 +321,8 @@ func headline(columns []model.ExportColumn, totals []any, signed []bool) []model
 func differenceColumns(values []model.PivotExportValue) []bool {
 	var out []bool
 	for _, value := range values {
-		out = append(out, value.Kind == "diffFromValue" || value.Kind == "percentDiffFromValue")
+		kind := model.BaseKind(value.Kind)
+		out = append(out, kind == "diffFromValue" || kind == "percentDiffFromValue")
 		if value.Flag != nil && value.Kind != "" {
 			out = append(out, false)
 		}
@@ -846,6 +874,86 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		header = append(header, valueColumns...)
 		for index := range valueColumns {
 			slots = append(slots, chartSlot{value: index})
+		}
+	}
+
+	// A value shown against the previous column (this month against last) is
+	// worked out now, across each row's columns in order, in place, so the
+	// rows, the headline and the lowest region all read it as the pivot
+	// shows it: blank in the first column and in the total column, and
+	// marked F or U unless either column is a partial period.
+	if hasColumns {
+		type previousValue struct {
+			at, flag int
+			kind     string
+			mark     *model.PivotExportFlag
+		}
+		var previous []previousValue
+		at := 0
+		for _, value := range ticket.PivotOptions.Values {
+			entry := previousValue{at: at, flag: -1, kind: value.Kind, mark: value.Flag}
+			at++
+			if value.Flag != nil && value.Kind != "" {
+				entry.flag = at
+				at++
+			}
+			if _, ok := model.PreviousColumnKinds[value.Kind]; ok && entry.at < values {
+				previous = append(previous, entry)
+			}
+		}
+		partialTuple := func(tuple []any) bool {
+			for index, label := range tuple {
+				if partial(label, columnFields[index]) {
+					return true
+				}
+			}
+			return false
+		}
+		for depth := 0; depth <= rowCount && len(previous) > 0; depth++ {
+			rowKeys := map[string]bool{}
+			for key := range byColumns[depth] {
+				rowKeys[key.rows] = true
+			}
+			for rowKey := range rowKeys {
+				for _, value := range previous {
+					raw := make([]any, len(columnTuples))
+					for t, tuple := range columnTuples {
+						if cells := byColumns[depth][cellsKey{rowKey, labelKey(tuple)}]; cells != nil {
+							raw[t] = cells[value.at]
+						}
+					}
+					for t, tuple := range columnTuples {
+						cells := byColumns[depth][cellsKey{rowKey, labelKey(tuple)}]
+						if cells == nil {
+							continue
+						}
+						var shown any
+						mark := ""
+						if t > 0 {
+							number, numberOK := numericValue(raw[t])
+							base, baseOK := numericValue(raw[t-1])
+							shown = model.ShownValue(value.kind, number, base, numberOK, baseOK)
+							if value.mark != nil && numberOK && baseOK && !partialTuple(tuple) && !partialTuple(columnTuples[t-1]) {
+								mark = value.mark.Mark(value.kind, number, base)
+							}
+						}
+						cells[value.at] = shown
+						if value.flag >= 0 && value.flag < len(cells) {
+							cells[value.flag] = mark
+						}
+					}
+				}
+			}
+			for _, cells := range byRow[depth] {
+				for _, value := range previous {
+					if value.at < len(cells) {
+						cells[value.at] = nil
+					}
+					if value.flag >= 0 && value.flag < len(cells) {
+						cells[value.flag] = ""
+					}
+				}
+			}
 		}
 	}
 

@@ -208,3 +208,16 @@ func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
 		}
 	}
 }
+
+func TestAValueAgainstThePreviousColumnComparesWithItself(t *testing.T) {
+	options := PivotExportOptions{Values: []PivotExportValue{{Measure: 1, Kind: "percentDiffFromPreviousColumn", CompareTo: 0}}}
+	if err := ValidatePivotExportOptions(&options, 2); err != nil || options.Values[0].CompareTo != 1 {
+		t.Fatalf("accepted, against itself: %v %+v", err, options.Values[0])
+	}
+	if got := ShownValue("percentDiffFromPreviousColumn", 110, 100, true, true); got != 0.1 {
+		t.Errorf("worked out as a %% difference: %v", got)
+	}
+	if got := (PivotExportFlag{Direction: "higher", Zero: 0.0005}).Mark("percentDiffFromPreviousColumn", 100.01, 100); got != "" {
+		t.Errorf("a change too small to show at its percent precision has no mark: %q", got)
+	}
+}
