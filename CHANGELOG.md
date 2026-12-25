@@ -381,6 +381,10 @@ tags.
 
 ### Fixed
 
+- A pivot value shown as a share with automatic decimals shows a small
+  share's first digits, such as *0.012%* for one restaurant of 9,300, instead
+  of 0.0%. Shares of 0.1% and more keep one decimal, and decimals you choose
+  are kept.
 - Typing *Columns* in the command palette and pressing Enter opens Columns,
   the toolbar's button of that name, instead of unfreezing columns.
 - The demo table sorts as a whole, as the warehouse does: sorting Net sales

@@ -704,3 +704,13 @@ test("a sort never clears a Top N or value filter: the clicks only flip the orde
 	assert.equal(keepsRows({ measureIndex: 0, direction: "desc", limit: 10 }), true);
 	assert.equal(keepsRows({ measureIndex: 0, direction: "desc", limit: 0, operator: "" }), false);
 });
+
+test("an automatic share shows a small one's first digits instead of 0.0%", async () => {
+	const { percentDecimals, shareDecimals } = await import("./pivot-draft.js");
+	assert.equal(shareDecimals(0.25), 1);
+	assert.equal(shareDecimals(0.001), 1);
+	assert.equal(shareDecimals(0.00012), 3); // 0.012%
+	assert.equal(shareDecimals(0.0000004), 4); // 0.00004% is cut at four
+	assert.equal(shareDecimals(0), 1);
+	assert.equal(percentDecimals({ format: "percent", decimals: 2 }, 0.00012), 2, "chosen decimals win");
+});
