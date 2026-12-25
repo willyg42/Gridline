@@ -1476,3 +1476,11 @@ the owner and should be run on every release.
 
 1. Make a scheduled export of a small pivot and press Run now on it.
 2. Open Query history › All worksheets: the run reads *Run now "<name>"*, followed by its file name (*<name> 2026-12-25 1550.csv*). Connected to Snowflake, it ends with *by <user>*; a run at its time reads *Scheduled export "<name>"*.
+## Arithmetic on a text column is stopped at save
+
+1. Add a calculated column `=[Net sales] / [Order ID]` and press Save: the dialog stays open with *Order ID is text, and / needs numbers (character 16)…*, and no column is added.
+2. `=[Region] & " - " & [Net sales]`, `=LEN([Region]) * 2` and `=[Business date] + 7` are still accepted; `=[Business date] * 2` is stopped with a date message.
+## Money charts keep $; mixed values are not summed
+
+1. Pivot Restaurant by Sum of Net sales with a bar or line chart, then set the value's format to Millions: the axis reads *$6B … $0* and a tooltip *$4,439.3M*.
+2. Add Average of Net sales and select a cell of each value: the status bar reads *Count 2 · No sum: the cells hold 2 different values*. Cells of one value still show Sum, Average, Min and Max in its format.
