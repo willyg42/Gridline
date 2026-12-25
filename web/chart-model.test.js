@@ -219,6 +219,17 @@ test("a value left on Automatic is charted in its column's currency", () => {
 	assert.equal(chosen.valueType(key), "currency");
 });
 
+test("money shown in Millions is charted as money", () => {
+	const measure = { function: "sum", column: "net_sales", format: "millions" };
+	const key = aggregateKey(measure);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "East", [key]: 3.1e12 }], columns: [{ key: "region", type: "text" }, { key, type: "currency" }] },
+		rowTotals: { rows: [{ region: "East", [key]: 3.1e12 }] }, columnTotals: { rows: [] }, grandTotal: { rows: [{ [key]: 3.1e12 }] },
+	}, { rows: ["region"], columns: [], measures: [measure] });
+	const shown = buildChartData(matrix, { type: "line", measureIndex: 0 }).measure;
+	assert.deepEqual({ format: shown.format, money: shown.money }, { format: "millions", money: true });
+});
+
 test("more values can be plotted beside the first, one series each, and on bars drawn as lines", () => {
 	const measures = [{ function: "sum", column: "sales", label: "Sales" }, { function: "sum", column: "target", label: "Target" }, { function: "sum", column: "cost", label: "Cost" }];
 	const [sales, target] = measures.map(aggregateKey);
