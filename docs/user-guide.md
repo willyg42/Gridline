@@ -20,9 +20,10 @@ the source table.
   SALES_TARGETS browses, sorts, filters, pivots, exports and schedules like
   any table. Column statistics, whole-column totals, unique rows and find
   cover only the large table, and say so.
-- F6 moves focus to the next part of the page: the toolbar, the formula bar,
-  the grid, an open side panel, the sheet tabs and the status bar (zoom and
-  paging); Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
+- F6 moves focus to the next part of the page: the header (File, Help,
+  Connect), the toolbar, the formula bar, the grid, the charts under a pivot,
+  an open side panel, the sheet tabs and the status bar (zoom and paging);
+  Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same.
 - In the pivot panel the field list is one Tab stop. Up and Down move from

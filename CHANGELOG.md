@@ -403,6 +403,13 @@ tags.
 - A pivot always has an active cell when the keyboard is on it: after an
   Update, or on arriving at the grid, the top-left cell is picked, so a screen
   reader hears where it is and the name box is not blank.
+- F6 also reaches the header (File, Help, Connect) and the charts under a
+  pivot, which before could be reached only by Shift+Tab past every other
+  control. The grid's column-header buttons are no longer Tab stops; Ctrl+Space
+  and Shift+F10 reach them from the cell, as in a spreadsheet.
+- When a button's work leaves the keyboard focus nowhere (a redrawn list, a
+  closed dialog), it goes back to the button, and Save in Email settings
+  returns to the button that opened it.
 - Focused text fields (the formula bar, filter, search and dialog fields)
   show the same clear 2px ring as buttons, not only a faint glow, and a
   focused chart point grows.
