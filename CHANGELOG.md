@@ -402,6 +402,10 @@ tags.
 
 ### Fixed
 
+- Selecting a whole column makes its first cell the active cell, so the
+  formula bar shows row 1's value, not the last loaded row's; a whole row
+  starts at its first cell, and Ctrl+Space, Shift+Space and Ctrl+A keep the
+  cell that was active.
 - The fill handle no longer shows through the Filter and Columns panels,
   the sticky headers or the loading veil.
 - A scheduled file's email gives each total in the value's own number
