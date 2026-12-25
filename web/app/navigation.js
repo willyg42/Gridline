@@ -38,6 +38,8 @@ export function showGoToDialog() {
 	elements.goToHint.classList.remove("error");
 	elements.goToInput.ariaInvalid = "false";
 	elements.goToInput.value = currentSelectionReference();
+	// The column names to pick from as you type, as a name box offers them.
+	document.getElementById("goToColumns")?.replaceChildren(...(state.pivotResult ? [] : state.page.columns).map((column) => new Option(column.label || column.key)));
 	elements.goToDialog.showModal();
 	elements.goToInput.focus();
 	elements.goToInput.select();
@@ -58,7 +60,7 @@ function parseOrNamedColumn(rawReference) {
 		return parseGoToReference(rawReference);
 	} catch (error) {
 		const column = columnNamed(rawReference, (state.page?.columns || []).map((each) => each.label || each.key));
-		if (column < 0) throw new Error(`${error.message}, or a column's name such as ${state.page?.columns?.[0]?.label || "Region"}`);
+		if (column < 0) throw new Error(`${error.message}, or a column's name (or its start) such as ${state.page?.columns?.[0]?.label || "Region"}`);
 		const row = state.pageRowNumbers[state.selection.focusRow] || 1;
 		return parseGoToReference(`${columnIndexToLetters(column)}${row}`);
 	}
