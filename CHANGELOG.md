@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- *Restore Snowflake value* on a cell's right-click menu takes away what was typed over it (one undo puts the typing back), and a typed-over cell's tooltip gives Snowflake's own value.
+- Query history lists files made in the browser: the current view as CSV, typed values as CSV, and each *Export all rows*, with the file's name.
 - A Billions number format, beside Thousands and Millions, for cells and pivot values: *$505.4B*, with a money column's dollar sign, in files and charts too.
 - When a pivot's newest date is more than a month before today, Data freshness says so in the header (*Latest data Oct 27, 2026 · 59 days ago*), so "last month" is not looked for where the data has none. Help gains *How do I compare this month with last month?*, pointing to Show values as › % difference from the previous column.
 - Pivot values can be the 25th, 75th or 90th percentile of a number field (*90th percentile of Pay*), worked out in Snowflake for every row, subtotal and total. Like Median they keep a money column's format in files, and a value condition (*where Grade is Senior*) applies to them.
@@ -437,6 +439,10 @@ tags.
 
 ### Fixed
 
+- The File menu's *Export edits as CSV* and *Save export record…* keep their places, unavailable with a reason, so the items below them no longer move between sheets.
+- A whole-column total in Query history names the columns it added up (*Whole-column total of Net sales*).
+- A pivot's file record lists only the calculated columns the pivot reads, directly or through another.
+- A column's example in the table picker is written out (*$502,000,000,000.00*), not in scientific notation.
 - A table of monthly figures, each dated the first of its month, no longer marks its last month partial: Snowflake reports whether every date is a month start in the same pass as the first and last dates.
 - A new calculated column divided by another amount of its kind (pay ÷ midpoint, a difference over a target) is a plain number, not money. Money per order stays money.
 - The Formula box's example names the table's own number columns, never a restricted one, and the function help uses generic names (*[Amount]*, *[Quantity]*).

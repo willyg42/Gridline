@@ -237,6 +237,10 @@ Select a cell and start typing to replace it, type `=` to start a formula, or
 press `F2` to edit what is there; the editing happens in the formula bar.
 Text from an input method (Japanese, Chinese or Korean, or an on-screen
 keyboard) replaces the cell the same way.
+A value typed over a table's cell stays in the workbook; Snowflake's table is
+unchanged. Its tooltip gives Snowflake's own value, and right-click ›
+**Restore Snowflake value** shows that value again (Ctrl+Z brings the typing
+back).
 Typing a function name suggests functions with signatures, examples and
 checks; Tab or Enter inserts one. Enter commits and moves down (Shift+Enter
 up), Tab commits and moves right (Shift+Tab left), and Escape cancels. After

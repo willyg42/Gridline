@@ -246,7 +246,7 @@ test("cells with a formula or a typed value say so", () => {
 	assert.ok(net(first).classes.has("formula-cell"));
 	assert.match(net(first).title, /#REF!.*loaded rows are 1,001–1,003[\s\S]*=B1\+1/, "an error explains itself and still shows the formula");
 	assert.ok(net(second).classes.has("overlay-cell"));
-	assert.equal(net(second).title, "Worksheet value overlay · Snowflake source unchanged");
+	assert.match(net(second).title, /^Typed over Snowflake's value: .+\nRight-click › Restore Snowflake value/);
 	assert.equal(net(third).classes.has("formula-cell") || net(third).classes.has("overlay-cell"), false);
 	assert.equal(net(second).textContent, "$5.00");
 });
@@ -586,4 +586,11 @@ test("a custom format shows brackets, scaling and colour, and leaves other value
 	assert.equal(cellOf("text", "n/a", "", accounting).textContent, "n/a");
 	assert.equal(cellOf("number", 5, "", { numberFormat: "custom", code: "abc" }).textContent, "5");
 	assert.equal(cellOf("number", "", "", accounting).textContent, "");
+});
+
+test("a typed-over cell's tooltip gives Snowflake's own value", async () => {
+	const { typedOverTitle } = await import("./grid-render.js");
+	assert.match(typedOverTitle(22459.5, { type: "currency" }), /^Typed over Snowflake's value: \$22,459\.50\n/);
+	assert.match(typedOverTitle("", { type: "currency" }), /value: blank/);
+	assert.match(typedOverTitle("West", { type: "text" }), /value: West/);
 });

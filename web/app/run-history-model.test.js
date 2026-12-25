@@ -154,3 +154,19 @@ test("a pivot stopped by Cancel is listed as cancelled, apart from the build tha
 	list = withRun(list, { ...pivot, at: "2026-12-22T10:01:00Z", elapsedMs: 900, queryId: "q1" });
 	assert.equal(list.length, 2, "building it again is a run of its own");
 });
+
+test("a file made in the browser is listed by what it held and its name, each on its own", () => {
+	const first = { kind: "export", text: "Exported 3 typed cells as CSV", file: "Sheet edits.csv", definition: {}, at: "2026-12-25T10:00:00.000Z" };
+	const second = { ...first, at: "2026-12-25T10:05:00.000Z" };
+	assert.equal(describeRun(first, (key) => key), "Exported 3 typed cells as CSV");
+	assert.ok(runFacts(first).includes("Sheet edits.csv"));
+	assert.ok(runFacts(first).includes("no query"));
+	assert.notEqual(runKey(first), runKey(second), "two exports are two entries");
+});
+
+test("a whole-column total names the columns it added up", () => {
+	const labels = { net_sales: "Net sales", transactions: "Transactions" };
+	const run = { kind: "question", question: "Whole-column total", columns: ["net_sales"], definition: { filters: [] } };
+	assert.match(describeRun(run, (key) => labels[key] || key), /^Whole-column total of Net sales/);
+	assert.notEqual(runKey(run), runKey({ ...run, columns: ["transactions"] }), "totals of different columns are different questions");
+});

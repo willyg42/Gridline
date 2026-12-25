@@ -1529,3 +1529,10 @@ the owner and should be run on every release.
 2. Add `=[Target sales] / [Target sales]`-style ratios (pay ÷ midpoint): the type guess is Number; `=[Net sales] / [Transactions]` stays Currency.
 3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
 4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.
+
+## Restore Snowflake value, export history, steady File menu
+
+1. Type 99999 over a number cell: its tooltip reads *Typed over Snowflake's value: 825*. Right-click › Restore Snowflake value: the cell shows 825 again; Ctrl+Z brings 99999 back.
+2. Open File on a sheet with no typed values: *Export edits as CSV* is in its place, unavailable, saying why.
+3. Export the view as CSV, then open Query history: the export is listed with its file name and *no query*.
+4. Pivot by Region with a calculated column on the sheet the pivot does not use: the file's record does not list it.
