@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- The schedule dialog names the columns a view's file will have and the
+  hidden ones it leaves out ("7 columns: Order ID, … Left out, as they are
+  hidden: Labor %."), and says when values typed on the sheet won't be in it.
 - **`WEEKNUM` and `ISOWEEKNUM`** in cells and calculated columns: the week
   of the year counted from Sunday (type 1) or Monday (type 2), or the ISO
   week (`ISOWEEKNUM`, or `WEEKNUM` type 21), worked out in Snowflake for a

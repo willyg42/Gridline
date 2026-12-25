@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, columnsNote, typedNote } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -153,4 +153,20 @@ test("the schedule form says whether the file has the pivot's chart", () => {
 	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "scatter", title: "x" }, drawn: false }), "Its scatter chart is not drawn in the file; bar, line, pie and donut charts are.");
 	assert.equal(chartFileNote({ format: "csv", chart: { type: "kpi" }, drawn: false }), "", "a CSV file says nothing about a chart it could never hold");
 	assert.equal(chartFileNote({ format: "xlsx", chart: null, drawn: false }), "");
+});
+
+test("the schedule dialog names the columns a view sends and the hidden ones it leaves out", () => {
+	const all = [{ key: "region", label: "Region" }, { key: "month", label: "Month" }, { key: "pay", label: "Target sales" }, { key: "band", label: "Pay band" }];
+	assert.equal(columnsNote(all.slice(0, 2), all), "2 columns: Region, Month. Left out, as they are hidden: Target sales, Pay band.");
+	assert.equal(columnsNote(all, all), "4 columns: Region, Month, Target sales, Pay band.");
+	assert.equal(columnsNote([all[0]], [all[0]]), "Column: Region.");
+	const many = Array.from({ length: 11 }, (_, index) => ({ key: `c${index}`, label: `C${index}` }));
+	assert.equal(columnsNote(many, many, 3), "11 columns: C0, C1, C2 and 8 more.");
+	assert.equal(columnsNote([], all), "");
+});
+
+test("the schedule dialog says typed values are not in a scheduled file", () => {
+	assert.equal(typedNote(1), "The value typed on this sheet is not in the file: each run reads Snowflake's.");
+	assert.equal(typedNote(3), "The 3 values typed on this sheet are not in the file: each run reads Snowflake's.");
+	assert.equal(typedNote(0), "");
 });

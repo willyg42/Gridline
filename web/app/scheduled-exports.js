@@ -6,14 +6,14 @@ import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
-import { currentExportDefinition, exportLabel, fileChartTypes } from "./export.js";
+import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes } from "./export.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addressesProblem, addSheetProblem, changedParts, chartFileNote, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addressesProblem, addSheetProblem, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { whileBusy } from "./busy-button.js";
 
@@ -405,7 +405,10 @@ function syncForm() {
 		? "Open a Snowflake table to schedule its export."
 		: pivotShowing
 			? `${elements.scheduleFormat.value === "xlsx" ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column."} Each run reads the table as it is then. ${chartNote()} ${pivotNote()}`.replace(/\s+/g, " ").trim()
-			: "Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then.";
+			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns)}`.trim();
+	// A run reads Snowflake, so values typed on this sheet are not in its file.
+	const typed = blank ? 0 : currentEdits().length;
+	if (typed) elements.scheduleWhat.textContent += ` ${typedNote(typed)}`;
 	// A pack is several views in one Excel file, added one by one.
 	if (!blank) elements.scheduleWhat.textContent += " For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.";
 	elements.scheduleAdd.disabled = blank;
