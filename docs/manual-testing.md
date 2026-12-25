@@ -1421,6 +1421,11 @@ the owner and should be run on every release.
 3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
 4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
 
+## A column's filter opens under its heading
+
+1. Choose a column heading's filter button (⌁), or right-click the heading and choose Filter: the filter panel opens just under that heading.
+2. Do it for the rightmost visible column: the panel stays inside the grid area.
+3. Choose Filter on the toolbar: the panel opens under the toolbar button.
 ## A cut-off pivot offers its largest rows
 
 1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.

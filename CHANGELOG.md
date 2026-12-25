@@ -426,6 +426,10 @@ tags.
   meet every condition, such as `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. Over
   whole columns Snowflake works them out across the whole table.
 
+### Changed
+
+- A column's filter, opened from its heading or its right-click menu, drops down under that column's heading instead of under the toolbar's Filter button; opened from the toolbar it stays there.
+
 ### Fixed
 
 - **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
