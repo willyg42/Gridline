@@ -31,6 +31,15 @@
 		return lookup;
 	}
 
+	// Whole-column functions (RANK([Pay]), [Pay] / SUM([Pay]), WITHIN(…)) read a
+	// column of the whole table, which only the warehouse holds: the browser
+	// shows the values it returns and checks the formula when it is saved.
+	const wholeColumnCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|MEDIAN|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
+
+	function usesWholeColumns(transformed) {
+		return wholeColumnCall.test(String(transformed || "").replace(/"(?:[^"]|"")*"/g, '""'));
+	}
+
 	function compileCalculatedExpression(expression, columns) {
 		const source = String(expression || "").trim();
 		if (!source.startsWith("=")) throw new Error("Calculated-column formulas must start with =");
@@ -71,6 +80,7 @@
 			transformed += reference;
 			index = end + 1;
 		}
+		if (usesWholeColumns(transformed)) return { expression: source, transformed, references, whole: true };
 		const sample = {};
 		for (const [reference, binding] of Object.entries(references)) {
 			sample[reference] = binding.type === "date" ? "2026-01-01" : ["text", "status"].includes(binding.type) ? "sample" : 1;
@@ -87,6 +97,8 @@
 
 	// resolveSheetRange, when given, reads a blank sheet's range (sheet, start, end).
 	function evaluateCalculatedExpression(compiled, resolveColumn, resolveSheetRange) {
+		// A row read before the warehouse worked the column out has no value yet.
+		if (compiled.whole || usesWholeColumns(compiled.transformed)) return "#N/A";
 		return formulaEngine.evaluateFormulaExpression(compiled.transformed, {
 			reference: (reference) => {
 				const binding = compiled.references[reference];

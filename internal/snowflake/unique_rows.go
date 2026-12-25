@@ -13,6 +13,9 @@ import (
 // combination of the visible columns, with how many rows it stands for.
 func (provider *Provider) providerForSpec(parent context.Context, spec model.QuerySpec) (*Provider, model.QuerySpec, error) {
 	scoped, err := provider.providerForSource(parent, spec.Source)
+	if err == nil {
+		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
+	}
 	if err != nil || !spec.Unique {
 		return scoped, spec, err
 	}

@@ -20,6 +20,7 @@ import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
 import { sheetReader } from "./sheet-references.js";
+import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
 
 // compileWithSheets also checks that the blank-sheet ranges a formula reads
 // can be sent with it.
@@ -169,11 +170,26 @@ function setAccounting(key, on, wasAccounting) {
 	else delete state.formats[formatKey];
 }
 
-function saveCalculatedColumn(event) {
+// readsWholeColumns says whether a formula has whole-column functions (RANK([Pay]),
+// [Pay] / SUM([Pay])), which read every row of the table each time a page loads.
+function readsWholeColumns(expression) {
+	try {
+		return compileCalculatedExpression(expression, state.availableColumns).whole === true;
+	} catch {
+		return false;
+	}
+}
+
+async function saveCalculatedColumn(event) {
 	event.preventDefault();
 	try {
 		if (!validateCalculatedFormulaDraft()) throw new Error(elements.calculatedColumnHint.textContent);
 		const column = calculatedColumnDraft();
+		// A very large table is read whole for such a column, so it asks first, once.
+		if (readsWholeColumns(column.expression)) {
+			const question = largeScanQuestion("A whole-column formula such as RANK or SUM", { wholeTable: true });
+			if (question && !(await askLargeScan(question))) return;
+		}
 		const index = state.calculatedColumns.findIndex((candidate) => candidate.id === column.id);
 		const before = calculatedState();
 		const wasAccounting = index >= 0 && shownType(state.calculatedColumns[index]) === "accounting";

@@ -148,6 +148,9 @@ type Provider struct {
 	// identity is who the warehouse says this connection runs as (identity.go).
 	identity  warehouseIdentityCache
 	available []model.Column // the grouped table's columns, as its pages list them
+	// wholeColumns are the whole-column calls this provider's source works out
+	// (whole_columns.go), by the call's key, naming the column of each.
+	wholeColumns map[string]string
 }
 
 type snowflakeColumn struct {

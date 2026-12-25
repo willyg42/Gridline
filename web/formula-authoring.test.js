@@ -6,7 +6,8 @@ const columns = [{ key: "NET_SALES", label: "Net Sales", type: "currency" }, { k
 
 test("suggests mode-aware functions and structured columns", () => {
 	assert.equal(formulaSuggestions("=SU", 3, "cell")[0].name, "SUM");
-	assert.equal(formulaSuggestions("=SUM", 4, "calculated").length, 0);
+	assert.equal(formulaSuggestions("=SUM", 4, "calculated")[0].signature, "SUM(column)", "a calculated column sums the whole column");
+	assert.equal(formulaSuggestions("=SUMPRODUCT", 11, "calculated").length, 0);
 	assert.equal(formulaSuggestions("=[net", 5, "calculated", columns)[0].label, "[Net Sales]");
 	assert.equal(helpForMode(formulaSuggestions("=IF", 3, "calculated")[0], "cell").example, '=IF(A1 > 100, "High", "Standard")');
 });

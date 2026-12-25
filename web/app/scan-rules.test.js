@@ -70,3 +70,9 @@ test("with a filter on, the question says how many rows match, not only the tabl
 	assert.equal(rowsInWords(250_400_000), "250 million");
 	assert.deepEqual([rowsInWords(1_248_395_172), rowsInWords(17_544_538), rowsInWords(2_450_000), rowsInWords(48_000)], ["1.2 billion", "17.5 million", "2.5 million", "48,000"]);
 });
+
+test("a read of every row says no filter narrows it", () => {
+	const question = scanConfirmation({ rows: 1_200_000_000, what: "A whole-column formula such as RANK or SUM", approved: false, wholeTable: true });
+	assert.match(question.text, /reads every row, whatever the search and filters, each time the sheet loads a page/);
+	assert.doesNotMatch(question.text, /narrows/);
+});

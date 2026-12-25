@@ -1551,3 +1551,10 @@ the owner and should be run on every release.
 2. Open File on a sheet with no typed values: *Export edits as CSV* is in its place, unavailable, saying why.
 3. Export the view as CSV, then open Query history: the export is listed with its file name and *no query*.
 4. Pivot by Region with a calculated column on the sheet the pivot does not use: the file's record does not list it.
+
+## Whole-column functions in calculated columns
+
+1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])`: Gridline asks *Read the whole table?*, saying it reads every row whatever the search and filters. Continue: the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).
+2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
+3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
+4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.

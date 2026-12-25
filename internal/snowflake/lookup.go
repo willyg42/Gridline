@@ -326,5 +326,10 @@ func (provider *Provider) compileFormulaWithLookups(expression string, ranges ma
 	if err := provider.rewriteLookups(node, resolveReference); err != nil {
 		return sqlExpression{}, err
 	}
+	if formula.UsesWholeColumns(node) {
+		if node, err = provider.replaceWholeColumns(node); err != nil {
+			return sqlExpression{}, err
+		}
+	}
 	return compileFormulaNode(node, resolveReference)
 }

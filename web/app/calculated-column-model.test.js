@@ -125,3 +125,14 @@ test("the formula example names the table's number columns, never a restricted o
 	assert.equal(formulaPlaceholder(columns, ["pay"]), "e.g. =[Hours] / [FTE]");
 	assert.equal(formulaPlaceholder(columns, ["pay", "hours"]), "e.g. =[Amount] / [Quantity]", "too few left: generic names");
 });
+
+test("a percent rank or a column over its own total is shown as a percentage", () => {
+	const columns = [{ key: "pay", label: "Pay", type: "currency" }, { key: "dept", label: "Department", type: "text" }];
+	assert.equal(inheritedCalculatedType("=PERCENTRANK([Pay])", columns), "percent");
+	assert.equal(inheritedCalculatedType("=WITHIN(PERCENTRANK.INC([Pay]), [Department])", columns), "percent");
+	assert.equal(inheritedCalculatedType("=[Pay] / SUM([Pay])", columns), "percent");
+	assert.equal(inheritedCalculatedType("=[Pay] / WITHIN(SUM([Pay]), [Department])", columns), "percent");
+	assert.equal(inheritedCalculatedType("=RANK([Pay])", columns), "", "a rank is a count, not money");
+	assert.equal(inheritedCalculatedType("=WITHIN(RANK.EQ([Pay]), [Department])", columns), "");
+	assert.equal(inheritedCalculatedType("=MEDIAN([Pay])", columns), "currency", "a median of money is money");
+});

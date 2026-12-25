@@ -1,0 +1,76 @@
+package snowflake
+
+import (
+	"context"
+	"database/sql/driver"
+	"strings"
+	"testing"
+
+	"github.com/willyg42/gridline/internal/fakesql"
+	"github.com/willyg42/gridline/internal/model"
+)
+
+func TestWholeColumnFunctionsReadTheTableAsAWindowOverEveryRow(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{
+		Match:   "__GRIDLINE_WHOLE_",
+		Columns: []string{"REGION", "pay_rank", "share"},
+		Rows:    [][]driver.Value{{"West", int64(1), 0.4}},
+	})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{
+		Limit: 250, Columns: []string{"region", "pay_rank", "share"}, Sort: "pay_rank", Direction: "asc",
+		Filters: []model.Filter{{Column: "pay_rank", Operator: "less_than_or_equal", Value: "10"}},
+		CalculatedColumns: []model.CalculatedColumnSpec{
+			{Key: "pay_rank", Name: "Pay rank", Expression: "=WITHIN(RANK.EQ([NET_SALES], [NET_SALES]), [REGION])", Type: "number"},
+			{Key: "share", Name: "Share", Expression: "=[NET_SALES] / SUM([NET_SALES])", Type: "percent"},
+			{Key: "p90", Name: "P90", Expression: "=PERCENTILE([NET_SALES], 0.9)", Type: "number"},
+		},
+	}
+	if _, err := provider.Query(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	query := fake.LastCall().Query
+	for _, want := range []string{
+		`FROM (SELECT *, IFF("NET_SALES" IS NULL, NULL, RANK() OVER (PARTITION BY "REGION", ("NET_SALES" IS NULL) ORDER BY "NET_SALES" DESC)) AS "__GRIDLINE_WHOLE_1", SUM("NET_SALES") OVER () AS "__GRIDLINE_WHOLE_2", PERCENTILE_CONT(0.9) WITHIN GROUP (ORDER BY "NET_SALES") OVER () AS "__GRIDLINE_WHOLE_3"` + "\nFROM \"DB\".\"PUBLIC\".\"SALES\")",
+		`"__GRIDLINE_WHOLE_1" AS "pay_rank"`,
+		`("NET_SALES" / NULLIF("__GRIDLINE_WHOLE_2", 0)) AS "share"`,
+		`(("__GRIDLINE_WHOLE_1") <= TO_DOUBLE(?))`,
+		`ORDER BY "pay_rank" ASC`,
+	} {
+		if !strings.Contains(query, want) {
+			t.Fatalf("missing %q in:\n%s", want, query)
+		}
+	}
+	if strings.Contains(query, `AS "p90"`) {
+		t.Fatalf("a column the sheet does not show is not projected:\n%s", query)
+	}
+}
+
+func TestWholeColumnFunctionsSayWhatTheyRead(t *testing.T) {
+	provider := pivotTestProvider(nil)
+	for expression, want := range map[string]string{
+		"=RANK([NET_SALES] * 2)":                                "reads a column of the table",
+		"=RANK([NET_SALES], [REGION])":                          "ranks a column among its own values",
+		"=RANK([NET_SALES], 2)":                                 "0 for largest first or 1 for smallest first",
+		"=PERCENTILE([NET_SALES], 1.5)":                         "from 0 to 1",
+		"=QUARTILE([NET_SALES], 5)":                             "0 to 4",
+		"=WITHIN([NET_SALES], [REGION])":                        "works out a whole-column function by group",
+		"=WITHIN(SUM([NET_SALES]), 1)":                          "groups by columns",
+		"=SUM([Missing])":                                       "unknown column [Missing]",
+		"=SUM([Flag])":                                          "with no text or number in its formula",
+		"=WITHIN(WITHIN(SUM([NET_SALES]), [REGION]), [STATUS])": "inside another WITHIN",
+	} {
+		specs := []model.CalculatedColumnSpec{
+			{Key: "flag", Name: "Flag", Expression: `=IF([NET_SALES] > 10, 1, 0)`, Type: "number"},
+			{Key: "x", Name: "X", Expression: expression, Type: "number"},
+		}
+		_, err := provider.withWholeColumns(specs)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: got %v, want %q", expression, err, want)
+		}
+	}
+	plain, err := provider.withWholeColumns([]model.CalculatedColumnSpec{{Key: "double", Name: "Double", Expression: "=[NET_SALES] * 2", Type: "number"}})
+	if err != nil || plain != provider {
+		t.Fatalf("a sheet without whole-column functions reads the table itself: %v", err)
+	}
+}

@@ -26,6 +26,9 @@ func (provider *Provider) Aggregate(parent context.Context, spec model.Aggregate
 		return model.AggregateResult{}, err
 	}
 	scoped, err := provider.providerForSource(parent, spec.Source)
+	if err == nil {
+		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
+	}
 	if err != nil {
 		return model.AggregateResult{}, err
 	}
