@@ -7,6 +7,13 @@ tags.
 
 ### Added
 
+- Monthly scheduled exports. **Every › Month** runs on a day of the month you
+  choose, 1st to 31st, or on its last day. A day a month lacks, such as the
+  31st in April, runs on that month's last day. The list reads "On the last
+  day of every month at 6:00 PM".
+- **Stop** on a running matching-row count. The count button reads Stop
+  while Snowflake counts; pressing it drops the request, so the server cancels
+  the query, and the tile goes back to Not counted.
 - Go to (Ctrl+G) and the Name box take a column's name: *Net sales* goes
   to that column in the current row.
 - Help: the ? button (and **New here? Start here** on the welcome screen)
@@ -384,6 +391,10 @@ tags.
 - A date column refuses text typed over it ("Business date requires a date,
   such as 2026-10-27 or 10/27/2026"). It takes the usual typed forms, such as
   10/27/2026, Oct 27, 2026 or 27 Oct 2026, and keeps them as 2026-10-27.
+- A pivot with a Top N or value filter heads its grand total **Total of all
+  rows** in the grid and the Excel file. The email says it includes the rows
+  the filter leaves out. The message used to call it Grand total under a
+  list of only the kept rows, so it read as their total.
 - The pivot field list is one Tab stop, moved through with the arrow keys,
   so Close to Apply is 26 Tabs instead of 62. Adding a field keeps the focus
   on the button you used. Row and Column are named in full ("Add Region to

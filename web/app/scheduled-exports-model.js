@@ -11,11 +11,28 @@ export function clockText(at, locale) {
 	return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
 }
 
+// lastDayOfMonth is a monthly schedule's day for the month's last day.
+export const lastDayOfMonth = -1;
+
+// ordinal is "1st", "2nd", "23rd".
+export function ordinal(day) {
+	const tens = day % 100;
+	const suffix = tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[day % 10] || "th");
+	return `${day}${suffix}`;
+}
+
 // cadenceText says when a schedule runs: "Every weekday at 7:30 AM".
 export function cadenceText(schedule, locale) {
 	const time = clockText(schedule.at, locale);
 	if (schedule.every === "weekday") return `Every weekday at ${time}`;
 	if (schedule.every === "week") return `Every ${weekdayNames[schedule.weekday] || "week"} at ${time}`;
+	if (schedule.every === "month") {
+		const day = Number(schedule.monthDay);
+		if (day === lastDayOfMonth) return `On the last day of every month at ${time}`;
+		// A day some months lack runs on their last day instead.
+		const short = day > 28 ? " (or the month's last day)" : "";
+		return `On the ${ordinal(day)} of every month${short} at ${time}`;
+	}
 	return `Every day at ${time}`;
 }
 
@@ -158,8 +175,9 @@ export function uniqueSheetName(name, schedule) {
 
 // scheduleBody is what is sent to save a schedule: its sheet's name is sent
 // too, for when more sheets are added to it.
-export function scheduleBody({ name, every, weekday, at, emailTo = [] }, definition, sheet = "") {
+export function scheduleBody({ name, every, weekday, monthDay, at, emailTo = [] }, definition, sheet = "") {
 	const body = { name: String(name || "").trim(), every, weekday: every === "week" ? Number(weekday) : 0, at, export: definition };
+	if (every === "month") body.monthDay = Number(monthDay);
 	if (String(sheet).trim()) body.sheet = String(sheet).trim();
 	if (emailTo.length) body.emailTo = emailTo;
 	return body;

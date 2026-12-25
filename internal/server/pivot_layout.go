@@ -903,6 +903,10 @@ func compareLabels(left, right any) int {
 	return strings.Compare(strings.ToLower(csvValue(left)), strings.ToLower(csvValue(right)))
 }
 
+// allRowsTotalLabel heads the grand total of a pivot whose Top N or value
+// filter hides rows: the total still covers them.
+const allRowsTotalLabel = "Total of all rows"
+
 func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bool) *pivotLines, values int) *model.SliceExportStream {
 	rowFields, columnFields := ticket.Pivot.Rows, ticket.Pivot.Columns
 	layout := ticket.PivotOptions.Layout
@@ -960,6 +964,10 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if orderBy != nil && orderBy.Value >= values {
 		orderBy = nil
 	}
+	// A Top N or value filter leaves rows out, but the grand total covers
+	// every row, so its line says so, as the grid's does.
+	rule := ticket.Pivot.RowRule
+	allRowsTotal := orderBy.Keeps() || (rule != nil && (rule.Limit > 0 || strings.TrimSpace(rule.Operator) != ""))
 	// Rows sorted by their totals need the totals, shown or not.
 	shares := slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ShareKinds[value.Kind] })
 	needTotals := totalColumn || (hasColumns && (orderBy != nil || shares))
@@ -1221,6 +1229,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			row[index] = mark(value)
 		}
 		switch {
+		case depth == 0 && rowCount > 0 && allRowsTotal:
+			row[0] = totalCell{allRowsTotalLabel}
 		case depth == 0 && rowCount > 0:
 			row[0] = totalCell{"Grand total"}
 		case total && depth < rowCount:
@@ -1291,7 +1301,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		grand = byRow[0][cellsKey{"", ""}]
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed)}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed), AllRowsTotal: allRowsTotal}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
 	var latest any

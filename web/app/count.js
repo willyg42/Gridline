@@ -82,7 +82,7 @@ export function matchingDisplay({ filtered, status, rows = null, tableRows = nul
 		return status === "idle" ? { ...display, title: "Count the unique combinations of the visible columns", button: "Count" } : display;
 	}
 	if (status === "counting") {
-		return { visible: true, text: "Counting…", detail: "Counting in Snowflake", title: "Counting the rows that match the search and filters", button: "Counting…", buttonDisabled: true };
+		return { visible: true, text: "Counting…", detail: "Counting in Snowflake", title: "Counting the rows that match the search and filters", button: "Stop", buttonTitle: "Stop counting: Snowflake cancels the query", buttonDisabled: false };
 	}
 	if (status === "ready" && rows !== null) {
 		const share = tableRows > 0 && rows <= tableRows ? `${number.format(Math.round((rows / tableRows) * 1000) / 10)}% of table` : "";
