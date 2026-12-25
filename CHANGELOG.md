@@ -373,6 +373,17 @@ tags.
   groups, and no longer says "only the first 500 cells are shown" when it
   shows its ten. A pivot built from separate grouped queries reads up to
   20,000 groups to rank them (Snowflake ranks in its own query, as before).
+- Tabbing through the formula bar without typing no longer writes the
+  cell's value back as an edit: Tab goes on to the grid with the active
+  cell where it was, Shift+Tab back to the name box, and Enter moves down
+  without an edit. Typing and then Tab or Enter still enters the value.
+- A donut's centre is the total of the slices it draws, so a donut of a
+  top 10 no longer shows the grand total of every row in the middle of ten
+  slices; hovering the centre gives both.
+- The demo's Sales targets table can be exported and scheduled: its rows
+  are written with the view's columns, filters and sort, so a view of it
+  with a hidden column can be checked in the file. What the demo still
+  cannot do on that table says so starting with a capital.
 - A whole-column total or column statistics worked out in Snowflake says
   when values typed over cells of the column are not in it ("Snowflake
   values: 1 typed value on this sheet not included"), so a total is not
