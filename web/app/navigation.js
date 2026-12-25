@@ -1,5 +1,6 @@
 // Moving around the result: the Go to dialog and cell references, back and
 // forward through earlier locations, and jumping a page up or down.
+import { noteLoadedEnd } from "./row-count.js";
 import { columnIndexToLetters, columnNamed, parseGoToReference } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -110,6 +111,7 @@ export async function goToReference(rawReference, options = {}) {
 			if (pageIndex > 1 && page.previousCursor !== undefined) rememberCursor(pageIndex - 1, page.previousCursor);
 			state.pageSegments = [{ cursor, pageIndex, page: state.page }];
 			state.pageRowNumbers = state.page.rows.map((_, index) => startRow + index);
+			noteLoadedEnd();
 			state.selection = { mode: "cells", anchorRow: 0, anchorColumn: startColumn, focusRow: 0, focusColumn: startColumn };
 			state.virtualWindow = { start: 0, end: 0, topSpacer: 0, bottomSpacer: 0 };
 			const table = activeConnectedTable();

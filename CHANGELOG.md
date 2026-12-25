@@ -427,6 +427,7 @@ tags.
 
 ### Fixed
 
+- **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
 - Demo: a rare search or filter on the large demo table (one restaurant, say) pages through every matching row, as many as its count of matches, instead of stopping after the first window with "This is the last page".
 - A restricted column is restricted on every sheet of the same table, not only the sheet it was restricted on: a new sheet of that table no longer offers it, or shows its sample values, and lifting it on one sheet lifts it on all.
 - The keyboard no longer drops to the page after deleting a schedule (it goes to the next schedule, or to the new schedule's name when none are left), after removing the email settings (it goes to Mail server), or after closing Scheduled exports opened from the File menu (it goes back to File).
