@@ -95,7 +95,10 @@ export async function run(page, baseUrl) {
 		// The field list is one Tab stop, and Row says whether the field is a row.
 		const fields = await page.eval("(() => { const controls = [...$('pivotFields').querySelectorAll('[data-part]')]; const row = controls.find((c) => c.getAttribute('aria-label') === 'Add Region to rows'); return { stops: controls.filter((c) => c.tabIndex === 0).length, pressed: row && row.getAttribute('aria-pressed') }; })()");
 		assert(fields.stops === 1 && fields.pressed === "true", `the field list is one Tab stop and Row shows pressed: ${JSON.stringify(fields)}`);
-		assert(await page.eval("$('gridWrap').getAttribute('aria-readonly') === 'true' && !$('gridWrap').hasAttribute('aria-activedescendant')"), "the pivot is read-only and has no stale active cell");
+		// With the keyboard on the grid, the new pivot's top-left cell is the active
+		// cell: never one left over from the table's grid.
+		const active = await page.eval("(() => { const id = $('gridWrap').getAttribute('aria-activedescendant'); const cell = id && document.getElementById(id); return { readOnly: $('gridWrap').getAttribute('aria-readonly'), id, inPivot: !id || Boolean(cell?.closest('#gridBody') && cell.isConnected), text: cell?.textContent?.trim() || '' }; })()");
+		assert(active.readOnly === "true" && active.inPivot, `the pivot is read-only and its active cell, if any, is one of its own: ${JSON.stringify(active)}`);
 		assert((await nodes("rowheader")).includes("Central") && (await nodes("columnheader")).length >= 2, "pivot labels are row headers");
 		await page.eval("$('exitPivotButton').click(); true");
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");

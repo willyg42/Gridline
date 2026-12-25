@@ -16,7 +16,7 @@ var argumentCounts = map[string][2]int{
 	"IFERROR": {2, 2}, "IFS": {2, 40}, "ISBLANK": {1, 1}, "MOD": {2, 2}, "SIGN": {1, 1},
 	"FLOOR": {1, 1}, "CEILING": {1, 1}, "POWER": {2, 2}, "VALUE": {1, 1}, "QUARTER": {1, 1},
 	"EOMONTH": {2, 2}, "EDATE": {2, 2}, "CONTAINS": {2, 2}, "SUBSTITUTE": {3, 3},
-	"SWITCH": {3, 41}, "MIN": {1, 20}, "MAX": {1, 20}, "DATE": {3, 3}, "WEEKDAY": {1, 2},
+	"SWITCH": {3, 41}, "MIN": {1, 20}, "MAX": {1, 20}, "DATE": {3, 3}, "WEEKDAY": {1, 2}, "WEEKNUM": {1, 2}, "ISOWEEKNUM": {1, 1},
 	"DAYS": {2, 2}, "DATEDIF": {3, 3}, "FIND": {2, 3}, "TEXT": {2, 2},
 	"TEXTBEFORE": {2, 5}, "TEXTAFTER": {2, 5},
 	"MID": {3, 3}, "PROPER": {1, 1}, "ROUNDUP": {1, 2}, "ROUNDDOWN": {1, 2}, "INT": {1, 1},

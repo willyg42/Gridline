@@ -618,7 +618,10 @@ Also available: `SWITCH(value, match, result, ..., [default])`; row-wise `MIN` a
 `MAX` in a calculated column (the smallest or largest of one row's values, ignoring
 blanks and text); `DATE(year, month, day)`, where a month or day out of range rolls
 into the next period; `WEEKDAY(date, [type])` with type 1 (Sunday is 1, the default),
-2 (Monday is 1) or 3 (Monday is 0); `DAYS(end, start)`; `DATEDIF(start, end, "D")`
+2 (Monday is 1) or 3 (Monday is 0); `WEEKNUM(date, [type])`, the week of the year
+with weeks starting on Sunday (type 1, the default) or Monday (type 2) and week 1
+holding 1 January, or the ISO week with type 21; `ISOWEEKNUM(date)`, the ISO week,
+where 1 January can be in week 52 or 53 of the year before; `DAYS(end, start)`; `DATEDIF(start, end, "D")`
 (or `"M"`, `"Y"`) for whole days, months or years; `FIND(find, within, [start])`,
 which respects case and counts from 1; and `TEXT(value, format)`. `TEXT` accepts
 `0`, `0.00`, `#,##0` and `#,##0.00` (add `%` to show a percentage) and the date

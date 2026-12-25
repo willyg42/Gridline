@@ -10,6 +10,10 @@ tags.
 - A pivot over dates says in its banner which days the data covers
   ("Business date: Oct 28, 2025 – Oct 27, 2026"), so "last month" is read
   against where the data ends rather than today's date.
+- **`WEEKNUM` and `ISOWEEKNUM`** in cells and calculated columns: the week
+  of the year counted from Sunday (type 1) or Monday (type 2), or the ISO
+  week (`ISOWEEKNUM`, or `WEEKNUM` type 21), worked out in Snowflake for a
+  calculated column.
 - **Keyboard worksheet tabs.** Ctrl+Page Down and Ctrl+Page Up (with Shift
   where the browser keeps them) open the next and previous worksheet, and the
   palette has Next and Previous worksheet. The tabs are a tab list for screen
@@ -401,6 +405,14 @@ tags.
 
 ### Fixed
 
+- A scheduled file's email gives each total in the value's own number
+  format, as the file's cell reads: a total shown in millions reads
+  "$3,027,305.6M", not "$3,027,305,575,672.00".
+- Drilling into a pivot value on a sheet already filtered to it (Region
+  West, say) shows "Region Equals West" once on the detail sheet, not twice.
+- A pivot always has an active cell when the keyboard is on it: after an
+  Update, or on arriving at the grid, the top-left cell is picked, so a screen
+  reader hears where it is and the name box is not blank.
 - F6 also reaches the header (File, Help, Connect) and the charts under a
   pivot, which before could be reached only by Shift+Tab past every other
   control. The grid's column-header buttons are no longer Tab stops; Ctrl+Space
