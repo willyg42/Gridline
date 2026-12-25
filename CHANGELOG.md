@@ -434,6 +434,10 @@ tags.
 
 ### Fixed
 
+- More screen reader fixes:
+  - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
+  - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).
+  - Drilling into West on a sheet already filtered to West gives the detail sheet one *Region Equals West* filter, not two.
 - Query history tells a schedule's runs apart: *Run now "Monday pack" by ANA* when someone pressed Run now, *Scheduled export "Monday pack" by ANA* when its time came, with the Snowflake user it runs as and the name of the file each run wrote. A deleted schedule's runs keep the user.
 - A calculated column that does arithmetic on a text column (`=[Target sales] / [Region]`) is no longer saved as valid with blank cells: Save stops on *Region is text, and / needs numbers*, with what to use instead. A date column still takes + and - (a date plus 7 days).
 - A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.

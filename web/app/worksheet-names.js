@@ -50,13 +50,25 @@ export function drillDetailFilters(path) {
 export function withoutRepeats(filters) {
 	const seen = new Set();
 	return filters.filter((filter) => {
-		const { id, ...condition } = filter || {};
-		void id;
-		const key = JSON.stringify(Object.keys(condition).sort().map((name) => [name, condition[name]]));
+		const key = conditionKey(filter);
 		if (seen.has(key)) return false;
 		seen.add(key);
 		return true;
 	});
+}
+
+// conditionKey is what a filter asks, whatever way it was made: a sheet's
+// own filter carries its group ("group-1") and a drill-down's does not, and a
+// list of one value (Is one of West) asks the same as Equals West.
+function conditionKey(filter) {
+	const { id, group, groupLogic, values, ...condition } = filter || {};
+	void id;
+	const list = condition.operator === "in_list" && Array.isArray(values) && values.length === 1;
+	const asked = list ? { ...condition, operator: "equals", value: String(values[0]) } : { ...condition, ...(values?.length ? { values } : {}) };
+	if (!asked.value) delete asked.value;
+	if (!asked.valueTo) delete asked.valueTo;
+	const shown = { ...asked, group: group || "group-1", groupLogic: groupLogic === "or" ? "or" : "and" };
+	return JSON.stringify(Object.keys(shown).sort().map((name) => [name, shown[name]]));
 }
 
 // bucketRange is the first and last day (ISO dates) of the bucket that starts on
