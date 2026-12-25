@@ -337,6 +337,12 @@ selection.
   for a cell range or a calculated column worked out in the browser, the bar
   covers the loaded rows and says **Loaded rows only**.
 
+A value typed into a Snowflake column must suit it: a number column takes a
+number, a percent column a percentage, and a date column a date, typed as
+2026-10-27, 10/27/2026, 10/27/26, Oct 27, 2026 or 27 Oct 2026 and kept as
+2026-10-27. Anything else is refused with a message, and the cell keeps its
+value.
+
 When a table has a verified row key, typed values follow their row through
 sorts and filters. Otherwise they belong to a row's position under the current
 sort and filter: if the table's data changes, or Snowflake returns an unsorted,
@@ -710,7 +716,10 @@ starts it again.
   the name box names the cell as if the pivot started at A1 with its headings
   in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
   of what is picked, in the value's format, and Ctrl+C copies it as shown (as
-  text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
+  text and as a table), ready to paste into another sheet, a message or slides.
+  Pasted into a worksheet here, the values arrive as numbers in the format they
+  were shown in, so $503,214.9M is still 503,214,900,000 shown in millions and
+  =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
