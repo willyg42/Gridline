@@ -402,6 +402,8 @@ tags.
 
 ### Fixed
 
+- The fill handle no longer shows through the Filter and Columns panels,
+  the sticky headers or the loading veil.
 - A scheduled file's email gives each total in the value's own number
   format, as the file's cell reads: a total shown in millions reads
   "$3,027,305.6M", not "$3,027,305,575,672.00".
