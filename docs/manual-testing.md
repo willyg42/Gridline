@@ -1319,3 +1319,8 @@ the owner and should be run on every release.
   shortcuts) and wrap; Escape closes Help and focus returns to the link.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
+
+## A pivot's Query time
+
+1. Open a pivot sheet and note the header's **Query time**; its tooltip says how many queries ran.
+2. Open the Pivot panel and choose **Update** without changes. Parts reused from the cache are not added: the time falls (in the demo, from 168 ms to 84 ms) and the tooltip says how many were reused. Query history shows the same time for that run.

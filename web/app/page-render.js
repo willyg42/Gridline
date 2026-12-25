@@ -25,6 +25,7 @@ import { renderFreshness } from "./freshness.js";
 import { renderNoRows } from "./no-rows.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { renderUniqueRowsButton } from "./unique-rows.js";
+import { pivotTimeText } from "./pivot-timing.js";
 
 function disableFormattingForSummary() {
 	setFormattingControlsDisabled("Formatting is available in detail rows, not in a pivot");
@@ -35,9 +36,10 @@ function renderPivotSummary() {
 	renderPivotGrid();
 	paintPivotCells();
 	renderCharts();
-	const results = [state.pivotResult.leaf, state.pivotResult.rowTotals, state.pivotResult.columnTotals, state.pivotResult.grandTotal];
-	const elapsed = results.reduce((total, result) => total + Number(result?.elapsedMs || 0), 0);
-	elements.queryTime.textContent = `${number.format(elapsed)} ms`;
+	// Only the queries that ran now: a part reused from the cache keeps no old time.
+	const time = pivotTimeText(state.pivotResult, (value) => number.format(value));
+	elements.queryTime.textContent = time.text;
+	elements.queryTime.title = time.title;
 	elements.queryId.textContent = `Query ${state.pivotResult.leaf.queryId}`;
 	renderFreshness();
 	elements.activeColumnCount.textContent = `${number.format(state.pivotResult.leaf.rows.length)} pivot cells`;
@@ -118,6 +120,7 @@ export function render() {
 	state.virtualColumnWindow = { pinnedIndices: [], visibleIndices: [], renderedIndices: [], leftSpacer: 0, rightSpacer: 0, signature: "" };
 	renderVirtualRows(true);
 	elements.queryTime.textContent = `${state.page.elapsedMs} ms`;
+	elements.queryTime.title = "";
 	elements.queryId.textContent = `Query ${state.page.queryId}`;
 	renderFreshness();
 	renderColumnStatus();

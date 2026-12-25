@@ -413,6 +413,7 @@ tags.
 
 ### Fixed
 
+- On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
 - The page's heading is named after the open table, so a screen reader's
   list of headings says what is open, not only "edit, Table name".
 - The Views menu says views keep hidden columns too.
