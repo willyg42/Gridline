@@ -384,6 +384,13 @@ tags.
   dropping it to the top of the page. Save in Email settings now closes the
   dialog, as a settings dialog does, and the scheduled exports say the
   settings were saved.
+- Sorting a pivot by clicking a value's header, or sorting its labels, keeps
+  a Top N or value filter such as *Var % less than -2%*. The header clicks
+  switch between largest and smallest first instead of clearing the filter,
+  so a scheduled exceptions report can no longer quietly send every row.
+- Two runs of a schedule in the same minute (its 07:00 run and a Run now)
+  each keep their file: the second is named *… 0700 (2).xlsx* instead of
+  replacing the first, which left one file for two emails and two runs.
 - An Excel file of a view (exported or scheduled, and a view's sheet in a
   pack) heads its columns as the grid does, *Target sales* rather than
   `target_sales`; CSV, JSON Lines and Parquet files keep the table's column
