@@ -469,7 +469,9 @@ func truthy(value any) bool {
 
 func compileFunction(name string, nodes []*formula.Node, resolve func(string) (evaluator, error)) (evaluator, error) {
 	if name == "LOOKUP" {
-		return nil, errors.New("LOOKUP reads another table, and the demo data has only one")
+		// The demo has a second table to browse (SALES_TARGETS), but its
+		// calculated columns are worked out row by row here, with no join.
+		return nil, errors.New("LOOKUP from another Snowflake table runs once you connect to Snowflake; in the demo, look values up in a blank sheet's range with XLOOKUP, such as XLOOKUP([Region], Targets!A2:A10, Targets!B2:B10)")
 	}
 	if err := formula.CheckArguments(name, len(nodes)); err != nil {
 		return nil, err

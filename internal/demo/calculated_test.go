@@ -94,7 +94,7 @@ func TestDemoCalculatedColumnsReadEachOtherAndRefuseWhatCannotWork(t *testing.T)
 	}
 	for expression, message := range map[string]string{
 		`=[Missing] + 1`:              "unknown column",
-		`=LOOKUP("a", "b", "c", "d")`: "only one",
+		`=LOOKUP("a", "b", "c", "d")`: "runs once you connect to Snowflake",
 		`=TEXT([Net sales], "0.0x")`:  "does not support",
 		`=NOPE(1)`:                    "not supported",
 		`=[X] + 1`:                    "circular",

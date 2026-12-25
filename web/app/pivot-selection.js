@@ -19,6 +19,7 @@ import { activeWorksheet } from "./workbook-access.js";
 import { openNoteEditor } from "./cell-notes.js";
 import { renderPivotFormatting } from "./pivot-value-format.js";
 import { redoEdit, undoEdit } from "./cell-edits.js";
+import { gridRangeClipboardType, rememberCopy } from "./clipboard-actions.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
 // numbers, so a selection can be described by row and column index.
@@ -55,6 +56,18 @@ export function blockText(texts) {
 const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]);
 
 // blockHtml is a block as a plain HTML table, for pasting where a table is kept.
+// copiedCell is a pivot cell as a paste into a sheet takes it: a value's
+// number with the format it is shown in ($503,214.9M stays 503214900000 shown
+// as millions), so the pasted cells add up; a label or a dash as its text.
+export function copiedCell(cell) {
+	const text = cellText(cell);
+	const raw = cell?.dataset?.value;
+	const value = raw === undefined || raw === "" ? Number.NaN : Number(raw);
+	if (!Number.isFinite(value)) return { value: text === "—" ? "" : text };
+	const format = cell.dataset.format ? shownCellFormat(cell.dataset.format) : null;
+	return format ? { value, format } : { value };
+}
+
 export function blockHtml(texts) {
 	const rows = texts.map((row) => `<tr>${row.map((text) => `<td>${escapeHtml(text === "—" ? "" : text)}</td>`).join("")}</tr>`).join("");
 	return `<table>${rows}</table>`;
@@ -402,14 +415,25 @@ export function writePivotSelection(clipboardData) {
 	const cells = currentGrid();
 	const block = blockOf(selection.anchor, selection.focus);
 	const texts = [];
+	const matrix = [];
 	for (let row = block.top; row <= block.bottom; row += 1) {
 		const line = [];
-		for (let column = block.left; column <= block.right; column += 1) line.push(cellText(cells[row]?.[column]));
+		const copied = [];
+		for (let column = block.left; column <= block.right; column += 1) {
+			line.push(cellText(cells[row]?.[column]));
+			copied.push(copiedCell(cells[row]?.[column]));
+		}
 		texts.push(line);
+		matrix.push(copied);
 	}
-	event.clipboardData.setData("text/plain", blockText(texts));
+	const text = blockText(texts);
+	clipboardData.setData("text/plain", text);
 	// A table too, so a paste into a message or slides keeps its rows and columns.
-	event.clipboardData.setData("text/html", blockHtml(texts));
+	clipboardData.setData("text/html", blockHtml(texts));
+	// And the numbers themselves, for a paste into a sheet here.
+	const payload = JSON.stringify({ version: 1, startGlobalRow: 1, startColumn: 0, matrix });
+	clipboardData.setData(gridRangeClipboardType, payload);
+	rememberCopy(text, payload);
 	const count = (block.bottom - block.top + 1) * (block.right - block.left + 1);
 	showToast(`${number.format(count)} ${count === 1 ? "cell" : "cells"} copied from the pivot`);
 	return true;

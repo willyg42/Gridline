@@ -391,6 +391,14 @@ tags.
 - A date column refuses text typed over it ("Business date requires a date,
   such as 2026-10-27 or 10/27/2026"). It takes the usual typed forms, such as
   10/27/2026, Oct 27, 2026 or 27 Oct 2026, and keeps them as 2026-10-27.
+- Pivot cells copied into a worksheet paste as numbers with the format they
+  were shown in, so `=SUM` over them adds up. Before, a value shown in millions
+  ($503,214.9M) pasted as text and the sum was 0. Numbers in a blank sheet's
+  columns now line up on the right, as typed text stays on the left.
+- In the demo, a calculated column with LOOKUP no longer says the demo has
+  only one table, since SALES_TARGETS is there too. It says LOOKUP from
+  another table runs once you connect to Snowflake, and suggests XLOOKUP
+  over a blank sheet's range.
 - A pivot with a Top N or value filter heads its grand total **Total of all
   rows** in the grid and the Excel file. The email says it includes the rows
   the filter leaves out. The message used to call it Grand total under a
