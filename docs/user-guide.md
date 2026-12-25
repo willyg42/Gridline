@@ -742,6 +742,24 @@ starts it again.
   Every key must match, and the key columns together must be unique.
   A lookup table is meant to be a reference table of up to ten million rows. Lookups
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
+- **Whole-column functions.** A calculated column can read a column of the whole
+  table, as a formula in a spreadsheet's table reads a column by its name:
+  `=[Pay] / SUM([Pay])` is each row's share of the total, `=RANK([Pay])` its rank
+  (1 for the largest; `RANK([Pay], 1)` for the smallest first), `=PERCENTRANK([Pay])`
+  where it falls from 0 to 1, and `PERCENTILE([Pay], 0.9)`, `QUARTILE([Pay], 1)`,
+  `MEDIAN`, `AVERAGE` and `COUNT` the column's figures. `RANK([Pay], [Pay])` and the
+  dotted names (RANK.EQ, PERCENTRANK.INC, PERCENTILE.INC, QUARTILE.INC) are read the
+  same way. **WITHIN** works them out within each group of up to four columns:
+  `=WITHIN(RANK([Pay]), [Department])` ranks each row within its department, and
+  `=[Pay] / WITHIN(SUM([Pay]), [Department])` is its share of the department's
+  total. A blank value has no rank and is left out of the figures.
+  They read every row of the table, whatever the sheet's search and filters (as a
+  spreadsheet's formula counts the rows a filter hides), so filtering on a rank keeps
+  the rows ranked among all of them. Snowflake works each out as a window over the
+  table every time the sheet loads a page, so on a very large table Gridline asks
+  once before saving such a column. They read a table column, or a calculated column
+  with no text or number in its own formula. In the demo they cover all 1.2 billion
+  rows, but can't read the order ID.
 - **Time calculations.** With a date field grouped by day, week, month, quarter,
   year or a fiscal period last in Rows (or in Columns), a value's **Show values
   as** can be **Running total** (every period of the pivot up to this one),

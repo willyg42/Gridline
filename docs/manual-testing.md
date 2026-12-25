@@ -1533,6 +1533,10 @@ the owner and should be run on every release.
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
 2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.
 
+## Range kept after a sort; 11 px text floor
+
+1. Select E1:E5 and sort by a column from its menu: E1:E5 is still selected.
+2. Look over the toolbar, pivot panel, chart dock and status bar at 1400 px: no text is under 11 px, and the toolbar is one row.
 ## Monthly figures, ratio formats, restricted wording
 
 1. Open SALES_TARGETS and pivot by Month: Oct 2026 is not tagged partial (each row is dated the 1st).
@@ -1559,3 +1563,9 @@ the owner and should be run on every release.
 3. The header's Query time shows *Query ID …* with the full ID in its tooltip.
 4. Select two pivot values with different formats: the format box is empty and the status line says *Mixed formatting*.
 5. Open Scheduled exports on the *Pivot* tab, change File type to CSV and close; open it again: the name is the pivot's fields and File type is back to its default.
+## Whole-column functions in calculated columns
+
+1. On the demo's West sheet add a calculated column `=WITHIN(RANK([Transactions]), [Region])`: Gridline asks *Read the whole table?*, saying it reads every row whatever the search and filters. Continue: the column shows each row's rank within its region over all 1.2 billion rows (about 207,545,698 on the first rows).
+2. Add `=[Net sales] / WITHIN(SUM([Net sales]), [Region])` and `=PERCENTRANK([Net sales])`: both default to Percent.
+3. Type `=RANK([Net sales] * 2)`: saving says RANK reads a column of the table. Type `=RANK([Order ID])` on the demo: it says the demo can't rank the order ID.
+4. With a Snowflake connection, sort and filter on a rank column: the rank stays the one among every row of the table.

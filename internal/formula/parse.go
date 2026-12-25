@@ -225,7 +225,9 @@ func tokenizeCalculatedFormula(source string) ([]lexeme, error) {
 			start := index
 			for index < len(source) {
 				current := rune(source[index])
-				if !unicode.IsLetter(current) && !unicode.IsDigit(current) && source[index] != '_' {
+				// A dotted name (RANK.EQ) is one word when a letter or digit follows the dot.
+				dotted := source[index] == '.' && index+1 < len(source) && (unicode.IsLetter(rune(source[index+1])) || unicode.IsDigit(rune(source[index+1])))
+				if !unicode.IsLetter(current) && !unicode.IsDigit(current) && source[index] != '_' && !dotted {
 					break
 				}
 				index++
@@ -386,6 +388,9 @@ func (parser *parserState) parsePrimary() (*Node, error) {
 		}
 		if _, err := parser.consume("punctuation", ")"); err != nil {
 			return nil, err
+		}
+		if alias, found := dottedNames[name]; found {
+			name = alias
 		}
 		return &Node{Kind: "function", Value: name, Children: arguments}, nil
 	case "punctuation":
