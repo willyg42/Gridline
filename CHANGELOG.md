@@ -434,6 +434,9 @@ tags.
 
 ### Fixed
 
+- A pivot stopped with Cancel or Esc is listed in Query history as *Cancelled before it finished*.
+- A table that refreshes by itself says so beside its refresh time (*Refreshed 3:54 PM · 12 queries an hour*), not only in a tooltip and a toast.
+- The no-rows hint for a search reads *Clear the search box to see the rows again (Ctrl+K goes to it)*: Ctrl+K moves to the box, it does not clear it.
 - A calculated column that does arithmetic on a text column (`=[Target sales] / [Region]`) is no longer saved as valid with blank cells: Save stops on *Region is text, and / needs numbers*, with what to use instead. A date column still takes + and - (a date plus 7 days).
 - A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.
 - Selecting pivot cells of different values (sales and sales per order) shows their count and *No sum: the cells hold 2 different values* in the status bar, instead of adding them up.

@@ -1480,3 +1480,9 @@ the owner and should be run on every release.
 
 1. Pivot Restaurant by Sum of Net sales with a bar or line chart, then set the value's format to Millions: the axis reads *$6B … $0* and a tooltip *$4,439.3M*.
 2. Add Average of Net sales and select a cell of each value: the status bar reads *Count 2 · No sum: the cells hold 2 different values*. Cells of one value still show Sum, Average, Min and Max in its format.
+
+## Cancelled pivots, auto-refresh cost, Ctrl+K hint
+
+1. Build a pivot and press Esc while it builds: Query history lists it as *Cancelled before it finished*. Building it again adds a separate entry.
+2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
+3. Search for text no row has: the hint says Ctrl+K goes to the search box.

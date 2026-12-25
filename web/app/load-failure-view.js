@@ -6,7 +6,7 @@ export function loadFailureView(message, query = {}) {
 	const searching = Boolean(String(query.search || "").trim());
 	const filtering = (query.filters || []).length > 0;
 	let hint = "Try again. If it keeps failing, change the sort or filters and refresh.";
-	if (searching) hint = "Clear the search box (Ctrl+K) to see the rows again.";
+	if (searching) hint = "Clear the search box to see the rows again (Ctrl+K goes to it).";
 	else if (filtering) hint = "Try again, or remove the last filter you added.";
 	return { title: "These rows could not be loaded", detail, hint };
 }

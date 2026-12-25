@@ -10,6 +10,7 @@ import { activeConnectedTable } from "./workbook-access.js";
 import { persistWorkbook } from "./workbook-persistence.js";
 import { creditsFor, formatCredits } from "./freshness.js";
 import { showToast } from "./toast.js";
+import { renderConnectedTableHeader } from "./connected-table-header.js";
 
 export const refreshChoices = [0, 5, 15, 30, 60];
 
@@ -70,6 +71,7 @@ export function registerAutoRefreshEvents() {
 		if (!table) return;
 		table.autoRefreshMinutes = refreshChoices.includes(Number(elements.autoRefreshSelect.value)) ? Number(elements.autoRefreshSelect.value) : 0;
 		persistWorkbook();
+		renderConnectedTableHeader();
 		const note = costNow(table.autoRefreshMinutes);
 		elements.autoRefreshSelect.title = note || "Refresh automatically while this page is open. Each refresh runs a query on your warehouse.";
 		// Said once as it is chosen, so a recurring cost is never a surprise.
