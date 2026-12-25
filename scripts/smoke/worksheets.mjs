@@ -54,7 +54,7 @@ export async function run(page, baseUrl) {
 		await page.eval("sortColumn('Net sales')");
 		await page.until("/Net sales ↑/.test(sortLabel('Net sales')?.textContent || '')", "ascending sort");
 		await page.eval("sortColumn('Net sales')");
-		await page.until(`(() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > v[1] && v[1] > v[2]; })()`, "descending net sales on worksheet 1");
+		await page.until(`(() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > 40000 && v.every((x, i) => i === 0 || v[i - 1] >= x); })()`, "descending net sales on worksheet 1");
 
 		// A new worksheet starts clean, with its own page size.
 		await page.eval("$('addSheetButton').click(); true");
@@ -68,7 +68,7 @@ export async function run(page, baseUrl) {
 
 		// Back to worksheet 1: its filter, sort, and page size are intact.
 		await page.eval(`${tab("Worksheet 1")}.click(); true`);
-		await page.until(`$('filterChips').textContent.includes('Central') && $('pageSize').value === '250' && (() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > v[1]; })() && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')`, "worksheet 1 to come back exactly as it was");
+		await page.until(`$('filterChips').textContent.includes('Central') && $('pageSize').value === '250' && (() => { const v = ${netSalesColumn}; return v.length > 3 && v[0] > 40000 && v.every((x, i) => i === 0 || v[i - 1] >= x); })() && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')`, "worksheet 1 to come back exactly as it was");
 		assert(/Net sales ↓/.test(await page.eval("sortLabel('Net sales').textContent")), "worksheet 1 should still show its sort arrow");
 
 		// And worksheet 2 kept its own.
