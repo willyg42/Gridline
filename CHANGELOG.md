@@ -398,6 +398,8 @@ tags.
 
 ### Fixed
 
+- The fill handle no longer shows through the Filter and Columns panels,
+  the sticky headers or the loading veil.
 - Drilling into a pivot value on a sheet already filtered to it (Region
   West, say) shows "Region Equals West" once on the detail sheet, not twice.
 - A pivot always has an active cell when the keyboard is on it: after an
