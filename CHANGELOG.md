@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A pivot cut off at its cell limit (R10000, R10001… by label) offers **Show the 100 largest** in its banner: one click ranks its rows by the first value, with a total of all rows. Row ranking also offers Top/Bottom 100.
 - Pivot **Layout › Sort as one list**: with Tabular row labels and Subtotals off, rows sorted by a value are ranked together across their groups (every region-month, worst first), on screen and in a scheduled file.
 - A chart marks a period the data covers only in part, such as the current month: its name gets an asterisk, its bar or point is drawn pale with a dashed outline, and a note under the chart says which days it covers, so a short month is not read as a drop.
 - **Show values as** › **Rank largest to smallest, across all groups** (and smallest to largest) ranks each pivot row among every row at its level, not only within its group.

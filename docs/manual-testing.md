@@ -1415,3 +1415,9 @@ the owner and should be run on every release.
 2. Open another sheet of the same table (a pivot sheet included): the column is hidden and restricted there too.
 3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
 4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
+
+## A cut-off pivot offers its largest rows
+
+1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
+2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
+3. With a column field, a ranking already set, or no value, the button is not shown.

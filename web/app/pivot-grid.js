@@ -1,6 +1,7 @@
 // Draws a pivot result: row labels with collapse toggles and drill buttons,
 // one column per column value and measure, row and column totals, and a grand
 // total row. Double-clicking a cell shows the rows behind it.
+import { dimensionLabel } from "./field-keys.js";
 import { buildPivotMatrix, buildTimeSeries, measureIdentity, periodText, previousRows, showAsFraction, sortRowNodes, sortRowNodesByValue, timeKinds, varianceOf } from "./globals.js";
 import { elements } from "./elements.js";
 import { bracketsNegatives } from "./number-format-code.js";
@@ -55,6 +56,31 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 		actions.render();
 		return;
 	}
+	state.pivotResult = null;
+	actions.loadPivot();
+}
+
+// The most rows a ranking keeps (the warehouse's limit for one).
+export const largestRowsKept = 100;
+
+// largestOffer is the banner's offer when a pivot has more rows than it can
+// show: it was cut off where the cell limit fell, in label order, so it
+// offers the largest rows by the first value instead, as a Top N ranking.
+// Null when there is nothing to offer: it was not cut off, it already ranks
+// or filters its rows, or it has no value to rank by or column fields (whose
+// cells, not rows, fill the limit).
+export function largestOffer(pivot, result, columns) {
+	if (!result?.leaf?.truncated || pivot?.rowRule || !pivot?.rows?.length || pivot.columns?.length || !pivot.measures?.length) return null;
+	const measure = measureLabel(pivot.measures[0], columns);
+	return { text: `Show the ${largestRowsKept} largest`, title: `Keep the ${largestRowsKept} ${dimensionLabel(columns, pivot.rows[0])} rows with the largest ${measure}, and a total of all rows, instead of the first rows by label` };
+}
+
+// keepLargestRows takes the offer: the pivot keeps its largest rows.
+export function keepLargestRows() {
+	if (!largestOffer(state.pivot, state.pivotResult, state.availableColumns)) return;
+	state.pivot = { ...state.pivot, rowRule: { measureIndex: 0, direction: "desc", limit: largestRowsKept, operator: "", value: 0, field: state.pivot.rows[0] } };
+	if (state.pivotDraft) state.pivotDraft.rowRule = { ...state.pivot.rowRule };
+	actions.persistWorkbook();
 	state.pivotResult = null;
 	actions.loadPivot();
 }
@@ -839,6 +865,11 @@ function finishPivotGrid(fragment, header, bodyRows, matrix) {
 	renderPivotSelection();
 	selectFirstCellIfFocused();
 	elements.pivotBanner.hidden = false;
+	const offer = largestOffer(state.pivot, state.pivotResult, state.availableColumns);
+	if (elements.pivotLargest) {
+		elements.pivotLargest.hidden = !offer;
+		if (offer) Object.assign(elements.pivotLargest, { textContent: offer.text, title: offer.title });
+	}
 	elements.pivotBannerText.textContent = pivotBannerText({ rowFields: matrix.rowFields, columnFields: matrix.columnFields, pivot: state.pivot, result: state.pivotResult, empty: !matrix.rows.length }, state.availableColumns, (value) => number.format(value));
 	const followed = followedWorksheetName();
 	if (followed) elements.pivotBannerText.textContent += ` · ${followNote(followed)}`;
