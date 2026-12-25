@@ -455,7 +455,8 @@ function candidateCombos() {
 	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "F6"].map((name) => `Shift+${name}`);
 	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
 	const functionKeys = Array.from({ length: 12 }, (_, index) => `Ctrl+F${index + 1}`);
-	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`), ...functionKeys];
+	const pages = ["Ctrl+PageUp", "Ctrl+PageDown", "Ctrl+Shift+PageUp", "Ctrl+Shift+PageDown"];
+	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`), ...functionKeys, ...pages];
 }
 
 function pressFor(combo) {

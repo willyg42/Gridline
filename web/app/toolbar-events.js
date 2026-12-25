@@ -37,6 +37,7 @@ import { registerCellNotes } from "./cell-notes.js";
 import { registerPasteSpecial } from "./paste-special.js";
 import { registerValidation } from "./validation.js";
 import { registerGoToSpecial } from "./go-to-special.js";
+import { sheetStep } from "./sheet-tab-keys.js";
 
 let searchTimer;
 
@@ -260,6 +261,13 @@ export function onDocumentKeydown(event) {
 	if (plainChord && event.key === "F3") {
 		event.preventDefault();
 		showNameManager();
+	}
+	// Ctrl+Page Down and Up open the next and the previous worksheet; typing
+	// in a field or a dialog keeps the keys for itself.
+	const sheetMove = sheetStep(event);
+	if (sheetMove && !event.target?.closest?.("input, textarea, select, dialog")) {
+		event.preventDefault();
+		actions.openAdjacentSheet(sheetMove);
 	}
 	// F6 and Shift+F6 go between the toolbar, formula bar, grid, side panel,
 	// sheet tabs and status bar.

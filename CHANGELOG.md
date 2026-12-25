@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- **Keyboard worksheet tabs.** Ctrl+Page Down and Ctrl+Page Up (with Shift
+  where the browser keeps them) open the next and previous worksheet, and the
+  palette has Next and Previous worksheet. The tabs are a tab list for screen
+  readers: one Tab stop, arrows, Home and End to move, Enter to open. The
+  browser's title names the open worksheet.
 - **Show the rest as Other** for a pivot's Top N or value filter. One Other
   row adds up the rows left out, so the rows shown and Other make the grand
   total. The pivot's chart draws Other as its last bar or slice, and an Excel
@@ -398,6 +403,15 @@ tags.
 - A pivot always has an active cell when the keyboard is on it: after an
   Update, or on arriving at the grid, the top-left cell is picked, so a screen
   reader hears where it is and the name box is not blank.
+- Focused text fields (the formula bar, filter, search and dialog fields)
+  show the same clear 2px ring as buttons, not only a faint glow, and a
+  focused chart point grows.
+- The status bar no longer shows the last worksheet's Sum on a new or
+  switched-to sheet before it draws its own selection. Picked pivot values
+  shown in different ways (sales beside a ratio) are summed in the active
+  cell's format, as a spreadsheet's status bar does.
+- A recently run palette command no longer outranks a better match:
+  "Columns" finds the Columns panel even right after Unfreeze columns ran.
 - A button that can't act now looks it, faded with its reason as the
   tooltip. Copy SQL, for one, looked ready when no SQL had run.
 - A few rows of a billion read "<0.1% of table", never "0% of table".
