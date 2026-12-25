@@ -40,6 +40,11 @@ func TestWholePeriodsKeepTheWholeWeeksMonthsQuartersOrYearsOfTheData(t *testing.
 	if none := WholePeriodsOf([]string{"business_date@year"}, []DateSpan{span}); !none.None || none.Period != "year" {
 		t.Fatalf("no whole year: %#v", none)
 	}
+	// With no whole year, every year of the data is partial, so none is
+	// called the latest complete one.
+	if none := WholePeriodsOf([]string{"business_date@year"}, []DateSpan{span}); !none.Partial("business_date@year", "2026-01-01") || !none.Partial("business_date@year", "2025-01-01") {
+		t.Fatalf("with no whole year each year is partial: %#v", none)
+	}
 	if days := WholePeriodsOf([]string{"region", "business_date@day"}, []DateSpan{span}); len(days.Filters()) != 0 || days.None {
 		t.Fatalf("a day is always whole: %#v", days)
 	}

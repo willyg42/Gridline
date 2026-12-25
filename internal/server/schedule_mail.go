@@ -67,7 +67,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
 	fmt.Fprintf(&text, "%s: %s rows from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), scheduleSource(schedule), schedule.Connection)
 	for _, headline := range run.Headlines {
-		text.WriteString(headlineText(headline.laid, headline.sheet))
+		text.WriteString(headlineText(headline.laid, headline.sheet, headline.filtered))
 	}
 	info, err := os.Stat(path)
 	switch {
@@ -101,22 +101,55 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	return emailedText(schedule.EmailTo)
 }
 
-// sheetHeadline is a laid-out pivot a run wrote, and its sheet's name in a
-// pack (empty for a file of one sheet).
+// sheetHeadline is what a run wrote, for the message: its sheet's name in a
+// pack (empty for a file of one sheet), the laid-out pivot when it is one,
+// and the search and filters it was read with, so a total in the message is
+// not taken for the whole table's.
 type sheetHeadline struct {
-	sheet string
-	laid  *model.SliceExportStream
+	sheet    string
+	laid     *model.SliceExportStream
+	filtered string
+}
+
+// filteredText is the search and filters an export reads with, as one line
+// of a message ("Filtered: Region equals West"), or empty with none. It
+// names them as the file's Provenance sheet does.
+func filteredText(ticket model.ExportTicket) string {
+	search, filters := ticket.Spec.Search, ticket.Spec.Filters
+	if ticket.Pivot != nil {
+		search = ticket.Pivot.Search
+		filters = append(append([]model.Filter{}, ticket.Pivot.Filters...), ticket.Pivot.PivotFilters...)
+	}
+	var parts []string
+	for _, line := range searchAndFilterLines(ticket.Labels, search, filters) {
+		switch {
+		case line[0] == "Search" && line[1] != "none":
+			parts = append(parts, "search \""+mailLine(line[1])+"\"")
+		case strings.HasPrefix(line[0], "Filter "):
+			parts = append(parts, mailLine(line[1]))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Filtered: " + strings.Join(parts, "; ")
 }
 
 // headlineText is the numbers a reader opens the file for, readable in the
 // message: the latest whole period first, when the pivot runs across
 // periods, then the grand total, which says what partial periods it holds.
 // In a pack each block is named for its sheet.
-func headlineText(laid *model.SliceExportStream, sheet string) string {
-	if laid == nil || len(laid.Headline) == 0 {
-		return ""
-	}
+func headlineText(laid *model.SliceExportStream, sheet, filtered string) string {
 	var text strings.Builder
+	if filtered != "" {
+		if sheet != "" {
+			filtered = mailLine(sheet) + " · " + filtered
+		}
+		text.WriteString(model.PlainName(filtered) + "\n")
+	}
+	if laid == nil || len(laid.Headline) == 0 {
+		return text.String()
+	}
 	block := func(title string, items []model.ExportHeadline) {
 		if sheet != "" {
 			title = mailLine(sheet) + " · " + title

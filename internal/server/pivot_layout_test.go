@@ -427,14 +427,14 @@ func TestAPivotAcrossMonthsHeadlinesTheLatestMonthAndNamesItsRun(t *testing.T) {
 		return grand
 	}, 1)
 	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n"
-	if got := headlineText(laid, ""); got != want {
+	if got := headlineText(laid, "", ""); got != want {
 		t.Errorf("the latest month first, then the run's total:\n got %q\nwant %q", got, want)
 	}
-	if got := headlineText(laid, "Attainment"); !strings.Contains(got, "\nAttainment · Sep 2026, the latest complete period\n") || !strings.Contains(got, "\nAttainment · Grand total, Aug 2026 – Sep 2026\n") {
+	if got := headlineText(laid, "Attainment", ""); !strings.Contains(got, "\nAttainment · Sep 2026, the latest complete period\n") || !strings.Contains(got, "\nAttainment · Grand total, Aug 2026 – Sep 2026\n") {
 		t.Errorf("a pack's sheet names its blocks: %q", got)
 	}
 	laid.Partial = []string{"Oct 2026"}
-	if got := headlineText(laid, ""); !strings.Contains(got, "Grand total, Aug 2026 – Sep 2026 (only part of Oct 2026)") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "Grand total, Aug 2026 – Sep 2026 (only part of Oct 2026)") {
 		t.Errorf("a total with a partial month says so: %q", got)
 	}
 }
@@ -473,7 +473,7 @@ func TestMonthsDownTheRowsHeadlineTheLatestMonthToo(t *testing.T) {
 		return grand
 	}, 1)
 	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n"
-	if got := headlineText(laid, ""); got != want {
+	if got := headlineText(laid, "", ""); got != want {
 		t.Errorf("months down the rows, sorted any way:\n got %q\nwant %q", got, want)
 	}
 
@@ -491,7 +491,7 @@ func TestMonthsDownTheRowsHeadlineTheLatestMonthToo(t *testing.T) {
 		}
 		return grand
 	}, 1)
-	if got := headlineText(laid, ""); got != "\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n" {
+	if got := headlineText(laid, "", ""); got != "\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n" {
 		t.Errorf("Region then Month names the run alone: %q", got)
 	}
 }
@@ -572,7 +572,7 @@ func TestTheLatestMonthNamesItsLowestRegionByAttainment(t *testing.T) {
 		}
 		return grand
 	}, 2)
-	if got := headlineText(laid, ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Lowest Region: West, Attainment 96.0%\n") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Lowest Region: West, Attainment 96.0%\n") {
 		t.Errorf("the lowest region by attainment in the latest month: %q", got)
 	}
 	columns[3].Header = "Sum of Net sales (% of Sum of Target sales)"
@@ -593,7 +593,7 @@ func TestAWarehouseLabelIsOnePlainLineInTheMessage(t *testing.T) {
 	}
 	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Period: "Sep 2026", PeriodHeadline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}},
 		Lowest: &model.ExportLowest{Field: "Region", Label: "West\nBcc: x", Item: model.ExportHeadline{Column: model.ExportColumn{Header: "Attainment", Type: "number", Format: "0.0%"}, Value: 0.962}, Mark: "U"}}
-	if got := headlineText(laid, ""); !strings.Contains(got, "  Lowest Region: West Bcc: x, Attainment 96.2% U\n") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "  Lowest Region: West Bcc: x, Attainment 96.2% U\n") {
 		t.Errorf("the lowest region on one line, with its mark: %q", got)
 	}
 }
@@ -609,7 +609,7 @@ func TestASortedChartRanksByEachRowsTotal(t *testing.T) {
 
 func TestALongHeadingIsNotCutShort(t *testing.T) {
 	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Periods: "Q4 2025 – Q4 2026", Partial: []string{"Q4 2025", "Q4 2026"}}
-	if got := headlineText(laid, "Quarterly attainment"); !strings.Contains(got, "\nQuarterly attainment · Grand total, Q4 2025 – Q4 2026 (only part of Q4 2025 and Q4 2026)\n") {
+	if got := headlineText(laid, "Quarterly attainment", ""); !strings.Contains(got, "\nQuarterly attainment · Grand total, Q4 2025 – Q4 2026 (only part of Q4 2025 and Q4 2026)\n") {
 		t.Errorf("the whole heading, past 80 characters: %q", got)
 	}
 }
@@ -670,8 +670,8 @@ func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
 	if !near(all[5], -10.0/300) {
 		t.Errorf("the grand total row too: %v", all)
 	}
-	if !strings.Contains(headlineText(laid, ""), "Sep 2026, the latest complete period") || !strings.Contains(headlineText(laid, ""), "-3.3%") {
-		t.Errorf("the email reads the change, not the sales again: %q", headlineText(laid, ""))
+	if !strings.Contains(headlineText(laid, "", ""), "Sep 2026, the latest complete period") || !strings.Contains(headlineText(laid, "", ""), "-3.3%") {
+		t.Errorf("the email reads the change, not the sales again: %q", headlineText(laid, "", ""))
 	}
 }
 
@@ -782,7 +782,7 @@ func TestASharePivotWritesSharesNeverTheAmounts(t *testing.T) {
 			}
 		}
 	}
-	if got := headlineText(laid, ""); strings.Contains(got, "100.0") == false && strings.Contains(got, "$") {
+	if got := headlineText(laid, "", ""); strings.Contains(got, "100.0") == false && strings.Contains(got, "$") {
 		t.Errorf("the email names no amount: %q", got)
 	}
 }
@@ -800,5 +800,19 @@ func TestALineFileLeavesOutAShare(t *testing.T) {
 	options := model.PivotExportOptions{Values: []model.PivotExportValue{{Measure: 0, Kind: "percentOfRow", CompareTo: 3, Flag: &model.PivotExportFlag{Direction: "higher"}}}}
 	if err := model.ValidatePivotExportOptions(&options, 1); err != nil || options.Values[0].CompareTo != 0 || options.Values[0].Flag != nil {
 		t.Errorf("a share is accepted, of itself and unmarked: %v %+v", err, options.Values[0])
+	}
+}
+
+func TestFilteredTextNamesTheSearchAndFiltersOfTheMessage(t *testing.T) {
+	labels := map[string]string{"region": "Region"}
+	pivot := &model.PivotSpec{Search: "grill", Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}}}
+	if got, want := filteredText(model.ExportTicket{Pivot: pivot, Labels: labels}), `Filtered: search "grill"; Region equals West`; got != want {
+		t.Fatalf("filtered = %q, want %q", got, want)
+	}
+	if got := filteredText(model.ExportTicket{Spec: model.QuerySpec{Source: "S"}}); got != "" {
+		t.Fatalf("no filters = %q, want nothing", got)
+	}
+	if got := headlineText(nil, "West pivot", "Filtered: Region equals West"); got != "West pivot · Filtered: Region equals West\n" {
+		t.Fatalf("filters without a pivot headline = %q", got)
 	}
 }

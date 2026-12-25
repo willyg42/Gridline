@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A scheduled file's email says what it was filtered by, in one line
+  ("Filtered: Region equals West"), and no longer calls a partial period
+  "the latest complete period" when the data holds no whole one (a pivot
+  by year over Jan 2025 – Oct 2026): every such period is marked partial,
+  in the Excel file too.
 - A calculated column Snowflake cannot work out is not added: the sheet
   is put back and reads its rows again, and the column's dialog opens with
   what was typed and why it failed. Before, the column was saved and the
