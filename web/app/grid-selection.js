@@ -15,7 +15,9 @@ import { formatForCell, formulaForCell, getCellValue, hiddenColumnReason } from 
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { wholeColumnTotals } from "./column-totals.js";
-import { totalsColumns, totalsParts } from "./column-totals-model.js";import { pointAtActiveCell } from "./grid-a11y.js";
+import { totalsColumns, totalsParts } from "./column-totals-model.js";
+import { overlayKeysOfColumn } from "./calculated-column-model.js";
+import { pointAtActiveCell } from "./grid-a11y.js";
 import { nameForSelection } from "./name-manager.js";
 import { renderProtection } from "./protection.js";
 
@@ -329,7 +331,7 @@ export function renderSelectionSummary(bounds) {
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary()) : null;
 	if (whole?.status === "ready") {
 		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
-		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single)).join("  ·  ");
+		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), null, typedIn(columns)).join("  ·  ");
 		renderColumnStatsButton();
 		return;
 	}
@@ -369,6 +371,14 @@ export function renderSelectionSummary(bounds) {
 	renderColumnStatsButton();
 }
 
+// typedIn counts the values and formulas typed over cells of these columns
+// on this sheet, which a Snowflake total does not hold.
+function typedIn(columnKeys) {
+	let count = 0;
+	for (const key of columnKeys) count += overlayKeysOfColumn(state.values || {}, key).length + overlayKeysOfColumn(state.formulas || {}, key).length;
+	return count;
+}
+
 // renderSpanSummary sums a selection that runs past the loaded rows over the
 // rows it covers, in Snowflake. Returns false where that cannot be asked, so
 // the loaded rows are summed instead, and say so.
@@ -378,7 +388,7 @@ function renderSpanSummary(bounds) {
 	const whole = columns ? wholeColumnTotals(columns, () => renderSelectionSummary(), { rows: { from: span.from, to: span.to } }) : null;
 	if (whole?.status === "ready") {
 		const single = bounds.startColumn === bounds.endColumn ? { column: state.page.columns[bounds.startColumn], cellFormat: null } : null;
-		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), span).join("  ·  ");
+		elements.selectionSummary.textContent = totalsParts(whole.totals, (value) => number.format(value), summaryFormatter(single), span, typedIn(columns)).join("  ·  ");
 		renderColumnStatsButton();
 		return true;
 	}
