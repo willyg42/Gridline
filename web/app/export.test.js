@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ exportChart, exportDefinition, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
+const [{ exportChart, exportDefinition, withFormulasLeftOut, exportHeading, exportLayout, exportRecordFileName, exportRecordText, exportSavedText, exportStartedText, pivotExportDefinition }] = await loadBrowserModules(["./export.js"]);
 
 test("with a pivot showing, the export asks for every pivot cell and says so", () => {
 	const pivot = { source: "S", rows: ["region"], columns: [], measures: [{ function: "count" }], limit: 500 };
@@ -86,4 +86,15 @@ test("an Excel file of a pivot draws the chart shown with it, by the value's col
 	const chart = { type: "pie", title: "Orders", measureIndex: 0 };
 	assert.deepEqual(pivotExportDefinition(pivot, "S", "xlsx", shown, [], null, chart).pivotOptions.chart, { type: "pie", value: 0, title: "Orders" });
 	assert.equal(pivotExportDefinition(pivot, "S", "csv", shown, [], null, chart).pivotOptions?.chart, undefined, "a CSV has no chart");
+});
+
+test("a file's record leaves out formulas built from a restricted column", () => {
+	const band = { key: "band", name: "Pay band", expression: "IF([net_sales] > 90000, \"High\", \"Low\")" };
+	const other = { key: "margin", name: "Margin", expression: "[gross] - [cost]" };
+	const view = withFormulasLeftOut({ source: "S", calculatedColumns: [band, other] }, new Set(["band"]));
+	assert.deepEqual(view.calculatedColumns.map((column) => column.formulaLeftOut === true), [true, false]);
+	const pivot = withFormulasLeftOut({ pivot: { source: "S", calculatedColumns: [band] } }, new Set(["band"]));
+	assert.equal(pivot.pivot.calculatedColumns[0].formulaLeftOut, true);
+	const plain = { source: "S", calculatedColumns: [band] };
+	assert.equal(withFormulasLeftOut(plain, new Set()), plain, "nothing restricted, nothing changed");
 });

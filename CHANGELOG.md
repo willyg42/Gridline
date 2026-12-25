@@ -433,6 +433,7 @@ tags.
 
 ### Fixed
 
+- A file's Provenance no longer prints the formula of a calculated column built from a restricted column (a pay band's `[NET_SALES]` cut-offs); it names the column with *Formula left out: built from a restricted column*.
 - In Scheduled exports, confirming one schedule's delete no longer cancels another's pending Delete schedule / Keep, and the list refreshing no longer drops addresses being typed under **Email…**. A run emailed to the people its row already names says *emailed*, not their addresses again.
 - An Excel file of a pivot sorted by a value, with Subtotals off, lists its groups (regions, say) in the order on screen, ranked by their totals, instead of by name. Ranked by row totals, it also reads the total column it ranks by when that column is not written.
 - A sheet that shows a pivot no longer sorts the whole table for the rows hidden under it: they are read in the table's own order, and read again in the sheet's sort when the pivot is removed. Its footer says "Pivot not built" (or "Building the pivot…") rather than the page of rows it is not showing.

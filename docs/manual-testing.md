@@ -1451,3 +1451,9 @@ the owner and should be run on every release.
 1. With two schedules, choose **Delete** on both, so each asks *Delete schedule / Keep*.
 2. Confirm the first: it goes, and the second still asks. **Keep** puts it back with focus on its Delete.
 3. On an emailed schedule, after Run now the line ends *emailed*, and *Emails …* names the people once.
+
+## A restricted column's formulas stay out of the file
+
+1. Add a calculated column `=IF([Net sales] > 1000, "High", "Low")`, then restrict Net sales.
+2. Export the view (or a pivot by the new column) as Excel: the Provenance sheet names the calculated column with *Formula left out: built from a restricted column*, and no formula mentions Net sales.
+3. Lift the restriction and export again: the formula is back.

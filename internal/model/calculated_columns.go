@@ -23,6 +23,10 @@ type CalculatedColumnSpec struct {
 	// Ranges holds the values of the blank-sheet ranges the formula reads,
 	// keyed by formula.RangeKey, such as "quotas!A2:A20".
 	Ranges map[string][]any `json:"ranges,omitempty"`
+	// FormulaLeftOut keeps the formula out of a file's record: the column is
+	// built from a column the workbook restricts, such as pay, and its
+	// formula would show how (its cut-offs). The browser sets it on exports.
+	FormulaLeftOut bool `json:"formulaLeftOut,omitempty"`
 }
 
 // validateSheetRanges checks a calculated column's sheet ranges are small
