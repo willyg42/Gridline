@@ -1386,3 +1386,9 @@ the owner and should be run on every release.
 1. On the demo table, pivot by Business date grouped by Month with Sum of Net sales, and add a bar or line chart.
 2. The first and last months (Oct 2025 and Oct 2026) are named with an asterisk, drawn pale with a dashed outline, and the note under the chart says which days each covers.
 3. Hover a pale bar: its tooltip ends with the same note. Whole months are drawn as before.
+
+## Focus after deleting and closing
+
+1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
+2. Make two schedules, delete the first (Delete, then Delete schedule): focus is on the remaining schedule's first button. Delete it: focus is on the schedule Name field.
+3. In Email settings, choose Remove: focus is on the Mail server field.
