@@ -136,6 +136,7 @@ export const elements = {
 	goToDialog: document.querySelector("#goToDialog"),
 	goToForm: document.querySelector("#goToForm"),
 	goToInput: document.querySelector("#goToInput"),
+	goToColumns: document.querySelector("#goToColumns"),
 	goToHint: document.querySelector("#goToHint"),
 	cancelGoTo: document.querySelector("#cancelGoToButton"),
 	definedNameOptions: document.querySelector("#definedNameOptions"),

@@ -9,7 +9,8 @@ import { onClosed } from "./dialog-close.js";
 import { showToast } from "./toast.js";
 import { isUnavailable, unavailableReason } from "./availability.js";
 import { commands, isPaletteKey, rankCommands, shortcutText, withRecent } from "./commands.js";
-import { showGoToDialog } from "./navigation.js";
+import { goToReference, showGoToDialog } from "./navigation.js";
+import { columnIndexToLetters, columnMatches } from "./globals.js";
 import { showNameManager } from "./name-manager.js";
 import { openNoteEditor, openNoteList } from "./cell-notes.js";
 import { openPasteSpecial } from "./paste-special.js";
@@ -138,6 +139,8 @@ function render() {
 	const list = elements.commandList;
 	list.replaceChildren();
 	shown = rankCommands(elements.commandSearch.value, commands.filter(offered), readRecent());
+	// Typing a column's name offers going to it, after the commands it matches.
+	shown = [...shown, ...columnCommands(elements.commandSearch.value)];
 	active = Math.min(active, Math.max(0, shown.length - 1));
 	shown.forEach((command, index) => {
 		const item = document.createElement("li");
@@ -185,6 +188,18 @@ function render() {
 	else elements.commandSearch.removeAttribute("aria-activedescendant");
 }
 
+// columnCommands go to the visible columns whose names match the search, at
+// most five, in the current row.
+export function columnCommands(query, columns = state.page?.columns || [], pivotShown = Boolean(state.pivotResult)) {
+	if (pivotShown || String(query || "").trim().length < 2) return [];
+	return columnMatches(query, columns.map((column) => column.label || column.key)).slice(0, 5).map((index) => ({
+		id: `column-${index}`,
+		name: `Go to column ${columns[index].label || columns[index].key}`,
+		group: `Column ${columnIndexToLetters(index)}`,
+		letter: columnIndexToLetters(index),
+	}));
+}
+
 function select(index) {
 	const items = elements.commandList.children;
 	if (!items.length) return;
@@ -218,6 +233,12 @@ function run(index = active) {
 	close();
 	if (reason) {
 		showToast(reason);
+		return;
+	}
+	// The column's letter in the current row, so a heading that reads like a
+	// cell (Q1) still goes to its column.
+	if (command.letter) {
+		goToReference(`${command.letter}${state.pageRowNumbers?.[state.selection?.focusRow] || 1}`).catch((error) => showToast(error.message));
 		return;
 	}
 	rememberRecent(command.id);

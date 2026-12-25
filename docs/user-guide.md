@@ -186,7 +186,9 @@ the source table.
 The name box takes a row number, a cell such as `B1000001`, a range such as
 `A1000248:C1000255`, a defined name (see Editing and formulas), or a
 column's name such as `Net sales`, which goes to that column in the current
-row. A range
+row. The start of a name, or of one of its words, is enough (`transac` for
+Transactions); Go To suggests the names as you type, and the command palette
+lists *Go to column …* for the columns what you type matches. A range
 longer than the grid can hold, such as `E2:E5000000`, is selected as with
 Ctrl+Shift+Down, and the summary under the grid totals it. Ctrl/Cmd+G opens Go To. Gridline fetches only the rows
 around the destination. Very deep jumps can take longer, and Back and Forward
