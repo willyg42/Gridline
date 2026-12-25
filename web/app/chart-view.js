@@ -796,3 +796,11 @@ export const dialogOptions = (type) => ({ legendDisabled: type === "kpi", labels
 
 // clampedMeasureIndex keeps a saved value choice inside the pivot's current values.
 export const clampedMeasureIndex = (index, measureCount) => Math.min(index || 0, Math.max(0, measureCount - 1));
+
+// donutCentreTitle says what the donut's centre adds up: the slices shown,
+// and the grand total when the slices are only part of it.
+export function donutCentreTitle(sum, grandTotal, measure) {
+	const shown = `Total of the slices shown: ${chartValueText(sum, measure)}`;
+	if (!Number.isFinite(grandTotal) || Math.abs(grandTotal - sum) <= Math.abs(grandTotal) * 1e-9) return shown;
+	return `${shown} · Grand total of every row: ${chartValueText(grandTotal, measure)}`;
+}

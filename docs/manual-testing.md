@@ -1255,3 +1255,10 @@ the owner and should be run on every release.
   worksheet and press Enter: focus is on the grid. Open the filter panel,
   set a filter and press Enter on Apply: focus is back on the grid, and an
   arrow key moves the selection.
+
+## Donut centre
+
+- Pivot Restaurant by Sum of Net sales, keep the top 10, and add a Donut
+  chart: the centre shows the ten slices' total (about $43.9B on the demo,
+  not $36.8T), and its tooltip reads "Total of the slices shown: … · Grand
+  total of every row: …".

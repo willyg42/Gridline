@@ -369,6 +369,9 @@ tags.
 
 ### Fixed
 
+- A donut's centre is the total of the slices it draws, so a donut of a
+  top 10 no longer shows the grand total of every row in the middle of ten
+  slices; hovering the centre gives both.
 - A scheduled file's email says what it was filtered by, in one line
   ("Filtered: Region equals West"), and no longer calls a partial period
   "the latest complete period" when the data holds no whole one (a pivot

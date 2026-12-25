@@ -8,7 +8,7 @@ import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
 import {
-	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
+	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
 	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
 } from "./chart-view.js";
@@ -222,8 +222,14 @@ function renderPieChart(body, chart, data, title) {
 		}
 	}
 	if (layout.inner) {
+		// The centre is the whole of the ring: the slices drawn. With a top 10
+		// or a cut list that is less than the pivot's grand total, which the
+		// centre's tooltip gives.
 		const total = svgElement("text", { x: layout.cx, y: layout.cy + 5, "text-anchor": "middle", class: "chart-donut-total" });
-		total.textContent = chartValueText(data.total ?? layout.sum, data.measure, true);
+		total.textContent = chartValueText(layout.sum, data.measure, true);
+		const caption = svgElement("title");
+		caption.textContent = donutCentreTitle(layout.sum, data.total, data.measure);
+		total.append(caption);
 		svg.append(total);
 	}
 	body.append(svg);
