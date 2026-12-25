@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A scheduled email of a pivot cut by a Top N or value filter, with one row field and no column fields, lists the rows it shows and their values in the message (up to 25, then how many more are in the file).
 - **Point mode for formulas.** While a formula is typed, after `=`, an
   operator, `(` or a comma, the arrow keys pick a cell and write its reference
   (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
