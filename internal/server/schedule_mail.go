@@ -245,6 +245,26 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		title += " (only part of " + strings.Join(laid.Partial, " and ") + ")"
 	}
 	block(title, laid.Headline)
+	if len(laid.Kept) > 0 {
+		// The rows a filter keeps are often the point of the report (the
+		// regions under target), so they are listed, not only attached.
+		shown := len(laid.Kept) + laid.KeptMore
+		heading := fmt.Sprintf("The %d %s the pivot shows", shown, rowsWord(int64(shown)))
+		if sheet != "" {
+			heading = mailLine(sheet) + " · " + heading
+		}
+		text.WriteString("\n" + model.PlainName(heading) + "\n")
+		for _, row := range laid.Kept {
+			values := make([]string, 0, len(row.Items))
+			for _, item := range row.Items {
+				values = append(values, mailLine(headlineName(item.Column))+" "+headlineValue(item))
+			}
+			fmt.Fprintf(&text, "  %s: %s\n", mailLine(row.Label), strings.Join(values, " · "))
+		}
+		if laid.KeptMore > 0 {
+			fmt.Fprintf(&text, "  and %d more, in the file\n", laid.KeptMore)
+		}
+	}
 	return text.String()
 }
 

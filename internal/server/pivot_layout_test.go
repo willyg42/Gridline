@@ -721,6 +721,13 @@ func TestAValueFilterOnAComparisonKeepsOnlyItsRowsInTheFile(t *testing.T) {
 	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out") {
 		t.Errorf("the message says so too: %q", text)
 	}
+	// The row the filter keeps is listed in the message, with its values.
+	if len(laid.Kept) != 1 || laid.Kept[0].Label != "East" || len(laid.Kept[0].Items) != 2 {
+		t.Fatalf("East is the row kept: %+v", laid.Kept)
+	}
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "\nThe 1 row the pivot shows\n  East: Sum of Net sales $96.00 · Var % -4.0%\n") {
+		t.Errorf("the message lists it: %q", text)
+	}
 	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 1, Direction: "desc", Limit: 2}
 	laid = buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
 		if depth == 1 {

@@ -21,6 +21,7 @@ import {
 import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
 import { groupColumns, hiddenAfter, inLayoutOrder, levelsOf, outlineMarks, ungroupColumns, withCollapsed, withLevel, withMovedColumn, withShown } from "./column-groups.js";
 import { relabelWorksheetFormulas } from "./cell-values.js";
+import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
 
 const availableKeys = () => state.availableColumns.map((column) => column.key);
 
@@ -29,6 +30,7 @@ const availableKeys = () => state.availableColumns.map((column) => column.key);
 function assignLayout(layout) {
 	Object.assign(state.columnLayout, layout);
 	if (!layout.groups) delete state.columnLayout.groups;
+	if (!layout.restricted) delete state.columnLayout.restricted;
 }
 
 // normalizeColumnLayout reconciles the saved layout with the columns the source
@@ -168,6 +170,8 @@ export function renderColumnPanel() {
 	const metadata = new Map(state.availableColumns.map((column) => [column.key, column]));
 	const hidden = new Set(state.columnLayout.hidden);
 	const pinned = new Set(state.columnLayout.pinned);
+	const restricted = restrictedKeys(state.columnLayout);
+	const derived = new Set(derivedFromRestricted(state.calculatedColumns, state.columnLayout).map((column) => column.key));
 	elements.columnList.replaceChildren();
 	state.columnLayout.order.forEach((key) => {
 		const column = metadata.get(key);
@@ -202,13 +206,32 @@ export function renderColumnPanel() {
 		checkbox.setAttribute("aria-label", `Show ${column.label}`);
 		checkbox.addEventListener("click", (event) => event.stopPropagation());
 		checkbox.addEventListener("change", () => toggleColumnVisibility(key, checkbox.checked));
+		if (restricted.has(key)) {
+			checkbox.disabled = true;
+			checkbox.title = `${column.label} is restricted. Lift the restriction to show it.`;
+		}
 		const details = document.createElement("div");
 		details.className = "column-list-details";
 		const label = document.createElement("strong");
 		label.textContent = column.label;
 		const type = document.createElement("span");
-		type.textContent = column.calculated ? `calculated · ${column.type}` : column.type;
+		type.textContent = [column.calculated ? "calculated" : "", restricted.has(key) ? "restricted" : "", column.type, derived.has(key) ? "built from a restricted column" : ""].filter(Boolean).join(" · ");
 		details.append(label, type);
+		if (restricted.has(key)) {
+			const lift = document.createElement("button");
+			lift.type = "button";
+			lift.className = "column-pin-button";
+			lift.textContent = "Lift";
+			lift.title = `Lift the restriction on ${column.label}`;
+			lift.setAttribute("aria-label", lift.title);
+			lift.addEventListener("click", (event) => {
+				event.stopPropagation();
+				actions.askToRestrict(key);
+			});
+			item.append(handle, checkbox, details, lift);
+			elements.columnList.append(item);
+			return;
+		}
 		const pin = document.createElement("button");
 		pin.type = "button";
 		pin.className = "column-pin-button";
@@ -471,7 +494,8 @@ export function unfreezeColumns() {
 // which columns are shown needs the rows read again; anything else is local.
 export function restoreColumnLayout(snapshot) {
 	const hiddenBefore = JSON.stringify([...state.columnLayout.hidden].sort());
-	const restored = normalizeLayout(layoutSnapshot(snapshot), availableKeys(), maximumPinnedColumns);
+	// A restriction is not undone with the layout: restricted columns stay hidden.
+	const restored = normalizeLayout({ ...layoutSnapshot(snapshot), restricted: state.columnLayout.restricted }, availableKeys(), maximumPinnedColumns);
 	const reload = JSON.stringify([...restored.hidden].sort()) !== hiddenBefore;
 	assignLayout(restored);
 	if (reload) {
@@ -485,7 +509,8 @@ export function restoreColumnLayout(snapshot) {
 
 function restoreDefaultColumns() {
 	const before = layoutSnapshot(state.columnLayout);
-	state.columnLayout = defaultLayout(availableKeys());
+	const restricted = state.columnLayout.restricted;
+	state.columnLayout = normalizeLayout({ ...defaultLayout(availableKeys()), restricted }, availableKeys(), maximumPinnedColumns);
 	recordLayoutChange(before);
 	actions.persistWorkbook();
 	renderColumnPanel();
