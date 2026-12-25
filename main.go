@@ -117,7 +117,7 @@ func main() {
 	// layer, and the desktop window above opens no port.
 	var access *server.AccessGuard
 	tokenFile := ""
-	if !managed && server.IsLoopbackListen(address) {
+	if wantsAccessToken(managed, server.IsLoopbackListen(address), os.Getenv("GRIDLINE_ACCESS_TOKEN")) {
 		token, path, err := loadAccessToken(logger)
 		if err != nil {
 			logger.Error("could not create the access token", "error", err)
@@ -151,7 +151,8 @@ func main() {
 	if access != nil {
 		base := "http://" + browserHost(listener.Addr())
 		announceAccess(os.Stderr, isTerminal(os.Stderr), access, base, tokenFile)
-		if envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
+		// A deployment with a fixed connection opens no browser of its own.
+		if !managed && envOr("GRIDLINE_OPEN_BROWSER", "true") != "false" {
 			link, err := access.LaunchLink(base)
 			if err != nil {
 				logger.Error("could not open the browser", "error", err)
