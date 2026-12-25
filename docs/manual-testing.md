@@ -1516,3 +1516,8 @@ the owner and should be run on every release.
 
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
 2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.
+
+## Range kept after a sort; 11 px text floor
+
+1. Select E1:E5 and sort by a column from its menu: E1:E5 is still selected.
+2. Look over the toolbar, pivot panel, chart dock and status bar at 1400 px: no text is under 11 px, and the toolbar is one row.

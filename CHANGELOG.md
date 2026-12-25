@@ -437,6 +437,8 @@ tags.
 
 ### Fixed
 
+- A range of cells stays selected after a sort or filter when both corners are still on the first page, as one cell already did.
+- No text in the app is smaller than 11 px: about a hundred labels, hints, tags and status lines that were 8 to 10 px are larger, and the toolbar still fits one row at 1400 px.
 - More screen reader fixes:
   - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
   - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).
