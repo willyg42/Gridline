@@ -308,12 +308,18 @@ func (sink *xlsxSink) chartXML() string {
 	}
 	out.WriteString(`<c:plotArea><c:layout/>`)
 	pie := chart.Type == "pie" || chart.Type == "donut"
-	switch chart.Type {
-	case "pie":
+	// An area chart is a line chart filled down to the axis: its series are
+	// written as areas, which have no markers, and its target as a line.
+	area := chart.Type == "line" && chart.Area
+	asLines := chart.Type == "line" && !area
+	switch {
+	case chart.Type == "pie":
 		out.WriteString(`<c:pieChart><c:varyColors val="1"/>`)
-	case "donut":
+	case chart.Type == "donut":
 		out.WriteString(`<c:doughnutChart><c:varyColors val="1"/>`)
-	case "line":
+	case area:
+		out.WriteString(`<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+	case chart.Type == "line":
 		out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 	default:
 		direction, grouping := "col", "clustered"
@@ -337,7 +343,7 @@ func (sink *xlsxSink) chartXML() string {
 				if len(chart.Series) > 1 {
 					name += " · " + series.Name
 				}
-				sink.writeSeries(&out, at, model.ExportChartSeries{Name: name, Column: series.Column}, chart.Type == "line", block, valueAt)
+				sink.writeSeries(&out, at, model.ExportChartSeries{Name: name, Column: series.Column}, asLines, block, valueAt)
 				at++
 			}
 		}
@@ -355,17 +361,25 @@ func (sink *xlsxSink) chartXML() string {
 			lines = true
 			continue
 		}
-		sink.writeSeries(&out, index, series, chart.Type == "line", rows, index)
+		sink.writeSeries(&out, index, series, asLines, rows, index)
 	}
-	if chart.Type == "line" {
+	if asLines {
 		sink.writeTarget(&out)
 	}
-	switch chart.Type {
-	case "pie":
+	switch {
+	case chart.Type == "pie":
 		out.WriteString(`<c:firstSliceAng val="0"/></c:pieChart>`)
-	case "donut":
+	case chart.Type == "donut":
 		out.WriteString(`<c:firstSliceAng val="0"/><c:holeSize val="50"/></c:doughnutChart>`)
-	case "line":
+	case area:
+		out.WriteString(`<c:axId val="1"/><c:axId val="2"/></c:areaChart>`)
+		// The target, a dashed line over the areas on the same axes.
+		if chart.Target != nil {
+			out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
+			sink.writeTarget(&out)
+			out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
+		}
+	case chart.Type == "line":
 		out.WriteString(`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>`)
 	default:
 		out.WriteString(`<c:gapWidth val="150"/>`)

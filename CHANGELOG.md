@@ -7,6 +7,14 @@ tags.
 
 ### Added
 
+- A scheduled email of a pivot cut by a Top N or value filter, with one row field and no column fields, lists the rows it shows and their values in the message (up to 25, then how many more are in the file).
+- **Point mode for formulas.** While a formula is typed, after `=`, an
+  operator, `(` or a comma, the arrow keys pick a cell and write its reference
+  (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
+  The cells are outlined and a screen reader hears "Pointing at B2:B5".
+- **Restrict column…** in a column heading's menu hides a sensitive column and keeps it out of pivot fields and values, filters, search, formula suggestions and exports until it is lifted from the Columns panel. Calculated columns built from it say so. It is a workbook setting, not access control.
+- Choosing an automatic refresh interval says how many queries an hour it runs and about what they cost, from the last run.
+- An **Area** chart type: a line chart with the space under each line filled, from zero, on screen and in Excel files.
 - A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.
 - **Ranking functions in cells:** `RANK` (and `RANK.EQ`), `LARGE`, `SMALL`,
   `PERCENTILE` (and `.INC`), `QUARTILE` (and `.INC`) and `PERCENTRANK`
@@ -414,6 +422,8 @@ tags.
 ### Fixed
 
 - On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
+- Updating a pivot on a very large table after the first time says it reads the whole table, as agreed for the tab, instead of running without a word, so each Update tells a screen reader what it does.
+- The chart dialog's secondary-axis box sits beside its words instead of above them.
 - The page's heading is named after the open table, so a screen reader's
   list of headings says what is open, not only "edit, Table name".
 - The Views menu says views keep hidden columns too.

@@ -96,6 +96,21 @@ type SliceExportStream struct {
 	Lowest *ExportLowest
 	// Highest is the row with the highest value there, of the same value.
 	Highest *ExportLowest
+	// Kept are the rows a Top N or value filter keeps, each with its values,
+	// for a message to list (the exceptions a filter picks out), when the
+	// rows are one field and there are no column fields; KeptMore counts
+	// those past MaximumKeptRows.
+	Kept     []ExportKeptRow
+	KeptMore int
+}
+
+// MaximumKeptRows is how many kept rows a message lists.
+const MaximumKeptRows = 25
+
+// ExportKeptRow is one row a filter keeps: its label and its values.
+type ExportKeptRow struct {
+	Label string
+	Items []ExportHeadline
 }
 
 // ExportLowest is the row with the lowest value in the latest period: its
@@ -136,6 +151,8 @@ type ExportChart struct {
 	// pivot has one (as on screen), else by the total of the bars drawn.
 	Sorted  bool
 	OrderBy *int
+	// Area draws a line chart's series filled down to the axis.
+	Area bool
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

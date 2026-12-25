@@ -56,6 +56,17 @@ type PivotExportChart struct {
 	// Sorted says the chart on screen orders its bars largest first; the
 	// file's chart follows the sheet, so its record says so.
 	Sorted bool `json:"sorted,omitempty"`
+	// Area fills the space under a line chart's lines (an area chart).
+	Area bool `json:"area,omitempty"`
+}
+
+// Name is the chart's kind as the file's record names it: Area for a line
+// chart drawn filled, else its type's name.
+func (chart PivotExportChart) Name() string {
+	if chart.Type == "line" && chart.Area {
+		return "Area"
+	}
+	return PivotExportChartTypes[chart.Type]
 }
 
 // MaximumPivotExportChartLines is how many values a combo chart draws as lines.
@@ -333,6 +344,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		}
 		if chart.Value < 0 || chart.Value >= written {
 			return errors.New("a chart plots one of the values written")
+		}
+		if chart.Area && chart.Type != "line" {
+			return errors.New("only a line chart is drawn as an area")
 		}
 		if len(chart.Lines) > 0 && chart.Type != "bar" && chart.Type != "line" {
 			return errors.New("only a bar or line chart draws values as lines")

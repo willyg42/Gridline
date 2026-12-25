@@ -8,6 +8,8 @@ import { isUnavailable, setUnavailable } from "./availability.js";
 import { state } from "./state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { persistWorkbook } from "./workbook-persistence.js";
+import { creditsFor, formatCredits } from "./freshness.js";
+import { showToast } from "./toast.js";
 
 export const refreshChoices = [0, 5, 15, 30, 60];
 
@@ -17,6 +19,25 @@ export function refreshDue({ table, nowMs, hidden, editing, busy }) {
 	if (!minutes || !table?.source || table.asOf || hidden || editing || busy) return false;
 	const last = Date.parse(table.lastRefreshedAt || "");
 	return !Number.isFinite(last) || nowMs - last >= minutes * 60_000;
+}
+
+// refreshCostNote says what refreshing every so many minutes costs: how many
+// queries an hour and, when the warehouse's rate and the last run's time are
+// known, about how many credits. Empty for manual refresh.
+export function refreshCostNote(minutes, lastMs, creditsPerHour) {
+	if (!(minutes > 0)) return "";
+	const perHour = 60 / minutes;
+	const runs = `${perHour} ${perHour === 1 ? "query" : "queries"} an hour`;
+	const each = creditsFor(lastMs, creditsPerHour);
+	const cost = each !== null && lastMs > 0 ? `, about ${formatCredits(each * perHour)} an hour at the last run's ${formatCredits(each)}` : "";
+	return `Refreshing every ${minutes} min runs ${runs} on your warehouse while this page is open and showing${cost}. Each run that wakes a suspended warehouse is billed for at least a minute.`;
+}
+
+// costNow is the cost note for the current table and its last result.
+function costNow(minutes) {
+	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
+	const active = state.pivotResult?.leaf || state.page;
+	return refreshCostNote(minutes, active?.elapsedMs, info?.creditsPerHour || 0);
 }
 
 function editingNow() {
@@ -32,6 +53,8 @@ export function renderAutoRefresh() {
 	// A pinned table cannot change, so there is nothing to refresh.
 	setUnavailable(select, table?.asOf ? "A table pinned to a point in time does not change, so it never refreshes" : "");
 	select.value = String(table?.asOf ? 0 : table?.autoRefreshMinutes || 0);
+	// The cost of the interval chosen stays at hand on the control.
+	if (!table?.asOf) select.title = costNow(Number(select.value)) || "Refresh automatically while this page is open. Each refresh runs a query on your warehouse.";
 }
 
 function tick() {
@@ -47,6 +70,10 @@ export function registerAutoRefreshEvents() {
 		if (!table) return;
 		table.autoRefreshMinutes = refreshChoices.includes(Number(elements.autoRefreshSelect.value)) ? Number(elements.autoRefreshSelect.value) : 0;
 		persistWorkbook();
+		const note = costNow(table.autoRefreshMinutes);
+		elements.autoRefreshSelect.title = note || "Refresh automatically while this page is open. Each refresh runs a query on your warehouse.";
+		// Said once as it is chosen, so a recurring cost is never a surprise.
+		if (note) showToast(note);
 	});
 	setInterval(tick, 30_000);
 }

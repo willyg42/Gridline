@@ -193,6 +193,10 @@ func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
 	if err := ValidatePivotExportOptions(&also, 2); err != nil {
 		t.Errorf("a line chart also plotting the second value: %v", err)
 	}
+	area := PivotExportOptions{Chart: &PivotExportChart{Type: "line", Value: 0, Area: true}}
+	if err := ValidatePivotExportOptions(&area, 2); err != nil {
+		t.Errorf("a line chart can be an area: %v", err)
+	}
 	valid := PivotExportOptions{Chart: &PivotExportChart{Type: "line", Value: 1, Title: "  Sales  "}}
 	if err := ValidatePivotExportOptions(&valid, 2); err != nil || valid.Chart.Title != "Sales" {
 		t.Errorf("a line of the second value: %v %q", err, valid.Chart.Title)
@@ -207,6 +211,7 @@ func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
 		"the value as its line": {Chart: &PivotExportChart{Type: "bar", Lines: []int{0}}},
 		"a line not written":    {Chart: &PivotExportChart{Type: "bar", Lines: []int{2}}},
 		"a target not a number": {Chart: &PivotExportChart{Type: "bar", Target: &nan}},
+		"bars drawn as an area": {Chart: &PivotExportChart{Type: "bar", Area: true}},
 	} {
 		if err := ValidatePivotExportOptions(&options, 2); err == nil {
 			t.Errorf("%s is refused", name)

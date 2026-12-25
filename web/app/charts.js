@@ -91,6 +91,7 @@ export function exportedChart() {
 	const lines = (type === "bar" && config?.alsoAs === "line") || type === "line" ? config?.alsoMeasures || [] : [];
 	return {
 		type,
+		...(type === "line" && config?.area ? { area: true } : {}),
 		// The title the card shows: its own, or "<values> by <row fields>".
 		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), (state.pivot?.rows || []).map(columnLabel)) || "",
 		measureIndex: config?.measureIndex || 0,
@@ -308,7 +309,8 @@ function openChartDialog(chart = null) {
 	elements.chartDialogTitle.textContent = chart ? "Edit chart" : "Create chart";
 	elements.chartTitle.value = chart?.title || "";
 	const suggested = suggestedChart(state.pivot, state.availableColumns);
-	elements.chartType.value = chart?.config?.type || suggested.type;
+	// An area chart is a line chart with the space under its lines filled.
+	elements.chartType.value = chart?.config?.type === "line" && chart.config.area ? "area" : chart?.config?.type || suggested.type;
 	elements.chartSort.value = (chart ? chart.config?.sort : suggested.sort) || "pivot";
 	elements.chartMeasure.replaceChildren();
 	state.pivot.measures.forEach((measure, index) => elements.chartMeasure.append(new Option(pivotMeasureLabel(measure), String(index))));
@@ -365,25 +367,29 @@ function limitAlsoValues() {
 	for (const box of elements.chartAlsoList.querySelectorAll("input")) box.disabled = full && !box.checked;
 }
 
+// chosenChartType is the chart type the dialog's choice is drawn as: Area is
+// a line chart, filled.
+const chosenChartType = () => (elements.chartType.value === "area" ? "line" : elements.chartType.value);
+
 function updateChartDialogOptions() {
-	const options = dialogOptions(elements.chartType.value);
+	const options = dialogOptions(chosenChartType());
 	// Bars and lines draw more than one value; a pie, scatter or KPI shows one.
-	const several = ["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value) && state.pivot.measures.length > 1;
+	const several = ["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType()) && state.pivot.measures.length > 1;
 	elements.chartAlso.hidden = !several;
-	elements.chartAlsoAsLabel.hidden = elements.chartType.value !== "bar";
+	elements.chartAlsoAsLabel.hidden = chosenChartType() !== "bar";
 	// A second scale suits bars and lines; stacked bars add up on one.
-	elements.chartSecondaryAxisLabel.hidden = !["bar", "line"].includes(elements.chartType.value);
+	elements.chartSecondaryAxisLabel.hidden = !["bar", "line"].includes(chosenChartType());
 	// A waterfall may start from a balance (budget) and step to the end (actual).
-	if (elements.chartWaterfallStartLabel) elements.chartWaterfallStartLabel.hidden = elements.chartType.value !== "waterfall";
+	if (elements.chartWaterfallStartLabel) elements.chartWaterfallStartLabel.hidden = chosenChartType() !== "waterfall";
 	// Bars, upright or across, can be coloured by whether they meet the target.
-	if (elements.chartTargetColorsLabel) elements.chartTargetColorsLabel.hidden = !["bar", "horizontal_bar"].includes(elements.chartType.value);
+	if (elements.chartTargetColorsLabel) elements.chartTargetColorsLabel.hidden = !["bar", "horizontal_bar"].includes(chosenChartType());
 	if (several) renderAlsoValues();
 	setUnavailable(elements.chartShowLegend, options.legendDisabled ? "This kind of chart has no legend" : "");
 	setUnavailable(elements.chartShowLabels, options.labelsDisabled ? "This kind of chart has no value labels" : "");
 	setUnavailable(elements.chartSort, options.sortDisabled ? "This kind of chart keeps the pivot's order" : "");
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
-	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(elements.chartType.value);
-	elements.chartAxisBounds.hidden = !["bar", "stacked_bar", "line"].includes(elements.chartType.value);
+	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType());
+	elements.chartAxisBounds.hidden = !["bar", "stacked_bar", "line"].includes(chosenChartType());
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 	showDefaultTitle();
 }
@@ -427,7 +433,8 @@ function chartFromForm(existing, id) {
 		sourceObjectId: activeConnectedTable()?.id || "",
 		size: existing?.size || { ...defaultChartSize },
 		config: {
-			type: elements.chartType.value,
+			type: chosenChartType(),
+			...(elements.chartType.value === "area" ? { area: true } : {}),
 			...choices,
 			// The values by what they are, so the chart keeps them as the pivot changes.
 			measureKeys: measureKeysFor(choices, state.pivot.measures),

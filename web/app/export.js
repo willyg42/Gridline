@@ -105,6 +105,7 @@ export function exportChart(chart, positions) {
 	const lines = (chart.lineMeasures || []).map((index) => positions?.[index] ?? -1).filter((index) => index >= 0 && index !== value).slice(0, 4);
 	return {
 		type: chart.type,
+		...(chart.type === "line" && chart.area ? { area: true } : {}),
 		value,
 		...(title ? { title } : {}),
 		...(lines.length ? { lines } : {}),
