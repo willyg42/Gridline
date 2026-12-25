@@ -373,6 +373,11 @@ tags.
   cell's value back as an edit: Tab goes on to the grid with the active
   cell where it was, Shift+Tab back to the name box, and Enter moves down
   without an edit. Typing and then Tab or Enter still enters the value.
+- A scheduled file's email says what it was filtered by, in one line
+  ("Filtered: Region equals West"), and no longer calls a partial period
+  "the latest complete period" when the data holds no whole one (a pivot
+  by year over Jan 2025 – Oct 2026): every such period is marked partial,
+  in the Excel file too.
 - Keyboard focus is no longer dropped on the page when the control that
   had it is redrawn or closed (Explore the demo data, Open worksheet, Apply
   in the filter panel, a pivot field's buttons). It goes to the control's

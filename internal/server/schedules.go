@@ -729,9 +729,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
-	var headlines []sheetHeadline
+	headlines := []sheetHeadline{{filtered: filteredText(ticket)}}
 	if laid, ok := stream.(*model.SliceExportStream); ok {
-		headlines = []sheetHeadline{{laid: laid}}
+		headlines[0].laid = laid
 	}
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
@@ -815,9 +815,8 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		if id := stream.QueryID(); id != "" {
 			queries = append(queries, id)
 		}
-		if laid, ok := stream.(*model.SliceExportStream); ok {
-			headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid})
-		}
+		laid, _ := stream.(*model.SliceExportStream)
+		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket)})
 		record = append(record, [2]string{"Sheet", names[index]})
 		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows, ticket.Compute, sheetStarted)...)
 		stream.Close()
