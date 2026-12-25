@@ -106,6 +106,9 @@ test("a schedule's row names whom it emails, and its last run whether it did", (
 	assert.equal(emailToText({ emailTo: ["a@x.io", "b@x.io", "c@x.io", "d@x.io"] }), "Emails a@x.io, b@x.io and 2 more");
 	const detail = scheduleDetail({ every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
 	assert.match(detail, /Written, 3 rows · Emailed to a@x\.io$/);
+	// To the people its row already names: said once.
+	const same = scheduleDetail({ every: "day", at: "07:00", emailTo: ["a@x.io"], lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Emailed to a@x.io" }, count, "en-US");
+	assert.match(same, /Written, 3 rows · emailed$/);
 	assert.deepEqual(scheduleBody({ name: "N", every: "day", at: "07:00", emailTo: ["a@x.io"] }, {}).emailTo, ["a@x.io"]);
 	assert.equal("emailTo" in scheduleBody({ name: "N", every: "day", at: "07:00" }, {}), false);
 });

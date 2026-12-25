@@ -1445,3 +1445,9 @@ the owner and should be run on every release.
 1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
+
+## Two schedules asked to delete at once
+
+1. With two schedules, choose **Delete** on both, so each asks *Delete schedule / Keep*.
+2. Confirm the first: it goes, and the second still asks. **Keep** puts it back with focus on its Delete.
+3. On an emailed schedule, after Run now the line ends *emailed*, and *Emails …* names the people once.
