@@ -904,3 +904,33 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 		t.Errorf("without Other the total says it covers every row: %v", laid.Rows)
 	}
 }
+
+// The rows a filter keeps are listed in a message with all their labels, so a
+// report by region then store names each store with its region; DataRows
+// counts them without their subtotal and total lines.
+func TestKeptRowsOfTwoFieldsAreNamedByBoth(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Store", Type: "text"}, {Header: "Var %", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"East", "R1", -0.05}, {"East", "R2", 0.01}, {"West", "R7", -0.03}}}
+	regions := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2]}, lines: [][]any{{"East", -0.02}, {"West", -0.03}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{-0.02}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "store"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "asc", Operator: "less_than", Threshold: -0.02, Field: "store"}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		switch depth {
+		case 2:
+			return leaf
+		case 1:
+			return regions
+		}
+		return grand
+	}, 1)
+	var labels []string
+	for _, kept := range laid.Kept {
+		labels = append(labels, kept.Label)
+	}
+	// Smallest first: West's total is the lower, so West comes first.
+	if strings.Join(labels, "; ") != "West · R7; East · R1" || laid.DataRows != 2 {
+		t.Fatalf("each store kept, with its region, and only those counted: %v %d %v", labels, laid.DataRows, laid.Rows)
+	}
+}

@@ -58,6 +58,10 @@ type exportSchedule struct {
 	Sheets []scheduleSheet `json:"sheets,omitempty"`
 	// EmailTo are the people each run's file is emailed to, if any.
 	EmailTo []string `json:"emailTo,omitempty"`
+	// OnlyWithRows emails a run's file only when it has data rows: an
+	// exceptions report sends nothing on a clean week. The file is written
+	// either way.
+	OnlyWithRows bool `json:"onlyWithRows,omitempty"`
 	// Connection is the connection the schedule runs on, such as
 	// "ACCOUNT as USER", or "demo data".
 	Connection string `json:"connection"`
@@ -673,11 +677,35 @@ func (app application) runSchedule(schedule exportSchedule) {
 		return
 	}
 	run := app.writeScheduledExport(schedule, started)
-	if run.File != "" && len(schedule.EmailTo) > 0 {
+	switch {
+	case run.File == "" || len(schedule.EmailTo) == 0:
+	case schedule.OnlyWithRows && dataRowsOf(run) == 0:
+		run.Emailed = "Not emailed: no rows this time, as asked"
+	default:
 		run.Emailed = app.emailScheduledFile(schedule, run, started)
 	}
 	store.finish(schedule.ID, started, store.now().Sub(started), run)
 	app.logger.Info("scheduled export", "schedule", schedule.ID, "source", scheduleSource(schedule), "outcome", run.Outcome, "rows", run.Rows, "queryId", run.QueryID, "duration", time.Since(started))
+}
+
+// dataRowsOf is how many data rows a run's file holds: a pivot's innermost
+// lines, not its totals, and a table's rows; a pack's, sheet by sheet.
+func dataRowsOf(run scheduleRun) int64 {
+	if len(run.Headlines) == 0 {
+		return run.Rows
+	}
+	var rows int64
+	for _, headline := range run.Headlines {
+		switch {
+		case headline.laid != nil:
+			rows += headline.laid.DataRows
+		case len(run.Headlines) == 1:
+			rows += run.Rows
+		default:
+			rows += headline.rows
+		}
+	}
+	return rows
 }
 
 // scheduleConnection names the main connection that is open: the demo, or a
@@ -923,7 +951,8 @@ type scheduleRequest struct {
 	// Sheet names the export's sheet should the schedule become a pack.
 	Sheet string `json:"sheet"`
 	// EmailTo are the people each run's file is emailed to.
-	EmailTo []string `json:"emailTo"`
+	EmailTo      []string `json:"emailTo"`
+	OnlyWithRows bool     `json:"onlyWithRows"`
 	scheduleOrigin
 }
 
@@ -1000,6 +1029,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	schedule.EmailTo = recipients
+	schedule.OnlyWithRows = request.OnlyWithRows && len(recipients) > 0
 	saved, err := app.schedules.add(schedule)
 	if errors.Is(err, errTooManySchedules) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})

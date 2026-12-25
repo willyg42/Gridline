@@ -19,7 +19,8 @@ import (
 )
 
 // setEmail changes whom a schedule emails its files to; none stops emailing.
-func (store *scheduleStore) setEmail(id string, to []string) (exportSchedule, error) {
+// onlyWithRows, when given, says whether a file without data rows is emailed.
+func (store *scheduleStore) setEmail(id string, to []string, onlyWithRows *bool) (exportSchedule, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
@@ -27,6 +28,12 @@ func (store *scheduleStore) setEmail(id string, to []string) (exportSchedule, er
 		return exportSchedule{}, errScheduleGone
 	}
 	store.schedules[index].EmailTo = to
+	if onlyWithRows != nil {
+		store.schedules[index].OnlyWithRows = *onlyWithRows
+	}
+	if len(to) == 0 {
+		store.schedules[index].OnlyWithRows = false
+	}
 	if err := store.saveLocked(); err != nil {
 		return exportSchedule{}, err
 	}
@@ -38,7 +45,8 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var request struct {
-		To []string `json:"to"`
+		To           []string `json:"to"`
+		OnlyWithRows *bool    `json:"onlyWithRows"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the addresses to email"})
@@ -49,7 +57,7 @@ func (app application) handleScheduleEmail(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	saved, err := app.schedules.setEmail(r.PathValue("id"), to)
+	saved, err := app.schedules.setEmail(r.PathValue("id"), to, request.OnlyWithRows)
 	app.writeScheduleChange(w, saved, err)
 }
 

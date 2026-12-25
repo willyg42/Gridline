@@ -1434,10 +1434,14 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		rows = append(rows, row)
 	}
+	// The innermost lines written, by where they are in rows: the data,
+	// not the totals.
+	var leaves []int
 	var walk func(group *rowGroup, depth int)
 	walk = func(group *rowGroup, depth int) {
 		for _, child := range group.children {
 			if depth+1 == rowCount {
+				leaves = append(leaves, len(rows))
 				line(child.labels, rowCount, false)
 				continue
 			}
@@ -1457,18 +1461,22 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if rowCount == 0 {
 		line(nil, 0, false)
 	} else {
-		start := len(rows)
 		walk(written, 0)
-		// With one row field and no column fields each line is a row the
-		// filter kept, which a message lists.
-		if allRowsTotal && rowCount == 1 && !hasColumns {
+		// Without column fields each innermost line is a row the filter
+		// kept, which a message lists, named by its labels (West · R1186).
+		if allRowsTotal && !hasColumns {
 			signed := differenceColumns(ticket.PivotOptions.Values)
-			for _, row := range rows[start:] {
+			for _, at := range leaves {
 				if len(kept) == model.MaximumKeptRows {
 					keptMore++
 					continue
 				}
-				kept = append(kept, model.ExportKeptRow{Label: csvValue(row[0]), Items: headline(valueColumns, row[1:], signed)})
+				row := rows[at]
+				names := make([]string, rowCount)
+				for index := range names {
+					names[index] = csvValue(row[index])
+				}
+				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: headline(valueColumns, row[rowCount:], signed)})
 			}
 		}
 		if writeOther {
@@ -1485,7 +1493,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		grand = byRow[0][cellsKey{"", ""}]
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves))}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
 	var latest any

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/willyg42/gridline/internal/demo"
+	"github.com/willyg42/gridline/internal/model"
 )
 
 // fakeMailServer is a mail server on this computer that keeps what it is sent.
@@ -438,5 +439,89 @@ func TestAPackMessageCountsRowsSheetBySheet(t *testing.T) {
 	one := runSummary(scheduleRun{Outcome: "Written", Rows: 1}, "DEMO.PUBLIC.SALES_TARGETS", "Demo")
 	if one != "Written: 1 row from DEMO.PUBLIC.SALES_TARGETS, on Demo.\n" {
 		t.Fatalf("one file: %q", one)
+	}
+}
+
+// An exceptions report set to email only when there are rows writes its
+// file on a clean run but sends nothing, and says so in the run log.
+func TestAScheduleCanEmailOnlyWhenThereAreRows(t *testing.T) {
+	server := startFakeMailServer(t)
+	dir := t.TempDir()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), filepath.Join(dir, "Scheduled exports")), WithMailServer(filepath.Join(dir, "mail.json"), nil))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	settings := `{"host":"127.0.0.1","port":` + strconv.Itoa(server.port()) + `,"security":"none","from":"reports@example.com"}`
+	if saved := send(http.MethodPut, "/api/v1/mail-server", settings); saved.Code != http.StatusOK {
+		t.Fatalf("settings: %d %s", saved.Code, saved.Body.String())
+	}
+	run := func(name, export string) exportSchedule {
+		t.Helper()
+		created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"`+name+`","every":"day","at":"07:00","emailTo":["ana@example.com"],"onlyWithRows":true,"export":`+export+`}`)
+		var schedule exportSchedule
+		if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || created.Code != http.StatusCreated || !schedule.OnlyWithRows {
+			t.Fatalf("created: %d %v %+v", created.Code, err, schedule)
+		}
+		send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/run", "")
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+			var listed scheduleList
+			if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
+				t.Fatal(err)
+			}
+			for _, got := range listed.Schedules {
+				if got.ID == schedule.ID && got.LastOutcome != "" {
+					return got
+				}
+			}
+		}
+		t.Fatalf("%s did not run", name)
+		return exportSchedule{}
+	}
+	// A pivot whose filter keeps no region still writes its grand total
+	// line; that is not a row to send.
+	none := `"filters":[{"column":"region","operator":"equals","value":"Nowhere"}]`
+	pivot := run("No regions", `{"format":"xlsx","fileName":"P","pivot":{"source":"`+demoSource+`",`+none+`,"rows":["region"],"columns":[],"measures":[{"function":"count"}],"limit":500}}`)
+	if pivot.LastFile == "" || pivot.LastEmailed != "Not emailed: no rows this time, as asked" {
+		t.Errorf("an empty pivot is not sent: %+v", pivot)
+	}
+	rows := run("Some rows", `{"format":"csv","source":"`+demoSource+`","limit":100,"offset":0}`)
+	if rows.LastEmailed != "Emailed to ana@example.com" {
+		t.Errorf("a run with rows is sent: %+v", rows)
+	}
+	if _, _, _, messages := server.received(); len(messages) != 1 {
+		t.Errorf("one message, for the run with rows: %d", len(messages))
+	}
+	// Taking the people off clears the choice too; giving it back on its own keeps it.
+	cleared := send(http.MethodPut, "/api/v1/export-schedules/"+rows.ID+"/email", `{"to":[]}`)
+	if strings.Contains(cleared.Body.String(), "onlyWithRows") {
+		t.Errorf("no people, nothing to hold back: %s", cleared.Body.String())
+	}
+	again := send(http.MethodPut, "/api/v1/export-schedules/"+rows.ID+"/email", `{"to":["ana@example.com"],"onlyWithRows":true}`)
+	if !strings.Contains(again.Body.String(), `"onlyWithRows":true`) {
+		t.Errorf("set from the Email edit: %s", again.Body.String())
+	}
+}
+
+func TestARunsDataRowsLeaveOutTotalLines(t *testing.T) {
+	pivot := &model.SliceExportStream{DataRows: 0}
+	for name, check := range map[string]struct {
+		run  scheduleRun
+		want int64
+	}{
+		"a table":                  {scheduleRun{Rows: 0, Headlines: []sheetHeadline{{}}}, 0},
+		"a table with rows":        {scheduleRun{Rows: 12, Headlines: []sheetHeadline{{}}}, 12},
+		"a pivot with only totals": {scheduleRun{Rows: 1, Headlines: []sheetHeadline{{laid: pivot}}}, 0},
+		"a pack":                   {scheduleRun{Rows: 5, Headlines: []sheetHeadline{{laid: pivot, rows: 1}, {rows: 4}}}, 4},
+		"cut short":                {scheduleRun{Rows: 100}, 100},
+	} {
+		if got := dataRowsOf(check.run); got != check.want {
+			t.Errorf("%s: %d data rows, want %d", name, got, check.want)
+		}
 	}
 }
