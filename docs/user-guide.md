@@ -1197,7 +1197,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled yet. The same row limit as **Export all rows** applies.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20),
-  or change them later with **Email…** on the schedule (empty stops it). Set up
+  or change them later with **Email…** on the schedule (empty stops it). On
+  leaving the field, any that are not addresses are named in red under it,
+  all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
   password if it needs them; **Send test email** checks them. The password is

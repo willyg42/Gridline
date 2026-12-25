@@ -343,6 +343,9 @@ tags.
 
 ### Fixed
 
+- Email addresses that are not addresses are named under **Email to** (and
+  on a schedule's **Email…**) when the field is left, all at once, instead of
+  one at a time after clicking Schedule.
 - A chart of more periods than it draws (13 months as series) keeps the
   latest, on screen and in an Excel file, instead of the oldest, and says
   "Showing the latest 8 periods".

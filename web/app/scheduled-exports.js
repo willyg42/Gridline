@@ -12,7 +12,7 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addSheetProblem, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addressesProblem, addSheetProblem, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 
 const path = "/api/v1/export-schedules";
@@ -187,9 +187,14 @@ function editEmail(schedule, item, line, actions) {
 	input.value = (schedule.emailTo || []).join(", ");
 	input.placeholder = "name@company.com, another@company.com";
 	input.setAttribute("aria-label", `People ${schedule.name} emails its file to`);
+	checkAddresses(input, (problem) => {
+		line.textContent = problem || detail;
+		line.classList.toggle("schedule-problem", Boolean(problem));
+	});
 	const restore = () => {
 		if (emails) emails.hidden = false;
 		line.textContent = detail;
+		line.classList.remove("schedule-problem");
 		input.remove();
 		save.remove();
 		cancel.remove();
@@ -340,6 +345,25 @@ async function add(event) {
 	}
 }
 
+// checkAddresses marks typed addresses that are not addresses as soon as
+// the field is left, then keeps the mark current while they are corrected;
+// show(problem) puts the message where it is read beside that field.
+function checkAddresses(input, show) {
+	let checked = false;
+	const check = () => {
+		const problem = addressesProblem(parseRecipients(input.value));
+		input.setAttribute("aria-invalid", problem ? "true" : "false");
+		show(problem);
+	};
+	input.addEventListener("blur", () => {
+		checked = true;
+		check();
+	});
+	input.addEventListener("input", () => {
+		if (checked) check();
+	});
+}
+
 // syncEmail says how a schedule's file would be emailed, and hides the
 // field where email is not offered.
 function syncEmail() {
@@ -349,6 +373,7 @@ function syncEmail() {
 		if (element) element.hidden = !offered;
 	}
 	if (!offered || !elements.scheduleEmailHint) return;
+	elements.scheduleEmailHint.classList.remove("schedule-problem");
 	elements.scheduleEmailHint.textContent = server.configured
 		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
 		: "To email each file, set up your mail server first with Email settings.";
@@ -384,6 +409,11 @@ export async function registerScheduledExportEvents() {
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleFormat.addEventListener("change", syncForm);
 	elements.scheduleForm.addEventListener("submit", add);
+	if (elements.scheduleEmailTo) checkAddresses(elements.scheduleEmailTo, (problem) => {
+		if (!problem) return syncEmail();
+		elements.scheduleEmailHint.textContent = problem;
+		elements.scheduleEmailHint.classList.add("schedule-problem");
+	});
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
 	elements.mailSettingsButton?.addEventListener("click", openMailSettings);
 	registerMailSettingsEvents(() => {
