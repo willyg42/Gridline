@@ -1471,3 +1471,8 @@ the owner and should be run on every release.
 1. Add a calculated column `=IF([Net sales] > 1000, "High", "Low")`, then restrict Net sales.
 2. Export the view (or a pivot by the new column) as Excel: the Provenance sheet names the calculated column with *Formula left out: built from a restricted column*, and no formula mentions Net sales.
 3. Lift the restriction and export again: the formula is back.
+
+## Query history names Run now and the file written
+
+1. Make a scheduled export of a small pivot and press Run now on it.
+2. Open Query history › All worksheets: the run reads *Run now "<name>"*, followed by its file name (*<name> 2026-12-25 1550.csv*). Connected to Snowflake, it ends with *by <user>*; a run at its time reads *Scheduled export "<name>"*.
