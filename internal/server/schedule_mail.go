@@ -201,7 +201,7 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 		}
 		text.WriteString(model.PlainName(filtered) + "\n")
 	}
-	if laid == nil || len(laid.Headline) == 0 {
+	if laid == nil || (len(laid.Headline) == 0 && laid.Period == "" && len(laid.Kept) == 0) {
 		return text.String()
 	}
 	block := func(title string, items []model.ExportHeadline) {
@@ -244,7 +244,9 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 	if len(laid.Partial) > 0 {
 		title += " (only part of " + strings.Join(laid.Partial, " and ") + ")"
 	}
-	block(title, laid.Headline)
+	if len(laid.Headline) > 0 {
+		block(title, laid.Headline)
+	}
 	if len(laid.Kept) > 0 {
 		// The rows a filter keeps are often the point of the report (the
 		// regions under target), so they are listed, not only attached.

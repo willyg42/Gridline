@@ -80,7 +80,7 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null, chart = null) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
 	const previousColumns = format === "xlsx" && (pivot.columns || []).length > 0;
-	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || [], { previousColumns, laidOut: format === "xlsx" }) : null;
+	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || [], { previousColumns }) : null;
 	const values = written?.values || [];
 	// The rows in the order they are shown: by value, or by labels.
 	const order = shown ? exportOrder(shown, written.positions, values) : null;

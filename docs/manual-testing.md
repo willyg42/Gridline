@@ -599,8 +599,9 @@ happen. Anything else is a finding.
   its type is Date, and Oct 27 2026 (a Tuesday) reads Oct 26 2026; Oct 25 (a
   Sunday) reads Oct 19. `=[Business date] + 7` reads a week later.
 - Pivot Region rows by Status columns with only Sum of Net sales shown as %
-  of grand total. Schedule it as CSV: the form says the share is left out and
-  no amounts are sent; Run now: its column is blank, headed "(left out: …)".
+  of grand total. Schedule it as CSV: the form says nothing about the share;
+  Run now: each line has its share (about 0.033), adding up to 1, and no dollar amount.
+  With % of row total, each region's lines add up to 1; with % of column total, each status's.
   Schedule it as Excel and Run now: each cell is a share (about 0.167), the
   grand total row about 0.333 per status, and the total 1; no dollar amount.
 - Pivot Region rows by Business date (Month) columns with Sum of Net sales

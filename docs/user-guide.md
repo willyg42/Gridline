@@ -1254,8 +1254,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   is right for the group, not a sum of the lines. Months, years, weeks and days
   are dates shown as the pivot shows them (May 2026, 2026), so a spreadsheet
   still sorts and filters them as dates. A pivot with more than 5,000 cells is
-  written one line per cell instead, and the Provenance sheet says so. The
-  pivot's filters and ranking apply. The file matches the
+  written one line per cell instead, and the Provenance sheet says so. A CSV
+  file is always one line per cell; a value shown as a share of a total (% of
+  grand total, of its row or of its column) is divided by that total there
+  too, so each line has its share. The pivot's filters and ranking apply. The file matches the
   pivot as shown: with **Leave out partial periods** on, the same partial weeks
   or months are left out (worked out again each time the file is written, so a
   scheduled file follows new data). With it off, the partial periods kept are

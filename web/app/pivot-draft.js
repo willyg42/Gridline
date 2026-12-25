@@ -116,15 +116,13 @@ export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFro
 // have it. `plain` lists the ways of showing that the file writes as plain
 // values. `previousColumns` says the file can compare a column with the one
 // before it (an Excel file of a pivot with column fields).
-export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false, laidOut = false } = {}) {
+export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false } = {}) {
 	// A value of money keeps its dollar sign in thousands or millions.
 	const typeOf = (measure) => (measure.function === "sum" || measure.function === "average" || measure.function === "min" || measure.function === "max" ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
 	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
 	const indexOf = (key) => keys.indexOf(key);
 	const values = [];
 	const plain = [];
-	// Shares a file with one line per cell leaves out, never writing their amounts.
-	const leftOut = [];
 	// positions maps each shown value to its column in the file, or -1.
 	const positions = [];
 	for (const measure of measures || []) {
@@ -133,9 +131,8 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 		if (index < 0) continue;
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
 		if (shareShowAs.has(kind)) {
-			// A laid-out Excel file divides by its totals; any other file leaves it out.
+			// Every file divides by its totals, read before its lines.
 			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, "percentOfValue", typeOf(measure))));
-			if (!laidOut) leftOut.push(showAsLabel(measure));
 			continue;
 		}
 		const base = previousColumnShowAs.get(kind);
@@ -154,7 +151,7 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 		if (kind) plain.push(showAsLabel(measure));
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
-	return { values, plain: [...new Set(plain)], leftOut: [...new Set(leftOut)], positions };
+	return { values, plain: [...new Set(plain)], positions };
 }
 
 // exportFlag is how a value shown against another is marked F or U in a
