@@ -219,6 +219,9 @@ type PivotExportLayout struct {
 	// Other adds up the rows a Top N or value filter leaves out as one Other
 	// line above the grand total, as the pivot shows it.
 	Other bool `json:"other,omitempty"`
+	// Flat ranks the innermost rows as one list, across their groups, when
+	// subtotals are hidden ("Sort as one list"): each row names its groups.
+	Flat bool `json:"flat,omitempty"`
 }
 
 // PivotExportOrder sorts a pivot's rows by Value, an index into the value

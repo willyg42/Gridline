@@ -302,6 +302,17 @@ function removeAxisField(axis, index) {
 	if (axis === "rows" && draft.rowRule?.field === key) draft.rowRule = null;
 }
 
+// syncFlatRows says when "Sort as one list" can apply.
+function syncFlatRows(draft) {
+	if (!elements.pivotFlatRows) return;
+	const layout = pivotLayout(draft);
+	elements.pivotFlatRows.checked = layout.flat;
+	const why = (draft?.rows || []).length < 2 ? "Add a second row field first; one field is already one list"
+		: layout.layout !== "tabular" ? "Choose Tabular row labels first, so every row names its groups"
+		: layout.subtotals ? "Turn off Subtotals first; a list across groups has none" : "";
+	setUnavailable(elements.pivotFlatRows, why);
+}
+
 // setLayoutOption changes how the pivot is drawn. The numbers are already here,
 // so a pivot in force changes at once, without another query.
 function setLayoutOption(field, value) {
@@ -311,6 +322,7 @@ function setLayoutOption(field, value) {
 		else pivot[field] = value;
 	}
 	setUnavailable(elements.pivotSubtotalsAt, elements.pivotSubtotals.checked ? "" : "Turn on Subtotals first");
+	syncFlatRows(state.pivotDraft);
 	if (!pivotActive()) return;
 	actions.persistWorkbook();
 	if (state.pivotResult) actions.render();
@@ -690,6 +702,7 @@ function renderPivotPanel() {
 	elements.pivotSparkline.value = layout.sparkline;
 	setUnavailable(elements.pivotSparkline, draft.columns.length === 1 ? "" : draft.columns.length ? "A trend runs across one column field; keep just one in Columns" : "Add a column field first, such as a date by month; the trend runs across its columns");
 	setUnavailable(elements.pivotSubtotalsAt, layout.subtotals ? "" : "Turn on Subtotals first");
+	syncFlatRows(draft);
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	elements.pivotWholePeriods.checked = draft.wholePeriods === true;
 	setUnavailable(elements.pivotWholePeriods, [...draft.rows, ...draft.columns].some((key) => /@(week|month|quarter|year)$/.test(key)) ? "" : "Group a date field by week, month, quarter or year first");
@@ -1262,6 +1275,7 @@ export function registerPivotEvents() {
 	}
 	elements.pivotLayoutForm.addEventListener("change", () => setLayoutOption("layout", elements.pivotLayoutForm.value === "tabular" ? "tabular" : undefined));
 	elements.pivotSubtotalsAt.addEventListener("change", () => setLayoutOption("subtotalsAt", elements.pivotSubtotalsAt.value === "bottom" ? "bottom" : undefined));
+	elements.pivotFlatRows?.addEventListener("change", () => setLayoutOption("flat", elements.pivotFlatRows.checked ? true : undefined));
 	elements.pivotSparkline.addEventListener("change", () => setLayoutOption("sparkline", elements.pivotSparkline.value || undefined));
 	elements.pivotWholePeriods.addEventListener("change", () => {
 		const draft = state.pivotDraft;

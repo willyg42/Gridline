@@ -1392,6 +1392,17 @@ the owner and should be run on every release.
 2. The first and last months (Oct 2025 and Oct 2026) are named with an asterisk, drawn pale with a dashed outline, and the note under the chart says which days each covers.
 3. Hover a pale bar: its tooltip ends with the same note. Whole months are drawn as before.
 
+## Pivot rows as one sorted list
+
+1. Pivot Region then Business date (Month) with Sum of Net sales, Row labels Tabular, Subtotals off. *Sort as one list* is available; with Compact, Subtotals on, or one row field it is not, and says why.
+2. Sort largest first by the value (Row ranking and filter, or the value header): rows are grouped by region.
+3. Tick *Sort as one list*: the largest region-month comes first whatever its region, and every row names its region.
+4. Schedule the pivot as Excel and Run now: the file lists the rows in the same order.
+## Focus after deleting and closing
+
+1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
+2. Make two schedules, delete the first (Delete, then Delete schedule): focus is on the remaining schedule's first button. Delete it: focus is on the schedule Name field.
+3. In Email settings, choose Remove: focus is on the Mail server field.
 ## Search leaves out a restricted column
 
 1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.

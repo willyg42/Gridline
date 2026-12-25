@@ -116,6 +116,22 @@ func TestAPivotIsLaidOutWithItsTotals(t *testing.T) {
 	if bare := buildLayout(ticket, leaf, level, 1); len(bare.Rows) != 3 || len(bare.Header) != 4 {
 		t.Errorf("with the totals off, only the rows of cells (West in January has two statuses): %d rows, %d columns", len(bare.Rows), len(bare.Header))
 	}
+	// With East's January at 4, sorted largest first: grouped, West (8) and
+	// its months come first; as one list each month ranks on its own.
+	levels[[2]int{2, 0}] = lines(nil, []any{"West", "2026-01-01", 3.0}, []any{"West", "2026-02-01", 5.0}, []any{"East", "2026-01-01", 4.0})
+	levels[[2]int{1, 0}] = lines(nil, []any{"West", 8.0}, []any{"East", 4.0})
+	ticket.PivotOptions.Layout = model.PivotExportLayout{Order: &model.PivotExportOrder{Value: 0, Direction: "desc"}, HideSubtotals: true, HideGrandTotalRow: true, HideGrandTotalColumn: true}
+	if got := strings.Join(firstLabels(buildLayout(ticket, leaf, level, 1)), " "); got != "West/2026-02-01 West/2026-01-01 East/2026-01-01" {
+		t.Errorf("grouped by region: %s", got)
+	}
+	ticket.PivotOptions.Layout.Flat = true
+	if got := strings.Join(firstLabels(buildLayout(ticket, leaf, level, 1)), " "); got != "West/2026-02-01 East/2026-01-01 West/2026-01-01" {
+		t.Errorf("as one list, largest first: %s", got)
+	}
+	ticket.PivotOptions.Layout.HideSubtotals = false
+	if got := firstLabels(buildLayout(ticket, leaf, level, 1)); got[0] != "West/Total" {
+		t.Errorf("with subtotals the rows stay grouped: %v", got)
+	}
 }
 
 func TestPartialPeriodsKeptAreMarkedAsThePivotMarksThem(t *testing.T) {
