@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Go to (Ctrl+G) and the Name box take a column's name: *Net sales* goes
+  to that column in the current row.
 - Help: the ? button (and **New here? Start here** on the welcome screen)
   opens **Start here**, short steps for the first things people ask (look
   at data, sort and filter, total by month, make a chart, send a report
@@ -379,6 +381,13 @@ tags.
 
 ### Fixed
 
+- Typing *Columns* in the command palette and pressing Enter opens Columns,
+  the toolbar's button of that name, instead of unfreezing columns.
+- The demo table sorts as a whole, as the warehouse does: sorting Net sales
+  largest first starts at the table's largest sale, not the largest among the
+  first rows read. A row search for a restaurant such as *R2029* counts the
+  same rows it shows, because only text that can be part of an order ID is
+  searched in order IDs.
 - Send test email, Save in Email settings, Schedule, and the buttons in the
   scheduled exports list keep the keyboard focus while they work, instead of
   dropping it to the top of the page. Save in Email settings now closes the

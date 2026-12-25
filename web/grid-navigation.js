@@ -49,5 +49,14 @@
 		return { startRow, endRow, startColumn, endColumn, normalized: first === last ? first : `${first}:${last}` };
 	}
 
-	return { columnIndexToLetters, columnLettersToIndex, parseGoToReference };
+	// columnNamed is the index of the column whose heading is the text typed,
+	// ignoring case and spaces at the ends, or -1: Go to "Net sales" goes to
+	// that column. A cell reference is read first, so "B12" is never a name.
+	function columnNamed(input, labels) {
+		const wanted = String(input || "").trim().toLowerCase();
+		if (!wanted) return -1;
+		return (labels || []).findIndex((label) => String(label || "").trim().toLowerCase() === wanted);
+	}
+
+	return { columnIndexToLetters, columnLettersToIndex, columnNamed, parseGoToReference };
 });
