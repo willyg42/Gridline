@@ -1238,6 +1238,7 @@ tags.
 
 ### Changed
 
+- A column's filter, opened from its heading or its right-click menu, drops down under that column's heading instead of under the toolbar's Filter button; opened from the toolbar it stays there.
 - Conditional formatting's top N, bottom N and color scale rules rank the whole
   table, in the filters and search on screen, instead of only the loaded rows.
   Snowflake works out each rule's cutoff, or its lowest and highest value, in
