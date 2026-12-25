@@ -229,6 +229,8 @@ test("a comparison's bound is typed, without a list of the column's values", asy
 	const { suggestsValues } = await import("./filter-model.js");
 	for (const operator of ["greater_than", "less_than_or_equal", "between", "not_between", "after", "on_or_before"]) assert.equal(suggestsValues(operator), false, operator);
 	for (const operator of ["equals", "not_equals", "in_list", "contains", "starts_with"]) assert.equal(suggestsValues(operator), true, operator);
+});
+
 test("a column's filter opens under its heading, inside the grid area", async () => {
 	const { filterPanelPlace } = await import("./filter-model.js");
 	const area = { left: 100, top: 50, width: 1200 };
