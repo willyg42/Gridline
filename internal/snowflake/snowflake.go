@@ -44,6 +44,57 @@ func queryTimeoutFrom(value string) time.Duration {
 
 const snowflakeCountTimeout = 5 * time.Minute
 
+// snowflakeStatementTimeout is the longest Snowflake itself lets any one
+// Gridline statement run, as a backstop on warehouse spend: the warehouse
+// stops the statement even if Gridline has gone away and could not cancel
+// it. Snowflake keeps the lower of this and a warehouse's own limit, so it
+// only ever tightens one. GRIDLINE_STATEMENT_TIMEOUT_SECONDS sets it; left
+// unset it is an hour, or longer if GRIDLINE_EXPORT_MAX_MINUTES lets an
+// export run longer, so the backstop never cuts short a run Gridline allows.
+var snowflakeStatementTimeout = defaultedStatementTimeout(os.Getenv("GRIDLINE_STATEMENT_TIMEOUT_SECONDS"), os.Getenv("GRIDLINE_EXPORT_MAX_MINUTES"))
+
+func defaultedStatementTimeout(statement, exportMinutes string) time.Duration {
+	if strings.TrimSpace(statement) != "" {
+		return statementTimeoutFrom(statement)
+	}
+	timeout := defaultStatementTimeout
+	if minutes, err := strconv.Atoi(strings.TrimSpace(exportMinutes)); err == nil && minutes > 0 {
+		timeout = max(timeout, min(time.Duration(minutes)*time.Minute+time.Minute, maximumStatementTimeout))
+	}
+	return timeout
+}
+
+const (
+	defaultStatementTimeout = time.Hour
+	minimumStatementTimeout = time.Minute
+	maximumStatementTimeout = 48 * time.Hour
+)
+
+// statementTimeoutFrom reads a number of seconds. A missing, unreadable or
+// out-of-range value (under 60 seconds or over 48 hours) means an hour.
+func statementTimeoutFrom(value string) time.Duration {
+	seconds, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		return defaultStatementTimeout
+	}
+	timeout := time.Duration(seconds) * time.Second
+	if timeout < minimumStatementTimeout || timeout > maximumStatementTimeout {
+		return defaultStatementTimeout
+	}
+	return timeout
+}
+
+// gridlineQueryTag marks every statement Gridline runs, so an administrator
+// can find its queries and their cost in the account's query history.
+const gridlineQueryTag = "gridline"
+
+// warehouseSessionParameters are set on every Gridline connection.
+func warehouseSessionParameters() map[string]*string {
+	timeout := strconv.Itoa(int(snowflakeStatementTimeout / time.Second))
+	tag := gridlineQueryTag
+	return map[string]*string{"STATEMENT_TIMEOUT_IN_SECONDS": &timeout, "QUERY_TAG": &tag}
+}
+
 var snowflakeIdentifierPart = `(?:[A-Za-z_][A-Za-z0-9_$]*|"(?:[^"]|"")+")`
 
 var qualifiedIdentifier = regexp.MustCompile(`^` + snowflakeIdentifierPart + `(\.` + snowflakeIdentifierPart + `){0,2}$`)
