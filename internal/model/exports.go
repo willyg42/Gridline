@@ -16,7 +16,11 @@ const MaxStagedExportRowLimit = 1_000_000_000
 // ExportColumn describes one column of an export.
 type ExportColumn struct {
 	Header string
-	Type   string
+	// Label is the column's name as the grid shows it (Target transactions
+	// for target_transactions). An Excel sheet, which people read, heads the
+	// column with it; files read by other tools keep Header. Empty means Header.
+	Label string
+	Type  string
 	// Format is how a spreadsheet shows the column's numbers, as a number
 	// format code such as `"$"#,##0.0,,"M"`; empty means by its type.
 	Format string
@@ -25,6 +29,14 @@ type ExportColumn struct {
 	// ("Oct 2025 · Sum of Net sales") for files with one header row; a
 	// workbook writes it as a header row of its own, merged across the run.
 	Above string
+}
+
+// Shown is the column's heading for a reader: its Label, else its Header.
+func (column ExportColumn) Shown() string {
+	if column.Label != "" {
+		return column.Label
+	}
+	return column.Header
 }
 
 // ExportStream yields the rows of one export, one at a time.

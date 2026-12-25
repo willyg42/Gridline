@@ -514,3 +514,30 @@ func TestAScheduleKeepsWhereItCameFromAndCanBeUpdated(t *testing.T) {
 		t.Fatalf("a schedule that is gone: %d", response.Code)
 	}
 }
+
+// Two runs in the same minute (the 07:00 run and a Run now) each keep their
+// file: the second takes the next free name instead of replacing the first.
+func TestRunsInTheSameMinuteKeepTheirOwnFiles(t *testing.T) {
+	folder := t.TempDir()
+	write := func(text string) string {
+		temp := filepath.Join(folder, ".gridline-"+text)
+		if err := os.WriteFile(temp, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return temp
+	}
+	names := []string{}
+	for _, text := range []string{"first", "second", "third"} {
+		name, err := placeRunFile(folder, write(text), "Pack 2026-12-28 0700.xlsx")
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	if strings.Join(names, "|") != "Pack 2026-12-28 0700.xlsx|Pack 2026-12-28 0700 (2).xlsx|Pack 2026-12-28 0700 (3).xlsx" {
+		t.Fatalf("each run gets its own name: %q", names)
+	}
+	if data, _ := os.ReadFile(filepath.Join(folder, names[0])); string(data) != "first" {
+		t.Fatalf("the first run's file is kept: %q", data)
+	}
+}

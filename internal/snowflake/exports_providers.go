@@ -80,7 +80,7 @@ func (provider *Provider) OpenExport(parent context.Context, spec model.QuerySpe
 			if projection.column.Calculated {
 				header = projection.column.Label
 			}
-			columns = append(columns, model.ExportColumn{Header: header, Type: projection.column.Type})
+			columns = append(columns, model.ExportColumn{Header: header, Label: projection.column.Label, Type: projection.column.Type})
 		}
 	}
 	return &snowflakeExport{rows: rows, cancel: cancel, plan: plan, columns: columns, limit: limit, queryIDs: queryIDs}, nil

@@ -383,6 +383,14 @@ tags.
   a Top N or value filter such as *Var % less than -2%*. The header clicks
   switch between largest and smallest first instead of clearing the filter,
   so a scheduled exceptions report can no longer quietly send every row.
+- Two runs of a schedule in the same minute (its 07:00 run and a Run now)
+  each keep their file: the second is named *… 0700 (2).xlsx* instead of
+  replacing the first, which left one file for two emails and two runs.
+- An Excel file of a view (exported or scheduled, and a view's sheet in a
+  pack) heads its columns as the grid does, *Target sales* rather than
+  `target_sales`; CSV, JSON Lines and Parquet files keep the table's column
+  names for the tools that read them. The Save view dialog says a view keeps
+  its hidden columns too.
 - The schedule form says what happens to the pivot's chart: "Its bar
   chart, Sum of Net sales by Region, is drawn on a sheet of its own" for an
   Excel file, that it is drawn only in an Excel file for another type, or
