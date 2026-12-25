@@ -1,7 +1,7 @@
 // What the pivot panel and grid share about fields: the summaries on offer,
 // which columns can be summed, and how a date column is bucketed.
 
-export const aggregateFunctions = [["count", "Count"], ["distinct", "Count distinct"], ["sum", "Sum"], ["average", "Average"], ["median", "Median"], ["min", "Minimum"], ["max", "Maximum"], ["ratio", "Ratio (sum ÷ sum)"]];
+export const aggregateFunctions = [["count", "Count"], ["distinct", "Count distinct"], ["sum", "Sum"], ["average", "Average"], ["median", "Median"], ["p25", "25th percentile"], ["p75", "75th percentile"], ["p90", "90th percentile"], ["min", "Minimum"], ["max", "Maximum"], ["ratio", "Ratio (sum ÷ sum)"]];
 
 // timeRules are the ways a sum can be combined across time, for a balance that
 // must not be added up across dates.

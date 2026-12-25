@@ -21,3 +21,19 @@ func TestWeightedMedianIsTheMiddleRow(t *testing.T) {
 		}
 	}
 }
+
+func TestWeightedPercentileInterpolatesBetweenRows(t *testing.T) {
+	// The rows are 1, 2, 3, 4 and 5 (3 stands for two rows: 1, 2, 3, 3, 5).
+	numbers := []weightedNumber{{value: 5, rows: 1}, {value: 1, rows: 1}, {value: 3, rows: 2}, {value: 2, rows: 1}}
+	for share, want := range map[float64]float64{0.25: 2, 0.5: 3, 0.75: 3, 0.9: 4.2} {
+		if got := weightedPercentile(numbers, share); got != want {
+			t.Errorf("weightedPercentile(%v) = %v, want %v", share, got, want)
+		}
+	}
+	if weightedPercentile(nil, 0.9) != nil {
+		t.Error("no rows, no percentile")
+	}
+	if got := weightedPercentile([]weightedNumber{{value: 1, rows: 1}, {value: 3, rows: 1}}, 0.5); got != weightedMedian([]weightedNumber{{value: 1, rows: 1}, {value: 3, rows: 1}}) {
+		t.Errorf("the 50th percentile is the median: %v", got)
+	}
+}
