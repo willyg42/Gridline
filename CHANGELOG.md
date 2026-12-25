@@ -382,6 +382,18 @@ tags.
 - Two runs of a schedule in the same minute (its 07:00 run and a Run now)
   each keep their file: the second is named *… 0700 (2).xlsx* instead of
   replacing the first, which left one file for two emails and two runs.
+- An Excel file of a view (exported or scheduled, and a view's sheet in a
+  pack) heads its columns as the grid does, *Target sales* rather than
+  `target_sales`; CSV, JSON Lines and Parquet files keep the table's column
+  names for the tools that read them. The Save view dialog says a view keeps
+  its hidden columns too.
+- The schedule form says what happens to the pivot's chart: "Its bar
+  chart, Sum of Net sales by Region, is drawn on a sheet of its own" for an
+  Excel file, that it is drawn only in an Excel file for another type, or
+  that a scatter, KPI or waterfall chart is not drawn. Opening Scheduled
+  exports puts focus on the schedule's Name, not on a schedule's Run now,
+  so a stray Enter no longer sends another file. The Connect form's
+  password, passphrase and access token fields match its other fields.
 - Formula suggestions (in the formula bar and a calculated column's formula)
   reach screen readers: the field is a combobox whose list is a listbox of
   options, the chosen one is its active option as Up and Down move, the
