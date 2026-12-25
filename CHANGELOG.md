@@ -372,6 +372,10 @@ tags.
 
 ### Fixed
 
+- A scheduled pivot's email names the highest row of the latest period as
+  well as the lowest (a colleague asking for the best region found only
+  the worst), and says when the attached Excel file has a chart sheet.
+  Scheduled exports… is in the command palette (schedule, email, send).
 - Tabbing through the formula bar without typing no longer writes the
   cell's value back as an edit: Tab goes on to the grid with the active
   cell where it was, Shift+Tab back to the name box, and Enter moves down

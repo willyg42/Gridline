@@ -1246,9 +1246,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
-  row field, the latest period also names its lowest row by attainment (or
-  the value the rows are ranked by): *Lowest Region: Southwest, Attainment
-  96.1%*. A pack
+  row field, the latest period also names its highest and lowest rows by
+  attainment (or the value the rows are ranked by): *Highest Region: West,
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. The
+  message also says what the file was filtered by (*Filtered: Region equals
+  West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
