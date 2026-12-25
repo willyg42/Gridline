@@ -935,6 +935,9 @@ starts it again.
   or last year's value for a week that was partial then. It is set in italics
   with a dotted underline, and pointing at it names the period: *Worked out
   from a partial week (Oct 21 – Oct 25, 2026: 5 of 7 days)*.
+  On a chart of the pivot, a partial period's name gets an asterisk, its bar
+  or point is drawn pale with a dashed outline, and the note under the chart
+  says which days it covers.
 - **Leave out partial periods** (in Layout) keeps only the weeks, months,
   quarters or years the data covers in full. The pivot first reads which dates
   its search and filters leave, then, if a period at either end is partial,

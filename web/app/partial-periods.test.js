@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -61,4 +61,13 @@ test("leaving partial periods out keeps the whole weeks, months, quarters or yea
 	assert.deepEqual([both.kept[0].first, both.kept[0].last], ["2025-11-03", "2026-09-30"], "grouped two ways, the days are whole in both");
 	assert.deepEqual(wholePeriodFilters(["business_date@year"], [span]), { none: true, period: "year" });
 	assert.deepEqual(wholePeriodFilters(["region", "business_date@day"], [span]).filters, [], "a day is always whole");
+});
+
+test("a chart names the partial period in a category's or series' path", () => {
+	const spans = [{ column: "business_date", first: "2025-10-29", last: "2026-10-27" }];
+	const path = [{ dimension: "region", value: "West" }, { dimension: "business_date@month", value: "2026-10-01" }];
+	assert.equal(chartPartialNote(path, spans, (steps) => (steps[0].value === "2026-10-01" ? "Oct 2026" : "?")), "Oct 2026 is a partial month: the data covers Oct 1 – Oct 27, 2026 only");
+	assert.equal(chartPartialNote(path.slice(0, 1), spans), "", "a region is no period");
+	assert.equal(chartPartialNote([{ dimension: "business_date@month", value: "2026-09-01" }], spans), "", "a whole month is not partial");
+	assert.match(chartPartialNote([{ dimension: "business_date@week", value: "2026-10-26" }], spans), /^A partial week: the data covers Oct 26 – Oct 27, 2026 only$/);
 });

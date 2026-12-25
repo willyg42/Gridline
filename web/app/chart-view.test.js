@@ -79,6 +79,15 @@ test("a notice appears only when the pivot was cut down", () => {
 	assert.equal(truncationText(data({ truncatedCategories: true, truncatedSeries: true, latestSeries: true })), "Showing first 2 categories and the latest 2 periods as series · narrow the pivot to chart the rest");
 });
 
+test("the notice explains the asterisk on a partial period, once per period", () => {
+	const base = data();
+	const note = "Oct 2026 is a partial month: the data covers Oct 1 – Oct 27, 2026 only";
+	const series = base.series.map((item, index) => (index === 0 ? { ...item, partial: note } : item));
+	const categories = base.categories.map((item) => ({ ...item, partial: note }));
+	assert.equal(truncationText(data({ series, categories })), `* ${note}`);
+	assert.equal(truncationText(data({ series, truncatedCategories: true })), `Showing first 2 categories · narrow the pivot to chart the rest · * ${note}`);
+});
+
 test("a card says why when there is nothing to draw", () => {
 	assert.match(chartBodyState(null, null).message, /linked pivot is not available/);
 	assert.match(chartBodyState({}, null).message, /measure is no longer available/);

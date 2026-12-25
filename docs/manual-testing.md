@@ -1375,3 +1375,9 @@ the owner and should be run on every release.
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
 2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
+
+## Partial periods on charts
+
+1. On the demo table, pivot by Business date grouped by Month with Sum of Net sales, and add a bar or line chart.
+2. The first and last months (Oct 2025 and Oct 2026) are named with an asterisk, drawn pale with a dashed outline, and the note under the chart says which days each covers.
+3. Hover a pale bar: its tooltip ends with the same note. Whole months are drawn as before.
