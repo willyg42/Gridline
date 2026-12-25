@@ -388,6 +388,10 @@ tags.
 
 ### Fixed
 
+- Pivot cells copied into a worksheet paste as numbers with the format they
+  were shown in, so `=SUM` over them adds up. Before, a value shown in millions
+  ($503,214.9M) pasted as text and the sum was 0. Numbers in a blank sheet's
+  columns now line up on the right, as typed text stays on the left.
 - A pivot with a Top N or value filter heads its grand total **Total of all
   rows** in the grid and the Excel file. The email says it includes the rows
   the filter leaves out. The message used to call it Grand total under a

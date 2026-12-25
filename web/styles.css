@@ -1226,7 +1226,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid th.pinned-column { z-index: 5; background: var(--grey-98); }
 .data-grid td.pinned-column { position: sticky; z-index: 2; background: var(--surface); }
 .data-grid .pinned-column { box-shadow: 1px 0 var(--line-strong); }
-.number, .currency, .percent { text-align: right; font-variant-numeric: tabular-nums; }
+.number, .currency, .percent, .data-grid td.general-number { text-align: right; font-variant-numeric: tabular-nums; }
 .data-grid td.text-value { text-align: left; }
 .data-grid td.cell-align-left { text-align: left !important; }
 .data-grid td.cell-align-center { text-align: center !important; }
