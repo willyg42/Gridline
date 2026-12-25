@@ -168,8 +168,10 @@
 		const maxSeries = Math.floor(clamp(limits.maxSeries, 1, 30, 12));
 		const leaves = leafNodes(matrix.rows);
 		// Sorted before the limit is applied, so a long list keeps its largest.
+		// Ranked by each row's total of the charted value as it is shown (an
+		// attainment, not the sum it is worked out from), as a file ranks them.
 		const orderOf = (node) => {
-			const value = matrix.rowTotals?.get?.(node.key)?.[measureKey];
+			const value = matrix.shownRowTotal ? matrix.shownRowTotal(measure, node.key) : matrix.rowTotals?.get?.(node.key)?.[measureKey];
 			return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? -Infinity : Number(value);
 		};
 		const sorted = config.sort === "value" && ["bar", "horizontal_bar", "stacked_bar", "pie", "donut"].includes(config.type);

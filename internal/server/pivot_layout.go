@@ -1107,9 +1107,10 @@ func lowestRow(ticket model.ExportTicket, field string, columns []model.ExportCo
 		if lowest == nil || number < least {
 			least = number
 			lowest = &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
-			// A share left unnamed reads as its "% of Sum of Target sales", not
-			// the long "Sum of Net sales (% of Sum of Target sales)".
-			if header := lowest.Item.Column.Header; pick < len(values) && values[pick].Name == "" && strings.HasSuffix(header, ")") {
+			// A share named as the pivot names it reads as its "% of Sum of
+			// Target sales", not the long "Sum of Net sales (% of Sum of Target
+			// sales)"; a name of its own (Attainment) has no such tail.
+			if header := lowest.Item.Column.Header; strings.HasSuffix(header, ")") {
 				if open := strings.LastIndex(header, " (% of "); open > 0 {
 					lowest.Item.Column.Header = header[open+2 : len(header)-1]
 				}
