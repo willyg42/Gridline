@@ -27,7 +27,7 @@ const scripts = {
 // stub, as a browser without IndexedDB would.
 const factories = { GridlineWorkbookStore: ["workbook-store.js", (api) => api.createWorkbookStore({ localStorage: { getItem: (key) => globalThis.localStorage.getItem(key), setItem: (key, value) => globalThis.localStorage.setItem(key, value), removeItem: (key) => globalThis.localStorage.removeItem(key) } })] };
 
-const element = () => new Proxy({ style: {}, dataset: {}, querySelector: () => null, querySelectorAll: () => [], scrollIntoView() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, append() {}, replaceChildren() {} }, {
+const element = () => new Proxy({ style: {}, dataset: {}, querySelector: () => null, querySelectorAll: () => [], scrollIntoView() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {}, append() {}, replaceChildren() {}, setAttribute() {}, removeAttribute() {}, focus() {} }, {
 	get: (target, key) => (key in target ? target[key] : undefined),
 	set: (target, key, value) => { target[key] = value; return true; },
 });
