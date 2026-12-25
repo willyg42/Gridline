@@ -283,7 +283,7 @@ test("unticking removes a column everywhere and keeps the ranking on its value",
 });
 
 test("show-as labels, layout switches and the label sort cycle", async () => {
-	const { showAsLabel, pivotLayout, nextLabelSort } = await import("./pivot-draft.js");
+	const { showAsLabel, pivotLayout, flatRows, nextLabelSort } = await import("./pivot-draft.js");
 	assert.equal(showAsLabel({ showAs: "percentOfRow" }), "% of row total");
 	assert.equal(showAsLabel({ showAs: "normal" }), "");
 	assert.equal(showAsLabel({ showAs: "percentDiffFromPreviousRow" }), "% difference from the previous row");
@@ -304,8 +304,12 @@ test("show-as labels, layout switches and the label sort cycle", async () => {
 	assert.equal(shownMeasureLabel(budget, measures, fields), "Budget", "a custom name stands alone");
 	assert.equal(shownMeasureLabel(versus, [budget, versus], fields), "Sum of Net sales (Difference from Budget)", "a comparison names the value it compares with");
 	assert.equal(shownMeasureLabel({ ...versus, compareTo: "missing" }, measures, fields), "Sum of Net sales (Difference from another value)");
-	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "" });
-	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" });
+	assert.deepEqual(pivotLayout({}), { grandTotalRow: true, grandTotalColumn: true, subtotals: true, layout: "compact", subtotalsAt: "top", sparkline: "", flat: false });
+	assert.deepEqual(pivotLayout({ grandTotalRow: false, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column" }), { grandTotalRow: false, grandTotalColumn: true, subtotals: false, layout: "tabular", subtotalsAt: "bottom", sparkline: "column", flat: false });
+	assert.equal(flatRows({ rows: ["a", "b"], layout: "tabular", subtotals: false, flat: true }), true);
+	assert.equal(flatRows({ rows: ["a", "b"], layout: "tabular", flat: true }), false, "not with subtotals");
+	assert.equal(flatRows({ rows: ["a", "b"], subtotals: false, flat: true }), false, "not compact");
+	assert.equal(flatRows({ rows: ["a"], layout: "tabular", subtotals: false, flat: true }), false, "one field is already one list");
 	assert.equal(pivotLayout({ sparkline: "pie" }).sparkline, "", "only line and column trends");
 	assert.deepEqual(["", "asc", "desc"].map(nextLabelSort), ["asc", "desc", ""]);
 });

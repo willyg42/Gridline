@@ -867,6 +867,35 @@ type rowGroup struct {
 	index    map[string]*rowGroup
 }
 
+// flatRowGroups is the tree of `root`'s innermost rows (at depth `depth`) as
+// one list: in their order, stable-sorted by `less`, each under its own chain
+// of groups with the same labels, so a walk writes each row once and no
+// group twice in a row.
+func flatRowGroups(root *rowGroup, depth int, less func(left, right *rowGroup) bool) *rowGroup {
+	var leaves []*rowGroup
+	var visit func(group *rowGroup)
+	visit = func(group *rowGroup) {
+		for _, child := range group.children {
+			if len(child.labels) == depth {
+				leaves = append(leaves, child)
+				continue
+			}
+			visit(child)
+		}
+	}
+	visit(root)
+	sort.SliceStable(leaves, func(i, j int) bool { return less(leaves[i], leaves[j]) })
+	flat := &rowGroup{}
+	for _, leaf := range leaves {
+		node := leaf
+		for at := depth - 1; at >= 1; at-- {
+			node = &rowGroup{labels: leaf.labels[:at], children: []*rowGroup{node}}
+		}
+		flat.children = append(flat.children, node)
+	}
+	return flat
+}
+
 func (group *rowGroup) child(labels []any) *rowGroup {
 	key := labelKey(labels)
 	if found, ok := group.index[key]; ok {
@@ -1187,6 +1216,26 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		leaf = &pivotLines{columns: leaf.columns, lines: lines}
 	}
 
+	// As one list ("Sort as one list"), every innermost row under its own
+	// copy of its groups, ranked together by the value, blanks last.
+	written := root
+	if layout.Flat && layout.HideSubtotals && rowCount > 1 {
+		written = flatRowGroups(root, rowCount, func(left, right *rowGroup) bool {
+			if orderBy == nil {
+				return false
+			}
+			leftValue, leftOK := orderValue(left)
+			rightValue, rightOK := orderValue(right)
+			if !leftOK || !rightOK {
+				return leftOK && !rightOK
+			}
+			if orderBy.Direction == "asc" {
+				return leftValue < rightValue
+			}
+			return leftValue > rightValue
+		})
+	}
+
 	// The header: the row fields, then a column for each value under each
 	// column, then the totals.
 	valueColumns := leaf.columns[rowCount+columnCount:]
@@ -1409,7 +1458,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		line(nil, 0, false)
 	} else {
 		start := len(rows)
-		walk(root, 0)
+		walk(written, 0)
 		// With one row field and no column fields each line is a row the
 		// filter kept, which a message lists.
 		if allRowsTotal && rowCount == 1 && !hasColumns {

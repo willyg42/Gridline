@@ -58,8 +58,8 @@ function exportCSV() {
 
 // exportLayout is how an Excel file lays the pivot out, as it is shown: only
 // the switches turned off, and subtotals at the bottom. Null when it is as usual.
-export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt }, order = null, other = false) {
-	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}), ...(order || {}), ...(other ? { other: true } : {}) };
+export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt, flat, layout: form }, order = null, other = false) {
+	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(flat && !subtotals && form === "tabular" ? { flat: true } : {}), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}), ...(order || {}), ...(other ? { other: true } : {}) };
 	return Object.keys(layout).length ? layout : null;
 }
 
