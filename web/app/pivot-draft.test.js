@@ -212,7 +212,11 @@ test("row fields are joined with slashes, falling back to the key", () => {
 test("the banner lists rows by columns, the ranking, truncation, and an empty result", () => {
 	const base = { rowFields: ["region"], columnFields: ["status", "net_sales"], pivot: { measures: [] }, result: { leaf: { truncated: false } }, empty: false };
 	assert.equal(pivotBannerText(base, columns, format), "Pivot: Region by Status → Net sales · totals cover the full filtered source");
+	assert.equal(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "2025-10-01", last: "2026-10-27" }] } } }, columns, format), "Pivot: Region by Status → Net sales · Region: Oct 1, 2025 – Oct 27, 2026 · totals cover the full filtered source", "the dates the data covers, so last month is read against them");
+	assert.match(pivotBannerText({ ...base, result: { leaf: {}, grandTotal: { spans: [{ column: "region", first: "", last: "" }] } } }, columns, format), /→ Net sales · totals/, "no dates, no range");
 	assert.match(pivotBannerText({ ...base, result: { leaf: { truncated: true } } }, columns, format), /· only the first 500 cells are shown \(raise the cell limit in the Pivot panel\) · totals/);
+	const rankedCut = { ...base, pivot: { ...base.pivot, measures: [{ function: "sum", column: "net_sales", showAs: "rankLargest" }] }, result: { leaf: { truncated: true } } };
+	assert.match(pivotBannerText(rankedCut, columns, format), /Pivot panel\), and ranks count only these · totals/, "a rank on a cut pivot says it counts only the rows shown");
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { kept: [{ period: "month", first: "2025-11-01", last: "2026-09-30" }] } } }, columns, format), /→ Net sales · whole months only, Nov 1, 2025 – Sep 30, 2026 · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, wholePeriods: { none: true, period: "year" } } }, columns, format), /· no year is covered in full, so partial ones are shown · totals/);
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendedWith: "DEMO.PUBLIC.SALES_TARGETS" } }, columns, format), /→ Net sales · compared with SALES_TARGETS · totals/);
@@ -426,7 +430,7 @@ test("a value's variance settings are read with safe defaults", async () => {
 	assert.deepEqual(varianceChoice({ showAs: "percentDiffFromPreviousColumn", direction: "x", flagAbove: "" }), { variance: true, needsValue: false, direction: "higher", flagAbove: null, tolerance: null });
 	assert.equal(varianceChoice({ showAs: "diffFromValue", flagAbove: 0 }).flagAbove, 0);
 	assert.equal(varianceChoice(undefined).variance, false);
-	assert.equal(showAsOptions.length, 24, "normal, three shares, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
+	assert.equal(showAsOptions.length, 26, "normal, three shares, two ranks, six variances and a share of another value, running total, three to-dates, six moving averages and three prior-year choices");
 	assert.deepEqual(varianceChoice({ showAs: "percentOfValue" }), { variance: true, needsValue: true, direction: "higher", flagAbove: null, tolerance: null }, "% of another value compares with a value of the same cell");
 });
 

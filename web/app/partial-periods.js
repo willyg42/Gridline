@@ -133,6 +133,16 @@ export function wholePeriodFilters(fields, spans) {
 
 // wholePeriodText says what a pivot that leaves partial periods out covers:
 // "whole weeks only, Oct 27, 2025 – Oct 18, 2026".
+// dataRangeText is the first and last day the data has for each date field of
+// a pivot ("Business date: Oct 1, 2025 – Oct 27, 2026"), so "last month" is
+// read against where the data ends, not today's date.
+export function dataRangeText(spans, labelOf) {
+	return (spans || [])
+		.filter((span) => /^\d{4}-\d{2}-\d{2}/.test(span?.first || "") && /^\d{4}-\d{2}-\d{2}/.test(span?.last || ""))
+		.map((span) => `${labelOf(span.column)}: ${span.first.slice(0, 10) === span.last.slice(0, 10) ? shortDate(span.first, true) : `${shortDate(span.first, true)} – ${shortDate(span.last, true)}`}`)
+		.join(" · ");
+}
+
 export function wholePeriodText(kept) {
 	return (kept || []).map((range) => `whole ${range.period}s only, ${shortDate(range.first, true)} – ${shortDate(range.last, true)}`).join("; ");
 }
