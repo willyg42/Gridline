@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A calculated column Snowflake cannot work out is not added: the sheet
+  is put back and reads its rows again, and the column's dialog opens with
+  what was typed and why it failed. Before, the column was saved and the
+  whole sheet failed to load, with advice to change the sort or filters,
+  until Ctrl+Z.
 - A saved view keeps its hidden columns and hides them again when chosen.
   Before, a view kept only its sort, filters and search, so a column shown
   since stayed on screen under a view saved without it.
