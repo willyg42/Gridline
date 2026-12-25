@@ -152,6 +152,9 @@ type DateSpan struct {
 	Column string `json:"column"`
 	First  string `json:"first"`
 	Last   string `json:"last"`
+	// MonthStarts is set when every date falls on the first of a month, as in
+	// a table of monthly figures: its last month is whole, not one day of it.
+	MonthStarts bool `json:"monthStarts,omitempty"`
 }
 
 type AggregateResult struct {

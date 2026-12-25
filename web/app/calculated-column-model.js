@@ -55,15 +55,24 @@ const countingFormula = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COL
 // inheritedCalculatedType is "currency" or "percent" when a formula's first
 // [column] is one and the formula does not count, as a spreadsheet formula
 // takes the format of the first cell it refers to: [Net sales]/[Transactions]
-// is money. Otherwise "".
+// is money. A share of one amount by another of the same kind, such as
+// [Pay] / [Midpoint] or ([Actual] - [Target]) / [Target], is a ratio: a plain
+// number. Otherwise "".
 export function inheritedCalculatedType(expression, columns) {
-	const source = String(expression || "");
+	const source = String(expression || "").replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
 	if (countingFormula.test(source)) return "";
-	const match = /\[([^\]]+)\]/.exec(source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length)));
+	const match = /\[([^\]]+)\]/.exec(source);
 	if (!match) return "";
-	const wanted = match[1].trim().toLowerCase();
-	const column = (columns || []).find((item) => String(item.label || "").toLowerCase() === wanted) || (columns || []).find((item) => String(item.key || "").toLowerCase() === wanted);
-	return ["currency", "percent"].includes(column?.type) ? column.type : "";
+	const typeOf = (name) => {
+		const wanted = name.trim().toLowerCase();
+		const column = (columns || []).find((item) => String(item.label || "").toLowerCase() === wanted) || (columns || []).find((item) => String(item.key || "").toLowerCase() === wanted);
+		return column?.type || "";
+	};
+	const type = typeOf(match[1]);
+	if (!["currency", "percent"].includes(type)) return "";
+	// What it is divided by: the first column after the first "/".
+	const divisor = /\/\s*\(?\s*\[([^\]]+)\]/.exec(source.slice(match.index + match[0].length));
+	return divisor && typeOf(divisor[1]) === type ? "" : type;
 }
 
 // guessedCalculatedType is the type a new column's results suggest, as a cell on
@@ -80,4 +89,13 @@ export function guessedCalculatedType(values, inherited = "") {
 	// A test such as [Net sales] > 1000 answers TRUE or FALSE, not money.
 	if (seen.every((value) => typeof value === "boolean")) return "number";
 	return inherited || "number";
+}
+
+// formulaPlaceholder is the Formula box's example, from the table's own number
+// columns, never a restricted one: "e.g. =[Net sales] / [Transactions]".
+export function formulaPlaceholder(columns, restricted = []) {
+	const left = new Set(restricted);
+	const numbers = (columns || []).filter((column) => !column.calculated && !left.has(column.key) && ["number", "currency", "percent"].includes(column.type)).sort((a, b) => (a.type === "percent") - (b.type === "percent")).map((column) => column.label || column.key);
+	const [first, second] = numbers.length >= 2 ? numbers : ["Amount", "Quantity"];
+	return `e.g. =[${first}] / [${second}]`;
 }

@@ -15,7 +15,7 @@ import { calculatedState, collectOverlays, recordCalculatedChange } from "./calc
 import { columnFormatFor, columnFormatKey } from "./cell-values.js";
 import { presetCodes, presetFor } from "./number-format-code.js";
 import { mergeCellFormat } from "./globals.js";
-import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, formulaPlaceholder, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
@@ -96,6 +96,7 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.calculatedColumnDialogTitle.textContent = texts.title;
 	elements.calculatedColumnName.value = column?.name || column?.label || "";
 	elements.calculatedColumnFormula.value = column?.expression || "";
+	elements.calculatedColumnFormula.placeholder = formulaPlaceholder(state.availableColumns, state.columnLayout?.restricted);
 	elements.calculatedColumnType.value = column ? shownType(column) : "number";
 	typeChosen = Boolean(column);
 	elements.deleteCalculatedColumn.hidden = !column;
