@@ -1392,6 +1392,12 @@ the owner and should be run on every release.
 2. The first and last months (Oct 2025 and Oct 2026) are named with an asterisk, drawn pale with a dashed outline, and the note under the chart says which days each covers.
 3. Hover a pale bar: its tooltip ends with the same note. Whole months are drawn as before.
 
+## Pivot rows as one sorted list
+
+1. Pivot Region then Business date (Month) with Sum of Net sales, Row labels Tabular, Subtotals off. *Sort as one list* is available; with Compact, Subtotals on, or one row field it is not, and says why.
+2. Sort largest first by the value (Row ranking and filter, or the value header): rows are grouped by region.
+3. Tick *Sort as one list*: the largest region-month comes first whatever its region, and every row names its region.
+4. Schedule the pivot as Excel and Run now: the file lists the rows in the same order.
 ## Focus after deleting and closing
 
 1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
@@ -1402,3 +1408,10 @@ the owner and should be run on every release.
 1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.
 2. Clear the search, restrict Net sales, and search `29586.6` again: no rows. Searching `Central` still finds rows.
 3. Open the search scope list and choose Reset: the search still names its columns (not Net sales), and `29586.6` still finds nothing.
+
+## A restriction covers every sheet of the table
+
+1. On a sheet of a table, right-click a number column's heading, choose Restrict column…, and confirm. The dialog says it is hidden on every sheet of this table.
+2. Open another sheet of the same table (a pivot sheet included): the column is hidden and restricted there too.
+3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
+4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.

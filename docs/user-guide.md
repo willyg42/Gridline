@@ -145,9 +145,11 @@ the source table.
   search, formula suggestions and exports. A filter or pivot value that already
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column. The
-  restriction is saved with the worksheet, and a pivot or detail sheet made
-  from the worksheet keeps it. To show the column again, choose **Lift** beside
-  it in the Columns panel, then show it. A restriction is not access control:
+  restriction is saved with the workbook and covers the table on every sheet:
+  each sheet of the same table restricts it too, and a new sheet of that table
+  neither offers it in its column list nor shows its sample values. To show
+  the column again, choose **Lift** beside it in the Columns panel (on any of
+  those sheets, which lifts it on all), then show it. A restriction is not access control:
   anyone who can open the workbook can lift it. To protect data, use the
   table's policies in Snowflake.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of
@@ -1408,7 +1410,11 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Layout.** In the Pivot panel, *Row labels* is Compact (every row field in
   one indented column) or Tabular (a column per field, labels repeated on every
   row, for copying). *Subtotals at* puts each subtotal on the group's own row
-  or on a row after it. *Trend* adds a column with a small line or column chart
+  or on a row after it. *Sort as one list* (Tabular, with Subtotals off and
+  two or more row fields) ranks every innermost row together when the pivot
+  is sorted by a value, as a flat table sorts: the worst region-month first,
+  whatever its region, each row naming its groups. A scheduled file keeps the
+  same order. *Trend* adds a column with a small line or column chart
   in each row of every value across the pivot's columns, from the first column
   to the last (put a date grouped by month in Columns for a trend over time).
   It charts what the value cells show, so a value shown as a percent of the row

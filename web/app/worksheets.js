@@ -2,6 +2,7 @@
 // worksheets. Switching saves the live state into the worksheet being left and
 // loads the one being entered (see worksheet-state.js for exactly what), then
 // shows its data, or the source picker if it has none yet.
+import { sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 import { hideLoadFailure } from "./load-error.js";
 import { normalizeValidations } from "./validation-model.js";
 import { forgetValidationView } from "./validation.js";
@@ -179,6 +180,13 @@ function showWorksheet(sheet) {
 	state.worksheetName = sheet.name;
 	state.activeConnectedTableId = table.id;
 	state.source = table.source;
+	// A column restricted on another sheet of this table is restricted here too
+	// (a sheet made before the restriction), and its pages are read again without it.
+	const shared = withSharedRestrictions(table.columnLayout || emptyColumnLayout(), sharedRestrictions(state.worksheets, table.source, table));
+	if (shared) {
+		table.columnLayout = shared;
+		table.runtime = null;
+	}
 	state.columnLayout = table.columnLayout || emptyColumnLayout();
 	state.formulas = table.formulas || {};
 	state.values = table.values || {};

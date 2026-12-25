@@ -11,7 +11,7 @@ import { pivotRowPlan } from "./pivot-rows.js";
 import { addsUp, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { activeColumnSort, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, flatRows, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection, selectFirstCellIfFocused } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -443,6 +443,25 @@ export function shownValueOrder(rows, matrix, labelSort) {
 	return sortRowNodesByValue(rows, (node) => matrix.shownRowTotal(measure, node.key), rule.direction);
 }
 
+// flatRowOrder is the pivot's rows as one list, for "Sort as one list": each
+// innermost row under its own copy of its groups, so every row names them,
+// ranked together by the value the pivot is sorted by (blanks last), not
+// within each group. Without a value to rank by they keep their order.
+export function flatRowOrder(rows, matrix, pivot = state.pivot) {
+	const chains = [];
+	const visit = (nodes, ancestors) => nodes.forEach((node) => (node.children.length ? visit(node.children, [...ancestors, node]) : chains.push([...ancestors, node])));
+	visit(rows, []);
+	const rule = pivot?.rowRule;
+	const measure = matrix.measures[rule?.measureIndex];
+	let ordered = chains;
+	if (rule?.direction && measure) {
+		const column = columnSortOf(pivot, matrix);
+		const valueOf = (node) => (column ? matrix.shownValue(measure, node.key, column.key) : matrix.shownRowTotal(measure, node.key));
+		ordered = sortByColumnValue(chains.map((chain) => ({ ...chain.at(-1), children: [], chain })), valueOf, rule.direction).map((node) => node.chain);
+	}
+	return ordered.map((chain) => chain.slice(0, -1).reduceRight((inner, node) => ({ ...node, children: [inner] }), chain.at(-1)));
+}
+
 // reorderHere says whether a new ranking of the rows can be drawn from the
 // result already here: every row is here (none cut off), and neither the old
 // nor the new ranking keeps only some rows (Top N, or a value rule), which
@@ -605,7 +624,10 @@ export function renderPivotGrid() {
 	const anyPartialRow = sortedRows.some(partialWithin);
 	// "Difference from the previous row" compares with the row before among its siblings, as shown.
 	const previousRow = previousRows(sortedRows);
-	const plan = pivotRowPlan(sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: state.pivotCollapsed, depth: matrix.rowFields.length });
+	// As one list, the groups repeat on every row and cannot be collapsed.
+	const flat = tabular && flatRows(state.pivot);
+	const plan = pivotRowPlan(flat ? flatRowOrder(sortedRows, matrix) : sortedRows, { tabular, subtotals: layout.subtotals, atBottom: layout.subtotalsAt === "bottom", collapsed: flat ? new Set() : state.pivotCollapsed, depth: matrix.rowFields.length });
+	if (flat) for (const entry of plan) for (const label of entry.labels) label.toggle = null;
 	for (const { node, kind, values: showValues, labels } of plan) {
 		const row = document.createElement("tr");
 		if (kind !== "leaf") row.className = kind === "subtotal" ? "pivot-parent-row pivot-subtotal-row" : "pivot-parent-row";
