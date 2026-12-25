@@ -877,7 +877,10 @@ starts it again.
   export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
   most 500 cells by default (raise it to 5,000 with Cell limit). Totals always
-  cover the whole filtered table.
+  cover the whole filtered table. A pivot of row fields only that has more rows
+  than that stops at the first rows by label; the banner then offers **Show
+  the 100 largest**, which ranks the rows by the first value (Top 100, with a
+  total of all rows), as the Row ranking section does.
 - Pivots update as you change fields; turn that off with Update automatically.
   With it off (or on a very large table), closing the Pivot panel before
   **Update** keeps your changes: a message says they are not applied yet, with
