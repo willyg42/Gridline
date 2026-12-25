@@ -975,6 +975,9 @@ still shows its value. Axis labels take the decimals they need to differ
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
+**Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
+read its labels or show it in a meeting. Clicking a value there opens its rows
+as from the card; Escape or **Close** returns to the workbook.
 **Axis titles** name a bar, stacked bar, line, area or waterfall chart's
 axes: type a horizontal title (under the categories) or a vertical one (beside
 the values) in the chart's settings, up to 60 characters each. They are saved

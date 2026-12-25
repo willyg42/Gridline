@@ -1007,6 +1007,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-card-header button { width: 25px; height: 25px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--text-muted); font-size: 12px; }
 .chart-card-header button:hover { background: var(--grey-95-2); color: var(--blue-text); }
 .chart-card-body { position: relative; min-height: 0; flex: 1; padding: var(--space-2) var(--space-3) var(--space-3); }
+/* A chart enlarged to the window, over the workbook. */
+.chart-enlarge-dialog { max-width: calc(100vw - 48px); max-height: calc(100vh - 48px); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--blue-23); box-shadow: 0 24px 70px var(--shadow); }
+.chart-enlarge-dialog::backdrop { background: var(--blue-13-a27); backdrop-filter: blur(2px); }
+.chart-enlarge-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
+.chart-enlarge-header h2 { margin: 0; font-size: 15px; }
 .chart-card-empty { height: 100%; display: grid; place-content: center; padding: var(--space-6); color: var(--text-muted); font-size: 10px; line-height: 1.5; text-align: center; }
 .chart-card svg { width: 100%; height: 100%; overflow: visible; }
 .chart-grid-line { stroke: var(--grey-95); stroke-width: 1; }

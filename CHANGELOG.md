@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Enlarge** (⤢) on a chart card shows the chart as large as the window; Escape returns to the workbook.
 - **Axis titles** for bar, stacked bar, line, area and waterfall charts, on screen, in copied pictures and in Excel files.
 - A scheduled email of a pivot cut by a Top N or value filter, with one row field and no column fields, lists the rows it shows and their values in the message (up to 25, then how many more are in the file).
 - **Point mode for formulas.** While a formula is typed, after `=`, an
