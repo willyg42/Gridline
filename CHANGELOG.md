@@ -425,6 +425,10 @@ tags.
   meet every condition, such as `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. Over
   whole columns Snowflake works them out across the whole table.
 
+### Changed
+
+- A compared value's "Flag changes of at least" is now **Highlight changes of at least**, and says that smaller changes still read F or U unless they are within **On plan within**; a cell's tooltip says whether it is over or under the highlight.
+
 ### Fixed
 
 - **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
