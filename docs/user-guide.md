@@ -876,8 +876,9 @@ Line and area charts draw up to 400 categories (a year of days), bar and
 stacked bar charts 100 (a year of weeks), horizontal bars, pies and donuts 30,
 and 8 series; a chart says so when it leaves some out. Periods (months,
 quarters, weeks) past the limit keep the latest, the ones a report discusses
-("Showing the latest 8 periods"), as does an Excel file's chart; other
-categories and series keep the first, in the pivot's order. Where a line's points
+("Showing the latest 8 periods"), as does an Excel file's chart, when they
+run in date order; periods a pivot sorts by a value, and other categories
+and series, keep the first, in the pivot's order. Where a line's points
 sit too close for markers, it is drawn as the line alone, and hovering a point
 still shows its value. Axis labels take the decimals they need to differ
 (3.41M, 3.415M). Left empty, the title is the value and the row fields, such as
@@ -1197,7 +1198,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   from the workbook's main connection; tables on its other connections cannot be
   scheduled yet. The same row limit as **Export all rows** applies.
 - **Emailed schedules.** A schedule can email each file it writes: type the
-  addresses in **Email to** (separated by commas or semicolons, at most 20),
+  addresses in **Email to** (separated by commas or semicolons, at most 20;
+  a space does not separate them, so `dm south@example.com` is named as one
+  mistyped address),
   or change them later with **Email…** on the schedule (empty stops it). On
   leaving the field, any that are not addresses are named in red under it,
   all at once, until they are fixed. Set up
@@ -1208,7 +1211,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   forgets it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
-  opening the file. The file is attached (a file over 20 MB is named instead, as it stays in the
+  opening the file. A pivot with months (or other periods) across first gives
+  the latest complete one (*Sep 2026, the latest complete period*), and its
+  grand total names the run it covers and any period it holds only part of
+  (*Grand total, Nov 2025 – Oct 2026 (only part of Oct 2026)*). A pack gives
+  each pivot sheet's, named for its sheet. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only
@@ -1224,9 +1231,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   its rows (not the Grand total) against each column label of the value, or
   the row totals for a pie. A line chart of two row fields and no column
   fields, such as Region then Month, is drawn as on screen: a line for each
-  region (up to 12) across its months, leaving out the subtotals. It keeps the chart's title (its own, or the one
+  region (up to 8 lines, as on screen) across its months, leaving out the
+  subtotals; a value it also plots is a line of its own for each region. It keeps the chart's title (its own, or the one
   shown, such as *Sum of Net sales by Region*), values drawn as lines over the
-  bars (a combo chart), and its target as a dashed line (bar, stacked bar and
+  bars (a combo chart) or beside a line chart's own, and its target as a dashed line (bar, stacked bar and
   line charts). It sits beside a pivot up to 12 columns wide, and below a wider
   one, so it is seen on opening. Its bars follow the sheet's order, even when
   the chart on screen shows them largest first. Provenance names the chart,

@@ -47,8 +47,9 @@ type PivotExportChart struct {
 	// Value is the value plotted: its place among the values written (Values),
 	// or among the pivot's summaries when Values is empty.
 	Value int `json:"value"`
-	// Lines are values also plotted as lines over a bar chart's bars (a
-	// combo chart), by the same numbering as Value.
+	// Lines are values also plotted as lines: over a bar chart's bars (a
+	// combo chart), or beside a line chart's own, by the same numbering as
+	// Value.
 	Lines []int `json:"lines,omitempty"`
 	// Target is the chart's target, drawn as a dashed line across it.
 	Target *float64 `json:"target,omitempty"`
@@ -272,8 +273,8 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		if chart.Value < 0 || chart.Value >= written {
 			return errors.New("a chart plots one of the values written")
 		}
-		if len(chart.Lines) > 0 && chart.Type != "bar" {
-			return errors.New("only a bar chart draws values as lines over it")
+		if len(chart.Lines) > 0 && chart.Type != "bar" && chart.Type != "line" {
+			return errors.New("only a bar or line chart draws values as lines")
 		}
 		if len(chart.Lines) > MaximumPivotExportChartLines {
 			return fmt.Errorf("a chart draws at most %d values as lines", MaximumPivotExportChartLines)

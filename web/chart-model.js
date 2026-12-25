@@ -178,7 +178,9 @@
 		// Periods (months, quarters) past the limit keep the latest, the ones a
 		// report discusses; anything else keeps the first, in the pivot's order.
 		const period = (path) => String(path?.at?.(-1)?.dimension || "").includes("@");
-		const latestCategories = !sorted && allCategories.length > maxCategories && allCategories.every((node) => period(node.path));
+		// In date order only: a pivot sorted by a value has no "latest" end.
+		const inDateOrder = (paths) => paths.every((path, index) => period(path) && (index === 0 || String(paths[index - 1].at(-1).value) <= String(path.at(-1).value)));
+		const latestCategories = !sorted && allCategories.length > maxCategories && inDateOrder(allCategories.map((node) => node.path || []));
 		const shownCategories = latestCategories ? allCategories.slice(-maxCategories) : allCategories.slice(0, maxCategories);
 		let categories = shownCategories.map((node) => ({
 			key: node.key,
@@ -190,7 +192,7 @@
 		// Without column fields the pivot has one column, so each value is a series named for it.
 		const onlyTotal = allSeries.length === 1 && !(allSeries[0].path || []).length;
 		const allPlotted = allSeries.flatMap((column) => plotted.map((index) => [column, index]));
-		const latestSeries = allPlotted.length > maxSeries && allSeries.length > 1 && allSeries.every((column) => period(column.path));
+		const latestSeries = allPlotted.length > maxSeries && allSeries.length > 1 && inDateOrder(allSeries.map((column) => column.path || []));
 		// The latest columns whole: every value plotted for each.
 		const keptColumns = Math.max(1, Math.floor(maxSeries / plotted.length));
 		const shownPlotted = latestSeries ? allPlotted.slice(-keptColumns * plotted.length).slice(0, maxSeries) : allPlotted.slice(0, maxSeries);
