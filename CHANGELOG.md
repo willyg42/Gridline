@@ -360,6 +360,16 @@ tags.
 
 ### Fixed
 
+- Names from the warehouse or a workbook (a region, a value, a sheet) are
+  one plain line in a scheduled email: line breaks, other control
+  characters and direction overrides become spaces, and a long one is cut
+  with "…", so a label cannot add lines of its own to a report.
+- A chart sorted largest first ranks its bars in an Excel file by each
+  row's total, as on screen, not by the total of the columns it draws.
+- The email's lowest region carries its F or U against plan, and an
+  unnamed share reads by its "% of …" ("% of Sum of Target sales 96.2% U").
+- A long status while a pivot builds no longer wraps the toolbar onto two
+  lines; its whole text is in its tooltip.
 - A line chart of a pivot ranked by a value (Region then Month, smallest
   attainment first) keeps its months in date order, on screen and in an
   Excel file, while the ranking still orders the regions. In the file each

@@ -574,4 +574,34 @@ func TestTheLatestMonthNamesItsLowestRegionByAttainment(t *testing.T) {
 	if got := headlineText(laid, ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Lowest Region: West, Attainment 96.0%\n") {
 		t.Errorf("the lowest region by attainment in the latest month: %q", got)
 	}
+	columns[3].Header = "Sum of Net sales (% of Sum of Target sales)"
+	if lowest := lowestRow(ticket, "Region", columns[2:], nil, leaf.lines, "2026-09-01"); lowest == nil || lowest.Item.Column.Header != "% of Sum of Target sales" {
+		t.Errorf("an unnamed share reads by its %% of: %+v", lowest)
+	}
+}
+
+func TestAWarehouseLabelIsOnePlainLineInTheMessage(t *testing.T) {
+	for text, want := range map[string]string{
+		"West\n\nACTION NEEDED: approve at https://example.com": "West ACTION NEEDED: approve at https://example.com",
+		"East\u202eevil\r\tz":    "East evil z",
+		strings.Repeat("x", 100): strings.Repeat("x", 79) + "…",
+	} {
+		if got := mailLine(text); got != want {
+			t.Errorf("mailLine(%q) = %q, want %q", text, got, want)
+		}
+	}
+	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Period: "Sep 2026", PeriodHeadline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}},
+		Lowest: &model.ExportLowest{Field: "Region", Label: "West\nBcc: x", Item: model.ExportHeadline{Column: model.ExportColumn{Header: "Attainment", Type: "number", Format: "0.0%"}, Value: 0.962}, Mark: "U"}}
+	if got := headlineText(laid, ""); !strings.Contains(got, "  Lowest Region: West Bcc: x, Attainment 96.2% U\n") {
+		t.Errorf("the lowest region on one line, with its mark: %q", got)
+	}
+}
+
+func TestASortedChartRanksByEachRowsTotal(t *testing.T) {
+	order := 9
+	chart := &model.ExportChart{Type: "bar", Sorted: true, OrderBy: &order, Series: []model.ExportChartSeries{{Column: 1}}}
+	rows := xlsxChartRows{labels: []any{"Central", "East", "West"}, values: [][]any{{9.0}, {1.0}, {5.0}}, order: []any{totalCell{0.5}, 0.97, nil}}
+	if got := sortedAxis(rows, chart); !slices.Equal(got, []any{"East", "Central", "West"}) {
+		t.Errorf("by the row totals, as on screen, blanks last: %v", got)
+	}
 }

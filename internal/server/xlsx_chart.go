@@ -49,6 +49,8 @@ type xlsxChartRows struct {
 	// are then the first group's, values every group's.
 	name   any
 	blocks []xlsxChartRows
+	// order holds each row's row total, by which a sorted chart ranks them.
+	order []any
 	// axis, when set, is the labels in order that every group's series is
 	// drawn over, its values written with the chart (not read from cells):
 	// a pivot ranked by a value puts each group's months in another order.
@@ -61,6 +63,22 @@ type xlsxChartRows struct {
 // run smallest first to put the largest at the top.
 func sortedAxis(rows xlsxChartRows, chart *model.ExportChart) []any {
 	totals := make([]float64, len(rows.labels))
+	number := func(value any) (float64, bool) {
+		if total, ok := value.(totalCell); ok {
+			value = total.value
+		}
+		return numericValue(value)
+	}
+	if len(rows.order) == len(rows.labels) && len(rows.order) > 0 {
+		for row, value := range rows.order {
+			if total, ok := number(value); ok {
+				totals[row] = total
+			} else {
+				totals[row] = math.Inf(-1)
+			}
+		}
+		return rankedAxis(rows, chart, totals)
+	}
 	for row, values := range rows.values {
 		for index, series := range chart.Series {
 			if series.Line || index >= len(values) {
@@ -75,6 +93,12 @@ func sortedAxis(rows xlsxChartRows, chart *model.ExportChart) []any {
 			}
 		}
 	}
+	return rankedAxis(rows, chart, totals)
+}
+
+// rankedAxis is the labels largest first by `totals` (smallest first for a
+// horizontal bar chart, whose first label is drawn at the bottom).
+func rankedAxis(rows xlsxChartRows, chart *model.ExportChart, totals []float64) []any {
 	order := make([]int, len(rows.labels))
 	for at := range order {
 		order[at] = at
@@ -158,6 +182,9 @@ func (sink *xlsxSink) collectChart(row []any) {
 	}
 	rows.last = excelRow
 	rows.labels = append(rows.labels, row[chart.Category])
+	if chart.OrderBy != nil && *chart.OrderBy < len(row) {
+		rows.order = append(rows.order, row[*chart.OrderBy])
+	}
 	values := make([]any, len(chart.Series))
 	for index, series := range chart.Series {
 		if series.Column < len(row) {
