@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { derivedFromRestricted, derivedNote, offeredColumns, restrictedKeys, searchScopeWithout } from "./restricted-columns.js";
+import { derivedFromRestricted, derivedNote, offeredColumns, restrictAcross, restrictedKeys, searchScopeWithout, sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 
 const columns = [
 	{ key: "name", label: "Name", type: "text" },
@@ -38,4 +38,31 @@ test("restricting a column takes it out of the search", () => {
 	assert.deepEqual(searchScopeWithout([], columns, "pay", options), ["name", "dept", "band"], "a number column: the search still names its columns, so a table searching every column cannot match pay");
 	assert.deepEqual(searchScopeWithout(["pay"], columns, "pay", options), ["name", "dept", "band"], "a search of only the restricted column becomes the other text columns, not the table's own");
 	assert.deepEqual(searchScopeWithout([], columns, "dept", { ...options, restricted: new Set(["band"]) }), ["name"], "columns restricted before stay out");
+});
+
+test("a restriction covers every sheet of the same table", () => {
+	const table = (id, source, restricted) => ({ type: "connectedTable", id, source, runtime: { page: {} }, columnLayout: { order: ["name", "pay"], hidden: [], pinned: [], widths: {}, ...(restricted ? { restricted } : {}) } });
+	const here = table("a", "HR.STAFF", ["pay"]);
+	const other = table("b", "HR.STAFF");
+	const pivot = table("c", "HR.STAFF");
+	const elsewhere = table("d", "SALES.ORDERS");
+	const worksheets = [{ objects: [here] }, { objects: [other, { type: "chart" }] }, { objects: [pivot] }, { objects: [elsewhere] }];
+
+	assert.deepEqual([...sharedRestrictions(worksheets, "HR.STAFF", other)], ["pay"], "restricted on another sheet of the table");
+	assert.deepEqual([...sharedRestrictions(worksheets, "HR.STAFF", here)], [], "not counting the sheet asking");
+	assert.deepEqual([...sharedRestrictions(worksheets, "")], [], "a sheet with no table yet");
+
+	assert.deepEqual(withSharedRestrictions(other.columnLayout, ["pay"]), { ...other.columnLayout, hidden: ["pay"], restricted: ["pay"] });
+	assert.equal(withSharedRestrictions(here.columnLayout, ["pay"]), null, "already restricted");
+
+	restrictAcross(worksheets, "HR.STAFF", "pay", true, here);
+	assert.deepEqual(other.columnLayout.restricted, ["pay"]);
+	assert.deepEqual(pivot.columnLayout.hidden, ["pay"]);
+	assert.equal(other.runtime, null, "its pages held the column, so they are read again");
+	assert.equal(elsewhere.columnLayout.restricted, undefined, "another table is left alone");
+	assert.deepEqual(here.runtime, { page: {} }, "the sheet restricting it is handled by itself");
+
+	restrictAcross(worksheets, "HR.STAFF", "pay", false, here);
+	assert.equal(other.columnLayout.restricted, undefined, "lifted everywhere");
+	assert.deepEqual(other.columnLayout.hidden, ["pay"], "and stays hidden until shown");
 });

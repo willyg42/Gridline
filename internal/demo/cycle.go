@@ -2,6 +2,7 @@ package demo
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 
@@ -153,6 +154,19 @@ func (t table) matchingRowsInCycle(search string, searchColumns []string, filter
 		}
 	}
 	return result
+}
+
+// firstAtOrAfter is the row (from 0) of the filtered view that is the first
+// at or after `position` in the whole table: the number of matching rows
+// before it. It is `rows` when none is.
+func (matches cycleMatches) firstAtOrAfter(position int64) int64 {
+	per := int64(len(matches.indexes))
+	if per == 0 {
+		return matches.rows
+	}
+	within := position % demoPeriod
+	k := (position/demoPeriod)*per + int64(sort.Search(len(matches.indexes), func(i int) bool { return matches.indexes[i] >= within }))
+	return min(k, matches.rows)
 }
 
 // tablePosition is the row of the whole table that is row k (from 0) of the

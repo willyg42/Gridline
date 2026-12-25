@@ -148,9 +148,11 @@ the source table.
   search, formula suggestions and exports. A filter or pivot value that already
   used it keeps working. A calculated column built from it keeps working too,
   and the Columns panel says it is built from a restricted column. The
-  restriction is saved with the worksheet, and a pivot or detail sheet made
-  from the worksheet keeps it. To show the column again, choose **Lift** beside
-  it in the Columns panel, then show it. A restriction is not access control:
+  restriction is saved with the workbook and covers the table on every sheet:
+  each sheet of the same table restricts it too, and a new sheet of that table
+  neither offers it in its column list nor shows its sample values. To show
+  the column again, choose **Lift** beside it in the Columns panel (on any of
+  those sheets, which lifts it on all), then show it. A restriction is not access control:
   anyone who can open the workbook can lift it. To protect data, use the
   table's policies in Snowflake.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of

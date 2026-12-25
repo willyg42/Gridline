@@ -1414,3 +1414,9 @@ the owner and should be run on every release.
 1. Search for one order ID: the result is one row on one page, and Matching rows shows 1 at once; its tooltip says every matching row is loaded.
 2. Filter Region equals West, select a number column by its letter and open Column statistics: once its Rows figure appears, Matching rows shows the same number, "from the column profile", with no Count matches run.
 3. Change the filter: the tile goes back to Not counted until it is counted or known again.
+## A restriction covers every sheet of the table
+
+1. On a sheet of a table, right-click a number column's heading, choose Restrict column…, and confirm. The dialog says it is hidden on every sheet of this table.
+2. Open another sheet of the same table (a pivot sheet included): the column is hidden and restricted there too.
+3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
+4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
