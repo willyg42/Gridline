@@ -1503,3 +1503,8 @@ the owner and should be run on every release.
 1. Build a pivot and press Esc while it builds: Query history lists it as *Cancelled before it finished*. Building it again adds a separate entry.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
+
+## Billions format
+
+1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
+2. Select table cells and pick Billions in the toolbar's format menu: they read in billions with one decimal.

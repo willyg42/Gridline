@@ -377,16 +377,16 @@ changes only how values look. Plain numbers show every decimal the value has;
 currency and percentages round to their usual places.
 
 Finance formats: **Accounting** shows whole numbers with negatives in brackets and
-a dash for zero; **Thousands** and **Millions** show the number divided by 1,000
-or 1,000,000 with a K or an M (1,235K, 20,094.0M, (9,785.1M)); the cell still
-holds the full value. **Custom…** takes a format
+a dash for zero; **Thousands**, **Millions** and **Billions** show the number
+divided by 1,000, 1,000,000 or 1,000,000,000 with a K, an M or a B (1,235K,
+20,094.0M, (9,785.1M), 505.4B); the cell still holds the full value. **Custom…** takes a format
 code of up to four sections, `positive;negative;zero;text`, using `0`, `#` and `?`
 for digits, `,` for thousands (a comma after the digits divides by 1,000), `.`,
 `%`, quoted text, `\c` for one literal character, `_)` for padding, and colours
 such as `[Red]` or `[Blue]`. For example `#,##0;[Red](#,##0)`. Date, scientific
 and conditional codes are refused with a reason. The decimal buttons edit the
-code. Pivot values offer Accounting, Thousands and Millions too (money keeps
-its dollar sign: $503,214.9M); a pivot value's number format, decimals and name show at once, without **Update** or a
+code. Pivot values offer Accounting, Thousands, Millions and Billions too (money
+keeps its dollar sign: $503,214.9M, $505.4B); a pivot value's number format, decimals and name show at once, without **Update** or a
 new query, and so do **Show values as**, the value it is compared with and its
 F/U, flag and on-plan settings, which are worked out from the totals the pivot
 already has. On a pivot, the toolbar's number format menu and decimal buttons
