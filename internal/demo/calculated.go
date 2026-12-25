@@ -839,6 +839,28 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 			}
 			return float64(iso%7 + 1)
 		}), nil
+	case "WEEKNUM", "ISOWEEKNUM":
+		kind := "1"
+		if name == "ISOWEEKNUM" {
+			kind = "21"
+		} else if len(nodes) == 2 {
+			if nodes[1].Kind != "number" || (nodes[1].Value != "1" && nodes[1].Value != "2" && nodes[1].Value != "21") {
+				return nil, errors.New("function WEEKNUM expects a type of 1 (weeks start on Sunday), 2 (on Monday) or 21 (ISO weeks)")
+			}
+			kind = nodes[1].Value
+		}
+		return dated(func(value time.Time) any {
+			if kind == "21" {
+				_, week := value.ISOWeek()
+				return float64(week)
+			}
+			first := time.Date(value.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+			shift := int(first.Weekday()) // Sunday is 0
+			if kind == "2" {
+				shift = (shift + 6) % 7
+			}
+			return float64((value.YearDay()-1+shift)/7 + 1)
+		}), nil
 	case "DAYS":
 		return func(row map[string]any) any {
 			end, okEnd := date(row, 0)

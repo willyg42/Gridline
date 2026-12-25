@@ -103,6 +103,12 @@ test("SWITCH, DATE, WEEKDAY, DAYS and DATEDIF follow spreadsheet rules", () => {
 	assert.deepEqual([1, 2, 3].map((type) => run(`=WEEKDAY("2026-12-20", ${type})`)), [1, 7, 6]);
 	assert.equal(run('=WEEKDAY("2026-12-21")'), 2, "Monday counts 2 by default");
 	assert.equal(run('=WEEKDAY("2026-12-21", 5)'), "#NUM!");
+	// 2026 starts on a Thursday, so Sunday 4 January opens week 2 counted from
+	// Sunday but is still week 1 counted from Monday.
+	assert.deepEqual(['=WEEKNUM("2026-01-01")', '=WEEKNUM("2026-01-04")', '=WEEKNUM("2026-01-04", 2)', '=WEEKNUM("2026-01-05", 2)', '=WEEKNUM("2026-12-31")'].map(run), [1, 2, 1, 2, 53]);
+	assert.deepEqual(['=ISOWEEKNUM("2026-01-01")', '=ISOWEEKNUM("2027-01-01")', '=ISOWEEKNUM("2024-12-30")', '=WEEKNUM("2024-12-30", 21)'].map(run), [1, 53, 1, 1], "ISO weeks cross the year's end");
+	assert.equal(run('=WEEKNUM("2026-01-04", 3)'), "#NUM!");
+	assert.equal(run('=ISOWEEKNUM("2026-01-04", 2)'), "#FORMULA!");
 	assert.equal(run('=DAYS("2026-03-01", "2026-02-01")'), 28);
 	assert.equal(run('=DAYS("2026-02-01", "2026-03-01")'), -28);
 	assert.equal(run('=DATEDIF("2020-01-31", "2026-12-20", "Y")'), 6);
