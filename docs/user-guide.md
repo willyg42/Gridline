@@ -779,6 +779,12 @@ starts it again.
   of row-level ratios. Collapsed rows leave these values blank rather than add
   them up in the browser. A last or first date reads each row's date once per
   total, so these pivots cost more warehouse time than a plain sum.
+- **Ranks.** **Show values as** › **Rank largest to smallest** (or smallest to
+  largest) shows each row's place among the rows beside it: each employee
+  within their department, and the departments among themselves by their
+  totals. Ties share a rank, and the grand total has none. When the pivot is cut
+  at its cell limit, the banner says the ranks count only the rows shown. A file
+  of the pivot writes the values, and its header says so.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, a percentage difference, or a percentage (**% of another value**,
   such as attainment: 92.5% of target, marked F or U like a change but with no

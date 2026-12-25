@@ -111,6 +111,13 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 		cell.textContent = "—";
 		return;
 	}
+	// A rank among the row's siblings is a whole number; a total has none.
+	if (measure.showAs?.startsWith("rank")) {
+		const rank = context.rank?.();
+		if (rank === null || rank === undefined) cell.textContent = "—";
+		else show(cell, rank, "number", "", { numberFormat: "number", decimals: 0 });
+		return;
+	}
 	const format = measureFormat(measure, type);
 	const choice = varianceChoice(measure);
 	if (choice.variance) {
@@ -386,6 +393,7 @@ function shortHash(text) {
 // ruleType is how a value's cells read: a share or comparison as a percent,
 // otherwise its own format or the field's type.
 function ruleType(measure, type) {
+	if (measure.showAs?.startsWith("rank")) return "number";
 	if (measure.showAs && measure.showAs !== "normal" && !timeKinds.includes(measure.showAs) && !varianceChoice(measure).variance) return "percent";
 	const chosen = measureFormat(measure)?.numberFormat;
 	return ["currency", "number", "percent"].includes(chosen) ? chosen : type;
@@ -618,7 +626,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = partialColumns.get(column.key)?.length ? "pivot-value pivot-partial" : "pivot-value";
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, source?.[key], { grand, row: total, column: matrix.columnTotals.get(column.key) }, typeOf(key), { rank: () => matrix.shownValue(measure, node.key, column.key), source, previous, partial: Boolean(partialColumns.get(column.key)?.length) || rowPartial, previousRow: cellsOf(before, column) ?? null, outerRow: !node.leaf, time: timeSeries && (node.leaf || timeSeries.axis === "columns") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, column, key)) : undefined });
 				// Colour rules cover the body, not subtotals or totals, as in other spreadsheets.
 				if (showValues && node.leaf) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
@@ -642,7 +650,7 @@ export function renderPivotGrid() {
 				const cell = document.createElement("td");
 				cell.className = `pivot-value pivot-total-cell${rowsOnly ? " pivot-only-value" : ""}`;
 				let timeResult;
-				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key)) : undefined });
+				if (showValues) fillValue(cell, measure, key, total?.[key], { grand, row: total, column: grand }, typeOf(key), { rank: () => matrix.shownRowTotal(measure, node.key), partial: rowPartial || anyPartialColumn, source: total, previous: null, previousRow: beforeTotal ?? null, outerRow: !node.leaf, time: timeSeries && node.leaf && (rowsOnly || timeSeries.axis === "rows") ? () => (timeResult ??= timeSeries.compute(measure.showAs, node, rowsOnly ? matrix.columns[0] : timeSeries.rowTotalColumn, key)) : undefined });
 				// With no column field these are the pivot's values themselves.
 				if (showValues && node.leaf && rowsOnly) cell.dataset.ruleColumn = pivotRuleKey(key, measure);
 				cell.dataset.measure = String(state.pivot.measures.indexOf(measure));

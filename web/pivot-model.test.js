@@ -471,3 +471,32 @@ test("an outer row's shown total is worked out from its subtotal, so regions sor
 	assert.deepEqual(ordered.map((node) => node.children[0].path?.[0]?.value ?? node.value), ["West", "East"], "lowest attainment first, not most sales");
 	assert.deepEqual(ordered[0].children.map((node) => node.path?.at(-1)?.value ?? node.value), ["Feb", "Jan"], "and the months within it");
 });
+
+test("a value shown as a rank counts among its row's siblings, ties sharing a rank", () => {
+	const { rankOf } = require("./pivot-model.js");
+	assert.deepEqual([30, 20, 20, 10].map((value) => rankOf("rankLargest", value, [30, 20, 20, 10])), [1, 2, 2, 4]);
+	assert.deepEqual([30, 20, 10].map((value) => rankOf("rankSmallest", value, [30, 20, 10, null])), [3, 2, 1], "blanks are not ranked");
+	assert.equal(rankOf("rankLargest", null, [1, 2]), null);
+	const measure = { function: "sum", column: "pay", showAs: "rankLargest" };
+	const key = aggregateKey(measure);
+	const result = {
+		leaf: { rows: [
+			{ dept: "Ops", person: "Ann", status: "FT", [key]: 50 },
+			{ dept: "Ops", person: "Bo", status: "FT", [key]: 70 },
+			{ dept: "Sales", person: "Cy", status: "FT", [key]: 60 },
+			{ dept: "Sales", person: "Di", status: "FT", [key]: 40 },
+		] },
+		rowTotals: { rows: [
+			{ dept: "Ops", person: "Ann", [key]: 50 }, { dept: "Ops", person: "Bo", [key]: 70 },
+			{ dept: "Sales", person: "Cy", [key]: 60 }, { dept: "Sales", person: "Di", [key]: 40 },
+		] },
+		columnTotals: { rows: [{ status: "FT", [key]: 220 }] },
+		grandTotal: { rows: [{ [key]: 220 }] },
+	};
+	const matrix = buildPivotMatrix(result, { rows: ["dept", "person"], columns: ["status"], measures: [measure] });
+	const column = matrix.columns[0].key;
+	const people = matrix.rows.flatMap((dept) => dept.children.map((person) => [person.label, matrix.shownValue(measure, person.key, column), matrix.shownRowTotal(measure, person.key)]));
+	assert.deepEqual(people, [["Ann", 2, 2], ["Bo", 1, 1], ["Cy", 1, 1], ["Di", 2, 2]], "each person is ranked within their department");
+	assert.deepEqual(matrix.rows.map((dept) => [dept.label, matrix.shownRowTotal(measure, dept.key)]), [["Ops", 1], ["Sales", 2]], "the departments are ranked among themselves by their totals");
+	assert.equal(matrix.shownAsPercent(measure), false);
+});
