@@ -552,7 +552,8 @@ export function renderPivotGrid() {
 	// With one value, a column is headed by its label alone (Central, not
 	// "Central · Sum of Revenue" across every column), as in a spreadsheet; the
 	// value's name stays on the total column and in each heading's tooltip.
-	const oneValue = matrix.measures.length === 1;
+	// Without a total column the headings keep it, so it is still on screen.
+	const oneValue = matrix.measures.length === 1 && showTotalColumn;
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
