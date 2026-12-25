@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A scheduled email of a pivot cut by a Top N or value filter, with one row field and no column fields, lists the rows it shows and their values in the message (up to 25, then how many more are in the file).
 - A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.
 - **Ranking functions in cells:** `RANK` (and `RANK.EQ`), `LARGE`, `SMALL`,
   `PERCENTILE` (and `.INC`), `QUARTILE` (and `.INC`) and `PERCENTRANK`
