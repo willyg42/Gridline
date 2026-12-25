@@ -4,9 +4,9 @@ import { currentView, maximumSavedViews, normalizeSavedViews, sameDefinition, vi
 
 const southeast = { sort: "net_sales", direction: "desc", filters: [{ column: "region", operator: "equals", value: "Southeast" }] };
 
-test("a view keeps the sort, filters, search and unique rows, and nothing else", () => {
+test("a view keeps the sort, filters, search, unique rows and hidden columns, and nothing else", () => {
 	const kept = viewDefinition({ ...southeast, search: "R1", pageSize: 500, pivot: { rows: ["x"] } });
-	assert.deepEqual(kept, { sort: "net_sales", direction: "desc", thenBy: [], search: "R1", searchColumns: [], filters: southeast.filters, unique: false });
+	assert.deepEqual(kept, { sort: "net_sales", direction: "desc", thenBy: [], search: "R1", searchColumns: [], filters: southeast.filters, unique: false, hidden: null });
 	assert.ok(sameDefinition(southeast, { ...southeast, pageSize: 100 }), "the page size is not part of a view");
 	assert.ok(!sameDefinition(southeast, { ...southeast, direction: "asc" }));
 });
@@ -52,4 +52,17 @@ test("a view's menu entry says what it shows", () => {
 	assert.equal(viewSummary(southeast, (key) => ({ net_sales: "Net sales" })[key]), "1 filter · sorted by Net sales (descending)");
 	assert.equal(viewSummary({ search: "R1", unique: true, filters: [{}, {}] }), "2 filters · search “R1” · unique rows");
 	assert.equal(viewSummary({}), "all rows");
+});
+
+test("a view hides its columns again, and an older view leaves them as they are", async () => {
+	const { columnsToChange, viewSummary } = await import("./saved-views-model.js");
+	const noPay = { ...southeast, hidden: ["pay", "bonus"] };
+	assert.deepEqual(viewDefinition(noPay).hidden, ["bonus", "pay"]);
+	assert.ok(!sameDefinition(noPay, { ...southeast, hidden: ["bonus"] }), "pay shown again is not the view");
+	assert.ok(sameDefinition(noPay, { ...southeast, hidden: ["pay", "bonus"] }));
+	assert.ok(sameDefinition(southeast, { ...southeast, hidden: ["pay"] }), "a view saved before views kept columns still matches its rows");
+	assert.deepEqual(columnsToChange(noPay, ["region"], ["region", "pay", "bonus", "net_sales"]), { show: ["region"], hide: ["pay", "bonus"].sort() });
+	assert.deepEqual(columnsToChange(noPay, [], ["region", "pay"]), { show: [], hide: ["pay"] }, "a column no longer in the table is skipped");
+	assert.deepEqual(columnsToChange(southeast, ["pay"], ["pay"]), { show: [], hide: [] });
+	assert.match(viewSummary(noPay), /2 hidden columns/);
 });

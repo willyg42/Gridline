@@ -374,6 +374,9 @@ tags.
   what was typed and why it failed. Before, the column was saved and the
   whole sheet failed to load, with advice to change the sort or filters,
   until Ctrl+Z.
+- A saved view keeps its hidden columns and hides them again when chosen.
+  Before, a view kept only its sort, filters and search, so a column shown
+  since stayed on screen under a view saved without it.
 - A date plus or minus a number in a formula moves it by that many days,
   and one date minus another gives the days between them, in calculated
   columns on the demo data and in cell formulas. Before, the formula passed
