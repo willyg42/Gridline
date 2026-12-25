@@ -1328,7 +1328,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			return byColumns[0][cellsKey{"", labelKey([]any{label})}]
 		})
 		if rowCount == 1 && latest != nil {
-			laid.Lowest = lowestRow(ticket, header[0].Header, valueColumns, signed, leaf.lines, latest)
+			laid.Lowest, laid.Highest = extremeRows(ticket, header[0].Header, valueColumns, signed, leaf.lines, latest)
 		}
 	} else if at := periodRow(rowFields); at >= 0 && !(columnCount > 0 && strings.Contains(columnFields[0], "@")) {
 		// Periods down: each one's total is its row (or its subtotal row) when
@@ -1412,11 +1412,11 @@ func joinedNames(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// lowestRow is the row of a one-field pivot (a region) with the lowest value
-// in the latest period, of the value a reader ranks by: a share of another
-// value (attainment) if there is one, else the value the rows are ranked by,
-// else the first. Nil with fewer than two rows to compare.
-func lowestRow(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, lines [][]any, period any) *model.ExportLowest {
+// extremeRows are the rows of a one-field pivot (regions) with the lowest and
+// the highest value in the latest period, of the value a reader ranks by: a
+// share of another value (attainment) if there is one, else the value the
+// rows are ranked by, else the first. Nil with fewer than two rows to compare.
+func extremeRows(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, lines [][]any, period any) (*model.ExportLowest, *model.ExportLowest) {
 	values := ticket.PivotOptions.Values
 	pick := -1
 	for at, value := range values {
@@ -1442,10 +1442,26 @@ func lowestRow(ticket model.ExportTicket, field string, columns []model.ExportCo
 		}
 	}
 	if column >= len(columns) {
-		return nil
+		return nil, nil
 	}
-	var lowest *model.ExportLowest
-	var least float64
+	row := func(line []any, number float64) *model.ExportLowest {
+		found := &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
+		// A share named as the pivot names it reads as its "% of Sum of
+		// Target sales", not the long "Sum of Net sales (% of Sum of Target
+		// sales)"; a name of its own (Attainment) has no such tail.
+		if header := found.Item.Column.Header; strings.HasSuffix(header, ")") {
+			if open := strings.LastIndex(header, " (% of "); open > 0 {
+				found.Item.Column.Header = header[open+2 : len(header)-1]
+			}
+		}
+		if pick < len(values) && values[pick].Flag != nil && values[pick].Kind != "" && 3+column < len(line) {
+			if mark, ok := line[3+column].(string); ok {
+				found.Mark = mark
+			}
+		}
+		return found
+	}
+	var lowest, highest *model.ExportLowest
 	compared := 0
 	key := labelKey([]any{period})
 	for _, line := range lines {
@@ -1457,28 +1473,17 @@ func lowestRow(ticket model.ExportTicket, field string, columns []model.ExportCo
 			continue
 		}
 		compared++
-		if lowest == nil || number < least {
-			least = number
-			lowest = &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
-			// A share named as the pivot names it reads as its "% of Sum of
-			// Target sales", not the long "Sum of Net sales (% of Sum of Target
-			// sales)"; a name of its own (Attainment) has no such tail.
-			if header := lowest.Item.Column.Header; strings.HasSuffix(header, ")") {
-				if open := strings.LastIndex(header, " (% of "); open > 0 {
-					lowest.Item.Column.Header = header[open+2 : len(header)-1]
-				}
-			}
-			if pick < len(values) && values[pick].Flag != nil && values[pick].Kind != "" && 3+column < len(line) {
-				if mark, ok := line[3+column].(string); ok {
-					lowest.Mark = mark
-				}
-			}
+		if lowest == nil || number < lowest.Item.Value {
+			lowest = row(line, number)
+		}
+		if highest == nil || number > highest.Item.Value {
+			highest = row(line, number)
 		}
 	}
 	if compared < 2 {
-		return nil
+		return nil, nil
 	}
-	return lowest
+	return lowest, highest
 }
 
 // periodRow is the place of the one row field that is a period (a date field

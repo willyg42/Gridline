@@ -83,7 +83,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 			return "Not emailed: the file could not be read"
 		}
 		message.FileName, message.File = run.File, data
-		fmt.Fprintf(&text, "\nThe file is attached: %s.\n", run.File)
+		fmt.Fprintf(&text, "\nThe file is attached: %s.%s\n", run.File, chartNote(run.Headlines, run.File))
 	}
 	if run.QueryID != "" {
 		fmt.Fprintf(&text, "Warehouse query ID: %s\n", run.QueryID)
@@ -109,6 +109,27 @@ type sheetHeadline struct {
 	sheet    string
 	laid     *model.SliceExportStream
 	filtered string
+}
+
+// chartNote says that an Excel file holds a chart of its pivot, which a
+// reader of the message would not otherwise know to look for.
+func chartNote(headlines []sheetHeadline, file string) string {
+	if !strings.HasSuffix(strings.ToLower(file), ".xlsx") {
+		return ""
+	}
+	charts := 0
+	for _, headline := range headlines {
+		if headline.laid != nil && headline.laid.Chart != nil {
+			charts++
+		}
+	}
+	switch charts {
+	case 0:
+		return ""
+	case 1:
+		return " It has a chart of the pivot on a sheet of its own."
+	}
+	return fmt.Sprintf(" It has %d charts, each on a sheet of its own.", charts)
 }
 
 // filteredText is the search and filters an export reads with, as one line
@@ -163,12 +184,19 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 	}
 	if laid.Period != "" {
 		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
-		if lowest := laid.Lowest; lowest != nil {
-			value := headlineValue(lowest.Item)
-			if mark := mailLine(lowest.Mark); mark != "" {
+		// The highest first, as a reader asks for it, then the lowest.
+		for _, extreme := range []struct {
+			name string
+			row  *model.ExportLowest
+		}{{"Highest", laid.Highest}, {"Lowest", laid.Lowest}} {
+			if extreme.row == nil {
+				continue
+			}
+			value := headlineValue(extreme.row.Item)
+			if mark := mailLine(extreme.row.Mark); mark != "" {
 				value += " " + mark
 			}
-			fmt.Fprintf(&text, "  Lowest %s: %s, %s %s\n", mailLine(lowest.Field), mailLine(lowest.Label), mailLine(headlineName(lowest.Item.Column)), value)
+			fmt.Fprintf(&text, "  %s %s: %s, %s %s\n", extreme.name, mailLine(extreme.row.Field), mailLine(extreme.row.Label), mailLine(headlineName(extreme.row.Item.Column)), value)
 		}
 	}
 	// Named for the periods it covers, so it is not taken for the table's.
