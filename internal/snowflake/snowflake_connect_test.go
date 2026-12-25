@@ -2,7 +2,9 @@ package snowflake
 
 import (
 	"context"
+	"strconv"
 	"testing"
+	"time"
 
 	gosnowflake "github.com/snowflakedb/gosnowflake/v2"
 )
@@ -43,5 +45,26 @@ func TestDriverConfigAuthMethods(t *testing.T) {
 	}
 	if _, err := snowflakeDriverConfig(Settings{AuthMode: "password", Account: "a", User: "u", CountMode: "exact"}); err == nil {
 		t.Error("password auth without a password must fail")
+	}
+}
+
+func TestEveryConnectionCapsStatementsAndTagsThem(t *testing.T) {
+	for value, want := range map[string]time.Duration{"": time.Hour, "abc": time.Hour, "30": time.Hour, "900": 15 * time.Minute, "172801": time.Hour} {
+		if got := statementTimeoutFrom(value); got != want {
+			t.Errorf("statementTimeoutFrom(%q) = %v, want %v", value, got, want)
+		}
+	}
+	if got := defaultedStatementTimeout("", "120"); got != 121*time.Minute {
+		t.Errorf("a longer export limit lengthens the backstop: %v", got)
+	}
+	if got := defaultedStatementTimeout("600", "120"); got != 10*time.Minute {
+		t.Errorf("a timeout set by the operator is kept: %v", got)
+	}
+	params := warehouseSessionParameters()
+	if timeout := params["STATEMENT_TIMEOUT_IN_SECONDS"]; timeout == nil || *timeout != strconv.Itoa(int(snowflakeStatementTimeout/time.Second)) {
+		t.Errorf("statement timeout parameter: %v", timeout)
+	}
+	if tag := params["QUERY_TAG"]; tag == nil || *tag != "gridline" {
+		t.Errorf("query tag: %v", tag)
 	}
 }
