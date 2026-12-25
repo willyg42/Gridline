@@ -1421,6 +1421,11 @@ the owner and should be run on every release.
 3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
 4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
 
+## Highlight changes is not the F or U mark
+
+1. Show a value as % difference from another value, Higher is favourable, and set **Highlight changes of at least (%)** to 2.
+2. A change of 5% is bold with a bar; its tooltip says it is at or over the 2% highlight. A change of -0.1% still reads U, and its tooltip says it is under the 2% highlight.
+3. Set **On plan within (±%)** to 2: the -0.1% change loses its U.
 ## A pivot sheet does not sort the rows it hides
 
 1. Sort a sheet by Net sales, largest first, and build a pivot on it. Reload the page and open that sheet: Query history lists the rows read without "Sorted by".
