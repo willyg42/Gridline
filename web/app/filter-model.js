@@ -219,3 +219,13 @@ export function groupedFilters(filters) {
 	});
 	return [...groups.values()];
 }
+
+// filterPanelPlace is where the panel opens for a column: under the column's
+// heading, as a column's filter drops down from it, kept inside the area it
+// opens in (rectangles as getBoundingClientRect gives them). Null without a
+// heading on screen.
+export function filterPanelPlace({ heading, area, panelWidth, margin = 8 }) {
+	if (!heading || !area || !heading.width) return null;
+	const left = Math.min(Math.max(margin, heading.left - area.left), Math.max(margin, area.width - panelWidth - margin));
+	return { left: Math.round(left), top: Math.round(heading.bottom - area.top + 4) };
+}

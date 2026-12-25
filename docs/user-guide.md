@@ -829,8 +829,9 @@ starts it again.
   value is favourable (revenue or cost) and each change is marked **F** or **U**
   and coloured. A rise reads +20,094.0, or plainly 20,094.0M in a format that
   brackets a fall, such as (9,785.1M). A change that rounds to zero, such as
-  0.0%, is shown as no change, unmarked. Set a flag threshold in percent and changes at least that large
-  are marked with a bar so they can be commented on. Set **On plan within (±%)**
+  0.0%, is shown as no change, unmarked. Set **Highlight changes of at least (%)** and changes at least that large
+  are shown bold with a bar so they can be commented on; smaller ones keep
+  their F or U, and their tooltip says they are under the highlight. Set **On plan within (±%)**
   and a value within that percent of the compared value, either way, is on
   plan: shown with its sign but without F or U, and its tooltip says so. The band is one setting
   for every value compared with the same one (Attainment, Var vs target and
@@ -877,7 +878,10 @@ starts it again.
   export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
   most 500 cells by default (raise it to 5,000 with Cell limit). Totals always
-  cover the whole filtered table.
+  cover the whole filtered table. A pivot of row fields only that has more rows
+  than that stops at the first rows by label; the banner then offers **Show
+  the 100 largest**, which ranks the rows by the first value (Top 100, with a
+  total of all rows), as the Row ranking section does.
 - Pivots update as you change fields; turn that off with Update automatically.
   With it off (or on a very large table), closing the Pivot panel before
   **Update** keeps your changes: a message says they are not applied yet, with

@@ -120,6 +120,20 @@ test("a snapshot of the query copies the live settings", () => {
 	assert.equal(snapshot.filters[0].value, "1", "the snapshot is independent of later edits");
 });
 
+test("a sheet showing a pivot reads its unseen rows without sorting the table", () => {
+	setUp();
+	state.sort = "n";
+	state.direction = "desc";
+	state.thenBy = [{ column: "m", direction: "asc" }];
+	state.pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "n" }] };
+	const snapshot = load.createQuerySnapshot();
+	assert.equal(snapshot.sort, "");
+	assert.equal(snapshot.direction, "asc");
+	assert.deepEqual(snapshot.thenBy, []);
+	state.pivot = { rows: [], columns: [], measures: [] };
+	assert.equal(load.createQuerySnapshot().sort, "n", "without a pivot the rows are read in the sheet's order");
+});
+
 test("the snapshot asks only for the visible columns once the layout is known", () => {
 	setUp();
 	state.layoutReady = true;

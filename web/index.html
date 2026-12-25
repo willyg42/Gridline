@@ -399,7 +399,7 @@
 				  <label>Measure<select id="pivotSortMeasure"></select></label>
 				  <label>Rank<select id="pivotRankField"></select></label>
 				  <label>Order<select id="pivotSortDirection"><option value="desc">Largest first</option><option value="asc">Smallest first</option></select></label>
-				  <label>Rows<select id="pivotRankLimit"><option value="0">All eligible</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option></select></label>
+				  <label>Rows<select id="pivotRankLimit"><option value="0">All eligible</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option><option value="100">Top/Bottom 100</option></select></label>
 				  <label>Value filter<select id="pivotValueOperator"><option value="">None</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
 				  <label><span id="pivotValueThresholdLabel">Threshold</span><input id="pivotValueThreshold" type="number" step="any" value="0"></label>
 				  <label class="pivot-rule-other" title="Add up the rows the Top or value filter leaves out as one Other row"><input id="pivotRankOther" type="checkbox"> Show the rest as Other</label>
@@ -420,6 +420,7 @@
 
 		<div class="pivot-banner" id="pivotBanner" hidden>
 		  <span id="pivotBannerText"></span>
+		  <button type="button" id="pivotLargestButton" hidden>Show the 100 largest</button>
 		  <button type="button" id="exitPivotButton" title="Turn this worksheet back into a plain data view">Remove pivot</button>
 		</div>
 
@@ -545,7 +546,7 @@
 		<label>Show values as<select id="pivotValueShowAs"></select></label>
 		<label id="pivotValueCompareLabel" hidden>Compared with<select id="pivotValueCompare"></select></label>
 		<label id="pivotValueDirectionLabel" hidden>Favourable when the value is<select id="pivotValueDirection"><option value="higher">Higher (revenue, profit)</option><option value="lower">Lower (cost, expense)</option></select></label>
-		<label id="pivotValueFlagLabel" hidden>Flag changes of at least (%)<input id="pivotValueFlag" type="number" min="0" max="100000" step="any" placeholder="No flag" title="Mark cells whose change is at least this percent of the compared value, so they can be commented on."></label>
+		<label id="pivotValueFlagLabel" hidden>Highlight changes of at least (%)<input id="pivotValueFlag" type="number" min="0" max="100000" step="any" placeholder="None" title="Cells whose change is at least this percent of the compared value are shown bold with a bar, so they can be commented on. Smaller changes are still marked F or U: to leave them unmarked, set On plan within."></label>
 		<label id="pivotValueToleranceLabel" hidden>On plan within (±%)<input id="pivotValueTolerance" type="number" min="0" max="1000" step="any" placeholder="None" title="A value within this percent of the compared value, either way, is on plan: it is not marked F or U."></label>
 		<label>Decimals<input id="pivotValueDecimals" type="number" min="0" max="6" placeholder="Automatic (0 to 6)" title="Digits after the decimal point, 0 to 6. Leave empty to choose automatically."></label>
 		<div class="value-dialog-actions"><button class="button primary" id="pivotValueDone" type="submit">Done</button></div>
