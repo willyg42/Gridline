@@ -58,8 +58,9 @@ export async function run(page, baseUrl) {
 			$('applyFilterButton').click(); return true;
 		})()`);
 		await page.until("$('filterChips').textContent.includes('Central') && dataRows().length > 3 && dataRows().every((tr) => tr.querySelector('td[data-column-key=region]').textContent === 'Central')", "only Central rows");
-		// Scrolled right, clearing the filter goes back to A1 and shows column A.
-		await page.eval("$('gridWrap').scrollLeft = 400; true");
+		// With A1 active and the grid scrolled right, clearing the filter
+		// leaves A1 active and brings column A back into view.
+		await page.eval("smokePick(0, 0); $('gridWrap').scrollLeft = 400; true");
 		await page.eval("$('clearAllFiltersButton').click(); true");
 		await page.until("$('cellReference').value === 'A1' && $('gridWrap').scrollLeft === 0", "A1 in view after the filter is cleared");
 		await page.until("$('filterChips').textContent.trim() === '' && new Set([...document.querySelectorAll('#gridBody td[data-column-key=region]')].map((td) => td.textContent)).size > 1", "all regions to return");
