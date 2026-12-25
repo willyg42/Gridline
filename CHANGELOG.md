@@ -405,6 +405,9 @@ tags.
 
 ### Fixed
 
+- The page's heading is named after the open table, so a screen reader's
+  list of headings says what is open, not only "edit, Table name".
+- The Views menu says views keep hidden columns too.
 - A calculated cell whose row has a value typed over one of its inputs is
   marked with an amber edge, and its tooltip says it was worked out from
   Snowflake's value, not the typed one.
