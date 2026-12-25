@@ -813,7 +813,7 @@ starts it again.
   is blank. A condition uses one column and one operator; a list of values is
   not offered.
 - **Balances and ratios.** A balance (inventory on hand, an account balance,
-  headcount) must not be added up across dates. For a Sum, **Across dates** can
+  headcount) must not be added up across dates. For a Sum, **When a cell spans several dates** can
   be **Last date (closing balance)**, **First date (opening balance)** or
   **Average per date**, with the **Date field** that orders the rows. In each cell
   and total the warehouse adds up only the rows on that group's latest (or

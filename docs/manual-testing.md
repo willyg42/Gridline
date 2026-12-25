@@ -1551,3 +1551,11 @@ the owner and should be run on every release.
 2. Open File on a sheet with no typed values: *Export edits as CSV* is in its place, unavailable, saying why.
 3. Export the view as CSV, then open Query history: the export is listed with its file name and *no query*.
 4. Pivot by Region with a calculated column on the sheet the pivot does not use: the file's record does not list it.
+
+## First-run wording (round 21)
+
+1. File › Scheduled exports… › Email settings…: Security reads *Encrypted after connecting: STARTTLS, port 587 (most servers)*, and a line below says what to pick when unsure.
+2. On a pivot, ⚙ on a Sum value with a date field: the setting reads *When a cell spans several dates*, first choice *Add up every date (sales, counts)*.
+3. The header's Query time shows *Query ID …* with the full ID in its tooltip.
+4. Select two pivot values with different formats: the format box is empty and the status line says *Mixed formatting*.
+5. Open Scheduled exports on the *Pivot* tab, change File type to CSV and close; open it again: the name is the pivot's fields and File type is back to its default.
