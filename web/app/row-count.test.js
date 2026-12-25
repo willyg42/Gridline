@@ -104,7 +104,7 @@ test("an answer that arrives after the definition changed is dropped", async () 
 	let release;
 	fakeFetch(() => new Promise((resolve) => { release = () => resolve(answer({ rows: 999, exact: true, elapsedMs: 1 })); }));
 	const pending = rowCount.loadMatchingCount();
-	assert.equal(elements.matchingCountButton.disabled, true, "counting disables the button");
+	assert.equal(elements.matchingCountButton.textContent, "Stop", "a running count offers Stop");
 	state.filters = [{ ...filter, value: "East" }];
 	release();
 	await pending;
@@ -160,4 +160,23 @@ test("coming back to a counted definition shows its count without asking again",
 	rowCount.forgetMatchingCounts();
 	state.matchingCount = null;
 	assert.equal(rowCount.currentMatching().status, "idle", "a refresh forgets it");
+});
+
+test("Stop cancels a running count and the tile goes back to Not counted", async () => {
+	const calls = setUp({ filters: [filter] });
+	let signal = null;
+	fakeFetch((request, init) => {
+		if (request.body.cachedOnly) return answer({ found: false });
+		signal = init.signal;
+		return new Promise((resolve, reject) => init.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+	});
+	const running = rowCount.loadMatchingCount();
+	assert.equal(elements.matchingCountButton.textContent, "Stop");
+	assert.equal(elements.matchingCountButton.ariaDisabled ?? null, null, "Stop can be pressed");
+	rowCount.countOrStop();
+	await running;
+	assert.equal(signal.aborted, true, "the request is dropped, so the server cancels its query");
+	assert.equal(rowCount.currentMatching().status, "idle");
+	assert.equal(elements.matchingCountButton.textContent, "Count matches");
+	assert.ok(calls.some(([name, message]) => name === "showToast" && message === "Count stopped"));
 });

@@ -23,7 +23,7 @@ import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-ass
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
-import { loadMatchingCount } from "./row-count.js";
+import { countOrStop } from "./row-count.js";
 import { showFindBar } from "./find-bar.js";
 import {
 	cancelJump, goToReference, navigateLocationHistory, navigateToNextPage, navigateToPreviousPage, showGoToDialog,
@@ -278,7 +278,7 @@ export function searchShortcutLabel(platform) {
 export function registerToolbarEvents() {
 	elements.searchShortcut.textContent = searchShortcutLabel(globalThis.navigator?.platform);
 	elements.search.addEventListener("input", onSearchInput);
-	elements.matchingCountButton.addEventListener("click", loadMatchingCount);
+	elements.matchingCountButton.addEventListener("click", countOrStop);
 	elements.previous.addEventListener("click", () => {
 		navigateToPreviousPage();
 	});

@@ -160,7 +160,25 @@ export function renderMatchingCount() {
 	elements.matchingCount.title = display.title;
 	elements.matchingDetail.textContent = display.detail;
 	elements.matchingCountButton.textContent = display.button;
+	elements.matchingCountButton.title = display.buttonTitle || "";
 	setUnavailable(elements.matchingCountButton, display.buttonDisabled ? "Counting in Snowflake…" : "");
+}
+
+// stopMatchingCount stops a running count: the request is dropped, so the
+// server cancels its Snowflake query, and the tile goes back to Not counted.
+export function stopMatchingCount() {
+	if (currentMatching().status !== "counting") return false;
+	state.matchingController?.abort();
+	state.matchingController = null;
+	state.matchingCount = null;
+	renderMatchingCount();
+	actions.showToast("Count stopped");
+	return true;
+}
+
+// countOrStop is the tile's button: Count matches, or Stop while counting.
+export function countOrStop() {
+	if (!stopMatchingCount()) loadMatchingCount();
 }
 
 // lookUpCountedMatches shows a count this server already holds for the current
