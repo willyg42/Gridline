@@ -275,6 +275,12 @@ function editEmail(schedule, item, line, actions) {
 	input.value = (schedule.emailTo || []).join(", ");
 	input.placeholder = "name@company.com, another@company.com";
 	input.setAttribute("aria-label", `People ${schedule.name} emails its file to`);
+	const only = document.createElement("label");
+	only.className = "check-field schedule-email-only";
+	const onlyBox = document.createElement("input");
+	onlyBox.type = "checkbox";
+	onlyBox.checked = Boolean(schedule.onlyWithRows);
+	only.append(onlyBox, " Only when there are rows");
 	checkAddresses(input, (problem) => {
 		line.textContent = problem || detail;
 		line.classList.toggle("schedule-problem", Boolean(problem));
@@ -286,6 +292,7 @@ function editEmail(schedule, item, line, actions) {
 		line.textContent = detail;
 		line.classList.remove("schedule-problem");
 		input.remove();
+		only.remove();
 		save.remove();
 		cancel.remove();
 		item.append(...actions);
@@ -300,11 +307,11 @@ function editEmail(schedule, item, line, actions) {
 			input.focus();
 			return;
 		}
-		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
+		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked }) });
 		// Saved: the row is drawn afresh with its new addresses.
 		delete item.dataset.asking;
 		await refresh();
-		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}.` : `${saved.name} no longer emails its file.`);
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
@@ -324,7 +331,7 @@ function editEmail(schedule, item, line, actions) {
 		}
 	});
 	// Escape on Save or Cancel ends the edit too, not the whole dialog.
-	for (const button of [save, cancel]) {
+	for (const button of [save, cancel, onlyBox]) {
 		button.addEventListener("keydown", (event) => {
 			if (event.key !== "Escape") return;
 			event.preventDefault();
@@ -334,7 +341,7 @@ function editEmail(schedule, item, line, actions) {
 	}
 	line.textContent = "Email each file to (empty to stop):";
 	for (const action of actions) action.remove();
-	line.after(input);
+	line.after(input, only);
 	item.append(save, cancel);
 	input.focus();
 }
@@ -411,11 +418,11 @@ function pivotNote() {
 	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
 	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
 	const previousColumns = elements.scheduleFormat?.value === "xlsx" && (state.pivot.columns || []).length > 0;
-	const { plain, leftOut, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns, laidOut: elements.scheduleFormat?.value === "xlsx" });
+	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns });
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
-	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, shares: leftOut, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
+	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
 }
 
 // chartNote says whether the file has the pivot's chart, as the email will.
@@ -445,7 +452,7 @@ function syncForm() {
 
 async function add(event) {
 	event.preventDefault();
-	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value) };
+	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value), onlyWithRows: Boolean(elements.scheduleOnlyWithRows?.checked) };
 	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured);
 	if (problem) {
 		setStatus(problem, true);
@@ -457,9 +464,10 @@ async function add(event) {
 	try {
 		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, definition, sheetLabel()), ...(await originOf(definition)) }) });
 		await refresh();
-		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}.` : "";
+		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : "";
 		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.${emailed}`);
 		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
+		if (elements.scheduleOnlyWithRows) elements.scheduleOnlyWithRows.checked = false;
 	} catch (error) {
 		setStatus(error.message, true);
 	}
@@ -490,7 +498,7 @@ function checkAddresses(input, show) {
 function syncEmail() {
 	const server = mailServer();
 	const offered = !server.unavailable;
-	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
+	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
 		if (element) element.hidden = !offered;
 	}
 	if (!offered || !elements.scheduleEmailHint) return;

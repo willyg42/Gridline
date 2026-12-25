@@ -908,6 +908,71 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 	}
 }
 
+// hr (round 21): the message gave "Band mix: 100.0%", the grand total of a
+// share, which is always all of it. It gives the amounts, not the shares.
+func TestAMessageLeavesOutTheGrandTotalOfAShare(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Band", Type: "text"}, {Header: "Pay", Type: "currency"}, {Header: "Band mix", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"A", 30.0, 30.0}, {"B", 70.0, 70.0}}}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{100.0, 100.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"band"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentOfGrand", Name: "Band mix"}}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 2)
+	if len(laid.Headline) != 1 || laid.Headline[0].Column.Header != "Pay" {
+		t.Errorf("the pay, not the mix: %+v", laid.Headline)
+	}
+	if share := laid.Rows[1][2]; share != 0.7 {
+		t.Errorf("the file still has B's share: %v", laid.Rows)
+	}
+	ticket.PivotOptions.Values = ticket.PivotOptions.Values[1:]
+	leaf.lines = [][]any{{"A", 30.0}, {"B", 70.0}}
+	leaf.columns = []model.ExportColumn{columns[0], columns[2]}
+	grand.lines, grand.columns = [][]any{{100.0}}, columns[2:]
+	laid = buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 1)
+	if text := headlineText(laid, "", ""); strings.Contains(text, "Grand total") || strings.Contains(text, "100") {
+		t.Errorf("only shares: no grand total line at all: %q", text)
+	}
+}
+
+// The rows a filter keeps are listed in a message with all their labels, so a
+// report by region then store names each store with its region; DataRows
+// counts them without their subtotal and total lines.
+func TestKeptRowsOfTwoFieldsAreNamedByBoth(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Store", Type: "text"}, {Header: "Var %", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"East", "R1", -0.05}, {"East", "R2", 0.01}, {"West", "R7", -0.03}}}
+	regions := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2]}, lines: [][]any{{"East", -0.02}, {"West", -0.03}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{-0.02}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "store"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "asc", Operator: "less_than", Threshold: -0.02, Field: "store"}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		switch depth {
+		case 2:
+			return leaf
+		case 1:
+			return regions
+		}
+		return grand
+	}, 1)
+	var labels []string
+	for _, kept := range laid.Kept {
+		labels = append(labels, kept.Label)
+	}
+	// Smallest first: West's total is the lower, so West comes first.
+	if strings.Join(labels, "; ") != "West · R7; East · R1" || laid.DataRows != 2 {
+		t.Fatalf("each store kept, with its region, and only those counted: %v %d %v", labels, laid.DataRows, laid.Rows)
+	}
+}
+
 // A file sorted by a value ranks its groups by their totals, as the screen
 // does, so it reads them even when it does not write the subtotal lines.
 func TestASortedFileReadsTheTotalsItRanksBy(t *testing.T) {

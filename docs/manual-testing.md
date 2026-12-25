@@ -599,8 +599,9 @@ happen. Anything else is a finding.
   its type is Date, and Oct 27 2026 (a Tuesday) reads Oct 26 2026; Oct 25 (a
   Sunday) reads Oct 19. `=[Business date] + 7` reads a week later.
 - Pivot Region rows by Status columns with only Sum of Net sales shown as %
-  of grand total. Schedule it as CSV: the form says the share is left out and
-  no amounts are sent; Run now: its column is blank, headed "(left out: …)".
+  of grand total. Schedule it as CSV: the form says nothing about the share;
+  Run now: each line has its share (about 0.033), adding up to 1, and no dollar amount.
+  With % of row total, each region's lines add up to 1; with % of column total, each status's.
   Schedule it as Excel and Run now: each cell is a share (about 0.167), the
   grand total row about 0.333 per status, and the total 1; no dollar amount.
 - Pivot Region rows by Business date (Month) columns with Sum of Net sales
@@ -1452,6 +1453,13 @@ the owner and should be run on every release.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
 
+## Email only when there are rows
+
+1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Email only when there are rows** ticked.
+2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, only when there are rows*.
+3. Loosen the filter so it keeps a few restaurants and Run now: the message is sent and lists each kept row named by its region and restaurant (*West · R1186*).
+4. Under **Email…**, untick **Only when there are rows** and Save: the line no longer says so.
+
 ## Two schedules asked to delete at once
 
 1. With two schedules, choose **Delete** on both, so each asks *Delete schedule / Keep*.
@@ -1465,3 +1473,9 @@ the owner and should be run on every release.
 3. Add a calculated column with `[Net sales] * 2` (no `=`) and Save: the keyboard goes to the formula, which reads its error and is marked invalid.
 4. After a toast fades, the status line holds nothing.
 5. In Scheduled exports, each schedule's buttons read with its name; sort chips read *Net sales, descending*; with a chart on the sheet the Chart button says how many.
+
+## A restricted column's formulas stay out of the file
+
+1. Add a calculated column `=IF([Net sales] > 1000, "High", "Low")`, then restrict Net sales.
+2. Export the view (or a pivot by the new column) as Excel: the Provenance sheet names the calculated column with *Formula left out: built from a restricted column*, and no formula mentions Net sales.
+3. Lift the restriction and export again: the formula is back.

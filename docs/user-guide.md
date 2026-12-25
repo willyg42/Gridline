@@ -147,8 +147,10 @@ the source table.
   left out of the pivot field and value lists, the filter column list, the
   search, formula suggestions and exports. A filter or pivot value that already
   used it keeps working. A calculated column built from it keeps working too,
-  and the Columns panel says it is built from a restricted column. The
-  restriction is saved with the workbook and covers the table on every sheet:
+  and the Columns panel says it is built from a restricted column. A file's
+  Provenance names such a column without its formula (*Formula left out:
+  built from a restricted column*), so a pay band's cut-offs do not travel
+  with the file. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of
@@ -1254,8 +1256,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   is right for the group, not a sum of the lines. Months, years, weeks and days
   are dates shown as the pivot shows them (May 2026, 2026), so a spreadsheet
   still sorts and filters them as dates. A pivot with more than 5,000 cells is
-  written one line per cell instead, and the Provenance sheet says so. The
-  pivot's filters and ranking apply. The file matches the
+  written one line per cell instead, and the Provenance sheet says so. A CSV
+  file is always one line per cell; a value shown as a share of a total (% of
+  grand total, of its row or of its column) is divided by that total there
+  too, so each line has its share. The pivot's filters and ranking apply. The file matches the
   pivot as shown: with **Leave out partial periods** on, the same partial weeks
   or months are left out (worked out again each time the file is written, so a
   scheduled file follows new data). With it off, the partial periods kept are
@@ -1353,10 +1357,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot
-  of one row field cut by a Top N or value filter (the regions under target)
-  lists the rows it shows with their values, up to 25 (*The 2 rows the pivot
-  shows*). The message also says what the file was filtered by (*Filtered: Region equals
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot without column fields cut by a Top N or value filter (the regions
+  under target, or the stores under target in each region) lists the rows it
+  shows with their values, up to 25, each named by all its row fields (*West ·
+  R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
+  rows** (or set it under **Email…**) and a run with no data rows, only its
+  totals, is not sent: the run log says *Not emailed: no rows this time, as
+  asked*, and the file is still written. The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the

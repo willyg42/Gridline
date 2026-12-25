@@ -691,17 +691,11 @@ test("an Excel file of a pivot with columns compares each column with the one be
 	assert.deepEqual(flat.plain, ["% difference from the previous column"]);
 });
 
-test("a share of the total is never written as its amounts", async () => {
-	const { pivotFileNote } = await import("./scheduled-exports-model.js");
+test("a share of the total is sent as a share, in every file", () => {
 	const pay = { function: "sum", column: "net_sales", name: "Share of pay", showAs: "percentOfGrand" };
-	const excel = exportValueColumns([pay], [{ function: "sum", column: "net_sales" }], columns, [], { laidOut: true });
-	assert.deepEqual(excel.values, [{ measure: 0, name: "Share of pay", kind: "percentOfGrand", compareTo: 0, code: "0.0%" }]);
-	assert.deepEqual(excel.leftOut, []);
-	const csv = exportValueColumns([pay], [{ function: "sum", column: "net_sales" }], columns);
-	assert.equal(csv.values[0].kind, "percentOfGrand", "the server leaves it out of a CSV file");
-	assert.deepEqual(csv.leftOut, ["% of grand total"]);
-	assert.deepEqual(csv.plain, [], "not 'written as plain values'");
-	assert.match(pivotFileNote({ shares: csv.leftOut }), /% of grand total is left out of this file, and the amounts are not sent instead: choose Excel/);
+	const written = exportValueColumns([pay], [{ function: "sum", column: "net_sales" }], columns);
+	assert.deepEqual(written.values, [{ measure: 0, name: "Share of pay", kind: "percentOfGrand", compareTo: 0, code: "0.0%" }], "the server divides it by its total");
+	assert.deepEqual(written.plain, [], "not 'written as plain values'");
 });
 
 test("a sort never clears a Top N or value filter: the clicks only flip the order", () => {

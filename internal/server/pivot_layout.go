@@ -48,7 +48,15 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 		return app.openTicketStream(ctx, provider, ticket)
 	}
 	if format != "xlsx" {
-		// One line per cell has no totals to divide a share by.
+		// One line per cell divides each share by the totals it reads first,
+		// as the laid-out pivot does; with too many totals to read it leaves
+		// the shares out, never writing their amounts.
+		if slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ShareKinds[value.Kind] }) {
+			stream, notes, ok, err := app.openShareLines(ctx, provider, ticket)
+			if err != nil || ok {
+				return stream, notes, err
+			}
+		}
 		var left bool
 		ticket.PivotOptions.Values, left = leftOutShares(ticket.PivotOptions.Values)
 		stream, notes, err := app.openTicketStream(ctx, provider, ticket)
@@ -89,6 +97,119 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 		notes = append(notes, [2]string{"Chart", "Left out: a chart is drawn beside a pivot laid out as it is shown"})
 	}
 	return stream, append(notes, more...), nil
+}
+
+// shareLines is a pivot written one line per cell with each value shown as a
+// share of a total divided by that total: the grand total, the line's row
+// total across the columns or its column's total, as the laid-out pivot
+// divides (shareCells).
+type shareLines struct {
+	model.ExportStream
+	// first is where the values start, after the row and column labels.
+	first, rowCount int
+	shares          []shareColumn
+	grand           []any
+	rowTotals       map[string][]any
+	columnTotals    map[string][]any
+}
+
+// shareColumn is one share's place among a line's values, and its kind.
+type shareColumn struct {
+	at   int
+	kind string
+}
+
+// openShareLines opens a pivot one line per cell with its shares worked
+// out, or says it cannot: a level of totals too large to read.
+func (app application) openShareLines(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportStream, [][2]string, bool, error) {
+	rowCount, columnCount := len(ticket.Pivot.Rows), len(ticket.Pivot.Columns)
+	lines := &shareLines{first: rowCount + columnCount, rowCount: rowCount}
+	at := 0
+	for _, value := range ticket.PivotOptions.Values {
+		if model.ShareKinds[value.Kind] {
+			lines.shares = append(lines.shares, shareColumn{at, value.Kind})
+		}
+		// One line per cell has no F/U columns (flagsOf has no fields).
+		at++
+	}
+	wants := func(kind string) bool {
+		return slices.ContainsFunc(lines.shares, func(share shareColumn) bool { return share.kind == kind })
+	}
+	grand, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, 0, false), ticket)
+	if err != nil || !ok {
+		return nil, nil, false, err
+	}
+	if len(grand.lines) > 0 {
+		lines.grand = grand.lines[0]
+	}
+	totals := func(rows int, columns bool, labels int) (map[string][]any, bool, error) {
+		level, _, _, ok, err := app.readLevel(ctx, provider, levelTicket(ticket, rows, columns), ticket)
+		if err != nil || !ok {
+			return nil, false, err
+		}
+		byLabels := make(map[string][]any, len(level.lines))
+		for _, line := range level.lines {
+			if len(line) >= labels {
+				byLabels[labelKey(line[:labels])] = line[labels:]
+			}
+		}
+		return byLabels, true, nil
+	}
+	if columnCount > 0 && wants("percentOfRow") && rowCount > 0 {
+		if lines.rowTotals, ok, err = totals(rowCount, false, rowCount); err != nil || !ok {
+			return nil, nil, false, err
+		}
+	}
+	if columnCount > 0 && wants("percentOfColumn") {
+		if lines.columnTotals, ok, err = totals(0, true, columnCount); err != nil || !ok {
+			return nil, nil, false, err
+		}
+	}
+	stream, notes, err := app.openTicketStream(ctx, provider, ticket)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	lines.ExportStream = stream
+	return lines, notes, true, nil
+}
+
+func (lines *shareLines) Next() ([]any, bool, error) {
+	row, ok, err := lines.ExportStream.Next()
+	if !ok || err != nil {
+		return row, ok, err
+	}
+	values := row[min(lines.first, len(row)):]
+	// The totals each share divides by, read before any value changes.
+	by := make([]any, len(lines.shares))
+	for index, share := range lines.shares {
+		var total []any
+		switch {
+		case lines.first == lines.rowCount && share.kind == "percentOfRow":
+			// A row with no columns is all of its row.
+			total = values
+		case lines.first == lines.rowCount || share.kind == "percentOfGrand" || (share.kind == "percentOfRow" && lines.rowCount == 0):
+			total = lines.grand
+		case share.kind == "percentOfColumn":
+			total = lines.columnTotals[labelKey(row[lines.rowCount:lines.first])]
+		default:
+			total = lines.rowTotals[labelKey(row[:lines.rowCount])]
+		}
+		if share.at < len(total) {
+			by[index] = total[share.at]
+		}
+	}
+	for index, share := range lines.shares {
+		if share.at >= len(values) {
+			continue
+		}
+		value, valueOK := numericValue(values[share.at])
+		total, totalOK := numericValue(by[index])
+		values[share.at] = nil
+		if valueOK && totalOK && total != 0 {
+			values[share.at] = value / total
+		}
+	}
+	return row, true, nil
 }
 
 // plainPreviousColumns writes values shown against the previous column as
@@ -542,6 +663,23 @@ func headline(columns []model.ExportColumn, totals []any, signed []bool) []model
 		}
 		if value, ok := headlineNumber(total); ok {
 			out = append(out, model.ExportHeadline{Column: columns[index], Value: value, Signed: index < len(signed) && signed[index]})
+		}
+	}
+	return out
+}
+
+// withoutShares is a grand total's cells with each share's left out: the
+// grand total of a share is always 100%, which says nothing in a message.
+func withoutShares(cells []any, values []model.PivotExportValue) []any {
+	out := slices.Clone(cells)
+	at := 0
+	for _, value := range values {
+		if model.ShareKinds[value.Kind] && at < len(out) {
+			out[at] = nil
+		}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			at++
 		}
 	}
 	return out
@@ -1451,10 +1589,14 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 		rows = append(rows, row)
 	}
+	// The innermost lines written, by where they are in rows: the data,
+	// not the totals.
+	var leaves []int
 	var walk func(group *rowGroup, depth int)
 	walk = func(group *rowGroup, depth int) {
 		for _, child := range group.children {
 			if depth+1 == rowCount {
+				leaves = append(leaves, len(rows))
 				line(child.labels, rowCount, false)
 				continue
 			}
@@ -1474,18 +1616,22 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if rowCount == 0 {
 		line(nil, 0, false)
 	} else {
-		start := len(rows)
 		walk(written, 0)
-		// With one row field and no column fields each line is a row the
-		// filter kept, which a message lists.
-		if allRowsTotal && rowCount == 1 && !hasColumns {
+		// Without column fields each innermost line is a row the filter
+		// kept, which a message lists, named by its labels (West · R1186).
+		if allRowsTotal && !hasColumns {
 			signed := differenceColumns(ticket.PivotOptions.Values)
-			for _, row := range rows[start:] {
+			for _, at := range leaves {
 				if len(kept) == model.MaximumKeptRows {
 					keptMore++
 					continue
 				}
-				kept = append(kept, model.ExportKeptRow{Label: csvValue(row[0]), Items: headline(valueColumns, row[1:], signed)})
+				row := rows[at]
+				names := make([]string, rowCount)
+				for index := range names {
+					names[index] = csvValue(row[index])
+				}
+				kept = append(kept, model.ExportKeptRow{Label: strings.Join(names, " · "), Items: headline(valueColumns, row[rowCount:], signed)})
 			}
 		}
 		if writeOther {
@@ -1502,7 +1648,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		grand = byRow[0][cellsKey{"", ""}]
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, withoutShares(grand, ticket.PivotOptions.Values), signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore, DataRows: int64(len(leaves))}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
 	var latest any

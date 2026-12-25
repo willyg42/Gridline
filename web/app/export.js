@@ -19,6 +19,7 @@ import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { otherShown } from "./pivot-other.js";
+import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -80,7 +81,7 @@ export function exportDefinition(snapshot, fileName, format = "csv") {
 export function pivotExportDefinition(pivot, fileName, format = "csv", shown = null, columns = [], compare = null, chart = null) {
 	const measureNames = (pivot.measures || []).map((measure) => measureName(measure.name));
 	const previousColumns = format === "xlsx" && (pivot.columns || []).length > 0;
-	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || [], { previousColumns, laidOut: format === "xlsx" }) : null;
+	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || [], { previousColumns }) : null;
 	const values = written?.values || [];
 	// The rows in the order they are shown: by value, or by labels.
 	const order = shown ? exportOrder(shown, written.positions, values) : null;
@@ -224,9 +225,28 @@ async function shownPivotDefinition(format) {
 export async function currentExportDefinition(format = "csv") {
 	if (!state.page || isBlankSheetSource(state.source)) return null;
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
-	return pivotShowing
-		? shownPivotDefinition(format)
-		: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
+	return withFormulasLeftOut(pivotShowing
+		? await shownPivotDefinition(format)
+		: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format), formulasToLeaveOut());
+}
+
+// formulasToLeaveOut are the calculated columns a file's record names
+// without their formulas: restricted ones, and those built from a
+// restricted column, whose formula would show how (a pay band's cut-offs).
+function formulasToLeaveOut() {
+	const restricted = restrictedKeys(state.columnLayout);
+	return new Set([...restricted, ...derivedFromRestricted(state.calculatedColumns, state.columnLayout).map((column) => column.key)]);
+}
+
+// withFormulasLeftOut marks those calculated columns in an export's
+// definition, for the server to leave their formulas out of the record.
+export function withFormulasLeftOut(definition, keys) {
+	if (!definition || !keys?.size) return definition;
+	const mark = (columns) => columns.map((column) => (keys.has(column.key) ? { ...column, formulaLeftOut: true } : column));
+	const out = { ...definition };
+	if (Array.isArray(out.calculatedColumns)) out.calculatedColumns = mark(out.calculatedColumns);
+	if (Array.isArray(out.pivot?.calculatedColumns)) out.pivot = { ...out.pivot, calculatedColumns: mark(out.pivot.calculatedColumns) };
+	return out;
 }
 
 async function exportAll(format = "csv") {
@@ -239,9 +259,9 @@ async function exportAll(format = "csv") {
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	setExporting(true);
 	try {
-		const definition = pivotShowing
+		const definition = withFormulasLeftOut(pivotShowing
 			? await shownPivotDefinition(format)
-			: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format);
+			: exportDefinition(actions.createQuerySnapshot(), exportLabel(), format), formulasToLeaveOut());
 		// An Excel file lists the typed cells on a second sheet; other files cannot.
 		const typed = currentEdits();
 		const onSheet = format === "xlsx" && !pivotShowing && typed.length > 0 && typed.length <= maxSheetEdits;
