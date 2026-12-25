@@ -256,6 +256,22 @@ var PreviousColumnKinds = map[string]string{
 	"percentDiffFromPreviousColumn": "percentDiffFromValue",
 }
 
+// ShareKinds are the ways of showing a value as a share of a total: of the
+// grand total, of its row's total or of its column's total. A file laid out
+// as the pivot is shown works them out from its totals. Any other file
+// leaves them out (LeftOutKind), as their amounts may be what the pivot was
+// set up to keep back, such as pay shown only as a share.
+var ShareKinds = map[string]bool{"percentOfGrand": true, "percentOfRow": true, "percentOfColumn": true}
+
+// LeftOutKind is a value column written blank: a share in a file with one
+// line per cell, which has no totals to divide by. Its heading says so.
+const LeftOutKind = "leftOut"
+
+// IsShareOrLeftOut says a value column never holds its amount.
+func IsShareOrLeftOut(kind string) bool {
+	return ShareKinds[kind] || kind == LeftOutKind
+}
+
 // BaseKind is how a value shown against another is worked out: a value
 // shown against the previous column is worked out as against another value.
 func BaseKind(kind string) string {
@@ -351,10 +367,13 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 			continue
 		}
 		_, previous := PreviousColumnKinds[value.Kind]
-		if _, ok := ExportedShowAsKinds[value.Kind]; !ok && !previous {
+		if _, ok := ExportedShowAsKinds[value.Kind]; !ok && !previous && !IsShareOrLeftOut(value.Kind) {
 			return fmt.Errorf("an export cannot show a value as %q", value.Kind)
 		}
-		if previous {
+		if IsShareOrLeftOut(value.Kind) {
+			// Of a total of itself, with no F or U.
+			value.CompareTo, value.Flag = value.Measure, nil
+		} else if previous {
 			// Against itself, a column before.
 			value.CompareTo = value.Measure
 		} else if value.CompareTo < 0 || value.CompareTo >= measures || value.CompareTo == value.Measure {

@@ -723,3 +723,82 @@ func TestAKeepRuleIsChecked(t *testing.T) {
 		}
 	}
 }
+
+func TestASharePivotWritesSharesNeverTheAmounts(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Band", Type: "text"}, {Header: "Share of pay", Type: "number", Format: "0.0%"}, {Header: "Of the row", Type: "number"}, {Header: "Of the column", Type: "number"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{
+		{"East", "A", 10.0, 10.0, 10.0}, {"East", "B", 30.0, 30.0, 30.0},
+		{"West", "A", 20.0, 20.0, 20.0}, {"West", "B", 40.0, 40.0, 40.0},
+	}}
+	byBand := &pivotLines{columns: columns[1:], lines: [][]any{{"A", 30.0, 30.0, 30.0}, {"B", 70.0, 70.0, 70.0}}}
+	rows := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2], columns[3], columns[4]}, lines: [][]any{{"East", 40.0, 40.0, 40.0}, {"West", 60.0, 60.0, 60.0}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{100.0, 100.0, 100.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"band"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0, Kind: "percentOfGrand"}, {Measure: 0, Kind: "percentOfRow"}, {Measure: 0, Kind: "percentOfColumn"}}
+	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		switch {
+		case depth == 1 && columns:
+			return leaf
+		case depth == 0 && columns:
+			return byBand
+		case depth == 1:
+			return rows
+		}
+		return grand
+	}, 3)
+	plain := func(value any) any {
+		if total, ok := value.(totalCell); ok {
+			return total.value
+		}
+		return value
+	}
+	var east, all []any
+	for _, row := range laid.Rows {
+		switch plain(row[0]) {
+		case "East":
+			east = row
+		case "Grand total":
+			all = row
+		}
+	}
+	// Region | A: grand, row, column | B: … | Total: …
+	want := []any{"East", 0.1, 0.25, 10.0 / 30, 0.3, 0.75, 30.0 / 70, 0.4, 1.0, 0.4}
+	for index, value := range want[1:] {
+		got, ok := numericValue(plain(east[index+1]))
+		if !ok || math.Abs(got-value.(float64)) > 1e-9 {
+			t.Errorf("East column %d = %v, want %v (row %v)", index+1, east[index+1], value, east)
+		}
+	}
+	if got, _ := numericValue(plain(all[1])); math.Abs(got-0.3) > 1e-9 {
+		t.Errorf("band A's share of the grand total: %v", all)
+	}
+	if got, _ := numericValue(plain(all[3])); got != 1 {
+		t.Errorf("the grand total row is all of each column: %v", all)
+	}
+	for _, row := range laid.Rows {
+		for _, cell := range row[1:] {
+			if number, ok := numericValue(plain(cell)); ok && number > 1 {
+				t.Fatalf("an amount in a share file: %v", row)
+			}
+		}
+	}
+	if got := headlineText(laid, ""); strings.Contains(got, "100.0") == false && strings.Contains(got, "$") {
+		t.Errorf("the email names no amount: %q", got)
+	}
+}
+
+func TestALineFileLeavesOutAShare(t *testing.T) {
+	values, left := leftOutShares([]model.PivotExportValue{{Measure: 0, Name: "Pay"}, {Measure: 0, Name: "Pay (% of grand total)", Kind: "percentOfGrand", Code: "0.0%"}})
+	if !left || values[1].Kind != model.LeftOutKind || values[1].Name != "Pay (left out: shares are written in an Excel file)" || values[0].Kind != "" {
+		t.Fatalf("left out, saying so: %+v", values)
+	}
+	stream := withValueColumns(&model.SliceExportStream{Header: []model.ExportColumn{{Header: "Region"}, {Header: "Sum of Pay", Type: "currency"}}, Rows: [][]any{{"East", 6.1e12}}}, values, 1, nil)
+	line, ok, err := stream.Next()
+	if err != nil || !ok || line[1] != 6.1e12 || line[2] != nil {
+		t.Errorf("the share column is blank, not the amount: %v %v", line, err)
+	}
+	options := model.PivotExportOptions{Values: []model.PivotExportValue{{Measure: 0, Kind: "percentOfRow", CompareTo: 3, Flag: &model.PivotExportFlag{Direction: "higher"}}}}
+	if err := model.ValidatePivotExportOptions(&options, 1); err != nil || options.Values[0].CompareTo != 0 || options.Values[0].Flag != nil {
+		t.Errorf("a share is accepted, of itself and unmarked: %v %+v", err, options.Values[0])
+	}
+}

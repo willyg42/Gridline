@@ -1156,7 +1156,12 @@ desktop app, after **File › Save**, it autosaves to that file.
   or other file keeps one row ("Oct 2025 · Sum of Net sales"). Each value has
   its own column with the pivot's heading, even one summary shown twice; and a value shown as a
   difference, a % difference or a % of another value is written that way, a
-  percentage as a fraction (0.925 for 92.5%). In an Excel file, a difference
+  percentage as a fraction (0.925 for 92.5%). A value shown as a % of the
+  grand total, of its row or of its column is written as that share in an
+  Excel file, worked out from the file's own totals; any other file leaves
+  the column blank, headed "left out", and never sends the amounts in its
+  place, so a pivot set up to show pay only as shares never sends the pay.
+  The Scheduled exports form says so. In an Excel file, a difference
   or % difference from the previous column (this month against last) is
   worked out across the columns as on screen, blank in the first column and
   the Total column, with its F or U (none beside a partial period), and the

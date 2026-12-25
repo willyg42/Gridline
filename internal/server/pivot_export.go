@@ -371,6 +371,18 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 			at++
 			continue
 		}
+		if value.Kind == model.LeftOutKind {
+			// Never the amount a share was shown in place of.
+			export.row[at] = nil
+			at++
+			continue
+		}
+		if model.ShareKinds[value.Kind] {
+			// Divided by its total once the file is laid out (shareCells).
+			export.row[at] = summaries[value.Measure]
+			at++
+			continue
+		}
 		if _, previous := model.PreviousColumnKinds[value.Kind]; previous {
 			// Worked out across the columns once the file is laid out
 			// (previousColumnCells); a line holds the value itself.

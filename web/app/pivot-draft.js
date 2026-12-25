@@ -99,6 +99,10 @@ export const exportedShowAs = new Set(["diffFromValue", "percentDiffFromValue", 
 // column before (this month against last), with the way each is worked out
 // as. An Excel file of a pivot with column fields, laid out as it is shown,
 // works them out across its columns; any other file writes the values.
+// shareShowAs are the ways of showing a value as a share of a total. A file
+// never writes the amounts in their place.
+export const shareShowAs = new Set(["percentOfGrand", "percentOfRow", "percentOfColumn"]);
+
 export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFromValue"], ["percentDiffFromPreviousColumn", "percentDiffFromValue"]]);
 
 // exportValueColumns are the value columns of a pivot's file, as the pivot
@@ -110,13 +114,15 @@ export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFro
 // have it. `plain` lists the ways of showing that the file writes as plain
 // values. `previousColumns` says the file can compare a column with the one
 // before it (an Excel file of a pivot with column fields).
-export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false } = {}) {
+export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false, laidOut = false } = {}) {
 	// A value of money keeps its dollar sign in thousands or millions.
 	const typeOf = (measure) => (measure.function === "sum" || measure.function === "average" || measure.function === "min" || measure.function === "max" ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
 	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
 	const indexOf = (key) => keys.indexOf(key);
 	const values = [];
 	const plain = [];
+	// Shares a file with one line per cell leaves out, never writing their amounts.
+	const leftOut = [];
 	// positions maps each shown value to its column in the file, or -1.
 	const positions = [];
 	for (const measure of measures || []) {
@@ -124,6 +130,12 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 		positions.push(index < 0 ? -1 : values.length);
 		if (index < 0) continue;
 		const kind = measure.showAs && measure.showAs !== "normal" ? measure.showAs : "";
+		if (shareShowAs.has(kind)) {
+			// A laid-out Excel file divides by its totals; any other file leaves it out.
+			values.push(withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, "percentOfValue", typeOf(measure))));
+			if (!laidOut) leftOut.push(showAsLabel(measure));
+			continue;
+		}
 		const base = previousColumnShowAs.get(kind);
 		if (base && previousColumns) {
 			const value = withCode({ measure: index, name: shownMeasureLabel(measure, measures, columns).slice(0, maximumMeasureNameLength), kind, compareTo: index }, valueFileCode(measure, base, typeOf(measure)));
@@ -140,7 +152,7 @@ export function exportValueColumns(measures, requested, columns, compared = [], 
 		if (kind) plain.push(showAsLabel(measure));
 		values.push(withCode({ measure: index, name: name.slice(0, maximumMeasureNameLength) }, valueFileCode(measure, "", typeOf(measure))));
 	}
-	return { values, plain: [...new Set(plain)], positions };
+	return { values, plain: [...new Set(plain)], leftOut: [...new Set(leftOut)], positions };
 }
 
 // exportFlag is how a value shown against another is marked F or U in a
