@@ -10,6 +10,15 @@ test("a schedule says when it runs in the reader's own clock", () => {
 	assert.equal(cadenceText({ every: "day", at: "07:30" }, "en-US"), "Every day at 7:30 AM");
 	assert.equal(cadenceText({ every: "weekday", at: "07:30" }, "en-US"), "Every weekday at 7:30 AM");
 	assert.equal(cadenceText({ every: "week", weekday: 1, at: "06:00" }, "en-US"), "Every Monday at 6:00 AM");
+	assert.equal(cadenceText({ every: "month", monthDay: 1, at: "08:00" }, "en-US"), "On the 1st of every month at 8:00 AM");
+	assert.equal(cadenceText({ every: "month", monthDay: 22, at: "08:00" }, "en-US"), "On the 22nd of every month at 8:00 AM");
+	assert.equal(cadenceText({ every: "month", monthDay: 31, at: "08:00" }, "en-US"), "On the 31st of every month (or the month's last day) at 8:00 AM");
+	assert.equal(cadenceText({ every: "month", monthDay: -1, at: "18:00" }, "en-US"), "On the last day of every month at 6:00 PM");
+});
+
+test("a monthly schedule sends its day", () => {
+	assert.equal(scheduleBody({ name: "Close", every: "month", monthDay: "-1", at: "18:00" }, {}).monthDay, -1);
+	assert.equal("monthDay" in scheduleBody({ name: "Daily", every: "day", monthDay: "5", at: "07:00" }, {}), false);
 });
 
 test("the list says what is next and how the last run went", () => {

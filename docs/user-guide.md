@@ -851,7 +851,10 @@ starts it again.
   scheduled Excel file keeps the same rows; a value the file writes as plain
   values (a share of the grand total) cannot be ranked there, and the
   Scheduled exports form says the file has every row. The grand total still
-  covers every row, as with any Top N or value filter.
+  covers every row, as with any Top N or value filter. So it is headed
+  **Total of all rows** in the grid and in an Excel file, and an emailed
+  file's message heads it "Total of all rows, including those the filter
+  leaves out".
 - Date fields can be grouped by day, week, month, quarter or year, and read as
   periods: *Week of Oct 27, 2025*, *Oct 2025*, *Q4 2025*, *2025*. Sorting by
   label still runs in date order. A value you rename is headed by its new name
@@ -1222,7 +1225,9 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **Scheduled exports** (when Gridline runs on your own computer). **File ›
   Scheduled exports…** schedules the view or pivot that is showing: give it a
   name, a file type, and when it runs: every day, every weekday (Monday to
-  Friday) or once a week, at a time of day. Each run reads the table as it is
+  Friday), once a week, or once a month on a day you choose (1st to 31st, or
+  the last day), at a time of day. A monthly schedule on a day a month lacks,
+  such as the 31st, runs on that month's last day. Each run reads the table as it is
   then, with the view's filters, search and columns or the pivot's layout, and
   writes a new file named after the schedule and the date and time it ran, such
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
