@@ -381,6 +381,10 @@ tags.
 
 ### Fixed
 
+- A pivot with a Top N or value filter heads its grand total **Total of all
+  rows** in the grid and the Excel file. The email says it includes the rows
+  the filter leaves out. The message used to call it Grand total under a
+  list of only the kept rows, so it read as their total.
 - A sort, filter or search leaves the active cell where it was (E5 stays
   E5), as a spreadsheet does, instead of sending it back to A1. A row past
   the first page goes to the first row of the same column.
