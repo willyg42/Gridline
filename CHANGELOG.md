@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- Snowflake errors a person can act on say what to do instead of "Snowflake
+  request failed": a warehouse stopped by its credit quota (and that no more
+  is being charged), a query over its time limit, no warehouse chosen, an
+  expired sign-in, and a table or warehouse that does not exist or the role
+  may not use. Scheduled runs that fail for these reasons say so too.
 - A server with a fixed connection asks for `GRIDLINE_ACCESS_TOKEN` when it is
   set. Before, the token was ignored in that mode, so a server started on
   this computer from a saved connection file answered anyone who could
