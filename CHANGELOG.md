@@ -434,6 +434,8 @@ tags.
 
 ### Fixed
 
+- A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.
+- Selecting pivot cells of different values (sales and sales per order) shows their count and *No sum: the cells hold 2 different values* in the status bar, instead of adding them up.
 - A CSV of a pivot with a value shown as % of grand total, of its row or of its column writes each line's share, divided by the totals read first, instead of a blank column; only a pivot with too many totals to read still leaves it out. A scheduled email no longer gives the grand total of a share, which is always 100%.
 - A file's Provenance no longer prints the formula of a calculated column built from a restricted column (a pay band's `[NET_SALES]` cut-offs); it names the column with *Formula left out: built from a restricted column*.
 - A filter with a comparison (Greater than, Between, Before and the like) no longer reads a list of the column's values from Snowflake when it opens or as you type its bound; Equals and Is one of still suggest values. "1 values" now reads "1 value".

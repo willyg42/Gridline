@@ -687,3 +687,11 @@ test("a donut's centre adds up its slices, and its tooltip gives the grand total
 	assert.equal(donutCentreTitle(1000, 5000, {}), "Total of the slices shown: 1,000.00 · Grand total of every row: 5,000.00", "a top 10 of a longer list");
 	assert.equal(donutCentreTitle(1000, null, {}), "Total of the slices shown: 1,000.00");
 });
+
+test("money in Thousands or Millions keeps its dollar sign on the axis and in tooltips", () => {
+	const millions = { format: "millions", money: true };
+	assert.deepEqual(axisTickTexts([0, 200e9, 400e9, 600e9], millions), ["$0", "$200B", "$400B", "$600B"]);
+	assert.equal(chartValueText(503214914823.8, millions), "$503,214.9M");
+	assert.deepEqual(axisTickTexts([0, 200e9], { format: "millions" }), ["0", "200B"], "a count in Millions has none");
+	assert.deepEqual(axisTickTexts([0, 200e9], { format: "number", money: true }), ["0", "200B"], "nor money set to plain Number");
+});

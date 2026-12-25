@@ -4,7 +4,7 @@
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
-import { formatWithCode, presetCodes, withDecimals } from "./number-format-code.js";
+import { formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { formatNumericValue } from "./format.js";
 
 // The series colours are tokens in styles.css, in an order chosen so that
@@ -34,7 +34,8 @@ export function chartValueText(value, measure, compact = false) {
 	if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
 	const format = measure?.format || "automatic";
 	if (presetCodes[format] && !compact) {
-		const code = Number.isInteger(Number(measure.decimals)) && measure.decimals !== null && measure.decimals !== "" ? withDecimals(presetCodes[format], Number(measure.decimals)) : presetCodes[format];
+		const preset = measure.money ? inDollars(presetCodes[format]) : presetCodes[format];
+		const code = Number.isInteger(Number(measure.decimals)) && measure.decimals !== null && measure.decimals !== "" ? withDecimals(preset, Number(measure.decimals)) : preset;
 		const shown = formatWithCode(Number(value), code);
 		if (shown) return shown.text.replace(/\u2008/g, "");
 	}
@@ -44,7 +45,7 @@ export function chartValueText(value, measure, compact = false) {
 	const decimals = Number.isInteger(chosen) ? chosen : automatic;
 	const options = { maximumFractionDigits: decimals, minimumFractionDigits: compact ? 0 : decimals };
 	if (compact) options.notation = "compact";
-	if (format === "currency") Object.assign(options, { style: "currency", currency: "USD" });
+	if (format === "currency" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
@@ -66,7 +67,7 @@ export function chartLabelText(value, measure, seriesValues = []) {
 	const decimals = Number.isInteger(chosen) ? Math.min(chosen, 2) : 1;
 	const options = { notation: "compact", minimumFractionDigits: decimals, maximumFractionDigits: decimals };
 	const format = measure?.format || "automatic";
-	if (format === "currency" || format === "accounting") Object.assign(options, { style: "currency", currency: "USD" });
+	if (format === "currency" || format === "accounting" || (measure?.money && Boolean(presetCodes[format]))) Object.assign(options, { style: "currency", currency: "USD" });
 	if (format === "percent") Object.assign(options, { style: "percent" });
 	return new Intl.NumberFormat("en-US", options).format(Number(value));
 }
