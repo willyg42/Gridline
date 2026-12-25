@@ -16,7 +16,7 @@ import { openValidationDialog, toggleInvalidCircles } from "./validation.js";
 import { removeTrace, showTrace } from "./trace.js";
 import { showGoToSpecial } from "./go-to-special.js";
 import { showFindBar } from "./find-bar.js";
-import { showShortcutSheet } from "./shortcuts.js";
+import { showHelp, showShortcutSheet } from "./shortcuts.js";
 import { sortColumn } from "./filters-panel.js";
 import { openCalculatedColumnDialog } from "./calculated-columns.js";
 import { state } from "./state.js";
@@ -71,6 +71,8 @@ const runners = {
 		if (!showFindBar()) showToast("Find works over loaded rows. Open a worksheet first.");
 	},
 	shortcuts: () => showShortcutSheet(),
+	startHere: () => showHelp("start"),
+	glossary: () => showHelp("words"),
 	sortAscending: () => sortActiveColumn("asc"),
 	sortDescending: () => sortActiveColumn("desc"),
 };

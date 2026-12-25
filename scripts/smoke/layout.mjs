@@ -32,9 +32,10 @@ export async function run(page, baseUrl) {
 		}
 	});
 
-	await step("shows the keyboard shortcuts with ? and from the help button", async () => {
+	await step("shows Help: the keyboard shortcuts with ?, and Start here from the help button", async () => {
 		await page.eval("document.activeElement?.blur(); pressKey('?'); true");
 		await page.until("$('shortcutDialog').open", "the shortcut sheet from ? outside the grid");
+		assert(await page.eval("$('helpTabShortcuts').getAttribute('aria-selected') === 'true' && $('helpStart').hidden"), "? opens Help on its Keyboard shortcuts tab");
 		const sheet = JSON.parse(await page.eval("JSON.stringify({ groups: [...document.querySelectorAll('#shortcutList h3')].map((h) => h.textContent), rows: document.querySelectorAll('#shortcutList dd').length })"));
 		assert(sheet.groups.join() === "Move around,Edit,File,Help and panels" && sheet.rows > 20, `the sheet lists the shortcuts: ${JSON.stringify(sheet)}`);
 		await page.eval("$('closeShortcutsButton').click(); true");
@@ -51,6 +52,7 @@ export async function run(page, baseUrl) {
 		await page.eval("$('shortcutDialog').close(); true");
 		await page.eval("$('searchInput').blur(); $('helpButton').click(); true");
 		await page.until("$('shortcutDialog').open", "the shortcut sheet from the help button");
+		assert(await page.eval("$('helpTabStart').getAttribute('aria-selected') === 'true' && !$('helpStart').hidden && $('shortcutList').hidden && document.querySelectorAll('#helpStart h3').length >= 6"), "the help button opens Help on Start here");
 		await page.eval("$('shortcutDialog').close(); true");
 	});
 

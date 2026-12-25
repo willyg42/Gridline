@@ -1,0 +1,83 @@
+// help-content.js holds the words of Help: the tasks a newcomer asks about
+// first, each in a few steps that name the buttons as the screen shows them,
+// and the words the app uses that a spreadsheet user may not know.
+
+export const startHere = [
+	{
+		question: "What is this?",
+		steps: [
+			"A spreadsheet over a Snowflake table. The grid shows a page of rows at a time; sorting, filtering, totals and pivots run in Snowflake, so the table can have billions of rows.",
+			"Nothing you do here changes the table. Your edits, formulas and formats stay in your workbook.",
+		],
+	},
+	{
+		question: "How do I look at some data?",
+		steps: [
+			"On the welcome screen, choose Explore the demo data, or Connect to Snowflake for your own account.",
+			"Type part of a table's name, pick it, and choose Open worksheet.",
+			"Scroll as in any spreadsheet. The status bar says how many rows the table has and which you are looking at.",
+		],
+	},
+	{
+		question: "How do I sort, filter or find rows?",
+		steps: [
+			"Click a column heading's filter button to sort it or keep only some values.",
+			"Ctrl+K searches every column of the table; Ctrl+F finds a value in the rows on screen.",
+			"Filter in the toolbar builds conditions such as Net sales greater than 1,000.",
+		],
+	},
+	{
+		question: "How do I total by region, month or anything else?",
+		steps: [
+			"Choose Pivot. A new worksheet opens beside your data.",
+			"Tick a text field (Region) for the rows and a number (Net sales) to add up.",
+			"For months, add a date field and set its grouping to month. Leave out partial periods drops a month the data covers only part of.",
+		],
+	},
+	{
+		question: "How do I make a chart?",
+		steps: [
+			"Build a pivot first: a chart draws the pivot on its worksheet.",
+			"Choose Chart, pick a kind (bar, line, pie and more) and Save chart.",
+			"Click a bar to see the rows behind it.",
+		],
+	},
+	{
+		question: "How do I send a report every week?",
+		steps: [
+			"With the view or pivot showing, open File › Scheduled exports…",
+			"Choose Email settings… once to enter your mail server.",
+			"Give the schedule a name, a file type and a time, type the addresses in Email to, and choose Schedule. Run now sends one straight away.",
+		],
+	},
+	{
+		question: "How do I add a calculation?",
+		steps: [
+			"Type a formula in any cell, as in other spreadsheet apps: =SUM(E2:E20).",
+			"For a value on every row of the table, choose Add column and write the formula once; Snowflake works it out for every row.",
+		],
+	},
+	{
+		question: "Where did this number come from?",
+		steps: [
+			"SQL shows what Snowflake ran for what is on screen.",
+			"Query history lists this session's queries with their times and how long each took.",
+			"A total that covers only the loaded rows says so; whole-table totals and counts come from Snowflake.",
+		],
+	},
+];
+
+export const glossary = [
+	{ term: "Calculated column", meaning: "A column you add with a formula. Snowflake works it out for every row; the table itself is not changed." },
+	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set." },
+	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want. A value's settings choose whether higher or lower is favourable." },
+	{ term: "Keyless", meaning: "A table with no column that tells its rows apart. It still browses, sorts and filters; jumping deep into it can take longer." },
+	{ term: "Partial period", meaning: "A month, quarter or year the data covers only part of, such as a month that is not over yet. Pivots mark it, and can leave it out." },
+	{ term: "Pin every table to now", meaning: "Reads every table in the workbook as it is at this moment and keeps reading it that way, so numbers stop moving while you work." },
+	{ term: "Pivot cells", meaning: "The values inside a pivot, one per row and column pair. Snowflake returns up to the pivot's cell limit, with exact totals." },
+	{ term: "Query", meaning: "A request Gridline sends to Snowflake: a page of rows, a total, a pivot. Each one appears in Query history." },
+	{ term: "Schema", meaning: "A folder of tables inside a Snowflake database. A table's full name is database.schema.table." },
+	{ term: "Snapshot", meaning: "A table read as of a fixed time (see Pin every table to now), so a refresh does not change its numbers." },
+	{ term: "Warehouse", meaning: "The Snowflake compute that runs your queries. It starts when a query needs it, and its running time costs credits." },
+	{ term: "Workbook", meaning: "Your worksheets, typed values, formulas, formats, pivots and charts, saved as a file. It keeps how to read each table, not the table's rows." },
+];

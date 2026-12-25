@@ -3,6 +3,7 @@
 // data so the tests can press each shortcut through the real handlers and check
 // that the list and the handlers agree.
 import { elements } from "./elements.js";
+import { glossary, startHere } from "./help-content.js";
 
 // Each shortcut has the keys shown, what it does, which handler acts on it, and
 // combos: the presses the tests make, written Ctrl+Shift+Key.
@@ -140,16 +141,94 @@ function renderSheet(platform) {
 	}
 }
 
-export function showShortcutSheet() {
+function renderStart() {
+	const body = elements.helpStart;
+	if (!body || body.childElementCount) return;
+	for (const topic of startHere) {
+		const section = document.createElement("section");
+		const heading = document.createElement("h3");
+		heading.textContent = topic.question;
+		// "How do I…" is answered in numbered steps; any other question in plain sentences.
+		const numbered = topic.question.startsWith("How do I") && topic.steps.length > 1;
+		section.append(heading);
+		if (numbered) {
+			const steps = document.createElement("ol");
+			for (const step of topic.steps) {
+				const item = document.createElement("li");
+				item.textContent = step;
+				steps.append(item);
+			}
+			section.append(steps);
+		} else {
+			for (const step of topic.steps) {
+				const line = document.createElement("p");
+				line.textContent = step;
+				section.append(line);
+			}
+		}
+		body.append(section);
+	}
+}
+
+function renderWords() {
+	const body = elements.helpWords;
+	if (!body || body.childElementCount) return;
+	for (const entry of glossary) {
+		const term = document.createElement("dt");
+		term.textContent = entry.term;
+		const meaning = document.createElement("dd");
+		meaning.textContent = entry.meaning;
+		body.append(term, meaning);
+	}
+}
+
+const panels = () => ({ start: elements.helpStart, words: elements.helpWords, shortcuts: elements.shortcutList });
+
+// showHelpTab shows one of Help's tabs, as tabs do: one panel at a time, the
+// chosen tab selected and the only one in the Tab order.
+export function showHelpTab(name, focusTab = false) {
+	const shown = panels();
+	if (!shown[name]) name = "start";
+	if (name === "start") renderStart();
+	if (name === "words") renderWords();
+	if (name === "shortcuts") renderSheet(navigator.userAgentData?.platform || navigator.platform);
+	for (const [key, panel] of Object.entries(shown)) if (panel) panel.hidden = key !== name;
+	for (const tab of elements.helpTabs || []) {
+		const on = tab.dataset.helpTab === name;
+		tab.ariaSelected = on ? "true" : "false";
+		tab.tabIndex = on ? 0 : -1;
+		if (on && focusTab) tab.focus();
+	}
+}
+
+// showHelp opens Help on a tab: the ? button on Start here, the ? key on the
+// shortcuts, as a newcomer and a keyboard user each look for first.
+export function showHelp(tab = "start") {
 	const dialog = elements.shortcutDialog;
-	if (!dialog || dialog.open) return;
-	renderSheet(navigator.userAgentData?.platform || navigator.platform);
-	dialog.showModal();
+	if (!dialog) return;
+	showHelpTab(tab);
+	if (!dialog.open) dialog.showModal();
+}
+
+export function showShortcutSheet() {
+	showHelp("shortcuts");
 }
 
 export function registerShortcutSheet() {
 	if (!elements.shortcutDialog) return;
-	elements.helpButton?.addEventListener("click", showShortcutSheet);
+	elements.helpButton?.addEventListener("click", () => showHelp("start"));
+	document.getElementById("welcomeHelp")?.addEventListener("click", () => showHelp("start"));
+	const tabs = elements.helpTabs || [];
+	tabs.forEach((tab, index) => {
+		tab.addEventListener("click", () => showHelpTab(tab.dataset.helpTab, true));
+		tab.addEventListener("keydown", (event) => {
+			const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+			const to = step ? (index + step + tabs.length) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+			if (to < 0) return;
+			event.preventDefault();
+			showHelpTab(tabs[to].dataset.helpTab, true);
+		});
+	});
 	elements.closeShortcuts?.addEventListener("click", () => elements.shortcutDialog.close());
 	document.addEventListener("keydown", (event) => {
 		// On the grid, ? is typed into the cell; the grid has already handled it.
