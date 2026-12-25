@@ -388,6 +388,10 @@ tags.
 
 ### Fixed
 
+- In the demo, a calculated column with LOOKUP no longer says the demo has
+  only one table, since SALES_TARGETS is there too. It says LOOKUP from
+  another table runs once you connect to Snowflake, and suggests XLOOKUP
+  over a blank sheet's range.
 - A pivot with a Top N or value filter heads its grand total **Total of all
   rows** in the grid and the Excel file. The email says it includes the rows
   the filter leaves out. The message used to call it Grand total under a
