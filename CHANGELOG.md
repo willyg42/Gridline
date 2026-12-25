@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- **Stop** on a running matching-row count. The count button reads Stop
+  while Snowflake counts; pressing it drops the request, so the server cancels
+  the query, and the tile goes back to Not counted.
 - Go to (Ctrl+G) and the Name box take a column's name: *Net sales* goes
   to that column in the current row.
 - Help: the ? button (and **New here? Start here** on the welcome screen)
