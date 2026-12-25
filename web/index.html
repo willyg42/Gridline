@@ -273,7 +273,7 @@
 			<label>Column<select id="conditionalColumn"></select></label>
 			<label>Format cells if<select id="conditionalCondition"></select></label>
 			<div class="conditional-rule-values">
-			  <label id="conditionalValueLabel">Value<input id="conditionalValue" autocomplete="off"></label>
+			  <label id="conditionalValueLabel"><span id="conditionalValueName">Value</span><input id="conditionalValue" autocomplete="off" spellcheck="false"></label>
 			  <label id="conditionalValueToLabel" hidden>And<input id="conditionalValueTo" autocomplete="off"></label>
 			  <label id="conditionalCountLabel" hidden>How many<input id="conditionalCount" type="number" min="1" max="1000" value="10"></label>
 			</div>
@@ -281,6 +281,7 @@
 			<label id="conditionalScaleLabel" hidden>Colors<select id="conditionalScale"></select></label>
 			<label id="conditionalBarLabel" hidden>Bar color<select id="conditionalBar"></select></label>
 			<label id="conditionalIconsLabel" hidden>Icons, top third to bottom third<select id="conditionalIcons"></select></label>
+			<label class="conditional-reverse" id="conditionalWholeRowLabel" hidden><input id="conditionalWholeRow" type="checkbox"><span>Format the whole row</span></label>
 			<label class="conditional-reverse" id="conditionalReverseLabel" hidden><input id="conditionalReverse" type="checkbox"><span>Reverse the order, so low values get the first icon</span></label>
 			<div class="conditional-rule-actions">
 			  <small id="conditionalHint" aria-live="polite"></small>

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- Conditional formatting has a *Formula is true* rule, such as `=[On hand] < [Reorder point]`, comparing a row's columns, and *Format the whole row* colors every cell of a matching row.
 - *Restore Snowflake value* on a cell's right-click menu takes away what was typed over it (one undo puts the typing back), and a typed-over cell's tooltip gives Snowflake's own value.
 - Query history lists files made in the browser: the current view as CSV, typed values as CSV, and each *Export all rows*, with the file's name.
 - Going to a column by name takes the start of its name or one of its words: Go to (Ctrl+G) goes to *transac* as Transactions, and suggests the column names as you type. The command palette offers *Go to column Transactions* when what you type matches a column.

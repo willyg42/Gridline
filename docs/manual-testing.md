@@ -1540,6 +1540,11 @@ the owner and should be run on every release.
 3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
 4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.
 
+## Formula rules in conditional formatting
+
+1. Open Conditional formatting, choose *Formula is true*: the value box is named Formula, and *Format the whole row* appears.
+2. Enter `=[Transactions] > 800`, tick *Format the whole row*, add it: every cell of each row with more than 800 transactions is filled, and the rule reads *=[Transactions] > 800 · whole row*.
+3. Enter `=[Reorder point] > 3` on a table without that column: the hint says *Unknown column [Reorder point]* and the rule is not added. Enter it without `=`: the hint asks for a formula that starts with =.
 ## Restore Snowflake value, export history, steady File menu
 
 1. Type 99999 over a number cell: its tooltip reads *Typed over Snowflake's value: 825*. Right-click › Restore Snowflake value: the cell shows 825 again; Ctrl+Z brings 99999 back.
