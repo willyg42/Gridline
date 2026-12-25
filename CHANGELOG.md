@@ -427,6 +427,7 @@ tags.
 
 ### Fixed
 
+- An Excel file of a pivot sorted by a value, with Subtotals off, lists its groups (regions, say) in the order on screen, ranked by their totals, instead of by name. Ranked by row totals, it also reads the total column it ranks by when that column is not written.
 - **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
 - Demo: a rare search or filter on the large demo table (one restaurant, say) pages through every matching row, as many as its count of matches, instead of stopping after the first window with "This is the last page".
 - A restricted column is restricted on every sheet of the same table, not only the sheet it was restricted on: a new sheet of that table no longer offers it, or shows its sample values, and lifting it on one sheet lifts it on all.

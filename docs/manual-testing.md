@@ -1420,3 +1420,8 @@ the owner and should be run on every release.
 2. Open another sheet of the same table (a pivot sheet included): the column is hidden and restricted there too.
 3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
 4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
+
+## A sorted file without subtotals keeps the groups' order
+
+1. Pivot Region then Status, Sum of Net sales, Subtotals off, sorted largest first: the regions are ranked by their totals on screen.
+2. Schedule it as Excel and Run now: the file lists the regions in the same order, not alphabetically, each region's statuses largest first.
