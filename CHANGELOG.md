@@ -379,6 +379,10 @@ tags.
 
 ### Fixed
 
+- Sorting a pivot by clicking a value's header, or sorting its labels, keeps
+  a Top N or value filter such as *Var % less than -2%*. The header clicks
+  switch between largest and smallest first instead of clearing the filter,
+  so a scheduled exceptions report can no longer quietly send every row.
 - Two runs of a schedule in the same minute (its 07:00 run and a Run now)
   each keep their file: the second is named *… 0700 (2).xlsx* instead of
   replacing the first, which left one file for two emails and two runs.

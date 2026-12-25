@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	activeColumnSort, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
+	activeColumnSort, keepsRows, decimalsFromInput, draftFromPivot, exportValueColumns, valueFileCode, draftProblem, limitMessage, measureFormat, measureLabel, percentDecimals, newPivotDraft, nextHeaderRule, normalizeMeasure, pivotBannerText,
 	pivotFields, pivotHint, pivotRowHeading, placeField, rowRuleForControls, rowRuleFromControls, ruleDescription, withoutMeasure,
 } from "./pivot-draft.js";
 import { aggregateKey } from "./globals.js";
@@ -694,4 +694,13 @@ test("a share of the total is never written as its amounts", async () => {
 	assert.deepEqual(csv.leftOut, ["% of grand total"]);
 	assert.deepEqual(csv.plain, [], "not 'written as plain values'");
 	assert.match(pivotFileNote({ shares: csv.leftOut }), /% of grand total is left out of this file, and the amounts are not sent instead: choose Excel/);
+});
+
+test("a sort never clears a Top N or value filter: the clicks only flip the order", () => {
+	const filter = { measureIndex: 1, direction: "asc", limit: 0, operator: "less_than", value: -0.02 };
+	assert.deepEqual(nextHeaderRule(filter, 1), { ...filter, direction: "desc" });
+	assert.deepEqual(nextHeaderRule({ ...filter, direction: "desc" }, 1), filter);
+	assert.equal(keepsRows(filter), true);
+	assert.equal(keepsRows({ measureIndex: 0, direction: "desc", limit: 10 }), true);
+	assert.equal(keepsRows({ measureIndex: 0, direction: "desc", limit: 0, operator: "" }), false);
 });
