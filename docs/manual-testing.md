@@ -1397,3 +1397,10 @@ the owner and should be run on every release.
 1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.
 2. Clear the search, restrict Net sales, and search `29586.6` again: no rows. Searching `Central` still finds rows.
 3. Open the search scope list and choose Reset: the search still names its columns (not Net sales), and `29586.6` still finds nothing.
+
+## A restriction covers every sheet of the table
+
+1. On a sheet of a table, right-click a number column's heading, choose Restrict column…, and confirm. The dialog says it is hidden on every sheet of this table.
+2. Open another sheet of the same table (a pivot sheet included): the column is hidden and restricted there too.
+3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
+4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.

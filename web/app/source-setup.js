@@ -8,6 +8,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
+import { sharedRestrictions, withSharedRestrictions } from "./restricted-columns.js";
 import { renderWorksheetName } from "./worksheets.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { connectionChoices, openConnections } from "./connection-scope.js";
@@ -264,6 +265,15 @@ function fillSourceSelect(select, values) {
 	if (kept !== undefined) select.value = kept;
 }
 
+// restrictedHere is the columns of the chosen table restricted on another
+// sheet of the workbook: the picker does not offer them or show their values,
+// and the new sheet keeps them restricted.
+const restrictedHere = (source = elements.sourceTableSelect.value) => sharedRestrictions(state.worksheets, source, activeConnectedTable());
+const offeredSetupColumns = () => {
+	const restricted = restrictedHere();
+	return restricted.size ? state.setupColumns.filter((column) => !restricted.has(column.key)) : state.setupColumns;
+};
+
 async function loadSetupColumns() {
 	const source = elements.sourceTableSelect.value;
 	state.setupColumnsController?.abort();
@@ -282,7 +292,7 @@ async function loadSetupColumns() {
 		if (controller.signal.aborted || source !== elements.sourceTableSelect.value) return;
 		state.setupColumns = columns;
 		state.setupSamples = {};
-		state.setupSelectedColumns = new Set(state.setupColumns.map((column) => column.key));
+		state.setupSelectedColumns = new Set(offeredSetupColumns().map((column) => column.key));
 		renderSetupColumns();
 		elements.sourceSetupStatus.textContent = "Ready to query Snowflake";
 		loadSetupSamples(source, controller);
@@ -310,7 +320,7 @@ async function loadSetupSamples(source, controller) {
 function renderSetupColumns() {
 	const query = elements.sourceColumnSearch.value.trim().toLowerCase();
 	elements.sourceColumnList.replaceChildren();
-	state.setupColumns.forEach((column) => {
+	offeredSetupColumns().forEach((column) => {
 		if (!columnMatchesQuery(column, query)) return;
 		const label = document.createElement("label");
 		label.className = "source-column-option";
@@ -347,7 +357,7 @@ function renderSetupColumns() {
 }
 
 function renderSetupColumnSummary() {
-	const summary = columnsSummary(state.setupSelectedColumns.size, state.setupColumns.length);
+	const summary = columnsSummary(state.setupSelectedColumns.size, offeredSetupColumns().length);
 	elements.sourceColumnsSummary.textContent = summary.text;
 	setUnavailable(elements.openWorksheet, summary.openDisabled ? "Choose at least one column" : "");
 	elements.toggleSourceColumns.textContent = summary.toggleLabel;
@@ -381,6 +391,9 @@ function openSelectedSource() {
 		columns: state.setupColumns,
 		selectedKeys: state.setupSelectedColumns,
 	}));
+	// Columns restricted on another sheet of this table stay restricted here.
+	const shared = withSharedRestrictions(state.columnLayout, restrictedHere(state.source));
+	if (shared) state.columnLayout = shared;
 	state.calculatedColumnCache.clear();
 	const table = activeConnectedTable();
 	const selectedSource = state.sources.find((candidate) => candidate.identifier === state.source);
@@ -416,7 +429,7 @@ export function registerSourceSetupEvents() {
 	elements.sourceTableSelect.addEventListener("change", loadSetupColumns);
 	elements.sourceColumnSearch.addEventListener("input", renderSetupColumns);
 	elements.toggleSourceColumns.addEventListener("click", () => {
-		state.setupSelectedColumns = selectionToggle(state.setupColumns, state.setupSelectedColumns);
+		state.setupSelectedColumns = selectionToggle(offeredSetupColumns(), state.setupSelectedColumns);
 		renderSetupColumns();
 	});
 	elements.openWorksheet.addEventListener("click", openSelectedSource);

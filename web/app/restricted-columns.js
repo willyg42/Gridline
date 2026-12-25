@@ -59,3 +59,42 @@ export function searchScopeWithout(searchColumns, columns, key, { textTypes, lim
 		.slice(0, limit)
 		.map((column) => column.key);
 }
+
+// A restriction covers the table, not one sheet: every sheet of the workbook
+// that shows the same source keeps the column restricted, a new one included.
+const tablesOn = (worksheets, source, except) => (source ? (worksheets || []).flatMap((sheet) => (sheet.objects || []).filter((object) => object.type === "connectedTable" && object !== except && object.source === source)) : []);
+
+// sharedRestrictions is the columns restricted on any table of the workbook
+// that shows `source`, other than `except`.
+export function sharedRestrictions(worksheets, source, except = null) {
+	return new Set(tablesOn(worksheets, source, except).flatMap((table) => table.columnLayout?.restricted || []));
+}
+
+// withSharedRestrictions is `layout` with `keys` restricted (and so hidden)
+// too, or null when it already restricts them all.
+export function withSharedRestrictions(layout, keys) {
+	const restricted = layout?.restricted || [];
+	const missing = [...keys].filter((key) => !restricted.includes(key));
+	if (!missing.length) return null;
+	return { ...layout, hidden: [...new Set([...(layout?.hidden || []), ...missing])], restricted: [...restricted, ...missing] };
+}
+
+// restrictAcross restricts `key` (or lifts its restriction) on every other
+// table showing `source`. A table that restricts it anew forgets the pages it
+// had read, which held the column, so it reads them again without it; a
+// lifted column stays hidden there until it is shown, as on this sheet.
+export function restrictAcross(worksheets, source, key, restrict, except = null) {
+	for (const table of tablesOn(worksheets, source, except)) {
+		const layout = table.columnLayout;
+		if (restrict) {
+			const next = withSharedRestrictions(layout, [key]);
+			if (!next) continue;
+			table.columnLayout = next;
+			table.runtime = null;
+		} else if (layout?.restricted?.includes(key)) {
+			const restricted = layout.restricted.filter((restrictedKey) => restrictedKey !== key);
+			table.columnLayout = { ...layout, restricted };
+			if (!restricted.length) delete table.columnLayout.restricted;
+		}
+	}
+}

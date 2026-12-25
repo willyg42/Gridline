@@ -426,6 +426,7 @@ tags.
 
 ### Fixed
 
+- A restricted column is restricted on every sheet of the same table, not only the sheet it was restricted on: a new sheet of that table no longer offers it, or shows its sample values, and lifting it on one sheet lifts it on all.
 - Search no longer matches a restricted column. Once a column is restricted, the search names the columns it covers (the first text columns, without the restricted ones) instead of leaving it to the table's own search, which may cover every column; this also holds for a sheet saved before, after Reset, and with every column unticked.
 - A note, typed value, formula or format on a table whose rows have numeric keys stays with its row after a sort. Before, the row now in that numbered place could take it over, so a note written on one record was drawn, and kept, on another.
 - A calculated column's LOOKUP with a second, third or fourth key (a value and its key column for each) is no longer refused as an invalid formula in the browser. A demo error that names Snowflake, such as LOOKUP needing a Snowflake connection, is now shown as written instead of "Snowflake request failed". Just after `=LOOKUP(` or a comma, the formula help shows the arguments of the function being written, not the first suggestion.
