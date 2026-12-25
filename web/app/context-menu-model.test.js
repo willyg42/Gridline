@@ -59,3 +59,9 @@ test("a calculated column's header offers Filter when Snowflake works out its fo
 	assert.equal(find(contextMenuItems(context({ column: calculated, warehouseFormulas: false })), "filter"), undefined, "worked out in the browser: it cannot");
 	assert.equal(find(contextMenuItems(context({ kind: "cell", column: calculated, warehouseFormulas: true })), "filter-value"), undefined, "a cell's computed value is not matched exactly");
 });
+
+test("a cell typed over a table's value offers its Snowflake value back", () => {
+	assert.equal(find(contextMenuItems(context({ kind: "cell", typedOver: true, edited: true })), "restore-value").label, "Restore Snowflake value");
+	assert.equal(find(contextMenuItems(context({ kind: "cell" })), "restore-value"), undefined, "nothing typed, nothing to restore");
+	assert.equal(find(contextMenuItems(context({ kind: "cell", edited: true })), "restore-value"), undefined, "a blank sheet's cells are its own");
+});

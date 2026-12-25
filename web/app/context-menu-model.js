@@ -48,7 +48,8 @@ export function contextMenuItems(context) {
 			item("trace-dependents", "Trace dependents"),
 			...(context.tracing ? [item("trace-remove", "Remove trace")] : []),
 		];
-		return joined([clipboardItems(), note, trace, filter, sortItems(context), layout]);
+		const restore = context.typedOver ? [item("restore-value", "Restore Snowflake value")] : [];
+		return joined([[...clipboardItems(), ...restore], note, trace, filter, sortItems(context), layout]);
 	}
 	// A calculated column can be filtered when Snowflake works out its formula.
 	const filtering = calculated && !context.warehouseFormulas ? [] : [

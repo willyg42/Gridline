@@ -40,3 +40,10 @@ test("a count's basis comes through, and an unfinished background count is no an
 	assert.deepEqual(basisOf({ basis: "made up" }), {});
 	assert.deepEqual(basisOf(null), {});
 });
+
+test("a total's columns are read from its request", async () => {
+	const { askedColumns } = await import("./warehouse-questions.js");
+	assert.deepEqual(askedColumns({ body: JSON.stringify({ columns: ["net_sales", { key: "transactions" }] }) }), ["net_sales", "transactions"]);
+	assert.deepEqual(askedColumns({ body: "not json" }), []);
+	assert.deepEqual(askedColumns(undefined), []);
+});

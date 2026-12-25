@@ -440,7 +440,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 	} else if (overlay.found) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
-		if (!isBlankSheetSource(activeConnectedTable()?.source)) cell.title = "Worksheet value overlay · Snowflake source unchanged";
+		if (!isBlankSheetSource(activeConnectedTable()?.source)) cell.title = typedOverTitle(rowData?.[column.key], column);
 	} else if (column.calculated) {
 		const typed = typedInputLabels(column, columns, (index) => valueForCell(rowIndex, index).found);
 		if (typed.length) {
@@ -564,4 +564,13 @@ function columnFilterButton(column) {
 	button.className = "column-filter-button";
 	setUpFilterButton(button, column);
 	return button;
+}
+
+// typedOverTitle is a typed-over cell's tooltip: Snowflake's own value, which
+// is unchanged, and how to bring it back.
+export function typedOverTitle(source, column) {
+	const blank = source === null || source === undefined || source === "";
+	const numeric = ["currency", "number", "percent"].includes(column?.type) && !blank && Number.isFinite(Number(source));
+	const shown = blank ? "blank" : numeric ? formatNumericValue(Number(source), column.type, undefined) : column?.type === "date" ? formatDateValue(source) || String(source) : String(source);
+	return `Typed over Snowflake's value: ${shown}\nRight-click › Restore Snowflake value to show it again. The table itself is unchanged.`;
 }
