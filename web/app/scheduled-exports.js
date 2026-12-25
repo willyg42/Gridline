@@ -110,7 +110,20 @@ async function updatePart(schedule, part) {
 }
 
 function render() {
-	elements.scheduledExportsList.replaceChildren(...schedules.map(scheduleItem));
+	// A row asking to delete, or with its addresses being edited, stays as
+	// it is, so deleting another schedule or the list refreshing does not
+	// cancel it; the other rows are drawn afresh, in the list's order.
+	const list = elements.scheduledExportsList;
+	const busy = new Map([...(list.children || [])].filter((item) => item.dataset.asking).map((item) => [item.dataset.scheduleId, item]));
+	const rows = schedules.map((schedule) => busy.get(schedule.id) || scheduleItem(schedule));
+	if (!busy.size) {
+		list.replaceChildren(...rows);
+	} else {
+		for (const child of [...list.children]) if (!rows.includes(child)) child.remove();
+		rows.forEach((row, index) => {
+			if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+		});
+	}
 	if (elements.scheduledExportsStatus.dataset.error !== "true") {
 		setStatus(schedules.length
 			? `Files are written to ${folder} while Gridline is running. A run missed while it was closed happens once when it next runs.`
@@ -218,7 +231,9 @@ async function removeSheet(schedule, sheet) {
 function askRemove(schedule, item, line, actions, deleteButton) {
 	const detail = line.textContent;
 	line.textContent = `Delete this schedule? Files it already wrote stay in the folder.`;
+	item.dataset.asking = "delete";
 	const restore = () => {
+		delete item.dataset.asking;
 		line.textContent = detail;
 		confirm.remove();
 		keep.remove();
@@ -269,7 +284,9 @@ function editEmail(schedule, item, line, actions) {
 		line.textContent = problem || detail;
 		line.classList.toggle("schedule-problem", Boolean(problem));
 	});
+	item.dataset.asking = "email";
 	const restore = () => {
+		delete item.dataset.asking;
 		if (emails) emails.hidden = false;
 		line.textContent = detail;
 		line.classList.remove("schedule-problem");
@@ -290,6 +307,8 @@ function editEmail(schedule, item, line, actions) {
 			return;
 		}
 		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/email`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, onlyWithRows: onlyBox.checked }) });
+		// Saved: the row is drawn afresh with its new addresses.
+		delete item.dataset.asking;
 		await refresh();
 		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : `${saved.name} no longer emails its file.`);
 	});

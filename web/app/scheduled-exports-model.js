@@ -57,7 +57,8 @@ export function scheduleDetail(schedule, formatNumber, locale) {
 		// The warehouse query it read, to look it up in the warehouse's history.
 		if (schedule.lastQueryId) parts.push(`query ${schedule.lastQueryId}`);
 		// A file not emailed has its own line (emailProblem), to be noticed.
-		if (schedule.lastEmailed && !emailProblem(schedule)) parts.push(schedule.lastEmailed);
+		// Sent to the people the row names already: "emailed", not them again.
+		if (schedule.lastEmailed && !emailProblem(schedule)) parts.push(schedule.lastEmailed === `Emailed to ${(schedule.emailTo || []).join(", ")}` ? "emailed" : schedule.lastEmailed);
 	} else {
 		parts.push("not run yet");
 	}
