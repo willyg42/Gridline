@@ -313,6 +313,14 @@ export function registerToolbarEvents() {
 	elements.formula.addEventListener("input", onFormulaInput);
 	elements.formula.addEventListener("focus", onFormulaFocus);
 	elements.formula.addEventListener("keydown", onFormulaKeydown);
+	// "Ask again" on a #BLOCKED! cell enters its formula again, which asks again.
+	elements.formulaError?.addEventListener("click", (event) => {
+		if (!event.target.closest?.("[data-ask-again]")) return;
+		state.formulaEditing = true;
+		if (commitFormulaInput() === false) return;
+		elements.grid.focus({ preventScroll: true });
+		renderSelection(false);
+	});
 	elements.formula.addEventListener("blur", onFormulaBlur);
 	document.addEventListener("keydown", onDocumentKeydown);
 }

@@ -224,7 +224,8 @@ selection.
   leaves the filters aside and asks about the whole table. The question opens
   with Cancel focused, so a key pressed on after typing never agrees to the
   read. Cancel and it shows `#BLOCKED!` rather than a total of only the
-  loaded rows; type the formula in again to be asked again. Agreeing covers
+  loaded rows; **Ask again** beside the formula bar (or typing the formula in
+  again) asks once more. Agreeing covers
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
   column (its statistics, Total all rows and the selection's summary), colour

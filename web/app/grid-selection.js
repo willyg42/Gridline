@@ -228,7 +228,15 @@ export function renderSelection(scroll = false, options = {}) {
 	}
 	if (scroll) activeCell?.scrollIntoView({ block: "nearest", inline: "nearest" });
 	actions.renderFormattingToolbar(bounds);
-	if (options.updateInspector === false) return;
+	if (options.updateInspector === false) {
+		// Redrawn rows leave the formula bar alone, but the note beside it follows
+		// the cell, so a #BUSY! answered from Snowflake does not linger there.
+		if (!(state.pivotResult && !elements.pivotBanner.hidden)) {
+			const value = getCellValue(activeRow, activeColumn);
+			renderFormulaError(value, value === "#REF!" ? hiddenColumnReason(formulaForCell(activeRow, activeColumn)) : "");
+		}
+		return;
+	}
 	renderProtection();
 	// A pivot on screen fills the formula bar from its own active cell.
 	if (state.pivotResult && !elements.pivotBanner.hidden) return;
@@ -267,7 +275,21 @@ function renderFormulaError(value, hidden = "") {
 	if (!target) return;
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, hidden);
 	target.hidden = !explanation;
-	target.textContent = explanation ? `${explanation.code} ${explanation.summary}` : "";
+	target.replaceChildren();
+	if (!explanation) return void (target.title = "");
+	// A declined whole-table read can be asked again here: what F2 then Enter does.
+	if (explanation.code === "#BLOCKED!") {
+		const ask = document.createElement("button");
+		ask.type = "button";
+		ask.className = "formula-error-action";
+		ask.dataset.askAgain = "";
+		ask.textContent = "Ask again";
+		ask.title = "Ask again whether to read the whole table for this formula";
+		target.append(ask);
+	}
+	const text = document.createElement("span");
+	text.textContent = `${explanation.code} ${explanation.summary}`;
+	target.append(text);
 	target.title = explanation?.full || "";
 }
 

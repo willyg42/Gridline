@@ -44,7 +44,7 @@ const explanations = {
 	"#BLOCKED!": {
 		summary: "needs to read the whole table, which was not agreed to.",
 		detail: "A whole-column reference such as F:F covers every row, and on a table this large Snowflake reads them all, which uses warehouse credits. A filter or search narrows it.",
-		action: "Type the formula in again (or press F2 and Enter) to be asked again.",
+		action: "To read it, press F2 then Enter, and choose Continue.",
 	},
 	"#FORMULA!": {
 		summary: "could not be read.",
@@ -54,7 +54,7 @@ const explanations = {
 
 export const errorCodes = Object.keys(explanations);
 
-// errorExplanation returns { code, summary, full } for a cell showing value, or
+// errorExplanation returns { code, summary, full, action? } for a cell showing value, or
 // null when value is not an error. loaded is the first and last row number
 // held in the grid.
 // hidden, when given, is why a #REF! has no column to read (hiddenColumnReason).
@@ -66,7 +66,7 @@ export function errorExplanation(value, loaded, hidden = "") {
 	const { summary, detail, action } = explanations[code];
 	const range = code === "#REF!" && loaded?.first ? ` The loaded rows are ${loaded.first.toLocaleString("en-US")}–${loaded.last.toLocaleString("en-US")}.` : "";
 	const full = `${code}: this formula ${summary} ${detail}${range}${action ? ` ${action}` : ""}`;
-	return { code, summary: `This formula ${summary}`, full };
+	return { code, summary: `This formula ${summary}`, full, ...(action ? { action } : {}) };
 }
 
 // errorHint returns the tooltip for a cell showing value, or "" when value is
