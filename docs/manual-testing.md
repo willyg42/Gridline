@@ -1319,3 +1319,8 @@ the owner and should be run on every release.
   shortcuts) and wrap; Escape closes Help and focus returns to the link.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
+
+## Pivot updates after the first
+
+1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
+2. Change a field and choose **Update** again. It is not asked again, but a note (read out by a screen reader) says it is updating the pivot over the whole table, as agreed for this tab.
