@@ -671,3 +671,14 @@ test("a value against another carries its flag rule to the file", async () => {
 	assert.deepEqual(exportFlag({ showAs: "diffFromValue", format: "currency", decimals: 0 }, "diffFromValue"), { direction: "higher", zero: 0.5 });
 	assert.equal(exportFlag({ showAs: "percentDiffFromValue", format: "percent", decimals: 2 }, "percentDiffFromValue").zero, 0.00005, "12.34% reads to a ten-thousandth");
 });
+
+test("an Excel file of a pivot with columns compares each column with the one before it", () => {
+	const sales = { function: "sum", column: "net_sales" };
+	const change = { ...sales, showAs: "percentDiffFromPreviousColumn" };
+	const laid = exportValueColumns([sales, change], [sales], columns, [], { previousColumns: true });
+	assert.deepEqual(laid.values[1], { measure: 0, name: "Sum of Net sales (% difference from the previous column)", kind: "percentDiffFromPreviousColumn", compareTo: 0, code: "0.0%", flag: { direction: "higher", zero: 0.0005 } });
+	assert.deepEqual(laid.plain, []);
+	const flat = exportValueColumns([sales, change], [sales], columns);
+	assert.deepEqual(flat.values[1], { measure: 0, name: "Sum of Net sales (values, not % difference from the previous column)" }, "a file without columns to compare writes the values, saying so");
+	assert.deepEqual(flat.plain, ["% difference from the previous column"]);
+});

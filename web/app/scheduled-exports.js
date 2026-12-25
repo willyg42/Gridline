@@ -382,7 +382,8 @@ function pivotNote() {
 	const result = state.pivotResult || {};
 	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
 	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
-	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared);
+	const previousColumns = elements.scheduleFormat?.value === "xlsx" && (state.pivot.columns || []).length > 0;
+	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns });
 	const source = comparedSource(state.pivot);
 	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" });
 }

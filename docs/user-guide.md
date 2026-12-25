@@ -1148,7 +1148,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   or other file keeps one row ("Oct 2025 · Sum of Net sales"). Each value has
   its own column with the pivot's heading, even one summary shown twice; and a value shown as a
   difference, a % difference or a % of another value is written that way, a
-  percentage as a fraction (0.925 for 92.5%). Other ways of showing a value,
+  percentage as a fraction (0.925 for 92.5%). In an Excel file, a difference
+  or % difference from the previous column (this month against last) is
+  worked out across the columns as on screen, blank in the first column and
+  the Total column, with its F or U (none beside a partial period), and the
+  email's summary reads it too. Other ways of showing a value,
   such as a running total or a share of the row, are written as plain values
   and their headings say so (the Scheduled exports form says so too). A pivot
   compared with another table (targets, a budget) has that table's values in

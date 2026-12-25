@@ -133,7 +133,7 @@ func (flag PivotExportFlag) Mark(kind string, value, base float64) string {
 		return ""
 	}
 	shown := math.Abs(difference)
-	if kind == "percentOfValue" || kind == "percentDiffFromValue" {
+	if kind = BaseKind(kind); kind == "percentOfValue" || kind == "percentDiffFromValue" {
 		shown = math.Abs(difference / base)
 	}
 	if shown < flag.Zero {
@@ -226,6 +226,25 @@ var ExportedShowAsKinds = map[string]string{
 	"percentOfValue":       "% of",
 }
 
+// PreviousColumnKinds are the ways of showing a value against the same value
+// in the column before it (last month against this one), with the way of
+// showing against another value each is worked out as. Only a file laid out
+// as the pivot is shown has columns to compare; one line per cell writes
+// them as plain values.
+var PreviousColumnKinds = map[string]string{
+	"diffFromPreviousColumn":        "diffFromValue",
+	"percentDiffFromPreviousColumn": "percentDiffFromValue",
+}
+
+// BaseKind is how a value shown against another is worked out: a value
+// shown against the previous column is worked out as against another value.
+func BaseKind(kind string) string {
+	if base, ok := PreviousColumnKinds[kind]; ok {
+		return base
+	}
+	return kind
+}
+
 // ValidatePivotExportOptions checks the options of an export of a pivot with
 // `measures` summaries (its own and a compared table's), and trims the value
 // names.
@@ -308,10 +327,14 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 			value.CompareTo = 0
 			continue
 		}
-		if _, ok := ExportedShowAsKinds[value.Kind]; !ok {
+		_, previous := PreviousColumnKinds[value.Kind]
+		if _, ok := ExportedShowAsKinds[value.Kind]; !ok && !previous {
 			return fmt.Errorf("an export cannot show a value as %q", value.Kind)
 		}
-		if value.CompareTo < 0 || value.CompareTo >= measures || value.CompareTo == value.Measure {
+		if previous {
+			// Against itself, a column before.
+			value.CompareTo = value.Measure
+		} else if value.CompareTo < 0 || value.CompareTo >= measures || value.CompareTo == value.Measure {
 			return errors.New("a value shown against another value must name another value of the pivot")
 		}
 		if flag := value.Flag; flag != nil {
@@ -353,7 +376,7 @@ func ShownValue(kind string, value, base float64, valueOK, baseOK bool) any {
 	if !valueOK || !baseOK {
 		return nil
 	}
-	switch kind {
+	switch BaseKind(kind) {
 	case "diffFromValue":
 		return differenceOf(value, base)
 	case "percentDiffFromValue":
