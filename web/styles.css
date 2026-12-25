@@ -1687,3 +1687,6 @@ input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1
 body.blank-sheet #datasetMetrics, body.blank-sheet #connectedTableRefreshState, body.blank-sheet .pagination > :not(#visibleRows), body.blank-sheet .calculated-add-header, body.blank-sheet .column-filter-button { display: none; }
 body.blank-sheet .data-grid td.overlay-cell::before { content: none; }
 .source-blank { margin: var(--space-2) 0 0; }
+
+/* A button at work keeps its focus; it shows it is busy instead of being disabled. */
+button[aria-busy="true"] { cursor: progress; opacity: .7; }

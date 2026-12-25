@@ -15,6 +15,7 @@ import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { addressesProblem, addSheetProblem, changedParts, chartFileNote, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
+import { whileBusy } from "./busy-button.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -323,16 +324,13 @@ function rowAction(label, title, run) {
 	button.className = "row-action";
 	button.textContent = label;
 	button.title = title;
-	button.addEventListener("click", async () => {
-		button.disabled = true;
+	button.addEventListener("click", () => whileBusy(button, async () => {
 		try {
 			await run();
 		} catch (error) {
 			setStatus(error.message, true);
-		} finally {
-			button.disabled = false;
 		}
-	});
+	}));
 	return button;
 }
 
@@ -422,7 +420,7 @@ async function add(event) {
 	}
 	const definition = await currentExportDefinition(elements.scheduleFormat.value);
 	if (!definition) return;
-	elements.scheduleAdd.disabled = true;
+	await whileBusy(elements.scheduleAdd, async () => {
 	try {
 		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, definition, sheetLabel()), ...(await originOf(definition)) }) });
 		await refresh();
@@ -431,9 +429,8 @@ async function add(event) {
 		if (elements.scheduleEmailTo) elements.scheduleEmailTo.value = "";
 	} catch (error) {
 		setStatus(error.message, true);
-	} finally {
-		elements.scheduleAdd.disabled = false;
 	}
+	});
 }
 
 // checkAddresses marks typed addresses that are not addresses as soon as
@@ -507,9 +504,10 @@ export async function registerScheduledExportEvents() {
 	});
 	elements.scheduledExportsFolder.addEventListener("click", openFolder);
 	elements.mailSettingsButton?.addEventListener("click", openMailSettings);
-	registerMailSettingsEvents(() => {
+	registerMailSettingsEvents((message) => {
 		syncEmail();
-		refresh().catch(() => {});
+		// The list is drawn again first, so the message is not drawn over.
+		refresh().then(() => message && setStatus(message), () => {});
 	});
 	// The item shows only where this computer writes the files: a local run.
 	try {
