@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, chartFileNote, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -134,4 +134,14 @@ test("only parts scheduled from the sheet showing that changed since are flagged
 	assert.deepEqual(changedParts(schedule, showing("")), [], "no fingerprint now means no hint");
 	assert.match(changedText({ sheet: null }, schedule, true), /^The pivot on this sheet has changed since Monday pack was scheduled; runs still send it as it was then\.$/);
 	assert.match(changedText({ sheet: 0, name: "Targets" }, schedule, false), /view .* Monday pack \(its sheet Targets\)/);
+});
+
+test("the schedule form says whether the file has the pivot's chart", () => {
+	const bar = { type: "bar", title: "Sum of Net sales by Region" };
+	assert.equal(chartFileNote({ format: "xlsx", chart: bar, drawn: true }), "Its bar chart, Sum of Net sales by Region, is drawn on a sheet of its own.");
+	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "line", title: "" }, drawn: true }), "Its line chart is drawn on a sheet of its own.");
+	assert.equal(chartFileNote({ format: "csv", chart: bar, drawn: true }), "Its bar chart is drawn only in an Excel file.");
+	assert.equal(chartFileNote({ format: "xlsx", chart: { type: "scatter", title: "x" }, drawn: false }), "Its scatter chart is not drawn in the file; bar, line, pie and donut charts are.");
+	assert.equal(chartFileNote({ format: "csv", chart: { type: "kpi" }, drawn: false }), "", "a CSV file says nothing about a chart it could never hold");
+	assert.equal(chartFileNote({ format: "xlsx", chart: null, drawn: false }), "");
 });
