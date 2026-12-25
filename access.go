@@ -11,6 +11,18 @@ import (
 	"github.com/willyg42/gridline/internal/server"
 )
 
+// wantsAccessToken says whether the server asks for an access token: always
+// on a local server on this computer, and on a deployment with a fixed
+// connection when GRIDLINE_ACCESS_TOKEN is set, as a script running one on
+// this computer would set it. Otherwise a deployment keeps its own access
+// layer.
+func wantsAccessToken(managed, loopback bool, explicit string) bool {
+	if strings.TrimSpace(explicit) != "" {
+		return true
+	}
+	return !managed && loopback
+}
+
 // minimumAccessToken is the shortest token GRIDLINE_ACCESS_TOKEN may set.
 const minimumAccessToken = 16
 

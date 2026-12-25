@@ -43,3 +43,22 @@ func TestAnnounceAccessKeepsTheTokenOutOfLogs(t *testing.T) {
 		t.Fatalf("console %q redirected %q", console.String(), redirected.String())
 	}
 }
+
+func TestASetAccessTokenIsAskedForEvenWithAFixedConnection(t *testing.T) {
+	for _, each := range []struct {
+		managed, loopback bool
+		explicit          string
+		want              bool
+	}{
+		{false, true, "", true},
+		{false, false, "", false},
+		{true, true, "", false},
+		{true, true, "a-long-random-token", true},
+		{true, false, "a-long-random-token", true},
+		{true, true, "   ", false},
+	} {
+		if got := wantsAccessToken(each.managed, each.loopback, each.explicit); got != each.want {
+			t.Errorf("wantsAccessToken(%v, %v, %q) = %v, want %v", each.managed, each.loopback, each.explicit, got, each.want)
+		}
+	}
+}
