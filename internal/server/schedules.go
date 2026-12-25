@@ -246,10 +246,11 @@ func dueSince(schedule exportSchedule, now time.Time) (time.Time, bool) {
 // lists the reads it made and the files it wrote. At most
 // maximumEndedSchedules are kept, the latest deleted first.
 type endedSchedule struct {
-	Name    string              `json:"name"`
-	Request exportRequest       `json:"request"`
-	Deleted time.Time           `json:"deleted"`
-	Runs    []scheduleRunRecord `json:"runs"`
+	Name       string              `json:"name"`
+	Request    exportRequest       `json:"request"`
+	Connection string              `json:"connection,omitempty"`
+	Deleted    time.Time           `json:"deleted"`
+	Runs       []scheduleRunRecord `json:"runs"`
 }
 
 const maximumEndedSchedules = 20
@@ -386,7 +387,7 @@ func (store *scheduleStore) remove(id string) (bool, error) {
 	}
 	// Its runs stay in Query history; a schedule that never ran leaves none.
 	if len(removed.Runs) > 0 {
-		store.ended = append([]endedSchedule{{Name: removed.Name, Request: removed.Request, Deleted: store.now(), Runs: removed.Runs}}, store.ended...)
+		store.ended = append([]endedSchedule{{Name: removed.Name, Request: removed.Request, Connection: removed.Connection, Deleted: store.now(), Runs: removed.Runs}}, store.ended...)
 		if len(store.ended) > maximumEndedSchedules {
 			store.ended = store.ended[:maximumEndedSchedules]
 		}
@@ -523,6 +524,9 @@ type scheduleRun struct {
 	Rows    int64
 	QueryID string
 	Emailed string
+	// RunNow says someone pressed Run now, rather than the schedule's time
+	// coming round.
+	RunNow bool
 	// Headlines are the laid-out pivots written, whose grand totals and
 	// latest period go in the message's text; not kept in the run log.
 	Headlines []sheetHeadline
@@ -537,12 +541,13 @@ type scheduleRunRecord struct {
 	Rows       int64     `json:"rows"`
 	QueryID    string    `json:"queryId,omitempty"`
 	Emailed    string    `json:"emailed,omitempty"`
+	RunNow     bool      `json:"runNow,omitempty"`
 }
 
 func (store *scheduleStore) finish(id string, at time.Time, duration time.Duration, run scheduleRun) {
 	store.update(id, func(schedule *exportSchedule) {
 		schedule.LastRun, schedule.LastOutcome, schedule.LastFile, schedule.LastRows, schedule.LastQueryID, schedule.LastEmailed = at, run.Outcome, run.File, run.Rows, run.QueryID, run.Emailed
-		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: run.Rows, QueryID: run.QueryID, Emailed: run.Emailed}
+		record := scheduleRunRecord{At: at, DurationMs: max(duration.Milliseconds(), 0), Outcome: run.Outcome, File: run.File, Rows: run.Rows, QueryID: run.QueryID, Emailed: run.Emailed, RunNow: run.RunNow}
 		schedule.Runs = append([]scheduleRunRecord{record}, schedule.Runs[:min(len(schedule.Runs), maximumScheduleRuns-1)]...)
 		schedule.Waiting, schedule.Checked = "", at
 	})
@@ -617,7 +622,7 @@ func (app application) startScheduler() {
 					return
 				default:
 				}
-				app.runSchedule(schedule)
+				app.runSchedule(schedule, false)
 			}
 			select {
 			case <-store.stop:
@@ -665,8 +670,9 @@ func scheduleFileName(name string, format exportFormat, at time.Time) string {
 
 // runSchedule writes one scheduled export to the folder and records the
 // outcome. It is the export download's path with a file in place of the
-// browser: the same provider, limits, record and formats.
-func (app application) runSchedule(schedule exportSchedule) {
+// browser: the same provider, limits, record and formats. runNow says it was
+// started from Run now, not by its time.
+func (app application) runSchedule(schedule exportSchedule, runNow bool) {
 	store := app.schedules
 	if !store.begin(schedule.ID) {
 		return
@@ -677,6 +683,7 @@ func (app application) runSchedule(schedule exportSchedule) {
 		return
 	}
 	run := app.writeScheduledExport(schedule, started)
+	run.RunNow = runNow
 	switch {
 	case run.File == "" || len(schedule.EmailTo) == 0:
 	case schedule.OnlyWithRows && dataRowsOf(run) == 0:
@@ -1188,7 +1195,7 @@ func (app application) handleRunSchedule(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that scheduled export no longer exists"})
 		return
 	}
-	go app.runSchedule(schedule)
+	go app.runSchedule(schedule, true)
 	w.WriteHeader(http.StatusAccepted)
 }
 

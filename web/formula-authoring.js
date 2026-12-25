@@ -171,6 +171,34 @@
 
 	const didYouMean = (suggestion, wrap = (name) => name) => (suggestion ? ` Did you mean ${wrap(suggestion)}?` : "");
 
+	// arithmeticOnText finds a text column worked out with + - * / or ^, which
+	// has no number to give ([Target] / [Region]): said when the formula is
+	// saved, where a spreadsheet would show #VALUE! in every cell. A date
+	// column may be added to or taken from (a date plus 7 days).
+	const textTypes = new Set(["text", "status"]);
+	const dateTypes = new Set(["date", "timestamp", "datetime"]);
+	function arithmeticOnText(scanned, columns) {
+		const byName = new Map();
+		for (const column of columns) for (const name of [column.key, column.label]) if (name) byName.set(String(name).trim().toLocaleLowerCase(), column);
+		const unquoted = scanned.replace(/"(?:[^"]|"")*"/g, (text) => " ".repeat(text.length));
+		for (const match of unquoted.matchAll(/\[([^\]]+)\]/g)) {
+			const column = byName.get(match[1].trim().toLocaleLowerCase());
+			if (!column) continue;
+			const before = unquoted.slice(0, match.index).match(/([-+*/^])\s*$/)?.[1];
+			const after = unquoted.slice(match.index + match[0].length).match(/^\s*([-+*/^])/)?.[1];
+			const operator = after || before;
+			if (!operator) continue;
+			const name = column.label || column.key;
+			if (textTypes.has(column.type)) {
+				return { position: match.index, message: `${name} is text, and ${operator} needs numbers (character ${match.index + 1}). To join text, use &; to count it, use LEN or VALUE.` };
+			}
+			if (dateTypes.has(column.type) && !["+", "-"].includes(operator)) {
+				return { position: match.index, message: `${name} is a date, and ${operator} needs numbers (character ${match.index + 1}). Add or take days with + and -, or use YEAR, MONTH or DATEDIF.` };
+			}
+		}
+		return null;
+	}
+
 	// The dotted names spreadsheets also accept, for the functions they name.
 	const dottedNames = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK" };
 
@@ -213,6 +241,10 @@
 					return { state: "error", position: match.index, suggestion, message: `Unknown column [${match[1].trim()}] at character ${match.index + 1}.${didYouMean(suggestion, (name) => `[${name}]`)}` };
 				}
 			}
+		}
+		if (mode === "calculated") {
+			const mismatch = arithmeticOnText(scanned, columns);
+			if (mismatch) return { state: "error", position: mismatch.position, message: mismatch.message };
 		}
 		const allowed = new Set(formulaFunctions(mode).map((item) => item.name));
 		// Function names outside quoted text; a dotted name (RANK.EQ) is read as

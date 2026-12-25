@@ -127,6 +127,20 @@ test("a deleted schedule's runs are listed by its name", async () => {
 	assert.equal(runs[0].queryId, "q1");
 });
 
+test("a schedule's runs say whether someone pressed Run now, who set it up, and the file written", async () => {
+	const { describeRun, runFacts, scheduledRuns } = await import("./run-history-model.js");
+	const schedule = { name: "Monday pack", connection: "ACME as ANA", request: { source: "sales" }, runs: [
+		{ at: "2026-12-22T09:12:00Z", durationMs: 900, outcome: "Written", rows: 6, runNow: true, file: "Monday pack 2026-12-22 0912.csv" },
+		{ at: "2026-12-21T07:00:00Z", durationMs: 900, outcome: "Written", rows: 6, file: "Monday pack 2026-12-21 0700.csv" },
+	] };
+	const [pressed, timed] = scheduledRuns([schedule], ["sales"]);
+	assert.equal(describeRun(pressed, (key) => key), 'Run now "Monday pack" by ANA');
+	assert.equal(describeRun(timed, (key) => key), 'Scheduled export "Monday pack" by ANA');
+	assert.ok(runFacts(timed, () => "").includes("Monday pack 2026-12-21 0700.csv"));
+	const demo = scheduledRuns([{ ...schedule, connection: "demo data" }], ["sales"])[1];
+	assert.equal(describeRun(demo, (key) => key), 'Scheduled export "Monday pack"', "no user on the demo");
+});
+
 test("one row is one row", () => {
 	const at = new Date(2026, 11, 25, 7, 0).toISOString();
 	assert.ok(runFacts({ kind: "view", at, rows: 1 }).includes("1 row"));
