@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- A pivot over dates says in its banner which days the data covers
+  ("Business date: Oct 28, 2025 – Oct 27, 2026"), so "last month" is read
+  against where the data ends rather than today's date.
 - **Keyboard worksheet tabs.** Ctrl+Page Down and Ctrl+Page Up (with Shift
   where the browser keeps them) open the next and previous worksheet, and the
   palette has Next and Previous worksheet. The tabs are a tab list for screen
