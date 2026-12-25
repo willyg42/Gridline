@@ -1323,6 +1323,9 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Moving fields without dragging.** The ⋯ button on a field, or a right-click,
   lists every move: to Rows, Columns, Values or Filters, up or down, or off the
   pivot. Arrow keys and Enter choose; Escape closes the menu.
+- **Keyboard.** A chart is one Tab stop. The arrow keys, Home and End move
+  between its bars, points or slices, each read with its value, and Enter or
+  Space shows a mark's rows, as a click does.
 - **View as table.** The ▦ button on a chart switches between the chart and its
   numbers. A new chart starts as a line for dates, or bars with the largest
   first; *Order* in the chart's settings changes that.

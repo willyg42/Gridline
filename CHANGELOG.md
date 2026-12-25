@@ -372,6 +372,11 @@ tags.
 
 ### Fixed
 
+- A chart is one stop for Tab, as a chart in a spreadsheet is one object:
+  its bars, points or slices are reached with the arrow keys, Home and End,
+  each read with its value, and Enter or Space shows a mark's rows as a
+  click does. A chart by day was a stop per point; it was also an image to
+  screen readers, so the points were silent.
 - Screen readers no longer read the toolbar's symbols as part of names
   ("▤ Columns" is "Columns"); the search fields are named for what they
   search, not "⌕"; Refresh and Add worksheet have names; Columns and Pivot
