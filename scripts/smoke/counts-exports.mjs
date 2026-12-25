@@ -69,6 +69,8 @@ export async function run(page, baseUrl) {
 			await page.eval("$('searchInput').value = 'Central'; fire($('searchInput'), 'input'); true");
 			await page.until("$('matchingCount').textContent === '—' && $('matchingCountButton').textContent === 'Count matches'", "the old count to be forgotten after the definition changed");
 			await page.eval("$('searchInput').value = ''; fire($('searchInput'), 'input'); true");
+			// Back on the counted definition, as after visiting another sheet, the count shows again.
+			await page.until(`$('matchingCount').textContent === ${JSON.stringify(text)}`, "the count shown again for the definition it counted", 20000);
 		} finally {
 			await page.eval("$('clearAllFiltersButton').click(); $('closeFilterButton').click(); true");
 		}

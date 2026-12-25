@@ -7,7 +7,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { currentResultSize, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
+import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -504,8 +504,10 @@ export function resetPaging(message, options = {}) {
 	if (options.clearCache) {
 		state.pageCache = new Map();
 		state.prefetches = new Map();
-		// A refresh reads other worksheets' totals again too, in new sessions.
+		// A refresh reads other worksheets' totals again too, in new sessions,
+		// and counts matching rows afresh.
 		forgetSheetTotals();
+		forgetMatchingCounts();
 	}
 	actions.persistWorkbook();
 	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, quietFailure: options.quietFailure });

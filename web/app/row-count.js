@@ -115,9 +115,27 @@ function matchingDefinition() {
 
 const matchingKey = () => JSON.stringify(matchingDefinition());
 
+// countedMatches keeps the last few matching counts by their definition, so
+// a worksheet shows its count again when you come back to it instead of
+// asking Snowflake once more. Refresh forgets them (forgetMatchingCounts).
+const countedMatches = new Map();
+const countedLimit = 32;
+
+function keepCount(entry) {
+	countedMatches.delete(entry.key);
+	countedMatches.set(entry.key, entry);
+	if (countedMatches.size > countedLimit) countedMatches.delete(countedMatches.keys().next().value);
+}
+
+export function forgetMatchingCounts() {
+	countedMatches.clear();
+	lookedUp = "";
+}
+
 export function currentMatching() {
 	const remembered = state.matchingCount;
-	return remembered && remembered.key === matchingKey() ? remembered : { status: "idle", rows: null };
+	if (remembered && remembered.key === matchingKey()) return remembered;
+	return countedMatches.get(matchingKey()) || { status: "idle", rows: null };
 }
 
 export function renderMatchingCount() {
@@ -126,7 +144,7 @@ export function renderMatchingCount() {
 		// The definition moved on: stop counting the old one and forget it.
 		state.matchingController?.abort();
 		state.matchingController = null;
-		state.matchingCount = null;
+		state.matchingCount = countedMatches.get(matchingKey()) || null;
 	}
 	const current = currentMatching();
 	const display = matchingDisplay({
@@ -162,6 +180,7 @@ function lookUpCountedMatches() {
 	}).then((result) => {
 		if (result?.found !== true || key !== matchingKey() || currentMatching().status !== "idle") return;
 		state.matchingCount = { key, status: "ready", rows: result.rows, cached: true, elapsedMs: result.elapsedMs };
+		keepCount(state.matchingCount);
 		renderMatchingCount();
 		renderPagination();
 	}, () => {});
@@ -187,6 +206,7 @@ export async function loadMatchingCount() {
 		});
 		if (controller.signal.aborted || key !== matchingKey()) return;
 		state.matchingCount = { key, status: "ready", rows: result.rows, cached: Boolean(result.cached), elapsedMs: result.elapsedMs };
+		keepCount(state.matchingCount);
 		renderPagination();
 	} catch (error) {
 		if (error.name === "AbortError" || key !== matchingKey()) return;

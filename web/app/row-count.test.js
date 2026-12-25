@@ -23,6 +23,7 @@ after(() => {
 });
 
 function setUp({ search = "", filters = [] } = {}) {
+	rowCount.forgetMatchingCounts();
 	const calls = fakeActions();
 	for (const key of tileKeys) elements[key] = new Tile();
 	Object.assign(state, {
@@ -140,4 +141,23 @@ test("the matching count depends on calculated columns only when the filters, se
 	assert.equal(countReadsCalculated({ search: "west", searchColumns: ["__calculated__ticket"], calculatedKeys }), true);
 	assert.equal(countReadsCalculated({ unique: true, calculatedKeys }), true);
 	assert.equal(countReadsCalculated({ filters: [{ column: "__calculated__ticket" }], calculatedKeys: [] }), false);
+});
+
+test("coming back to a counted definition shows its count without asking again", async () => {
+	setUp({ filters: [filter] });
+	const requests = fakeFetch((request) => answer(request.body.cachedOnly ? { found: false } : { rows: 42, exact: true, elapsedMs: 1 }));
+	await rowCount.loadMatchingCount();
+	state.filters = [{ ...filter, value: "East" }];
+	rowCount.renderMatchingCount();
+	assert.equal(rowCount.currentMatching().status, "idle", "another sheet's definition is not counted");
+	const asked = requests.length;
+	state.filters = [filter];
+	rowCount.renderMatchingCount();
+	assert.equal(rowCount.currentMatching().rows, 42);
+	assert.equal(elements.matchingCount.textContent, "42");
+	assert.equal(requests.filter((request) => !request.body.cachedOnly).length, 1, "counted once");
+	assert.equal(requests.length, asked, "no new request on coming back");
+	rowCount.forgetMatchingCounts();
+	state.matchingCount = null;
+	assert.equal(rowCount.currentMatching().status, "idle", "a refresh forgets it");
 });
