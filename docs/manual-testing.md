@@ -1426,3 +1426,13 @@ the owner and should be run on every release.
 1. Sort a sheet by Net sales, largest first, and build a pivot on it. Reload the page and open that sheet: Query history lists the rows read without "Sorted by".
 2. With Update automatically off, change a field: until Update, the footer reads "Pivot not built", not a page of rows.
 3. Remove the pivot: the rows are read again, sorted by Net sales, largest first.
+## A column's filter opens under its heading
+
+1. Choose a column heading's filter button (⌁), or right-click the heading and choose Filter: the filter panel opens just under that heading.
+2. Do it for the rightmost visible column: the panel stays inside the grid area.
+3. Choose Filter on the toolbar: the panel opens under the toolbar button.
+## A cut-off pivot offers its largest rows
+
+1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
+2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
+3. With a column field, a ranking already set, or no value, the button is not shown.
