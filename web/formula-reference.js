@@ -62,6 +62,8 @@
 		SWITCH: "The value is compared with each match in order (text ignores case in cells and follows the warehouse's comparison in a column). Without a default and without a match the result is blank.",
 		DATE: "A month or day out of range rolls into the next period: month 13 is January of the next year and day 0 is the last day of the month before.",
 		WEEKDAY: "Type 1 (default) gives Sunday as 1, type 2 gives Monday as 1, type 3 gives Monday as 0. Any other type is #NUM! in a cell and refused in a column.",
+		WEEKNUM: "Types 1 and 2 count week 1 from 1 January, so the year's first week may be short and its last is 53 or 54. Type 21 is the ISO week, the same as ISOWEEKNUM. Any other type is #NUM! in a cell and refused in a column.",
+		ISOWEEKNUM: "The first days of January can fall in week 52 or 53 of the year before, and the last days of December in week 1 of the next, as ISO 8601 counts them.",
 		DAYS: "End date minus start date in whole days; the result is negative when the end is first.",
 		DATEDIF: "Whole days, months or years from the start to the end. A month is complete only when the day of the month has been reached. When the end is before the start it is #NUM! in a cell and blank in a column. The unit must be written as text.",
 		FIND: "Respects case and counts from 1. When the text is not found it is #VALUE! in a cell and blank in a column. It is not a wildcard search.",

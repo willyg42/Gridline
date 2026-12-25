@@ -61,23 +61,28 @@ test("with no rows loaded selecting a cell or everything does nothing", () => {
 test("selecting a row spans every column, and extending keeps the first row", () => {
 	setUp();
 	sel.selectRow(1);
-	assert.deepEqual(state.selection, { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 1, focusColumn: 2 });
+	assert.deepEqual(state.selection, { mode: "rows", anchorRow: 1, anchorColumn: 2, focusRow: 1, focusColumn: 0 }, "the row's first cell is active");
 	sel.selectRow(3, true);
-	assert.deepEqual(state.selection, { mode: "rows", anchorRow: 1, anchorColumn: 0, focusRow: 3, focusColumn: 2 });
+	assert.deepEqual(state.selection, { mode: "rows", anchorRow: 1, anchorColumn: 2, focusRow: 3, focusColumn: 0 });
+	sel.selectRow(2, false, 1);
+	assert.equal(state.selection.focusColumn, 1, "Shift+Space keeps the active cell's column");
 });
 
 test("selecting a column spans every row, and extending keeps the first column", () => {
 	setUp();
 	sel.selectColumn(1);
-	assert.deepEqual(state.selection, { mode: "columns", anchorRow: 0, anchorColumn: 1, focusRow: 3, focusColumn: 1 });
+	assert.deepEqual(state.selection, { mode: "columns", anchorRow: 3, anchorColumn: 1, focusRow: 0, focusColumn: 1 }, "the column's first cell is active, so the formula bar shows it");
 	sel.selectColumn(2, true);
-	assert.deepEqual(state.selection, { mode: "columns", anchorRow: 0, anchorColumn: 1, focusRow: 3, focusColumn: 2 });
+	assert.deepEqual(state.selection, { mode: "columns", anchorRow: 3, anchorColumn: 1, focusRow: 0, focusColumn: 2 });
+	sel.selectColumn(1, false, 2);
+	assert.equal(state.selection.focusRow, 2, "Ctrl+Space keeps the active cell's row");
 });
 
 test("select all covers the loaded page", () => {
 	setUp();
+	sel.selectCell(2, 1);
 	sel.selectAllCells();
-	assert.deepEqual(state.selection, { mode: "all", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 2 });
+	assert.deepEqual(state.selection, { mode: "all", anchorRow: 3, anchorColumn: 2, focusRow: 2, focusColumn: 1 }, "the active cell stays where it was");
 	assert.deepEqual(sel.selectionBounds(), { startRow: 0, endRow: 3, startColumn: 0, endColumn: 2 });
 	assert.equal(sel.selectedCellCount(), 12);
 });
