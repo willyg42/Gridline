@@ -369,6 +369,10 @@ tags.
 
 ### Fixed
 
+- The demo's Sales targets table can be exported and scheduled: its rows
+  are written with the view's columns, filters and sort, so a view of it
+  with a hidden column can be checked in the file. What the demo still
+  cannot do on that table says so starting with a capital.
 - A whole-column total or column statistics worked out in Snowflake says
   when values typed over cells of the column are not in it ("Snowflake
   values: 1 typed value on this sheet not included"), so a total is not
