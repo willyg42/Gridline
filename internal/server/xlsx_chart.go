@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -47,6 +48,48 @@ type xlsxChartRows struct {
 	// are then the first group's, values every group's.
 	name   any
 	blocks []xlsxChartRows
+	// axis, when set, is the labels in order that every group's series is
+	// drawn over, its values written with the chart (not read from cells):
+	// a pivot ranked by a value puts each group's months in another order.
+	axis []any
+}
+
+// groupedAxis is nil when every group's rows hold the same labels in the
+// same ascending order, as cell ranges can then be drawn as they are; else
+// every label, ascending (months in date order).
+func groupedAxis(blocks []xlsxChartRows) []any {
+	if len(blocks) == 0 {
+		return nil
+	}
+	first := blocks[0].labels
+	aligned := true
+	for at := 1; at < len(first) && aligned; at++ {
+		aligned = compareLabels(first[at-1], first[at]) < 0
+	}
+	for _, block := range blocks[1:] {
+		if !aligned {
+			break
+		}
+		aligned = len(block.labels) == len(first)
+		for at := 0; aligned && at < len(first); at++ {
+			aligned = compareLabels(block.labels[at], first[at]) == 0
+		}
+	}
+	if aligned {
+		return nil
+	}
+	seen := map[string]bool{}
+	var axis []any
+	for _, block := range blocks {
+		for _, label := range block.labels {
+			if key := labelKey([]any{label}); !seen[key] {
+				seen[key] = true
+				axis = append(axis, label)
+			}
+		}
+	}
+	sort.SliceStable(axis, func(i, j int) bool { return compareLabels(axis[i], axis[j]) < 0 })
+	return axis
 }
 
 // collectChart notes a written row's cells for the sheet's chart.
@@ -222,8 +265,10 @@ func (sink *xlsxSink) chartXML() string {
 	lines := chart.Target != nil
 	if chart.Grouped {
 		// A series for each group and value, named for them, over its own rows.
+		axis := groupedAxis(sink.chartRows.blocks)
 		at := 0
 		for _, block := range sink.chartRows.blocks {
+			block.axis = axis
 			for valueAt, series := range chart.Series {
 				name := csvValue(block.name)
 				if len(chart.Series) > 1 {
@@ -289,6 +334,53 @@ func (sink *xlsxSink) chartXML() string {
 	return out.String()
 }
 
+// writeLiteralSeries writes a series' labels and values with the chart, over
+// rows.axis: each label's value is the group's row of that label, or none.
+func (sink *xlsxSink) writeLiteralSeries(out *strings.Builder, rows xlsxChartRows, valueAt int, category model.ExportColumn) {
+	out.WriteString(`<c:cat>`)
+	if category.Type == "date" {
+		format := category.Format
+		if format == "" {
+			format = "yyyy-mm-dd"
+		}
+		out.WriteString(`<c:numLit><c:formatCode>` + xmlText(format) + `</c:formatCode>`)
+		fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.axis))
+		for point, label := range rows.axis {
+			if serial, _, ok := excelDate(label); ok {
+				fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, strconv.FormatFloat(serial, 'f', -1, 64))
+			}
+		}
+		out.WriteString(`</c:numLit>`)
+	} else {
+		out.WriteString(`<c:strLit>`)
+		fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.axis))
+		for point, label := range rows.axis {
+			fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, xmlText(csvValue(label)))
+		}
+		out.WriteString(`</c:strLit>`)
+	}
+	out.WriteString(`</c:cat><c:val><c:numLit><c:formatCode>General</c:formatCode>`)
+	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.axis))
+	at := map[string]int{}
+	for row, label := range rows.labels {
+		at[labelKey([]any{label})] = row
+	}
+	for point, label := range rows.axis {
+		row, ok := at[labelKey([]any{label})]
+		if !ok {
+			continue
+		}
+		value := rows.values[row][valueAt]
+		if total, isTotal := value.(totalCell); isTotal {
+			value = total.value
+		}
+		if number, isNumber := numericValue(value); isNumber {
+			fmt.Fprintf(out, `<c:pt idx="%d"><c:v>%s</c:v></c:pt>`, point, numberText(value, number, 'g'))
+		}
+	}
+	out.WriteString(`</c:numLit></c:val>`)
+}
+
 // writeSeries writes one series: its name, the row labels and its column's
 // cells, as a line (no markers) or bars.
 // rows are the cells it reads, and valueAt its column among their values.
@@ -298,6 +390,14 @@ func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(series.Name))
 	if line {
 		out.WriteString(`<c:marker><c:symbol val="none"/></c:marker>`)
+	}
+	if rows.axis != nil {
+		sink.writeLiteralSeries(out, rows, valueAt, category)
+		if line {
+			out.WriteString(`<c:smooth val="0"/>`)
+		}
+		out.WriteString(`</c:ser>`)
+		return
 	}
 	out.WriteString(`<c:cat>`)
 	reference := sink.sheetReference(chart.Category, rows.first, rows.last)

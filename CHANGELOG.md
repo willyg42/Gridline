@@ -353,6 +353,15 @@ tags.
 
 ### Fixed
 
+- A line chart of a pivot ranked by a value (Region then Month, smallest
+  attainment first) keeps its months in date order, on screen and in an
+  Excel file, while the ranking still orders the regions. In the file each
+  region's line was drawn against the first region's months.
+- A scheduled email's To line is folded, one recipient to a line, so a long
+  list stays within the length a mail header line may have; recipients are
+  checked again as they are sent.
+- After Escape ends a schedule's Email… edit, focus returns to its Email…
+  button.
 - A scheduled email's headline now covers months (or other periods) down
   the rows too: the latest complete one first when it is the outer row
   field, and the grand total names its run and any partial periods.

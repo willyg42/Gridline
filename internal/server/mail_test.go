@@ -2,8 +2,10 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"mime"
@@ -390,7 +392,33 @@ func TestARecipientKeepsAPlainDisplayNameForTheToLine(t *testing.T) {
 	if bare := bareAddresses(got); !slices.Equal(bare, []string{"cro+pipe@example.com", "xy@example.com", "ops@example.com", "zoe@example.com"}) {
 		t.Errorf("the envelope takes addresses alone: %q", bare)
 	}
-	if line := headerAddresses(got); !strings.HasPrefix(line, "\"Jo Smith\" <cro+pipe@example.com>, <xy@example.com>, <ops@example.com>, =?utf-8?") {
+	if line := headerAddresses(got); !strings.HasPrefix(line, "\"Jo Smith\" <cro+pipe@example.com>,\r\n <xy@example.com>,\r\n <ops@example.com>,\r\n =?utf-8?") {
 		t.Errorf("To line: %s", line)
+	}
+}
+
+func TestALongToLineIsFoldedAndABadStoredEntryIsLeftOut(t *testing.T) {
+	var to []string
+	for index := range 20 {
+		to = append(to, fmt.Sprintf("Firstname Lastname <firstname.lastname%d@company.example.com>", index))
+	}
+	body, err := mailMessage{Subject: "Pack", Text: "Hi"}.build("reports@example.com", to, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(body), "\r\n") {
+		if len(line) > 998 {
+			t.Fatalf("a header line of %d characters", len(line))
+		}
+	}
+	parsed, err := mail.ReadMessage(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, err := parsed.Header.AddressList("To"); err != nil || len(list) != 20 || list[19].Name != "Firstname Lastname" {
+		t.Errorf("the folded To line reads back as 20 people: %v %v", len(list), err)
+	}
+	if got := bareAddresses([]string{"ok@example.com", "not an address\r\nRCPT TO:<x@evil.example>"}); !slices.Equal(got, []string{"ok@example.com"}) {
+		t.Errorf("an entry that is not an address stays out of the envelope: %q", got)
 	}
 }
