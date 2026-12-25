@@ -398,6 +398,10 @@ tags.
 
 ### Fixed
 
+- Selecting a whole column makes its first cell the active cell, so the
+  formula bar shows row 1's value, not the last loaded row's; a whole row
+  starts at its first cell, and Ctrl+Space, Shift+Space and Ctrl+A keep the
+  cell that was active.
 - Drilling into a pivot value on a sheet already filtered to it (Region
   West, say) shows "Region Equals West" once on the detail sheet, not twice.
 - A pivot always has an active cell when the keyboard is on it: after an

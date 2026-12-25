@@ -149,8 +149,8 @@ export function onGridKeydown(event) {
 	// Ctrl+Space selects the column and Shift+Space the row, as in other spreadsheets.
 	if (event.key === " " && !event.altKey && (modifier !== event.shiftKey)) {
 		event.preventDefault();
-		if (modifier) selectColumn(state.selection.focusColumn, false);
-		else selectRow(state.selection.focusRow, false);
+		if (modifier) selectColumn(state.selection.focusColumn, false, state.selection.focusRow);
+		else selectRow(state.selection.focusRow, false, state.selection.focusColumn);
 		return;
 	}
 	if (startsTyping(event)) {
