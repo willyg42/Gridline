@@ -360,6 +360,9 @@ tags.
 
 ### Fixed
 
+- A typed name keeps a zero-width joiner or non-joiner between two
+  letters, as Persian and Indic names and emoji sequences need, and a
+  scheduled export's stored file name is cleaned like its name.
 - A chart sorted largest first ranks its bars on screen by the charted
   value as shown (an attainment, not the sum it is worked out from), the
   same order its Excel file uses.

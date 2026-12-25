@@ -853,6 +853,9 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	// The stored request's file name is cleaned too, though runs name their
+	// files for the schedule, so the saved schedules read as typed.
+	export.FileName = model.PlainName(export.FileName)
 	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection()}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

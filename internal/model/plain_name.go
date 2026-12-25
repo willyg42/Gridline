@@ -10,15 +10,29 @@ import (
 // and line or paragraph separators become spaces; zero-width and other
 // invisible format characters are dropped; runs of spaces become one. So a
 // name reads the same in a dialog, a file, a message and its subject.
+//
+// A zero-width joiner or non-joiner between two visible characters stays, as
+// Persian and Indic names and emoji sequences need it.
 func PlainName(text string) string {
-	cleaned := strings.Map(func(r rune) rune {
+	runes := []rune(text)
+	visible := func(at int) bool {
+		if at < 0 || at >= len(runes) {
+			return false
+		}
+		r := runes[at]
+		return !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.Is(unicode.Cf, r)
+	}
+	var out strings.Builder
+	for at, r := range runes {
 		switch {
 		case unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r):
-			return ' '
+			out.WriteRune(' ')
+		case (r == '\u200c' || r == '\u200d') && visible(at-1) && visible(at+1):
+			out.WriteRune(r)
 		case unicode.Is(unicode.Cf, r):
-			return -1
+		default:
+			out.WriteRune(r)
 		}
-		return r
-	}, text)
-	return strings.Join(strings.Fields(cleaned), " ")
+	}
+	return strings.Join(strings.Fields(out.String()), " ")
 }
