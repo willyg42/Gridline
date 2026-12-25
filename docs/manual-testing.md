@@ -1325,3 +1325,9 @@ the owner and should be run on every release.
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
 2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
 3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
+
+## Axis titles
+
+1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.

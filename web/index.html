@@ -640,6 +640,11 @@
 		  <label>Minimum <input id="chartAxisMin" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		  <label>Maximum <input id="chartAxisMax" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		</fieldset>
+		<fieldset class="chart-axis-bounds" id="chartAxisTitles">
+		  <legend>Axis titles</legend>
+		  <label>Horizontal <input id="chartXTitle" type="text" maxlength="60" autocomplete="off" placeholder="None"></label>
+		  <label>Vertical <input id="chartYTitle" type="text" maxlength="60" autocomplete="off" placeholder="None"></label>
+		</fieldset>
 		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">
 		  <button class="button danger" id="deleteChartButton" type="button" hidden>Delete chart</button>

@@ -956,6 +956,11 @@ still shows its value. Axis labels take the decimals they need to differ
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
+**Axis titles** name a bar, stacked bar, line, area or waterfall chart's
+axes: type a horizontal title (under the categories) or a vertical one (beside
+the values) in the chart's settings, up to 60 characters each. They are saved
+with the chart and drawn in an Excel file's chart and a copied picture.
+
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
 bounds as a line chart. In an Excel file it is drawn as an area chart.

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Axis titles** for bar, stacked bar, line, area and waterfall charts, on screen, in copied pictures and in Excel files.
 - An **Area** chart type: a line chart with the space under each line filled, from zero, on screen and in Excel files.
 - A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.
 - **Ranking functions in cells:** `RANK` (and `RANK.EQ`), `LARGE`, `SMALL`,

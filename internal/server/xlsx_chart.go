@@ -404,8 +404,8 @@ func (sink *xlsxSink) chartXML() string {
 		if chart.Type == "horizontal_bar" {
 			categoryAt, valueAt = "l", "b"
 		}
-		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/><c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
-		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
+		out.WriteString(`<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + categoryAt + `"/>` + axisTitleXML(chart.XTitle) + `<c:numFmt formatCode="General" sourceLinked="1"/><c:tickLblPos val="nextTo"/><c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`)
+		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + axisTitleXML(chart.YTitle) + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
 	}
 	out.WriteString(`</c:plotArea>`)
 	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil {
@@ -592,4 +592,13 @@ func exportChartOf(stream model.ExportStream) *model.ExportChart {
 		return charted.ExportChart()
 	}
 	return nil
+}
+
+// axisTitleXML is an axis's title, or nothing when it has none. It sits after
+// the axis's position and gridlines, where the format puts it.
+func axisTitleXML(title string) string {
+	if title == "" {
+		return ""
+	}
+	return `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>` + xmlText(title) + `</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`
 }

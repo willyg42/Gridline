@@ -138,6 +138,8 @@ type ExportChart struct {
 	OrderBy *int
 	// Area draws a line chart's series filled down to the axis.
 	Area bool
+	// XTitle and YTitle title the category and value axes.
+	XTitle, YTitle string
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

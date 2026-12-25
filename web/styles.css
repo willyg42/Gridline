@@ -1014,6 +1014,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 /* The thin step from the end of one waterfall bar to the start of the next. */
 .chart-waterfall-connector { stroke: var(--grey-76); stroke-width: 1; stroke-dasharray: 2 2; }
 .chart-axis-label { fill: var(--blue-54); font: 9px "DM Sans", sans-serif; }
+.chart-axis-title { fill: var(--blue-41); font: 600 10px "DM Sans", sans-serif; }
 .chart-data-label { fill: var(--blue-35); font: 8px "JetBrains Mono", monospace; pointer-events: none; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
 .chart-target-label { fill: var(--ink); font: 600 9px "DM Sans", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
