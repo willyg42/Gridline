@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -62,7 +61,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	}
 	path := filepath.Join(app.schedules.folder, run.File)
 	message := mailMessage{
-		Subject: fmt.Sprintf("%s · %s", schedule.Name, at.Format("Mon 2 Jan 2006")),
+		Subject: fmt.Sprintf("%s · %s", mailLine(schedule.Name), at.Format("Mon 2 Jan 2006")),
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
@@ -158,13 +157,7 @@ const maximumMailLabel = 80
 // become spaces, runs of spaces one, and a long one is cut with "…", so a
 // label cannot add lines of its own to a report.
 func mailLine(text string) string {
-	cleaned := strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
-			return ' '
-		}
-		return r
-	}, text)
-	cleaned = strings.Join(strings.Fields(cleaned), " ")
+	cleaned := model.PlainName(text)
 	if utf8.RuneCountInString(cleaned) > maximumMailLabel {
 		cleaned = strings.TrimSpace(string([]rune(cleaned)[:maximumMailLabel-1])) + "…"
 	}

@@ -297,7 +297,7 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		if value.Measure < 0 || value.Measure >= measures {
 			return errors.New("a value column must name a value of the pivot")
 		}
-		value.Name = strings.TrimSpace(value.Name)
+		value.Name = PlainName(value.Name)
 		if utf8.RuneCountInString(value.Name) > 80 {
 			return errors.New("a value name may be at most 80 characters")
 		}

@@ -341,3 +341,13 @@ test("months past the limit keep the latest, the ones a report discusses", () =>
 	assert.equal(regions.categories[0].label, "Central");
 	assert.equal(regions.latestCategories, undefined);
 });
+
+test("a chart sorted largest first ranks rows by the charted value as shown", () => {
+	const matrix = sampleMatrix();
+	const plain = buildChartData(matrix, { type: "bar", sort: "value" }).categories.map((category) => category.label);
+	// Shown as a share, the order of the totals is the other way about.
+	const shown = new Map(plain.map((label, index) => [label, index]));
+	const reranked = { ...matrix, shownRowTotal: (_, key) => shown.get(matrix.rows.find((node) => node.key === key)?.label) };
+	const labels = buildChartData(reranked, { type: "bar", sort: "value" }).categories.map((category) => category.label);
+	assert.deepEqual(labels, [...plain].reverse());
+});

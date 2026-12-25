@@ -112,7 +112,7 @@ func scheduleTime(at string) (hour, minute int, ok bool) {
 
 // validateSchedule checks the timing and name of a schedule, as typed.
 func validateSchedule(schedule *exportSchedule) error {
-	schedule.Name = strings.TrimSpace(schedule.Name)
+	schedule.Name = model.PlainName(schedule.Name)
 	if schedule.Name == "" {
 		return errors.New("name the scheduled export")
 	}
@@ -375,6 +375,7 @@ func (store *scheduleStore) addSheet(id string, sheet scheduleSheet) (exportSche
 	if len(schedule.Sheets)+1 >= maximumPackSheets {
 		return exportSchedule{}, errPackFull
 	}
+	sheet.Name = model.PlainName(sheet.Name)
 	schedule.Sheets = append(schedule.Sheets, sheet)
 	if err := store.saveLocked(); err != nil {
 		schedule.Sheets = schedule.Sheets[:len(schedule.Sheets)-1]
@@ -852,7 +853,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(strings.TrimSpace(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection()}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection()}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

@@ -360,6 +360,14 @@ tags.
 
 ### Fixed
 
+- A chart sorted largest first ranks its bars on screen by the charted
+  value as shown (an attainment, not the sum it is worked out from), the
+  same order its Excel file uses.
+- Names typed for a schedule, a pack sheet or a value are one plain line
+  when saved: line breaks, control characters and direction overrides
+  become spaces and zero-width characters are dropped, so the email's
+  subject, the Scheduled exports dialog, the file and Provenance all read
+  as typed. The email's lowest region reads by its short "% of …" name.
 - Names from the warehouse or a workbook (a region, a value, a sheet) are
   one plain line in a scheduled email: line breaks, other control
   characters and direction overrides become spaces, and a long one is cut
