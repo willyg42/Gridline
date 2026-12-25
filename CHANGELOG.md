@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Restrict column…** in a column heading's menu hides a sensitive column and keeps it out of pivot fields and values, filters, search, formula suggestions and exports until it is lifted from the Columns panel. Calculated columns built from it say so. It is a workbook setting, not access control.
 - **`WEEKNUM` and `ISOWEEKNUM`** in cells and calculated columns: the week
   of the year counted from Sunday (type 1) or Monday (type 2), or the ISO
   week (`ISOWEEKNUM`, or `WEEKNUM` type 21), worked out in Snowflake for a

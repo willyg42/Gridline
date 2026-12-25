@@ -139,6 +139,17 @@ the source table.
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
   show only the matching rows, use the search box (Ctrl+K) instead.
+- **Restrict column…** (right-click a column heading) keeps a sensitive column,
+  such as pay, from being shown or summed by accident. The column is hidden and
+  left out of the pivot field and value lists, the filter column list, the
+  search, formula suggestions and exports. A filter or pivot value that already
+  used it keeps working. A calculated column built from it keeps working too,
+  and the Columns panel says it is built from a restricted column. The
+  restriction is saved with the worksheet, and a pivot or detail sheet made
+  from the worksheet keeps it. To show the column again, choose **Lift** beside
+  it in the Columns panel, then show it. A restriction is not access control:
+  anyone who can open the workbook can lift it. To protect data, use the
+  table's policies in Snowflake.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and

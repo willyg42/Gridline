@@ -735,6 +735,15 @@
 	  <button class="button danger" id="confirmDeleteWorksheetButton" type="button">Delete worksheet</button>
 	</div>
   </dialog>
+  <dialog class="delete-sheet-dialog" id="restrictColumnDialog" aria-labelledby="restrictColumnTitle" aria-describedby="restrictColumnText">
+	<h2 id="restrictColumnTitle">Restrict column?</h2>
+	<p id="restrictColumnText"></p>
+	<p class="restrict-column-note">Anyone who can open this workbook can lift the restriction. To protect data, use the table's policies in Snowflake.</p>
+	<div class="delete-sheet-actions">
+	  <button class="button ghost" id="cancelRestrictColumnButton" type="button">Cancel</button>
+	  <button class="button primary" id="confirmRestrictColumnButton" type="button">Restrict column</button>
+	</div>
+  </dialog>
   <dialog class="delete-sheet-dialog server-workbook-dialog" id="serverOpenDialog" aria-labelledby="serverOpenTitle">
 	<h2 id="serverOpenTitle">Open from server</h2>
 	<p class="server-workbook-status" id="serverOpenStatus" role="status"></p>
