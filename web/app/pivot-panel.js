@@ -14,7 +14,7 @@ import { editHistoryLimit, pushAction } from "./edit-history.js";
 import { rowsInWords } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
-import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -1114,6 +1114,9 @@ async function applyPivot({ keepOpen = false } = {}) {
 	const sheetId = state.activeWorksheetId;
 	const question = largeScanQuestion("Building a pivot");
 	if (question && !(await askLargeScan(question))) return;
+	// Once agreed, the question is not asked again on this tab; saying so keeps
+	// every Update telling the person (and a screen reader) what it does.
+	if (!question && agreedLargeScan("Building a pivot")) actions.showToast("Updating the pivot over the whole table in Snowflake, as agreed for this tab");
 	// The question is modal, so the draft is still the one agreed to, even if
 	// the panel was opened again (a fresh copy) meanwhile. Only a change of
 	// worksheet drops it.

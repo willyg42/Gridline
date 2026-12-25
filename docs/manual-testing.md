@@ -1320,6 +1320,10 @@ the owner and should be run on every release.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
 
+## Pivot updates after the first
+
+1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
+2. Change a field and choose **Update** again. It is not asked again, but a note (read out by a screen reader) says it is updating the pivot over the whole table, as agreed for this tab.
 ## The cost of automatic refresh
 
 1. On a table sheet, set the toolbar's refresh list to **Every 5 min**. A note says it runs 12 queries an hour while the page is open and showing and, once a query has run, about how many credits an hour that is at the last run's cost.
