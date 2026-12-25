@@ -433,6 +433,7 @@ tags.
 
 ### Fixed
 
+- A filter with a comparison (Greater than, Between, Before and the like) no longer reads a list of the column's values from Snowflake when it opens or as you type its bound; Equals and Is one of still suggest values. "1 values" now reads "1 value".
 - In Scheduled exports, confirming one schedule's delete no longer cancels another's pending Delete schedule / Keep, and the list refreshing no longer drops addresses being typed under **Email…**. A run emailed to the people its row already names says *emailed*, not their addresses again.
 - An Excel file of a pivot sorted by a value, with Subtotals off, lists its groups (regions, say) in the order on screen, ranked by their totals, instead of by name. Ranked by row totals, it also reads the total column it ranks by when that column is not written.
 - A sheet that shows a pivot no longer sorts the whole table for the rows hidden under it: they are read in the table's own order, and read again in the sheet's sort when the pivot is removed. Its footer says "Pivot not built" (or "Building the pivot…") rather than the page of rows it is not showing.
