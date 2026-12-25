@@ -589,6 +589,11 @@ happen. Anything else is a finding.
   Central, Midwest and Northeast, and no row with a target but no sales.
   Schedule the Var % filter as Excel and Run now: the file has Southwest and
   the grand total only.
+- Pivot Region rows by Status columns with only Sum of Net sales shown as %
+  of grand total. Schedule it as CSV: the form says the share is left out and
+  no amounts are sent; Run now: its column is blank, headed "(left out: …)".
+  Schedule it as Excel and Run now: each cell is a share (about 0.167), the
+  grand total row about 0.333 per status, and the total 1; no dollar amount.
 - Pivot Region rows by Business date (Month) columns with Sum of Net sales
   and Sum of Net sales shown as % difference from the previous column.
   Schedule it as Excel: the form does not say the change is written as values.
