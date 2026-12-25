@@ -908,6 +908,41 @@ func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
 	}
 }
 
+// hr (round 21): the message gave "Band mix: 100.0%", the grand total of a
+// share, which is always all of it. It gives the amounts, not the shares.
+func TestAMessageLeavesOutTheGrandTotalOfAShare(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Band", Type: "text"}, {Header: "Pay", Type: "currency"}, {Header: "Band mix", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"A", 30.0, 30.0}, {"B", 70.0, 70.0}}}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{100.0, 100.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"band"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentOfGrand", Name: "Band mix"}}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 2)
+	if len(laid.Headline) != 1 || laid.Headline[0].Column.Header != "Pay" {
+		t.Errorf("the pay, not the mix: %+v", laid.Headline)
+	}
+	if share := laid.Rows[1][2]; share != 0.7 {
+		t.Errorf("the file still has B's share: %v", laid.Rows)
+	}
+	ticket.PivotOptions.Values = ticket.PivotOptions.Values[1:]
+	leaf.lines = [][]any{{"A", 30.0}, {"B", 70.0}}
+	leaf.columns = []model.ExportColumn{columns[0], columns[2]}
+	grand.lines, grand.columns = [][]any{{100.0}}, columns[2:]
+	laid = buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 1)
+	if text := headlineText(laid, "", ""); strings.Contains(text, "Grand total") || strings.Contains(text, "100") {
+		t.Errorf("only shares: no grand total line at all: %q", text)
+	}
+}
+
 // The rows a filter keeps are listed in a message with all their labels, so a
 // report by region then store names each store with its region; DataRows
 // counts them without their subtotal and total lines.
