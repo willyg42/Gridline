@@ -196,7 +196,9 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? "There is no previous row in this group to compare with" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
 		return;
 	}
-	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure, result.amount) });
+	// A difference keeps one decimal: only a share of a total is given more,
+	// since a difference near zero is just that.
+	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
 	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
 	// A partial period (a month with only some of its days) compared with
