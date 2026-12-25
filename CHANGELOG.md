@@ -388,6 +388,9 @@ tags.
 
 ### Fixed
 
+- A scheduled Excel file names its data sheet after the schedule when the
+  worksheet tab still has the name the app gave it ("Pivot (2)",
+  "Worksheet 3"). A tab you renamed keeps its name in the file.
 - In the demo, a calculated column with LOOKUP no longer says the demo has
   only one table, since SALES_TARGETS is there too. It says LOOKUP from
   another table runs once you connect to Snowflake, and suggests XLOOKUP
