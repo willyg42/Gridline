@@ -433,6 +433,7 @@ tags.
 
 ### Fixed
 
+- A file's Provenance no longer prints the formula of a calculated column built from a restricted column (a pay band's `[NET_SALES]` cut-offs); it names the column with *Formula left out: built from a restricted column*.
 - A filter with a comparison (Greater than, Between, Before and the like) no longer reads a list of the column's values from Snowflake when it opens or as you type its bound; Equals and Is one of still suggest values. "1 values" now reads "1 value".
 - In Scheduled exports, confirming one schedule's delete no longer cancels another's pending Delete schedule / Keep, and the list refreshing no longer drops addresses being typed under **Email…**. A run emailed to the people its row already names says *emailed*, not their addresses again.
 - An Excel file of a pivot sorted by a value, with Subtotals off, lists its groups (regions, say) in the order on screen, ranked by their totals, instead of by name. Ranked by row totals, it also reads the total column it ranks by when that column is not written.

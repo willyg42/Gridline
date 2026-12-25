@@ -147,8 +147,10 @@ the source table.
   left out of the pivot field and value lists, the filter column list, the
   search, formula suggestions and exports. A filter or pivot value that already
   used it keeps working. A calculated column built from it keeps working too,
-  and the Columns panel says it is built from a restricted column. The
-  restriction is saved with the workbook and covers the table on every sheet:
+  and the Columns panel says it is built from a restricted column. A file's
+  Provenance names such a column without its formula (*Formula left out:
+  built from a restricted column*), so a pay band's cut-offs do not travel
+  with the file. The restriction is saved with the workbook and covers the table on every sheet:
   each sheet of the same table restricts it too, and a new sheet of that table
   neither offers it in its column list nor shows its sample values. To show
   the column again, choose **Lift** beside it in the Columns panel (on any of

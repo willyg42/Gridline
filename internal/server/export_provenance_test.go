@@ -227,3 +227,29 @@ func TestTheCreditEstimateFollowsTheSizeAndTheTime(t *testing.T) {
 		t.Fatal("no warehouse, no lines")
 	}
 }
+
+// hr (round 21): a pay band built from restricted pay printed its formula,
+// cut-offs and all, in the file's record. Marked by the browser, it is named
+// without it.
+func TestARecordLeavesOutAFormulaBuiltFromARestrictedColumn(t *testing.T) {
+	handler := identityApp().routes()
+	body := strings.Replace(strings.Replace(provenanceBody, "FORMAT", "xlsx", 1), "%s", "", 1)
+	body = strings.Replace(body, `"name":"Double",`, `"name":"Double","formulaLeftOut":true,`, 1)
+	if !strings.Contains(body, `"formulaLeftOut":true`) {
+		t.Fatalf("the test body changed: %s", body)
+	}
+	code, created, text := createExport(handler, "ana", body)
+	if code != http.StatusCreated {
+		t.Fatalf("%d %s", code, text)
+	}
+	data := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "").Body.Bytes()
+	record := recordMap(sheetsOf(t, data)["xl/worksheets/sheet2.xml"])
+	if got := record["Calculated column Double"]; got != "Formula left out: built from a restricted column" {
+		t.Errorf("named, without its formula: %q", got)
+	}
+	for item, value := range record {
+		if strings.Contains(value, "net_sales]*2") {
+			t.Errorf("%s still shows the formula: %q", item, value)
+		}
+	}
+}
