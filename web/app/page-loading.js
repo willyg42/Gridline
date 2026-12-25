@@ -7,7 +7,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
+import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, noteLoadedEnd, renderPagination } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -77,6 +77,7 @@ export async function loadPage(cursor = "", options = {}) {
 	applyColumnLayoutToPage();
 	state.pageSegments = [{ cursor, pageIndex: targetPage, page: state.page }];
 	state.pageRowNumbers = state.page.rows.map((_, rowIndex) => ((targetPage - 1) * state.pageSize) + rowIndex + 1);
+	noteLoadedEnd();
 	rememberPage(requestContext.cache, pageCacheKey(cursor, requestContext.query), page);
     state.cursor = cursor;
 	state.pageIndex = targetPage;
@@ -302,6 +303,7 @@ export function composeRollingPage(latestPage) {
 		cursorForPage,
 	});
 	state.pageRowNumbers = rowNumbers;
+	noteLoadedEnd();
 	return page;
 }
 

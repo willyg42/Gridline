@@ -4,6 +4,7 @@
 // request, because it scans the table. The answer belongs to one column and
 // query definition; when either changes the panel offers to compute again
 // rather than showing numbers for something else.
+import { currentMatchingKey, matchingFiltered, noteKnownMatching } from "./row-count.js";
 import { api } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { askLargeScan, largeScanQuestion } from "./scan-guard.js";
@@ -65,6 +66,8 @@ async function loadColumnStats(column) {
 	const key = keyFor(column);
 	shown = { key, source: state.source, column, status: "loading" };
 	renderColumnStatsPanel();
+	// The profile counts the rows of the search and filters it was asked with.
+	const matching = matchingFiltered() ? currentMatchingKey() : "";
 	try {
 		const result = await api("/api/v1/column-statistics", {
 			method: "POST",
@@ -75,6 +78,7 @@ async function loadColumnStats(column) {
 		});
 		if (current.signal.aborted) return;
 		shown = { ...shown, status: "ready", result };
+		if (matching) noteKnownMatching(matching, Number(result.rows), "from the column profile");
 	} catch (error) {
 		if (error.name === "AbortError" || current.signal.aborted) return;
 		shown = { ...shown, status: "failed", error: error.message };

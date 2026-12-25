@@ -1408,3 +1408,9 @@ the owner and should be run on every release.
 1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.
 2. Clear the search, restrict Net sales, and search `29586.6` again: no rows. Searching `Central` still finds rows.
 3. Open the search scope list and choose Reset: the search still names its columns (not Net sales), and `29586.6` still finds nothing.
+
+## Matching rows already known
+
+1. Search for one order ID: the result is one row on one page, and Matching rows shows 1 at once; its tooltip says every matching row is loaded.
+2. Filter Region equals West, select a number column by its letter and open Column statistics: once its Rows figure appears, Matching rows shows the same number, "from the column profile", with no Count matches run.
+3. Change the filter: the tile goes back to Not counted until it is counted or known again.

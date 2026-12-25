@@ -82,7 +82,8 @@ export function interpretAsyncCount(result, formatDateTime = defaultDateTime) {
 //   status      idle | counting | ready | failed
 //   rows        the matching count once ready
 //   tableRows   the exact table count when known, for a share
-export function matchingDisplay({ filtered, status, rows = null, tableRows = null, cached = false, elapsedMs = 0, error = "", unique = false }) {
+//   basis       where a count read from another answer came from
+export function matchingDisplay({ filtered, status, rows = null, tableRows = null, cached = false, elapsedMs = 0, error = "", unique = false, basis = "" }) {
 	if (!filtered) return { visible: false };
 	// With unique rows the tile counts the combinations, which are not a share of the table's rows.
 	if (unique) {
@@ -97,7 +98,7 @@ export function matchingDisplay({ filtered, status, rows = null, tableRows = nul
 		const share = tableRows > 0 && rows <= tableRows ? `${tableShare(rows, tableRows)} of table` : "";
 		return {
 			visible: true, text: number.format(rows), detail: share || "Exact", button: "Recount", buttonDisabled: false,
-			title: `${number.format(rows)} exact matching rows · ${cached ? "from a recent count" : `counted in ${number.format(elapsedMs)} ms`}`,
+			title: `${number.format(rows)} exact matching ${rows === 1 ? "row" : "rows"} · ${basis || (cached ? "from a recent count" : `counted in ${number.format(elapsedMs)} ms`)}`,
 		};
 	}
 	if (status === "failed") {
