@@ -364,8 +364,10 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		if slot.value != wanted {
 			continue
 		}
+		// Named for its column label alone, unless other values are plotted
+		// too, when it is "Midwest · Sum of Net sales", as on screen.
 		name := header[index].Header
-		if header[index].Above != "" {
+		if header[index].Above != "" && len(chart.Lines) == 0 {
 			name = header[index].Above
 		}
 		series := model.ExportChartSeries{Name: name, Column: index}

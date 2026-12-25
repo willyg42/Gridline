@@ -349,6 +349,9 @@ tags.
 
 ### Fixed
 
+- In an Excel file's combo chart across column labels, each bar is named for
+  its label and value ("Midwest · Sum of Net sales"), as on screen, not the
+  label alone.
 - Email addresses that are not addresses are named under **Email to** (and
   on a schedule's **Email…**) when the field is left, all at once, instead of
   one at a time after clicking Schedule.
