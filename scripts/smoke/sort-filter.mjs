@@ -206,7 +206,7 @@ export async function run(page, baseUrl) {
 			$('filterOperator').value = 'equals'; fire($('filterOperator'), 'change');
 			$('filterValue').value = 'Cen'; fire($('filterValue'), 'input'); return true;
 		})()`);
-		await page.until("[...$('filterValueSuggestions').options].some((option) => option.value === 'Central') && /^\\d[\\d,]* values/.test($('filterValueStatus').textContent)", "value suggestions for the typed prefix");
+		await page.until("[...$('filterValueSuggestions').options].some((option) => option.value === 'Central') && /^\\d[\\d,]* values?\\b/.test($('filterValueStatus').textContent)", "value suggestions for the typed prefix");
 		const suggestion = await page.eval("[...$('filterValueSuggestions').options].find((option) => option.value === 'Central').label");
 		assert(/^[\d,]+ rows$/.test(suggestion), `each suggestion shows how many rows it covers: ${suggestion}`);
 		// Suggestions follow the typed text.

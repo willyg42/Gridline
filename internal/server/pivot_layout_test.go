@@ -1,9 +1,12 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -937,5 +940,101 @@ func TestAMessageLeavesOutTheGrandTotalOfAShare(t *testing.T) {
 	}, 1)
 	if text := headlineText(laid, "", ""); strings.Contains(text, "Grand total") || strings.Contains(text, "100") {
 		t.Errorf("only shares: no grand total line at all: %q", text)
+	}
+}
+
+// The rows a filter keeps are listed in a message with all their labels, so a
+// report by region then store names each store with its region; DataRows
+// counts them without their subtotal and total lines.
+func TestKeptRowsOfTwoFieldsAreNamedByBoth(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Store", Type: "text"}, {Header: "Var %", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"East", "R1", -0.05}, {"East", "R2", 0.01}, {"West", "R7", -0.03}}}
+	regions := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2]}, lines: [][]any{{"East", -0.02}, {"West", -0.03}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{-0.02}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "store"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "asc", Operator: "less_than", Threshold: -0.02, Field: "store"}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		switch depth {
+		case 2:
+			return leaf
+		case 1:
+			return regions
+		}
+		return grand
+	}, 1)
+	var labels []string
+	for _, kept := range laid.Kept {
+		labels = append(labels, kept.Label)
+	}
+	// Smallest first: West's total is the lower, so West comes first.
+	if strings.Join(labels, "; ") != "West · R7; East · R1" || laid.DataRows != 2 {
+		t.Fatalf("each store kept, with its region, and only those counted: %v %d %v", labels, laid.DataRows, laid.Rows)
+	}
+}
+
+// A file sorted by a value ranks its groups by their totals, as the screen
+// does, so it reads them even when it does not write the subtotal lines.
+func TestASortedFileReadsTheTotalsItRanksBy(t *testing.T) {
+	has := func(levels []levelKey, want levelKey) bool { return slices.Contains(levels, want) }
+	bare := model.PivotExportLayout{HideSubtotals: true, HideGrandTotalRow: true, HideGrandTotalColumn: true}
+	if got := wantedLevels(2, false, bare); len(got) != 1 {
+		t.Errorf("unsorted, only the rows: %v", got)
+	}
+	sorted := bare
+	sorted.Order = &model.PivotExportOrder{Value: 0, Direction: "desc"}
+	if got := wantedLevels(2, false, sorted); !has(got, levelKey{1, false}) {
+		t.Errorf("the regions' totals, to rank them by: %v", got)
+	}
+	if got := wantedLevels(2, true, sorted); !has(got, levelKey{1, false}) || !has(got, levelKey{2, false}) {
+		t.Errorf("across columns, ranked by the hidden total column: %v", got)
+	}
+	byColumn := sorted
+	byColumn.Order = &model.PivotExportOrder{Value: 0, Direction: "desc", Column: []any{"Open"}}
+	if got := wantedLevels(2, true, byColumn); has(got, levelKey{2, false}) || !has(got, levelKey{1, true}) {
+		t.Errorf("ranked by one column, its cells, not the total column: %v", got)
+	}
+	flat := sorted
+	flat.Flat = true
+	if got := wantedLevels(2, false, flat); len(got) != 1 {
+		t.Errorf("as one list the groups are not ranked: %v", got)
+	}
+}
+
+// Bug C: a file sorted largest first, its subtotal lines hidden, lists the
+// regions largest first too, as the screen does, not by name.
+func TestASortedFileWithoutSubtotalsRanksItsGroups(t *testing.T) {
+	handler := identityApp().routes()
+	measures := `"measures":[{"function":"sum","column":"net_sales"}],"limit":500}`
+	code, totals, text := createExport(handler, "ana", `{"fileName":"Regions","pivot":{"source":"`+demoSource+`","rows":["region"],"columns":[],`+measures+`}`)
+	if code != http.StatusCreated {
+		t.Fatalf("totals: %d %s", code, text)
+	}
+	csv := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+totals.ID+"/download", "").Body.String()
+	type region struct {
+		name  string
+		total float64
+	}
+	var regions []region
+	for _, line := range strings.Split(strings.TrimSpace(strings.TrimPrefix(csv, "\xef\xbb\xbf")), "\r\n")[1:] {
+		fields := strings.Split(line, ",")
+		total, _ := strconv.ParseFloat(fields[1], 64)
+		regions = append(regions, region{fields[0], total})
+	}
+	slices.SortFunc(regions, func(a, b region) int { return cmp.Compare(b.total, a.total) })
+	body := `{"fileName":"Ranked","format":"xlsx","pivot":{"source":"` + demoSource + `","rows":["region","status"],"columns":[],` + measures +
+		`,"pivotOptions":{"layout":{"hideSubtotals":true,"hideGrandTotalRow":true,"order":{"value":0,"direction":"desc"}}}}`
+	code, ranked, text := createExport(handler, "ana", body)
+	if code != http.StatusCreated {
+		t.Fatalf("ranked: %d %s", code, text)
+	}
+	sheet := sheetsOf(t, do(handler, "ana", http.MethodGet, "/api/v1/exports/"+ranked.ID+"/download", "").Body.Bytes())["xl/worksheets/sheet1.xml"]
+	last := -1
+	for _, region := range regions {
+		at := strings.Index(sheet, ">"+region.name+"<")
+		if at < 0 || at < last {
+			t.Fatalf("%s (%.2f) is not after the larger regions: %v", region.name, region.total, regions)
+		}
+		last = at
 	}
 }

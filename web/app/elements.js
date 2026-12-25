@@ -287,6 +287,7 @@ export const elements = {
 	scheduleAt: document.querySelector("#scheduleAt"),
 	scheduleEmailTo: document.querySelector("#scheduleEmailTo"),
 	scheduleEmailHint: document.querySelector("#scheduleEmailHint"),
+	scheduleOnlyWithRows: document.querySelector("#scheduleOnlyWithRows"),
 	mailSettingsButton: document.querySelector("#mailSettingsButton"),
 	mailSettingsDialog: document.querySelector("#mailSettingsDialog"),
 	mailSettingsForm: document.querySelector("#mailSettingsForm"),

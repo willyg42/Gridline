@@ -435,7 +435,11 @@ func searchAndFilterLines(labels map[string]string, search string, filters []mod
 func calculatedColumnLines(columns []model.CalculatedColumnSpec) [][2]string {
 	lines := make([][2]string, 0, len(columns))
 	for _, column := range columns {
-		lines = append(lines, [2]string{"Calculated column " + column.Name, column.Expression})
+		formula := column.Expression
+		if column.FormulaLeftOut {
+			formula = "Formula left out: built from a restricted column"
+		}
+		lines = append(lines, [2]string{"Calculated column " + column.Name, formula})
 	}
 	return lines
 }

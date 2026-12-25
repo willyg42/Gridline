@@ -1422,6 +1422,16 @@ the owner and should be run on every release.
 3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
 4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
 
+## No value list for a comparison
+
+1. Open Query history, then open a number column's filter (its operator starts at Greater than) and type a number: no "List of values" run is added.
+2. Change the condition to Equals: one "List of values" run is added and suggestions appear.
+3. A date column with Before or Between adds none either.
+
+## A sorted file without subtotals keeps the groups' order
+
+1. Pivot Region then Status, Sum of Net sales, Subtotals off, sorted largest first: the regions are ranked by their totals on screen.
+2. Schedule it as Excel and Run now: the file lists the regions in the same order, not alphabetically, each region's statuses largest first.
 ## Highlight changes is not the F or U mark
 
 1. Show a value as % difference from another value, Higher is favourable, and set **Highlight changes of at least (%)** to 2.
@@ -1442,3 +1452,22 @@ the owner and should be run on every release.
 1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
+
+## Email only when there are rows
+
+1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Email only when there are rows** ticked.
+2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, only when there are rows*.
+3. Loosen the filter so it keeps a few restaurants and Run now: the message is sent and lists each kept row named by its region and restaurant (*West · R1186*).
+4. Under **Email…**, untick **Only when there are rows** and Save: the line no longer says so.
+
+## Two schedules asked to delete at once
+
+1. With two schedules, choose **Delete** on both, so each asks *Delete schedule / Keep*.
+2. Confirm the first: it goes, and the second still asks. **Keep** puts it back with focus on its Delete.
+3. On an emailed schedule, after Run now the line ends *emailed*, and *Emails …* names the people once.
+
+## A restricted column's formulas stay out of the file
+
+1. Add a calculated column `=IF([Net sales] > 1000, "High", "Low")`, then restrict Net sales.
+2. Export the view (or a pivot by the new column) as Excel: the Provenance sheet names the calculated column with *Formula left out: built from a restricted column*, and no formula mentions Net sales.
+3. Lift the restriction and export again: the formula is back.

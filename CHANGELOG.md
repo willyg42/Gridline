@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Email only when there are rows** on a schedule: an exceptions report writes its file every run but sends it only when it has data rows (not just totals); the run log says when it was held back. The message's list of the rows a Top N or value filter keeps now covers pivots of several row fields, each row named by all its fields (*West · R1186*).
 - A pivot cut off at its cell limit (R10000, R10001… by label) offers **Show the 100 largest** in its banner: one click ranks its rows by the first value, with a total of all rows. Row ranking also offers Top/Bottom 100.
 - Pivot **Layout › Sort as one list**: with Tabular row labels and Subtotals off, rows sorted by a value are ranked together across their groups (every region-month, worst first), on screen and in a scheduled file.
 - A chart marks a period the data covers only in part, such as the current month: its name gets an asterisk, its bar or point is drawn pale with a dashed outline, and a note under the chart says which days it covers, so a short month is not read as a drop.
@@ -434,6 +435,10 @@ tags.
 ### Fixed
 
 - A CSV of a pivot with a value shown as % of grand total, of its row or of its column writes each line's share, divided by the totals read first, instead of a blank column; only a pivot with too many totals to read still leaves it out. A scheduled email no longer gives the grand total of a share, which is always 100%.
+- A file's Provenance no longer prints the formula of a calculated column built from a restricted column (a pay band's `[NET_SALES]` cut-offs); it names the column with *Formula left out: built from a restricted column*.
+- A filter with a comparison (Greater than, Between, Before and the like) no longer reads a list of the column's values from Snowflake when it opens or as you type its bound; Equals and Is one of still suggest values. "1 values" now reads "1 value".
+- In Scheduled exports, confirming one schedule's delete no longer cancels another's pending Delete schedule / Keep, and the list refreshing no longer drops addresses being typed under **Email…**. A run emailed to the people its row already names says *emailed*, not their addresses again.
+- An Excel file of a pivot sorted by a value, with Subtotals off, lists its groups (regions, say) in the order on screen, ranked by their totals, instead of by name. Ranked by row totals, it also reads the total column it ranks by when that column is not written.
 - A sheet that shows a pivot no longer sorts the whole table for the rows hidden under it: they are read in the table's own order, and read again in the sheet's sort when the pivot is removed. Its footer says "Pivot not built" (or "Building the pivot…") rather than the page of rows it is not showing.
 - **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
 - Demo: a rare search or filter on the large demo table (one restaurant, say) pages through every matching row, as many as its count of matches, instead of stopping after the first window with "This is the last page".
