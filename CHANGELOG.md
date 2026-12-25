@@ -398,6 +398,9 @@ tags.
 
 ### Fixed
 
+- A scheduled file's email gives each total in the value's own number
+  format, as the file's cell reads: a total shown in millions reads
+  "$3,027,305.6M", not "$3,027,305,575,672.00".
 - Drilling into a pivot value on a sheet already filtered to it (Region
   West, say) shows "Region Equals West" once on the detail sheet, not twice.
 - A pivot always has an active cell when the keyboard is on it: after an

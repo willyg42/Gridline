@@ -384,6 +384,11 @@ func TestAHeadlineValueReadsAsItsColumn(t *testing.T) {
 		{model.ExportHeadline{Column: model.ExportColumn{Type: "number"}, Value: 999999.126}, "999,999.13"},
 		{model.ExportHeadline{Column: model.ExportColumn{Type: "number"}, Value: 12}, "12"},
 		{model.ExportHeadline{Column: model.ExportColumn{Type: "percent"}, Value: 1}, "100.0%"},
+		// A value's own format reads in the message as its cell does.
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "currency", Format: `"$"#,##0.0,,"M"_);("$"#,##0.0,,"M");"–"_)`}, Value: 3027305575672}, "$3,027,305.6M"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "number", Format: `"$"#,##0.00`}, Value: 14.613}, "$14.61"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "number", Format: `0.0%`}, Value: 0.05, Signed: true}, "+5.0%"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "currency", Format: "yyyy-mm-dd"}, Value: 7}, "$7.00"},
 	} {
 		if got := headlineValue(check.item); got != check.want {
 			t.Errorf("%+v: %s, want %s", check.item, got, check.want)
