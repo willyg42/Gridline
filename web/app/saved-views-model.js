@@ -1,5 +1,5 @@
-// Named views of a table: a saved sort, filters, search and unique-rows
-// setting, kept with the table in the workbook, to switch between on one
+// Named views of a table: a saved sort, filters, search, unique-rows setting
+// and hidden columns, kept with the table in the workbook, to switch between on one
 // worksheet instead of keeping a worksheet for each. A view is
 // { id, name, definition }, the definition as query-history.js keeps it.
 // Pure functions over plain data.
@@ -19,12 +19,31 @@ export function viewDefinition(source) {
 		searchColumns: Array.isArray(from.searchColumns) ? copy(from.searchColumns) : [],
 		filters: Array.isArray(from.filters) ? copy(from.filters) : [],
 		unique: from.unique === true,
+		// The columns it hides, as a custom view keeps them; null for a view
+		// saved before views kept columns, which leaves them as they are.
+		hidden: Array.isArray(from.hidden) ? [...new Set(from.hidden.filter((key) => typeof key === "string"))].sort() : null,
 	};
 }
 
-// sameDefinition says whether two definitions show the same rows in the same order.
+// sameDefinition says whether two definitions show the same rows in the same
+// order, and hide the same columns where both say which.
 export function sameDefinition(a, b) {
-	return JSON.stringify(viewDefinition(a)) === JSON.stringify(viewDefinition(b));
+	const left = viewDefinition(a);
+	const right = viewDefinition(b);
+	if (left.hidden === null || right.hidden === null) left.hidden = right.hidden = null;
+	return JSON.stringify(left) === JSON.stringify(right);
+}
+
+// columnsToChange are the columns to show and to hide to put a view's hidden
+// columns on screen, among the table's columns (`known`). A view that keeps
+// no columns changes none.
+export function columnsToChange(definition, hiddenNow, known) {
+	const wanted = viewDefinition(definition).hidden;
+	if (!wanted) return { show: [], hide: [] };
+	const keys = new Set(known);
+	const now = new Set(hiddenNow || []);
+	const target = new Set(wanted.filter((key) => keys.has(key)));
+	return { show: [...now].filter((key) => !target.has(key)), hide: [...target].filter((key) => !now.has(key)) };
 }
 
 // normalizeSavedViews keeps well-formed views, each name once, up to the limit.
@@ -83,5 +102,6 @@ export function viewSummary(definition, columnLabel = (key) => key) {
 	if (view.search) parts.push(`search “${view.search}”`);
 	if (view.sort) parts.push(`sorted by ${columnLabel(view.sort)}${view.direction === "desc" ? " (descending)" : ""}`);
 	if (view.unique) parts.push("unique rows");
+	if (view.hidden?.length) parts.push(view.hidden.length === 1 ? "1 hidden column" : `${view.hidden.length} hidden columns`);
 	return parts.length ? parts.join(" · ") : "all rows";
 }

@@ -44,8 +44,10 @@ the source table.
   `22` means 22%. A chip shows an amount as its column does (*Net sales Greater
   than $35,000*, *Labor % Less than 22%*), and text that isn't a number is
   refused with a note.
-- **Views** keeps the sort, filters, search and unique rows on screen under a
-  name, so one worksheet can hold several ways of looking at its table
+- **Views** keeps the sort, filters, search, unique rows and hidden columns
+  on screen under a name (choosing a view hides its columns again, so a
+  *No pay* view leaves pay out of sight however it was shown since; a view
+  saved before views kept columns leaves them as they are), so one worksheet can hold several ways of looking at its table
   (*Southeast DM*, *Over 30% labor*, *Last week*). **Save current view…** names
   it; choosing a view from the menu reads its rows, as any sort or filter
   change does, and Ctrl+Z goes back. The button shows the view on screen (a
