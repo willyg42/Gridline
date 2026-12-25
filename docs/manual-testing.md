@@ -1426,6 +1426,16 @@ the owner and should be run on every release.
 1. Open Query history, then open a number column's filter (its operator starts at Greater than) and type a number: no "List of values" run is added.
 2. Change the condition to Equals: one "List of values" run is added and suggestions appear.
 3. A date column with Before or Between adds none either.
+
+## A sorted file without subtotals keeps the groups' order
+
+1. Pivot Region then Status, Sum of Net sales, Subtotals off, sorted largest first: the regions are ranked by their totals on screen.
+2. Schedule it as Excel and Run now: the file lists the regions in the same order, not alphabetically, each region's statuses largest first.
+## Highlight changes is not the F or U mark
+
+1. Show a value as % difference from another value, Higher is favourable, and set **Highlight changes of at least (%)** to 2.
+2. A change of 5% is bold with a bar; its tooltip says it is at or over the 2% highlight. A change of -0.1% still reads U, and its tooltip says it is under the 2% highlight.
+3. Set **On plan within (±%)** to 2: the -0.1% change loses its U.
 ## A pivot sheet does not sort the rows it hides
 
 1. Sort a sheet by Net sales, largest first, and build a pivot on it. Reload the page and open that sheet: Query history lists the rows read without "Sorted by".
@@ -1441,3 +1451,9 @@ the owner and should be run on every release.
 1. Pivot Restaurant with Sum of Net sales on the large demo table: it stops at the cell limit (R10000, R10001…) and the banner shows **Show the 100 largest**.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Row ranking shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
+
+## Two schedules asked to delete at once
+
+1. With two schedules, choose **Delete** on both, so each asks *Delete schedule / Keep*.
+2. Confirm the first: it goes, and the second still asks. **Keep** puts it back with focus on its Delete.
+3. On an emailed schedule, after Run now the line ends *emailed*, and *Emails …* names the people once.

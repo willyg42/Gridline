@@ -385,16 +385,50 @@ func (app application) readLevel(ctx context.Context, provider any, ticket model
 	return read, notes, stream.QueryID(), true, nil
 }
 
+// levelKey names one level of a laid-out pivot: its first `rows` row fields,
+// across the column fields or not (their totals).
+type levelKey struct {
+	rows    int
+	columns bool
+}
+
+// wantedLevels is the levels a laid-out pivot reads, its rows first: the
+// lines it writes, and the totals it ranks them by.
+func wantedLevels(rowCount int, hasColumns bool, layout model.PivotExportLayout) []levelKey {
+	wanted := []levelKey{{rowCount, hasColumns}}
+	// Rows sorted by a value are ranked within their groups, and the groups
+	// by their own totals, as on screen: those totals are read even when the
+	// subtotal lines are not written. As one list the groups are not ranked.
+	rankGroups := layout.Order != nil && !(layout.Flat && layout.HideSubtotals)
+	// Ranked by their totals across the columns, rows need the total column
+	// even when it is not written.
+	totals := hasColumns && (!layout.HideGrandTotalColumn || (layout.Order != nil && len(layout.Order.Column) == 0))
+	if !layout.HideSubtotals || rankGroups {
+		for depth := 1; depth < rowCount; depth++ {
+			wanted = append(wanted, levelKey{depth, hasColumns})
+			if totals {
+				wanted = append(wanted, levelKey{depth, false})
+			}
+		}
+	}
+	if totals {
+		wanted = append(wanted, levelKey{rowCount, false})
+	}
+	if !layout.HideGrandTotalRow && rowCount > 0 {
+		wanted = append(wanted, levelKey{0, hasColumns})
+		if hasColumns && !layout.HideGrandTotalColumn {
+			wanted = append(wanted, levelKey{0, false})
+		}
+	}
+	return wanted
+}
+
 // layOutPivot builds the laid-out sheet, or gives nil when the pivot is too
 // large to lay out.
 func (app application) layOutPivot(ctx context.Context, provider any, ticket model.ExportTicket) (model.ExportStream, [][2]string, error) {
 	rowFields, columnFields := ticket.Pivot.Rows, ticket.Pivot.Columns
 	layout := ticket.PivotOptions.Layout
 	hasColumns := len(columnFields) > 0
-	type levelKey struct {
-		rows    int
-		columns bool
-	}
 	levels := map[levelKey]*pivotLines{}
 	var notes [][2]string
 	var queryID string
@@ -409,24 +443,7 @@ func (app application) layOutPivot(ctx context.Context, provider any, ticket mod
 		}
 		return true, nil
 	}
-	wanted := []levelKey{{len(rowFields), hasColumns}}
-	if !layout.HideSubtotals {
-		for depth := 1; depth < len(rowFields); depth++ {
-			wanted = append(wanted, levelKey{depth, hasColumns})
-			if hasColumns && !layout.HideGrandTotalColumn {
-				wanted = append(wanted, levelKey{depth, false})
-			}
-		}
-	}
-	if hasColumns && !layout.HideGrandTotalColumn {
-		wanted = append(wanted, levelKey{len(rowFields), false})
-	}
-	if !layout.HideGrandTotalRow && len(rowFields) > 0 {
-		wanted = append(wanted, levelKey{0, hasColumns})
-		if hasColumns && !layout.HideGrandTotalColumn {
-			wanted = append(wanted, levelKey{0, false})
-		}
-	}
+	wanted := wantedLevels(len(rowFields), hasColumns, layout)
 	for _, level := range wanted {
 		if ok, err := read(level.rows, level.columns); err != nil || !ok {
 			return nil, nil, err
