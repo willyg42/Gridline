@@ -398,6 +398,9 @@ tags.
 
 ### Fixed
 
+- A pivot with one value heads its columns by their labels alone
+  ("Central", not "Central · Revenue" over every column); the value's name
+  stays on the total column and in each heading's tooltip.
 - Focused text fields (the formula bar, filter, search and dialog fields)
   show the same clear 2px ring as buttons, not only a faint glow, and a
   focused chart point grows.
