@@ -74,6 +74,13 @@ export function firstFilterOperator(columnType) {
 // the warehouse from its current date; they take no value. Weeks start on Monday.
 export const relativeDateOperators = ["today", "yesterday", "this_week", "last_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "year_to_date"];
 
+// suggestsValues is whether the value box offers the column's own values:
+// for an exact match or a pick of values, not for a comparison or a range,
+// whose bound is typed. A list of a number column's values costs a query and
+// rarely holds the bound wanted.
+const comparisons = new Set(["greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal", "between", "not_between", "after", "on_or_after", "before", "on_or_before"]);
+export const suggestsValues = (operator) => !comparisons.has(operator);
+
 export function filterNeedsValue(operator) {
 	return !["is_blank", "is_not_blank", ...relativeDateOperators].includes(operator);
 }

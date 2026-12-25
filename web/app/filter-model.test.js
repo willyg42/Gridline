@@ -224,3 +224,9 @@ test("a relative date chip says which dates it covers today", () => {
 	assert.equal(describeFilter({ column: "d", operator: "last_month" }, column, new Date(2026, 0, 15)), "Business date Last month (Dec 1 – Dec 31, 2025)");
 	assert.equal(describeFilter({ column: "d", operator: "last_year" }, column, today), "Business date Last year (Jan 1 – Dec 31, 2025)");
 });
+
+test("a comparison's bound is typed, without a list of the column's values", async () => {
+	const { suggestsValues } = await import("./filter-model.js");
+	for (const operator of ["greater_than", "less_than_or_equal", "between", "not_between", "after", "on_or_before"]) assert.equal(suggestsValues(operator), false, operator);
+	for (const operator of ["equals", "not_equals", "in_list", "contains", "starts_with"]) assert.equal(suggestsValues(operator), true, operator);
+});

@@ -427,6 +427,7 @@ tags.
 
 ### Fixed
 
+- A filter with a comparison (Greater than, Between, Before and the like) no longer reads a list of the column's values from Snowflake when it opens or as you type its bound; Equals and Is one of still suggest values. "1 values" now reads "1 value".
 - A restricted column is restricted on every sheet of the same table, not only the sheet it was restricted on: a new sheet of that table no longer offers it, or shows its sample values, and lifting it on one sheet lifts it on all.
 - The keyboard no longer drops to the page after deleting a schedule (it goes to the next schedule, or to the new schedule's name when none are left), after removing the email settings (it goes to Mail server), or after closing Scheduled exports opened from the File menu (it goes back to File).
 - Search no longer matches a restricted column. Once a column is restricted, the search names the columns it covers (the first text columns, without the restricted ones) instead of leaving it to the table's own search, which may cover every column; this also holds for a sheet saved before, after Reset, and with every column unticked.

@@ -13,7 +13,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
-	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
+	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
@@ -304,6 +304,8 @@ function renderFilterChips() {
 	});
 }
 
+const valuesText = (count) => `${number.format(count)} ${count === 1 ? "value" : "values"}`;
+
 function scheduleDistinctFilterValues() {
 	clearTimeout(state.distinctValueTimer);
 	state.distinctValueTimer = setTimeout(loadDistinctFilterValues, 180);
@@ -313,6 +315,14 @@ function scheduleDistinctFilterValues() {
 // dataset, narrowed by the text typed so far and by the other active filters.
 async function loadDistinctFilterValues() {
 	if (elements.filterPanel.hidden || !elements.filterColumn.value || !filterNeedsValue(elements.filterOperator.value)) return;
+	// A comparison's bound is typed: no list of values is read for it.
+	if (!suggestsValues(elements.filterOperator.value)) {
+		state.distinctValueController?.abort();
+		state.distinctValueController = null;
+		elements.filterValueSuggestions.replaceChildren();
+		elements.filterValueStatus.textContent = "";
+		return;
+	}
 	// The count of a unique-rows view has no stored values to suggest.
 	if (elements.filterColumn.value === uniqueRowsColumn) {
 		elements.filterValueStatus.textContent = "Type a number of rows";
@@ -356,7 +366,7 @@ async function loadDistinctFilterValues() {
 		if (controller.signal.aborted) return;
 		if (picking()) {
 			renderValueList(result.values || [], chosenColumn()?.type, search);
-			elements.filterValueStatus.textContent = result.truncated ? `${number.format(result.values.length)} most common values · search for others` : `${number.format(result.values?.length || 0)} values`;
+			elements.filterValueStatus.textContent = result.truncated ? `${number.format(result.values.length)} most common values · search for others` : valuesText(result.values?.length || 0);
 			return;
 		}
 		elements.filterValueSuggestions.replaceChildren();
@@ -366,7 +376,7 @@ async function loadDistinctFilterValues() {
 			option.label = `${number.format(item.count)} rows`;
 			elements.filterValueSuggestions.append(option);
 		}
-		elements.filterValueStatus.textContent = `${number.format(result.values?.length || 0)} values${result.truncated ? " · refine your search" : ""}`;
+		elements.filterValueStatus.textContent = `${valuesText(result.values?.length || 0)}${result.truncated ? " · refine your search" : ""}`;
 	} catch (error) {
 		if (error.name !== "AbortError") elements.filterValueStatus.textContent = error.message;
 	} finally {
