@@ -290,7 +290,7 @@ export async function run(page, baseUrl) {
 		assert(/It runs on DEMO_WH \(X-Small, 1 credit an hour while it runs\)/.test(asked.text) && asked.all === false, `the question names the warehouse and its rate, and asks only for this read: ${JSON.stringify(asked)}`);
 		await page.eval("$('scanDialog').querySelector('button[value=cancel]').click(); true");
 		await page.until("cellText(2, 1) === '#BLOCKED!'", "a declined read to say so in the cell");
-		assert(/Type the formula in again/.test(await page.eval("cell(2, 1).title")), "the cell says how to be asked again");
+		assert(/press F2 then Enter/.test(await page.eval("cell(2, 1).title")), "the cell says how to be asked again");
 		// Typing it in again asks again.
 		await typeFormula(2, 1, "=SUM(F:F)");
 		await page.eval("pressKey('Enter'); true");
