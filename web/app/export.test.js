@@ -76,6 +76,7 @@ test("an Excel file of a pivot draws the chart shown with it, by the value's col
 	assert.deepEqual(exportChart({ type: "line", title: " Sales by month ", measureIndex: 1 }, [0, 2]), { type: "line", value: 2, title: "Sales by month" });
 	assert.deepEqual(exportChart({ type: "bar", title: "", measureIndex: 0 }, [0]), { type: "bar", value: 0 });
 	assert.deepEqual(exportChart({ type: "line", area: true, measureIndex: 0 }, [0]), { type: "line", area: true, value: 0 }, "an area chart is a filled line chart in the file too");
+	assert.deepEqual(exportChart({ type: "bar", measureIndex: 0, xTitle: " Month ", yTitle: "" }, [0]), { type: "bar", xTitle: "Month", value: 0 }, "axis titles go with the chart");
 	assert.equal(exportChart({ type: "scatter", measureIndex: 0 }, [0]), null, "a scatter stays on screen");
 	assert.equal(exportChart({ type: "bar", measureIndex: 1 }, [0, -1]), null, "a value the file does not write");
 	assert.equal(exportChart(null, [0]), null);

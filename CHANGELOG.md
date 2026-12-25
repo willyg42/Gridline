@@ -8,6 +8,9 @@ tags.
 ### Added
 
 - **Show values as** › **Rank largest to smallest, across all groups** (and smallest to largest) ranks each pivot row among every row at its level, not only within its group.
+- **LOOKUP** matches on up to four key columns: after the return column, a value and key column for each further key, such as location, item and week. The keys together must be unique in the lookup table.
+- **Enlarge** (⤢) on a chart card shows the chart as large as the window; Escape returns to the workbook.
+- **Axis titles** for bar, stacked bar, line, area and waterfall charts, on screen, in copied pictures and in Excel files.
 - A scheduled email of a pivot cut by a Top N or value filter, with one row field and no column fields, lists the rows it shows and their values in the message (up to 25, then how many more are in the file).
 - **Point mode for formulas.** While a formula is typed, after `=`, an
   operator, `(` or a comma, the arrow keys pick a cell and write its reference
@@ -422,6 +425,8 @@ tags.
 
 ### Fixed
 
+- On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
+- The values a filter offers for a column are read once and reused: opening the menu again, sorting, or typing a longer search within a complete list runs no further warehouse query, and opening the filter no longer asks for the same values twice. Refresh reads them again.
 - Updating a pivot on a very large table after the first time says it reads the whole table, as agreed for the tab, instead of running without a word, so each Update tells a screen reader what it does.
 - The chart dialog's secondary-axis box sits beside its words instead of above them.
 - The page's heading is named after the open table, so a screen reader's

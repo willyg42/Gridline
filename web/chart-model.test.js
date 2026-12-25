@@ -287,6 +287,16 @@ test("a bar or line chart keeps vertical axis bounds; a pair with no room betwee
 	function pick(config) { return Object.fromEntries(Object.entries(config).filter(([key]) => key === "axisMin" || key === "axisMax")); }
 });
 
+test("axis titles are kept, trimmed, on charts with axes", () => {
+	const { normalizeChartConfig } = require("./chart-model.js");
+	const config = normalizeChartConfig({ type: "bar", xTitle: "  Month\n", yTitle: "x".repeat(80) });
+	assert.equal(config.xTitle, "Month");
+	assert.equal(config.yTitle.length, 60);
+	assert.equal(normalizeChartConfig({ type: "waterfall", yTitle: "Change" }).yTitle, "Change");
+	assert.equal(normalizeChartConfig({ type: "pie", xTitle: "Region" }).xTitle, undefined, "a pie has no axes");
+	assert.equal(normalizeChartConfig({ type: "line", xTitle: "   " }).xTitle, undefined);
+});
+
 test("only a line chart can be filled as an area", () => {
 	const { normalizeChartConfig } = require("./chart-model.js");
 	assert.equal(normalizeChartConfig({ type: "line", area: true }).area, true);

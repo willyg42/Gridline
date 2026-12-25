@@ -550,6 +550,13 @@
 		<div class="value-dialog-actions"><button class="button primary" id="pivotValueDone" type="submit">Done</button></div>
 	  </form>
 	</dialog>
+	<dialog class="chart-enlarge-dialog" id="chartEnlargeDialog" aria-labelledby="chartEnlargeTitle">
+	  <header class="chart-enlarge-header">
+		<h2 id="chartEnlargeTitle">Chart</h2>
+		<button class="button" id="chartEnlargeClose" type="button">Close</button>
+	  </header>
+	  <div class="chart-enlarge-body chart-card-body"></div>
+	</dialog>
 	<dialog class="value-dialog" id="scanDialog" aria-labelledby="scanDialogTitle">
 	  <form method="dialog" class="value-dialog-body">
 		<h2 id="scanDialogTitle">Read the whole table?</h2>
@@ -639,6 +646,11 @@
 		  <legend>Vertical axis</legend>
 		  <label>Minimum <input id="chartAxisMin" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
 		  <label>Maximum <input id="chartAxisMax" type="text" inputmode="decimal" autocomplete="off" placeholder="Auto"></label>
+		</fieldset>
+		<fieldset class="chart-axis-bounds" id="chartAxisTitles">
+		  <legend>Axis titles</legend>
+		  <label>Horizontal <input id="chartXTitle" type="text" maxlength="60" autocomplete="off" placeholder="None"></label>
+		  <label>Vertical <input id="chartYTitle" type="text" maxlength="60" autocomplete="off" placeholder="None"></label>
 		</fieldset>
 		<p class="chart-dialog-note">Charts stay linked to this pivot and refresh with its filters, ranking rules, and source data. A line draws up to 400 points, a bar or stacked bar 100 categories, and other charts 30, with up to 8 series. The chart below the pivot shows your changes as you make them.</p>
 		<div class="chart-dialog-actions">

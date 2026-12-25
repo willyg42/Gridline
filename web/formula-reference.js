@@ -89,7 +89,7 @@
 		TODAY: "Today's date as year-month-day: the computer's in a cell, the warehouse session's in a column. It moves on as the days pass.",
 		NETWORKDAYS: "Saturdays and Sundays are not counted, and neither are the holidays, a range of dates, in a cell. A calculated column takes no holidays. Negative when the end is first.",
 		SUBSTITUTE: "Replaces every occurrence and respects case. An empty text to find changes nothing.",
-		LOOKUP: "Needs the warehouse: a cell shows #LOOKUP!. An exact match on a unique key; no match is blank. The lookup table is read as it is now, not as of a pinned time.",
+		LOOKUP: "Needs the warehouse: a cell shows #LOOKUP!. An exact match on a unique key, of up to four columns; no match is blank. The lookup table is read as it is now, not as of a pinned time.",
 	};
 
 	// where says in plain words where a function can be used, from the modes it is offered in.

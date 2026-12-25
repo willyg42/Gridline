@@ -711,6 +711,10 @@ starts it again.
   is refused with an example rather than risk returning the wrong row. Matching is
   exact (case and spaces count), a key with no match gives a blank, and the lookup
   table is read as it is now even when the worksheet is pinned to an earlier time.
+  A table keyed by more than one column takes a value and key column for each
+  further key, up to four keys:
+  `=LOOKUP([Location], "PLAN.SUPPLY.FORECAST", "LOCATION", "UNITS", [Item], "ITEM", [Week], "WEEK")`.
+  Every key must match, and the key columns together must be unique.
   A lookup table is meant to be a reference table of up to ten million rows. Lookups
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
 - **Time calculations.** With a date field grouped by day, week, month, quarter,
@@ -976,6 +980,14 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+**Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
+read its labels or show it in a meeting. Clicking a value there opens its rows
+as from the card; Escape or **Close** returns to the workbook.
+**Axis titles** name a bar, stacked bar, line, area or waterfall chart's
+axes: type a horizontal title (under the categories) or a vertical one (beside
+the values) in the chart's settings, up to 60 characters each. They are saved
+with the chart and drawn in an Excel file's chart and a copied picture.
 
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis

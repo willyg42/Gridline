@@ -1320,6 +1320,10 @@ the owner and should be run on every release.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
 
+## A pivot's Query time
+
+1. Open a pivot sheet and note the header's **Query time**; its tooltip says how many queries ran.
+2. Open the Pivot panel and choose **Update** without changes. Parts reused from the cache are not added: the time falls (in the demo, from 168 ms to 84 ms) and the tooltip says how many were reused. Query history shows the same time for that run.
 ## The rows a filtered pivot shows, in its email
 
 1. Build a pivot of Region with a value filter (for example Sum of Net sales less than an amount that keeps two or three regions), and schedule it with an email to an address at example.com through a local test mail server.
@@ -1350,3 +1354,24 @@ the owner and should be run on every release.
 
 1. Build a pivot of Region then Restaurant with Sum of Net sales, and show it as **Rank largest to smallest**: restaurants are ranked 1, 2, 3… within each region.
 2. Change it to **Rank largest to smallest, across all groups**: each restaurant's rank is now its place among every restaurant shown, and the regions are still ranked among themselves.
+## Filter values without repeated queries
+
+1. On a table, open **Filter** on Region and wait for its values; Query history shows one *List of values*.
+2. Close and open it again, or sort the grid and open it: no new *List of values* runs.
+3. Type part of a value: the list narrows with no new query while the first list was complete (it does not say *most common values*).
+4. Choose **Refresh**, then open the filter: the values are read again, once.
+## A lookup on several keys (Snowflake)
+
+1. On a table with location and item columns, add a calculated column `=LOOKUP([Location], "DB.SCHEMA.FORECAST", "LOCATION", "UNITS", [Item], "ITEM")` against a reference table keyed by both. Each row shows the units of its location and item; a pair with no match is blank.
+2. Point it at a table where one location and item pair repeats: the column is refused, naming both key columns and an example pair.
+3. Give a value without its key column (five arguments): the usage message says what LOOKUP expects.
+## Enlarging a chart
+
+1. On a pivot with a chart, choose ⤢ on the chart's card. The chart fills the window over a dimmed workbook, with its title and **Close** focused.
+2. Press Escape: the dialog closes and focus is back on ⤢.
+3. Enlarge it again and click a bar: the value's rows open on a new sheet and the dialog closes. Delete that sheet.
+## Axis titles
+
+1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.

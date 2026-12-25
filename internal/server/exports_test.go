@@ -694,6 +694,30 @@ func TestAnAreaChartIsDrawnAsAreasWithItsTargetAsALine(t *testing.T) {
 	}
 }
 
+func TestAChartsAxisTitlesAreWrittenOnItsAxes(t *testing.T) {
+	stream := &model.SliceExportStream{
+		Header: []model.ExportColumn{{Header: "Month", Type: "text"}, {Header: "Sales", Type: "currency"}},
+		Rows:   [][]any{{"Jan", 1.5}, {"Feb", 2.5}},
+		Chart:  &model.ExportChart{Type: "bar", Series: []model.ExportChartSeries{{Name: "Sales", Column: 1}}, XTitle: "Month", YTitle: "Net sales & tax"},
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, stream, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	category, value := chart[strings.Index(chart, "<c:catAx>"):strings.Index(chart, "</c:catAx>")], chart[strings.Index(chart, "<c:valAx>"):strings.Index(chart, "</c:valAx>")]
+	if !strings.Contains(category, `<c:axPos val="b"/><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>Month</a:t>`) {
+		t.Errorf("the category axis is titled, after its position:\n%s", category)
+	}
+	if !strings.Contains(value, `<c:majorGridlines/><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>Net sales &amp; tax</a:t>`) {
+		t.Errorf("the value axis is titled, after its gridlines:\n%s", value)
+	}
+}
+
 func TestAnAreaChartIsNamedAndOnlyALineChartIsAnArea(t *testing.T) {
 	if name := (model.PivotExportChart{Type: "line", Area: true}).Name(); name != "Area" {
 		t.Errorf("an area chart is named Area: %q", name)
