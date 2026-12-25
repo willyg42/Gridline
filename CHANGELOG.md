@@ -398,6 +398,9 @@ tags.
 
 ### Fixed
 
+- A calculated cell whose row has a value typed over one of its inputs is
+  marked with an amber edge, and its tooltip says it was worked out from
+  Snowflake's value, not the typed one.
 - Drilling into a pivot value on a sheet already filtered to it (Region
   West, say) shows "Region Equals West" once on the detail sheet, not twice.
 - A pivot always has an active cell when the keyboard is on it: after an
