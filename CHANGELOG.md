@@ -369,6 +369,12 @@ tags.
 
 ### Fixed
 
+- Screen readers no longer read the toolbar's symbols as part of names
+  ("▤ Columns" is "Columns"); the search fields are named for what they
+  search, not "⌕"; Refresh and Add worksheet have names; Columns and Pivot
+  say whether their panel is open; the current worksheet tab is marked as
+  current. The source-picker and pivot search fields show a focus ring, and
+  placeholder text keeps text contrast.
 - The demo's Sales targets table can be exported and scheduled: its rows
   are written with the view's columns, filters and sort, so a view of it
   with a hidden column can be checked in the file. What the demo still

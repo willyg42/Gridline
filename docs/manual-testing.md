@@ -1268,3 +1268,13 @@ the owner and should be run on every release.
   Snowflake values: 1 typed value on this sheet not included · …", and the
   column statistics status ends with the same note. Clear the typed value:
   the note goes.
+
+## Names and states for assistive technology
+
+- With a screen reader (or the browser's accessibility tree): the toolbar
+  reads Columns, Filter, Views, Pivot, Chart and SQL without symbols; the
+  search fields read "Search rows", "Search fields", "Search columns",
+  "Search tables and views"; Refresh and Add worksheet are named. Columns
+  and Pivot report expanded or collapsed as their panel opens and closes,
+  and the active worksheet tab is "current". Tab into the source picker's
+  and the pivot panel's search fields: each shows a focus ring.
