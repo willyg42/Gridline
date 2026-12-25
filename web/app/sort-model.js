@@ -56,6 +56,8 @@ export function sortChips(view, labelFor) {
 		column: key.column,
 		direction: key.direction,
 		text: `${keys.length > 1 ? `${index + 1}. ` : ""}${labelFor(key.column)} ${key.direction === "desc" ? "↓" : "↑"}`,
+		// The chip as it is read aloud: the arrow in words.
+		spoken: `${keys.length > 1 ? `${index + 1}. ` : ""}${labelFor(key.column)}, ${key.direction === "desc" ? "descending" : "ascending"}`,
 		title: `Sorted ${key.direction === "desc" ? "descending" : "ascending"}${index ? `, after ${index === 1 ? "the first key" : `${index} keys`}` : ""}. Click to reverse.`,
 	}));
 }

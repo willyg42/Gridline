@@ -12,6 +12,7 @@ test("one sort key is a plain chip, several are numbered", () => {
 	const two = sortChips({ sort: "region", direction: "asc", thenBy: [{ column: "sales", direction: "desc" }] }, label);
 	assert.deepEqual(two.map((chip) => chip.text), ["1. Region ↑", "2. Net sales ↓"]);
 	assert.match(two[1].title, /descending, after the first key/);
+	assert.deepEqual(two.map((chip) => chip.spoken), ["1. Region, ascending", "2. Net sales, descending"], "the arrows read as words");
 });
 
 test("hidden columns are found before the shown column that follows them, and at the end", () => {
