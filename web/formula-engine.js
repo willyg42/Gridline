@@ -50,7 +50,8 @@
 				index += columnsMatch[0].length;
 				continue;
 			}
-			const identifierMatch = remaining.match(/^[A-Za-z_][A-Za-z0-9_]*/);
+			// A dotted function name (RANK.EQ) is one word only before its bracket.
+			const identifierMatch = remaining.match(/^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9]+)+(?=\s*\()/) || remaining.match(/^[A-Za-z_][A-Za-z0-9_]*/);
 			if (identifierMatch) {
 				tokens.push({ type: "identifier", value: identifierMatch[0] });
 				index += identifierMatch[0].length;
@@ -500,7 +501,80 @@ function formatISODate(year, month, day) {
 		return weeks * 5 + Math.min(days - weeks * 7, 5);
 	}
 
+	// The dotted names spreadsheets also accept for the same functions.
+	const functionAliases = { "RANK.EQ": "RANK", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "PERCENTRANK.INC": "PERCENTRANK" };
+
+	// sortedNumbers is the numbers of a range, smallest first; none is #NUM!.
+	function sortedNumbers(values) {
+		const numbers = numbersOf([values]).sort((a, b) => a - b);
+		if (!numbers.length) throw new Error("#NUM!");
+		return numbers;
+	}
+
+	// percentileOf interpolates between the two nearest values, as PERCENTILE.INC does.
+	function percentileOf(numbers, fraction) {
+		if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) throw new Error("#NUM!");
+		const at = (numbers.length - 1) * fraction;
+		const below = Math.floor(at);
+		return below + 1 < numbers.length ? numbers[below] + (at - below) * (numbers[below + 1] - numbers[below]) : numbers[below];
+	}
+
+	// rankingFunction is RANK, LARGE, SMALL, PERCENTILE, QUARTILE and
+	// PERCENTRANK over a range of cells, or undefined for another name.
+	function rankingFunction(name, args) {
+		if (name === "RANK") {
+			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
+			const value = toNumber(args[0]);
+			const numbers = numbersOf([args[1]]);
+			if (!numbers.includes(value)) throw new Error("#N/A");
+			const ascending = args.length === 3 && toNumber(args[2]) !== 0;
+			return 1 + numbers.filter((number) => (ascending ? number < value : number > value)).length;
+		}
+		if (name === "LARGE" || name === "SMALL") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			const numbers = sortedNumbers(args[0]);
+			const k = Math.ceil(toNumber(args[1]));
+			if (!Number.isFinite(k) || k < 1 || k > numbers.length) throw new Error("#NUM!");
+			return name === "SMALL" ? numbers[k - 1] : numbers[numbers.length - k];
+		}
+		if (name === "PERCENTILE") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			return percentileOf(sortedNumbers(args[0]), toNumber(args[1]));
+		}
+		if (name === "QUARTILE") {
+			if (args.length !== 2) throw new Error("#FORMULA!");
+			const quart = Math.trunc(toNumber(args[1]));
+			if (!(quart >= 0 && quart <= 4)) throw new Error("#NUM!");
+			return percentileOf(sortedNumbers(args[0]), quart / 4);
+		}
+		if (name === "PERCENTRANK") {
+			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
+			const numbers = sortedNumbers(args[0]);
+			const value = toNumber(args[1]);
+			const digits = args.length === 3 ? Math.trunc(toNumber(args[2])) : 3;
+			if (!(digits >= 1)) throw new Error("#NUM!");
+			if (!Number.isFinite(value) || value < numbers[0] || value > numbers.at(-1)) throw new Error("#N/A");
+			if (numbers.length === 1) return 1;
+			const below = (number) => numbers.filter((other) => other < number).length;
+			let rank;
+			if (numbers.includes(value)) rank = below(value) / (numbers.length - 1);
+			else {
+				const upper = numbers.find((number) => number > value);
+				const lower = numbers.filter((number) => number < value).at(-1);
+				const lowerRank = below(lower) / (numbers.length - 1);
+				const upperRank = below(upper) / (numbers.length - 1);
+				rank = lowerRank + ((value - lower) / (upper - lower)) * (upperRank - lowerRank);
+			}
+			// Cut, not rounded, to the digits asked for, as a spreadsheet does.
+			const scale = 10 ** digits;
+			return Math.floor(rank * scale + 1e-9) / scale;
+		}
+		return undefined;
+	}
+
 	function formulaFunction(name, args) {
+		const ranked = rankingFunction(name, args);
+		if (ranked !== undefined) return ranked;
 		if (name === "TODAY") {
 			if (args.length) throw new Error("#FORMULA!");
 			const now = new Date();
@@ -1011,7 +1085,8 @@ function formatISODate(year, month, day) {
 				return value;
 			};
 			const parseFunction = () => {
-				const name = consume("identifier").value.toUpperCase();
+				const typedName = consume("identifier").value.toUpperCase();
+				const name = functionAliases[typedName] || typedName;
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
 				if (name === "GETPIVOTDATA") return parsePivotData();

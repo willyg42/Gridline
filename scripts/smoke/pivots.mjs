@@ -938,9 +938,11 @@ export async function run(page, baseUrl) {
 		// Resizing the grid redraws its scrollbar, but leaves the pivot's own footer.
 		await page.eval("(async () => { const frame = $('connectedTableFrame'); frame.style.marginRight = (parseFloat(getComputedStyle(frame).marginRight) + 80) + 'px'; await wait(150); return true; })()");
 		await page.until("(() => { const ok = /pivot cells?/.test($('visibleRows').textContent); $('connectedTableFrame').style.marginRight = ''; return ok; })()", `the pivot's footer after a resize, not ${await page.eval("$('visibleRows').textContent")}`);
-		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotPanel').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the panel does not cover the pivot");
+		// The grid settles beside the panel once its resize is redrawn.
+		const besidePanel = (id) => `(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('${id}').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()`;
+		await page.until(besidePanel("pivotPanel"), "the panel beside the pivot, not over it");
 		await page.eval("(() => { const button = $('pivotMeasures').querySelector('.pivot-measure-settings'); button.focus(); button.click(); return true; })()");
-		assert(await page.eval("$('pivotValueDialog').open && !$('pivotPanel').hidden && (() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotValueDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "value settings take the panel's place");
+		await page.until(`$('pivotValueDialog').open && !$('pivotPanel').hidden && ${besidePanel("pivotValueDialog")}`, "value settings in the panel's place");
 		// A scroll while the pivot is worked out again must not draw the data rows over it.
 		assert(await page.eval("(async () => { const { state } = await import('/app/state.js'); const result = state.pivotResult; state.pivotResult = null; $('gridWrap').dispatchEvent(new Event('scroll')); await wait(80); const kept = Boolean(document.querySelector('#gridBody .pivot-total-row')); state.pivotResult = result; return kept; })()"), "the last pivot stays on screen while the next one is worked out");
 		await page.eval("$('pivotValueShowAs').value = 'percentOfGrand'; fire($('pivotValueShowAs'), 'change'); true");

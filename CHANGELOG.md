@@ -11,6 +11,14 @@ tags.
   operator, `(` or a comma, the arrow keys pick a cell and write its reference
   (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
   The cells are outlined and a screen reader hears "Pointing at B2:B5".
+- A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.
+- **Ranking functions in cells:** `RANK` (and `RANK.EQ`), `LARGE`, `SMALL`,
+  `PERCENTILE` (and `.INC`), `QUARTILE` (and `.INC`) and `PERCENTRANK`
+  (and `.INC`), over ranges of cells, with spreadsheet rules for ties,
+  interpolation and errors.
+- The schedule dialog names the columns a view's file will have and the
+  hidden ones it leaves out ("7 columns: Order ID, … Left out, as they are
+  hidden: Labor %."), and says when values typed on the sheet won't be in it.
 - A pivot over dates says in its banner which days the data covers
   ("Business date: Oct 28, 2025 – Oct 27, 2026"), so "last month" is read
   against where the data ends rather than today's date.
