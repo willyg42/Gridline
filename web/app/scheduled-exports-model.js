@@ -182,3 +182,53 @@ export function pivotFileNote({ wholePeriods = false, plain = [], leftOut = "" }
 	if (plain.length) notes.push(`${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.`);
 	return notes.join(" ");
 }
+
+// stableText writes a definition with its keys in order, so the same view
+// or pivot always reads the same. The file name is left out: a run names its
+// file for the schedule, so a renamed tab is no change to what it sends.
+export function stableText(definition) {
+	const write = (value) => {
+		if (Array.isArray(value)) return `[${value.map(write).join(",")}]`;
+		if (value && typeof value === "object") {
+			return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${write(value[key])}`).join(",")}}`;
+		}
+		return JSON.stringify(value ?? null);
+	};
+	const { fileName, ...rest } = definition || {};
+	void fileName;
+	return write(rest);
+}
+
+// definitionFingerprint is a short hash of stableText, as the schedule keeps
+// it; "" where the browser has no hashing (the hint is then not shown).
+export async function definitionFingerprint(definition, subtle = globalThis.crypto?.subtle) {
+	if (!subtle || !definition) return "";
+	const digest = await subtle.digest("SHA-256", new TextEncoder().encode(stableText(definition)));
+	return [...new Uint8Array(digest)].slice(0, 16).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+// changedParts are the parts of a schedule (itself, sheet null, or an added
+// sheet's index) scheduled from the sheet showing whose view or pivot has
+// changed since. `showing` is { origin, pivot, fingerprint(format) }; a part
+// kept before origins were, or from another sheet, is never flagged, nor is
+// a pivot while the sheet shows rows (a pivot not built yet, or one that
+// failed) or rows while it shows a pivot: Use this would swap one for the
+// other.
+export function changedParts(schedule, showing) {
+	if (!showing?.origin) return [];
+	const kind = (request) => Boolean(request?.pivot);
+	const parts = [{ sheet: null, name: schedule.sheet || schedule.name, origin: schedule.origin, fingerprint: schedule.fingerprint, format: schedule.request?.format, pivot: kind(schedule.request) }];
+	(schedule.sheets || []).forEach((sheet, index) => parts.push({ sheet: index, name: sheet.name, origin: sheet.origin, fingerprint: sheet.fingerprint, format: "xlsx", pivot: kind(sheet.request) }));
+	return parts.filter((part) => {
+		if (part.origin !== showing.origin || !part.fingerprint || part.pivot !== Boolean(showing.pivot)) return false;
+		const now = showing.fingerprint(part.format);
+		return Boolean(now) && now !== part.fingerprint;
+	});
+}
+
+// changedText says what a changed part means for the next run.
+export function changedText(part, schedule, pivot) {
+	const what = pivot ? "pivot" : "view";
+	const where = part.sheet === null ? "" : ` (its sheet ${part.name})`;
+	return `The ${what} on this sheet has changed since ${schedule.name}${where} was scheduled; runs still send it as it was then.`;
+}

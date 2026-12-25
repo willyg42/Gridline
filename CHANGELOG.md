@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- A scheduled export says when the sheet it was scheduled from has changed
+  since (a value added, a filter, other fields), as runs still send it as it
+  was then, and **Use this pivot** (or **Use this view**) sends it as it is
+  now from the next run, keeping its name, times and recipients. Each sheet
+  of a pack says so on its own.
 - Every Gridline connection sets a Snowflake statement timeout (an hour
   by default; `GRIDLINE_STATEMENT_TIMEOUT_SECONDS`), so the warehouse stops a
   runaway statement even if Gridline cannot, and tags its statements

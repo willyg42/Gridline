@@ -1226,6 +1226,16 @@ desktop app, after **File › Save**, it autosaves to that file.
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only
   on your own computer.
+- **Changed since scheduled.** A schedule sends the view or pivot as it was
+  when it was scheduled. When the sheet it came from now shows it changed (a
+  value added, a filter, other fields), Scheduled exports… says so on the
+  schedule: *The pivot on this sheet has changed since Region daily was
+  scheduled; runs still send it as it was then.* **Use this pivot** (or
+  **Use this view**) sends it as it is now from the next run, keeping the
+  name, times and recipients. A pack's sheets say so each. Renaming the tab
+  is no change, and a pivot is never swapped for the rows (while a pivot is
+  not built yet, nothing is said). Schedules made before this version say
+  nothing until updated.
 - **Scheduled packs.** An Excel schedule can write several views and pivots
   into one file, a sheet each, such as a Monday pack of the region pivot and
   the targets behind it. Schedule the first as Excel (.xlsx), then show each
