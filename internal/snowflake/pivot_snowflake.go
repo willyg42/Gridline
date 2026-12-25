@@ -344,7 +344,7 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure,
 	function := strings.ToLower(measure.Function)
 	expression := "COUNT(*)"
 	metadata := model.Column{Label: "Rows", Type: "number", Width: 150}
-	denominatorLabel := ""
+	denominatorLabel, denominatorType := "", ""
 	if function != "count" || strings.TrimSpace(measure.Column) != "" {
 		column, found := provider.resolveIn(scope, measure.Column)
 		if !found {
@@ -379,12 +379,16 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure,
 				return "", model.Column{}, fmt.Errorf("measure column %q must be numeric", measure.Denominator)
 			}
 			denominatorLabel = denominator.ui.Label
+			denominatorType = denominator.ui.Type
 			expression = "SUM(TO_DOUBLE(" + identifier + ")) / NULLIF(SUM(TO_DOUBLE(" + quoteSnowflakeIdentifier(denominator.name) + ")), 0)"
 		}
 	}
 	resultType := metadata.Type
-	if function == "count" || function == "distinct" || function == "ratio" {
+	if function == "count" || function == "distinct" {
 		resultType = "number"
+	}
+	if function == "ratio" {
+		resultType = model.RatioType(metadata.Type, denominatorType)
 	}
 	return expression, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, metadata, denominatorLabel), Type: resultType, Width: 150}, nil
 }

@@ -381,6 +381,9 @@ tags.
 
 ### Fixed
 
+- A pivot ratio of money per unit, such as *Net sales per Transactions*,
+  shows as money ($14.57) in the grid, its email and its Excel file, rather
+  than as a bare 14.596461. Money over money stays a plain number.
 - Typing *Columns* in the command palette and pressing Enter opens Columns,
   the toolbar's button of that name, instead of unfreezing columns.
 - The demo table sorts as a whole, as the warehouse does: sorting Net sales

@@ -286,10 +286,13 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			column, _ = t.column(measure.Column)
 		}
 		resultType := column.Type
-		if strings.EqualFold(measure.Function, "count") || strings.EqualFold(measure.Function, "distinct") || strings.EqualFold(measure.Function, "ratio") {
+		if strings.EqualFold(measure.Function, "count") || strings.EqualFold(measure.Function, "distinct") {
 			resultType = "number"
 		}
 		denominator, _ := t.column(measure.Denominator)
+		if strings.EqualFold(measure.Function, "ratio") {
+			resultType = model.RatioType(column.Type, denominator.Type)
+		}
 		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
 	}
 	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: t.source, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
