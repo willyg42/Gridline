@@ -626,7 +626,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		return column
 	}
 	wanted := columnOf(chart.Value)
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area, XTitle: chart.XTitle, YTitle: chart.YTitle}
 	if chart.Target != nil && chartDrawsTarget(chart.Type) {
 		target := *chart.Target
 		plan.Target = &target
@@ -728,7 +728,7 @@ func groupedChart(ticket model.ExportTicket, header []model.ExportColumn, slots 
 		}
 		return column
 	}
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, XTitle: chart.XTitle, YTitle: chart.YTitle}
 	for _, value := range append([]int{chart.Value}, chart.Lines...) {
 		wanted := columnOf(value)
 		for index, slot := range slots {

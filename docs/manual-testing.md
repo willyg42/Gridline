@@ -1349,3 +1349,25 @@ the owner and should be run on every release.
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
 2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
 3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
+
+## Filter values without repeated queries
+
+1. On a table, open **Filter** on Region and wait for its values; Query history shows one *List of values*.
+2. Close and open it again, or sort the grid and open it: no new *List of values* runs.
+3. Type part of a value: the list narrows with no new query while the first list was complete (it does not say *most common values*).
+4. Choose **Refresh**, then open the filter: the values are read again, once.
+## A lookup on several keys (Snowflake)
+
+1. On a table with location and item columns, add a calculated column `=LOOKUP([Location], "DB.SCHEMA.FORECAST", "LOCATION", "UNITS", [Item], "ITEM")` against a reference table keyed by both. Each row shows the units of its location and item; a pair with no match is blank.
+2. Point it at a table where one location and item pair repeats: the column is refused, naming both key columns and an example pair.
+3. Give a value without its key column (five arguments): the usage message says what LOOKUP expects.
+## Enlarging a chart
+
+1. On a pivot with a chart, choose ⤢ on the chart's card. The chart fills the window over a dimmed workbook, with its title and **Close** focused.
+2. Press Escape: the dialog closes and focus is back on ⤢.
+3. Enlarge it again and click a bar: the value's rows open on a new sheet and the dialog closes. Delete that sheet.
+## Axis titles
+
+1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
