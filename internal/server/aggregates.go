@@ -252,13 +252,46 @@ func (app application) pivotLevelTotals(ctx context.Context, spec model.PivotSpe
 	return levels, nil
 }
 
+// rankedGroupsCap bounds the groups a pivot built from grouped queries reads
+// to rank its rows (a Top 10 of 8,000 restaurants): enough to rank them all
+// in the demo, and bounded so a rule never reads an unbounded result.
+const rankedGroupsCap = model.MaximumRankedGroups
+
+// aggregateToRank is a grouped query whose groups a row rule ranks: checked
+// like any other, then read up to rankedGroupsCap groups rather than a
+// pivot's cell limit, and not remembered (the ranked result is what is kept).
+func (app application) aggregateToRank(ctx context.Context, spec model.AggregateSpec) (model.AggregateResult, error) {
+	provider, err := app.providerFor(ctx)
+	if err != nil {
+		return model.AggregateResult{}, err
+	}
+	aggregator, ok := provider.(model.TableAggregator)
+	if !ok {
+		return model.AggregateResult{}, errors.New("aggregation is not enabled for this data provider")
+	}
+	spec.Dimensions, spec.Measures, spec.Filters = slices.Clone(spec.Dimensions), slices.Clone(spec.Measures), slices.Clone(spec.Filters)
+	spec.SearchColumns, spec.CalculatedColumns = slices.Clone(spec.SearchColumns), slices.Clone(spec.CalculatedColumns)
+	spec.Limit, spec.ForRanking = rankedGroupsCap, true
+	if err := model.ValidateAggregateSpec(&spec); err != nil {
+		return model.AggregateResult{}, err
+	}
+	return aggregator.Aggregate(ctx, spec)
+}
+
 // pivotFromAggregates builds a pivot from separate grouped queries, for a
 // provider that cannot run the pivot as one query, then applies its row rule.
+// With a rule the cells and row totals are read in full (up to
+// rankedGroupsCap), so the rule ranks every row rather than the first
+// cell-limit's worth, and the pivot is cut only if what it keeps is.
 func (app application) pivotFromAggregates(ctx context.Context, spec model.PivotSpec) (model.PivotResult, error) {
 	requests := model.PivotAggregateRequests(spec)
 	results := make([]model.AggregateResult, len(requests))
 	for index, request := range requests {
-		result, err := app.aggregate(ctx, request)
+		read := app.aggregate
+		if spec.RowRule != nil && index < 2 {
+			read = app.aggregateToRank
+		}
+		result, err := read(ctx, request)
 		if err != nil {
 			return model.PivotResult{}, err
 		}
@@ -266,14 +299,29 @@ func (app application) pivotFromAggregates(ctx context.Context, spec model.Pivot
 	}
 	result := model.PivotResult{Leaf: results[0], RowTotals: results[1], ColumnTotals: results[2], GrandTotal: results[3], Rows: spec.Rows, Columns: spec.Columns}
 	var levelTotals []map[string]any
+	rankedInFull := !results[0].Truncated && !results[1].Truncated
 	if request, needed := model.PivotRankRequest(spec); needed {
-		subtotals, err := app.aggregate(ctx, request)
+		subtotals, err := app.aggregateToRank(ctx, request)
 		if err != nil {
 			return model.PivotResult{}, err
 		}
 		levelTotals = subtotals.Rows
+		rankedInFull = rankedInFull && !subtotals.Truncated
 	}
 	model.ApplyPivotRowRule(&result, spec, levelTotals)
+	if spec.RowRule != nil {
+		limit := spec.Limit
+		if limit <= 0 {
+			limit = model.MaximumAggregateRows
+		}
+		// Cut to the cell limit only what the rule keeps; a rule over more
+		// groups than could be read stays marked as cut.
+		result.Leaf.Truncated = !rankedInFull || len(result.Leaf.Rows) > limit
+		if len(result.Leaf.Rows) > limit {
+			result.Leaf.Rows = result.Leaf.Rows[:limit]
+		}
+		result.RowTotals.Truncated = !rankedInFull
+	}
 	return result, nil
 }
 

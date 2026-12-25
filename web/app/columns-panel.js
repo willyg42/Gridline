@@ -145,6 +145,7 @@ function openColumnsPanel() {
 	closeOtherPanels("columns");
 	elements.columnsPanel.hidden = false;
 	elements.columnsButton.classList.add("active");
+	elements.columnsButton.setAttribute("aria-expanded", "true");
 	renderColumnPanel();
 	elements.columnSearch.focus();
 }
@@ -152,6 +153,7 @@ function openColumnsPanel() {
 export function closeColumnsPanel() {
 	elements.columnsPanel.hidden = true;
 	elements.columnsButton.classList.remove("active");
+	elements.columnsButton.setAttribute("aria-expanded", "false");
 }
 
 // renderFreezeLabel names the column "Freeze through selection" will pin to,

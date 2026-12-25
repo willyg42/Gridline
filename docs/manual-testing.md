@@ -793,8 +793,9 @@ happen. Anything else is a finding.
   Oct 2026 (only part of …)"; a pack names each sheet's blocks
   ("Attainment · Grand total …"). Business date (month) as rows with Region
   across gives the same two blocks; Region then Month as rows names the run
-  alone; Region by month across adds "Lowest Region: …" under the latest
-  month. A bar chart card sorted largest first is largest first in the file,
+  alone; Region by month across adds "Highest Region: …" and then "Lowest
+  Region: …" under the latest month; with a chart card, the line naming the
+  attached Excel file adds "It has a chart of the pivot on a sheet of its own." A bar chart card sorted largest first is largest first in the file,
   and Provenance says its values are copied. `Jo Smith <rvp@example.com>` arrives with "Jo Smith" on the To line.
   Typing `dm south@example.com` in **Email to** names it whole as not an
   address. In **Email…**, Tab to Save and press Escape: the edit ends and the
@@ -1288,3 +1289,24 @@ the owner and should be run on every release.
   "Central · Total: …". The arrow keys, Home and End move between bars with
   an outline; Tab leaves the chart. Enter on a bar opens its rows on a new
   sheet.
+## Names and states for assistive technology
+
+- With a screen reader (or the browser's accessibility tree): the toolbar
+  reads Columns, Filter, Views, Pivot, Chart and SQL without symbols; the
+  search fields read "Search rows", "Search fields", "Search columns",
+  "Search tables and views"; Refresh and Add worksheet are named. Columns
+  and Pivot report expanded or collapsed as their panel opens and closes,
+  and the active worksheet tab is "current". Tab into the source picker's
+  and the pivot panel's search fields: each shows a focus ring.
+## Top N over many rows (demo)
+
+- Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
+  rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
+  Restaurant · Top 10 · largest Sum of Net sales · totals cover the full
+  filtered source", with no "only the first 500 cells" note.
+## F6 between parts of the page
+
+- Open the demo worksheet with focus on the grid and press F6 repeatedly:
+  sheet tabs (the current one), Zoom out, the first toolbar button, the
+  formula bar, the grid. Shift+F6 goes the other way. With the Columns panel
+  open, F6 from the grid goes into the panel.
