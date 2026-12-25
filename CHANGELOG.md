@@ -401,6 +401,11 @@ tags.
 - A pivot with one value heads its columns by their labels alone
   ("Central", not "Central · Revenue" over every column); the value's name
   stays on the total column and in each heading's tooltip.
+- Drilling into a pivot value on a sheet already filtered to it (Region
+  West, say) shows "Region Equals West" once on the detail sheet, not twice.
+- A pivot always has an active cell when the keyboard is on it: after an
+  Update, or on arriving at the grid, the top-left cell is picked, so a screen
+  reader hears where it is and the name box is not blank.
 - F6 also reaches the header (File, Help, Connect) and the charts under a
   pivot, which before could be reached only by Shift+Tab past every other
   control. The grid's column-header buttons are no longer Tab stops; Ctrl+Space
