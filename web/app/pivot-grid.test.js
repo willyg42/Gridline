@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { flatRowOrder, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -106,4 +106,19 @@ test("rows sorted by one column's values keep the rows with nothing there last",
 	const sorted = sortByColumnValue(groups, (node) => node.value, "desc");
 	assert.deepEqual(sorted.map((node) => node.key), ["g2", "g1"]);
 	assert.deepEqual(sorted[1].children.map((node) => node.key), ["y", "x"], "the rows in a group are sorted too");
+});
+
+test("as one list the innermost rows are ranked together, each under its own groups", () => {
+	const leaf = (key, value) => ({ key, label: key, value, children: [] });
+	const rows = [
+		{ key: "West", label: "West", children: [leaf("W-Feb", 5), leaf("W-Jan", 3)] },
+		{ key: "East", label: "East", children: [leaf("E-Jan", 4)] },
+	];
+	const values = new Map(rows.flatMap((group) => group.children.map((node) => [node.key, node.value])));
+	const matrix = { measures: [{ function: "sum", column: "n" }], columns: [], shownRowTotal: (_, key) => values.get(key) };
+	const order = (pivot) => flatRowOrder(rows, matrix, pivot).map((node) => `${node.label}/${node.children[0].label}`).join(" ");
+	assert.equal(order({ rows: ["a", "b"], rowRule: { measureIndex: 0, direction: "desc" } }), "West/W-Feb East/E-Jan West/W-Jan");
+	assert.equal(order({ rows: ["a", "b"], rowRule: { measureIndex: 0, direction: "asc" } }), "West/W-Jan East/E-Jan West/W-Feb");
+	assert.equal(order({ rows: ["a", "b"] }), "West/W-Feb West/W-Jan East/E-Jan", "without a value to rank by, the order is kept");
+	assert.equal(flatRowOrder(rows, matrix, { rowRule: { measureIndex: 0, direction: "desc" } })[0].children[0].children.length, 0, "each row ends at its own innermost row");
 });

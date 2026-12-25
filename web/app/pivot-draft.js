@@ -228,7 +228,17 @@ export const pivotLayout = (pivot) => ({
 	subtotalsAt: pivot?.subtotalsAt === "bottom" ? "bottom" : "top",
 	// A trend column of small charts across the pivot's columns: off, line or column.
 	sparkline: ["line", "column"].includes(pivot?.sparkline) ? pivot.sparkline : "",
+	// Rows sorted as one list, across their groups: a tabular pivot without
+	// subtotals, ranked by a value, as a flat table sorts.
+	flat: pivot?.flat === true,
 });
+
+// flatRows is whether a pivot's rows are drawn as one sorted list: asked
+// for, tabular, without subtotals, with more than one row field.
+export const flatRows = (pivot) => {
+	const layout = pivotLayout(pivot);
+	return layout.flat && layout.layout === "tabular" && !layout.subtotals && (pivot?.rows || []).length > 1;
+};
 
 // nextLabelSort cycles the row label sort: ascending, descending, off.
 export const nextLabelSort = (current) => (current === "asc" ? "desc" : current === "desc" ? "" : "asc");

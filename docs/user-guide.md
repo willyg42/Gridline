@@ -1408,7 +1408,11 @@ Escape leaves it as it was. Switching worksheets closes open settings.
 - **Layout.** In the Pivot panel, *Row labels* is Compact (every row field in
   one indented column) or Tabular (a column per field, labels repeated on every
   row, for copying). *Subtotals at* puts each subtotal on the group's own row
-  or on a row after it. *Trend* adds a column with a small line or column chart
+  or on a row after it. *Sort as one list* (Tabular, with Subtotals off and
+  two or more row fields) ranks every innermost row together when the pivot
+  is sorted by a value, as a flat table sorts: the worst region-month first,
+  whatever its region, each row naming its groups. A scheduled file keeps the
+  same order. *Trend* adds a column with a small line or column chart
   in each row of every value across the pivot's columns, from the first column
   to the last (put a date grouped by month in Columns for a trend over time).
   It charts what the value cells show, so a value shown as a percent of the row

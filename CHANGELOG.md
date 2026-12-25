@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- Pivot **Layout › Sort as one list**: with Tabular row labels and Subtotals off, rows sorted by a value are ranked together across their groups (every region-month, worst first), on screen and in a scheduled file.
 - A chart marks a period the data covers only in part, such as the current month: its name gets an asterisk, its bar or point is drawn pale with a dashed outline, and a note under the chart says which days it covers, so a short month is not read as a drop.
 - **Show values as** › **Rank largest to smallest, across all groups** (and smallest to largest) ranks each pivot row among every row at its level, not only within its group.
 - **LOOKUP** matches on up to four key columns: after the return column, a value and key column for each further key, such as location, item and week. The keys together must be unique in the lookup table.
