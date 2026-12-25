@@ -749,7 +749,9 @@ happen. Anything else is a finding.
   neither `mail.json` nor the log holds the password. Schedule a pivot as Excel
   with two addresses in **Email to** and click **Run now**: both receive one
   message with the file attached, and the row says "Emailed to …". Change the
-  people with **Email…** (Enter saves, Escape cancels). Stop the mail server
+  people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,
+  ben; cy@` in **Email to** and press Tab: the field turns red and "ben and cy@
+  are not email addresses." shows under it; fixing both restores the hint. Stop the mail server
   and run again: the file is written and the row says "Not emailed: the mail
   server could not be reached". **Remove** clears the settings and the stored
   password. A server on another computer with security None is refused.
