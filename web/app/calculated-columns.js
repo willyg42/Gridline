@@ -179,13 +179,39 @@ function saveCalculatedColumn(event) {
 		refreshCalculatedColumnMetadata();
 		recordCalculatedChange(before);
 		actions.persistWorkbook();
+		const typed = { name: elements.calculatedColumnName.value, formula: elements.calculatedColumnFormula.value, type: elements.calculatedColumnType.value };
 		elements.calculatedColumnDialog.close();
 		state.editingCalculatedColumnId = "";
+		state.connectedTableError = "";
 		// A new column lands at the far right: scroll to it and select it so it is seen.
-		actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, index >= 0 ? {} : { focusColumnKey: column.key });
+		const loading = actions.resetPaging(index >= 0 ? `Updating ${column.name}…` : `Adding ${column.name}…`, { ...(index >= 0 ? {} : { focusColumnKey: column.key }), quietFailure: true });
+		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
 		setHint({ error: true, message: error.message });
 	}
+}
+
+// putBackIfItFailed answers a column Snowflake could not work out (a lookup
+// the table cannot make, a type it cannot add): rather than leave the sheet
+// unable to load, it puts the columns back as they were, reads the rows
+// again, and opens the column's dialog with what was typed and why it failed,
+// as a spreadsheet keeps a formula it cannot accept in the cell being edited.
+function putBackIfItFailed(before, column, typed, editing) {
+	const problem = state.connectedTableError;
+	if (!problem || !state.calculatedColumns.some((candidate) => candidate.id === column.id && candidate.expression === column.expression)) return;
+	const top = state.editUndo.at(-1);
+	if (top?.domain === "calculated" && top.next?.columns?.some((candidate) => candidate.id === column.id)) state.editUndo.pop();
+	restoreCalculatedColumns(before, null, false);
+	actions.resetPaging(`${column.name} could not be worked out; putting the sheet back…`, { recordHistory: false });
+	openCalculatedColumnDialog(editing ? calculatedColumnDefinition(column.id) || null : null);
+	elements.calculatedColumnName.value = typed.name;
+	elements.calculatedColumnFormula.value = typed.formula;
+	elements.calculatedColumnType.value = typed.type;
+	typeChosen = true;
+	// Focus checks the formula again, which would hide why it failed: say so after.
+	elements.calculatedColumnFormula.focus();
+	elements.calculatedFormulaAssistant.hidden = true;
+	setHint({ error: true, message: `Snowflake could not work out this column, so it was not added: ${problem}` });
 }
 
 // addCalculatedColumns adds several calculated columns as one change, at the

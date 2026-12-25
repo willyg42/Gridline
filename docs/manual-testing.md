@@ -589,6 +589,12 @@ happen. Anything else is a finding.
   Central, Midwest and Northeast, and no row with a target but no sales.
   Schedule the Var % filter as Excel and Run now: the file has Southwest and
   the grand total only.
+- On the demo data add a calculated column `=LOOKUP([Region],
+  "DEMO.PUBLIC.SALES_TARGETS", "REGION", "TARGET_SALES")` and save: the rows
+  load as before, no column is added and nothing is on the undo stack, and
+  the dialog opens again with the formula and "Snowflake could not work out
+  this column, so it was not added: …". Change it to `=[Net sales] * 2` and
+  save: the column is added.
 - Add a calculated column `=[Business date] - WEEKDAY([Business date], 2) + 1`:
   its type is Date, and Oct 27 2026 (a Tuesday) reads Oct 26 2026; Oct 25 (a
   Sunday) reads Oct 19. `=[Business date] + 7` reads a week later.
