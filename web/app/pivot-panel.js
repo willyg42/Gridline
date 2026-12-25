@@ -2,6 +2,7 @@
 // and loading, applying and clearing a pivot. The rules are in pivot-draft.js
 // and the grid that shows the result is in pivot-grid.js; this file reads and
 // writes the live state and the DOM.
+import { keepLargestRows } from "./pivot-grid.js";
 import { api, measureIdentity, measureKeysFor, resolveMeasures } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -1203,7 +1204,9 @@ function removePivot() {
 	clearPivotSelection();
 	actions.persistWorkbook();
 	closePivotPanel();
-	actions.render();
+	// The rows were read for the pivot, unsorted: read them in the sheet's order.
+	if (state.page?.readForPivot) actions.resetPaging("Reading the rows…");
+	else actions.render();
 }
 
 export function registerPivotEvents() {
@@ -1323,4 +1326,5 @@ export function registerPivotEvents() {
 	});
 	elements.clearPivot.addEventListener("click", clearPivot);
 	elements.exitPivot.addEventListener("click", clearPivot);
+	elements.pivotLargest?.addEventListener("click", keepLargestRows);
 }

@@ -224,3 +224,12 @@ test("a relative date chip says which dates it covers today", () => {
 	assert.equal(describeFilter({ column: "d", operator: "last_month" }, column, new Date(2026, 0, 15)), "Business date Last month (Dec 1 – Dec 31, 2025)");
 	assert.equal(describeFilter({ column: "d", operator: "last_year" }, column, today), "Business date Last year (Jan 1 – Dec 31, 2025)");
 });
+
+test("a column's filter opens under its heading, inside the grid area", async () => {
+	const { filterPanelPlace } = await import("./filter-model.js");
+	const area = { left: 100, top: 50, width: 1200 };
+	assert.deepEqual(filterPanelPlace({ heading: { left: 400, bottom: 260, width: 150 }, area, panelWidth: 390 }), { left: 300, top: 214 });
+	assert.deepEqual(filterPanelPlace({ heading: { left: 1250, bottom: 260, width: 150 }, area, panelWidth: 390 }), { left: 802, top: 214 }, "kept inside on the right");
+	assert.deepEqual(filterPanelPlace({ heading: { left: 60, bottom: 260, width: 150 }, area, panelWidth: 390 }), { left: 8, top: 214 }, "and on the left");
+	assert.equal(filterPanelPlace({ heading: null, area, panelWidth: 390 }), null);
+});

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A pivot cut off at its cell limit (R10000, R10001… by label) offers **Show the 100 largest** in its banner: one click ranks its rows by the first value, with a total of all rows. Row ranking also offers Top/Bottom 100.
 - Pivot **Layout › Sort as one list**: with Tabular row labels and Subtotals off, rows sorted by a value are ranked together across their groups (every region-month, worst first), on screen and in a scheduled file.
 - A chart marks a period the data covers only in part, such as the current month: its name gets an asterisk, its bar or point is drawn pale with a dashed outline, and a note under the chart says which days it covers, so a short month is not read as a drop.
 - **Show values as** › **Rank largest to smallest, across all groups** (and smallest to largest) ranks each pivot row among every row at its level, not only within its group.
@@ -428,9 +429,11 @@ tags.
 ### Changed
 
 - A compared value's "Flag changes of at least" is now **Highlight changes of at least**, and says that smaller changes still read F or U unless they are within **On plan within**; a cell's tooltip says whether it is over or under the highlight.
+- A column's filter, opened from its heading or its right-click menu, drops down under that column's heading instead of under the toolbar's Filter button; opened from the toolbar it stays there.
 
 ### Fixed
 
+- A sheet that shows a pivot no longer sorts the whole table for the rows hidden under it: they are read in the table's own order, and read again in the sheet's sort when the pivot is removed. Its footer says "Pivot not built" (or "Building the pivot…") rather than the page of rows it is not showing.
 - **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
 - Demo: a rare search or filter on the large demo table (one restaurant, say) pages through every matching row, as many as its count of matches, instead of stopping after the first window with "This is the last page".
 - A restricted column is restricted on every sheet of the same table, not only the sheet it was restricted on: a new sheet of that table no longer offers it, or shows its sample values, and lifting it on one sheet lifts it on all.

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { flatRowOrder, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { flatRowOrder, largestOffer, pivotPendingText, pivotRuleKey, sortByColumnValue, sortPivotRows, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -121,4 +121,17 @@ test("as one list the innermost rows are ranked together, each under its own gro
 	assert.equal(order({ rows: ["a", "b"], rowRule: { measureIndex: 0, direction: "asc" } }), "West/W-Jan East/E-Jan West/W-Feb");
 	assert.equal(order({ rows: ["a", "b"] }), "West/W-Feb West/W-Jan East/E-Jan", "without a value to rank by, the order is kept");
 	assert.equal(flatRowOrder(rows, matrix, { rowRule: { measureIndex: 0, direction: "desc" } })[0].children[0].children.length, 0, "each row ends at its own innermost row");
+});
+
+test("a pivot cut off at the cell limit offers its largest rows instead", () => {
+	const columns = [{ key: "restaurant", label: "Restaurant" }, { key: "net_sales", label: "Net sales" }];
+	const pivot = { rows: ["restaurant"], columns: [], measures: [{ function: "sum", column: "net_sales" }] };
+	const cut = { leaf: { truncated: true, rows: [] } };
+	const offer = largestOffer(pivot, cut, columns);
+	assert.equal(offer.text, "Show the 100 largest");
+	assert.match(offer.title, /100 Restaurant rows with the largest .*Net sales/);
+	assert.equal(largestOffer(pivot, { leaf: { truncated: false } }, columns), null, "nothing was cut off");
+	assert.equal(largestOffer({ ...pivot, rowRule: { measureIndex: 0, direction: "desc", limit: 10 } }, cut, columns), null, "it already ranks its rows");
+	assert.equal(largestOffer({ ...pivot, columns: ["status"] }, cut, columns), null, "cells, not rows, fill the limit");
+	assert.equal(largestOffer({ ...pivot, measures: [] }, cut, columns), null, "nothing to rank by");
 });

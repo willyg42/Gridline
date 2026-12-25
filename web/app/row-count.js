@@ -2,6 +2,7 @@
 // the table's exact count (immediately, or by polling a background job) and
 // showing where the viewport is within the result. The decisions live in
 // count.js; this file does the fetching and the DOM updates.
+import { isPivotActive } from "./worksheet-state.js";
 import { api } from "./globals.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { setUnavailable } from "./availability.js";
@@ -295,6 +296,14 @@ export function renderPagination() {
 	// A pivot has its own footer, drawn with it.
 	if (!state.page || state.pivotResult) {
 		renderScrollRail(null);
+		return;
+	}
+	// A pivot not built yet says so, not where its unseen rows are.
+	if (isPivotActive(state.pivot)) {
+		renderScrollRail(null);
+		elements.visibleRows.textContent = state.pivotController ? "Building the pivot…" : "Pivot not built";
+		setUnavailable(elements.previous, "A pivot table is one page");
+		setUnavailable(elements.next, "A pivot table is one page");
 		return;
 	}
 	const size = currentResultSize();
