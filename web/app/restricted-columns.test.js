@@ -35,6 +35,7 @@ test("restricting a column takes it out of the search", () => {
 	const options = { textTypes: new Set(["text"]), limit: 8 };
 	assert.deepEqual(searchScopeWithout(["band", "name"], columns, "band", options), ["name"], "a chosen scope drops it");
 	assert.deepEqual(searchScopeWithout([], columns, "band", options), ["name", "dept"], "the table's own search becomes its other text columns");
-	assert.deepEqual(searchScopeWithout([], columns, "pay", options), [], "a column the table's search skips leaves it alone");
-	assert.deepEqual(searchScopeWithout([], columns, "dept", { ...options, limit: 1 }), [], "past the table's search limit, nothing changes");
+	assert.deepEqual(searchScopeWithout([], columns, "pay", options), ["name", "dept", "band"], "a number column: the search still names its columns, so a table searching every column cannot match pay");
+	assert.deepEqual(searchScopeWithout(["pay"], columns, "pay", options), ["name", "dept", "band"], "a search of only the restricted column becomes the other text columns, not the table's own");
+	assert.deepEqual(searchScopeWithout([], columns, "dept", { ...options, restricted: new Set(["band"]) }), ["name"], "columns restricted before stay out");
 });

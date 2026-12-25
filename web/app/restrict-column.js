@@ -48,7 +48,7 @@ function confirmRestriction() {
 		return;
 	}
 	Object.assign(state.columnLayout, change);
-	const scope = searchScopeWithout(state.searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit });
+	const scope = searchScopeWithout(state.searchColumns, state.availableColumns, key, { textTypes, limit: automaticSearchColumnLimit, restricted: new Set(state.columnLayout.restricted || []) });
 	const searchChanged = scope.join("\u001f") !== state.searchColumns.join("\u001f");
 	state.searchColumns = scope;
 	actions.persistWorkbook();

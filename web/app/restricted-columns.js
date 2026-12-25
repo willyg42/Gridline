@@ -43,13 +43,19 @@ export function derivedNote(derived) {
 	return `${list} ${names.length === 1 ? "is" : "are"} built from a restricted column.`;
 }
 
-// searchScopeWithout is the search scope once `key` is restricted. A search of
-// chosen columns drops it. The table's own search (no columns chosen) covers
-// its first text columns, so when it would cover this one, the scope becomes
-// those columns without it. `textTypes` are the types the table's own search
-// covers and `limit` how many of them it takes.
-export function searchScopeWithout(searchColumns, columns, key, { textTypes, limit }) {
-	if (searchColumns?.length) return searchColumns.filter((chosen) => chosen !== key);
-	const automatic = (columns || []).filter((column) => !column.calculated && textTypes.has(column.type)).slice(0, limit).map((column) => column.key);
-	return automatic.includes(key) ? automatic.filter((chosen) => chosen !== key) : [];
+// searchScopeWithout is the search scope once `key` is restricted, always
+// columns named one by one: no columns named means the table's own search,
+// which the browser cannot see all of (an operator may set it to any
+// columns), so it could still match the restricted one. A search of chosen
+// columns drops it; with none left, or none chosen, the scope is the table's
+// first text columns without the restricted ones. `textTypes` are the types
+// the table's own search covers, `limit` how many it takes, and `restricted`
+// the keys already restricted.
+export function searchScopeWithout(searchColumns, columns, key, { textTypes, limit, restricted = new Set() }) {
+	const left = (searchColumns || []).filter((chosen) => chosen !== key);
+	if (left.length) return left;
+	return (columns || [])
+		.filter((column) => !column.calculated && textTypes.has(column.type) && column.key !== key && !restricted.has(column.key))
+		.slice(0, limit)
+		.map((column) => column.key);
 }
