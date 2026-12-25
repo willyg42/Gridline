@@ -293,6 +293,17 @@ export async function run(page, baseUrl) {
 		assert(JSON.stringify(cycled) === JSON.stringify(["=SUM($F$1:F3)", "=SUM(F$1:F3)", "=SUM($F1:F3)", "=SUM(F1:F3)"]), `F4 cycled ${JSON.stringify(cycled)}`);
 	});
 
+	await step("point mode: after =SUM( the arrows write the cells' references, Shift stretches them", async () => {
+		await page.eval("smokePick(5, 4); $('gridWrap').focus(); true");
+		await page.eval("const bar = $('formulaValue'); bar.focus(); bar.value = '=SUM('; fire(bar, 'input'); bar.setSelectionRange(5, 5); pressKey('ArrowUp'); pressKey('ArrowUp', { shiftKey: true }); true");
+		const pointed = await page.eval("$('formulaValue').value");
+		assert(pointed === "=SUM(E4:E5", `the arrows point from E6 up a cell, Shift stretches to E4: ${pointed}`);
+		await page.eval("const bar = $('formulaValue'); bar.value += ')'; fire(bar, 'input'); pressKey('ArrowLeft'); true");
+		assert(await page.eval("$('formulaValue').value") === "=SUM(E4:E5)", "after typing, the arrows move the caret and write nothing");
+		await page.eval("pressKey('Escape'); true");
+		await page.until("document.activeElement === $('gridWrap')", "Escape to leave the formula unwritten");
+	});
+
 	await step("Ctrl+Alt+V pastes a copied block turned on its side, and one undo restores it", async () => {
 		const before = await page.eval("[[cellText(18, 2), cellText(18, 3)], [cellText(16, 3), cellText(17, 3)]]");
 		// Copy D17:D18, a column of two cells.

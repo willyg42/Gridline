@@ -20,6 +20,8 @@ import { closeOtherPanels } from "./panels.js";
 import { commitFormulaInput, commitFormulaToSelection } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { handleFormulaAssistantKey, renderFormulaAssistant } from "./formula-assistant.js";
+import { pointStep } from "./point-mode.js";
+import { announce } from "./announce.js";
 import { currentSelectionReference, renderSelection } from "./grid-selection.js";
 import { adjustSelectionDecimals, applyFormatCode, chooseNumberFormat, clearSelectionFormatting, applySelectionFormat } from "./format-toolbar.js";
 import { resetPaging } from "./page-loading.js";
@@ -123,8 +125,42 @@ export function onConnectedTableFrameMouseDown() {
 }
 
 export function onFormulaInput() {
+	// Typing ends pointing: the arrows move the caret again.
+	pointing = null;
 	state.formulaEditing = true;
 	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
+}
+
+// The reference the arrow keys last wrote into the formula (point mode).
+let pointing = null;
+
+// pointWithArrow writes the cell an arrow points at into the formula being
+// typed, as a spreadsheet's point mode does (see point-mode.js). Reports
+// whether it did; elsewhere in the text the arrows move the caret.
+function pointWithArrow(event) {
+	if (event.ctrlKey || event.metaKey || event.altKey || state.pivotResult || !state.page?.rows.length || !state.selection) return false;
+	const field = elements.formula;
+	const step = pointStep({
+		text: field.value,
+		caret: field.selectionStart ?? field.value.length,
+		selectionEnd: field.selectionEnd ?? field.value.length,
+		key: event.key,
+		shiftKey: event.shiftKey,
+		pointing,
+		origin: { row: state.selection.focusRow, column: state.selection.focusColumn },
+		bounds: { rows: state.page.rows.length, columns: state.page.columns.length },
+		rowNumber: (row) => actions.globalRowNumber(row),
+	});
+	if (!step) return false;
+	event.preventDefault();
+	field.value = step.text;
+	field.setSelectionRange(step.caret, step.caret);
+	pointing = step.pointing;
+	state.formulaEditing = true;
+	renderFormulaAssistant(field, elements.cellFormulaAssistant, "cell");
+	document.querySelector(`#gridBody td[data-row="${step.pointing.focus.row}"][data-column="${step.pointing.focus.column}"]`)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	announce(`Pointing at ${step.pointing.reference}`);
+	return true;
 }
 
 // What the bar showed when it took focus: with the same text and nothing
@@ -133,12 +169,14 @@ let shownOnFocus = null;
 const untouched = () => !state.formulaEditing && elements.formula.value === shownOnFocus;
 
 export function onFormulaFocus() {
+	pointing = null;
 	shownOnFocus = elements.formula.value;
 	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
 }
 
 export function onFormulaKeydown(event) {
 	if (handleFormulaAssistantKey(event, elements.formula)) return;
+	if (pointWithArrow(event)) return;
 	// F4 steps the reference at the caret through A1, $A$1, A$1 and $A1.
 	if (event.key === "F4" && !event.ctrlKey && !event.metaKey && !event.altKey) {
 		event.preventDefault();

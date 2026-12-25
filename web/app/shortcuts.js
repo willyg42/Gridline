@@ -58,6 +58,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "Z"], label: "Undo", handler: "grid", combos: ["Ctrl+Z"] },
 			{ keys: ["Ctrl", "Y"], label: "Redo", handler: "grid", combos: ["Ctrl+Y", "Ctrl+Shift+Z"] },
 			{ keys: ["F4"], label: "Cycle a cell reference between A1, $A$1, A$1 and $A1 (in the formula bar)", handler: "formula" },
+			{ keys: ["↑", "↓", "←", "→"], separate: true, label: "Point at a cell for the formula being typed, after =, an operator, ( or a comma (Shift stretches it to a range)", handler: "formula" },
 			{ keys: ["Alt", "="], label: "Add up the numbers above or to the left of the cell, or under the selected cells", handler: "grid", combos: ["Alt+="] },
 			{ keys: ["Ctrl", ";"], label: "Enter today's date", handler: "grid", combos: ["Ctrl+;"] },
 			{ keys: ["Ctrl", "`"], label: "Show formulas instead of values, and back", handler: "grid", combos: ["Ctrl+`"] },

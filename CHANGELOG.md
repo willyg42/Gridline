@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- **Point mode for formulas.** While a formula is typed, after `=`, an
+  operator, `(` or a comma, the arrow keys pick a cell and write its reference
+  (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
+  The cells are outlined and a screen reader hears "Pointing at B2:B5".
 - Monthly scheduled exports. **Every › Month** runs on a day of the month you
   choose, 1st to 31st, or on its last day. A day a month lacks, such as the
   31st in April, runs on that month's last day. The list reads "On the last
