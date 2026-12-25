@@ -191,6 +191,12 @@ func TestPartialPeriodsTextSaysWhatIsKept(t *testing.T) {
 	if partialPeriodsText(model.WholePeriods{}) != "" {
 		t.Fatal("nothing partial, no text")
 	}
+	// With no whole year, the sentence still reads: "all years (…) cover part
+	// of their period".
+	none := partialPeriodsText(model.WholePeriods{Kept: []model.WholePeriod{{Column: "d", Period: "year", First: "2027-01-01", Last: "2025-12-31", DataFirst: "2025-10-28", DataLast: "2026-10-27"}}})
+	if !strings.Contains(none, "all years (the data covers 2025-10-28 to 2026-10-27, so no year is whole) cover part of their period") {
+		t.Fatalf("no whole year: %q", none)
+	}
 }
 
 func TestFlagsComeBesideTheirValuesAndSkipPartialLines(t *testing.T) {

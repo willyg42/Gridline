@@ -692,6 +692,16 @@ func AggregateColumnKey(measure AggregateMeasure) string {
 	return key
 }
 
+// RatioType is the type of a ratio value, the sum of one column over the sum
+// of another: money over anything but money is money per unit (net sales per
+// transaction), and any other ratio is a plain number.
+func RatioType(numerator, denominator string) string {
+	if numerator == "currency" && denominator != "currency" {
+		return "currency"
+	}
+	return "number"
+}
+
 // AggregateColumnLabel names a measure. A ratio's label names its
 // denominator by denominatorLabel when given, else by its column key.
 func AggregateColumnLabel(measure AggregateMeasure, column Column, denominatorLabel ...string) string {

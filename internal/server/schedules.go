@@ -845,7 +845,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 			queries = append(queries, id)
 		}
 		laid, _ := stream.(*model.SliceExportStream)
-		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket)})
+		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: filteredText(ticket), rows: rows, source: requestSource(request)})
 		record = append(record, [2]string{"Sheet", names[index]})
 		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows, ticket.Compute, sheetStarted)...)
 		stream.Close()
