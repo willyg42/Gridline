@@ -95,7 +95,7 @@ test("detail rows fill the query stats and grid dimensions", () => {
 	setUp();
 	render();
 	assert.equal(elements.queryTime.textContent, "12 ms");
-	assert.equal(elements.queryId.textContent, "Query q-1");
+	assert.equal(elements.queryId.textContent, "Query ID q-1");
 	assert.equal(elements.warehouse.textContent, "WH");
 	assert.equal(elements.grid.attributes["aria-rowcount"], "3", "every row is loaded, so the size is known: two rows and the header");
 	assert.equal(elements.grid.attributes["aria-colcount"], "3");
@@ -128,7 +128,7 @@ test("a pivot result totals the elapsed time across its queries", () => {
 	render();
 	assert.equal(elements.pivotBanner.hidden, false);
 	assert.equal(elements.queryTime.textContent, "25 ms");
-	assert.equal(elements.queryId.textContent, "Query p-1");
+	assert.equal(elements.queryId.textContent, "Query ID p-1");
 	assert.equal(elements.warehouse.textContent, "PW");
 	assert.equal(elements.activeColumnCount.textContent, "2 pivot cells");
 	assert.equal(elements.visibleRows.textContent, "2 pivot cells");

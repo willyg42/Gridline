@@ -63,6 +63,7 @@ export const startHere = [
 		steps: [
 			"Type a formula in any cell, as in other spreadsheet apps: =SUM(E2:E20).",
 			"For a value on every row of the table, choose Add column and write the formula once; Snowflake works it out for every row.",
+			"For a rank or a share of a total, a column can read the whole column: =RANK([Net sales]), or =[Net sales] / WITHIN(SUM([Net sales]), [Region]) for each row's share of its region.",
 		],
 	},
 	{

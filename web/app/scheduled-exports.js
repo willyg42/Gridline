@@ -546,11 +546,25 @@ export function zoneText(date = new Date(), locale = undefined) {
 	}
 }
 
+// suggestedName is a new schedule's name: the tab's own name, or for a tab
+// still named as it was made ("Pivot (2)", "Worksheet 3") a pivot's fields.
+function suggestedName() {
+	const generic = /^(?:Pivot|Worksheet)(?: \(?\d+\)?)?$/i.test(String(state.worksheetName || "").trim());
+	if (generic && state.pivotResult && pivotActive()) {
+		const label = (keys) => (keys || []).map((key) => dimensionLabel(state.availableColumns, key));
+		return pivotSheetName(label(state.pivot.rows), label(state.pivot.columns));
+	}
+	return exportLabel();
+}
+
 async function open() {
 	const active = document.activeElement;
 	// From the File menu, which closes as it opens this, back to File itself.
 	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
-	elements.scheduleName.value = exportLabel();
+	// Each time it opens the form starts afresh, its name included, so a second
+	// schedule is not made from the last one's choices by accident.
+	elements.scheduleForm.reset?.();
+	elements.scheduleName.value = suggestedName();
 	// A run left watching when the dialog closed is shown by its outcome now.
 	running.clear();
 	if (elements.scheduleAtZone) {
