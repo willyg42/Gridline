@@ -437,6 +437,9 @@ tags.
 
 ### Fixed
 
+- The Snowflake connection form explains each field in a line: where to find the account, that an empty warehouse or role uses your default, and to ask your Snowflake admin. Help › Words used here adds Account and Role, and the background row count option says it needs write access.
+- A scheduled export's time names this computer's time zone, and a new schedule's suggested name is one no schedule has (*Pivot (2)*), so reopening the dialog does not suggest a duplicate.
+- A new pivot worksheet's status bar reads *No pivot fields yet*, not the row pages of the worksheet shown before. *Saved in this browser* no longer shows on the welcome screen.
 - More screen reader fixes:
   - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
   - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).
