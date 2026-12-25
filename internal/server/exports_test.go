@@ -687,3 +687,46 @@ func TestAWidePivotHasItsChartBelowIt(t *testing.T) {
 		t.Errorf("below the pivot, seen on opening: %s", drawing)
 	}
 }
+
+func TestAPivotOfRegionThenMonthChartsALineForEachRegion(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"West", "Jan", 5.0}, {"East", "Jan", 1.0}, {"East", "Feb", 2.0}, {"West", "Feb", 6.0}}}
+	regions := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2]}, lines: [][]any{{"East", 3.0}, {"West", 11.0}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{14.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "month"}}}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "line", Value: 0}
+	laid := buildLayout(ticket, leaf, func(rows int, _ bool) *pivotLines {
+		return [](*pivotLines){grand, regions, leaf}[rows]
+	}, 1)
+	if laid.Chart == nil || !laid.Chart.Grouped || laid.Chart.Category != 1 {
+		t.Fatalf("a grouped chart of the months: %+v", laid.Chart)
+	}
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, laid, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	// Rows: East's total, its Jan and Feb, West's total, its Jan and Feb, the grand total.
+	for _, want := range []string{"<c:lineChart>", "<c:v>East</c:v>", "&#39;Pivot&#39;!$B$3:$B$4", "&#39;Pivot&#39;!$C$3:$C$4", "<c:v>West</c:v>", "&#39;Pivot&#39;!$C$6:$C$7", "<c:legend>"} {
+		if !strings.Contains(chart, want) {
+			t.Errorf("the chart holds %s:\n%s", want, chart)
+		}
+	}
+	if strings.Count(chart, "<c:ser>") != 2 {
+		t.Errorf("a line for each region, none for the totals: %d", strings.Count(chart, "<c:ser>"))
+	}
+	// Bars of such a pivot are a bar for each region and month: not in a file.
+	ticket.PivotOptions.Chart.Type = "bar"
+	if bars := buildLayout(ticket, leaf, func(rows int, _ bool) *pivotLines { return [](*pivotLines){grand, regions, leaf}[rows] }, 1); bars.Chart != nil {
+		t.Errorf("no bar chart of two row fields: %+v", bars.Chart)
+	}
+	ticket.PivotOptions.Chart.Type = "line"
+	notes := chartNotes(ticket, laid)
+	if len(notes) != 1 || !strings.Contains(notes[0][1], "Line chart of Sum of Net sales by Month, a line for each Region") {
+		t.Errorf("Provenance names it: %v", notes)
+	}
+}

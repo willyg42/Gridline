@@ -43,12 +43,20 @@ type xlsxChartRows struct {
 	values      [][]any
 	ended, cut  bool
 	broken      bool
+	// A grouped chart's series, each its group's own run of rows; labels
+	// are then the first group's, values every group's.
+	name   any
+	blocks []xlsxChartRows
 }
 
 // collectChart notes a written row's cells for the sheet's chart.
 func (sink *xlsxSink) collectChart(row []any) {
 	chart, rows := sink.chart, &sink.chartRows
 	if chart == nil || chart.Category >= len(row) {
+		return
+	}
+	if chart.Grouped {
+		sink.collectGroupedChart(row)
 		return
 	}
 	if _, total := row[chart.Category].(totalCell); total {
@@ -78,6 +86,48 @@ func (sink *xlsxSink) collectChart(row []any) {
 		}
 	}
 	rows.values = append(rows.values, values)
+}
+
+// collectGroupedChart notes a row of a grouped chart: a new group starts a
+// series of its own, and totals (a group's, the grand total) are passed by.
+func (sink *xlsxSink) collectGroupedChart(row []any) {
+	chart, rows := sink.chart, &sink.chartRows
+	_, groupTotal := row[0].(totalCell)
+	_, rowTotal := row[chart.Category].(totalCell)
+	if groupTotal || rowTotal || row[0] == nil {
+		return
+	}
+	excelRow := sink.headerRows + int(sink.rows)
+	at := len(rows.blocks) - 1
+	if at < 0 || rows.blocks[at].name != row[0] {
+		if len(rows.blocks) == maximumChartSeries {
+			rows.cut = true
+			return
+		}
+		rows.blocks = append(rows.blocks, xlsxChartRows{name: row[0], first: excelRow})
+		at++
+	}
+	block := &rows.blocks[at]
+	if len(block.labels) >= maximumChartCategories {
+		rows.cut = true
+		return
+	}
+	if block.last != 0 && block.last != excelRow-1 {
+		// A group's rows run without a break; one that comes back is not drawn.
+		rows.broken = true
+		return
+	}
+	var value any
+	if column := chart.Series[0].Column; column < len(row) {
+		value = row[column]
+	}
+	block.last = excelRow
+	block.labels = append(block.labels, row[chart.Category])
+	block.values = append(block.values, []any{value})
+	rows.values = append(rows.values, []any{value})
+	if at == 0 {
+		rows.labels = append(rows.labels, row[chart.Category])
+	}
 }
 
 // drawsChart says whether the sheet ends with its chart.
@@ -168,11 +218,18 @@ func (sink *xlsxSink) chartXML() string {
 	}
 	lines := chart.Target != nil
 	for index, series := range chart.Series {
+		if chart.Grouped {
+			// A series for each group, named for it, over its own rows.
+			for at, block := range sink.chartRows.blocks {
+				sink.writeSeries(&out, at, model.ExportChartSeries{Name: csvValue(block.name), Column: series.Column}, chart.Type == "line", block, 0)
+			}
+			break
+		}
 		if series.Line {
 			lines = true
 			continue
 		}
-		sink.writeSeries(&out, index, series, chart.Type == "line")
+		sink.writeSeries(&out, index, series, chart.Type == "line", sink.chartRows, index)
 	}
 	if chart.Type == "line" {
 		sink.writeTarget(&out)
@@ -195,7 +252,7 @@ func (sink *xlsxSink) chartXML() string {
 			out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 			for index, series := range chart.Series {
 				if series.Line {
-					sink.writeSeries(&out, index, series, true)
+					sink.writeSeries(&out, index, series, true, sink.chartRows, index)
 				}
 			}
 			sink.writeTarget(&out)
@@ -211,7 +268,7 @@ func (sink *xlsxSink) chartXML() string {
 		out.WriteString(`<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="` + valueAt + `"/><c:majorGridlines/>` + sink.valueAxisFormat() + `<c:tickLblPos val="nextTo"/><c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`)
 	}
 	out.WriteString(`</c:plotArea>`)
-	if pie || len(chart.Series) > 1 || chart.Target != nil {
+	if pie || len(chart.Series) > 1 || len(sink.chartRows.blocks) > 1 || chart.Target != nil {
 		out.WriteString(`<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>`)
 	}
 	out.WriteString(`<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>`)
@@ -220,8 +277,9 @@ func (sink *xlsxSink) chartXML() string {
 
 // writeSeries writes one series: its name, the row labels and its column's
 // cells, as a line (no markers) or bars.
-func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.ExportChartSeries, line bool) {
-	chart, rows := sink.chart, sink.chartRows
+// rows are the cells it reads, and valueAt its column among their values.
+func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.ExportChartSeries, line bool, rows xlsxChartRows, valueAt int) {
+	chart := sink.chart
 	category := sink.columns[chart.Category]
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(series.Name))
 	if line {
@@ -253,7 +311,7 @@ func (sink *xlsxSink) writeSeries(out *strings.Builder, index int, series model.
 	out.WriteString(`</c:cat><c:val><c:numRef><c:f>` + xmlText(sink.sheetReference(series.Column, rows.first, rows.last)) + `</c:f><c:numCache><c:formatCode>General</c:formatCode>`)
 	fmt.Fprintf(out, `<c:ptCount val="%d"/>`, len(rows.labels))
 	for point, values := range rows.values {
-		value := values[index]
+		value := values[valueAt]
 		if total, ok := value.(totalCell); ok {
 			value = total.value
 		}
@@ -276,6 +334,9 @@ func (sink *xlsxSink) writeTarget(out *strings.Builder) {
 		return
 	}
 	index := len(chart.Series)
+	if chart.Grouped {
+		index = len(sink.chartRows.blocks)
+	}
 	name := "Target " + targetText(*chart.Target, sink.columns[chart.Series[0].Column])
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(name))
 	out.WriteString(`<c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="595959"/></a:solidFill><a:prstDash val="dash"/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>`)

@@ -85,6 +85,11 @@ type ExportChart struct {
 	Series   []ExportChartSeries
 	// Target, when set, is drawn as a dashed line across the chart.
 	Target *float64
+	// Grouped draws a series for each label of the first column (a pivot's
+	// outer row field, such as Region) over the rows under it, with Category
+	// (its inner field, such as Month) along the axis. Series holds the one
+	// value column each group's series reads.
+	Grouped bool
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- An Excel file's chart of a pivot with two row fields, such as Region then
+  Month, as a line chart: a line for each region across its months, as on
+  screen, instead of no chart.
 - A scheduled pivot's email gives the grand total of each value in its text,
   such as "Sum of Net sales: $36,827,864,511,351.40", so the headline reads
   without opening the attachment.

@@ -209,7 +209,7 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	}
 	laid, ok := stream.(*model.SliceExportStream)
 	if !ok || laid.Chart == nil {
-		return [][2]string{{"Chart", "Left out: a chart is drawn beside a pivot with one row field"}}
+		return [][2]string{{"Chart", "Left out: a chart is drawn beside a pivot with one row field, or a line chart beside one with two row fields and no column fields"}}
 	}
 	var names, lines []string
 	for _, series := range laid.Chart.Series {
@@ -225,7 +225,9 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	}
 	category := laid.Header[laid.Chart.Category].Header
 	text := fmt.Sprintf("%s chart of %s by %s", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Series[0].Column].Header, category)
-	if len(names) > 1 {
+	if laid.Chart.Grouped {
+		text += fmt.Sprintf(", a line for each %s (up to %d)", laid.Header[0].Header, maximumChartSeries)
+	} else if len(names) > 1 {
 		text = fmt.Sprintf("%s chart by %s, a series for each of %s", model.PivotExportChartTypes[chart.Type], category, strings.Join(names, ", "))
 	}
 	if len(lines) > 0 {
@@ -330,7 +332,13 @@ const maximumChartSeries = 12
 // header column's value column, and whether it is a total, or -1.
 func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots []chartSlot) *model.ExportChart {
 	chart := ticket.PivotOptions.Chart
-	if chart == nil || len(ticket.Pivot.Rows) != 1 {
+	if chart == nil {
+		return nil
+	}
+	if len(ticket.Pivot.Rows) == 2 {
+		return groupedChart(ticket, header, slots)
+	}
+	if len(ticket.Pivot.Rows) != 1 {
 		return nil
 	}
 	// A value's column among the leaf's value columns: each F/U column of a
@@ -399,6 +407,34 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	}
 	plan.Series = append(plan.Series, lines...)
 	return plan
+}
+
+// groupedChart is the line chart of a pivot of two row fields and no column
+// fields, such as Region then Month: as on screen, a line for each region
+// across the months, of the chart's value. Other charts of such a pivot
+// plot each region and month as a bar of its own, which a file does not draw.
+func groupedChart(ticket model.ExportTicket, header []model.ExportColumn, slots []chartSlot) *model.ExportChart {
+	chart := ticket.PivotOptions.Chart
+	if chart.Type != "line" || len(ticket.Pivot.Columns) > 0 {
+		return nil
+	}
+	wanted := chart.Value
+	for index := 0; index < chart.Value && index < len(ticket.PivotOptions.Values); index++ {
+		if written := ticket.PivotOptions.Values[index]; written.Flag != nil && written.Kind != "" {
+			wanted++
+		}
+	}
+	for index, slot := range slots {
+		if slot.value == wanted && !slot.total {
+			plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, Series: []model.ExportChartSeries{{Name: header[index].Header, Column: index}}}
+			if chart.Target != nil && chartDrawsTarget(chart.Type) {
+				target := *chart.Target
+				plan.Target = &target
+			}
+			return plan
+		}
+	}
+	return nil
 }
 
 // chartDrawsTarget says a file's chart of this type can draw a target line:
