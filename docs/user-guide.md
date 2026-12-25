@@ -334,6 +334,12 @@ selection.
   for a cell range or a calculated column worked out in the browser, the bar
   covers the loaded rows and says **Loaded rows only**.
 
+A value typed into a Snowflake column must suit it: a number column takes a
+number, a percent column a percentage, and a date column a date, typed as
+2026-10-27, 10/27/2026, 10/27/26, Oct 27, 2026 or 27 Oct 2026 and kept as
+2026-10-27. Anything else is refused with a message, and the cell keeps its
+value.
+
 When a table has a verified row key, typed values follow their row through
 sorts and filters. Otherwise they belong to a row's position under the current
 sort and filter: if the table's data changes, or Snowflake returns an unsorted,

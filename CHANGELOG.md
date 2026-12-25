@@ -381,6 +381,9 @@ tags.
 
 ### Fixed
 
+- A date column refuses text typed over it ("Business date requires a date,
+  such as 2026-10-27 or 10/27/2026"). It takes the usual typed forms, such as
+  10/27/2026, Oct 27, 2026 or 27 Oct 2026, and keeps them as 2026-10-27.
 - The pivot field list is one Tab stop, moved through with the arrow keys,
   so Close to Apply is 26 Tabs instead of 62. Adding a field keeps the focus
   on the button you used. Row and Column are named in full ("Add Region to
