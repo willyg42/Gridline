@@ -12,3 +12,13 @@ test("F6 goes round the page's regions in order, and Shift+F6 back", () => {
 	assert.equal(nextRegion("", ["toolbar"]), "toolbar");
 	assert.equal(nextRegion("grid", []), "");
 });
+
+test("F6 also reaches the app header first and the charts after the grid", () => {
+	const shown = ["header", "toolbar", "formula", "grid", "charts", "tabs", "status"];
+	assert.equal(nextRegion("status", shown), "header", "round to the header");
+	assert.equal(nextRegion("header", shown), "toolbar");
+	assert.equal(nextRegion("grid", shown), "charts", "the charts under the grid");
+	assert.equal(nextRegion("charts", shown), "tabs");
+	assert.equal(nextRegion("toolbar", shown, true), "header", "Shift+F6 back to the header");
+	assert.equal(nextRegion("", shown), "grid", "still the grid from outside every region");
+});

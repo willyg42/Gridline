@@ -10,9 +10,12 @@ const firstUsable = (root) => (root ? [...root.querySelectorAll("button, select,
 function regions() {
 	const panel = [...document.querySelectorAll("#columnsPanel, #filterPanel, #pivotPanel")].find((element) => !element.hidden && element.getClientRects().length);
 	return {
+		header: { root: document.querySelector(".topbar-actions"), target: () => firstUsable(document.querySelector(".topbar-actions")) },
 		toolbar: { root: document.querySelector(".toolbar"), target: () => firstUsable(document.querySelector(".toolbar")) },
 		formula: { root: document.querySelector(".formula-bar"), target: () => document.getElementById("formulaValue") },
 		grid: { root: document.getElementById("gridWrap"), target: () => document.getElementById("gridWrap") },
+		// The charts under a pivot: the first chart's controls, else the strip's toggle.
+		charts: { root: document.getElementById("chartDock"), target: () => firstUsable(document.getElementById("chartCards")) || firstUsable(document.getElementById("chartDock")) },
 		panel: { root: panel, target: () => firstUsable(panel) },
 		tabs: { root: document.querySelector(".sheet-tabs"), target: () => document.querySelector('#sheetTabs [aria-selected="true"]') || firstUsable(document.querySelector(".sheet-tabs")) },
 		// The status bar is the footer past the sheet tabs: zoom and paging.

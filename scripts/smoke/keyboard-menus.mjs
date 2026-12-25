@@ -56,7 +56,9 @@ export async function run(page, baseUrl) {
 	await step("every control is named, reachable by Tab and shows where focus is", async () => {
 		const unnamed = await page.eval(`[...document.querySelectorAll('button, input, select, summary, [role=button]')].filter((e) => e.offsetParent !== null && !(e.getAttribute('aria-label') || e.title || (e.textContent || '').trim() || e.labels?.length || e.getAttribute('placeholder'))).map((e) => e.id || e.className || e.tagName)`);
 		assert(unnamed.length === 0, `controls without a name: ${unnamed.join(", ")}`);
-		const skipped = await page.eval(`[...document.querySelectorAll('button, input, select')].filter((e) => e.offsetParent !== null && e.tabIndex < 0 && !e.disabled).map((e) => e.id || e.className)`);
+		// The grid's column-header buttons are reached from the cell (Ctrl+Space,
+		// Shift+F10), as in a spreadsheet, not as dozens of Tab stops.
+		const skipped = await page.eval(`[...document.querySelectorAll('button, input, select')].filter((e) => e.offsetParent !== null && e.tabIndex < 0 && !e.disabled && !e.closest('#gridHead')).map((e) => e.id || e.className)`);
 		assert(skipped.length === 0, `visible controls outside the tab order: ${skipped.join(", ")}`);
 		await page.eval("$('themeButton').focus(); true");
 		await page.press("Tab");

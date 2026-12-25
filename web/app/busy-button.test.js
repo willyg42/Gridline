@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isBusy, whileBusy } from "./busy-button.js";
+import { isBusy, keepFocus, whileBusy } from "./busy-button.js";
 
 test("a busy button ignores clicks until its work ends, and is never disabled", async () => {
 	const button = { disabled: false };
@@ -22,4 +22,15 @@ test("a busy button is free again after its work fails", async () => {
 	const button = {};
 	await assert.rejects(whileBusy(button, async () => { throw new Error("no"); }));
 	assert.equal(isBusy(button), false);
+});
+
+test("focus left on the page after the work goes back to the button; focus moved on purpose stays", () => {
+	const body = {};
+	let focused = 0;
+	const button = { isConnected: true, getClientRects: () => [{}], closest: () => null, focus() { focused++; } };
+	assert.equal(keepFocus(button, { body, activeElement: body }), true);
+	assert.equal(focused, 1);
+	assert.equal(keepFocus(button, { body, activeElement: { id: "field" } }), false, "a field the work focused keeps it");
+	assert.equal(keepFocus({ ...button, closest: () => ({}) }, { body, activeElement: body }), false, "not into a closed dialog or hidden part");
+	assert.equal(keepFocus({ ...button, isConnected: false }, { body, activeElement: null }), false, "nor a button no longer on the page");
 });
