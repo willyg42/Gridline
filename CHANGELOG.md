@@ -427,6 +427,7 @@ tags.
 
 ### Fixed
 
+- A sheet that shows a pivot no longer sorts the whole table for the rows hidden under it: they are read in the table's own order, and read again in the sheet's sort when the pivot is removed. Its footer says "Pivot not built" (or "Building the pivot…") rather than the page of rows it is not showing.
 - **Matching rows** shows an exact count the app already has, instead of "Not counted": when every matching row is loaded (a one-row order search, say), or when the column profile has counted the same search and filters. Hovering the number says where it came from.
 - Demo: a rare search or filter on the large demo table (one restaurant, say) pages through every matching row, as many as its count of matches, instead of stopping after the first window with "This is the last page".
 - A restricted column is restricted on every sheet of the same table, not only the sheet it was restricted on: a new sheet of that table no longer offers it, or shows its sample values, and lifting it on one sheet lifts it on all.
