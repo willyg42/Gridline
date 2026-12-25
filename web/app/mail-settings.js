@@ -4,6 +4,7 @@
 // left empty to keep the one saved.
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
+import { whileBusy } from "./busy-button.js";
 
 const path = "/api/v1/mail-server";
 let current = { configured: false };
@@ -67,21 +68,27 @@ function formBody() {
 	};
 }
 
-async function save(event) {
-	event?.preventDefault();
-	elements.mailSave.disabled = true;
+async function store() {
 	try {
 		current = await request(path, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(formBody()) });
 		fill();
 		setStatus(`Saved. Scheduled exports with people to email send through ${current.host}.`);
-		changed();
+		changed(`Email settings saved. Scheduled exports with people to email send through ${current.host}.`);
 		return true;
 	} catch (error) {
 		setStatus(error.message, true);
 		return false;
-	} finally {
-		elements.mailSave.disabled = false;
 	}
+}
+
+// save keeps the settings and, as a settings dialog does, closes; the
+// scheduled exports behind it say they were saved, and the keyboard goes
+// back to the button that opened it. A problem keeps the dialog open.
+async function save(event) {
+	event?.preventDefault();
+	await whileBusy(elements.mailSave, async () => {
+		if (await store()) elements.mailSettingsDialog.close();
+	});
 }
 
 async function test() {
@@ -91,18 +98,17 @@ async function test() {
 		elements.mailTestTo.focus();
 		return;
 	}
-	// The test uses the settings as typed, so save them first.
-	if (!(await save())) return;
-	elements.mailTest.disabled = true;
-	setStatus(`Sending a test to ${to}…`);
-	try {
-		await request(`${path}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
-		setStatus(`Sent a test to ${to}. If it does not arrive, look in its junk folder.`);
-	} catch (error) {
-		setStatus(error.message, true);
-	} finally {
-		elements.mailTest.disabled = false;
-	}
+	await whileBusy(elements.mailTest, async () => {
+		// The test uses the settings as typed, so save them first.
+		if (!(await store())) return;
+		setStatus(`Sending a test to ${to}…`);
+		try {
+			await request(`${path}/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to }) });
+			setStatus(`Sent a test to ${to}. If it does not arrive, look in its junk folder.`);
+		} catch (error) {
+			setStatus(error.message, true);
+		}
+	});
 }
 
 async function remove() {

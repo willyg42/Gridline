@@ -84,7 +84,28 @@ func searchCouldMatchOrderID(search string, columns []string) bool {
 			return false
 		}
 	}
-	return strings.Trim(needle, "ord-0123456789") == ""
+	return partOfOrderID(needle)
+}
+
+// partOfOrderID is whether text (in lower case) can be found inside some
+// order ID, "ord-" and ten digits: "ord-00012", "d-4" and "4512" can; "r2029",
+// a restaurant, cannot, though its letters and digits all appear in one.
+func partOfOrderID(text string) bool {
+	const prefix = "ord-"
+	if strings.Contains(prefix, text) {
+		return true
+	}
+	for start := 0; start <= len(prefix); start++ {
+		tail := prefix[start:]
+		if !strings.HasPrefix(text, tail) {
+			continue
+		}
+		digits := text[len(tail):]
+		if len(digits) <= 10 && strings.Trim(digits, "0123456789") == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // cycleMatches is where a filtered or searched view's rows fall in one cycle,
