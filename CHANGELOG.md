@@ -379,6 +379,11 @@ tags.
 
 ### Fixed
 
+- The demo table sorts as a whole, as the warehouse does: sorting Net sales
+  largest first starts at the table's largest sale, not the largest among the
+  first rows read. A row search for a restaurant such as *R2029* counts the
+  same rows it shows, because only text that can be part of an order ID is
+  searched in order IDs.
 - Formula suggestions (in the formula bar and a calculated column's formula)
   reach screen readers: the field is a combobox whose list is a listbox of
   options, the chosen one is its active option as Up and Down move, the
