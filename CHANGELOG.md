@@ -434,6 +434,7 @@ tags.
 
 ### Fixed
 
+- A calculated column that does arithmetic on a text column (`=[Target sales] / [Region]`) is no longer saved as valid with blank cells: Save stops on *Region is text, and / needs numbers*, with what to use instead. A date column still takes + and - (a date plus 7 days).
 - A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.
 - Selecting pivot cells of different values (sales and sales per order) shows their count and *No sum: the cells hold 2 different values* in the status bar, instead of adding them up.
 - A CSV of a pivot with a value shown as % of grand total, of its row or of its column writes each line's share, divided by the totals read first, instead of a blank column; only a pivot with too many totals to read still leaves it out. A scheduled email no longer gives the grand total of a share, which is always 100%.
