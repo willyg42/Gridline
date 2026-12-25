@@ -1355,10 +1355,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot
-  of one row field cut by a Top N or value filter (the regions under target)
-  lists the rows it shows with their values, up to 25 (*The 2 rows the pivot
-  shows*). The message also says what the file was filtered by (*Filtered: Region equals
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot without column fields cut by a Top N or value filter (the regions
+  under target, or the stores under target in each region) lists the rows it
+  shows with their values, up to 25, each named by all its row fields (*West ·
+  R1186*), under *The 2 rows the pivot shows*. Tick **Email only when there are
+  rows** (or set it under **Email…**) and a run with no data rows, only its
+  totals, is not sent: the run log says *Not emailed: no rows this time, as
+  asked*, and the file is still written. The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the

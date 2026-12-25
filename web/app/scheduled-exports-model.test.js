@@ -173,3 +173,11 @@ test("the schedule dialog says typed values are not in a scheduled file", () => 
 	assert.equal(typedNote(3), "The 3 values typed on this sheet are not in the file: each run reads Snowflake's.");
 	assert.equal(typedNote(0), "");
 });
+
+test("an exceptions report can email only when it has rows", () => {
+	const body = scheduleBody({ name: "Late stores", every: "day", at: "07:00", emailTo: ["ana@example.com"], onlyWithRows: true }, {});
+	assert.equal(body.onlyWithRows, true);
+	assert.equal("onlyWithRows" in scheduleBody({ name: "Late stores", every: "day", at: "07:00", onlyWithRows: true }, {}), false, "no one to email, nothing to hold back");
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, only when there are rows");
+	assert.equal(emailToText({ emailTo: ["ana@example.com"] }), "Emails ana@example.com");
+});

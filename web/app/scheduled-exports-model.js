@@ -75,7 +75,8 @@ export function emailProblem(schedule) {
 export function emailToText(schedule) {
 	const to = schedule.emailTo || [];
 	if (!to.length) return "";
-	return to.length <= 3 ? `Emails ${to.join(", ")}` : `Emails ${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
+	const people = to.length <= 3 ? to.join(", ") : `${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
+	return `Emails ${people}${schedule.onlyWithRows ? ", only when there are rows" : ""}`;
 }
 
 // parseRecipients splits typed addresses on commas, semicolons or new lines,
@@ -176,11 +177,14 @@ export function uniqueSheetName(name, schedule) {
 
 // scheduleBody is what is sent to save a schedule: its sheet's name is sent
 // too, for when more sheets are added to it.
-export function scheduleBody({ name, every, weekday, monthDay, at, emailTo = [] }, definition, sheet = "") {
+export function scheduleBody({ name, every, weekday, monthDay, at, emailTo = [], onlyWithRows = false }, definition, sheet = "") {
 	const body = { name: String(name || "").trim(), every, weekday: every === "week" ? Number(weekday) : 0, at, export: definition };
 	if (every === "month") body.monthDay = Number(monthDay);
 	if (String(sheet).trim()) body.sheet = String(sheet).trim();
 	if (emailTo.length) body.emailTo = emailTo;
+	// Only with people to email: an exceptions report sends nothing on a
+	// clean run, but its file is written either way.
+	if (emailTo.length && onlyWithRows) body.onlyWithRows = true;
 	return body;
 }
 
