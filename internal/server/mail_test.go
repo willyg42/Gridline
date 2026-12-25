@@ -315,7 +315,7 @@ func TestAScheduledFileIsEmailedToItsPeople(t *testing.T) {
 			break
 		}
 	}
-	if got := listed.Schedules[0].LastEmailed; got != "Not emailed: the mail server could not be reached" || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
+	if got := listed.Schedules[0].LastEmailed; !strings.HasPrefix(got, "Not emailed: the mail server could not be reached (127.0.0.1:") || !strings.HasSuffix(got, "check File › Scheduled exports › Email settings") || !strings.HasPrefix(listed.Schedules[0].LastOutcome, "Written") {
 		t.Errorf("written, and why it was not emailed: %q %q", got, listed.Schedules[0].LastOutcome)
 	}
 }

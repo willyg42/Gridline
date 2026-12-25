@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, cadenceText, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -93,4 +93,12 @@ test("a schedule's row names whom it emails, and its last run whether it did", (
 	assert.match(detail, /Written, 3 rows · Emailed to a@x\.io$/);
 	assert.deepEqual(scheduleBody({ name: "N", every: "day", at: "07:00", emailTo: ["a@x.io"] }, {}).emailTo, ["a@x.io"]);
 	assert.equal("emailTo" in scheduleBody({ name: "N", every: "day", at: "07:00" }, {}), false);
+});
+
+test("a file not emailed is named on its own line, not lost in the detail", () => {
+	const schedule = { every: "day", at: "07:00", lastRun: "2026-12-28T07:00:00Z", lastOutcome: "Written", lastFile: "x.csv", lastRows: 3, lastEmailed: "Not emailed: the mail server could not be reached (127.0.0.1:2599); check File › Scheduled exports › Email settings" };
+	assert.match(emailProblem(schedule), /^Not emailed: .*Email settings$/);
+	assert.doesNotMatch(scheduleDetail(schedule, count, "en-US"), /Not emailed/);
+	assert.equal(emailProblem({ lastEmailed: "Emailed to a@x.io" }), "");
+	assert.equal(emailProblem({}), "");
 });
