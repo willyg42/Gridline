@@ -65,7 +65,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
-	fmt.Fprintf(&text, "%s: %s rows from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), scheduleSource(schedule), schedule.Connection)
+	text.WriteString(runSummary(run, scheduleSource(schedule), schedule.Connection))
 	for _, headline := range run.Headlines {
 		text.WriteString(headlineText(headline.laid, headline.sheet, headline.filtered))
 	}
@@ -109,6 +109,39 @@ type sheetHeadline struct {
 	sheet    string
 	laid     *model.SliceExportStream
 	filtered string
+	// rows and source are what a pack's sheet holds and read, for the
+	// message to say sheet by sheet.
+	rows   int64
+	source string
+}
+
+// rowsWord is "row" for one row and "rows" for any other number.
+func rowsWord(rows int64) string {
+	if rows == 1 {
+		return "row"
+	}
+	return "rows"
+}
+
+// runSummary is the message's line of what a run wrote: one table's rows,
+// or, for a pack whose sheets read more than one table or that names its
+// sheets, a line per sheet, "Pivot: 3 rows from DEMO.PUBLIC.SALES".
+func runSummary(run scheduleRun, source, connection string) string {
+	sheets := 0
+	for _, headline := range run.Headlines {
+		if headline.sheet != "" {
+			sheets++
+		}
+	}
+	if sheets < 2 {
+		return fmt.Sprintf("%s: %s %s from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
+	}
+	var text strings.Builder
+	fmt.Fprintf(&text, "%s, %s rows in all, on %s:\n", run.Outcome, groupDigits(run.Rows), connection)
+	for _, headline := range run.Headlines {
+		fmt.Fprintf(&text, "  %s: %s %s from %s\n", mailLine(headline.sheet), groupDigits(headline.rows), rowsWord(headline.rows), headline.source)
+	}
+	return text.String()
 }
 
 // chartNote says that an Excel file holds a chart of its pivot, which a

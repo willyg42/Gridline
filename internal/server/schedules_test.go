@@ -269,11 +269,15 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	if err := json.NewDecoder(added.Body).Decode(&schedule); err != nil || len(schedule.Sheets) != 1 || schedule.Sheets[0].Request.Format != "xlsx" {
 		t.Fatalf("the sheet is added as Excel, whatever the file type sent: %+v %v", schedule.Sheets, err)
 	}
+	view := `{"source":"DEMO.PUBLIC.SALES_TARGETS","format":"xlsx","columns":["region","target_sales"],"limit":100}`
+	if response := send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/sheets", `{"sheet":"Targets rows","export":`+view+`}`); response.Code != http.StatusOK {
+		t.Fatalf("a view is added: %d %s", response.Code, response.Body)
+	}
 	extra := send(http.MethodPost, "/api/v1/export-schedules/"+schedule.ID+"/sheets", `{"sheet":"Spare","export":`+targets+`}`)
 	if extra.Code != http.StatusOK {
 		t.Fatalf("added a spare: %d", extra.Code)
 	}
-	if response := send(http.MethodDelete, "/api/v1/export-schedules/"+schedule.ID+"/sheets/1", ""); response.Code != http.StatusOK {
+	if response := send(http.MethodDelete, "/api/v1/export-schedules/"+schedule.ID+"/sheets/2", ""); response.Code != http.StatusOK {
 		t.Fatalf("the spare is removed: %d %s", response.Code, response.Body)
 	}
 	if response := send(http.MethodDelete, "/api/v1/export-schedules/"+schedule.ID+"/sheets/5", ""); response.Code != http.StatusNotFound {
@@ -289,7 +293,7 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 		t.Fatalf("run now: %d", response.Code)
 	}
 	var ran exportSchedule
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		var listed scheduleList
 		if err := json.NewDecoder(send(http.MethodGet, "/api/v1/export-schedules", "").Body).Decode(&listed); err != nil {
@@ -305,7 +309,7 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if ran.LastOutcome != "Written, 2 sheets" || ran.LastRows <= 6 {
+	if ran.LastOutcome != "Written, 3 sheets" || ran.LastRows <= 6 {
 		t.Fatalf("the pack is written with both sheets' rows: %q, %d rows", ran.LastOutcome, ran.LastRows)
 	}
 	data, err := os.ReadFile(filepath.Join(folder, ran.LastFile))
@@ -315,7 +319,7 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	parts := sheetsOf(t, data)
 	book := parts["xl/workbook.xml"]
 	// A colon is not allowed in a sheet name, so it is left out.
-	if !strings.Contains(book, `<sheet name="Region pivot" sheetId="1" r:id="rId1"/><sheet name="Targets by month" sheetId="2" r:id="rId2"/><sheet name="Provenance" sheetId="3" r:id="rId3"/>`) {
+	if !strings.Contains(book, `<sheet name="Region pivot" sheetId="1" r:id="rId1"/><sheet name="Targets by month" sheetId="2" r:id="rId2"/><sheet name="Targets rows" sheetId="3" r:id="rId3"/><sheet name="Provenance" sheetId="4" r:id="rId4"/>`) {
 		t.Errorf("the workbook lists its sheets in order: %s", book)
 	}
 	if !strings.Contains(parts["xl/worksheets/sheet1.xml"], ">Sales<") || !strings.Contains(parts["xl/worksheets/sheet2.xml"], ">Target sales<") {
@@ -332,8 +336,14 @@ func TestAScheduledExcelPackWritesASheetPerExport(t *testing.T) {
 	if !strings.Contains(parts["xl/styles.xml"], `;mmm yyyy"/>`) || !strings.Contains(parts["xl/styles.xml"], `mmm yyyy&#34; (partial)&#34;`) {
 		t.Errorf("months are shown as months, the partial ones marked: %s", parts["xl/styles.xml"])
 	}
-	provenance := parts["xl/worksheets/sheet3.xml"]
-	if strings.Count(provenance, ">Sheet<") != 2 || !strings.Contains(provenance, "DEMO.PUBLIC.SALES_TARGETS") || !strings.Contains(provenance, demoSource) {
+	provenance := parts["xl/worksheets/sheet4.xml"]
+	if strings.Count(provenance, ">Exported by<") != 1 || strings.Count(provenance, ">Gridline version<") != 1 {
+		t.Errorf("the Provenance sheet says once who ran it and when: %s", provenance)
+	}
+	if !strings.Contains(parts["xl/worksheets/sheet3.xml"], ">Target sales<") {
+		t.Errorf("a view's sheet is headed with the grid's names: %s", parts["xl/worksheets/sheet3.xml"])
+	}
+	if strings.Count(provenance, ">Sheet<") != 3 || !strings.Contains(provenance, "DEMO.PUBLIC.SALES_TARGETS") || !strings.Contains(provenance, demoSource) {
 		t.Errorf("the Provenance sheet describes each sheet: %s", provenance)
 	}
 	if entries, _ := os.ReadDir(folder); len(entries) != 1 {

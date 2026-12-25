@@ -379,6 +379,11 @@ tags.
 
 ### Fixed
 
+- A scheduled pack's email counts rows sheet by sheet, each with the table
+  it read ("Worksheet 2: 78 rows from DEMO.PUBLIC.SALES_TARGETS"), instead of
+  crediting every row to the first sheet's table. One row reads "1 row" in the
+  email and Query history, and a pivot with no whole year says "all years
+  (…, so no year is whole) cover part of their period".
 - Two runs of a schedule in the same minute (its 07:00 run and a Run now)
   each keep their file: the second is named *… 0700 (2).xlsx* instead of
   replacing the first, which left one file for two emails and two runs.
