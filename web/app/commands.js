@@ -96,6 +96,8 @@ export const commands = [
 	{ id: "delete-worksheet", name: "Delete worksheet", group: "View", target: "#deleteSheetButton", synonyms: ["remove sheet", "tab"] },
 
 	// Help
+	{ id: "start-here", name: "Help: start here", group: "Help", runner: "startHere", synonyms: ["help", "how do i", "getting started", "tutorial", "guide", "new"] },
+	{ id: "glossary", name: "Help: words used here", group: "Help", runner: "glossary", synonyms: ["glossary", "terms", "meaning", "what is", "warehouse", "credits", "schema"] },
 	{ id: "shortcuts", name: "Keyboard shortcuts", group: "Help", runner: "shortcuts", shortcut: "Ctrl+/", alternates: ["?"], synonyms: ["keys", "help", "hotkeys"] },
 ];
 

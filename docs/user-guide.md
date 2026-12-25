@@ -1,8 +1,10 @@
 # User guide
 
 How Gridline's spreadsheet features work, in more detail than the
-[README](../README.md). Press `?` in the app (or Ctrl/Cmd+/) for every keyboard
-shortcut.
+[README](../README.md). In the app, the ? button opens Help: **Start here**
+(short steps for the first tasks), **Words used here** (the terms the app
+uses) and **Keyboard shortcuts**; the `?` key (or Ctrl/Cmd+/) opens the
+shortcuts directly.
 
 Everything here works on governed Snowflake data without changing it: values
 you type, formulas and formats are kept in your workbook, never written back to
