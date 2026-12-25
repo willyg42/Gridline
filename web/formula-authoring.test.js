@@ -74,3 +74,17 @@ test("no function suggestions inside a reference or quoted text", () => {
 	assert.deepEqual(after('=COUNTIF(A:A, "Co'), []);
 	assert.ok(after("=SUM(A2, CO").includes("COUNT"), "a name after a comma is still a function");
 });
+
+test("a calculated column that does arithmetic on a text column is stopped with the reason", () => {
+	const columns = [{ key: "target_sales", label: "Target sales", type: "currency" }, { key: "region", label: "Region", type: "text" }, { key: "business_date", label: "Business date", type: "date" }];
+	const check = (formula) => formulaDiagnostic(formula, "calculated", columns);
+	const divided = check("=[TARGET_SALES] / [Region]");
+	assert.equal(divided.state, "error");
+	assert.equal(divided.position, 18);
+	assert.match(divided.message, /^Region is text, and \/ needs numbers/);
+	assert.match(check("=-[Region]").message, /Region is text, and - needs numbers/);
+	assert.match(check("=[Business date] * 2").message, /Business date is a date, and \* needs numbers/);
+	for (const fine of ['=[Region] & " - " & [Target sales]', '=IF([Region]="West", [Target sales]*2, 0)', "=[Business date] + 7", "=LEN([Region]) * 2", '="a-[Region]"']) {
+		assert.equal(check(fine).state, "ready", fine);
+	}
+});
