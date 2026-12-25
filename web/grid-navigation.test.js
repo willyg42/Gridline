@@ -14,3 +14,10 @@ test("converts wide column indexes and rejects malformed destinations", () => {
 	assert.throws(() => parseGoToReference("A0"), /Enter a row number/);
 	assert.throws(() => parseGoToReference("A1:B2:C3"), /Enter a row number/);
 });
+
+test("a column's heading names it for Go to, whatever its case", () => {
+	const { columnNamed } = require("./grid-navigation.js");
+	assert.equal(columnNamed(" net SALES ", ["Region", "Net sales"]), 1);
+	assert.equal(columnNamed("Units", ["Region", "Net sales"]), -1);
+	assert.equal(columnNamed("", ["Region"]), -1);
+});

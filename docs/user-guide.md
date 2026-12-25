@@ -158,7 +158,9 @@ the source table.
 ### Jumping to a row or cell
 
 The name box takes a row number, a cell such as `B1000001`, a range such as
-`A1000248:C1000255`, or a defined name (see Editing and formulas). A range
+`A1000248:C1000255`, a defined name (see Editing and formulas), or a
+column's name such as `Net sales`, which goes to that column in the current
+row. A range
 longer than the grid can hold, such as `E2:E5000000`, is selected as with
 Ctrl+Shift+Down, and the summary under the grid totals it. Ctrl/Cmd+G opens Go To. Gridline fetches only the rows
 around the destination. Very deep jumps can take longer, and Back and Forward

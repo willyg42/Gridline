@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Go to (Ctrl+G) and the Name box take a column's name: *Net sales* goes
+  to that column in the current row.
 - Help: the ? button (and **New here? Start here** on the welcome screen)
   opens **Start here**, short steps for the first things people ask (look
   at data, sort and filter, total by month, make a chart, send a report
@@ -379,6 +381,8 @@ tags.
 
 ### Fixed
 
+- Typing *Columns* in the command palette and pressing Enter opens Columns,
+  the toolbar's button of that name, instead of unfreezing columns.
 - Two runs of a schedule in the same minute (its 07:00 run and a Run now)
   each keep their file: the second is named *… 0700 (2).xlsx* instead of
   replacing the first, which left one file for two emails and two runs.
