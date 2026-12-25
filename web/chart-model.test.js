@@ -368,3 +368,13 @@ test("a chart sorted largest first ranks rows by the charted value as shown", ()
 	const labels = buildChartData(reranked, { type: "bar", sort: "value" }).categories.map((category) => category.label);
 	assert.deepEqual(labels, [...plain].reverse());
 });
+
+test("a partial period's category or series is starred and carries its note", () => {
+	const partialOf = (path) => (path.some((step) => step.value === "Open") ? "Open is a partial month" : "");
+	const data = buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0 }, { partialOf });
+	const open = data.series.find((item) => item.path[0].value === "Open");
+	assert.equal(open.label.endsWith("*"), true);
+	assert.equal(open.partial, "Open is a partial month");
+	assert.equal(data.categories.some((item) => item.partial), false, "regions are not periods");
+	assert.equal(buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0 }).series.some((item) => item.partial), false, "nothing is marked without the hook");
+});

@@ -1381,3 +1381,8 @@ the owner and should be run on every release.
 1. Add a calculated column and type `=LOOKUP(`: the help shows LOOKUP's arguments, not another function's. Type `MA`: it shows MAX, the first suggestion.
 2. Type `=IF(LOOKUP([Region], "T", "K", "R") > 1, `: the help shows IF, the call still open.
 3. In the demo, save `=LOOKUP([Region], "DEMO.PUBLIC.SALES_TARGETS", "REGION", "TARGET_SALES", [Business date], "MONTH")`: it is not refused as an invalid formula, and the message says LOOKUP runs once you connect to Snowflake.
+## Partial periods on charts
+
+1. On the demo table, pivot by Business date grouped by Month with Sum of Net sales, and add a bar or line chart.
+2. The first and last months (Oct 2025 and Oct 2026) are named with an asterisk, drawn pale with a dashed outline, and the note under the chart says which days each covers.
+3. Hover a pale bar: its tooltip ends with the same note. Whole months are drawn as before.
