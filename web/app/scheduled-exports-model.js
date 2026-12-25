@@ -175,9 +175,11 @@ export function scheduleFormProblem({ name, at }) {
 // pivotFileNote says where a pivot's file differs from the pivot, or what it
 // works out on each run: partial periods left out, and ways of showing a value
 // that are written as plain values. "" when the file matches the pivot.
-export function pivotFileNote({ wholePeriods = false, plain = [], leftOut = "" } = {}) {
+export function pivotFileNote({ wholePeriods = false, plain = [], leftOut = "", shares = [] } = {}) {
 	const notes = [];
 	if (leftOut) notes.push(leftOut);
+	// A share's amounts are never sent in its place.
+	if (shares.length) notes.push(`${shares.join(" and ")} ${shares.length === 1 ? "is" : "are"} left out of this file, and the amounts are not sent instead: choose Excel to send the shares.`);
 	if (wholePeriods) notes.push("Partial periods are left out, worked out again on each run.");
 	if (plain.length) notes.push(`${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.`);
 	return notes.join(" ");

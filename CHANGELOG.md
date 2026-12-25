@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A pivot value shown as a % of the grand total, of its row or of its
+  column is written as that share in an Excel file and is left out of any
+  other file. Before, scheduled and exported files had the underlying
+  amounts, so a pivot set up to show pay only as shares sent the pay
+  totals, and the email summary printed them.
 - A pivot's value filter or Top N on a value shown against another (a Var %
   against a compared target, a share of the total) keeps the rows it should,
   by that value as shown, on screen and in a scheduled Excel file. Before,

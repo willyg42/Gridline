@@ -43,8 +43,18 @@ type pivotLines struct {
 // openExportStream opens what a ticket exports, in the shape its format
 // writes: a laid-out pivot for an Excel file, lines otherwise.
 func (app application) openExportStream(ctx context.Context, provider any, ticket model.ExportTicket, format string) (model.ExportStream, [][2]string, error) {
-	if format != "xlsx" || ticket.Pivot == nil {
+	if ticket.Pivot == nil {
 		return app.openTicketStream(ctx, provider, ticket)
+	}
+	if format != "xlsx" {
+		// One line per cell has no totals to divide a share by.
+		var left bool
+		ticket.PivotOptions.Values, left = leftOutShares(ticket.PivotOptions.Values)
+		stream, notes, err := app.openTicketStream(ctx, provider, ticket)
+		if err == nil && left {
+			notes = append(notes, [2]string{"Values", "A value shown as a share of a total is left out: an Excel file has the shares"})
+		}
+		return stream, notes, err
 	}
 	ticket.FlagFields = append(append([]string(nil), ticket.Pivot.Rows...), ticket.Pivot.Columns...)
 	ticket.PivotOptions.Layout.Order = withFlagColumns(ticket.PivotOptions.Layout.Order, ticket.PivotOptions.Values)
@@ -60,8 +70,9 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 		return laid, append(append(notes, more...), chartNotes(ticket, laid)...), nil
 	}
 	// One line per cell has no columns before it to compare with.
-	var plain bool
+	var plain, left bool
 	ticket.PivotOptions.Values, plain = plainPreviousColumns(ticket.PivotOptions.Values)
+	ticket.PivotOptions.Values, left = leftOutShares(ticket.PivotOptions.Values)
 	stream, more, err := app.openPivotLines(ctx, provider, ticket)
 	if err != nil {
 		return nil, nil, err
@@ -69,6 +80,9 @@ func (app application) openExportStream(ctx context.Context, provider any, ticke
 	notes = append(notes, [2]string{"Layout", fmt.Sprintf("One line per cell: the pivot has more than %d cells to lay out", maximumLaidOutCells)})
 	if plain {
 		notes = append(notes, [2]string{"Values", "A value shown against the previous column is written as its values: one line per cell has no column before it"})
+	}
+	if left {
+		notes = append(notes, [2]string{"Values", "A value shown as a share of a total is left out: one line per cell has no totals to divide by"})
 	}
 	if ticket.PivotOptions.Chart != nil {
 		notes = append(notes, [2]string{"Chart", "Left out: a chart is drawn beside a pivot laid out as it is shown"})
@@ -169,6 +183,131 @@ func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, v
 		return len(children) > 0
 	}
 	prune(root)
+}
+
+// cellsKey finds a laid-out pivot's cells by their row and column labels.
+type cellsKey struct{ rows, columns string }
+
+// shareCells works out each value shown as a share of a total, in place, as
+// the pivot shows it: a cell over the grand total, its row's total or its
+// column's total. A row's total is 100% of its row and its share of the grand
+// total otherwise; the grand total row is 100% of each column. The totals are
+// read before any cell changes.
+func shareCells(values []model.PivotExportValue, byColumns, byRow map[int]map[cellsKey][]any, rowCount int, hasColumns bool) {
+	type share struct {
+		at   int
+		kind string
+	}
+	var wanted []share
+	at := 0
+	for _, value := range values {
+		if model.ShareKinds[value.Kind] {
+			wanted = append(wanted, share{at, value.Kind})
+		}
+		at++
+		if value.Flag != nil && value.Kind != "" {
+			at++
+		}
+	}
+	root := labelKey(nil)
+	number := func(cells []any, at int) (float64, bool) {
+		if at >= len(cells) {
+			return 0, false
+		}
+		value := cells[at]
+		if total, ok := value.(totalCell); ok {
+			value = total.value
+		}
+		return numericValue(value)
+	}
+	divide := func(cells []any, at int, by float64, byOK bool) {
+		if at >= len(cells) {
+			return
+		}
+		value, ok := number(cells, at)
+		var shown any
+		if ok && byOK && by != 0 {
+			shown = value / by
+		}
+		if _, isTotal := cells[at].(totalCell); isTotal {
+			cells[at] = totalCell{shown}
+			return
+		}
+		cells[at] = shown
+	}
+	for _, value := range wanted {
+		// The totals each share divides by, before any is changed.
+		grandCells := byRow[0][cellsKey{root, ""}]
+		if !hasColumns {
+			grandCells = byColumns[0][cellsKey{root, ""}]
+		}
+		grand, grandOK := number(grandCells, value.at)
+		columnTotal := map[string]float64{}
+		for key, cells := range byColumns[0] {
+			if total, ok := number(cells, value.at); ok {
+				columnTotal[key.columns] = total
+			}
+		}
+		rowTotal := map[int]map[string]float64{}
+		for depth := 0; depth <= rowCount; depth++ {
+			rowTotal[depth] = map[string]float64{}
+			for key, cells := range byRow[depth] {
+				if total, ok := number(cells, value.at); ok {
+					rowTotal[depth][key.rows] = total
+				}
+			}
+		}
+		for depth := 0; depth <= rowCount; depth++ {
+			for key, cells := range byColumns[depth] {
+				switch {
+				case !hasColumns && value.kind == "percentOfRow":
+					// A row with no columns is all of its row.
+					own, ok := number(cells, value.at)
+					divide(cells, value.at, own, ok)
+				case !hasColumns || value.kind == "percentOfGrand":
+					divide(cells, value.at, grand, grandOK)
+				case value.kind == "percentOfColumn":
+					total, ok := columnTotal[key.columns]
+					divide(cells, value.at, total, ok)
+				default:
+					total, ok := rowTotal[depth][key.rows]
+					divide(cells, value.at, total, ok)
+				}
+			}
+			if !hasColumns {
+				continue
+			}
+			for _, cells := range byRow[depth] {
+				if value.kind == "percentOfRow" {
+					own, ok := number(cells, value.at)
+					divide(cells, value.at, own, ok)
+					continue
+				}
+				divide(cells, value.at, grand, grandOK)
+			}
+		}
+	}
+}
+
+// leftOutShares writes each value shown as a share of a total blank, its
+// header saying so, and says whether any were: never the amounts it was
+// shown in place of.
+func leftOutShares(values []model.PivotExportValue) ([]model.PivotExportValue, bool) {
+	out := slices.Clone(values)
+	left := false
+	for index := range out {
+		if !model.ShareKinds[out[index].Kind] {
+			continue
+		}
+		left = true
+		name := out[index].Name
+		if cut := strings.LastIndex(name, " ("); cut > 0 {
+			name = name[:cut]
+		}
+		out[index].Name = truncateRunes(name+" (left out: shares are written in an Excel file)", 80)
+		out[index].Kind, out[index].Flag, out[index].Code = model.LeftOutKind, nil, ""
+	}
+	return out, left
 }
 
 // withFlagColumns moves a sort by a value to that value's column once the F/U
@@ -797,7 +936,6 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	})
 
 	// Values by line: the rows' labels, the columns' labels.
-	type cellsKey struct{ rows, columns string }
 	index := func(lines *pivotLines, rows int, columns bool) map[cellsKey][]any {
 		cells := map[cellsKey][]any{}
 		if lines == nil {
@@ -823,7 +961,8 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		orderBy = nil
 	}
 	// Rows sorted by their totals need the totals, shown or not.
-	needTotals := totalColumn || (hasColumns && orderBy != nil)
+	shares := slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ShareKinds[value.Kind] })
+	needTotals := totalColumn || (hasColumns && (orderBy != nil || shares))
 	for depth := 0; depth <= rowCount; depth++ {
 		byColumns[depth] = index(level(depth, hasColumns), depth, hasColumns)
 		if needTotals {
@@ -1058,6 +1197,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 				}
 			}
 		}
+	}
+	if shares {
+		shareCells(ticket.PivotOptions.Values, byColumns, byRow, rowCount, hasColumns)
 	}
 
 	var rows [][]any
