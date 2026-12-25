@@ -87,7 +87,22 @@
 		return numeric;
 	}
 
+	// A date moves by whole days, and two dates are days apart, as in
+	// Snowflake and a spreadsheet: [Business date] + 7, a date minus its
+	// weekday, [Shipped] - [Ordered]. A date is held as "YYYY-MM-DD".
+	const isDateText = (value) => typeof value === "string" && /^\d{4}-\d{2}-\d{2}(?:$|[T ])/.test(value);
+	const dayNumber = (value) => { const { year, month, day } = isoDate(value); return Date.UTC(year, month - 1, day) / 86400000; };
+	const dateFromDays = (days) => { const date = new Date(Math.floor(days) * 86400000); return formatISODate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()); };
+
 	function binary(left, right, operator) {
+		if ((operator === "+" || operator === "-") && (isDateText(left) || isDateText(right))) {
+			if (isDateText(left) && isDateText(right)) {
+				if (operator === "-") return dayNumber(left) - dayNumber(right);
+				throw new Error("#VALUE!");
+			}
+			if (isDateText(left)) return dateFromDays(dayNumber(left) + (operator === "-" ? -1 : 1) * toNumber(right));
+			if (operator === "+") return dateFromDays(dayNumber(right) + toNumber(left));
+		}
 		const leftNumber = toNumber(left);
 		const rightNumber = toNumber(right);
 		if (operator === "+") return leftNumber + rightNumber;
