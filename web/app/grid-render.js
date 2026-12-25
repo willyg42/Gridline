@@ -536,6 +536,8 @@ function setUpFilterButton(button, column) {
 	button.textContent = "⌁";
 	button.title = `Filter ${column.label}`;
 	button.setAttribute("aria-label", `Filter ${column.label}`);
+	// It opens the filter panel, which a screen reader can go to from here.
+	button.setAttribute("aria-controls", "filterPanel");
 	button.addEventListener("click", (event) => {
 		event.stopPropagation();
 		openFilterPanel(column.key);

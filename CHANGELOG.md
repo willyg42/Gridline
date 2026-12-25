@@ -381,6 +381,10 @@ tags.
 
 ### Fixed
 
+- Filter tells a screen reader whether its panel is open, as Columns and
+  Pivot do, and a column's filter button points to that panel. The Filter,
+  Columns and Pivot panels are named regions: *Add filter*, *Columns* and
+  *Pivot table*.
 - A scheduled pack's email counts rows sheet by sheet, each with the table
   it read ("Worksheet 2: 78 rows from DEMO.PUBLIC.SALES_TARGETS"), instead of
   crediting every row to the first sheet's table. One row reads "1 row" in the

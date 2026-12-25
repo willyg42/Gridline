@@ -60,6 +60,7 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	closeOtherPanels("filters");
 	elements.filterPanel.hidden = false;
 	elements.filterButton.classList.add("active");
+	elements.filterButton.setAttribute?.("aria-expanded", "true");
 	// Opening a column that already has ticked values shows those ticks.
 	if (filterIndex < 0 && columnKey) filterIndex = state.filters.findIndex((filter) => filter.column === columnKey && filter.operator === "in_list");
 	state.editingFilterIndex = filterIndex;
@@ -110,6 +111,7 @@ export function closeFilterPanel() {
 	state.distinctValueController?.abort();
 	elements.filterPanel.hidden = true;
 	elements.filterButton.classList.remove("active");
+	elements.filterButton.setAttribute?.("aria-expanded", "false");
 	state.editingFilterIndex = -1;
 }
 
