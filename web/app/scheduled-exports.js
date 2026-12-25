@@ -7,6 +7,7 @@ import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
 import { currentEdits, currentExportDefinition, exportLabel, fileChartTypes } from "./export.js";
+import { derivedFromRestricted, restrictedKeys } from "./restricted-columns.js";
 import { exportedChart } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
@@ -441,7 +442,7 @@ function syncForm() {
 		? "Open a Snowflake table to schedule its export."
 		: pivotShowing
 			? `${elements.scheduleFormat.value === "xlsx" ? "This pivot laid out as it is shown, with its filters, totals and order." : "Every cell of this pivot, with its filters, one line per row and column."} Each run reads the table as it is then. ${chartNote()} ${pivotNote()}`.replace(/\s+/g, " ").trim()
-			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns)}`.trim();
+			: `Every row of this view, with its filters, search, sort and columns. Each run reads the table as it is then. ${columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) })}`.trim();
 	// A run reads Snowflake, so values typed on this sheet are not in its file.
 	const typed = blank ? 0 : currentEdits().length;
 	if (typed) elements.scheduleWhat.textContent += ` ${typedNote(typed)}`;

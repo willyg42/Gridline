@@ -436,6 +436,10 @@ tags.
 
 ### Fixed
 
+- A table of monthly figures, each dated the first of its month, no longer marks its last month partial: Snowflake reports whether every date is a month start in the same pass as the first and last dates.
+- A new calculated column divided by another amount of its kind (pay ÷ midpoint, a difference over a target) is a plain number, not money. Money per order stays money.
+- The Formula box's example names the table's own number columns, never a restricted one, and the function help uses generic names (*[Amount]*, *[Quantity]*).
+- A scheduled view names a restricted column as restricted, not hidden, and points out a column it writes that is built from one.
 - More screen reader fixes:
   - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
   - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).

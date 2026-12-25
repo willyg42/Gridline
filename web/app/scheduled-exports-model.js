@@ -272,15 +272,23 @@ export function chartFileNote({ format, chart, drawn }) {
 // columnsNote names the columns a scheduled view writes and the hidden ones
 // it leaves out, so it is plain before a schedule sends the file which
 // columns leave the workbook. `shown` and `all` are columns ({ key, label });
-// a long list names its first few and counts the rest.
-export function columnsNote(shown, all, listed = 8) {
+// a long list names its first few and counts the rest. Restricted columns
+// are named as restricted, not hidden, and a column it writes that is built
+// from one (`derived`, { key, label }) is pointed out before the file is sent.
+export function columnsNote(shown, all, listed = 8, { restricted = new Set(), derived = [] } = {}) {
 	const name = (column) => column.label || column.key;
 	const names = (columns) => (columns.length > listed ? `${columns.slice(0, listed).map(name).join(", ")} and ${columns.length - listed} more` : columns.map(name).join(", "));
 	if (!shown?.length) return "";
 	const kept = new Set(shown.map((column) => column.key));
 	const left = (all || []).filter((column) => !kept.has(column.key));
-	const sent = `${shown.length === 1 ? "Column" : `${shown.length} columns`}: ${names(shown)}.`;
-	return left.length ? `${sent} Left out, as they are hidden: ${names(left)}.` : sent;
+	const leftRestricted = left.filter((column) => restricted.has(column.key));
+	const leftHidden = left.filter((column) => !restricted.has(column.key));
+	const parts = [`${shown.length === 1 ? "Column" : `${shown.length} columns`}: ${names(shown)}.`];
+	if (leftRestricted.length) parts.push(`Left out, as ${leftRestricted.length === 1 ? "it is" : "they are"} restricted: ${names(leftRestricted)}.`);
+	if (leftHidden.length) parts.push(`Left out, as they are hidden: ${names(leftHidden)}.`);
+	const sentDerived = (derived || []).filter((column) => kept.has(column.key));
+	if (sentDerived.length) parts.push(`${names(sentDerived)} ${sentDerived.length === 1 ? "is" : "are"} built from a restricted column and ${sentDerived.length === 1 ? "is" : "are"} in the file.`);
+	return parts.join(" ");
 }
 
 // typedNote says that a scheduled run, which reads Snowflake, leaves out the
