@@ -1375,3 +1375,9 @@ the owner and should be run on every release.
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
 2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
+
+## LOOKUP with several keys, and the argument help
+
+1. Add a calculated column and type `=LOOKUP(`: the help shows LOOKUP's arguments, not another function's. Type `MA`: it shows MAX, the first suggestion.
+2. Type `=IF(LOOKUP([Region], "T", "K", "R") > 1, `: the help shows IF, the call still open.
+3. In the demo, save `=LOOKUP([Region], "DEMO.PUBLIC.SALES_TARGETS", "REGION", "TARGET_SALES", [Business date], "MONTH")`: it is not refused as an invalid formula, and the message says LOOKUP runs once you connect to Snowflake.

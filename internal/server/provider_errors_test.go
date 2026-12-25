@@ -33,6 +33,14 @@ func TestASearchOnATableWithoutSearchColumnsSaysWhatToDo(t *testing.T) {
 	}
 }
 
+func TestAnErrorWrittenForThePersonIsShownEvenWhenItNamesSnowflake(t *testing.T) {
+	written := "LOOKUP from another Snowflake table runs once you connect to Snowflake"
+	status, message := providerErrorResponse(t, fmt.Errorf("validate calculated column: %w", model.ShownError{Message: written}))
+	if status != http.StatusBadRequest || message != written {
+		t.Fatalf("status %d, message %q; the demo's own explanation must reach the person", status, message)
+	}
+}
+
 func TestOtherSnowflakeFailuresStayGeneric(t *testing.T) {
 	status, message := providerErrorResponse(t, errors.New("query Snowflake pivot: 000904 (42000): invalid identifier"))
 	if status != http.StatusBadGateway || strings.Contains(message, "000904") {

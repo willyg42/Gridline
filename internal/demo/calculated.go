@@ -471,7 +471,7 @@ func compileFunction(name string, nodes []*formula.Node, resolve func(string) (e
 	if name == "LOOKUP" {
 		// The demo has a second table to browse (SALES_TARGETS), but its
 		// calculated columns are worked out row by row here, with no join.
-		return nil, errors.New("LOOKUP from another Snowflake table runs once you connect to Snowflake; in the demo, look values up in a blank sheet's range with XLOOKUP, such as XLOOKUP([Region], Targets!A2:A10, Targets!B2:B10)")
+		return nil, model.ShownError{Message: "LOOKUP from another Snowflake table runs once you connect to Snowflake; in the demo, look values up in a blank sheet's range with XLOOKUP, such as XLOOKUP([Region], Targets!A2:A10, Targets!B2:B10)"}
 	}
 	if err := formula.CheckArguments(name, len(nodes)); err != nil {
 		return nil, err

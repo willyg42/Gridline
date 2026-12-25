@@ -13,6 +13,8 @@ test("the active function is the last one opened before the caret, in upper case
 
 test("there is no active function without an opening bracket", () => {
 	assert.equal(activeFunctionName("=A1+B1"), undefined);
+	assert.equal(activeFunctionName("=IF(LOOKUP([Region], \"T\", \"K\", \"R\") > 1, "), "IF", "a closed call is not the one being written");
+	assert.equal(activeFunctionName('=LOOKUP([Region], "DB.S.T(1)", '), "LOOKUP", "brackets inside quotes are text");
 	assert.equal(activeFunctionName(""), undefined);
 	assert.equal(activeFunctionName(undefined), undefined);
 });
