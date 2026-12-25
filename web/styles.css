@@ -490,6 +490,8 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .topbar-actions .button { white-space: nowrap; }
 .button { border: 1px solid var(--line-strong); border-radius: 9px; padding: var(--space-2) var(--space-4); font-size: 13px; font-weight: 600; background: var(--surface); color: var(--blue-27); }
 .button.primary { border-color: var(--accent-edge); background: var(--blue); color: var(--on-accent); box-shadow: 0 4px 10px var(--focus-ring); }
+/* A button that can't act now looks it; its title says why. */
+.button:is(:disabled, [aria-disabled="true"]) { opacity: .5; box-shadow: none; cursor: not-allowed; }
 
 .metrics { display: grid; grid-template-columns: 1.1fr .8fr 1.2fr 1.1fr 1.1fr; gap: var(--space-3); margin-bottom: var(--space-2); }
 .metric { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: var(--space-2) var(--space-4); box-shadow: 0 1px 2px var(--shadow-soft); }
@@ -1557,7 +1559,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 1px; }
 .search:focus-within, .column-search:focus-within, .source-column-search:focus-within, .pivot-search:focus-within { outline: 2px solid var(--blue-text); outline-offset: 1px; }
 /* Placeholder text is the only visible label of a search field: it keeps text contrast (4.5:1). */
-input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+/* An example, not a value: slanted, and starting "e.g." in the calculated column dialog, so it is never taken for one. */
+input::placeholder, textarea::placeholder { color: var(--text-muted); font-style: italic; opacity: 1; }
 .menu-item:focus-visible, .source-result:focus-visible, .source-star:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -2px; }
 /* A chart mark reached with the arrow keys is outlined in the mark itself. */
 .chart-mark:focus-visible { outline: none; stroke: var(--blue-text); stroke-width: 2px; }

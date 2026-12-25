@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { interpretAsyncCount, pageStatus, rowRangeText } from "./count.js";
+import { interpretAsyncCount, pageStatus, rowRangeText, tableShare } from "./count.js";
 
 const base = { pageIndex: 1, pageSize: 250, exactCount: null, approximateRows: 0, unfiltered: true };
 
@@ -125,4 +125,12 @@ test("a known matching count gives a filtered result its page total", () => {
 	assert.equal(pageStatus({ ...base, unfiltered: false, matchingRows: 0 }), "Page 1 of 1");
 	assert.equal(pageStatus({ ...base, unfiltered: false, exactCount: 99999 }), "Page 1", "the table count never describes a filtered result");
 	assert.equal(pageStatus({ ...base, unfiltered: true, matchingRows: 1000, exactCount: 500 }), "Page 1 of 2");
+});
+
+test("the matching rows' share of the table never reads 0% or 100% when it is not", () => {
+	assert.equal(tableShare(15, 1248395172), "<0.1%", "15 rows of 1.2 billion");
+	assert.equal(tableShare(0, 1248395172), "0%");
+	assert.equal(tableShare(1248395171, 1248395172), ">99.9%");
+	assert.equal(tableShare(1248395172, 1248395172), "100%");
+	assert.equal(tableShare(1234567, 12345670), "10%");
 });

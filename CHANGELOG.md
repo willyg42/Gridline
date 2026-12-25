@@ -393,6 +393,18 @@ tags.
 
 ### Fixed
 
+- A button that can't act now looks it, faded with its reason as the
+  tooltip. Copy SQL, for one, looked ready when no SQL had run.
+- A few rows of a billion read "<0.1% of table", never "0% of table".
+- A pack email says "1 row in all", not "1 rows".
+- The calculated column dialog's examples start "e.g." and, like every
+  placeholder, are slanted, so they are not taken for filled-in values.
+- A scheduled Excel file names its data sheet after the schedule when the
+  worksheet tab still has the name the app gave it ("Pivot (2)",
+  "Worksheet 3"). A tab you renamed keeps its name in the file.
+- A date column refuses text typed over it ("Business date requires a date,
+  such as 2026-10-27 or 10/27/2026"). It takes the usual typed forms, such as
+  10/27/2026, Oct 27, 2026 or 27 Oct 2026, and keeps them as 2026-10-27.
 - Pivot cells copied into a worksheet paste as numbers with the format they
   were shown in, so `=SUM` over them adds up. Before, a value shown in millions
   ($503,214.9M) pasted as text and the sum was 0. Numbers in a blank sheet's

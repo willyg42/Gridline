@@ -137,7 +137,7 @@ func runSummary(run scheduleRun, source, connection string) string {
 		return fmt.Sprintf("%s: %s %s from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), source, connection)
 	}
 	var text strings.Builder
-	fmt.Fprintf(&text, "%s, %s rows in all, on %s:\n", run.Outcome, groupDigits(run.Rows), connection)
+	fmt.Fprintf(&text, "%s, %s %s in all, on %s:\n", run.Outcome, groupDigits(run.Rows), rowsWord(run.Rows), connection)
 	for _, headline := range run.Headlines {
 		fmt.Fprintf(&text, "  %s: %s %s from %s\n", mailLine(headline.sheet), groupDigits(headline.rows), rowsWord(headline.rows), headline.source)
 	}

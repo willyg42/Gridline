@@ -118,9 +118,19 @@ func cleanOrigin(origin scheduleOrigin) scheduleOrigin {
 	return origin
 }
 
-// sheetNames are the names of a pack's data sheets, in order.
+// automaticTabName matches a worksheet tab the app named on its own
+// (Worksheet 2, Pivot, Pivot (3)), which says nothing to a file's reader.
+var automaticTabName = regexp.MustCompile(`(?i)^(worksheet|sheet|pivot)( ?\d+| \(\d+\))?$`)
+
+// sheetNames are the names of a pack's data sheets, in order. The first is
+// the tab's name, or the schedule's when the tab kept the name the app gave
+// it, so the file says "Weekly revenue by region" rather than "Pivot (2)".
 func (schedule exportSchedule) sheetNames() []string {
-	names := []string{firstNonEmpty(schedule.Sheet, schedule.Name)}
+	first := strings.TrimSpace(schedule.Sheet)
+	if first == "" || automaticTabName.MatchString(first) {
+		first = firstNonEmpty(schedule.Name, first)
+	}
+	names := []string{first}
 	for _, sheet := range schedule.Sheets {
 		names = append(names, sheet.Name)
 	}
