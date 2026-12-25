@@ -716,3 +716,11 @@ test("an automatic share shows a small one's first digits instead of 0.0%", asyn
 	assert.equal(shareDecimals(0), 1);
 	assert.equal(percentDecimals({ format: "percent", decimals: 2 }, 0.00012), 2, "chosen decimals win");
 });
+
+test("percentile values are named for their percentile", async () => {
+	const { defaultMeasureLabel } = await import("./pivot-draft.js");
+	const { aggregateFunctions } = await import("./field-keys.js");
+	const columns = [{ key: "pay", label: "Pay", type: "currency" }];
+	assert.equal(defaultMeasureLabel({ function: "p90", column: "pay" }, columns), "90th percentile of Pay");
+	assert.deepEqual(aggregateFunctions.filter(([key]) => /^p\d+$/.test(key)).map(([, label]) => label), ["25th percentile", "75th percentile", "90th percentile"]);
+});

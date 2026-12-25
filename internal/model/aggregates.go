@@ -273,7 +273,7 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	seenMeasures := make(map[string]bool, len(spec.Measures))
 	for index, measure := range spec.Measures {
 		function := strings.ToLower(strings.TrimSpace(measure.Function))
-		if function != "count" && function != "distinct" && function != "sum" && function != "average" && function != "median" && function != "min" && function != "max" && function != "ratio" {
+		if function != "count" && function != "distinct" && function != "sum" && function != "average" && function != "median" && !IsPercentile(function) && function != "min" && function != "max" && function != "ratio" {
 			return fmt.Errorf("unsupported aggregate function %q", measure.Function)
 		}
 		column := strings.TrimSpace(measure.Column)
@@ -726,6 +726,8 @@ func AggregateColumnLabel(measure AggregateMeasure, column Column, denominatorLa
 		function = "Average"
 	case "distinct":
 		function = "Distinct count"
+	case "p25", "p75", "p90":
+		function = function[1:] + "th percentile"
 	default:
 		function = strings.ToUpper(function[:1]) + function[1:]
 	}
@@ -737,4 +739,14 @@ func AggregateColumnLabel(measure AggregateMeasure, column Column, denominatorLa
 		label += " where " + text
 	}
 	return label
+}
+
+// Percentiles are the share of rows at or below each percentile value: p90
+// is the value 90% of rows are at or below, as PERCENTILE.INC finds it.
+var Percentiles = map[string]float64{"p25": 0.25, "p75": 0.75, "p90": 0.9}
+
+// IsPercentile says whether an aggregate function is one of the percentiles.
+func IsPercentile(function string) bool {
+	_, ok := Percentiles[strings.ToLower(function)]
+	return ok
 }

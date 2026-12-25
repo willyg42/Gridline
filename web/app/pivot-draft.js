@@ -118,7 +118,7 @@ export const previousColumnShowAs = new Map([["diffFromPreviousColumn", "diffFro
 // before it (an Excel file of a pivot with column fields).
 export function exportValueColumns(measures, requested, columns, compared = [], { previousColumns = false } = {}) {
 	// A value of money keeps its dollar sign in thousands or millions.
-	const typeOf = (measure) => (measure.function === "sum" || measure.function === "average" || measure.function === "min" || measure.function === "max" ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
+	const typeOf = (measure) => (["sum", "average", "median", "p25", "p75", "p90", "min", "max"].includes(measure.function) ? (columns || []).find((column) => column.key === measure.column)?.type || "" : "");
 	const keys = [...(requested || []).map(measureKeyOf), ...(compared || []).map((measure) => measureKeyOf({ ...measure, from: "compared" }))];
 	const indexOf = (key) => keys.indexOf(key);
 	const values = [];
@@ -431,9 +431,12 @@ export function shareDecimals(fraction) {
 
 // defaultMeasureLabel names a value by what it summarizes, such as
 // "Sum of Net sales" or "Count of Rows".
+// percentileNames name the percentile values: "90th percentile of Pay".
+const percentileNames = { p25: "25th percentile", p75: "75th percentile", p90: "90th percentile" };
+
 export function defaultMeasureLabel(measure, columns) {
 	const column = columns.find((candidate) => candidate.key === measure.column)?.label || "Rows";
-	const functionName = { average: "Average", distinct: "Distinct count" }[measure.function] || measure.function[0].toUpperCase() + measure.function.slice(1);
+	const functionName = { average: "Average", distinct: "Distinct count", ...percentileNames }[measure.function] || measure.function[0].toUpperCase() + measure.function.slice(1);
 	let base = `${functionName} of ${column}`;
 	if (measure.function === "ratio") base = `${column} per ${columns.find((candidate) => candidate.key === measure.denominator)?.label || measure.denominator || "?"}`;
 	else if (timeRuleNames[measure.timeRule]) base += ` (${timeRuleNames[measure.timeRule]})`;

@@ -1493,6 +1493,10 @@ the owner and should be run on every release.
 1. Pivot Restaurant by Sum of Net sales with a bar or line chart, then set the value's format to Millions: the axis reads *$6B … $0* and a tooltip *$4,439.3M*.
 2. Add Average of Net sales and select a cell of each value: the status bar reads *Count 2 · No sum: the cells hold 2 different values*. Cells of one value still show Sum, Average, Min and Max in its format.
 
+## Percentile values in a pivot
+
+1. Pivot by Region with values 25th percentile, Median and 90th percentile of Net sales: each region reads lowest to highest across the three (Central $24,001.00 · $29,502.20 · $38,302.98 on the demo), and the grand total has its own values.
+2. The headings read *25th percentile of Net sales* and so on; the value's ⚙ offers the three percentiles beside Median.
 ## Header letters, pivot field announcements, one drill-down filter
 
 1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
@@ -1508,3 +1512,7 @@ the owner and should be run on every release.
 
 1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
 2. Select table cells and pick Billions in the toolbar's format menu: they read in billions with one decimal.
+## Latest data note and month-over-month help
+
+1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
+2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.

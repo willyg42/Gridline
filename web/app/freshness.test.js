@@ -183,3 +183,12 @@ test("the tile says where the cap is, and when it has stopped queries", () => {
 	assert.match(over.title, /at 3\.00 credits and have stopped\. /);
 	assert.doesNotMatch(fresh.computeDisplay({ ...base, today: { credits: 1, queries: 2 } }).title, /Queries stop/);
 });
+
+test("data that ends more than a month before today says where it ends", () => {
+	const now = Date.parse("2026-12-25T12:00:00");
+	const spans = [{ column: "business_date", first: "2025-10-28", last: "2026-10-27" }, { column: "ship_date", first: "2025-11-01", last: "2026-10-20T00:00:00Z" }];
+	assert.equal(fresh.latestDataNote(spans, now), "Latest data Oct 27, 2026 · 59 days ago", "the latest of the date fields");
+	assert.equal(fresh.latestDataNote([{ column: "d", first: "2026-12-01", last: "2026-12-20" }], now), "", "recent data needs no note");
+	assert.equal(fresh.latestDataNote([], now), "");
+	assert.equal(fresh.latestDataNote(undefined, now), "");
+});

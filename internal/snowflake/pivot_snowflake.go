@@ -327,6 +327,12 @@ func (provider *Provider) aggregateMeasureExpression(measure model.AggregateMeas
 	if measure.When == nil {
 		return expression, nil, column, nil
 	}
+	// A percentile orders only the rows that meet the condition: the others
+	// are NULL, which PERCENTILE_CONT leaves out.
+	if model.IsPercentile(measure.Function) {
+		order := strings.Index(expression, "ORDER BY ") + len("ORDER BY ")
+		return expression[:order] + "CASE WHEN " + predicate + " THEN " + expression[order:len(expression)-1] + " END)", args, column, nil
+	}
 	// Wrap the aggregated value: COUNT(*) counts a constant, others the column,
 	// and a distinct count keeps DISTINCT outside the condition.
 	open := strings.Index(expression, "(")
@@ -366,6 +372,8 @@ func (provider *Provider) plainMeasureExpression(measure model.AggregateMeasure,
 			expression = "AVG(TO_DOUBLE(" + identifier + "))"
 		case "median":
 			expression = "MEDIAN(TO_DOUBLE(" + identifier + "))"
+		case "p25", "p75", "p90":
+			expression = "PERCENTILE_CONT(" + strconv.FormatFloat(model.Percentiles[function], 'f', -1, 64) + ") WITHIN GROUP (ORDER BY TO_DOUBLE(" + identifier + "))"
 		case "min":
 			expression = "MIN(TO_DOUBLE(" + identifier + "))"
 		case "max":
