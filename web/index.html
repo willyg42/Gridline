@@ -938,7 +938,7 @@
 		<h2 id="goToDialogTitle">Go to</h2>
 		<p>Jump directly to a row, cell, or range without loading the rows before it.</p>
 		<label>Reference
-		  <input id="goToInput" autocomplete="off" spellcheck="false" aria-describedby="goToHint" placeholder="A250000 or A250000:F250100">
+		  <input id="goToInput" autocomplete="off" spellcheck="false" aria-describedby="goToHint" placeholder="A250000, A250000:F250100 or a column's name" list="goToColumns"><datalist id="goToColumns"></datalist>
 		</label>
 		<div class="go-to-hint" id="goToHint" aria-live="polite">Deep rows may take longer on large keyless sources.</div>
 		<div class="go-to-actions">
