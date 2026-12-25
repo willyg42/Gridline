@@ -122,7 +122,13 @@ export function onFormulaInput() {
 	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
 }
 
+// What the bar showed when it took focus: with the same text and nothing
+// typed, Tab and Enter only move on (see onFormulaKeydown).
+let shownOnFocus = null;
+const untouched = () => !state.formulaEditing && elements.formula.value === shownOnFocus;
+
 export function onFormulaFocus() {
+	shownOnFocus = elements.formula.value;
 	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
 }
 
@@ -150,7 +156,7 @@ export function onFormulaKeydown(event) {
 	// Tab through a bar nothing was typed in is only moving focus: Tab goes
 	// on to the grid and Shift+Tab back to the name box, with no edit made and
 	// the active cell where it was.
-	if (event.key === "Tab" && !state.formulaEditing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+	if (event.key === "Tab" && untouched() && !event.ctrlKey && !event.metaKey && !event.altKey) {
 		if (event.shiftKey) return;
 		event.preventDefault();
 		elements.grid.focus({ preventScroll: true });
@@ -161,7 +167,7 @@ export function onFormulaKeydown(event) {
 	if (movement) {
 		event.preventDefault();
 		// Enter with nothing typed moves on without writing the value back.
-		if (!state.formulaEditing) {
+		if (untouched()) {
 			elements.grid.focus({ preventScroll: true });
 			moveSelection(movement, false, event.key);
 			return;
