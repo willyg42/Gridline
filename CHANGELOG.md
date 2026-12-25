@@ -405,6 +405,15 @@ tags.
 
 ### Fixed
 
+- A pivot with one value heads its columns by their labels alone
+  ("Central", not "Central · Revenue" over every column); the value's name
+  stays on the total column and in each heading's tooltip.
+- Selecting a whole column makes its first cell the active cell, so the
+  formula bar shows row 1's value, not the last loaded row's; a whole row
+  starts at its first cell, and Ctrl+Space, Shift+Space and Ctrl+A keep the
+  cell that was active.
+- The fill handle no longer shows through the Filter and Columns panels,
+  the sticky headers or the loading veil.
 - A scheduled file's email gives each total in the value's own number
   format, as the file's cell reads: a total shown in millions reads
   "$3,027,305.6M", not "$3,027,305,575,672.00".
