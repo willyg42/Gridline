@@ -185,6 +185,7 @@ func snowflakeDriverConfig(settings Settings) (*gosnowflake.Config, error) {
 		Database: settings.Database, Schema: settings.Schema, Warehouse: settings.Warehouse,
 		//lint:ignore SA1019 the driver's timeout fields are the only way to bound login and requests today
 		Role: settings.Role, LoginTimeout: 20 * time.Second, RequestTimeout: snowflakeQueryTimeout,
+		Params: warehouseSessionParameters(),
 	}
 	switch authMode {
 	case "key_pair":
