@@ -508,7 +508,8 @@ test("a legend that does not fit in two lines counts the rest in a last entry", 
 	const many = data({ series: Array.from({ length: 8 }, (_, index) => ({ label: `Oct 2025 · Sum of Transactions ${index}`, path: [], values: [1, 2] })) });
 	const { shown, hidden, rows } = legendLayout(many, 480);
 	assert.equal(rows, 2);
-	assert.ok(shown.length >= 4 && hidden.length >= 1 && shown.length + hidden.length === 8, `${shown.length} shown, ${hidden.length} counted`);
+	// 11px labels this long fit one to a line on a 480px card.
+	assert.ok(shown.length >= 2 && hidden.length >= 1 && shown.length + hidden.length === 8, `${shown.length} shown, ${hidden.length} counted`);
 	assert.deepEqual(hidden.map((item) => item.label), many.series.slice(shown.length).map((item) => item.label), "the rest in order");
 	const few = legendLayout(data(), 480);
 	assert.equal(few.hidden.length, 0, "a short legend shows every entry");

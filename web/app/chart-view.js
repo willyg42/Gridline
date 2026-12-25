@@ -311,7 +311,9 @@ export const maximumLegendRows = 2;
 // A name is cut at legendLabelWidth pixels (whole on hover): "Sum of Net sales
 // (Moving average)" fits, so values summing one field stay told apart.
 export const legendLabelWidth = 240;
-const legendEntryWidth = (label) => 11 + Math.min(legendLabelWidth, String(label).length * 4.4) + 8;
+// An 11px bold label is about 6.1px a character.
+const legendCharacterWidth = 6.1;
+const legendEntryWidth = (label) => 11 + Math.min(legendLabelWidth, String(label).length * legendCharacterWidth) + 8;
 export function legendLayout(data, width) {
 	const items = legendItems(data);
 	const room = Math.max(120, width - 22);
