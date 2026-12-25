@@ -1030,6 +1030,8 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-mark { cursor: pointer; transition: opacity .12s; }
 .chart-mark:hover { opacity: .72; }
 .chart-mark-quiet { opacity: 0; }
+/* A partial period: paler, so its short bar does not read as a drop. */
+.chart-mark.chart-partial { fill-opacity: .4; stroke-dasharray: 3 2; stroke-width: 1px; }
 .chart-mark-quiet:hover, .chart-mark-quiet:focus-visible { opacity: 1; }
 .chart-card-header button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-text); }
 .chart-table { height: 100%; overflow: auto; }

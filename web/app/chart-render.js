@@ -7,6 +7,7 @@ import { pivotMeasureLabel } from "./pivot-panel.js";
 import { chartTable } from "./chart-table.js";
 import { pivotRowHeading } from "./pivot-draft.js";
 import { state } from "./state.js";
+import { chartPartialNote } from "./partial-periods.js";
 import {
 	axisTicks, axisTickTexts, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, paletteColor, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
@@ -55,6 +56,12 @@ function appendChartTruncation(body, data) {
 }
 
 function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
+	const partial = data.categories[categoryIndex]?.partial || data.series[seriesIndex]?.partial;
+	if (partial) {
+		mark.classList.add("chart-partial");
+		mark.setAttribute("stroke", mark.getAttribute("fill") || "");
+		title = `${title} · ${partial}`;
+	}
 	const caption = svgElement("title");
 	caption.textContent = title;
 	mark.append(caption);
@@ -364,7 +371,9 @@ function renderChartTable(body, data, title) {
 // (null when there is no pivot). `title` is the chart's accessible name.
 export function renderChartBody(body, chart, matrix, title) {
 	body.replaceChildren();
-	const data = matrix ? buildChartData(matrix, chart.config, { maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
+	const spans = state.pivotResult?.grandTotal?.spans;
+	const partialOf = (path) => chartPartialNote(path, spans, (steps) => matrix?.labelFor?.(steps) || String(steps[0]?.value ?? ""));
+	const data = matrix ? buildChartData(matrix, chart.config, { partialOf, maxCategories: categoryLimitFor(chart.config?.type), maxSeries: maximumChartSeries, measureLabel: pivotMeasureLabel }) : null;
 	const view = chartBodyState(matrix, data);
 	if (view.kind === "empty") {
 		const empty = document.createElement("div");

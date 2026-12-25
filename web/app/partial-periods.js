@@ -55,6 +55,17 @@ export function partialPeriod(value, dimension, spans) {
 	return { covered, days, period: periodNames[bucket], range, text: `Partial ${periodNames[bucket]}: the data covers ${range} only (${covered} of ${days} days), so totals and comparisons for it are not like for like` };
 }
 
+// chartPartialNote is what a chart says of a category or series whose path
+// holds a partial period, such as "Oct 2026 is a partial month: the data
+// covers Oct 1 – Oct 27, 2026 only", or "" when it holds none.
+export function chartPartialNote(path, spans, labelOf = () => "") {
+	const index = (path || []).findIndex((step) => partialPeriod(step.value, step.dimension, spans));
+	if (index < 0) return "";
+	const step = partialPeriod(path[index].value, path[index].dimension, spans);
+	const label = labelOf(path.slice(index, index + 1));
+	return `${label ? `${label} is a` : "A"} partial ${step.period}: the data covers ${step.range} only`;
+}
+
 // partialSteps are the partial periods among a pivot path's values.
 export function partialSteps(path, spans) {
 	return (path || []).map((step) => partialPeriod(step.value, step.dimension, spans)).filter(Boolean);
