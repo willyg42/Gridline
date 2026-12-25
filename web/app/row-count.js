@@ -138,6 +138,38 @@ export function currentMatching() {
 	return countedMatches.get(matchingKey()) || { status: "idle", rows: null };
 }
 
+// noteKnownMatching keeps an exact count of the rows that match definition
+// `key` (matchingKey() when it was asked) that another answer already gave:
+// the column profile's row count, or a result read to its last row. The tile
+// shows it, with where it came from, rather than Not counted, at no cost. A
+// count held or under way is left alone.
+export function noteKnownMatching(key, rows, basis) {
+	if (!Number.isFinite(rows) || rows < 0 || state.unique) return;
+	const current = key === matchingKey();
+	const held = current ? currentMatching() : countedMatches.get(key);
+	if (held && held.status !== "idle" && held.status !== "failed") return;
+	const entry = { key, status: "ready", rows, basis };
+	keepCount(entry);
+	if (!current) return;
+	state.matchingCount = entry;
+	renderMatchingCount();
+	renderPagination();
+}
+
+// noteLoadedEnd notes the matching count when the rows on screen reach the
+// end of the result: its last row's number is then the count.
+export function noteLoadedEnd() {
+	if (!state.source || !matchingFiltered() || state.unique) return;
+	const last = state.pageSegments.at(-1);
+	if (!last?.page || last.page.nextCursor) return;
+	const lastRow = state.pageRowNumbers?.at(-1) || 0;
+	// An empty first page with nowhere to go: nothing matches.
+	const rows = lastRow || (state.pageSegments.length === 1 && last.pageIndex === 1 && !last.page.rows?.length ? 0 : null);
+	if (rows !== null) noteKnownMatching(matchingKey(), rows, "every matching row is loaded");
+}
+
+export const currentMatchingKey = () => matchingKey();
+
 export function renderMatchingCount() {
 	const remembered = state.matchingCount;
 	if (remembered && remembered.key !== matchingKey()) {
@@ -149,7 +181,7 @@ export function renderMatchingCount() {
 	const current = currentMatching();
 	const display = matchingDisplay({
 		filtered: matchingFiltered() && Boolean(state.source), status: current.status, rows: current.rows,
-		tableRows: state.exactCount, cached: current.cached, elapsedMs: current.elapsedMs, error: current.error, unique: state.unique === true,
+		tableRows: state.exactCount, cached: current.cached, elapsedMs: current.elapsedMs, error: current.error, unique: state.unique === true, basis: current.basis,
 	});
 	if (elements.matchingLabel) elements.matchingLabel.textContent = state.unique ? "Unique rows" : "Matching rows";
 	elements.matchingMetric.hidden = !display.visible;

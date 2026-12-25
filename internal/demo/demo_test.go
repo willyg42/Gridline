@@ -53,3 +53,35 @@ func TestQueryBoundsAFilteredScan(t *testing.T) {
 		t.Fatalf("a cancelled query returned %v", err)
 	}
 }
+
+// A rare search, such as one restaurant of thousands, pages through the whole
+// table as its count does, rather than ending after one window of rows.
+func TestARareSearchPagesAsFarAsItsCount(t *testing.T) {
+	spec := model.QuerySpec{Limit: 200, Search: "R2029"}
+	first, err := Provider{}.Query(context.Background(), spec)
+	if err != nil || len(first.Rows) != spec.Limit || first.NextCursor == "" {
+		t.Fatalf("first page: %d rows, next %q, error %v", len(first.Rows), first.NextCursor, err)
+	}
+	for _, row := range first.Rows {
+		if !rowMatches(row, spec.Search, nil) {
+			t.Fatalf("a row that does not match: %v", row)
+		}
+	}
+	spec.Cursor = first.NextCursor
+	second, err := Provider{}.Query(context.Background(), spec)
+	if err != nil || len(second.Rows) != spec.Limit || second.RowIDs[0] == first.RowIDs[len(first.RowIDs)-1] {
+		t.Fatalf("second page: %d rows, error %v", len(second.Rows), err)
+	}
+	spec.Cursor = second.PreviousCursor
+	back, err := Provider{}.Query(context.Background(), spec)
+	if err != nil || back.RowIDs[0] != first.RowIDs[0] {
+		t.Fatalf("back to the first page: %v, error %v", back.RowIDs[:1], err)
+	}
+	table, _ := tableIn("", nil)
+	matched := table.matchingRowsInCycle(spec.Search, nil, nil).rows
+	spec.Cursor = ""
+	last, err := Provider{}.QueryAt(context.Background(), spec, matched-1)
+	if err != nil || len(last.Rows) == 0 || last.NextCursor != "" {
+		t.Fatalf("the last of %d matching rows: %d rows, next %q, error %v", matched, len(last.Rows), last.NextCursor, err)
+	}
+}

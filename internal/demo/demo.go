@@ -88,20 +88,49 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	}
 
 	rows := make([]map[string]any, 0, spec.Limit)
-	scan := start
-	end := RowCount
-	if spec.Search != "" || len(spec.Filters) > 0 {
-		end = min(RowCount, start+maximumFilterScan)
-	}
-	for scan < end && len(rows) < spec.Limit {
-		if scan%4096 == 0 && ctx.Err() != nil {
-			return model.QueryPage{}, ctx.Err()
+	// next is where the next page starts, and previous where the one before
+	// it does (-1: found by scanning back).
+	var next int64
+	hasNext := false
+	previous := int64(-1)
+	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+		// The matching rows are found in the table's cycle, as its count
+		// is, so a rare match (one row in ten thousand) pages through the
+		// whole table rather than ending where a scan would give up.
+		matches := t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
+		first := matches.firstAtOrAfter(start)
+		k := first
+		for ; k < matches.rows && len(rows) < spec.Limit; k++ {
+			rows = append(rows, t.row(matches.tablePosition(k)))
 		}
-		row := t.row(scan)
-		scan++
-		if (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters) {
-			rows = append(rows, row)
+		next = RowCount
+		if k < matches.rows {
+			next, hasNext = matches.tablePosition(k), true
 		}
+		if start > 0 {
+			previous = 0
+			if back := first - int64(spec.Limit); back > 0 {
+				previous = matches.tablePosition(back)
+			}
+		}
+	} else {
+		scan := start
+		end := RowCount
+		if filtered {
+			end = min(RowCount, start+maximumFilterScan)
+		}
+		for scan < end && len(rows) < spec.Limit {
+			if scan%4096 == 0 && ctx.Err() != nil {
+				return model.QueryPage{}, ctx.Err()
+			}
+			row := t.row(scan)
+			scan++
+			if (spec.Search == "" || rowMatches(row, spec.Search, spec.SearchColumns)) && RowMatchesFilters(row, spec.Filters) {
+				rows = append(rows, row)
+			}
+		}
+		// A scan of an order ID filter stops after a bounded window.
+		next, hasNext = scan, scan < end || (scan < RowCount && len(rows) == spec.Limit)
 	}
 
 	if spec.Sort != "order_id" || spec.Direction == "desc" || len(spec.ThenBy) > 0 {
@@ -129,7 +158,6 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		rowIDs[rowIndex] = fmt.Sprint(row["order_id"])
 	}
 
-	next := scan
 	page := model.QueryPage{
 		Columns: selectedColumns, AvailableColumns: t.columns, Rows: projectedRows, RowIDs: rowIDs, ApproximateRows: RowCount,
 		Source:  model.DataSource{Identifier: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", Database: "DEMO", Schema: "PUBLIC", Table: "RESTAURANT_PERFORMANCE", Type: "TABLE"},
@@ -138,11 +166,14 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 		// Each order ID is its own row's.
 		UniqueKey: []string{"order_id"},
 	}
-	if next < end || (next < RowCount && len(rows) == spec.Limit) {
+	if hasNext {
 		page.NextCursor = encodeCursor(next)
 	}
 	if start > 0 {
-		page.PreviousCursor = encodeCursor(t.previousPageStart(start, spec.Limit, spec.Search, spec.SearchColumns, spec.Filters))
+		if previous < 0 {
+			previous = t.previousPageStart(start, spec.Limit, spec.Search, spec.SearchColumns, spec.Filters)
+		}
+		page.PreviousCursor = encodeCursor(previous)
 	}
 	return page, nil
 }
