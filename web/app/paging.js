@@ -115,3 +115,14 @@ export function composeRollingPage({ segments, pageSize, latestPage, columns, av
 	};
 	return { page, rowNumbers };
 }
+
+// keptCell is where the active cell goes on a page read again after a sort
+// or filter: the same column, found by its key, and the same row number while
+// the page reaches it (rows count from 1), else the first row. Null when the
+// column is no longer shown.
+export function keptCell(place, page) {
+	const column = (page?.columns || []).findIndex((each) => each.key === place?.column);
+	if (column < 0 || !page.rows?.length) return null;
+	const row = Number(place.row) - 1;
+	return { row: row >= 0 && row < page.rows.length ? row : 0, column };
+}
