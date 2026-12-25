@@ -764,3 +764,29 @@ func TestALineChartOfRegionThenMonthDrawsEachValueItPlots(t *testing.T) {
 		t.Errorf("Provenance names both values, and leaves nothing out: %v", notes)
 	}
 }
+
+func TestARankedRegionThenMonthChartKeepsItsMonthsInDateOrder(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}}
+	sink := &xlsxSink{chart: &model.ExportChart{Type: "line", Grouped: true, Category: 1, Series: []model.ExportChartSeries{{Name: "Sum of Net sales", Column: 2}}}}
+	sink.chartRows.blocks = []xlsxChartRows{
+		{name: "East", labels: []any{"2026-09-01", "2026-08-01"}, values: [][]any{{9.0}, {8.0}}},
+		{name: "West", labels: []any{"2026-08-01", "2026-09-01"}, values: [][]any{{1.0}, {2.0}}},
+	}
+	axis := groupedAxis(sink.chartRows.blocks)
+	if len(axis) != 2 || axis[0] != "2026-08-01" {
+		t.Fatalf("months in date order: %v", axis)
+	}
+	sink.columns = columns
+	var out strings.Builder
+	block := sink.chartRows.blocks[0]
+	block.axis = axis
+	sink.writeSeries(&out, 0, model.ExportChartSeries{Name: "East", Column: 2}, true, block, 0)
+	got := out.String()
+	if strings.Contains(got, "<c:f>") || !strings.Contains(got, `<c:pt idx="0"><c:v>8</c:v></c:pt><c:pt idx="1"><c:v>9</c:v></c:pt>`) {
+		t.Errorf("East's values follow the date axis, written with the chart: %s", got)
+	}
+	aligned := []xlsxChartRows{{labels: []any{"2026-08-01", "2026-09-01"}}, {labels: []any{"2026-08-01", "2026-09-01"}}}
+	if groupedAxis(aligned) != nil {
+		t.Error("groups already in date order are drawn from their cells")
+	}
+}

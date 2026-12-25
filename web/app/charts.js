@@ -188,7 +188,7 @@ export function renderCharts() {
 	const built = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
 	// The chart takes the pivot's rows in the order the pivot shows them (a
 	// pivot ranked by a shown value, such as attainment, is reordered here).
-	const matrix = built && { ...built, rows: shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort) };
+	const matrix = built && { ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) };
 	// The preview stands in for the chart being edited, or adds a new one.
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];
@@ -552,5 +552,19 @@ export function registerChartEvents() {
 	window.addEventListener("resize", () => {
 		cancelAnimationFrame(resizeFrame);
 		resizeFrame = requestAnimationFrame(renderCharts);
+	});
+}
+
+// periodsInDateOrder keeps the pivot's order of `rows` (a ranking may order
+// the regions) but puts the months (or other periods) within each in date
+// order, so a chart's time axis runs forward.
+export function periodsInDateOrder(rows) {
+	const value = (node) => node.path?.at?.(-1)?.value;
+	const date = (a, b) => (value(a) === null || value(a) === undefined ? 1 : value(b) === null || value(b) === undefined ? -1 : String(value(a)) < String(value(b)) ? -1 : String(value(a)) > String(value(b)) ? 1 : 0);
+	return rows.map((node) => {
+		const children = node.children || [];
+		if (!children.length) return node;
+		const period = String(children[0].path?.at?.(-1)?.dimension || "").includes("@");
+		return { ...node, children: periodsInDateOrder(period ? [...children].sort(date) : children) };
 	});
 }

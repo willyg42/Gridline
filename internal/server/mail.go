@@ -207,6 +207,15 @@ func (store *mailStore) deliver(ctx context.Context, to []string, message mailMe
 	}
 	settings, password := *store.settings, store.passwordLocked()
 	store.mu.Unlock()
+	// Checked again as they are sent: a hand-edited schedules file may hold
+	// an entry the API would have refused.
+	to, err := cleanRecipients(to)
+	if err != nil {
+		return err
+	}
+	if len(to) == 0 {
+		return errors.New("no one to email")
+	}
 	body, err := message.build(settings.From, to, time.Now())
 	if err != nil {
 		return err
@@ -286,31 +295,29 @@ func namedAddress(text, address string) string {
 	return name + " <" + address + ">"
 }
 
-// bareAddresses is each recipient's address alone, for the envelope.
+// bareAddresses is each checked recipient's address alone, for the
+// envelope; an entry that is not an address is left out.
 func bareAddresses(to []string) []string {
 	out := make([]string, 0, len(to))
 	for _, entry := range to {
 		if parsed, err := mail.ParseAddress(entry); err == nil {
 			out = append(out, parsed.Address)
-		} else {
-			out = append(out, entry)
 		}
 	}
 	return out
 }
 
-// headerAddresses is the To line: each recipient with its name, encoded as
-// a header needs.
+// headerAddresses is the To line's value: each checked recipient with its
+// name, encoded as a header needs, one to a folded line so a long list stays
+// within the 998 characters a header line may have.
 func headerAddresses(to []string) string {
 	out := make([]string, 0, len(to))
 	for _, entry := range to {
 		if parsed, err := mail.ParseAddress(entry); err == nil {
 			out = append(out, parsed.String())
-		} else {
-			out = append(out, entry)
 		}
 	}
-	return strings.Join(out, ", ")
+	return strings.Join(out, ",\r\n ")
 }
 
 // cleanAddress is one email address, without a display name, or an error.
@@ -414,7 +421,8 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 		out.WriteString(name + ": " + strings.NewReplacer("\r", " ", "\n", " ").Replace(value) + "\r\n")
 	}
 	header("From", from)
-	header("To", headerAddresses(to))
+	// Folded by headerAddresses, whose parts hold no line breaks of their own.
+	out.WriteString("To: " + headerAddresses(to) + "\r\n")
 	header("Subject", mime.QEncoding.Encode("utf-8", message.Subject))
 	header("Date", at.Format(time.RFC1123Z))
 	header("Message-ID", "<"+id+"@"+domain+">")

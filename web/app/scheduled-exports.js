@@ -199,6 +199,8 @@ function editEmail(schedule, item, line, actions) {
 		save.remove();
 		cancel.remove();
 		item.append(...actions);
+		// Focus goes back to the Email… button the edit was opened from.
+		actions.find((action) => action.textContent === "Email…")?.focus();
 	};
 	const save = rowAction("Save", `Save whom ${schedule.name} emails`, async () => {
 		const to = parseRecipients(input.value);
