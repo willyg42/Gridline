@@ -82,7 +82,8 @@ test("typed recipients split as a mail program splits them, each once", () => {
 	assert.equal(recipientsProblem([], false), "", "no one to email needs no mail server");
 	assert.equal(recipientsProblem(["ana@example.com", "ben"], true), "ben is not an email address.");
 	assert.match(recipientsProblem(["ana@example.com"], false), /Email settings/);
-	assert.equal(recipientsProblem(Array.from({ length: 21 }, (_, i) => `p${i}@example.com`), true), "A schedule can email at most 20 people.");
+	assert.equal(recipientsProblem(Array.from({ length: 21 }, (_, i) => `p${i}@example.com`), true), "A schedule can email at most 20 people; this names 21.");
+	assert.equal(recipientsProblem(["ben", "ana@example.com", "cy@", "dee@example"], true), "ben, cy@ and dee@example are not email addresses.", "every bad address is named at once");
 });
 
 test("a schedule's row names whom it emails, and its last run whether it did", () => {
