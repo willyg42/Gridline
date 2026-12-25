@@ -398,6 +398,11 @@ tags.
 
 ### Fixed
 
+- Drilling into a pivot value on a sheet already filtered to it (Region
+  West, say) shows "Region Equals West" once on the detail sheet, not twice.
+- A pivot always has an active cell when the keyboard is on it: after an
+  Update, or on arriving at the grid, the top-left cell is picked, so a screen
+  reader hears where it is and the name box is not blank.
 - F6 also reaches the header (File, Help, Connect) and the charts under a
   pivot, which before could be reached only by Shift+Tab past every other
   control. The grid's column-header buttons are no longer Tab stops; Ctrl+Space
