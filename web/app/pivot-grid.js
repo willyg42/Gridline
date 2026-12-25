@@ -250,7 +250,9 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 	};
 	const verdict = result.onPlan ? `On plan (within ±${choice.tolerance}%)` : onTarget ? "On target" : unmarked ? "A partial period, not marked against a whole period's value" : favourable === null ? "No change" : favourable ? "Favourable" : "Unfavourable";
 	if (result.onPlan) cell.classList.add("variance-on-plan");
-	cell.title = `${verdict}${result.flagged && !roundsToZero ? ", at or over the flag threshold" : ""}: ${shown(value)} compared with ${shown(base)}`;
+	// The highlight is not the F or U mark: a cell under it says so.
+	const highlight = choice.flagAbove === null || roundsToZero ? "" : result.flagged ? `, at or over the ${choice.flagAbove}% highlight` : `, under the ${choice.flagAbove}% highlight`;
+	cell.title = `${verdict}${highlight}: ${shown(value)} compared with ${shown(base)}`;
 }
 
 // drillThroughPivot opens the rows behind a pivot cell (a path of row and column values) in a new worksheet.

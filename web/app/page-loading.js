@@ -1,6 +1,7 @@
 // Loading rows: fetching a page (or a rolling window of pages) from the query
 // session, caching and prefetching neighbours, cancelling stale requests, and
 // tracking which page the viewport is on.
+import { isPivotActive } from "./worksheet-state.js";
 import { updateRollingWindow } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHeight, rollingPageLimit, querySessionClient } from "./state.js";
@@ -68,6 +69,7 @@ export async function loadPage(cursor = "", options = {}) {
 	const page = cachedPage || await getPageData(cursor, cacheKey, controller.signal, requestContext);
 	if (controller.signal.aborted || requestContext.epoch !== state.requestEpoch) return;
 	state.page = page;
+	page.readForPivot = !requestContext.query.sort && Boolean(state.sort || state.thenBy?.length) && isPivotActive(state.pivot);
 	// The blank-sheet values its lookups were read with (see showWorksheet).
 	page.sheetRanges = sheetRangesSignature(requestContext.query.calculatedColumns);
 	rememberLoadedQuery(requestContext.query);
@@ -183,9 +185,15 @@ function showBlankSheet() {
 	updateVisiblePageFromViewport();
 }
 
+// A sheet that shows a pivot reads its rows only for the table's columns:
+// they are not on screen, so they are read in the table's own order, which
+// stops after the first page, rather than sorting the whole table for them.
+// Removing the pivot reads them again in the sheet's order (rowsReadForPivot).
 export function createQuerySnapshot() {
+	const forPivot = isPivotActive(state.pivot);
 	return {
-		source: state.source, pageSize: state.pageSize, sort: state.sort, direction: state.direction, thenBy: structuredClone(state.thenBy),
+		source: state.source, pageSize: state.pageSize,
+		sort: forPivot ? "" : state.sort, direction: forPivot ? "asc" : state.direction, thenBy: forPivot ? [] : structuredClone(state.thenBy),
 		search: state.search, searchColumns: [...state.searchColumns], filters: structuredClone(state.filters), columns: requestedColumnKeys(),
 		...(state.unique ? { unique: true } : {}),
 		calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
