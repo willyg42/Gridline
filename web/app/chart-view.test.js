@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
+	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPalette, chartTitleText, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, paletteColor, pieSlices, pointTitle, resizedDockHeight, resizedWidth,
 	legendLabelWidth, scatterLayout, secondaryTicks, seriesScale, sliceTitle, stackedBarMarks, targetLine, targetOutside, beyondBounds, truncationText, horizontalBarLayout, barColor, targetColoured,
 } from "./chart-view.js";
@@ -647,4 +647,10 @@ test("a long value name is given room in the legend before it is cut", () => {
 	assert.equal(shown.length, 2);
 	assert.equal(hidden.length, 0);
 	assert.ok("Sum of Net sales (Moving average)".length * 4.4 <= legendLabelWidth, "the name fits under the cap the legend draws with");
+});
+
+test("a donut's centre adds up its slices, and its tooltip gives the grand total when they are only part of it", () => {
+	assert.equal(donutCentreTitle(1234.5, 1234.5, {}), "Total of the slices shown: 1,234.50");
+	assert.equal(donutCentreTitle(1000, 5000, {}), "Total of the slices shown: 1,000.00 · Grand total of every row: 5,000.00", "a top 10 of a longer list");
+	assert.equal(donutCentreTitle(1000, null, {}), "Total of the slices shown: 1,000.00");
 });

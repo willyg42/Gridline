@@ -369,6 +369,9 @@ tags.
 
 ### Fixed
 
+- A donut's centre is the total of the slices it draws, so a donut of a
+  top 10 no longer shows the grand total of every row in the middle of ten
+  slices; hovering the centre gives both.
 - The demo's Sales targets table can be exported and scheduled: its rows
   are written with the view's columns, filters and sort, so a view of it
   with a hidden column can be checked in the file. What the demo still
