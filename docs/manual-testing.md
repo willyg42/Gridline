@@ -1320,6 +1320,13 @@ the owner and should be run on every release.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
 
+## Restricted columns
+
+1. On a table sheet, right-click the Net sales heading and choose **Restrict column…**. The dialog names Net sales and says a restriction is not access control. Choose **Restrict column**.
+2. Net sales is hidden, and no hidden-column marker offers it. In the Columns panel its row reads "restricted · currency", its box cannot be ticked, and it has a **Lift** button.
+3. Net sales is not in the filter column list, the search scope list or the calculated-column suggestions. A calculated column that names `[Net sales]` still works, and the Columns panel says it is built from a restricted column.
+4. Reload the page: Net sales is still restricted. Choose **Pivot** to make a pivot sheet: its field list has no Net sales.
+5. Back on the table sheet, choose **Lift** beside Net sales and confirm. The toast says it stays hidden. Tick it to show it again.
 ## Pivot updates after the first
 
 1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.

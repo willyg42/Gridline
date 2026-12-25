@@ -59,7 +59,7 @@ export function contextMenuItems(context) {
 		[item("copy", "Copy")],
 		sortItems(context),
 		filtering,
-		[item("fit", "Fit column width"), hide, item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
+		[item("fit", "Fit column width"), hide, item("restrict", "Restrict column…", when(context.visibleColumns <= 1, "At least one column must stay visible")), item("freeze", "Freeze up to this column", when(context.index >= context.maximumPinned, `Freeze at most ${context.maximumPinned} columns`)), ...(context.anyFrozen ? [item("unfreeze", "Unfreeze columns")] : [])],
 		[item("group", "Group columns"), ...(context.grouped ? [item("ungroup", "Ungroup columns")] : [])],
 		[item("statistics", context.partial && numericTypes.includes(column.type) ? "Total all rows" : "Column statistics")],
 		[

@@ -23,7 +23,8 @@ import { activeConnectedTable } from "./workbook-access.js";
 // A unique-rows view can also be filtered by its count of rows, which only its pages list.
 const countColumn = () => (state.unique ? state.page?.columns.filter((column) => column.key === uniqueRowsColumn) || [] : []);
 const knownColumns = () => [...state.availableColumns, ...countColumn()];
-const filterableColumns = () => [...state.availableColumns.filter((column) => !column.calculated || state.page?.supportsWarehouseFormulas), ...countColumn()];
+// A restricted column is not offered, unless a filter already uses it.
+const filterableColumns = () => [...state.availableColumns.filter((column) => (!column.calculated || state.page?.supportsWarehouseFormulas) && (!state.columnLayout.restricted?.includes(column.key) || state.filters.some((filter) => filter.column === column.key))), ...countColumn()];
 
 // renderFilterControls refreshes the panel's column list, group choices and
 // condition list, and the chips, after the source or the filters change.

@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Restrict column…** in a column heading's menu hides a sensitive column and keeps it out of pivot fields and values, filters, search, formula suggestions and exports until it is lifted from the Columns panel. Calculated columns built from it say so. It is a workbook setting, not access control.
 - Choosing an automatic refresh interval says how many queries an hour it runs and about what they cost, from the last run.
 - An **Area** chart type: a line chart with the space under each line filled, from zero, on screen and in Excel files.
 - A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.
