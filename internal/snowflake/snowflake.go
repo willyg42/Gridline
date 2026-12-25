@@ -136,7 +136,7 @@ type Provider struct {
 	// saved holds the sorted results kept for query sessions (saved_results.go).
 	saved savedResults
 	// lookupInfoFor replaces the warehouse check of a lookup table (tests).
-	lookupInfoFor func(source, keyColumn, returnColumn string) (lookupInfo, error)
+	lookupInfoFor func(source string, keyColumns []string, returnColumn string) (lookupInfo, error)
 	// runSaved runs a saved-result query and returns its query id; nil uses
 	// the driver (tests replace it, since the scripted database has no query ids).
 	runSaved func(ctx context.Context, query string, args []any) (string, error)
