@@ -9,7 +9,7 @@ import { number } from "./format.js";
 import { showToast } from "./toast.js";
 import { currentResultSize, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
 import {
-composeRollingPage as composeRollingSegments, getCachedPage, newCursorHistory, pageCacheKey, projectedColumnKeys,
+composeRollingPage as composeRollingSegments, getCachedPage, keptCell, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
 } from "./paging.js";
 import { shiftedRows, visibleRowIndex as firstVisibleRow } from "./selection.js";
@@ -106,6 +106,10 @@ export async function loadPage(cursor = "", options = {}) {
 	updateVisiblePageFromViewport();
 	const revealIndex = options.focusColumnKey ? state.page.columns.findIndex((column) => column.key === options.focusColumnKey) : -1;
 	if (revealIndex >= 0) selectCell(0, revealIndex);
+	// After a sort or filter the active cell stays in its column and row,
+	// or goes to the first row when its row is past the first page.
+	const kept = options.keepCell && !Number.isInteger(options.focusColumn) ? keptCell(options.keepCell, state.page) : null;
+	if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column);
 	if (Number.isInteger(options.focusColumn)) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
@@ -508,7 +512,16 @@ export function resetPaging(message, options = {}) {
 		forgetSheetTotals();
 	}
 	actions.persistWorkbook();
-	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, quietFailure: options.quietFailure });
+	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : activeCellPlace(), quietFailure: options.quietFailure });
+}
+
+// activeCellPlace is where the active cell is, by its column's key and its
+// row number, so a sort or filter can leave it there, as a spreadsheet does,
+// rather than send it back to A1.
+function activeCellPlace() {
+	const column = state.page?.columns?.[state.selection?.focusColumn]?.key;
+	const row = state.pageRowNumbers?.[state.selection?.focusRow];
+	return column && Number.isInteger(row) ? { column, row } : null;
 }
 
 export function visibleRowIndex() {

@@ -381,6 +381,9 @@ tags.
 
 ### Fixed
 
+- A sort, filter or search leaves the active cell where it was (E5 stays
+  E5), as a spreadsheet does, instead of sending it back to A1. A row past
+  the first page goes to the first row of the same column.
 - A pivot ratio of money per unit, such as *Net sales per Transactions*,
   shows as money ($14.57) in the grid, its email and its Excel file, rather
   than as a bare 14.596461. Money over money stays a plain number.
