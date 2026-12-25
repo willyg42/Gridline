@@ -39,7 +39,14 @@ export function showGoToDialog() {
 	elements.goToInput.ariaInvalid = "false";
 	elements.goToInput.value = currentSelectionReference();
 	// The column names to pick from as you type, as a name box offers them.
-	elements.goToColumns?.replaceChildren(...(state.pivotResult ? [] : state.page.columns).map((column) => new Option(column.label || column.key)));
+	const list = elements.goToColumns;
+	if (list?.ownerDocument) {
+		list.replaceChildren(...(state.pivotResult ? [] : state.page.columns).map((column) => {
+			const option = list.ownerDocument.createElement("option");
+			option.value = column.label || column.key;
+			return option;
+		}));
+	}
 	elements.goToDialog.showModal();
 	elements.goToInput.focus();
 	elements.goToInput.select();
