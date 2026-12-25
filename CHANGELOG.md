@@ -372,6 +372,10 @@ tags.
 
 ### Fixed
 
+- Go to's reference field is described by its hint, and marked wrong when
+  the reference is, so a screen reader hears why ("Enter a row number,
+  cell, or range such as A250000:F250100") on the field; the hint is
+  announced as it changes.
 - Tabbing through the formula bar without typing no longer writes the
   cell's value back as an edit: Tab goes on to the grid with the active
   cell where it was, Shift+Tab back to the name box, and Enter moves down
