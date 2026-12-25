@@ -388,6 +388,13 @@ tags.
 
 ### Fixed
 
+- F6 also reaches the header (File, Help, Connect) and the charts under a
+  pivot, which before could be reached only by Shift+Tab past every other
+  control. The grid's column-header buttons are no longer Tab stops; Ctrl+Space
+  and Shift+F10 reach them from the cell, as in a spreadsheet.
+- When a button's work leaves the keyboard focus nowhere (a redrawn list, a
+  closed dialog), it goes back to the button, and Save in Email settings
+  returns to the button that opened it.
 - A scheduled Excel file names its data sheet after the schedule when the
   worksheet tab still has the name the app gave it ("Pivot (2)",
   "Worksheet 3"). A tab you renamed keeps its name in the file.

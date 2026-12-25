@@ -4,7 +4,7 @@
 // left empty to keep the one saved.
 import { scopedFetch } from "./connection-scope.js";
 import { elements } from "./elements.js";
-import { whileBusy } from "./busy-button.js";
+import { keepFocus, whileBusy } from "./busy-button.js";
 
 const path = "/api/v1/mail-server";
 let current = { configured: false };
@@ -87,7 +87,11 @@ async function store() {
 async function save(event) {
 	event?.preventDefault();
 	await whileBusy(elements.mailSave, async () => {
-		if (await store()) elements.mailSettingsDialog.close();
+		if (await store()) {
+			elements.mailSettingsDialog.close();
+			// Back to Email settings…, the button that opened it.
+			keepFocus(elements.mailSettingsButton);
+		}
 	});
 }
 

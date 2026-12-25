@@ -30,7 +30,7 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "G"], label: "Go to a row or cell", handler: "document", combos: ["Ctrl+G"] },
 			{ keys: ["Ctrl", "F3"], label: "Name Manager", handler: "document", combos: ["Ctrl+F3"] },
 			{ keys: ["Ctrl", "K"], label: "Search rows", handler: "document", combos: ["Ctrl+K"] },
-			{ keys: ["F6"], label: "Go to the next part of the page: toolbar, formula bar, grid, side panel, sheet tabs, status bar", handler: "document", combos: ["F6"] },
+			{ keys: ["F6"], label: "Go to the next part of the page: header, toolbar, formula bar, grid, charts, side panel, sheet tabs, status bar", handler: "document", combos: ["F6"] },
 			{ keys: ["Shift", "F6"], label: "Go to the previous part of the page", handler: "document", combos: ["Shift+F6"] },
 			{ keys: ["Alt", "Shift", "→"], label: "Group the selected columns, to collapse them with the outline's −", handler: "grid", combos: ["Alt+Shift+ArrowRight"] },
 			{ keys: ["Alt", "Shift", "←"], label: "Ungroup the selected columns", handler: "grid", combos: ["Alt+Shift+ArrowLeft"] },
