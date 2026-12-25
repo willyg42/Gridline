@@ -300,7 +300,10 @@ export async function run(page, baseUrl) {
 		assert(pointed === "=SUM(E4:E5", `the arrows point from E6 up a cell, Shift stretches to E4: ${pointed}`);
 		await page.eval("{ const bar = $('formulaValue'); bar.value += ')'; fire(bar, 'input'); pressKey('ArrowLeft'); } true");
 		assert(await page.eval("$('formulaValue').value") === "=SUM(E4:E5)", "after typing, the arrows move the caret and write nothing");
+		// Escape first closes the formula's help when it is open, then leaves the cell.
 		await page.eval("pressKey('Escape'); true");
+		await page.until("document.activeElement === $('gridWrap') || $('cellFormulaAssistant').hidden", "Escape to close the formula's help");
+		await page.eval("document.activeElement === $('formulaValue') && pressKey('Escape'); true");
 		await page.until("document.activeElement === $('gridWrap')", "Escape to leave the formula unwritten");
 	});
 
