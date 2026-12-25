@@ -455,7 +455,7 @@ func startXLSXSheet(archive *zip.Writer, number int, columns []model.ExportColum
 	if !above {
 		sink.out.WriteString(xlsxHeader + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData><row>`)
 		for _, column := range columns {
-			sink.text(column.Header, true)
+			sink.text(column.Shown(), true)
 		}
 		sink.out.WriteString("</row>")
 		return sink, nil

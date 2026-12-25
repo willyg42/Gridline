@@ -790,3 +790,28 @@ func TestARankedRegionThenMonthChartKeepsItsMonthsInDateOrder(t *testing.T) {
 		t.Error("groups already in date order are drawn from their cells")
 	}
 }
+
+// An Excel sheet, read by people, heads each column as the grid does; a CSV
+// file, read by other tools, keeps the table's column names.
+func TestAnExcelSheetHeadsColumnsWithTheirGridNames(t *testing.T) {
+	sample := func() *fakeExport {
+		return &fakeExport{
+			columns: []model.ExportColumn{{Header: "target_sales", Label: "Target sales", Type: "currency"}, {Header: "Margin", Type: "percent"}},
+			rows:    [][]any{{1200.5, 0.25}},
+		}
+	}
+	write := func(format string) string {
+		recorder := httptest.NewRecorder()
+		if _, _, err := writeExport(context.Background(), recorder, sample(), exportFormats[format], func() {}); err != nil {
+			t.Fatalf("%s: %v", format, err)
+		}
+		return recorder.Body.String()
+	}
+	sheet := sheetsOf(t, []byte(write("xlsx")))["xl/worksheets/sheet1.xml"]
+	if !strings.Contains(sheet, "Target sales") || strings.Contains(sheet, "target_sales") || !strings.Contains(sheet, "Margin") {
+		t.Errorf("the Excel sheet is headed by the grid's names: %s", sheet)
+	}
+	if csv := strings.TrimPrefix(write("csv"), "\ufeff"); !strings.HasPrefix(csv, "target_sales,Margin") {
+		t.Errorf("a CSV file keeps the column names: %q", csv)
+	}
+}
