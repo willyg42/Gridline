@@ -45,27 +45,32 @@ export function extendCellSelection(row, column, scroll = true) {
 	renderSelection(scroll);
 }
 
-export function selectRow(row, extend = false) {
+// The whole-row, whole-column and select-all choices keep an active cell as a
+// spreadsheet does: the first cell of a clicked row or column, or the cell
+// that was active for Shift+Space, Ctrl+Space and Ctrl+A. The selection's
+// bounds come from its mode, so only the active cell (focus) moves.
+export function selectRow(row, extend = false, activeColumn = 0) {
 	row = clampRow(row);
 	const anchorRow = extend ? state.selection.anchorRow : row;
-	state.selection = { mode: "rows", anchorRow, anchorColumn: 0, focusRow: row, focusColumn: Math.max(0, state.page.columns.length - 1) };
+	state.selection = { mode: "rows", anchorRow, anchorColumn: Math.max(0, state.page.columns.length - 1), focusRow: row, focusColumn: clampColumn(activeColumn) };
 	renderSelection(false);
 	elements.grid.focus({ preventScroll: true });
 }
 
-export function selectColumn(column, extend = false) {
+export function selectColumn(column, extend = false, activeRow = 0) {
 	column = clampColumn(column);
 	const anchorColumn = extend ? state.selection.anchorColumn : column;
-	state.selection = { mode: "columns", anchorRow: 0, anchorColumn, focusRow: Math.max(0, state.page.rows.length - 1), focusColumn: column };
+	state.selection = { mode: "columns", anchorRow: Math.max(0, state.page.rows.length - 1), anchorColumn, focusRow: clampRow(activeRow), focusColumn: column };
 	renderSelection(false);
 	elements.grid.focus({ preventScroll: true });
 }
 
 export function selectAllCells() {
 	if (!state.page?.rows.length || !state.page.columns.length) return;
+	const { focusRow = 0, focusColumn = 0 } = state.selection || {};
 	state.selection = {
-		mode: "all", anchorRow: 0, anchorColumn: 0,
-		focusRow: state.page.rows.length - 1, focusColumn: state.page.columns.length - 1,
+		mode: "all", anchorRow: state.page.rows.length - 1, anchorColumn: state.page.columns.length - 1,
+		focusRow: clampRow(focusRow), focusColumn: clampColumn(focusColumn),
 	};
 	renderSelection(false);
 	elements.grid.focus({ preventScroll: true });

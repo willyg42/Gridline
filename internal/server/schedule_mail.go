@@ -274,10 +274,18 @@ func headlineName(column model.ExportColumn) string {
 	return name
 }
 
-// headlineValue is a grand total as its column reads: a percentage, dollars
-// and cents, or a number grouped in thousands.
+// headlineValue is a grand total as its column reads in the file: by the
+// value's number format code when it has one (so a total in millions reads
+// "$3,027,305.6M", as its cell does), else a percentage, dollars and cents, or
+// a number grouped in thousands.
 func headlineValue(item model.ExportHeadline) string {
 	value, column := item.Value, item.Column
+	if text, ok := codeNumber(value, column.Format); ok {
+		if item.Signed && value > 0 && strings.ContainsAny(text, "123456789") && !strings.HasPrefix(text, "+") {
+			text = "+" + text
+		}
+		return text
+	}
 	if strings.Contains(column.Format, "%") || column.Type == "percent" {
 		text := strconv.FormatFloat(value*100, 'f', 1, 64) + "%"
 		if item.Signed && value > 0 && text != "0.0%" {
