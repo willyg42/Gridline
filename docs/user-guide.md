@@ -586,6 +586,11 @@ The **function reference** (a link under the formula assistant, or `/functions.h
 lists every function with its behavior for blanks, text, dates, case and rounding,
 and says whether it works in cells, in calculated columns, or both.
 
+A date plus or minus a number moves it by that many days, and one date minus
+another is the days between them: `=[Business date] + 7`, the Monday of each
+week as `=[Business date] - WEEKDAY([Business date], 2) + 1`, or
+`=[Shipped] - [Ordered]`. A new column of dates is a Date column.
+
 Also available: `SWITCH(value, match, result, ..., [default])`; row-wise `MIN` and
 `MAX` in a calculated column (the smallest or largest of one row's values, ignoring
 blanks and text); `DATE(year, month, day)`, where a month or day out of range rolls

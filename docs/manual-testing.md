@@ -589,6 +589,9 @@ happen. Anything else is a finding.
   Central, Midwest and Northeast, and no row with a target but no sales.
   Schedule the Var % filter as Excel and Run now: the file has Southwest and
   the grand total only.
+- Add a calculated column `=[Business date] - WEEKDAY([Business date], 2) + 1`:
+  its type is Date, and Oct 27 2026 (a Tuesday) reads Oct 26 2026; Oct 25 (a
+  Sunday) reads Oct 19. `=[Business date] + 7` reads a week later.
 - Pivot Region rows by Status columns with only Sum of Net sales shown as %
   of grand total. Schedule it as CSV: the form says the share is left out and
   no amounts are sent; Run now: its column is blank, headed "(left out: …)".

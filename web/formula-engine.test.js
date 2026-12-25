@@ -457,3 +457,14 @@ test("a conditional aggregate over another sheet's whole columns asks for that s
 	assert.equal(evaluateFormulaExpression("=SUM(Orders!E:E)", { ...resolvers, sheetColumns: () => [1, 2, 3] }), 6, "a blank sheet's cells are summed as they are");
 	assert.equal(evaluateFormulaExpression("=CONCAT(Orders!E:E)", resolvers), "#REF!", "other functions read a sheet's cells as before");
 });
+
+test("a date moves by days and two dates are days apart", () => {
+	const cells = { A1: "2026-10-27", B1: "2026-10-01" };
+	const run = (formula) => evaluateFormulaExpression(formula, { reference: (name) => cells[name], range: () => [] });
+	assert.equal(run("=A1 + 7"), "2026-11-03");
+	assert.equal(run("=7 + A1"), "2026-11-03");
+	assert.equal(run("=A1 - WEEKDAY(A1, 2) + 1"), "2026-10-26", "the Monday of its week");
+	assert.equal(run("=A1 - B1"), 26);
+	assert.equal(run("=A1 - 0.5"), "2026-10-26", "part of a day rounds down, as a date has none");
+	assert.equal(run("=A1 + B1"), "#VALUE!");
+});
