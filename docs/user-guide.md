@@ -995,6 +995,11 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **File** has New workbook, Open, Save, Save as, a Recent list and Show in
   folder (desktop app), and the exports. Ctrl/Cmd+O, Ctrl/Cmd+S and
   Ctrl/Cmd+Shift+S work anywhere.
+- **Move between worksheets** with Ctrl+Page Down (next) and Ctrl+Page Up
+  (previous), as in a spreadsheet; where the browser keeps those keys for its
+  own tabs, add Shift. On the tabs themselves, the arrow keys, Home and End
+  move along them and Enter or Space opens one. The browser's title names the
+  open worksheet (and the saved workbook).
 - **+** beside the worksheet tabs adds a worksheet and asks which table to
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
   goes back to the one you were on.

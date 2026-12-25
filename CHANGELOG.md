@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- **Keyboard worksheet tabs.** Ctrl+Page Down and Ctrl+Page Up (with Shift
+  where the browser keeps them) open the next and previous worksheet, and the
+  palette has Next and Previous worksheet. The tabs are a tab list for screen
+  readers: one Tab stop, arrows, Home and End to move, Enter to open. The
+  browser's title names the open worksheet.
 - Monthly scheduled exports. **Every › Month** runs on a day of the month you
   choose, 1st to 31st, or on its last day. A day a month lacks, such as the
   31st in April, runs on that month's last day. The list reads "On the last
@@ -388,6 +393,8 @@ tags.
 
 ### Fixed
 
+- A recently run palette command no longer outranks a better match:
+  "Columns" finds the Columns panel even right after Unfreeze columns ran.
 - Pivot cells copied into a worksheet paste as numbers with the format they
   were shown in, so `=SUM` over them adds up. Before, a value shown in millions
   ($503,214.9M) pasted as text and the sum was 0. Numbers in a blank sheet's
