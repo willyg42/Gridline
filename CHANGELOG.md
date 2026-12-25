@@ -381,6 +381,11 @@ tags.
 
 ### Fixed
 
+- A scheduled pack's email counts rows sheet by sheet, each with the table
+  it read ("Worksheet 2: 78 rows from DEMO.PUBLIC.SALES_TARGETS"), instead of
+  crediting every row to the first sheet's table. One row reads "1 row" in the
+  email and Query history, and a pivot with no whole year says "all years
+  (…, so no year is whole) cover part of their period".
 - A pivot ratio of money per unit, such as *Net sales per Transactions*,
   shows as money ($14.57) in the grid, its email and its Excel file, rather
   than as a bare 14.596461. Money over money stays a plain number.
