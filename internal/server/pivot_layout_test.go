@@ -292,7 +292,7 @@ func TestAComboChartKeepsItsLinesAndTarget(t *testing.T) {
 		t.Fatalf("Sales as bars, Target as a line, and the target: %+v", laid.Chart)
 	}
 	notes := chartNotes(ticket, laid)
-	if len(notes) != 1 || !strings.Contains(notes[0][1], "with Target as a line, and a dashed target line at $4, beside the pivot") || !strings.Contains(notes[0][1], "not largest first as the chart on screen shows them") {
+	if len(notes) != 1 || !strings.Contains(notes[0][1], "with Target as a line, and a dashed target line at $4, beside the pivot") || !strings.Contains(notes[0][1], "largest first as on screen; its values are copied into the chart") {
 		t.Errorf("the record names the lines, the target and the order: %v", notes)
 	}
 	// A horizontal bar chart in a file cannot draw the target: the record says so.
@@ -534,5 +534,44 @@ func TestAGroupedChartNamesTheRegionsItLeavesOut(t *testing.T) {
 	}
 	if got := joinedNames([]string{"A", "B", "C"}); got != "A, B and C" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestASortedBarChartIsLargestFirstInTheFile(t *testing.T) {
+	chart := &model.ExportChart{Type: "bar", Sorted: true, Series: []model.ExportChartSeries{{Column: 1}, {Column: 2, Line: true}}}
+	rows := xlsxChartRows{labels: []any{"Central", "East", "West"}, values: [][]any{{2.0, 100.0}, {9.0, 0.0}, {totalCell{5.0}, 0.0}}}
+	if got := sortedAxis(rows, chart); !slices.Equal(got, []any{"East", "West", "Central"}) {
+		t.Errorf("bars largest first, lines left out of the order: %v", got)
+	}
+	chart.Type = "horizontal_bar"
+	if got := sortedAxis(rows, chart); !slices.Equal(got, []any{"Central", "West", "East"}) {
+		t.Errorf("a horizontal chart's largest at the top, drawn last: %v", got)
+	}
+}
+
+func TestTheLatestMonthNamesItsLowestRegionByAttainment(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Attainment", Type: "number", Format: "0.0%"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{
+		{"East", "2026-08-01", 5.0, 0.90}, {"East", "2026-09-01", 7.0, 1.02},
+		{"West", "2026-08-01", 6.0, 1.10}, {"West", "2026-09-01", 9.0, 0.96},
+	}}
+	byMonth := &pivotLines{columns: columns[1:], lines: [][]any{{"2026-08-01", 11.0, 1.0}, {"2026-09-01", 16.0, 0.99}}}
+	rows := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2], columns[3]}, lines: [][]any{{"East", 12.0, 0.97}, {"West", 15.0, 1.02}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{27.0, 0.99}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentOfValue", CompareTo: 1}}
+	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		switch {
+		case depth == 1 && columns:
+			return leaf
+		case depth == 0 && columns:
+			return byMonth
+		case depth == 1:
+			return rows
+		}
+		return grand
+	}, 2)
+	if got := headlineText(laid, ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Lowest Region: West, Attainment 96.0%\n") {
+		t.Errorf("the lowest region by attainment in the latest month: %q", got)
 	}
 }

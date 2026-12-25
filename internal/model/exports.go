@@ -76,6 +76,17 @@ type SliceExportStream struct {
 	Partial        []string
 	// Periods is the run of periods the grand total covers (Nov 2025 – Sep 2026).
 	Periods string
+	// Lowest is the row (region) with the lowest value in Period, of the
+	// value a reader ranks by (attainment), when the rows are one field.
+	Lowest *ExportLowest
+}
+
+// ExportLowest is the row with the lowest value in the latest period: its
+// field (Region), its label (Southwest) and that value.
+type ExportLowest struct {
+	Field string
+	Label string
+	Item  ExportHeadline
 }
 
 // ExportHeadline is one value's grand total: Column says how it reads, and
@@ -101,6 +112,9 @@ type ExportChart struct {
 	// (its inner field, such as Month) along the axis. Series holds the one
 	// value column each group's series reads.
 	Grouped bool
+	// Sorted draws the bars largest first, as the chart on screen does, not
+	// in the sheet's row order.
+	Sorted bool
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and

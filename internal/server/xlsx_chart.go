@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -52,6 +53,41 @@ type xlsxChartRows struct {
 	// drawn over, its values written with the chart (not read from cells):
 	// a pivot ranked by a value puts each group's months in another order.
 	axis []any
+}
+
+// sortedAxis is the chart's labels largest first by the total of their bars,
+// as the chart on screen orders them (ties keep the sheet's order). A
+// horizontal bar chart draws its first label at the bottom, so its labels
+// run smallest first to put the largest at the top.
+func sortedAxis(rows xlsxChartRows, chart *model.ExportChart) []any {
+	totals := make([]float64, len(rows.labels))
+	for row, values := range rows.values {
+		for index, series := range chart.Series {
+			if series.Line || index >= len(values) {
+				continue
+			}
+			value := values[index]
+			if total, ok := value.(totalCell); ok {
+				value = total.value
+			}
+			if number, ok := numericValue(value); ok {
+				totals[row] += number
+			}
+		}
+	}
+	order := make([]int, len(rows.labels))
+	for at := range order {
+		order[at] = at
+	}
+	sort.SliceStable(order, func(i, j int) bool { return totals[order[i]] > totals[order[j]] })
+	if chart.Type == "horizontal_bar" {
+		slices.Reverse(order)
+	}
+	axis := make([]any, len(order))
+	for at, row := range order {
+		axis[at] = rows.labels[row]
+	}
+	return axis
 }
 
 // groupedAxis is nil when every group's rows hold the same labels in the
@@ -279,6 +315,10 @@ func (sink *xlsxSink) chartXML() string {
 			}
 		}
 	}
+	rows := sink.chartRows
+	if chart.Sorted && !chart.Grouped {
+		rows.axis = sortedAxis(rows, chart)
+	}
 	for index, series := range chart.Series {
 		if chart.Grouped {
 			break
@@ -288,7 +328,7 @@ func (sink *xlsxSink) chartXML() string {
 			lines = true
 			continue
 		}
-		sink.writeSeries(&out, index, series, chart.Type == "line", sink.chartRows, index)
+		sink.writeSeries(&out, index, series, chart.Type == "line", rows, index)
 	}
 	if chart.Type == "line" {
 		sink.writeTarget(&out)
@@ -311,7 +351,7 @@ func (sink *xlsxSink) chartXML() string {
 			out.WriteString(`<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>`)
 			for index, series := range chart.Series {
 				if series.Line {
-					sink.writeSeries(&out, index, series, true, sink.chartRows, index)
+					sink.writeSeries(&out, index, series, true, rows, index)
 				}
 			}
 			sink.writeTarget(&out)
