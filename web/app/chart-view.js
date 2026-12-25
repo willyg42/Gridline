@@ -199,7 +199,8 @@ export function targetOutside(data) {
 	}
 	const values = axisValues(data);
 	if (!values.length) return "";
-	const fromZero = data.config.type !== "line";
+	// A line's axis fits its values; an area, filled to the axis, starts at zero.
+	const fromZero = data.config.type !== "line" || data.config.area === true;
 	const low = Math.min(...values, ...(fromZero ? [0] : []));
 	const high = Math.max(...values, ...(fromZero ? [0] : []));
 	const span = high - low || Math.abs(high) || 1;
@@ -345,7 +346,8 @@ export function cartesianScale(size, data) {
 	const values = plotted.length && target !== null ? [...plotted, target] : plotted;
 	// Round ticks (steps of 1, 2 or 5). Bars and areas stand on zero; a line may
 	// leave it out when its values sit far from it, so a weekly trend is not flat.
-	const fromZero = data.config.type !== "line";
+	// A line's axis fits its values; an area, filled to the axis, starts at zero.
+	const fromZero = data.config.type !== "line" || data.config.area === true;
 	const automatic = values.length ? niceAxis(fromZero ? [0, ...values] : values) : { low: 0, high: 1, ticks: [0, 1] };
 	const axis = boundedAxis(automatic, data.config.axisMin, data.config.axisMax);
 	const minimum = axis.low;
@@ -687,19 +689,24 @@ export function scatterLayout(data, size) {
 }
 
 // linePoints places each series' line and its points: every series of a line
-// chart, and on a bar chart the series drawn as lines over the bars.
+// chart, and on a bar chart the series drawn as lines over the bars. On an
+// area chart each line also has `area`, the space between it and the zero
+// line, filled.
 export function linePoints(data, scale) {
 	return data.series.map((series, seriesIndex) => ({ series, seriesIndex })).filter(({ series }) => data.config.type === "line" || series.line).map(({ series, seriesIndex }) => {
 		let path = "";
 		const points = [];
+		const axis = seriesScale(scale, series);
 		series.values.forEach((value, categoryIndex) => {
 			if (value === null) return;
 			const x = scale.plot.left + scale.categoryWidth * (categoryIndex + .5);
-			const y = seriesScale(scale, series).yFor(value);
+			const y = axis.yFor(value);
 			path += `${path ? " L" : "M"} ${x} ${y}`;
 			points.push({ categoryIndex, value, x, y, label: showsLabel(data, scale) ? { x, y: y - 7 } : null });
 		});
-		return { seriesIndex, path, points };
+		const filled = data.config.type === "line" && data.config.area === true && points.length > 1;
+		const area = filled ? `M ${points[0].x} ${axis.baseline} ${points.map((point) => `L ${point.x} ${point.y}`).join(" ")} L ${points.at(-1).x} ${axis.baseline} Z` : "";
+		return { seriesIndex, path, points, ...(area ? { area } : {}) };
 	});
 }
 
