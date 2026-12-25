@@ -225,12 +225,14 @@ function renderPieChart(body, chart, data, title) {
 		// The centre is the whole of the ring: the slices drawn. With a top 10
 		// or a cut list that is less than the pivot's grand total, which the
 		// centre's tooltip gives.
-		const total = svgElement("text", { x: layout.cx, y: layout.cy + 5, "text-anchor": "middle", class: "chart-donut-total" });
-		total.textContent = chartValueText(layout.sum, data.measure, true);
+		// The tooltip is the group's, so the centre's text is only the total.
+		const centre = svgElement("g", { class: "chart-donut-centre" });
 		const caption = svgElement("title");
 		caption.textContent = donutCentreTitle(layout.sum, data.total, data.measure);
-		total.append(caption);
-		svg.append(total);
+		const total = svgElement("text", { x: layout.cx, y: layout.cy + 5, "text-anchor": "middle", class: "chart-donut-total" });
+		total.textContent = chartValueText(layout.sum, data.measure, true);
+		centre.append(caption, total);
+		svg.append(centre);
 	}
 	body.append(svg);
 	appendChartLegend(body, data, chart.size);
