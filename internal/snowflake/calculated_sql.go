@@ -196,6 +196,25 @@ func compileFormulaFunction(name string, nodes []*formula.Node, resolveReference
 		day := "DAYOFWEEKISO(TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + ")))"
 		expression := map[string]string{"1": "(MOD(" + day + ", 7) + 1)", "2": day, "3": "(" + day + " - 1)"}[kind]
 		return sqlExpression{SQL: expression, Args: reorderedArgs(arguments, 0)}, nil
+	case "WEEKNUM", "ISOWEEKNUM":
+		kind := "1"
+		if name == "ISOWEEKNUM" {
+			kind = "21"
+		} else if len(nodes) == 2 {
+			if nodes[1].Kind != "number" || !containsString([]string{"1", "2", "21"}, nodes[1].Value) {
+				return sqlExpression{}, errors.New("function WEEKNUM expects a type of 1 (weeks start on Sunday), 2 (on Monday) or 21 (ISO weeks)")
+			}
+			kind = nodes[1].Value
+		}
+		date := "TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + "))"
+		if kind == "21" {
+			// WEEKISO follows ISO 8601 whatever the session's week settings.
+			return sqlExpression{SQL: "WEEKISO(" + date + ")", Args: reorderedArgs(arguments, 0)}, nil
+		}
+		// Week 1 holds 1 January; each week starts on Sunday (1) or Monday (2).
+		firstDay := "DAYOFWEEKISO(DATE_FROM_PARTS(YEAR(" + date + "), 1, 1))"
+		shift := map[string]string{"1": "MOD(" + firstDay + ", 7)", "2": "(" + firstDay + " - 1)"}[kind]
+		return sqlExpression{SQL: "(FLOOR((DAYOFYEAR(" + date + ") - 1 + " + shift + ") / 7) + 1)", Args: reorderedArgs(arguments, 0, 0)}, nil
 	case "DAYS":
 		return sqlExpression{SQL: "DATEDIFF('day', TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[1] + ")), TRY_TO_DATE(TO_VARCHAR(" + sqlArguments[0] + ")))", Args: reorderedArgs(arguments, 1, 0)}, nil
 	case "DATEDIF":
