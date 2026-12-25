@@ -570,3 +570,19 @@ func TestRunsInTheSameMinuteKeepTheirOwnFiles(t *testing.T) {
 		t.Fatalf("the first run's file is kept: %q", data)
 	}
 }
+
+func TestAScheduledFileNamesItsSheetAfterTheScheduleWhenTheTabKeptTheAppsName(t *testing.T) {
+	for _, test := range []struct{ sheet, want string }{
+		{"Pivot (2)", "Weekly revenue by region"},
+		{"Pivot", "Weekly revenue by region"},
+		{"Worksheet 3", "Weekly revenue by region"},
+		{"", "Weekly revenue by region"},
+		{"Region pivot", "Region pivot"},
+		{"Pivot of regions", "Pivot of regions"},
+	} {
+		schedule := exportSchedule{Name: "Weekly revenue by region", Sheet: test.sheet}
+		if got := schedule.sheetNames()[0]; got != test.want {
+			t.Errorf("tab %q: sheet %q, want %q", test.sheet, got, test.want)
+		}
+	}
+}
