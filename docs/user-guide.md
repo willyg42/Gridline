@@ -641,6 +641,12 @@ calculated column takes no holidays); and `TEXTJOIN(delimiter, ignore_empty,
 text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
 `SUMPRODUCT(range1, range2, …)` and `MEDIAN(number, …)` work in cells over
 loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
+So do the ranking functions: `RANK(number, range, [order])` (1 is the
+largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
+and `SMALL(range, k)`, `PERCENTILE(range, k)` for k from 0 to 1,
+`QUARTILE(range, quart)` for 0 to 4, and `PERCENTRANK(range, x, [digits])`.
+`RANK.EQ`, `PERCENTILE.INC`, `QUARTILE.INC` and `PERCENTRANK.INC` are the same
+functions by their other names.
 `TODAY()` is the computer's date in a cell and the warehouse's in a column.
 
 ## Pivots
@@ -773,6 +779,12 @@ starts it again.
   of row-level ratios. Collapsed rows leave these values blank rather than add
   them up in the browser. A last or first date reads each row's date once per
   total, so these pivots cost more warehouse time than a plain sum.
+- **Ranks.** **Show values as** › **Rank largest to smallest** (or smallest to
+  largest) shows each row's place among the rows beside it: each employee
+  within their department, and the departments among themselves by their
+  totals. Ties share a rank, and the grand total has none. When the pivot is cut
+  at its cell limit, the banner says the ranks count only the rows shown. A file
+  of the pivot writes the values, and its header says so.
 - **Variance values.** In a value's settings, **Show values as** can be a
   difference, a percentage difference, or a percentage (**% of another value**,
   such as attainment: 92.5% of target, marked F or U like a change but with no

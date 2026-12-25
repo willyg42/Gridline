@@ -474,3 +474,21 @@ test("a date moves by days and two dates are days apart", () => {
 	assert.equal(run("=A1 - 0.5"), "2026-10-26", "part of a day rounds down, as a date has none");
 	assert.equal(run("=A1 + B1"), "#VALUE!");
 });
+
+test("RANK, LARGE, SMALL, PERCENTILE, QUARTILE and PERCENTRANK rank a range as a spreadsheet does", () => {
+	const data = [7, 3, 9, 3, "text", null, 5];
+	const resolvers = { reference: () => 0, range: (start, end) => (start === "D1" && end === "D7" ? data : []) };
+	const run = (formula) => {
+		try {
+			return evaluateFormulaExpression(formula, resolvers);
+		} catch (error) {
+			return error.message;
+		}
+	};
+	assert.deepEqual(["=RANK(5, D1:D7)", "=RANK(3, D1:D7)", "=RANK(3, D1:D7, 1)", "=RANK.EQ(9, D1:D7)", "=RANK(4, D1:D7)"].map(run), [3, 4, 1, 1, "#N/A"], "ties share a rank; text and blanks are left out");
+	assert.deepEqual(["=LARGE(D1:D7, 1)", "=LARGE(D1:D7, 2)", "=SMALL(D1:D7, 2)", "=SMALL(D1:D7, 6)"].map(run), [9, 7, 3, "#NUM!"]);
+	assert.deepEqual(["=PERCENTILE(D1:D7, 0.5)", "=PERCENTILE(D1:D7, 0.9)", "=PERCENTILE.INC(D1:D7, 1)", "=PERCENTILE(D1:D7, 1.5)"].map(run).map((value) => (typeof value === "number" ? Math.round(value * 1e9) / 1e9 : value)), [5, 8.2, 9, "#NUM!"]);
+	assert.deepEqual(["=QUARTILE(D1:D7, 1)", "=QUARTILE.INC(D1:D7, 3)", "=QUARTILE(D1:D7, 5)"].map(run), [3, 7, "#NUM!"]);
+	assert.deepEqual(["=PERCENTRANK(D1:D7, 5)", "=PERCENTRANK(D1:D7, 3)", "=PERCENTRANK.INC(D1:D7, 8)", "=PERCENTRANK(D1:D7, 6, 2)", "=PERCENTRANK(D1:D7, 10)"].map(run), [0.5, 0, 0.875, 0.62, "#N/A"], "between two values it is interpolated, then cut to its digits");
+	assert.equal(run("=RANK(1)"), "#FORMULA!");
+});

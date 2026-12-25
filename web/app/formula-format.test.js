@@ -19,6 +19,7 @@ test("a sum of currency reads as currency, and a count as a number", () => {
 	assert.equal(inheritedNumberFormat("=AVERAGE(G2:G40)", columns), "percent");
 	assert.equal(inheritedNumberFormat("=MAX(E2:E9)-MIN(E2:E9)", columns), "currency");
 	assert.equal(inheritedNumberFormat("=COUNT(E:E)", columns), "", "a count is a plain number");
+	assert.deepEqual(["=RANK.EQ(E2, E2:E9)", "=RANK(E2, E2:E9)", "=PERCENTRANK.INC(E2:E9, E2)"].map((formula) => inheritedNumberFormat(formula, columns)), ["", "", ""], "a rank is a plain number, not money");
 	assert.equal(inheritedNumberFormat("=countif(E:E, \">100\")", columns), "");
 	assert.equal(inheritedNumberFormat("=SUM(F:F)", columns), "", "a number column keeps the cell's own look");
 	assert.equal(inheritedNumberFormat("=A2", columns), "");
