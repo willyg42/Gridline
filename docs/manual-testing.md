@@ -1522,3 +1522,10 @@ the owner and should be run on every release.
 
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
 2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.
+
+## Monthly figures, ratio formats, restricted wording
+
+1. Open SALES_TARGETS and pivot by Month: Oct 2026 is not tagged partial (each row is dated the 1st).
+2. Add `=[Target sales] / [Target sales]`-style ratios (pay ÷ midpoint): the type guess is Number; `=[Net sales] / [Transactions]` stays Currency.
+3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
+4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.

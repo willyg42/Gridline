@@ -437,6 +437,10 @@ tags.
 
 ### Fixed
 
+- A table of monthly figures, each dated the first of its month, no longer marks its last month partial: Snowflake reports whether every date is a month start in the same pass as the first and last dates.
+- A new calculated column divided by another amount of its kind (pay ÷ midpoint, a difference over a target) is a plain number, not money. Money per order stays money.
+- The Formula box's example names the table's own number columns, never a restricted one, and the function help uses generic names (*[Amount]*, *[Quantity]*).
+- A scheduled view names a restricted column as restricted, not hidden, and points out a column it writes that is built from one.
 - The Snowflake connection form explains each field in a line: where to find the account, that an empty warehouse or role uses your default, and to ask your Snowflake admin. Help › Words used here adds Account and Role, and the background row count option says it needs write access.
 - A scheduled export's time names this computer's time zone, and a new schedule's suggested name is one no schedule has (*Pivot (2)*), so reopening the dialog does not suggest a duplicate.
 - A new pivot worksheet's status bar reads *No pivot fields yet*, not the row pages of the worksheet shown before. *Saved in this browser* no longer shows on the welcome screen.

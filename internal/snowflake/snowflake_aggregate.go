@@ -89,7 +89,8 @@ func (provider *Provider) buildAggregateQueryPlan(spec model.AggregateSpec) (agg
 		}
 		projection = append(projection,
 			"TO_CHAR(TO_DATE(MIN("+expression+")), 'YYYY-MM-DD') AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__first_%d", index)),
-			"TO_CHAR(TO_DATE(MAX("+expression+")), 'YYYY-MM-DD') AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__last_%d", index)))
+			"TO_CHAR(TO_DATE(MAX("+expression+")), 'YYYY-MM-DD') AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__last_%d", index)),
+			monthStartsSQL(expression)+" AS "+quoteSnowflakeIdentifier(fmt.Sprintf("__monthly_%d", index)))
 	}
 	searchSQL := searchPredicateSQL(provider.searchColumnsFor(spec.SearchColumns))
 	groupClause := ""
@@ -119,7 +120,7 @@ func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec
 	resultRows := make([]map[string]any, 0, spec.Limit+1)
 	var spans []model.DateSpan
 	for rows.Next() {
-		values, err := scanRowValues(rows, len(plan.ResultColumns)+2*len(plan.Spans))
+		values, err := scanRowValues(rows, len(plan.ResultColumns)+3*len(plan.Spans))
 		if err != nil {
 			return model.AggregateResult{}, err
 		}
@@ -131,7 +132,7 @@ func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec
 			offset := len(plan.ResultColumns)
 			spans = make([]model.DateSpan, len(plan.Spans))
 			for index, column := range plan.Spans {
-				spans[index] = model.DateSpan{Column: column, First: spanText(values[offset+2*index]), Last: spanText(values[offset+2*index+1])}
+				spans[index] = readSpan(column, values[offset+3*index:offset+3*index+3])
 			}
 		}
 		resultRows = append(resultRows, row)
@@ -145,4 +146,21 @@ func (provider *Provider) executeAggregateQueryPlan(parent context.Context, spec
 	}
 	queryID := receivedQueryID(queryIDs)
 	return model.AggregateResult{Columns: plan.ResultColumns, Rows: resultRows, Source: provider.sourceMetadata, QueryID: queryID, SQL: displaySQL(plan.SQL, plan.Args), ElapsedMS: time.Since(started).Milliseconds(), Warehouse: provider.warehouse, Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: spans}, nil
+}
+
+// monthStartsSQL is true when every date of expression falls on the first of
+// a month (NULLs aside), read in the same pass as its first and last dates.
+func monthStartsSQL(expression string) string {
+	return "COALESCE(BOOLAND_AGG(DAYOFMONTH(TO_DATE(" + expression + ")) = 1), FALSE)"
+}
+
+// readSpan is a date span from its first, last and month-start columns.
+func readSpan(column string, values []any) model.DateSpan {
+	span := model.DateSpan{Column: column, First: spanText(values[0]), Last: spanText(values[1])}
+	if monthly, ok := values[2].(bool); ok {
+		span.MonthStarts = monthly
+	} else if text := strings.ToLower(fmt.Sprint(values[2])); text == "true" || text == "1" {
+		span.MonthStarts = true
+	}
+	return span
 }

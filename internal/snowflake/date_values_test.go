@@ -76,8 +76,8 @@ func TestAPivotByADateBucketNamesItByAliasAfterGrouping(t *testing.T) {
 func TestAPivotByADateBucketLabelsRowsWithTheDateAlone(t *testing.T) {
 	month := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	db, _ := fakesql.New(t, fakesql.Response{
-		Match: "GROUPING SETS", Columns: []string{"__dimension_0", "__measure_0", "__first_0", "__last_0", "__grouping_id"},
-		Rows: [][]driver.Value{{month, int64(10), "2026-03-04", "2026-03-28", int64(0)}, {nil, int64(10), "2026-03-04", "2026-03-28", int64(1)}},
+		Match: "GROUPING SETS", Columns: []string{"__dimension_0", "__measure_0", "__first_0", "__last_0", "__monthly_0", "__grouping_id"},
+		Rows: [][]driver.Value{{month, int64(10), "2026-03-04", "2026-03-28", false, int64(0)}, {nil, int64(10), "2026-03-04", "2026-03-28", false, int64(1)}},
 	})
 	result, err := dateTestProvider(db).Pivot(context.Background(), model.PivotSpec{Rows: []string{"business_date@month"}, Measures: []model.AggregateMeasure{{Function: "count"}}, Limit: 100})
 	if err != nil {
@@ -133,7 +133,7 @@ func TestAPivotByWeekReportsItsFirstAndLastDateButAnExportDoesNot(t *testing.T) 
 	}
 	ranked := spec
 	ranked.RowRule = &model.PivotRowRule{MeasureIndex: 0, Direction: "desc", Limit: 5}
-	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__grouping_id"`) {
+	if plan, err = provider.buildPivotQueryPlan(ranked); err != nil || !strings.Contains(plan.SQL, `p."__first_0", p."__last_0", p."__monthly_0", p."__grouping_id"`) {
 		t.Fatalf("a ranked pivot carries the span through its ranking: %v\n%s", err, plan.SQL)
 	}
 	if plan, err = provider.pivotQueryPlanFor(spec, true, 101); err != nil || strings.Contains(plan.SQL, "__first_") || len(plan.Spans) != 0 {
@@ -147,8 +147,8 @@ func TestAPivotByWeekReportsItsFirstAndLastDateButAnExportDoesNot(t *testing.T) 
 
 func TestATotalAggregateReportsTheFirstAndLastDateOfTheRowsItKeeps(t *testing.T) {
 	db, _ := fakesql.New(t, fakesql.Response{
-		Match: "__first_0", Columns: []string{"__measure_0", "__first_0", "__last_0"},
-		Rows: [][]driver.Value{{int64(10), "2026-03-04", "2026-03-28"}},
+		Match: "__first_0", Columns: []string{"__measure_0", "__first_0", "__last_0", "__monthly_0"},
+		Rows: [][]driver.Value{{int64(10), "2026-03-04", "2026-03-28", false}},
 	})
 	provider := dateTestProvider(db)
 	spec := model.AggregateSpec{Measures: []model.AggregateMeasure{{Function: "count"}}, Spans: []string{"business_date"}, Limit: 1}
@@ -171,5 +171,21 @@ func TestATotalAggregateReportsTheFirstAndLastDateOfTheRowsItKeeps(t *testing.T)
 	notDate.Spans = []string{"status"}
 	if _, err := provider.buildAggregateQueryPlan(notDate); err == nil || !strings.Contains(err.Error(), "not a date") {
 		t.Fatalf("a span is of a date column: %v", err)
+	}
+}
+
+func TestASpanOfMonthStartsSaysSo(t *testing.T) {
+	if got := monthStartsSQL(`"PERIOD"`); got != `COALESCE(BOOLAND_AGG(DAYOFMONTH(TO_DATE("PERIOD")) = 1), FALSE)` {
+		t.Fatalf("month starts SQL = %s", got)
+	}
+	for _, value := range []any{true, "true", "TRUE", int64(1)} {
+		if span := readSpan("period", []any{"2025-11-01", "2026-10-01", value}); !span.MonthStarts || span.Last != "2026-10-01" {
+			t.Fatalf("%#v reads as %+v", value, span)
+		}
+	}
+	for _, value := range []any{false, nil, "false", int64(0)} {
+		if span := readSpan("period", []any{"2025-11-01", "2026-10-01", value}); span.MonthStarts {
+			t.Fatalf("%#v reads as month starts", value)
+		}
 	}
 }
