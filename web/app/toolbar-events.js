@@ -147,10 +147,25 @@ export function onFormulaKeydown(event) {
 		renderSelection(false);
 		return;
 	}
+	// Tab through a bar nothing was typed in is only moving focus: Tab goes
+	// on to the grid and Shift+Tab back to the name box, with no edit made and
+	// the active cell where it was.
+	if (event.key === "Tab" && !state.formulaEditing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		if (event.shiftKey) return;
+		event.preventDefault();
+		elements.grid.focus({ preventScroll: true });
+		return;
+	}
 	// Enter and Tab finish the edit and move on, as they do on the grid.
 	const movement = { Enter: [event.shiftKey ? -1 : 1, 0], Tab: [0, event.shiftKey ? -1 : 1] }[event.key];
 	if (movement) {
 		event.preventDefault();
+		// Enter with nothing typed moves on without writing the value back.
+		if (!state.formulaEditing) {
+			elements.grid.focus({ preventScroll: true });
+			moveSelection(movement, false, event.key);
+			return;
+		}
 		const committed = commitFormulaInput({ keepOnError: true });
 		if (committed === false && state.formulaEditing) return;
 		elements.grid.focus({ preventScroll: true });

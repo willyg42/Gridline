@@ -369,6 +369,10 @@ tags.
 
 ### Fixed
 
+- Tabbing through the formula bar without typing no longer writes the
+  cell's value back as an edit: Tab goes on to the grid with the active
+  cell where it was, Shift+Tab back to the name box, and Enter moves down
+  without an edit. Typing and then Tab or Enter still enters the value.
 - Keyboard focus is no longer dropped on the page when the control that
   had it is redrawn or closed (Explore the demo data, Open worksheet, Apply
   in the filter panel, a pivot field's buttons). It goes to the control's
