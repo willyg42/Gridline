@@ -696,3 +696,13 @@ test("money in Thousands or Millions keeps its dollar sign on the axis and in to
 	assert.deepEqual(axisTickTexts([0, 200e9], { format: "millions" }), ["0", "200B"], "a count in Millions has none");
 	assert.deepEqual(axisTickTexts([0, 200e9], { format: "number", money: true }), ["0", "200B"], "nor money set to plain Number");
 });
+
+test("a step to or from a partial period is dashed, and its point hollow", () => {
+	const months = lineData({ categories: [{ label: "Sep", path: [] }, { label: "Oct*", path: [], partial: "Oct 2026 covers Oct 1 – Oct 27" }, { label: "Nov", path: [] }], series: [{ label: "Sales", path: [], values: [500, 67, 510] }] });
+	const [line] = linePoints(months, cartesianScale(size, months));
+	assert.deepEqual(line.points.map((point) => Boolean(point.partial)), [false, true, false]);
+	assert.equal((line.partialPath.match(/M /g) || []).length, 2, "both steps touching October are dashed");
+	assert.doesNotMatch(line.path, / L /, "no solid step touches it");
+	const whole = lineData({ categories: [{ label: "Sep", path: [] }, { label: "Oct", path: [] }], series: [{ label: "Sales", path: [], values: [500, 510] }] });
+	assert.equal(linePoints(whole, cartesianScale(size, whole))[0].partialPath, undefined);
+});

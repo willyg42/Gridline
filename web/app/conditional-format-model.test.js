@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildRuleContext, cellStyle, conditionInputs, describeRule, maximumRules, normalizeRule, normalizeRules, rankRequests, ruleSwatch, scaleColor, withWholeTableRanks } from "./conditional-format-model.js";
+import { buildRuleContext, cellStyle, conditionInputs, describeRule, formulaTruth, maximumRules, normalizeRule, normalizeRules, rankRequests, ruleSwatch, scaleColor, withWholeTableRanks } from "./conditional-format-model.js";
 
 const sales = { key: "net_sales", type: "currency" };
 const region = { key: "region", type: "text" };
@@ -178,4 +178,24 @@ test("data bars and icons are rules that keep their choices, and show with a hig
 	const reversed = cellStyle([{ ...rules[2], reverse: true }], context, column, 10);
 	assert.equal(reversed.icon.name, "Up arrow", "reversed: the low band gets the first icon");
 	assert.equal(cellStyle(rules, context, column, "n/a"), null, "text has no bar or icon");
+});
+
+test("a formula rule keeps its formula and whole-row choice, and formats when true", () => {
+	const rule = normalizeRule({ column: "on_hand", condition: "formula", formula: " =[On hand] < [Reorder point] ", style: "light-red", wholeRow: true }, "number");
+	assert.deepEqual({ ...rule, id: "" }, { id: "", column: "on_hand", condition: "formula", style: "light-red", formula: "=[On hand] < [Reorder point]", wholeRow: true });
+	assert.equal(normalizeRule({ column: "on_hand", condition: "formula", formula: "[On hand] < 5", style: "light-red" }), null, "a formula starts with =");
+	assert.equal(normalizeRule({ column: "on_hand", condition: "formula", formula: "=1", style: "nope" }), null);
+	assert.match(describeRule(rule, "On hand"), /^=\[On hand\] < \[Reorder point\] · whole row$/);
+	const context = new Map();
+	context.formulaMatch = (asked, row) => asked.id === rule.id && row === 2;
+	const other = { key: "region", type: "text" };
+	assert.ok(cellStyle([rule], context, other, "West", 2)?.fill, "a whole-row rule formats every cell of a true row");
+	assert.equal(cellStyle([rule], context, other, "West", 1), null);
+	assert.equal(cellStyle([{ ...rule, wholeRow: undefined }], context, other, "West", 2), null, "otherwise only its own column");
+	assert.equal(cellStyle([rule], new Map(), other, "West", 2), null, "with no evaluator (a pivot) nothing is formatted");
+});
+
+test("a formula rule reads TRUE or a non-zero number as true", () => {
+	for (const value of [true, 1, -2.5, "TRUE", " true "]) assert.equal(formulaTruth(value), true, String(value));
+	for (const value of [false, 0, "", null, undefined, "#DIV/0!", "FALSE", "yes", Number.NaN]) assert.equal(formulaTruth(value), false, String(value));
 });

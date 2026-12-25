@@ -1508,6 +1508,12 @@ the owner and should be run on every release.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
 
+## Partial periods on charts, pivot cell count, ranking controls, Run now state
+
+1. Pivot by Business date (month) and add a line chart: the steps into Oct 2025 and Oct 2026 are dashed and their points hollow; the footnote explains the asterisks.
+2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 pivot cells*.
+3. Open Row ranking and filter: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
+4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
 ## Go to a column by part of its name
 
 1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
@@ -1538,6 +1544,11 @@ the owner and should be run on every release.
 3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
 4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.
 
+## Formula rules in conditional formatting
+
+1. Open Conditional formatting, choose *Formula is true*: the value box is named Formula, and *Format the whole row* appears.
+2. Enter `=[Transactions] > 800`, tick *Format the whole row*, add it: every cell of each row with more than 800 transactions is filled, and the rule reads *=[Transactions] > 800 · whole row*.
+3. Enter `=[Reorder point] > 3` on a table without that column: the hint says *Unknown column [Reorder point]* and the rule is not added. Enter it without `=`: the hint asks for a formula that starts with =.
 ## Restore Snowflake value, export history, steady File menu
 
 1. Type 99999 over a number cell: its tooltip reads *Typed over Snowflake's value: 825*. Right-click › Restore Snowflake value: the cell shows 825 again; Ctrl+Z brings 99999 back.
