@@ -15,7 +15,7 @@ import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { addressesProblem, addSheetProblem, changedParts, chartFileNote, columnsNote, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
-import { whileBusy } from "./busy-button.js";
+import { keepFocus, whileBusy } from "./busy-button.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
@@ -368,10 +368,15 @@ function watchRun(id, before) {
 
 async function remove(schedule) {
 	clearTimeout(poll);
+	const index = schedules.findIndex((existing) => existing.id === schedule.id);
 	await request(`${path}/${encodeURIComponent(schedule.id)}`, { method: "DELETE" });
 	schedules = schedules.filter((existing) => existing.id !== schedule.id);
 	render();
 	setStatus(`Deleted the schedule ${schedule.name}. Files it wrote stay in the folder.`);
+	// The keyboard goes to the schedule that took its place (or the one
+	// before it), or with none left to the new schedule's name, not the page.
+	const rows = [...elements.scheduledExportsList.children].filter((item) => item.dataset.scheduleId);
+	keepFocus((rows[index] || rows[index - 1])?.querySelector("button") || elements.scheduleName);
 }
 
 // pivotNote says where the pivot's file differs from the pivot on screen.
@@ -471,7 +476,13 @@ function syncEmail() {
 		: "To email each file, set up your mail server first with Email settings.";
 }
 
+// opener is what had the keyboard when the dialog opened, for it to go back to.
+let opener = null;
+
 async function open() {
+	const active = document.activeElement;
+	// From the File menu, which closes as it opens this, back to File itself.
+	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
 	elements.scheduleName.value = exportLabel();
 	setStatus("");
 	syncForm();
@@ -497,6 +508,14 @@ export async function registerScheduledExportEvents() {
 	if (!elements.scheduledExportsButton) return;
 	elements.scheduledExportsButton.addEventListener("click", open);
 	elements.scheduledExportsClose.addEventListener("click", () => elements.scheduledExportsDialog.close());
+	// Closed with Escape or Close, the keyboard goes back where it was, or to the grid.
+	elements.scheduledExportsDialog.addEventListener("close", () => {
+		const target = [opener, elements.grid].find((element) => element?.isConnected && element.getClientRects?.().length);
+		const active = document.activeElement;
+		// Focus still in the closed dialog, or on the page, is lost.
+		if (target && (!active || active === document.body || elements.scheduledExportsDialog.contains(active))) target.focus();
+		opener = null;
+	});
 	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleFormat.addEventListener("change", syncForm);

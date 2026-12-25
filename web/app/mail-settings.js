@@ -122,6 +122,8 @@ async function remove() {
 		fill();
 		setStatus("Removed, with its password. Schedules keep their people but send nothing until email is set up again.");
 		changed();
+		// The Remove button is gone with the settings: the keyboard starts again at the server.
+		keepFocus(elements.mailHost);
 	} catch (error) {
 		setStatus(error.message, true);
 	}
