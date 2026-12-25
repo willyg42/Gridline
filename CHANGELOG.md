@@ -398,6 +398,9 @@ tags.
 
 ### Fixed
 
+- Focused text fields (the formula bar, filter, search and dialog fields)
+  show the same clear 2px ring as buttons, not only a faint glow, and a
+  focused chart point grows.
 - The status bar no longer shows the last worksheet's Sum on a new or
   switched-to sheet before it draws its own selection. Picked pivot values
   shown in different ways (sales beside a ratio) are summed in the active
