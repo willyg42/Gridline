@@ -358,6 +358,11 @@ func (app application) writeProviderError(w http.ResponseWriter, operation strin
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Snowflake has no history for this table at that time: it is older than the table's time travel period, or earlier than the table existed."})
 		return
 	}
+	if problem := warehouseProblem(err); problem != "" {
+		// The person (or their administrator) can act on this one.
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": problem})
+		return
+	}
 	if strings.Contains(lower, "snowflake") {
 		message = "Snowflake request failed; check the server logs for details"
 		status = http.StatusBadGateway
