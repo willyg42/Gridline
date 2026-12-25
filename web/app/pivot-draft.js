@@ -530,6 +530,12 @@ export function rowRuleFromControls(controls, measureCount, measures = []) {
 	};
 }
 
+// keepsRows is whether a rule picks which rows show (a Top N or a value
+// filter) rather than only ordering them; a sort leaves such a rule in place.
+export function keepsRows(rule) {
+	return Boolean(rule?.limit || rule?.operator);
+}
+
 // rankedField is the row field a rule ranks within its parents, or "" when it
 // ranks whole rows. With one row field the two are the same.
 export function rankedField(rule, rows) {
@@ -540,11 +546,14 @@ export function rankedField(rule, rows) {
 
 // nextHeaderRule is the ranking after a click on a value's Total header: the
 // first click sorts largest first, the next smallest first, the next clears the
-// ranking (including any top/bottom limit and value filter, which need a
-// ranked value). A click on a different value starts at largest first and keeps
-// the limit and value filter already set.
+// ranking. A Top N or a value filter is never cleared by a sort: with one set,
+// the clicks only switch between largest and smallest first. A click on a
+// different value starts at largest first and keeps the limit and value filter.
 export function nextHeaderRule(rule, measureIndex) {
-	if (rule && rule.measureIndex === measureIndex) return rule.direction === "desc" ? { ...rule, direction: "asc" } : null;
+	if (rule && rule.measureIndex === measureIndex) {
+		if (rule.direction === "desc") return { ...rule, direction: "asc" };
+		return keepsRows(rule) ? { ...rule, direction: "desc" } : null;
+	}
 	return { measureIndex, direction: "desc", limit: rule?.limit || 0, operator: rule?.operator || "", value: rule?.value || 0, ...(rule?.field ? { field: rule.field } : {}) };
 }
 
