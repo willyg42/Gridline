@@ -379,6 +379,11 @@ tags.
 
 ### Fixed
 
+- Send test email, Save in Email settings, Schedule, and the buttons in the
+  scheduled exports list keep the keyboard focus while they work, instead of
+  dropping it to the top of the page. Save in Email settings now closes the
+  dialog, as a settings dialog does, and the scheduled exports say the
+  settings were saved.
 - An Excel file of a view (exported or scheduled, and a view's sheet in a
   pack) heads its columns as the grid does, *Target sales* rather than
   `target_sales`; CSV, JSON Lines and Parquet files keep the table's column
