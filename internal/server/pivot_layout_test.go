@@ -709,6 +709,13 @@ func TestAValueFilterOnAComparisonKeepsOnlyItsRowsInTheFile(t *testing.T) {
 	if len(regions) != 2 || regions[0] != "East" {
 		t.Fatalf("East (4%% under), then the grand total: %v", regions)
 	}
+	// The total still covers North and West, so it does not pass for East's.
+	if label, ok := regions[1].(totalCell); !ok || label.value != allRowsTotalLabel || !laid.AllRowsTotal {
+		t.Errorf("the total of every row is headed so: %#v %v", regions[1], laid.AllRowsTotal)
+	}
+	if text := headlineText(laid, "", ""); !strings.Contains(text, "Total of all rows, including those the filter leaves out") {
+		t.Errorf("the message says so too: %q", text)
+	}
 	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 1, Direction: "desc", Limit: 2}
 	laid = buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
 		if depth == 1 {

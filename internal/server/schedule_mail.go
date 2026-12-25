@@ -234,6 +234,10 @@ func headlineText(laid *model.SliceExportStream, sheet, filtered string) string 
 	}
 	// Named for the periods it covers, so it is not taken for the table's.
 	title := "Grand total"
+	if laid.AllRowsTotal {
+		// The rows listed are only those the filter keeps; the total is not theirs.
+		title = "Total of all rows, including those the filter leaves out"
+	}
 	if laid.Periods != "" {
 		title += ", " + laid.Periods
 	}

@@ -388,6 +388,10 @@ tags.
 
 ### Fixed
 
+- A pivot with a Top N or value filter heads its grand total **Total of all
+  rows** in the grid and the Excel file. The email says it includes the rows
+  the filter leaves out. The message used to call it Grand total under a
+  list of only the kept rows, so it read as their total.
 - The pivot field list is one Tab stop, moved through with the arrow keys,
   so Close to Apply is 26 Tabs instead of 62. Adding a field keeps the focus
   on the button you used. Row and Column are named in full ("Add Region to
