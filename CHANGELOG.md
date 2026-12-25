@@ -343,6 +343,9 @@ tags.
 
 ### Fixed
 
+- A `#BLOCKED!` cell has **Ask again** beside the formula bar, and its tooltip
+  says how to agree to the read. The note beside the formula bar now follows
+  the cell as answers arrive, so a filled-in cell no longer shows #BUSY!.
 - Query history names whom a scheduled file was emailed to, or why not. A
   file not emailed is named in red on its schedule, with the mail server it
   tried and where to fix it (Email settings), and in the Run now message.

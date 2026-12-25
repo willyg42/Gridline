@@ -41,3 +41,11 @@ test("a #REF! from a hidden column names the column instead of blaming rows not 
 	assert.doesNotMatch(hint, /Ctrl\+G/);
 	assert.match(errorHint("#REF!", { first: 1, last: 250 }), /Ctrl\+G/, "without a hidden column the hint is as before");
 });
+
+test("a declined whole-table read says, beside the formula, how to agree to it", async () => {
+	const { errorExplanation } = await import("./error-hints.js");
+	const blocked = errorExplanation("#BLOCKED!");
+	assert.equal(blocked.action, "To read it, press F2 then Enter, and choose Continue.");
+	assert.ok(blocked.full.endsWith(blocked.action), "the cell's tooltip says it too");
+	assert.equal(errorExplanation("#DIV/0!").action, undefined, "an error with nothing to do has no action");
+});
