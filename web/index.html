@@ -702,10 +702,11 @@
 		</div>
 		<label id="conn_profileRow" hidden>Saved connection<span class="connect-inline"><select id="conn_profile"></select><button class="button ghost" id="conn_deleteProfile" type="button" hidden>Forget</button></span></label>
 		<div class="chart-dialog-grid">
-		  <label>Account<input id="conn_account" placeholder="myorg-myaccount" required></label>
-		  <label>User<input id="conn_user" required></label>
+		  <label>Account<input id="conn_account" placeholder="myorg-myaccount" required aria-describedby="conn_accountHelp"><span class="connect-field-hint" id="conn_accountHelp">The start of your Snowflake web address, before .snowflakecomputing.com</span></label>
+		  <label>User<input id="conn_user" required aria-describedby="conn_userHelp"><span class="connect-field-hint" id="conn_userHelp">The name you sign in to Snowflake with</span></label>
 		</div>
 		<p class="connect-hint" id="conn_accountHint" role="status" hidden></p>
+		<p class="connect-hint">Not sure what to enter? Ask your Snowflake admin for your account, warehouse and role, or see Help › Words used here.</p>
 		<label>Sign in with
 		  <select id="conn_authMethod">
 			<option value="external_browser">Single sign-on (opens your browser)</option>
@@ -718,13 +719,13 @@
 		<label data-auth="pat" hidden>Access token<input id="conn_token" type="password" autocomplete="new-password"></label>
 		<div data-auth="key_pair" hidden class="connect-stack"><label>Private key file path, or paste the PEM<textarea id="conn_privateKey" rows="3" spellcheck="false"></textarea></label><label>Key passphrase (if encrypted)<input id="conn_passphrase" type="password" autocomplete="new-password"></label></div>
 		<div class="chart-dialog-grid">
-		  <label>Warehouse<input id="conn_warehouse" list="conn_warehouseChoices" placeholder="COMPUTE_WH"><datalist id="conn_warehouseChoices"></datalist></label>
-		  <label>Role (optional)<input id="conn_role" list="conn_roleChoices"><datalist id="conn_roleChoices"></datalist></label>
+		  <label>Warehouse (optional)<input id="conn_warehouse" list="conn_warehouseChoices" placeholder="Your default" aria-describedby="conn_warehouseHelp"><datalist id="conn_warehouseChoices"></datalist><span class="connect-field-hint" id="conn_warehouseHelp">The compute that runs your queries, for example COMPUTE_WH. Empty uses your default.</span></label>
+		  <label>Role (optional)<input id="conn_role" list="conn_roleChoices" placeholder="Your default" aria-describedby="conn_roleHelp"><datalist id="conn_roleChoices"></datalist><span class="connect-field-hint" id="conn_roleHelp">Decides which tables you can see. Empty uses your default role.</span></label>
 		  <label>Database (optional)<input id="conn_database" placeholder="Pick after connecting"></label>
 		  <label>Schema (optional)<input id="conn_schema"></label>
 		</div>
 		<details class="connect-advanced"><summary>Row counts</summary>
-		  <label>Count mode<select id="conn_countMode"><option value="exact">Exact, on demand (reads only)</option><option value="off">Off (no count queries)</option><option value="async">Background with a cache table (writes to Snowflake)</option></select></label>
+		  <label>Count mode<select id="conn_countMode"><option value="exact">Exact, on demand (reads only)</option><option value="off">Off (no count queries)</option><option value="async">In the background, kept in a table you own (needs write access)</option></select></label>
 		  <label id="conn_cacheRow" hidden>Cache table you own<input id="conn_countCacheTable" placeholder="DB.SCHEMA.GRIDLINE_COUNTS"></label>
 		</details>
 		<label class="connect-remember"><input type="checkbox" id="conn_remember"> Remember this connection (secrets go to your system keychain)</label>
@@ -835,7 +836,7 @@
 		<label>Every<select id="scheduleEvery"><option value="day">Day</option><option value="weekday">Weekday (Monday to Friday)</option><option value="week">Week</option><option value="month">Month</option></select></label>
 		<label id="scheduleWeekdayField" hidden>On<select id="scheduleWeekday"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
 		<label id="scheduleMonthDayField" hidden>On the<select id="scheduleMonthDay"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option><option value="10">10th</option><option value="11">11th</option><option value="12">12th</option><option value="13">13th</option><option value="14">14th</option><option value="15">15th</option><option value="16">16th</option><option value="17">17th</option><option value="18">18th</option><option value="19">19th</option><option value="20">20th</option><option value="21">21st</option><option value="22">22nd</option><option value="23">23rd</option><option value="24">24th</option><option value="25">25th</option><option value="26">26th</option><option value="27">27th</option><option value="28">28th</option><option value="29">29th</option><option value="30">30th</option><option value="31">31st</option><option value="-1">Last day</option></select></label>
-		<label>At<input id="scheduleAt" type="time" value="07:00" required></label>
+		<label>At <span id="scheduleAtZone"></span><input id="scheduleAt" type="time" value="07:00" required></label>
 	  </div>
 	  <label>Email to (optional)<input id="scheduleEmailTo" type="text" autocomplete="off" spellcheck="false" placeholder="name@company.com, another@company.com" aria-describedby="scheduleEmailHint"></label>
 	  <label class="check-field" id="scheduleOnlyWithRowsField"><input id="scheduleOnlyWithRows" type="checkbox"> Email only when there are rows</label>

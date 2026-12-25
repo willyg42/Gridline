@@ -1386,6 +1386,7 @@ td.format-color-yellow { color: var(--format-yellow); }
 
 .connect-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; }
 .connect-hint { margin: calc(-1 * var(--space-1)) 0 var(--space-2); color: var(--muted); font-size: 11px; }
+.connect-field-hint { color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.35; }
 .connect-dialog textarea { width: 100%; padding: var(--space-2) var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; font: 10px "JetBrains Mono", monospace; resize: vertical; }
 .connect-stack { display: grid; gap: var(--space-2); }
 .connect-inline { display: flex; gap: var(--space-2); }
@@ -1719,3 +1720,6 @@ body.blank-sheet .data-grid td.overlay-cell::before { content: none; }
 
 /* A button at work keeps its focus; it shows it is busy instead of being disabled. */
 button[aria-busy="true"] { cursor: progress; opacity: .7; }
+
+/* Nothing is saved yet while the welcome screen shows, so it does not say so. */
+body:has(#welcome:not([hidden])) #savedState { display: none; }

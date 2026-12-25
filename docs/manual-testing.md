@@ -1507,3 +1507,10 @@ the owner and should be run on every release.
 1. Build a pivot and press Esc while it builds: Query history lists it as *Cancelled before it finished*. Building it again adds a separate entry.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
+
+## First-run wording: connection form, schedule time and name, empty pivot sheet
+
+1. Open Connect to Snowflake: Account, User, Warehouse and Role each have a line of help; Warehouse and Role read *Your default*.
+2. Help › Words used here explains Account and Role.
+3. In File › Scheduled exports, the time reads *At (CST)* (this computer's zone). Schedule the sheet, close and reopen: the suggested name is *Name (2)*.
+4. Insert a pivot worksheet: before any field is chosen the status bar reads *No pivot fields yet*.
