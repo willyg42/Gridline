@@ -2,6 +2,7 @@
 // reference box and Go To dialog, page size, connected table name, number
 // formatting buttons, the formula bar, and global shortcuts.
 import { elements } from "./elements.js";
+import { moveToRegion } from "./regions.js";
 import { cycleReference } from "./globals.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -255,6 +256,12 @@ export function onDocumentKeydown(event) {
 	if (plainChord && event.key === "F3") {
 		event.preventDefault();
 		showNameManager();
+	}
+	// F6 and Shift+F6 go between the toolbar, formula bar, grid, side panel,
+	// sheet tabs and status bar.
+	if (event.key === "F6" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		event.preventDefault();
+		moveToRegion(event.shiftKey);
 	}
 }
 

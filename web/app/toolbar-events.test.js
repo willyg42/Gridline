@@ -450,7 +450,7 @@ test("the search shortcut hint is Command on Apple platforms and Control elsewhe
 // changes the meaning, and Ctrl and Ctrl+Shift with every letter, digit and symbol.
 function candidateCombos() {
 	const plain = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "Delete", "Backspace", "Escape", "Home", "End", "PageUp", "PageDown", "=", "?", "/", ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`), ..."abcdefghijklmnopqrstuvwxyz0123456789"];
-	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter"].map((name) => `Shift+${name}`);
+	const shifted = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Tab", "Enter", "F6"].map((name) => `Shift+${name}`);
 	const characters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "/", "=", "-"];
 	const functionKeys = Array.from({ length: 12 }, (_, index) => `Ctrl+F${index + 1}`);
 	return [...plain, ...shifted, ...characters.map((name) => `Ctrl+${name}`), ...characters.map((name) => `Ctrl+Shift+${name}`), ...functionKeys];
