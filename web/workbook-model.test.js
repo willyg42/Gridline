@@ -114,6 +114,8 @@ test("normalizes pivot row rules and measure display formats", () => {
 	const pivot = workbook.worksheets[0].objects[0].view.pivot;
 	assert.deepEqual(pivot.measures[0], { function: "sum", column: "sales", format: "currency", decimals: 2 });
 	assert.deepEqual(pivot.rowRule, { measureIndex: 0, direction: "desc", limit: 10, operator: "greater_than", value: 1000 });
+	const kept = normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "w", name: "Sheet", objects: [{ id: "t", type: "connectedTable", view: { pivot: { rows: ["region"], columns: [], measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, limit: 5, other: true } } } }] }] });
+	assert.equal(kept.worksheets[0].objects[0].view.pivot.rowRule.other, true, "Other is saved with the rule");
 	const ranked = (field) => normalizeWorkbook({ version: WORKBOOK_VERSION, worksheets: [{ id: "sheet", name: "Sheet", objects: [{
 		id: "table", type: "connectedTable", view: { pivot: { rows: ["region", "market"], columns: [], measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 5, field } } },
 	}], activeObjectId: "table" }], activeWorksheetId: "sheet" }, () => "generated").worksheets[0].objects[0].view.pivot.rowRule;

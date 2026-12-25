@@ -2,6 +2,15 @@
 // network code that uses them lives in row-count.js.
 import { number } from "./format.js";
 
+// tableShare is the matching rows' part of the table to a tenth of a
+// percent; a few rows of a billion are "<0.1%", never a misleading 0%.
+export function tableShare(rows, tableRows) {
+	const share = Math.round((rows / tableRows) * 1000) / 10;
+	if (rows > 0 && share < 0.1) return "<0.1%";
+	if (rows < tableRows && share >= 100) return ">99.9%";
+	return `${number.format(share)}%`;
+}
+
 // pageStatus is "Page 3", "Page 3 of 12", or "Page 3 of ~12". A total only
 // makes sense while the result is the whole table: once a search or filter
 // applies, the table's count no longer describes it. An exact count is
@@ -85,7 +94,7 @@ export function matchingDisplay({ filtered, status, rows = null, tableRows = nul
 		return { visible: true, text: "Counting…", detail: "Counting in Snowflake", title: "Counting the rows that match the search and filters", button: "Stop", buttonTitle: "Stop counting: Snowflake cancels the query", buttonDisabled: false };
 	}
 	if (status === "ready" && rows !== null) {
-		const share = tableRows > 0 && rows <= tableRows ? `${number.format(Math.round((rows / tableRows) * 1000) / 10)}% of table` : "";
+		const share = tableRows > 0 && rows <= tableRows ? `${tableShare(rows, tableRows)} of table` : "";
 		return {
 			visible: true, text: number.format(rows), detail: share || "Exact", button: "Recount", buttonDisabled: false,
 			title: `${number.format(rows)} exact matching rows · ${cached ? "from a recent count" : `counted in ${number.format(elapsedMs)} ms`}`,

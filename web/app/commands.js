@@ -67,6 +67,8 @@ export const commands = [
 	{ id: "note-list", name: "Show all notes", group: "Edit", runner: "noteList", synonyms: ["comments", "follow-ups", "open notes", "owner", "notes list"] },
 	{ id: "go-to-special", name: "Go To Special", group: "View", runner: "goToSpecial", synonyms: ["select blanks", "select formulas", "select errors", "typed values", "empty cells"] },
 	{ id: "name-manager", name: "Name Manager", group: "View", runner: "nameManager", shortcut: "Ctrl+F3", synonyms: ["define name", "named range", "names"] },
+	{ id: "next-sheet", name: "Next worksheet", group: "View", runner: "nextSheet", shortcut: "Ctrl+PageDown", alternates: ["Ctrl+Shift+PageDown"], synonyms: ["sheet tab", "switch sheet", "tab right"] },
+	{ id: "previous-sheet", name: "Previous worksheet", group: "View", runner: "previousSheet", shortcut: "Ctrl+PageUp", alternates: ["Ctrl+Shift+PageUp"], synonyms: ["sheet tab", "switch sheet", "tab left"] },
 	{ id: "next-region", name: "Go to the next part of the page", group: "View", runner: "nextRegion", shortcut: "F6", synonyms: ["toolbar", "status bar", "sheet tabs", "leave the grid", "region", "pane"] },
 	{ id: "previous-region", name: "Go to the previous part of the page", group: "View", runner: "previousRegion", shortcut: "Shift+F6", synonyms: ["region", "pane"] },
 	{ id: "find", name: "Find in the loaded rows", group: "View", runner: "find", shortcut: "Ctrl+F", synonyms: ["search page", "locate"] },
@@ -138,14 +140,16 @@ export function matchScore(query, command) {
 	return total;
 }
 
-// rankCommands lists the commands that match, best first. With no query the
-// recent commands come first, then the rest in registry order.
+// rankCommands lists the commands that match, best first. A recent command
+// goes first only among equal matches, so "Columns" finds the Columns panel
+// even right after Unfreeze columns ran. With no query, every command matches
+// equally: the recent ones come first, then the rest in registry order.
 export function rankCommands(query, list = commands, recent = []) {
 	const recency = new Map(recent.map((id, index) => [id, recent.length - index]));
 	return list
 		.map((command, order) => ({ command, order, score: matchScore(query, command), recent: recency.get(command.id) || 0 }))
 		.filter((entry) => entry.score > 0)
-		.sort((a, b) => (b.score + b.recent * 5) - (a.score + a.recent * 5) || a.order - b.order)
+		.sort((a, b) => b.score - a.score || b.recent - a.recent || a.order - b.order)
 		.map((entry) => entry.command);
 }
 

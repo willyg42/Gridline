@@ -29,7 +29,7 @@ import { registerThemeEvents } from "./app/theme.js";
 import { registerFindBarEvents } from "./app/find-bar.js";
 import { registerQueryInfoEvents } from "./app/query-info.js";
 import { registerRunHistoryEvents } from "./app/run-history.js";
-import { registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
+import { openAdjacentSheet, registerWorksheetEvents, renameActiveWorksheet, renderWorksheetName, switchWorksheet } from "./app/worksheets.js";
 import { registerSourceSetupEvents, showSourceSetup } from "./app/source-setup.js";
 import { loadConnections, registerConnectionEvents } from "./app/connections.js";
 import { activeConnectedTable } from "./app/workbook-access.js";
@@ -81,6 +81,7 @@ registerActions({
 	refreshPivotPanel,
 	renameActiveWorksheet,
 	switchWorksheet,
+	openAdjacentSheet,
 	setLoading,
 	setCellContent,
 	drillThroughPath,

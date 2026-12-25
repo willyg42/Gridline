@@ -913,6 +913,18 @@ export async function run(page, baseUrl) {
 		assert(await page.eval("$('pivotButton').classList.contains('active')"), "the Pivot button stays lit while a pivot is applied");
 		await page.eval("$('pivotButton').click(); true");
 		await page.until("!$('pivotPanel').hidden", "the pivot panel again");
+		// The region the Top 5 leaves out, added up as Other: the rows and Other make the total.
+		await page.eval("$('pivotRankOther').checked = true; fire($('pivotRankOther'), 'change'); $('applyPivotButton').click(); true");
+		await page.until("Boolean(document.querySelector('#gridBody tr.pivot-other-row'))", "an Other row under the top five");
+		const other = await page.eval(`(() => {
+			const count = (tr) => Number(tr.querySelector('td.pivot-total-cell').textContent.replace(/[^0-9]/g, ''));
+			const shown = [...document.querySelectorAll('#gridBody tr:not(.pivot-total-row):not(.pivot-other-row)')].map(count);
+			return { shown, other: count(document.querySelector('#gridBody tr.pivot-other-row')), total: count(document.querySelector('#gridBody tr.pivot-total-row')), label: document.querySelector('#gridBody tr.pivot-total-row .pivot-row-label').textContent };
+		})()`);
+		assert(other.shown.length === 5 && other.other > 0 && other.shown.reduce((sum, value) => sum + value, other.other) === other.total && other.label === "Grand total", `the top five and Other add up to the grand total: ${JSON.stringify(other)}`);
+		await page.eval("$('pivotButton').click(); true");
+		await page.until("!$('pivotPanel').hidden", "the pivot panel again");
+		await page.eval("$('pivotRankOther').checked = false; fire($('pivotRankOther'), 'change'); true");
 		// A value filter that nothing passes leaves only the totals.
 		await page.eval("$('pivotValueOperator').value = 'greater_than'; $('pivotValueThreshold').value = '1000000000000000'; fire($('pivotValueOperator'), 'change'); fire($('pivotValueThreshold'), 'change'); $('applyPivotButton').click(); true");
 		await page.until("$('pivotBannerText').textContent.includes('no rows matched') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row)').length === 0", "an empty filtered pivot");

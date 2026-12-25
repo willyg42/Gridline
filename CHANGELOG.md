@@ -11,6 +11,16 @@ tags.
   operator, `(` or a comma, the arrow keys pick a cell and write its reference
   (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
   The cells are outlined and a screen reader hears "Pointing at B2:B5".
+- **Keyboard worksheet tabs.** Ctrl+Page Down and Ctrl+Page Up (with Shift
+  where the browser keeps them) open the next and previous worksheet, and the
+  palette has Next and Previous worksheet. The tabs are a tab list for screen
+  readers: one Tab stop, arrows, Home and End to move, Enter to open. The
+  browser's title names the open worksheet.
+- **Show the rest as Other** for a pivot's Top N or value filter. One Other
+  row adds up the rows left out, so the rows shown and Other make the grand
+  total. The pivot's chart draws Other as its last bar or slice, and an Excel
+  file has the Other line. Sums and counts are exact to the cent; averages,
+  distinct counts and ratios stay blank for Other.
 - Monthly scheduled exports. **Every › Month** runs on a day of the month you
   choose, 1st to 31st, or on its last day. A day a month lacks, such as the
   31st in April, runs on that month's last day. The list reads "On the last
@@ -399,6 +409,21 @@ tags.
 - When a button's work leaves the keyboard focus nowhere (a redrawn list, a
   closed dialog), it goes back to the button, and Save in Email settings
   returns to the button that opened it.
+- Focused text fields (the formula bar, filter, search and dialog fields)
+  show the same clear 2px ring as buttons, not only a faint glow, and a
+  focused chart point grows.
+- The status bar no longer shows the last worksheet's Sum on a new or
+  switched-to sheet before it draws its own selection. Picked pivot values
+  shown in different ways (sales beside a ratio) are summed in the active
+  cell's format, as a spreadsheet's status bar does.
+- A recently run palette command no longer outranks a better match:
+  "Columns" finds the Columns panel even right after Unfreeze columns ran.
+- A button that can't act now looks it, faded with its reason as the
+  tooltip. Copy SQL, for one, looked ready when no SQL had run.
+- A few rows of a billion read "<0.1% of table", never "0% of table".
+- A pack email says "1 row in all", not "1 rows".
+- The calculated column dialog's examples start "e.g." and, like every
+  placeholder, are slanted, so they are not taken for filled-in values.
 - A scheduled Excel file names its data sheet after the schedule when the
   worksheet tab still has the name the app gave it ("Pivot (2)",
   "Worksheet 3"). A tab you renamed keeps its name in the file.

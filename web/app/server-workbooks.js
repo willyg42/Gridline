@@ -4,6 +4,7 @@
 // (view only) or when someone saved it since this window opened it. The API
 // calls and decisions are in server-workbook-client.js; autosave itself is in
 // workbook-autosave.js.
+import { titleWorkbook } from "./page-title.js";
 import { workbookFromFileText } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
@@ -28,7 +29,7 @@ const viewing = () => binding?.role === "viewer";
 
 function remember() {
 	writeServerBinding(localStorage, bindingKey, binding);
-	document.title = binding ? `${binding.name} - Gridline` : "Gridline";
+	titleWorkbook(binding?.name);
 	noteServerTarget(binding ? { name: binding.name, conflict: Boolean(conflict), readOnly: viewing(), write } : null);
 	elements.shareServerWorkbook.hidden = !binding || viewing();
 	elements.serverHistoryButton.hidden = !binding;

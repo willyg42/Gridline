@@ -30,6 +30,8 @@ export const shortcutGroups = [
 			{ keys: ["Ctrl", "G"], label: "Go to a row or cell", handler: "document", combos: ["Ctrl+G"] },
 			{ keys: ["Ctrl", "F3"], label: "Name Manager", handler: "document", combos: ["Ctrl+F3"] },
 			{ keys: ["Ctrl", "K"], label: "Search rows", handler: "document", combos: ["Ctrl+K"] },
+			{ keys: ["Ctrl", "Page Down"], label: "Open the next worksheet (Ctrl+Shift+Page Down where the browser keeps Ctrl+Page Down)", handler: "document", combos: ["Ctrl+PageDown", "Ctrl+Shift+PageDown"] },
+			{ keys: ["Ctrl", "Page Up"], label: "Open the previous worksheet", handler: "document", combos: ["Ctrl+PageUp", "Ctrl+Shift+PageUp"] },
 			{ keys: ["F6"], label: "Go to the next part of the page: header, toolbar, formula bar, grid, charts, side panel, sheet tabs, status bar", handler: "document", combos: ["F6"] },
 			{ keys: ["Shift", "F6"], label: "Go to the previous part of the page", handler: "document", combos: ["Shift+F6"] },
 			{ keys: ["Alt", "Shift", "→"], label: "Group the selected columns, to collapse them with the outline's −", handler: "grid", combos: ["Alt+Shift+ArrowRight"] },

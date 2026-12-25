@@ -401,6 +401,7 @@
 				  <label>Rows<select id="pivotRankLimit"><option value="0">All eligible</option><option value="5">Top/Bottom 5</option><option value="10">Top/Bottom 10</option><option value="25">Top/Bottom 25</option></select></label>
 				  <label>Value filter<select id="pivotValueOperator"><option value="">None</option><option value="greater_than">Greater than</option><option value="greater_than_or_equal">At least</option><option value="less_than">Less than</option><option value="less_than_or_equal">At most</option></select></label>
 				  <label><span id="pivotValueThresholdLabel">Threshold</span><input id="pivotValueThreshold" type="number" step="any" value="0"></label>
+				  <label class="pivot-rule-other" title="Add up the rows the Top or value filter leaves out as one Other row"><input id="pivotRankOther" type="checkbox"> Show the rest as Other</label>
 				</div>
 			  </details>
 			</div>
@@ -485,7 +486,7 @@
 
         <footer class="sheet-footer">
           <div class="sheet-tabs">
-			<div id="sheetTabs" role="group" aria-label="Worksheets"></div>
+			<div id="sheetTabs" role="tablist" aria-label="Worksheets"></div>
 			<input class="sheet-name-input" id="sheetNameInput" maxlength="60" aria-label="Worksheet name" hidden>
 			<button class="rename-sheet" id="renameSheetButton" title="Rename worksheet" aria-label="Rename worksheet">✎</button>
 			<button class="delete-sheet" id="deleteSheetButton" title="Delete worksheet" aria-label="Delete worksheet">×</button>
@@ -654,9 +655,9 @@
         <span class="calculated-column-icon">fx</span>
         <div><h2 id="calculatedColumnDialogTitle">Add calculated column</h2><p>Apply one structured formula to every row in this connected table.</p></div>
       </div>
-      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="Average ticket"></label>
+      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="e.g. Average ticket"></label>
 	  <div class="calculated-formula-field">
-		<label>Formula<input id="calculatedColumnFormula" required autocomplete="off" spellcheck="false" placeholder="=[NET_SALES] / [TRANSACTIONS]"></label>
+		<label>Formula<input id="calculatedColumnFormula" required autocomplete="off" spellcheck="false" placeholder="e.g. =[NET_SALES] / [TRANSACTIONS]"></label>
 		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
 	  </div>
       <div class="calculated-column-help">Type = for functions or [ for searchable source columns. These formulas execute in Snowflake across the full dataset.</div>
