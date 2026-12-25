@@ -379,6 +379,9 @@ tags.
 
 ### Fixed
 
+- A pivot ratio of money per unit, such as *Net sales per Transactions*,
+  shows as money ($14.57) in the grid, its email and its Excel file, rather
+  than as a bare 14.596461. Money over money stays a plain number.
 - An Excel file of a view (exported or scheduled, and a view's sheet in a
   pack) heads its columns as the grid does, *Target sales* rather than
   `target_sales`; CSV, JSON Lines and Parquet files keep the table's column
