@@ -337,6 +337,12 @@ selection.
   for a cell range or a calculated column worked out in the browser, the bar
   covers the loaded rows and says **Loaded rows only**.
 
+A value typed into a Snowflake column must suit it: a number column takes a
+number, a percent column a percentage, and a date column a date, typed as
+2026-10-27, 10/27/2026, 10/27/26, Oct 27, 2026 or 27 Oct 2026 and kept as
+2026-10-27. Anything else is refused with a message, and the cell keeps its
+value.
+
 When a table has a verified row key, typed values follow their row through
 sorts and filters. Otherwise they belong to a row's position under the current
 sort and filter: if the table's data changes, or Snowflake returns an unsorted,
@@ -847,6 +853,16 @@ starts it again.
   status); on an outer field it keeps the top members with every row beneath
   them. In Row ranking and filter, Rank chooses the field, or Whole rows to rank
   each full row.
+- **Show the rest as Other** (in Row ranking and filter) adds up the rows a
+  Top N or value filter leaves out as one **Other** row above the grand total,
+  so the rows shown and Other make up the total: the top 5 restaurants and the
+  rest. A chart of the pivot draws Other as its last bar or slice, and an
+  Excel file has the Other line. Sums and counts are worked out to the cent,
+  as the total less the rows shown, and so are shares of the grand total. An
+  average, a distinct count, a median or a ratio cannot be worked out that
+  way, so it is blank for Other. It applies to whole rows or to the first row
+  field. When the pivot was cut short at its cell limit, Other is not drawn,
+  since it would count the unread rows.
 - Rank or filter by a value as it is shown, such as a Var % (% difference from
   a compared target) under -2%, to list only the exceptions. The threshold of
   a value shown as a percentage is typed in percent (the box reads

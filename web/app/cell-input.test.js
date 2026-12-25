@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { valueOverlayFromText } from "./cell-input.js";
+import { typedDate, valueOverlayFromText } from "./cell-input.js";
 
 const number = { type: "number", label: "Transactions" };
 const currency = { type: "currency", label: "Net sales" };
@@ -45,4 +45,17 @@ test("a blank sheet's general column keeps numbers as numbers and text as text",
 	const general = { key: "A", label: "A", type: "general" };
 	assert.deepEqual(valueOverlayFromText("$1,250", general), { kind: "value", value: 1250 });
 	assert.deepEqual(valueOverlayFromText("Central", general), { kind: "value", value: "Central" });
+});
+
+test("a date column takes a date in the usual forms and refuses text", () => {
+	const date = { type: "date", label: "Business date" };
+	for (const typed of ["2026-10-27", "2026/10/27", "10/27/2026", "10/27/26", "Oct 27, 2026", "October 27 2026", "27 Oct 2026", " oct. 27, 2026 "]) {
+		assert.deepEqual(valueOverlayFromText(typed, date), { kind: "value", value: "2026-10-27" }, typed);
+	}
+	assert.equal(typedDate("2/29/2028"), "2028-02-29", "a leap day");
+	for (const wrong of ["Test", "2026-02-30", "13/01/2026", "Smarch 3, 2026", "2026-10"]) {
+		assert.equal(typedDate(wrong), "", wrong);
+	}
+	assert.throws(() => valueOverlayFromText("Test", date), /Business date requires a date, such as 2026-10-27/);
+	assert.deepEqual(valueOverlayFromText("", date), { kind: "value", value: "" }, "clearing still works");
 });
