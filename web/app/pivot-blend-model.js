@@ -84,6 +84,8 @@ export function otherRequest(request, compare, matches) {
 // only some regions, and the other table's must be kept to the same ones.
 export function narrowedOnlyHere(request, matches) {
 	if (String(request?.search || "").trim()) return true;
+	// A Top N or value filter keeps some of this table's rows.
+	if (request?.rowRule && (request.rowRule.limit > 0 || request.rowRule.operator)) return true;
 	const carried = new Set(matches.map((match) => splitField(match.field).key));
 	return [...(request?.filters || []), ...(request?.pivotFilters || [])].some((filter) => !carried.has(filter.column));
 }
@@ -199,12 +201,17 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 
 // requestRowRule points a pivot's ranking at its value among the values the
 // request sends, which leave out repeats and other tables' values. A ranking
-// by another table's value is not sent, as this table's query cannot rank by it.
+// by another table's value is not sent, as this table's query cannot rank by
+// it; nor is a Top N or value filter on a value shown as something other than
+// its amount (a % difference from the target), which Snowflake would rank by
+// the amount. Those keep their rows in the browser (keepShownRows).
 export function requestRowRule(pivot, measures, keyOf) {
 	const rule = pivot.rowRule;
 	if (!rule) return undefined;
 	const ranked = pivot.measures[rule.measureIndex];
 	if (!ranked) return rule;
+	const keepsSome = rule.limit > 0 || Boolean(rule.operator);
+	if (keepsSome && ranked.showAs && ranked.showAs !== "normal") return undefined;
 	const index = measures.findIndex((measure) => keyOf(measure) === keyOf(ranked));
 	return index < 0 ? undefined : { ...rule, measureIndex: index };
 }

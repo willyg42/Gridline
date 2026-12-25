@@ -387,11 +387,11 @@ func ValidatePivotSpec(spec *PivotSpec) error {
 		if rule.Direction != "asc" && rule.Direction != "desc" {
 			return errors.New("pivot row rule direction must be asc or desc")
 		}
-		if rule.Limit < 0 || rule.Limit > 100 {
+		if rule.Limit < 0 || rule.Limit > maximumPivotRankLimit {
 			return errors.New("pivot row rule limit must be between zero and 100")
 		}
 		rule.Operator = strings.ToLower(strings.TrimSpace(rule.Operator))
-		if rule.Operator != "" && rule.Operator != "greater_than" && rule.Operator != "greater_than_or_equal" && rule.Operator != "less_than" && rule.Operator != "less_than_or_equal" {
+		if !knownRuleOperator(rule.Operator) {
 			return fmt.Errorf("unsupported pivot value operator %q", rule.Operator)
 		}
 		rule.Field = strings.TrimSpace(rule.Field)
@@ -439,6 +439,19 @@ func PivotRankRequest(spec PivotSpec) (AggregateSpec, bool) {
 }
 
 // ruleKeeps reports whether a value passes the rule's value filter.
+// maximumPivotRankLimit bounds a pivot's Top N.
+const maximumPivotRankLimit = 100
+
+// knownRuleOperator says whether a value filter's operator is one a pivot
+// has, or none.
+func knownRuleOperator(operator string) bool {
+	switch operator {
+	case "", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal":
+		return true
+	}
+	return false
+}
+
 func ruleKeeps(rule *PivotRowRule, value float64) bool {
 	switch rule.Operator {
 	case "greater_than":

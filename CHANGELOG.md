@@ -369,6 +369,13 @@ tags.
 
 ### Fixed
 
+- A pivot's value filter or Top N on a value shown against another (a Var %
+  against a compared target, a share of the total) keeps the rows it should,
+  by that value as shown, on screen and in a scheduled Excel file. Before,
+  Snowflake ranked the plain sums instead, so every row's actuals went blank
+  beside its target. A filter on this table's own value no longer brings
+  back a compared table's rows with no actuals, and a percentage threshold
+  is typed in percent.
 - Snowflake errors a person can act on say what to do instead of "Snowflake
   request failed": a warehouse stopped by its credit quota (and that no more
   is being charged), a query over its time limit, no warehouse chosen, an

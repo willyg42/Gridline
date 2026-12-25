@@ -580,6 +580,15 @@ happen. Anything else is a finding.
 - On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
   the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
   cells gives 0.3 and 50321491482.3701, not longer float digits.
+- Pivot Region by Sum of Net sales, compare with SALES_TARGETS (Target sales)
+  and add Sum of Net sales as % difference from Target sales, with partial
+  periods left out. In Row ranking and filter choose that value, Less than,
+  and type -7.9 (the box reads Threshold (%)): only Southwest is left, with
+  its sales, target and Var % (none blank). Bottom 2 leaves Southeast and
+  Southwest. Filter Sum of Net sales Greater than 6138000000000 instead:
+  Central, Midwest and Northeast, and no row with a target but no sales.
+  Schedule the Var % filter as Excel and Run now: the file has Southwest and
+  the grand total only.
 - Pivot Region rows by Business date (Month) columns with Sum of Net sales
   and Sum of Net sales shown as % difference from the previous column.
   Schedule it as Excel: the form does not say the change is written as values.

@@ -681,3 +681,45 @@ func TestOneLinePerCellWritesAChangeFromThePreviousColumnAsItsValues(t *testing.
 		t.Errorf("plain values, saying so: %+v", values)
 	}
 }
+
+func TestAValueFilterOnAComparisonKeepsOnlyItsRowsInTheFile(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Var %", Type: "number", Format: "0.0%"}}
+	lines := [][]any{{"East", 96.0, -0.04}, {"North", 99.0, -0.01}, {"West", 103.0, 0.03}}
+	leaf := &pivotLines{columns: columns, lines: lines}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{298.0, -0.007}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentDiffFromValue", CompareTo: 1}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 1, Direction: "asc", Operator: "less_than", Threshold: -0.02, Field: "region"}
+	laid := buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 2)
+	var regions []any
+	for _, row := range laid.Rows {
+		regions = append(regions, row[0])
+	}
+	if len(regions) != 2 || regions[0] != "East" {
+		t.Fatalf("East (4%% under), then the grand total: %v", regions)
+	}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 1, Direction: "desc", Limit: 2}
+	laid = buildLayout(ticket, leaf, func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 2)
+	if len(laid.Rows) != 3 || laid.Rows[0][0] != "West" || laid.Rows[1][0] != "North" {
+		t.Errorf("the top 2 by Var %%: %v", laid.Rows)
+	}
+}
+
+func TestAKeepRuleIsChecked(t *testing.T) {
+	for _, order := range []model.PivotExportOrder{{Value: 0, Direction: "asc", Limit: 101}, {Value: 0, Direction: "asc", Operator: "drop"}, {Value: 0, Direction: "asc", Limit: -1}} {
+		options := model.PivotExportOptions{Layout: model.PivotExportLayout{Order: &order}}
+		if err := model.ValidatePivotExportOptions(&options, 1); err == nil {
+			t.Errorf("accepted %+v", order)
+		}
+	}
+}

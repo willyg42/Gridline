@@ -365,6 +365,7 @@ export const elements = {
 	pivotRankLimit: document.querySelector("#pivotRankLimit"),
 	pivotValueOperator: document.querySelector("#pivotValueOperator"),
 	pivotValueThreshold: document.querySelector("#pivotValueThreshold"),
+	pivotValueThresholdLabel: document.querySelector("#pivotValueThresholdLabel"),
 	addPivotMeasure: document.querySelector("#addPivotMeasureButton"),
 	openWorkbook: document.querySelector("#openWorkbookButton"),
 	saveWorkbook: document.querySelector("#saveWorkbookButton"),
