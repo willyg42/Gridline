@@ -359,7 +359,7 @@
 		  </div>
 		  <label class="pivot-search"><span aria-hidden="true">⌕</span><input id="pivotFieldSearch" type="search" aria-label="Search fields" placeholder="Search fields" autocomplete="off"></label>
 		  <div class="pivot-builder">
-			<section><strong>Available fields</strong><div class="pivot-fields" id="pivotFields"></div>
+			<section><strong id="pivotFieldsTitle">Available fields</strong><div class="pivot-fields" id="pivotFields" role="group" aria-labelledby="pivotFieldsTitle" aria-describedby="pivotFieldsKeys"></div><span class="visually-hidden" id="pivotFieldsKeys">Up and Down arrows move between fields; Right arrow reaches a field's buttons; Space ticks it.</span>
 			  <div class="pivot-other-table">
 				<label>Compare with <select id="pivotOtherSource"><option value="">No other table</option></select></label>
 				<div class="pivot-fields" id="pivotOtherFields"></div>

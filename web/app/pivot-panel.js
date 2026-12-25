@@ -212,6 +212,7 @@ function addPivotField(axis, key, targetIndex = null) {
 	draft.rows = placed.rows;
 	draft.columns = placed.columns;
 	draftChanged();
+	announce(`${dimensionLabel(state.availableColumns, key)} added to ${axis}`);
 }
 
 // addValueFromField is a field dropped on Values: the sum of a number field or
@@ -235,6 +236,7 @@ function addValueFromField(key) {
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures = withAddedMeasure(draft.measures, measure);
 	draftChanged();
+	announce(`${column.label} added to values`);
 }
 
 // fieldMenuButton is the ⋯ button that offers every move dragging can make.
@@ -340,8 +342,12 @@ function toggleFieldUse(column, key, checked) {
 		elements.pivotHint.textContent = next.refused;
 		return;
 	}
+	const before = { rows: draft.rows.length, columns: draft.columns.length, measures: draft.measures.length };
 	Object.assign(draft, next);
 	draftChanged();
+	// The tick says where the field went, as the drop zones show it.
+	const went = draft.measures.length > before.measures ? "values" : draft.rows.length > before.rows ? "rows" : draft.columns.length > before.columns ? "columns" : "";
+	announce(checked ? `${column.label} added${went ? ` to ${went}` : ""}` : `${column.label} removed from the pivot`);
 }
 
 // The Filters well: chips for the pivot's filters, and a small form to add one.
