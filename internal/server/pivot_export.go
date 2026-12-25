@@ -336,7 +336,7 @@ func withValueColumns(stream model.ExportStream, values []model.PivotExportValue
 			column.Header = value.Name
 		}
 		// A difference of money is money; a share or a % change is a number.
-		if value.Kind != "" && !(value.Kind == "diffFromValue" && column.Type == "currency") {
+		if value.Kind != "" && !(model.BaseKind(value.Kind) == "diffFromValue" && column.Type == "currency") {
 			column.Type = "number"
 		}
 		column.Format = value.Code
@@ -369,6 +369,17 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 		if value.Kind == "" {
 			export.row[at] = summaries[value.Measure]
 			at++
+			continue
+		}
+		if _, previous := model.PreviousColumnKinds[value.Kind]; previous {
+			// Worked out across the columns once the file is laid out
+			// (previousColumnCells); a line holds the value itself.
+			export.row[at] = summaries[value.Measure]
+			at++
+			if export.flags != nil && value.Flag != nil {
+				export.row[at] = ""
+				at++
+			}
 			continue
 		}
 		number, numberOK := numericValue(summaries[value.Measure])

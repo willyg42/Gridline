@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -610,5 +611,73 @@ func TestALongHeadingIsNotCutShort(t *testing.T) {
 	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Periods: "Q4 2025 – Q4 2026", Partial: []string{"Q4 2025", "Q4 2026"}}
 	if got := headlineText(laid, "Quarterly attainment"); !strings.Contains(got, "\nQuarterly attainment · Grand total, Q4 2025 – Q4 2026 (only part of Q4 2025 and Q4 2026)\n") {
 		t.Errorf("the whole heading, past 80 characters: %q", got)
+	}
+}
+
+func TestAChangeFromThePreviousMonthIsWorkedOutAcrossTheColumns(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Change", Type: "number", Format: "0.0%"}, {Header: "Change F/U", Type: "text"}}
+	// Each line holds the value itself where the change goes, as the value
+	// columns write it, and no mark yet.
+	leaf := &pivotLines{columns: columns, lines: [][]any{
+		{"East", "2026-08-01", 100.0, 100.0, ""}, {"East", "2026-09-01", 110.0, 110.0, ""},
+		{"West", "2026-08-01", 200.0, 200.0, ""}, {"West", "2026-09-01", 180.0, 180.0, ""},
+	}}
+	byMonth := &pivotLines{columns: columns[1:], lines: [][]any{{"2026-08-01", 300.0, 300.0, ""}, {"2026-09-01", 290.0, 290.0, ""}}}
+	rows := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2], columns[3], columns[4]}, lines: [][]any{{"East", 210.0, 210.0, ""}, {"West", 380.0, 380.0, ""}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{590.0, 590.0, ""}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}, FlagFields: []string{"region", "business_date@month"}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 0, Kind: "percentDiffFromPreviousColumn", CompareTo: 0, Flag: &model.PivotExportFlag{Direction: "higher"}}}
+	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		switch {
+		case depth == 1 && columns:
+			return leaf
+		case depth == 0 && columns:
+			return byMonth
+		case depth == 1:
+			return rows
+		}
+		return grand
+	}, 3)
+	// Region | Aug: sales, change, mark | Sep: sales, change, mark | Total: sales, change, mark
+	byRegion := map[any][]any{}
+	for _, row := range laid.Rows {
+		label := row[0]
+		if total, ok := label.(totalCell); ok {
+			label = total.value
+		}
+		byRegion[label] = row
+	}
+	near := func(value any, want float64) bool {
+		if total, isTotal := value.(totalCell); isTotal {
+			value = total.value
+		}
+		number, ok := numericValue(value)
+		return ok && math.Abs(number-want) < 1e-9
+	}
+	east, west, all := byRegion["East"], byRegion["West"], byRegion["Grand total"]
+	if east[2] != nil || east[3] != "" {
+		t.Errorf("the first month has nothing before it: %v", east)
+	}
+	if !near(east[5], 0.10) || east[6] != "F" || !near(west[5], -0.10) || west[6] != "U" {
+		t.Errorf("September against August, marked: East %v, West %v", east, west)
+	}
+	if !near(east[1], 100) || !near(east[4], 110) {
+		t.Errorf("the sales themselves stay: %v", east)
+	}
+	if total, ok := east[8].(totalCell); ok && total.value != nil || east[8] != nil && !ok {
+		t.Errorf("the total column has no previous column: %v", east[8])
+	}
+	if !near(all[5], -10.0/300) {
+		t.Errorf("the grand total row too: %v", all)
+	}
+	if !strings.Contains(headlineText(laid, ""), "Sep 2026, the latest complete period") || !strings.Contains(headlineText(laid, ""), "-3.3%") {
+		t.Errorf("the email reads the change, not the sales again: %q", headlineText(laid, ""))
+	}
+}
+
+func TestOneLinePerCellWritesAChangeFromThePreviousColumnAsItsValues(t *testing.T) {
+	values, plain := plainPreviousColumns([]model.PivotExportValue{{Measure: 0, Name: "Sum of Net sales"}, {Measure: 0, Name: "Sum of Net sales (% difference from the previous column)", Kind: "percentDiffFromPreviousColumn", Flag: &model.PivotExportFlag{Direction: "higher"}, Code: "0.0%"}})
+	if !plain || values[1].Kind != "" || values[1].Flag != nil || values[1].Code != "" || values[1].Name != "Sum of Net sales (values, not compared with the previous column)" || values[0].Name != "Sum of Net sales" {
+		t.Errorf("plain values, saying so: %+v", values)
 	}
 }
