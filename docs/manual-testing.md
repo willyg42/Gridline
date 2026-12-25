@@ -1512,6 +1512,10 @@ the owner and should be run on every release.
 
 1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
 2. Open the command palette and type *transac*: *Go to column Transactions · Column F* is listed; Enter goes there. *sales* offers Net sales; one letter offers no columns.
+## Billions format
+
+1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
+2. Select table cells and pick Billions in the toolbar's format menu: they read in billions with one decimal.
 ## Latest data note and month-over-month help
 
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.

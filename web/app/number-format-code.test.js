@@ -88,6 +88,8 @@ test("the named presets show accounting, thousands and millions", () => {
 	assert.equal(show(1234567, presetCodes.millions), `1.2M${pad}`);
 	assert.equal(show(-2500000, presetCodes.millions), "(2.5M)");
 	assert.equal(show(0, presetCodes.millions), `–${pad}`);
+	assert.equal(show(505418700000, presetCodes.billions), `505.4B${pad}`);
+	assert.equal(show(-2500000000, presetCodes.billions), "(2.5B)");
 	for (const [name, code] of Object.entries(presetCodes)) assert.equal(presetFor(code), name);
 	assert.equal(presetFor('#,##0.0,,_);(#,##0.0,,);"–"_)'), "millions", "a code saved before the M is still Millions");
 	for (const none of [undefined, "", null]) assert.equal(presetFor(none), "", "no code is no preset");
@@ -149,4 +151,5 @@ test("money in thousands or millions keeps its dollar sign", async () => {
 	assert.equal(formatWithCode(503214900000, code).text.replace(/\u2008/g, "").trim(), "$503,214.9M");
 	assert.equal(formatWithCode(-9785100000, code).text.replace(/\u2008/g, "").trim(), "($9,785.1M)");
 	assert.equal(inDollars(code), code, "a code already in dollars is left as it is");
+	assert.equal(formatWithCode(505418700000, inDollars(presetCodes.billions)).text.replace(/\u2008/g, "").trim(), "$505.4B");
 });
