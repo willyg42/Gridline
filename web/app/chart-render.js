@@ -107,9 +107,19 @@ function appendDataLabel(svg, position, value, data, seriesIndex) {
 	svg.append(label);
 }
 
+// appendAxisTitles draws a chart's axis titles, if it has any.
+function appendAxisTitles(svg, scale) {
+	for (const place of scale.axisTitles || []) {
+		const text = svgElement("text", { x: place.x, y: place.y, "text-anchor": "middle", class: "chart-axis-title", ...(place.rotate ? { transform: `rotate(${place.rotate} ${place.x} ${place.y})` } : {}) });
+		text.textContent = place.text;
+		svg.append(text);
+	}
+}
+
 function renderCartesianChart(body, chart, data, title) {
 	const scale = cartesianScale(chart.size, data);
 	const svg = svgElement("svg", { viewBox: `0 0 ${scale.width} ${scale.height}`, role: "img", "aria-label": title });
+	appendAxisTitles(svg, scale);
 	// Tick labels take as many decimals as it needs to tell them apart.
 	const ticks = axisTicks(scale);
 	const tickTexts = axisTickTexts(ticks.map((tick) => tick.value), data.measure);
@@ -175,6 +185,7 @@ function renderWaterfallChart(body, chart, data, title) {
 	const waterfall = waterfallData(data);
 	const scale = cartesianScale(chart.size, waterfall);
 	const svg = svgElement("svg", { viewBox: `0 0 ${scale.width} ${scale.height}`, role: "img", "aria-label": title });
+	appendAxisTitles(svg, scale);
 	for (const tick of axisTicks(scale)) {
 		svg.append(svgElement("line", { x1: scale.plot.left, y1: tick.y, x2: scale.width - scale.plot.right, y2: tick.y, class: "chart-grid-line" }));
 		const label = svgElement("text", { x: scale.plot.left - 6, y: tick.y + 3, "text-anchor": "end", class: "chart-axis-label" });

@@ -106,6 +106,8 @@ export function exportChart(chart, positions) {
 	return {
 		type: chart.type,
 		...(chart.type === "line" && chart.area ? { area: true } : {}),
+		...(typeof chart.xTitle === "string" && chart.xTitle.trim() ? { xTitle: chart.xTitle.trim() } : {}),
+		...(typeof chart.yTitle === "string" && chart.yTitle.trim() ? { yTitle: chart.yTitle.trim() } : {}),
 		value,
 		...(title ? { title } : {}),
 		...(lines.length ? { lines } : {}),

@@ -13,6 +13,7 @@ import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
+import { openEnlargedChart, refreshEnlargedChart, registerChartEnlargeEvents } from "./chart-enlarge.js";
 import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
@@ -92,6 +93,8 @@ export function exportedChart() {
 	return {
 		type,
 		...(type === "line" && config?.area ? { area: true } : {}),
+		...(config?.xTitle ? { xTitle: config.xTitle } : {}),
+		...(config?.yTitle ? { yTitle: config.yTitle } : {}),
 		// The title the card shows: its own, or "<values> by <row fields>".
 		title: chartTitleText({ ...chart, config }, plottedLabels(state.pivot?.measures?.[config?.measureIndex || 0], config), (state.pivot?.rows || []).map(columnLabel)) || "",
 		measureIndex: config?.measureIndex || 0,
@@ -251,7 +254,15 @@ export function renderCharts() {
 		picture.textContent = "⤓";
 		picture.setAttribute("aria-label", `Copy or download ${title.textContent} as a picture`);
 		picture.setAttribute("aria-haspopup", "menu");
-		header.append(title, edit, picture, asTable, close);
+		const enlarge = document.createElement("button");
+		enlarge.type = "button";
+		enlarge.className = "chart-enlarge-button";
+		enlarge.textContent = "⤢";
+		enlarge.title = "Enlarge";
+		enlarge.setAttribute("aria-label", `Enlarge ${title.textContent}`);
+		enlarge.setAttribute("aria-haspopup", "dialog");
+		enlarge.addEventListener("click", () => openEnlargedChart(chart, matrix, title.textContent));
+		header.append(title, edit, picture, asTable, enlarge, close);
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
@@ -284,6 +295,10 @@ export function renderCharts() {
 	if (focusedChart && focusedControl) {
 		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .${CSS.escape(focusedControl)}`)?.focus({ preventScroll: true });
 	}
+	refreshEnlargedChart(charts, matrix, (chart) => {
+		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
+		return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
+	});
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
@@ -329,6 +344,8 @@ function openChartDialog(chart = null) {
 	elements.chartShowLabels.checked = chart?.config?.showLabels === true;
 	elements.chartTarget.value = Number.isFinite(chart?.config?.target) ? targetText(chart.config.target, saved.measureIndex) : "";
 	elements.chartAxisMin.value = Number.isFinite(chart?.config?.axisMin) ? targetText(chart.config.axisMin, saved.measureIndex) : "";
+	elements.chartXTitle.value = chart?.config?.xTitle || "";
+	elements.chartYTitle.value = chart?.config?.yTitle || "";
 	elements.chartAxisMax.value = Number.isFinite(chart?.config?.axisMax) ? targetText(chart.config.axisMax, saved.measureIndex) : "";
 	elements.chartCategories.textContent = state.pivot.rows.map(columnLabel).join(" → ") || "Pivot rows";
 	elements.chartSeries.textContent = state.pivot.columns.map(columnLabel).join(" → ") || "Pivot columns";
@@ -390,6 +407,7 @@ function updateChartDialogOptions() {
 	elements.chartYMeasureLabel.hidden = !options.secondValue;
 	elements.chartTargetLabel.hidden = !["bar", "horizontal_bar", "stacked_bar", "line"].includes(chosenChartType());
 	elements.chartAxisBounds.hidden = !["bar", "stacked_bar", "line"].includes(chosenChartType());
+	elements.chartAxisTitles.hidden = !["bar", "stacked_bar", "line", "waterfall"].includes(chosenChartType());
 	elements.chartMeasureLabel.textContent = options.secondValue ? "Horizontal value" : "Value";
 	showDefaultTitle();
 }
@@ -449,6 +467,8 @@ function chartFromForm(existing, id) {
 			target: elements.chartTargetLabel.hidden ? null : typedTarget(),
 			axisMin: elements.chartAxisBounds.hidden ? null : typedTarget(elements.chartAxisMin),
 			axisMax: elements.chartAxisBounds.hidden ? null : typedTarget(elements.chartAxisMax),
+			xTitle: elements.chartAxisTitles.hidden ? "" : elements.chartXTitle.value,
+			yTitle: elements.chartAxisTitles.hidden ? "" : elements.chartYTitle.value,
 		},
 	});
 }
@@ -519,6 +539,7 @@ function deleteEditingChart() {
 
 export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
+	registerChartEnlargeEvents();
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);

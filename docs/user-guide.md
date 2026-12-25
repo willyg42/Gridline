@@ -711,6 +711,10 @@ starts it again.
   is refused with an example rather than risk returning the wrong row. Matching is
   exact (case and spaces count), a key with no match gives a blank, and the lookup
   table is read as it is now even when the worksheet is pinned to an earlier time.
+  A table keyed by more than one column takes a value and key column for each
+  further key, up to four keys:
+  `=LOOKUP([Location], "PLAN.SUPPLY.FORECAST", "LOCATION", "UNITS", [Item], "ITEM", [Week], "WEEK")`.
+  Every key must match, and the key columns together must be unique.
   A lookup table is meant to be a reference table of up to ten million rows. Lookups
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
 - **Time calculations.** With a date field grouped by day, week, month, quarter,
@@ -974,6 +978,14 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+**Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
+read its labels or show it in a meeting. Clicking a value there opens its rows
+as from the card; Escape or **Close** returns to the workbook.
+**Axis titles** name a bar, stacked bar, line, area or waterfall chart's
+axes: type a horizontal title (under the categories) or a vertical one (beside
+the values) in the chart's settings, up to 60 characters each. They are saved
+with the chart and drawn in an Excel file's chart and a copied picture.
 
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
@@ -1327,8 +1339,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. The
-  message also says what the file was filtered by (*Filtered: Region equals
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot
+  of one row field cut by a Top N or value filter (the regions under target)
+  lists the rows it shows with their values, up to 25 (*The 2 rows the pivot
+  shows*). The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the

@@ -15,6 +15,11 @@
 	const targetTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line"]);
 	// Charts whose value axis runs up the side, which can be given fixed bounds.
 	const axisBoundTypes = new Set(["bar", "stacked_bar", "line"]);
+	// Charts with a category axis along the bottom and a value axis up the
+	// left, each of which may carry a title.
+	const axisTitleTypes = new Set(["bar", "stacked_bar", "line", "waterfall"]);
+	const maximumAxisTitle = 60;
+	const axisTitle = (value) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, maximumAxisTitle) : "");
 	const finiteOrNull = (value) => (value !== null && value !== "" && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null);
 
 	function clamp(value, minimum, maximum, fallback) {
@@ -60,6 +65,9 @@
 			...(["bar", "horizontal_bar"].includes(source.type) && source.targetColors === true && source.target !== null && source.target !== "" && Number.isFinite(Number(source.target)) ? { targetColors: true } : {}),
 			// The vertical axis's bounds, when set by hand; otherwise worked out.
 			...axisBounds(source),
+			// Titles under the categories and beside the values.
+			...(axisTitleTypes.has(source.type) && axisTitle(source.xTitle) ? { xTitle: axisTitle(source.xTitle) } : {}),
+			...(axisTitleTypes.has(source.type) && axisTitle(source.yTitle) ? { yTitle: axisTitle(source.yTitle) } : {}),
 			// A waterfall whose first row is a starting balance, not a change.
 			...(source.type === "waterfall" && source.waterfallStart === true ? { waterfallStart: true } : {}),
 		};
