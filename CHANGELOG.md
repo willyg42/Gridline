@@ -398,6 +398,10 @@ tags.
 
 ### Fixed
 
+- The status bar no longer shows the last worksheet's Sum on a new or
+  switched-to sheet before it draws its own selection. Picked pivot values
+  shown in different ways (sales beside a ratio) are summed in the active
+  cell's format, as a spreadsheet's status bar does.
 - A recently run palette command no longer outranks a better match:
   "Columns" finds the Columns panel even right after Unfreeze columns ran.
 - A button that can't act now looks it, faded with its reason as the
