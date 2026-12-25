@@ -393,6 +393,9 @@ tags.
 
 ### Fixed
 
+- A scheduled file's email gives each total in the value's own number
+  format, as the file's cell reads: a total shown in millions reads
+  "$3,027,305.6M", not "$3,027,305,575,672.00".
 - A button that can't act now looks it, faded with its reason as the
   tooltip. Copy SQL, for one, looked ready when no SQL had run.
 - A few rows of a billion read "<0.1% of table", never "0% of table".
