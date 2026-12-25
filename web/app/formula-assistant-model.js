@@ -3,10 +3,21 @@
 // formula-assistant.js and the formula parsing in formula-authoring.js.
 
 // activeFunctionName is the function whose argument list the caret is in, in
-// upper case: the last name followed by "(" in the text before the caret.
+// upper case: the innermost call left open in the text before the caret.
 export function activeFunctionName(textBeforeCaret) {
-	const matches = [...String(textBeforeCaret || "").matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)];
-	return matches.at(-1)?.[1]?.toUpperCase();
+	// The innermost call still open at the caret: a closed one, or a name or
+	// bracket inside quotes, is not the one being written.
+	const open = [];
+	const text = String(textBeforeCaret || "");
+	let quoted = false;
+	for (let index = 0; index < text.length; index += 1) {
+		const character = text[index];
+		if (character === '"') quoted = !quoted;
+		if (quoted) continue;
+		if (character === "(") open.push(/([A-Za-z_][A-Za-z0-9_]*)\s*$/.exec(text.slice(0, index))?.[1]?.toUpperCase());
+		else if (character === ")") open.pop();
+	}
+	return open.at(-1);
 }
 
 // selectedSuggestionIndex keeps the highlighted suggestion in range, or -1 when

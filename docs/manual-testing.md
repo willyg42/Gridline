@@ -1376,6 +1376,11 @@ the owner and should be run on every release.
 2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
 
+## LOOKUP with several keys, and the argument help
+
+1. Add a calculated column and type `=LOOKUP(`: the help shows LOOKUP's arguments, not another function's. Type `MA`: it shows MAX, the first suggestion.
+2. Type `=IF(LOOKUP([Region], "T", "K", "R") > 1, `: the help shows IF, the call still open.
+3. In the demo, save `=LOOKUP([Region], "DEMO.PUBLIC.SALES_TARGETS", "REGION", "TARGET_SALES", [Business date], "MONTH")`: it is not refused as an invalid formula, and the message says LOOKUP runs once you connect to Snowflake.
 ## Partial periods on charts
 
 1. On the demo table, pivot by Business date grouped by Month with Sum of Net sales, and add a bar or line chart.

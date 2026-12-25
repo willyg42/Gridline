@@ -2,7 +2,6 @@ package demo
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/willyg42/gridline/internal/model"
@@ -76,7 +75,7 @@ func (Provider) openDemoExport(spec model.QuerySpec, limit int64) (*demoExport, 
 		return nil, smallTableError(err)
 	}
 	if spec.Unique {
-		return nil, errors.New("The demo exports source rows only; unique rows export from Snowflake tables")
+		return nil, model.ShownError{Message: "The demo exports source rows only; unique rows export from Snowflake tables"}
 	}
 	t, err := tableFor(spec.CalculatedColumns)
 	if err != nil {

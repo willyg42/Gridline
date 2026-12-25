@@ -426,6 +426,7 @@ tags.
 
 ### Fixed
 
+- A calculated column's LOOKUP with a second, third or fourth key (a value and its key column for each) is no longer refused as an invalid formula in the browser. A demo error that names Snowflake, such as LOOKUP needing a Snowflake connection, is now shown as written instead of "Snowflake request failed". Just after `=LOOKUP(` or a comma, the formula help shows the arguments of the function being written, not the first suggestion.
 - On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
 - The values a filter offers for a column are read once and reused: opening the menu again, sorting, or typing a longer search within a complete list runs no further warehouse query, and opening the filter no longer asks for the same values twice. Refresh reads them again.
 - Updating a pivot on a very large table after the first time says it reads the whole table, as agreed for the tab, instead of running without a word, so each Update tells a screen reader what it does.
