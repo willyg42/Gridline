@@ -1398,3 +1398,13 @@ the owner and should be run on every release.
 2. Sort largest first by the value (Row ranking and filter, or the value header): rows are grouped by region.
 3. Tick *Sort as one list*: the largest region-month comes first whatever its region, and every row names its region.
 4. Schedule the pivot as Excel and Run now: the file lists the rows in the same order.
+## Focus after deleting and closing
+
+1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
+2. Make two schedules, delete the first (Delete, then Delete schedule): focus is on the remaining schedule's first button. Delete it: focus is on the schedule Name field.
+3. In Email settings, choose Remove: focus is on the Mail server field.
+## Search leaves out a restricted column
+
+1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.
+2. Clear the search, restrict Net sales, and search `29586.6` again: no rows. Searching `Central` still finds rows.
+3. Open the search scope list and choose Reset: the search still names its columns (not Net sales), and `29586.6` still finds nothing.
