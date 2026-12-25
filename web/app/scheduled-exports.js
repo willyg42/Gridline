@@ -228,6 +228,15 @@ function editEmail(schedule, item, line, actions) {
 			restore();
 		}
 	});
+	// Escape on Save or Cancel ends the edit too, not the whole dialog.
+	for (const button of [save, cancel]) {
+		button.addEventListener("keydown", (event) => {
+			if (event.key !== "Escape") return;
+			event.preventDefault();
+			event.stopPropagation();
+			restore();
+		});
+	}
 	line.textContent = "Email each file to (empty to stop):";
 	for (const action of actions) action.remove();
 	line.after(input);

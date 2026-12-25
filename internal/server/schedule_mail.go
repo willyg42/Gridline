@@ -155,7 +155,11 @@ func headlineName(column model.ExportColumn) string {
 func headlineValue(item model.ExportHeadline) string {
 	value, column := item.Value, item.Column
 	if strings.Contains(column.Format, "%") || column.Type == "percent" {
-		return strconv.FormatFloat(value*100, 'f', 1, 64) + "%"
+		text := strconv.FormatFloat(value*100, 'f', 1, 64) + "%"
+		if item.Signed && value > 0 && text != "0.0%" {
+			text = "+" + text
+		}
+		return text
 	}
 	decimals := 0
 	if column.Type == "currency" || value != math.Trunc(value) {
@@ -167,6 +171,8 @@ func headlineValue(item model.ExportHeadline) string {
 	}
 	if value < 0 {
 		text = "-" + text
+	} else if item.Signed && value > 0 {
+		text = "+" + text
 	}
 	return text
 }

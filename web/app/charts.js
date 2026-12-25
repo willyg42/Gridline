@@ -4,7 +4,7 @@
 // chart-render.js; this file reads and writes the live state and the DOM.
 import { cardImage, chartImageFileName, pngBlob } from "./chart-image.js";
 import { openPivotFieldMenu } from "./pivot-field-menu.js";
-import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures } from "./globals.js";
+import { buildPivotMatrix, buildChartData, maximumAlsoMeasures, measureKeysFor, normalizeChartObject, resolveMeasures, sortRowNodes } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { openDocked } from "./docked-panels.js";
@@ -13,6 +13,7 @@ import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
+import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
 import {
@@ -184,7 +185,10 @@ export function renderCharts() {
 		if (ready && !elements.chartDialog.open) queueMicrotask(() => openChartDialog());
 	}
 	const allCharts = activeCharts();
-	const matrix = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
+	const built = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
+	// The chart takes the pivot's rows in the order the pivot shows them (a
+	// pivot ranked by a shown value, such as attainment, is reordered here).
+	const matrix = built && { ...built, rows: shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort) };
 	// The preview stands in for the chart being edited, or adds a new one.
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];

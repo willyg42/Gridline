@@ -78,10 +78,12 @@ type SliceExportStream struct {
 	Periods string
 }
 
-// ExportHeadline is one value's grand total: Column says how it reads.
+// ExportHeadline is one value's grand total: Column says how it reads, and
+// Signed that a rise reads "+", as a difference does in the pivot.
 type ExportHeadline struct {
 	Column ExportColumn
 	Value  float64
+	Signed bool
 }
 
 // ExportChart is a chart a workbook draws beside its data sheet from the

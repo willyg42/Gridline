@@ -260,21 +260,39 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	if len(chart.Lines) > 0 && len(lines) == 0 && !laid.Chart.Grouped {
 		left = append(left, "the values drawn as lines, which are not written")
 	}
+	if missing := groupedLeftOut(laid); len(missing) > 0 {
+		left = append(left, "the lines of "+joinedNames(missing)+", past the "+strconv.Itoa(maximumChartSeries)+" lines a chart draws")
+	}
 	if len(left) > 0 {
 		notes = append(notes, [2]string{"Chart", "Left out: " + strings.Join(left, "; ")})
 	}
 	return notes
 }
 
-// headline pairs each numeric value column with its grand total.
-func headline(columns []model.ExportColumn, totals []any) []model.ExportHeadline {
+// headline pairs each numeric value column with its grand total; signed
+// marks the columns that are differences (a rise reads "+").
+func headline(columns []model.ExportColumn, totals []any, signed []bool) []model.ExportHeadline {
 	var out []model.ExportHeadline
 	for index, total := range totals {
 		if index >= len(columns) {
 			break
 		}
 		if value, ok := headlineNumber(total); ok {
-			out = append(out, model.ExportHeadline{Column: columns[index], Value: value})
+			out = append(out, model.ExportHeadline{Column: columns[index], Value: value, Signed: index < len(signed) && signed[index]})
+		}
+	}
+	return out
+}
+
+// differenceColumns says which written value columns are a difference from
+// another value (not a share of it), in the order written: a value, then its
+// F/U column when it has one.
+func differenceColumns(values []model.PivotExportValue) []bool {
+	var out []bool
+	for _, value := range values {
+		out = append(out, value.Kind == "diffFromValue" || value.Kind == "percentDiffFromValue")
+		if value.Flag != nil && value.Kind != "" {
+			out = append(out, false)
 		}
 	}
 	return out
@@ -403,8 +421,13 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 			}
 		}
 	}
-	lines = lines[:min(len(lines), maximumChartSeries/2)]
-	if room := maximumChartSeries - len(lines); len(plan.Series) > room {
+	// Each column label kept has its bar and a line of each value drawn as
+	// one, so the bars and lines cover the same columns.
+	room := maximumChartSeries - min(len(lines), maximumChartSeries/2)
+	if len(lines) > 0 && len(ticket.Pivot.Columns) > 0 {
+		room = max(1, maximumChartSeries/(1+len(chart.Lines)))
+	}
+	if len(plan.Series) > room {
 		// Periods as columns keep the latest, as the chart on screen does.
 		if columns := ticket.Pivot.Columns; len(columns) > 0 && strings.Contains(columns[len(columns)-1], "@") {
 			plan.Series = plan.Series[len(plan.Series)-room:]
@@ -415,6 +438,20 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	if len(plan.Series) == 0 {
 		return nil
 	}
+	if len(ticket.Pivot.Columns) > 0 {
+		kept := map[string]bool{}
+		for _, series := range plan.Series {
+			kept[header[series.Column].Above] = true
+		}
+		var shown []model.ExportChartSeries
+		for _, line := range lines {
+			if kept[header[line.Column].Above] {
+				shown = append(shown, line)
+			}
+		}
+		lines = shown
+	}
+	lines = lines[:min(len(lines), maximumChartSeries-len(plan.Series))]
 	plan.Series = append(plan.Series, lines...)
 	return plan
 }
@@ -891,27 +928,115 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if hasColumns {
 		grand = byRow[0][cellsKey{"", ""}]
 	}
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand)}
-	if columnCount == 1 && strings.Contains(columnFields[0], "@") {
-		// Periods across: from first to last, the latest whole one, and those
-		// only partly in.
-		if len(columnTuples) > 0 {
-			laid.Periods = periodLabel(columnTuples[0][0], columnFields[0])
-			if last := periodLabel(columnTuples[len(columnTuples)-1][0], columnFields[0]); last != laid.Periods {
-				laid.Periods += " – " + last
-			}
+	signed := differenceColumns(ticket.PivotOptions.Values)
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed)}
+	// periods names the run of a period field's labels, from first to last,
+	// those only partly in, and the latest whole one whose totals are known.
+	periods := func(labels []any, field string, totals func(label any) []any) {
+		sort.SliceStable(labels, func(i, j int) bool { return compareLabels(labels[i], labels[j]) < 0 })
+		if len(labels) == 0 {
+			return
 		}
-		for _, tuple := range columnTuples {
-			if partial(tuple[0], columnFields[0]) {
-				laid.Partial = append(laid.Partial, periodLabel(tuple[0], columnFields[0]))
+		laid.Periods = periodLabel(labels[0], field)
+		if last := periodLabel(labels[len(labels)-1], field); last != laid.Periods {
+			laid.Periods += " – " + last
+		}
+		for _, label := range labels {
+			if partial(label, field) {
+				laid.Partial = append(laid.Partial, periodLabel(label, field))
 				continue
 			}
-			if totals := headline(valueColumns, byColumns[0][cellsKey{"", labelKey(tuple)}]); len(totals) > 0 {
-				laid.Period, laid.PeriodHeadline = periodLabel(tuple[0], columnFields[0]), totals
+			if totals == nil {
+				continue
+			}
+			if items := headline(valueColumns, totals(label), signed); len(items) > 0 {
+				laid.Period, laid.PeriodHeadline = periodLabel(label, field), items
 			}
 		}
 	}
+	if columnCount == 1 && strings.Contains(columnFields[0], "@") {
+		// Periods across: each one's total is its grand total row cell.
+		labels := make([]any, len(columnTuples))
+		for at, tuple := range columnTuples {
+			labels[at] = tuple[0]
+		}
+		periods(labels, columnFields[0], func(label any) []any {
+			return byColumns[0][cellsKey{"", labelKey([]any{label})}]
+		})
+	} else if at := periodRow(rowFields); at >= 0 && !(columnCount > 0 && strings.Contains(columnFields[0], "@")) {
+		// Periods down: each one's total is its row (or its subtotal row) when
+		// it is the outer field; nested inside another field, a period has no
+		// total of its own, so only its run and partial periods are named.
+		var labels []any
+		seen := map[string]bool{}
+		for _, line := range leaf.lines {
+			if key := labelKey(line[at : at+1]); !seen[key] {
+				seen[key] = true
+				labels = append(labels, line[at])
+			}
+		}
+		var totals func(label any) []any
+		if at == 0 {
+			outer := byColumns[1]
+			if hasColumns {
+				outer = index(level(1, false), 1, false)
+			}
+			totals = func(label any) []any { return outer[cellsKey{labelKey([]any{label}), ""}] }
+		}
+		periods(labels, rowFields[at], totals)
+	}
 	return laid
+}
+
+// groupedLeftOut names the groups (regions) of a grouped chart past those it
+// draws, in the sheet's order, passing totals by as the chart does.
+func groupedLeftOut(laid *model.SliceExportStream) []string {
+	chart := laid.Chart
+	if chart == nil || !chart.Grouped || len(chart.Series) == 0 {
+		return nil
+	}
+	kept := max(1, maximumChartSeries/len(chart.Series))
+	var groups []string
+	for _, row := range laid.Rows {
+		if len(row) <= chart.Category || row[0] == nil {
+			continue
+		}
+		_, groupTotal := row[0].(totalCell)
+		_, rowTotal := row[chart.Category].(totalCell)
+		if groupTotal || rowTotal {
+			continue
+		}
+		if name := fmt.Sprint(row[0]); len(groups) == 0 || groups[len(groups)-1] != name {
+			groups = append(groups, name)
+		}
+	}
+	if len(groups) <= kept {
+		return nil
+	}
+	return groups[kept:]
+}
+
+// joinedNames lists names as a sentence does: "A", "A and B", "A, B and C".
+func joinedNames(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// periodRow is the place of the one row field that is a period (a date field
+// grouped as month, quarter and so on), or -1 when none or several are.
+func periodRow(fields []string) int {
+	found := -1
+	for at, field := range fields {
+		if strings.Contains(field, "@") {
+			if found >= 0 {
+				return -1
+			}
+			found = at
+		}
+	}
+	return found
 }
 
 // labelColumn is the column of a row field's labels: a date field grouped by

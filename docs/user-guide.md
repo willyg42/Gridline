@@ -1211,11 +1211,14 @@ desktop app, after **File › Save**, it autosaves to that file.
   forgets it. Each message names the schedule, its rows and when it ran; for
   a pivot laid out in Excel it also gives the grand total of each value
   (*Sum of Net sales: $36,827,864,511,351.40*), so the headline reads without
-  opening the file. A pivot with months (or other periods) across first gives
-  the latest complete one (*Sep 2026, the latest complete period*), and its
-  grand total names the run it covers and any period it holds only part of
-  (*Grand total, Nov 2025 – Oct 2026 (only part of Oct 2026)*). A pack gives
-  each pivot sheet's, named for its sheet. The file is attached (a file over 20 MB is named instead, as it stays in the
+  opening the file. A pivot with months (or other periods) across, or as its
+  outer row field, first gives the latest complete one (*Sep 2026, the latest
+  complete period*); with months nested in another row field (Region then
+  Month), its grand total alone. The grand total names the run it covers and
+  any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
+  part of Oct 2026)*), and a rise in a difference reads with its "+". A pack
+  gives each pivot sheet's, named for its sheet. Addresses typed with a name
+  (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
   not emailed is named in red with the mail server it tried and where to fix
   it. The file is written either way. A server without encryption is allowed only
