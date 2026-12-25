@@ -57,6 +57,9 @@ export function renderConnectedTableHeader() {
 	// A blank sheet is headed by its worksheet's name, as the tab reads.
 	const heading = isBlankSheetSource(table.source) ? state.worksheetName || table.name : table.name;
 	if (document.activeElement !== elements.connectedTableName) elements.connectedTableName.value = chosen ? heading : "";
+	// The page's heading holds only the name box, so it is named after the
+	// table too: a screen reader's list of headings says what is open.
+	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", chosen ? heading : "No table chosen");
 	// A blank sheet's source is a marker, not a table name; say what it is.
 	const sourceText = isBlankSheetSource(table.source) ? "Typed in, kept with this workbook" : table.source || "";
 	elements.connectedTableSource.textContent = sourceText;

@@ -402,6 +402,9 @@ tags.
 
 ### Fixed
 
+- The page's heading is named after the open table, so a screen reader's
+  list of headings says what is open, not only "edit, Table name".
+- The Views menu says views keep hidden columns too.
 - A scheduled file's email gives each total in the value's own number
   format, as the file's cell reads: a total shown in millions reads
   "$3,027,305.6M", not "$3,027,305,575,672.00".
