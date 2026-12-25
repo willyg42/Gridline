@@ -372,6 +372,14 @@ tags.
 - A donut's centre is the total of the slices it draws, so a donut of a
   top 10 no longer shows the grand total of every row in the middle of ten
   slices; hovering the centre gives both.
+- The demo's Sales targets table can be exported and scheduled: its rows
+  are written with the view's columns, filters and sort, so a view of it
+  with a hidden column can be checked in the file. What the demo still
+  cannot do on that table says so starting with a capital.
+- A whole-column total or column statistics worked out in Snowflake says
+  when values typed over cells of the column are not in it ("Snowflake
+  values: 1 typed value on this sheet not included"), so a total is not
+  read as including what the grid shows.
 - A scheduled file's email says what it was filtered by, in one line
   ("Filtered: Region equals West"), and no longer calls a partial period
   "the latest complete period" when the data holds no whole one (a pivot

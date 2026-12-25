@@ -25,12 +25,50 @@ type demoExport struct {
 }
 
 func (provider Provider) ValidateExport(_ context.Context, spec model.QuerySpec) error {
+	if small, err := isSmallTable(spec.Source); err == nil && small {
+		_, err := smallTableExport(spec, 1)
+		return err
+	}
 	_, err := provider.openDemoExport(spec, 1)
 	return err
 }
 
 func (provider Provider) OpenExport(_ context.Context, spec model.QuerySpec, limit int64) (model.ExportStream, error) {
+	if small, err := isSmallTable(spec.Source); err == nil && small {
+		return smallTableExport(spec, min(limit, ExportCap))
+	}
 	return provider.openDemoExport(spec, min(limit, ExportCap))
+}
+
+// smallTableExport writes a small demo table (Sales targets): its matching
+// rows, sorted and with the chosen columns, as a page of the grid reads
+// them. It has a handful of rows, so one exact page holds them all.
+func smallTableExport(spec model.QuerySpec, limit int64) (model.ExportStream, error) {
+	t, err := tableIn(spec.Source, spec.CalculatedColumns)
+	if err != nil {
+		return nil, err
+	}
+	spec.Cursor = ""
+	spec.Limit = int(max(1, limit))
+	page, err := t.fixedQuery(spec)
+	if err != nil {
+		return nil, err
+	}
+	header := make([]model.ExportColumn, len(page.Columns))
+	for index, column := range page.Columns {
+		header[index] = model.ExportColumn{Header: column.Key, Type: column.Type}
+		if column.Calculated {
+			header[index].Header = column.Label
+		}
+	}
+	rows := make([][]any, len(page.Rows))
+	for at, row := range page.Rows {
+		rows[at] = make([]any, len(page.Columns))
+		for index, column := range page.Columns {
+			rows[at][index] = row[column.Key]
+		}
+	}
+	return &model.SliceExportStream{Header: header, Rows: rows, Cut: page.NextCursor != "", QueryText: page.QueryID}, nil
 }
 
 func (Provider) openDemoExport(spec model.QuerySpec, limit int64) (*demoExport, error) {
