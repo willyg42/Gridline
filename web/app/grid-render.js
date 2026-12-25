@@ -1,5 +1,6 @@
 // Drawing the grid: the virtualized header and body rows, spacers for the rows
 // and columns that are not rendered, and how one cell's value is shown.
+import { typedInputLabels, typedInputNote } from "./calculated-typed-inputs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -439,6 +440,12 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		cell.classList.add("overlay-cell");
 		// A blank sheet's cells are its own: only a value typed over a table's needs saying.
 		if (!isBlankSheetSource(activeConnectedTable()?.source)) cell.title = "Worksheet value overlay · Snowflake source unchanged";
+	} else if (column.calculated) {
+		const typed = typedInputLabels(column, columns, (index) => valueForCell(rowIndex, index).found);
+		if (typed.length) {
+			cell.classList.add("calculated-typed-input");
+			cell.title = `${column.expression}\n${typedInputNote(typed)}`;
+		}
 	}
 	// A formula with no format of its own takes one from what it reads.
 	const cellFormat = shownCellFormat(rowIndex, columnIndex, columns);

@@ -402,6 +402,9 @@ tags.
 
 ### Fixed
 
+- A calculated cell whose row has a value typed over one of its inputs is
+  marked with an amber edge, and its tooltip says it was worked out from
+  Snowflake's value, not the typed one.
 - A pivot with one value heads its columns by their labels alone
   ("Central", not "Central · Revenue" over every column); the value's name
   stays on the total column and in each heading's tooltip.
