@@ -119,6 +119,13 @@ export function summaryParts(values, formatCount = (value) => number.format(valu
 	const filled = values.filter((value) => value.text !== "" && value.text !== "—");
 	const numbers = filled.map((value) => value.number).filter((value) => Number.isFinite(value));
 	const parts = [`Count ${formatCount(filled.length)}`];
+	// Cells of different values (sales and sales per order) are not added up:
+	// their sum would mean nothing.
+	const measures = new Set(filled.filter((value) => Number.isFinite(value.number) && value.measure !== undefined).map((value) => value.measure));
+	if (measures.size > 1) {
+		parts.push(`No sum: the cells hold ${measures.size} different values`);
+		return parts;
+	}
 	if (numbers.length) {
 		const sum = numbers.reduce((total, value) => total + value, 0);
 		parts.push(`Sum ${formatNumber(sum)}`, `Average ${formatNumber(sum / numbers.length)}`, `Min ${formatNumber(Math.min(...numbers))}`, `Max ${formatNumber(Math.max(...numbers))}`);
@@ -210,7 +217,7 @@ export function renderPivotSelection() {
 			if (row === block.bottom) cell.classList.add("range-bottom");
 			if (column === block.left) cell.classList.add("range-left");
 			if (column === block.right) cell.classList.add("range-right");
-			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value), format: cell.dataset.format });
+			values.push({ text: cellText(cell), number: cell.dataset.value === undefined ? Number.NaN : Number(cell.dataset.value), format: cell.dataset.format, measure: cell.dataset.measure });
 		}
 	}
 	const active = cells[selection.focus.row]?.[selection.focus.column];

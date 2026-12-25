@@ -171,7 +171,9 @@
 			const percentDecimals = item.format === "percent" && Number.isInteger(own) && own >= 0 ? own : 1;
 			// A value left on Automatic takes its column's currency, as the pivot's cells do.
 			const automatic = !item.format || item.format === "automatic";
-			const plain = automatic && matrix.valueType?.(key) === "currency" ? { ...item, format: "currency" } : item;
+			// Money in Thousands or Millions keeps its dollar sign too ($600B, $503,214.9M).
+			const money = matrix.valueType?.(key) === "currency";
+			const plain = automatic && money ? { ...item, format: "currency" } : money ? { ...item, money: true } : item;
 			return matrix.shownAsPercent?.(item) ? { ...item, format: "percent", decimals: percentDecimals } : plain;
 		};
 		const maxCategories = Math.floor(clamp(limits.maxCategories, 1, 400, 30));
