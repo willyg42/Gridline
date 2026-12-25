@@ -1493,6 +1493,10 @@ the owner and should be run on every release.
 1. Pivot Restaurant by Sum of Net sales with a bar or line chart, then set the value's format to Millions: the axis reads *$6B … $0* and a tooltip *$4,439.3M*.
 2. Add Average of Net sales and select a cell of each value: the status bar reads *Count 2 · No sum: the cells hold 2 different values*. Cells of one value still show Sum, Average, Min and Max in its format.
 
+## Percentile values in a pivot
+
+1. Pivot by Region with values 25th percentile, Median and 90th percentile of Net sales: each region reads lowest to highest across the three (Central $24,001.00 · $29,502.20 · $38,302.98 on the demo), and the grand total has its own values.
+2. The headings read *25th percentile of Net sales* and so on; the value's ⚙ offers the three percentiles beside Median.
 ## Header letters, pivot field announcements, one drill-down filter
 
 1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
