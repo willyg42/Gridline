@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A date plus or minus a number in a formula moves it by that many days,
+  and one date minus another gives the days between them, in calculated
+  columns on the demo data and in cell formulas. Before, the formula passed
+  its check and every cell was blank; a new column of dates is now a Date
+  column.
 - A pivot value shown as a % of the grand total, of its row or of its
   column is written as that share in an Excel file and is left out of any
   other file. Before, scheduled and exported files had the underlying
