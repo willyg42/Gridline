@@ -1255,3 +1255,11 @@ the owner and should be run on every release.
   worksheet and press Enter: focus is on the grid. Open the filter panel,
   set a filter and press Enter on Apply: focus is back on the grid, and an
   arrow key moves the selection.
+
+## Totals and typed values
+
+- Type 99999 over the first Net sales cell, select the Net sales column and
+  choose Total all rows (Continue): the status bar reads "All … rows ·
+  Snowflake values: 1 typed value on this sheet not included · …", and the
+  column statistics status ends with the same note. Clear the typed value:
+  the note goes.

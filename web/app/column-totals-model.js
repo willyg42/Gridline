@@ -26,10 +26,15 @@ export function totalsColumns({ mode, startColumn, endColumn, columns, supportsW
 }
 
 // totalsParts is the summary's pieces for totals over every row: the same
-// figures as for loaded rows, led by how many rows they cover.
-export function totalsParts(totals, formatCount, formatNumber, span = null) {
+// figures as for loaded rows, led by how many rows they cover. Snowflake
+// totals the table's values, so values typed over cells of these columns
+// (`typed`) are not in them, and the summary says so rather than let a
+// total read as including what the grid shows.
+export function totalsParts(totals, formatCount, formatNumber, span = null, typed = 0) {
 	const covers = span ? `Rows ${formatCount(span.from)}–${formatCount(span.to)}` : `All ${formatCount(totals.rows)} rows`;
-	const parts = [covers, `Count ${formatCount(totals.count)}`];
+	const parts = [covers];
+	if (typed > 0) parts.push(`Snowflake values: ${formatCount(typed)} typed ${typed === 1 ? "value" : "values"} on this sheet not included`);
+	parts.push(`Count ${formatCount(totals.count)}`);
 	if (totals.sum !== null && totals.sum !== undefined) {
 		parts.push(`Sum ${formatNumber(totals.sum)}`);
 		parts.push(`Average ${formatNumber(totals.average)}`);

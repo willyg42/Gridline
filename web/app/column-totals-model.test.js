@@ -19,6 +19,8 @@ test("the summary over every row leads with how many rows it covers", () => {
 	assert.deepEqual(totalsParts({ rows: 5000000, count: 5000000, sum: 10, average: 2, minimum: 1, maximum: 3 }, count, plain),
 		["All 5,000,000 rows", "Count 5,000,000", "Sum 10", "Average 2", "Min 1", "Max 3"]);
 	assert.deepEqual(totalsParts({ rows: 9, count: 8, sum: null }, count, plain), ["All 9 rows", "Count 8"]);
+	assert.deepEqual(totalsParts({ rows: 9, count: 8, sum: null }, count, plain, null, 1), ["All 9 rows", "Snowflake values: 1 typed value on this sheet not included", "Count 8"], "a typed value is not in Snowflake's total");
+	assert.deepEqual(totalsParts({ rows: 9, count: 8, sum: null }, count, plain, null, 3)[1], "Snowflake values: 3 typed values on this sheet not included");
 });
 
 test("totals over a selected stretch lead with the rows they cover", async () => {
