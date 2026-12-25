@@ -178,7 +178,7 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			if places := decimalPlaces(fmt.Sprint(row[measure.Column])); places > group.places[measureKey] {
 				group.places[measureKey] = places
 			}
-			if strings.EqualFold(measure.Function, "median") {
+			if strings.EqualFold(measure.Function, "median") || model.IsPercentile(measure.Function) {
 				group.weighted[measureKey] = append(group.weighted[measureKey], weightedNumber{value: numeric, rows: weight})
 			}
 			if measure.Denominator != "" {
@@ -271,6 +271,8 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				}
 			case "median":
 				group.values[measureKey] = weightedMedian(group.weighted[measureKey])
+			case "p25", "p75", "p90":
+				group.values[measureKey] = weightedPercentile(group.weighted[measureKey], model.Percentiles[strings.ToLower(measure.Function)])
 			case "min":
 				group.values[measureKey] = group.min[measureKey]
 			case "max":
@@ -325,6 +327,34 @@ func weightedMedian(numbers []weightedNumber) any {
 		return at(total / 2)
 	}
 	return (at(total/2-1) + at(total/2)) / 2
+}
+
+// weightedPercentile is the value a share of the rows are at or below, as
+// PERCENTILE_CONT finds it over those rows: between the two rows either side
+// of that place, in proportion. It is nil when there are none.
+func weightedPercentile(numbers []weightedNumber, share float64) any {
+	var total int64
+	for _, number := range numbers {
+		total += number.rows
+	}
+	if total == 0 {
+		return nil
+	}
+	sorted := append([]weightedNumber(nil), numbers...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].value < sorted[j].value })
+	at := func(place int64) float64 {
+		for _, number := range sorted {
+			if place < number.rows {
+				return number.value
+			}
+			place -= number.rows
+		}
+		return sorted[len(sorted)-1].value
+	}
+	position := share * float64(total-1)
+	low := int64(math.Floor(position))
+	high := min(low+1, total-1)
+	return at(low) + (position-float64(low))*(at(high)-at(low))
 }
 
 // nonEmptySpans is nil when no span was asked for, so the result's JSON is unchanged.

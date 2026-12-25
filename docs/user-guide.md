@@ -698,7 +698,8 @@ starts it again.
   fields between Rows and Columns, add pivot filters (their suggested values
   come from the rows the pivot covers: the worksheet's filters and search and
   the pivot's filters on other columns), and use up to eight
-  values (Count, Count distinct, Sum, Average, Median, Min or Max), each with
+  values (Count, Count distinct, Sum, Average, Median, 25th, 75th or 90th
+  percentile, Min or Max), each with
   its own format and Show as setting (% of grand, row or column total).
   **+ Add value** adds the Sum of the next number field not yet used, amounts
   before percentages (a Count of rows when the table has no numbers); its ⚙
@@ -708,8 +709,11 @@ starts it again.
   ticking, dragging to Values or **+ Add value**, takes its place. A count you
   have changed (its name, format or Show as) stays.
   Count distinct counts the different values of any field, such as how many
-  restaurants sold in a region; Median is the middle value of a number field.
-  Snowflake works both out for every row, subtotal, total and grand total.
+  restaurants sold in a region; Median is the middle value of a number field,
+  and a percentile the value that share of rows is at or below (the 90th
+  percentile of pay: 90% of people are paid that or less), found between the
+  two nearest rows as PERCENTILE.INC does. Snowflake works them out for every
+  row, subtotal, total and grand total, which reads every value of the field.
 - **Lookup columns.** A calculated column can bring in a column of another table
   by an exact match on a key:
   `=LOOKUP([Region], "FINANCE.REF.REGIONS", "REGION_CODE", "MANAGER")`. The table is
