@@ -90,7 +90,7 @@ export function pivotExportDefinition(pivot, fileName, format = "csv", shown = n
 }
 
 // The charts an Excel file draws; the others (scatter, KPI, waterfall) stay on screen.
-const fileChartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut"]);
+export const fileChartTypes = new Set(["bar", "horizontal_bar", "stacked_bar", "line", "pie", "donut"]);
 
 // exportChart is the chart shown with the pivot as the file draws it: its
 // value by its column among those written (`positions`, by shown value).

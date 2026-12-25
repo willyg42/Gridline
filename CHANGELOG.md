@@ -379,6 +379,13 @@ tags.
 
 ### Fixed
 
+- The schedule form says what happens to the pivot's chart: "Its bar
+  chart, Sum of Net sales by Region, is drawn on a sheet of its own" for an
+  Excel file, that it is drawn only in an Excel file for another type, or
+  that a scatter, KPI or waterfall chart is not drawn. Opening Scheduled
+  exports puts focus on the schedule's Name, not on a schedule's Run now,
+  so a stray Enter no longer sends another file. The Connect form's
+  password, passphrase and access token fields match its other fields.
 - Align left, center and right tell assistive tools which one is on
   (pressed or not), as their highlight shows the eye. A pivot's size reads
   "6 pivot cells" (and "1 pivot cell") on the status bar, in the screen
