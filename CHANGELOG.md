@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- Keyboard focus is no longer dropped on the page when the control that
+  had it is redrawn or closed (Explore the demo data, Open worksheet, Apply
+  in the filter panel, a pivot field's buttons). It goes to the control's
+  replacement, the control of the same name in the same panel, the dialog
+  or picker on screen, or the grid, so the next key carries on from there.
 - A saved view keeps its hidden columns and hides them again when chosen.
   Before, a view kept only its sort, filters and search, so a column shown
   since stayed on screen under a view saved without it.

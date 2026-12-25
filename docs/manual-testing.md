@@ -1234,3 +1234,11 @@ the owner and should be run on every release.
 | 2026-12-20 | Full usability pass on the demo data: selection, editing, formulas, calculated columns, sort, filter, search, pivot, chart, navigation | Keyboard navigation keys, number rounding, new-column reveal, row-number width, Go to past the end, `#REF!` hint, filter default, chart without a pivot, search highlighting and cell-menu freeze were fixed afterwards. Open: Ctrl+End stops at the last loaded row by design. |
 | 2026-12-20 | Workbook pass: worksheets, save, reload, CSV export | Saved-file naming and a worksheet tab menu added afterwards. Not covered: opening a saved file, Excel, Parquet and full exports. |
 | 2026-12-20 | Real-data pass on the 5,000,000-row test table through the standing test connection: exact count, deep jump, sort order across sessions, pivot totals, filter, filtered CSV export | Counts, jumps, order and totals were all correct. A refused search left a blank grid with no visible reason (fixed: the grid now explains and offers "Try again"), and adding an identical filter repeated it (fixed). Open, in the backlog: Refresh returns to row 1, a sorted jump to row 2,500,000 takes about 16 s, the Go to box starts with text in it, and exports are named after the worksheet. Not covered: Excel, Parquet and JSON Lines exports, time travel, and the sign-in checks in section 7. |
+
+## Keyboard focus after a redraw
+
+- Reset the demo and use only the keyboard: Tab to Explore the demo data and
+  press Enter; focus is in the table picker (not on the page). Tab to Open
+  worksheet and press Enter: focus is on the grid. Open the filter panel,
+  set a filter and press Enter on Apply: focus is back on the grid, and an
+  arrow key moves the selection.
