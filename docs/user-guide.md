@@ -956,6 +956,10 @@ still shows its value. Axis labels take the decimals they need to differ
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
+**Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
+read its labels or show it in a meeting. Clicking a value there opens its rows
+as from the card; Escape or **Close** returns to the workbook.
+
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
 bounds as a line chart. In an Excel file it is drawn as an area chart.

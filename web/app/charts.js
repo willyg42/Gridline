@@ -13,6 +13,7 @@ import { actions } from "./actions.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { pivotActive, pivotMeasureLabel } from "./pivot-panel.js";
 import { renderChartBody } from "./chart-render.js";
+import { openEnlargedChart, refreshEnlargedChart, registerChartEnlargeEvents } from "./chart-enlarge.js";
 import { shownValueOrder } from "./pivot-grid.js";
 import { suggestedChart } from "./chart-table.js";
 import { dimensionLabel } from "./field-keys.js";
@@ -251,7 +252,15 @@ export function renderCharts() {
 		picture.textContent = "⤓";
 		picture.setAttribute("aria-label", `Copy or download ${title.textContent} as a picture`);
 		picture.setAttribute("aria-haspopup", "menu");
-		header.append(title, edit, picture, asTable, close);
+		const enlarge = document.createElement("button");
+		enlarge.type = "button";
+		enlarge.className = "chart-enlarge-button";
+		enlarge.textContent = "⤢";
+		enlarge.title = "Enlarge";
+		enlarge.setAttribute("aria-label", `Enlarge ${title.textContent}`);
+		enlarge.setAttribute("aria-haspopup", "dialog");
+		enlarge.addEventListener("click", () => openEnlargedChart(chart, matrix, title.textContent));
+		header.append(title, edit, picture, asTable, enlarge, close);
 		const body = document.createElement("div");
 		body.className = "chart-card-body";
 		renderChartBody(body, { ...chart, size }, matrix, title.textContent);
@@ -284,6 +293,10 @@ export function renderCharts() {
 	if (focusedChart && focusedControl) {
 		elements.chartCards.querySelector(`[data-chart-id="${CSS.escape(focusedChart)}"] .${CSS.escape(focusedControl)}`)?.focus({ preventScroll: true });
 	}
+	refreshEnlargedChart(charts, matrix, (chart) => {
+		const data = buildChartData(matrix, chart.config, { measureLabel: pivotMeasureLabel });
+		return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
+	});
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
@@ -519,6 +532,7 @@ function deleteEditingChart() {
 
 export function registerChartEvents() {
 	elements.chartButton.addEventListener("click", () => openChartDialog());
+	registerChartEnlargeEvents();
 	elements.chartForm.addEventListener("submit", saveChart);
 	elements.chartType.addEventListener("change", updateChartDialogOptions);
 	elements.chartMeasure.addEventListener("change", updateChartDialogOptions);

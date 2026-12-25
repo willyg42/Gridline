@@ -1329,3 +1329,9 @@ the owner and should be run on every release.
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
 2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
 3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
+
+## Enlarging a chart
+
+1. On a pivot with a chart, choose ⤢ on the chart's card. The chart fills the window over a dimmed workbook, with its title and **Close** focused.
+2. Press Escape: the dialog closes and focus is back on ⤢.
+3. Enlarge it again and click a bar: the value's rows open on a new sheet and the dialog closes. Delete that sheet.
