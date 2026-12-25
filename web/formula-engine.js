@@ -149,7 +149,24 @@
 		return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
 	}
 
-	function formatISODate(year, month, day) {
+	// weekNumber is a date's week of the year: type 1 counts weeks from Sunday and
+// type 2 from Monday, week 1 holding 1 January; type 21 is the ISO week, which
+// starts on Monday and is week 1 when it holds the year's first Thursday.
+function weekNumber(year, month, day, type) {
+	const stamp = Date.UTC(year, month - 1, day);
+	const sunday = new Date(stamp).getUTCDay();
+	if (type === 21) {
+		const thursday = new Date(stamp + (3 - ((sunday + 6) % 7)) * 86400000);
+		const start = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+		return Math.floor((thursday.getTime() - start) / 86400000 / 7) + 1;
+	}
+	const start = Date.UTC(year, 0, 1);
+	const offset = new Date(start).getUTCDay();
+	const shift = type === 2 ? (offset + 6) % 7 : offset;
+	return Math.floor(((stamp - start) / 86400000 + shift) / 7) + 1;
+}
+
+function formatISODate(year, month, day) {
 		return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 	}
 
@@ -586,6 +603,13 @@
 			const { year, month, day } = isoDate(args[0]);
 			const sunday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 			return type === 1 ? sunday + 1 : type === 2 ? ((sunday + 6) % 7) + 1 : (sunday + 6) % 7;
+		}
+		if (name === "WEEKNUM" || name === "ISOWEEKNUM") {
+			if (name === "ISOWEEKNUM" ? args.length !== 1 : args.length < 1 || args.length > 2) throw new Error("#FORMULA!");
+			const type = name === "ISOWEEKNUM" ? 21 : args.length === 2 ? toNumber(args[1]) : 1;
+			if (![1, 2, 21].includes(type)) throw new Error("#NUM!");
+			const { year, month, day } = isoDate(args[0]);
+			return weekNumber(year, month, day, type);
 		}
 		if (name === "DAYS") {
 			if (args.length !== 2) throw new Error("#FORMULA!");

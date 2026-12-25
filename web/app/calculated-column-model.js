@@ -50,7 +50,7 @@ export function calculatedColumnTexts(editing) {
 
 // The functions whose answer is a count or a position, a plain number whatever
 // the columns they read.
-const countingFormula = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|DATEDIF)\s*\(/i;
+const countingFormula = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM|DATEDIF)\s*\(/i;
 
 // inheritedCalculatedType is "currency" or "percent" when a formula's first
 // [column] is one and the formula does not count, as a spreadsheet formula

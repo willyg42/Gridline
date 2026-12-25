@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- **`WEEKNUM` and `ISOWEEKNUM`** in cells and calculated columns: the week
+  of the year counted from Sunday (type 1) or Monday (type 2), or the ISO
+  week (`ISOWEEKNUM`, or `WEEKNUM` type 21), worked out in Snowflake for a
+  calculated column.
 - **Keyboard worksheet tabs.** Ctrl+Page Down and Ctrl+Page Up (with Shift
   where the browser keeps them) open the next and previous worksheet, and the
   palette has Next and Previous worksheet. The tabs are a tab list for screen
@@ -401,6 +405,18 @@ tags.
 - A calculated cell whose row has a value typed over one of its inputs is
   marked with an amber edge, and its tooltip says it was worked out from
   Snowflake's value, not the typed one.
+- A pivot with one value heads its columns by their labels alone
+  ("Central", not "Central · Revenue" over every column); the value's name
+  stays on the total column and in each heading's tooltip.
+- Selecting a whole column makes its first cell the active cell, so the
+  formula bar shows row 1's value, not the last loaded row's; a whole row
+  starts at its first cell, and Ctrl+Space, Shift+Space and Ctrl+A keep the
+  cell that was active.
+- The fill handle no longer shows through the Filter and Columns panels,
+  the sticky headers or the loading veil.
+- A scheduled file's email gives each total in the value's own number
+  format, as the file's cell reads: a total shown in millions reads
+  "$3,027,305.6M", not "$3,027,305,575,672.00".
 - Drilling into a pivot value on a sheet already filtered to it (Region
   West, say) shows "Region Equals West" once on the detail sheet, not twice.
 - A pivot always has an active cell when the keyboard is on it: after an
