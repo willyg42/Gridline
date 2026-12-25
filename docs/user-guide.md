@@ -224,7 +224,8 @@ selection.
   leaves the filters aside and asks about the whole table. The question opens
   with Cancel focused, so a key pressed on after typing never agrees to the
   read. Cancel and it shows `#BLOCKED!` rather than a total of only the
-  loaded rows; type the formula in again to be asked again. Agreeing covers
+  loaded rows; **Ask again** beside the formula bar (or typing the formula in
+  again) asks once more. Agreeing covers
   that kind of read of that table until you close the browser tab (a reload
   keeps it), and the question says which: whole-column formulas, a selected
   column (its statistics, Total all rows and the selection's summary), colour
@@ -1197,7 +1198,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   scheduled yet. The same row limit as **Export all rows** applies.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20),
-  or change them later with **Email…** on the schedule (empty stops it). Set up
+  or change them later with **Email…** on the schedule (empty stops it). On
+  leaving the field, any that are not addresses are named in red under it,
+  all at once, until they are fixed. Set up
   the mail server once with **Email settings…**: its name, STARTTLS (port 587)
   or TLS (port 465), the address files are sent from, and the user name and
   password if it needs them; **Send test email** checks them. The password is

@@ -66,12 +66,21 @@ export function parseRecipients(text) {
 	return [...new Set(String(text || "").split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean))];
 }
 
+// addressesProblem is what is wrong with the typed addresses themselves,
+// naming every one that is not an address, so all can be fixed at once.
+export function addressesProblem(list) {
+	const bad = list.filter((address) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address));
+	if (bad.length === 1) return `${bad[0]} is not an email address.`;
+	if (bad.length) return `${bad.slice(0, -1).join(", ")} and ${bad.at(-1)} are not email addresses.`;
+	if (list.length > 20) return `A schedule can email at most 20 people; this names ${list.length}.`;
+	return "";
+}
+
 // recipientsProblem is what is wrong with typed addresses, before they are sent.
 export function recipientsProblem(list, mailConfigured) {
 	if (!list.length) return "";
-	const bad = list.find((address) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address));
-	if (bad) return `${bad} is not an email address.`;
-	if (list.length > 20) return "A schedule can email at most 20 people.";
+	const problem = addressesProblem(list);
+	if (problem) return problem;
 	if (!mailConfigured) return "Set up email first: choose Email settings below.";
 	return "";
 }

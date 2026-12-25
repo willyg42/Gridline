@@ -296,7 +296,8 @@ happen. Anything else is a finding.
   asks **Read the matching rows?**, and after **Count** names the matching
   rows, such as 208 million of 1.2 billion; a Pivot on the demo table says
   Update reads about 1.2 billion rows); Cancel shows `#BLOCKED!`, and typing it in again asks
-  again. In a fresh tab, Insert › Pivot, Region in Rows, Apply: it asks
+  again. On a `#BLOCKED!` cell the note beside the formula bar has **Ask again**:
+  Continue fills the cell and the note goes, with no #BUSY! left behind. In a fresh tab, Insert › Pivot, Region in Rows, Apply: it asks
   **Read the whole table?** ("Building a pivot reads about 1.2 billion rows",
   "Continue covers pivots, and changes to them, on this table"). Cancel builds
   nothing and the panel stays open; Apply again and Continue builds it, and
@@ -747,6 +748,10 @@ happen. Anything else is a finding.
   message's text has "Grand total" with a line for each value, as the pivot's
   grand total row reads. Change the
   people with **Email…** (Enter saves, Escape cancels). Stop the mail server
+  message with the file attached, and the row says "Emailed to …". Change the
+  people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,
+  ben; cy@` in **Email to** and press Tab: the field turns red and "ben and cy@
+  are not email addresses." shows under it; fixing both restores the hint. Stop the mail server
   and run again: the file is written and the row says "Not emailed: the mail
   server could not be reached". **Remove** clears the settings and the stored
   password. A server on another computer with security None is refused.

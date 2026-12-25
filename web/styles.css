@@ -840,7 +840,10 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid td.ref-highlight { box-shadow: inset 0 0 0 2px var(--ref); }
 /* An error cell has a small corner mark; the formula bar explains it when the cell is selected. */
 .data-grid td.error-value { background-image: linear-gradient(135deg, var(--negative) 0 5px, transparent 5px); background-repeat: no-repeat; }
-.formula-error { max-width: min(420px, 40vw); margin: 0 var(--space-2); padding: var(--space-half) var(--space-2); overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--negative) 12%, transparent); color: var(--negative); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.formula-error { display: flex; align-items: center; gap: var(--space-2); max-width: min(480px, 44vw); margin: 0 var(--space-2); padding: var(--space-half) var(--space-2); overflow: hidden; border-radius: 10px; background: color-mix(in srgb, var(--negative) 12%, transparent); color: var(--negative); font-size: 11px; white-space: nowrap; }
+.formula-error[hidden] { display: none; }
+.formula-error > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.formula-error-action { flex: none; padding: 0 var(--space-2); border: 1px solid currentColor; border-radius: 8px; background: var(--surface); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .formula-assistant { z-index: 30; overflow: hidden; border: 1px solid var(--grey-85); border-radius: 9px; background: var(--surface); color: var(--blue-27); box-shadow: 0 14px 38px var(--shadow); font-family: "DM Sans", sans-serif; }
 .cell-formula-assistant { position: absolute; top: 36px; left: 171px; width: min(540px, calc(100% - 180px)); }
 .formula-assistant-list { max-height: 230px; overflow: auto; padding: var(--space-1); }
@@ -1477,6 +1480,8 @@ body.blank-sheet .views-menu { display: none; }
 .schedule-when { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .schedule-when label { flex: 1 1 120px; }
 .schedule-form p.schedule-what[hidden], .schedule-form label[hidden] { display: none; }
+.schedule-form .schedule-what.schedule-problem { color: var(--red-40); font-weight: 600; }
+.schedule-form input[aria-invalid="true"], .schedule-email-edit[aria-invalid="true"] { border-color: var(--red-40); }
 .server-workbook-list .schedule-email-edit { width: 100%; height: 28px; margin-top: var(--space-1); padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; }
 .server-workbook-list .row-action.primary-action { border-color: var(--blue-47); }
 .mail-settings-dialog { width: min(560px, calc(100vw - 32px)); }
