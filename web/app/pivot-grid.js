@@ -684,10 +684,11 @@ export function renderPivotGrid() {
 			blank.className = "pivot-field-label";
 			otherRow.append(blank);
 		}
-		const otherCell = (measure, value, totals) => {
+		const otherCell = (measure, value, totals, total = false) => {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("td");
-			cell.className = "pivot-value pivot-other-value";
+			// Its total column is styled and read like every row's.
+			cell.className = `pivot-value pivot-other-value${total ? " pivot-total-cell" : ""}`;
 			if (value === undefined) {
 				cell.textContent = "—";
 				cell.title = addsUp(measure) ? "No total to work it out from" : "Only a sum or a count can be added up for Other";
@@ -698,7 +699,7 @@ export function renderPivotGrid() {
 		for (const column of valueColumns) {
 			for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.byColumn.get(column.key)?.[matrix.aggregateKey(measure)], { grand, row: other.total, column: matrix.columnTotals.get(column.key) }));
 		}
-		if (showTotalColumn) for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }));
+		if (showTotalColumn) for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }, true));
 		fragment.append(otherRow);
 	}
 	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header, visibleIndex, matrix);
