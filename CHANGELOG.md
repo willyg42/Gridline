@@ -388,6 +388,12 @@ tags.
 
 ### Fixed
 
+- A button that can't act now looks it, faded with its reason as the
+  tooltip. Copy SQL, for one, looked ready when no SQL had run.
+- A few rows of a billion read "<0.1% of table", never "0% of table".
+- A pack email says "1 row in all", not "1 rows".
+- The calculated column dialog's examples start "e.g." and, like every
+  placeholder, are slanted, so they are not taken for filled-in values.
 - A scheduled Excel file names its data sheet after the schedule when the
   worksheet tab still has the name the app gave it ("Pivot (2)",
   "Worksheet 3"). A tab you renamed keeps its name in the file.

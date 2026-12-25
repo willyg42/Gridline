@@ -654,9 +654,9 @@
         <span class="calculated-column-icon">fx</span>
         <div><h2 id="calculatedColumnDialogTitle">Add calculated column</h2><p>Apply one structured formula to every row in this connected table.</p></div>
       </div>
-      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="Average ticket"></label>
+      <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="e.g. Average ticket"></label>
 	  <div class="calculated-formula-field">
-		<label>Formula<input id="calculatedColumnFormula" required autocomplete="off" spellcheck="false" placeholder="=[NET_SALES] / [TRANSACTIONS]"></label>
+		<label>Formula<input id="calculatedColumnFormula" required autocomplete="off" spellcheck="false" placeholder="e.g. =[NET_SALES] / [TRANSACTIONS]"></label>
 		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
 	  </div>
       <div class="calculated-column-help">Type = for functions or [ for searchable source columns. These formulas execute in Snowflake across the full dataset.</div>
