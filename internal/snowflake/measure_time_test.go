@@ -59,7 +59,7 @@ func TestPivotLastDateSumPicksEachGroupingSetsOwnLatestDate(t *testing.T) {
 	if plan.MeasureColumns[0].Label != "Sum of Net sales (last date) where Net sales is greater than 5" && !strings.Contains(plan.MeasureColumns[0].Label, "(last date)") {
 		t.Fatalf("label = %q", plan.MeasureColumns[0].Label)
 	}
-	if plan.MeasureColumns[2].Label != "Net sales per Transactions" || plan.MeasureColumns[2].Type != "number" {
+	if plan.MeasureColumns[2].Label != "Net sales per Transactions" || plan.MeasureColumns[2].Type != "currency" {
 		t.Fatalf("ratio column = %#v", plan.MeasureColumns[2])
 	}
 }

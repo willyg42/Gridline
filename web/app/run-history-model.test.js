@@ -126,3 +126,9 @@ test("a deleted schedule's runs are listed by its name", async () => {
 	assert.equal(runs[0].name, "Monday pack (deleted)");
 	assert.equal(runs[0].queryId, "q1");
 });
+
+test("one row is one row", () => {
+	const at = new Date(2026, 11, 25, 7, 0).toISOString();
+	assert.ok(runFacts({ kind: "view", at, rows: 1 }).includes("1 row"));
+	assert.ok(runFacts({ kind: "view", at, rows: 2 }).includes("2 rows"));
+});

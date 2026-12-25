@@ -263,7 +263,7 @@ func partialPeriodsText(periods model.WholePeriods) string {
 			continue
 		}
 		if period.First > period.Last {
-			parts = append(parts, fmt.Sprintf("every %s (the data covers %s to %s, no whole %s)", period.Period, period.DataFirst, period.DataLast, period.Period))
+			parts = append(parts, fmt.Sprintf("all %ss (the data covers %s to %s, so no %s is whole)", period.Period, period.DataFirst, period.DataLast, period.Period))
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%ss before %s or after %s", period.Period, period.First, period.Last))
