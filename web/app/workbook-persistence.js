@@ -6,7 +6,7 @@ import { showToast } from "./toast.js";
 import { pivotFiltersForRequest } from "./pivot-draft.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { uniqueRowsChange } from "./unique-rows-model.js";
-import { drillDetailFilters, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
+import { drillDetailFilters, withoutRepeats, drillDetailName, nextWorksheetNumber, uniqueWorksheetName } from "./worksheet-names.js";
 import { saveWorksheetTable, switchWorksheet } from "./worksheets.js";
 import { noteBrowserStore, scheduleAutosave } from "./workbook-autosave.js";
 
@@ -54,7 +54,7 @@ export function drillThroughPath(path, options = {}) {
 			thenBy: structuredClone(state.thenBy),
 			search: state.search,
 			searchColumns: [...state.searchColumns],
-			filters: [...structuredClone(state.filters), ...pivotFiltersForRequest(state.pivot?.filters), ...detailFilters],
+			filters: withoutRepeats([...structuredClone(state.filters), ...pivotFiltersForRequest(state.pivot?.filters), ...detailFilters]),
 			pageSize: state.pageSize,
 		},
 		calculatedColumns: state.calculatedColumns,
