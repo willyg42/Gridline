@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockHtml, blockOf, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ blockHtml, blockOf, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -79,4 +79,15 @@ test("a pivot cell is named as if the pivot sat at A1, its headings first", () =
 	assert.equal(pivotCellReference({ row: 0, column: 0 }, 2), "A3", "two heading rows");
 	assert.equal(pivotCellReference({ row: 9, column: 26 }), "AA11");
 	assert.equal(pivotCellReference(null), "");
+});
+
+test("mixed picked values are summed in the active cell's format, else the first number's", () => {
+	const currency = JSON.stringify(["currency", null]);
+	const plain = JSON.stringify(["number", { decimals: 2 }]);
+	const picked = [{ number: 503214900000, format: currency }, { number: 14.6, format: plain }];
+	assert.deepEqual(summaryFormat(picked, plain), { type: "number", cellFormat: { decimals: 2 } }, "the active cell's");
+	assert.deepEqual(summaryFormat(picked, ""), { type: "currency", cellFormat: null }, "a label active: the first number's");
+	assert.deepEqual(summaryFormat(picked, JSON.stringify(["percent", null])), { type: "currency", cellFormat: null }, "an active format none of the numbers has is not used");
+	assert.deepEqual(summaryFormat([{ number: 1, format: currency }, { number: 2, format: currency }], plain), { type: "currency", cellFormat: null }, "a shared format wins");
+	assert.equal(summaryFormat([{ number: 1, format: undefined }, { number: 2, format: undefined }]), null);
 });

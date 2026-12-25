@@ -78,10 +78,22 @@ export function sharedFormat(values) {
 	}
 }
 
+// summaryFormat is how the status bar shows the sums: the one way every
+// picked number is shown or, when they differ (sales beside a ratio), the
+// active cell's way, as a spreadsheet's status bar does, else the first
+// number's. Null leaves the summary's own plain numbers.
+export function summaryFormat(values, activeFormat = "") {
+	const shared = sharedFormat(values);
+	if (shared) return shared;
+	const numbers = values.filter((value) => Number.isFinite(value.number));
+	const format = numbers.some((value) => value.format === activeFormat) && activeFormat ? activeFormat : numbers[0]?.format;
+	return format ? sharedFormat([{ number: 0, format }]) : null;
+}
+
 // shownLike formats a sum the way the picked cells show numbers, as in a
 // sheet's status bar; plain automatic numbers keep the summary's decimals.
-function shownLike(values) {
-	const shared = sharedFormat(values);
+function shownLike(values, activeFormat) {
+	const shared = summaryFormat(values, activeFormat);
 	if (!shared || (!shared.cellFormat && shared.type === "number")) return formatSummaryNumber;
 	return (value) => {
 		const scratch = document.createElement("span");
@@ -194,7 +206,7 @@ export function renderPivotSelection() {
 	elements.formula.value = formulaBarText(active);
 	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, elements.head?.querySelectorAll?.("tr").length || 1);
 	active?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values)).join("  ·  ");
+	elements.selectionSummary.textContent = summaryParts(values, undefined, shownLike(values, active?.dataset?.format)).join("  ·  ");
 	renderPivotFormatting();
 }
 

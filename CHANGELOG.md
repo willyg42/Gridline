@@ -388,6 +388,10 @@ tags.
 
 ### Fixed
 
+- The status bar no longer shows the last worksheet's Sum on a new or
+  switched-to sheet before it draws its own selection. Picked pivot values
+  shown in different ways (sales beside a ratio) are summed in the active
+  cell's format, as a spreadsheet's status bar does.
 - In the demo, a calculated column with LOOKUP no longer says the demo has
   only one table, since SALES_TARGETS is there too. It says LOOKUP from
   another table runs once you connect to Snowflake, and suggests XLOOKUP
