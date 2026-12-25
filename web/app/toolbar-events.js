@@ -176,8 +176,11 @@ export function onFormulaFocus() {
 }
 
 export function onFormulaKeydown(event) {
-	if (handleFormulaAssistantKey(event, elements.formula)) return;
+	// Where a reference can go (after =, an operator, ( or a comma) there is no
+	// word for a suggestion to finish, so the arrows point at cells, as in a
+	// spreadsheet; after a partial name (=SU) they move through the suggestions.
 	if (pointWithArrow(event)) return;
+	if (handleFormulaAssistantKey(event, elements.formula)) return;
 	// F4 steps the reference at the caret through A1, $A$1, A$1 and $A1.
 	if (event.key === "F4" && !event.ctrlKey && !event.metaKey && !event.altKey) {
 		event.preventDefault();
