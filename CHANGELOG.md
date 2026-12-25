@@ -441,6 +441,8 @@ tags.
 
 ### Fixed
 
+- A range of cells stays selected after a sort or filter when both corners are still on the first page, as one cell already did.
+- No text in the app is smaller than 11 px: about a hundred labels, hints, tags and status lines that were 8 to 10 px are larger, and the toolbar still fits one row at 1400 px.
 - A line chart draws the step to or from a partial period (a month the data covers only in part) dashed, with a hollow point, so a short month does not look like a fall.
 - The status bar's pivot cell count is the value cells drawn: an Other row counts, and a second value doubles it.
 - In the Pivot panel, *Show the rest as Other* is a normal checkbox beside its words, the ranking settings are readable (11 px, not 8 px), and a row field's Top 10 reads *+ Top 10* until it is on. Choosing it opens Row ranking and filter and says what it kept.

@@ -180,3 +180,13 @@ test("a sort or filter leaves the active cell in its column and row", async () =
 	assert.equal(keptCell({ column: "status", row: 5 }, page), null, "a column no longer shown");
 	assert.equal(keptCell({ column: "region", row: 1 }, { columns: page.columns, rows: [] }), null);
 });
+
+test("a range stays selected after a sort when both corners are on the page", async () => {
+	const { keptRange } = await import("./paging.js");
+	const page = { columns: [{ key: "region" }, { key: "net_sales" }], rows: Array.from({ length: 20 }, () => ({})) };
+	assert.deepEqual(keptRange({ column: "net_sales", row: 5, anchor: { column: "net_sales", row: 1 } }, page), { mode: "cells", anchorRow: 0, anchorColumn: 1, focusRow: 4, focusColumn: 1 });
+	assert.equal(keptRange({ column: "net_sales", row: 5 }, page), null, "one cell is kept by keptCell");
+	assert.equal(keptRange({ column: "net_sales", row: 5, anchor: { column: "gone", row: 1 } }, page), null);
+	assert.equal(keptRange({ column: "net_sales", row: 5, anchor: { column: "region", row: 900 } }, page), null, "a corner past the page");
+	assert.equal(keptRange({ column: "net_sales", row: 900, anchor: { column: "region", row: 1 } }, page), null, "the active cell past the page");
+});

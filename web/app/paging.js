@@ -126,3 +126,15 @@ export function keptCell(place, page) {
 	const row = Number(place.row) - 1;
 	return { row: row >= 0 && row < page.rows.length ? row : 0, column };
 }
+
+// keptRange is the cell range a sort or filter leaves selected: the same
+// rows and columns, by row number and column key, when its far corner
+// (`place.anchor`) is still on the page with the active cell. null otherwise.
+export function keptRange(place, page) {
+	const focus = keptCell(place, page);
+	if (!focus || !place?.anchor) return null;
+	const anchorColumn = (page.columns || []).findIndex((each) => each.key === place.anchor.column);
+	const anchorRow = Number(place.anchor.row) - 1;
+	if (anchorColumn < 0 || anchorRow < 0 || anchorRow >= page.rows.length || Number(place.row) - 1 !== focus.row) return null;
+	return { mode: "cells", anchorRow, anchorColumn, focusRow: focus.row, focusColumn: focus.column };
+}
