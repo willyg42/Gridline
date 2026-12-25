@@ -330,8 +330,32 @@ func binary(operator string, left, right evaluator) evaluator {
 		}
 	}
 	return func(row map[string]any) any {
-		a, okA := asNumber(left(row))
-		b, okB := asNumber(right(row))
+		leftValue, rightValue := left(row), right(row)
+		// A date moves by whole days, and two dates are days apart, as in
+		// Snowflake and a spreadsheet: [Business date] + 7, a date minus its
+		// weekday, [Shipped] - [Ordered].
+		if operator == "+" || operator == "-" {
+			if date, ok := asDate(leftValue); ok {
+				if other, ok := asDate(rightValue); ok && operator == "-" {
+					return math.Round(date.Sub(other).Hours() / 24)
+				}
+				if days, ok := asNumber(rightValue); ok {
+					if operator == "-" {
+						days = -days
+					}
+					return date.AddDate(0, 0, int(math.Floor(days)))
+				}
+				return nil
+			}
+			if date, ok := asDate(rightValue); ok && operator == "+" {
+				if days, ok := asNumber(leftValue); ok {
+					return date.AddDate(0, 0, int(math.Floor(days)))
+				}
+				return nil
+			}
+		}
+		a, okA := asNumber(leftValue)
+		b, okB := asNumber(rightValue)
 		if !okA || !okB {
 			return nil
 		}
