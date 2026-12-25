@@ -84,8 +84,9 @@ export function exportedChart() {
 	if (!chart) return null;
 	const config = resolveMeasures(chart.config, state.pivot?.measures);
 	const type = config?.type || "bar";
-	// Values also plotted as lines over the bars (a combo chart).
-	const lines = type === "bar" && config?.alsoAs === "line" ? config.alsoMeasures || [] : [];
+	// Values also plotted as lines: over the bars (a combo chart), or beside
+	// the first value's lines on a line chart.
+	const lines = (type === "bar" && config?.alsoAs === "line") || type === "line" ? config?.alsoMeasures || [] : [];
 	return {
 		type,
 		// The title the card shows: its own, or "<values> by <row fields>".

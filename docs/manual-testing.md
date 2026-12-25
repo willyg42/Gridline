@@ -750,7 +750,11 @@ happen. Anything else is a finding.
   with two addresses in **Email to** and click **Run now**: both receive one
   message with the file attached, and the row says "Emailed to …". The
   message's text has "Grand total" with a line for each value, as the pivot's
-  grand total row reads. Change the
+  grand total row reads. A pivot of Region by Business date (month) gives
+  "Sep 2026, the latest complete period" first and "Grand total, Oct 2025 –
+  Oct 2026 (only part of …)"; a pack names each sheet's blocks
+  ("Attainment · Grand total …"). Typing `dm south@example.com` in **Email
+  to** names it whole as not an address. Change the
   people with **Email…** (Enter saves, Escape cancels). Stop the mail server
   message with the file attached, and the row says "Emailed to …". Change the
   people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,

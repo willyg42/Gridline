@@ -130,7 +130,16 @@ function entryFor(run, current) {
 	name.textContent = describeRun(run, labelFor, columnFor);
 	const facts = document.createElement("span");
 	facts.className = "run-history-facts";
-	facts.textContent = runFacts(run, creditsText).join(" · ");
+	const listed = runFacts(run, creditsText);
+	// A file not emailed reads in red, as on its schedule.
+	const notEmailed = run.kind === "scheduled" && String(run.emailed || "").startsWith("Not emailed") && listed.at(-1) === run.emailed;
+	facts.textContent = (notEmailed ? listed.slice(0, -1) : listed).join(" · ");
+	if (notEmailed) {
+		const problem = document.createElement("span");
+		problem.className = "run-history-problem";
+		problem.textContent = run.emailed;
+		facts.append(...(listed.length > 1 ? [" · "] : []), problem);
+	}
 	const tools = document.createElement("div");
 	tools.className = "run-history-tools";
 	const elsewhere = run.tableId !== undefined && run.tableId !== tableId();

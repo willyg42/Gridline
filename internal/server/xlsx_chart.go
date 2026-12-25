@@ -100,7 +100,8 @@ func (sink *xlsxSink) collectGroupedChart(row []any) {
 	excelRow := sink.headerRows + int(sink.rows)
 	at := len(rows.blocks) - 1
 	if at < 0 || rows.blocks[at].name != row[0] {
-		if len(rows.blocks) == maximumChartSeries {
+		// Each group draws a line of every value, within the series a chart holds.
+		if len(rows.blocks) == max(1, maximumChartSeries/len(chart.Series)) {
 			rows.cut = true
 			return
 		}
@@ -117,14 +118,16 @@ func (sink *xlsxSink) collectGroupedChart(row []any) {
 		rows.broken = true
 		return
 	}
-	var value any
-	if column := chart.Series[0].Column; column < len(row) {
-		value = row[column]
+	values := make([]any, len(chart.Series))
+	for index, series := range chart.Series {
+		if series.Column < len(row) {
+			values[index] = row[series.Column]
+		}
 	}
 	block.last = excelRow
 	block.labels = append(block.labels, row[chart.Category])
-	block.values = append(block.values, []any{value})
-	rows.values = append(rows.values, []any{value})
+	block.values = append(block.values, values)
+	rows.values = append(rows.values, values)
 	if at == 0 {
 		rows.labels = append(rows.labels, row[chart.Category])
 	}
@@ -217,15 +220,26 @@ func (sink *xlsxSink) chartXML() string {
 		out.WriteString(`<c:barChart><c:barDir val="` + direction + `"/><c:grouping val="` + grouping + `"/><c:varyColors val="0"/>`)
 	}
 	lines := chart.Target != nil
+	if chart.Grouped {
+		// A series for each group and value, named for them, over its own rows.
+		at := 0
+		for _, block := range sink.chartRows.blocks {
+			for valueAt, series := range chart.Series {
+				name := csvValue(block.name)
+				if len(chart.Series) > 1 {
+					name += " · " + series.Name
+				}
+				sink.writeSeries(&out, at, model.ExportChartSeries{Name: name, Column: series.Column}, chart.Type == "line", block, valueAt)
+				at++
+			}
+		}
+	}
 	for index, series := range chart.Series {
 		if chart.Grouped {
-			// A series for each group, named for it, over its own rows.
-			for at, block := range sink.chartRows.blocks {
-				sink.writeSeries(&out, at, model.ExportChartSeries{Name: csvValue(block.name), Column: series.Column}, chart.Type == "line", block, 0)
-			}
 			break
 		}
-		if series.Line {
+		// A line chart's other values are lines like its own.
+		if series.Line && chart.Type != "line" {
 			lines = true
 			continue
 		}
@@ -335,7 +349,7 @@ func (sink *xlsxSink) writeTarget(out *strings.Builder) {
 	}
 	index := len(chart.Series)
 	if chart.Grouped {
-		index = len(sink.chartRows.blocks)
+		index = len(sink.chartRows.blocks) * len(chart.Series)
 	}
 	name := "Target " + targetText(*chart.Target, sink.columns[chart.Series[0].Column])
 	fmt.Fprintf(out, `<c:ser><c:idx val="%d"/><c:order val="%d"/><c:tx><c:v>%s</c:v></c:tx>`, index, index, xmlText(name))

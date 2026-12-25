@@ -434,9 +434,9 @@ type scheduleRun struct {
 	Rows    int64
 	QueryID string
 	Emailed string
-	// Headline is a laid-out pivot's grand totals, for the message's text;
-	// not kept in the run log.
-	Headline []model.ExportHeadline
+	// Headlines are the laid-out pivots written, whose grand totals and
+	// latest period go in the message's text; not kept in the run log.
+	Headlines []sheetHeadline
 }
 
 // scheduleRunRecord is one run in a schedule's run log.
@@ -673,16 +673,16 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
 	keep = true
-	var headline []model.ExportHeadline
+	var headlines []sheetHeadline
 	if laid, ok := stream.(*model.SliceExportStream); ok {
-		headline = laid.Headline
+		headlines = []sheetHeadline{{laid: laid}}
 	}
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
 		// sooner (the demo writes at most a few thousand).
 		return scheduleRun{Outcome: fmt.Sprintf("Written, cut short at the row limit (%s rows)", groupDigits(rows)), File: name, Rows: rows, QueryID: stream.QueryID()}
 	}
-	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID(), Headline: headline}
+	return scheduleRun{Outcome: "Written", File: name, Rows: rows, QueryID: stream.QueryID(), Headlines: headlines}
 }
 
 // writeScheduledPack writes an Excel pack: each export streamed into its own
@@ -736,6 +736,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	record := exportHeaderLines("scheduled export: "+schedule.Name, version, format, started)
 	var total int64
 	var queries, short []string
+	var headlines []sheetHeadline
 	for index, request := range requests {
 		// Timed from before its queries: a laid-out pivot reads all it needs
 		// while opening.
@@ -755,6 +756,9 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		if id := stream.QueryID(); id != "" {
 			queries = append(queries, id)
 		}
+		if laid, ok := stream.(*model.SliceExportStream); ok {
+			headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid})
+		}
 		record = append(record, [2]string{"Sheet", names[index]})
 		record = append(record, finishRecord(append(exportSourceLines(ticket), notes...), stream, rows, ticket.Compute, sheetStarted)...)
 		stream.Close()
@@ -770,7 +774,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 	if closeErr := temp.Close(); err == nil {
 		err = closeErr
 	}
-	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", ")}
+	run := scheduleRun{Rows: total, QueryID: strings.Join(queries, ", "), Headlines: headlines}
 	if err != nil {
 		app.logger.Error("scheduled pack could not be finished", "schedule", schedule.ID, "error", err)
 		run.Outcome = "Failed: the file could not be written"

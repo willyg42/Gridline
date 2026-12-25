@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -83,7 +83,12 @@ test("typed recipients split as a mail program splits them, each once", () => {
 	assert.equal(recipientsProblem(["ana@example.com", "ben"], true), "ben is not an email address.");
 	assert.match(recipientsProblem(["ana@example.com"], false), /Email settings/);
 	assert.equal(recipientsProblem(Array.from({ length: 21 }, (_, i) => `p${i}@example.com`), true), "A schedule can email at most 20 people; this names 21.");
-	assert.equal(recipientsProblem(["ben", "ana@example.com", "cy@", "dee@example"], true), "ben, cy@ and dee@example are not email addresses.", "every bad address is named at once");
+	assert.equal(recipientsProblem(["ben", "ana@example.com", "cy@", "dee@exa mple.com"], true), "ben, cy@ and dee@exa mple.com are not email addresses.", "every bad address is named at once");
+	assert.deepEqual(parseRecipients("dm south@example.com; ana@example.com,\nben@example.com"), ["dm south@example.com", "ana@example.com", "ben@example.com"], "a space typo stays one entry");
+	assert.equal(recipientsProblem(parseRecipients("dm south@example.com"), true), "dm south@example.com is not an email address.");
+	// As the server checks them: no envelope parameters, brackets or quotes.
+	for (const bad of ['"x NOTIFY=NEVER"@example.com', "x@example.com>", "a..b@example.com", "a@b@example.com", "ana@-example.com", "zoë@example.com"]) assert.equal(isAddress(bad), false, bad);
+	for (const good of ["ana+tag@example.com", "o'brien@example.com", "Ana Silva <ana@example.com>", "ops@relay"]) assert.equal(isAddress(good), true, good);
 });
 
 test("a schedule's row names whom it emails, and its last run whether it did", () => {

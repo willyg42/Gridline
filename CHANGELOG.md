@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- A scheduled pivot's email gives the latest complete period's totals first
+  when months run across it, names the run of periods its grand total
+  covers and any it holds only part of, and in a pack gives each pivot
+  sheet's totals under the sheet's name.
 - An Excel file's chart of a pivot with two row fields, such as Region then
   Month, as a line chart: a line for each region across its months, as on
   screen, instead of no chart.
@@ -349,6 +353,19 @@ tags.
 
 ### Fixed
 
+- An Excel file's chart draws at most 8 series, as the chart on screen does,
+  so both show the same latest months.
+- A line chart's **Also plot** values are drawn in its Excel file (a line of
+  each for every region of a Region then Month pivot) instead of left out.
+- A chart of months a pivot sorts by a value keeps its first, not "the
+  latest", which that order has no end for.
+- **Email to** separates addresses only by commas, semicolons and new lines,
+  so `dm south@example.com` is named as one mistyped address instead of
+  sending to south@example.com; addresses are checked as the server checks
+  them, angle brackets and quotes included.
+- "Not emailed" reads in red in Query history, as on the schedule.
+- Provenance says a file chart's bars run in the sheet's row order, not
+  largest first as on screen, without seeming to contradict its sort.
 - Email addresses that are not addresses are named under **Email to** (and
   on a schedule's **Email…**) when the field is left, all at once, instead of
   one at a time after clicking Schedule.

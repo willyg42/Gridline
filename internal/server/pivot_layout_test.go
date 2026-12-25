@@ -291,7 +291,7 @@ func TestAComboChartKeepsItsLinesAndTarget(t *testing.T) {
 		t.Fatalf("Sales as bars, Target as a line, and the target: %+v", laid.Chart)
 	}
 	notes := chartNotes(ticket, laid)
-	if len(notes) != 1 || !strings.Contains(notes[0][1], "with Target as a line, and a dashed target line at $4, beside the pivot") || !strings.Contains(notes[0][1], "largest first on screen") {
+	if len(notes) != 1 || !strings.Contains(notes[0][1], "with Target as a line, and a dashed target line at $4, beside the pivot") || !strings.Contains(notes[0][1], "not largest first as the chart on screen shows them") {
 		t.Errorf("the record names the lines, the target and the order: %v", notes)
 	}
 	// A horizontal bar chart in a file cannot draw the target: the record says so.
@@ -337,10 +337,10 @@ func TestAFileChartOfManyMonthsKeepsTheLatest(t *testing.T) {
 		return nil
 	}, 1)
 	if laid.Chart == nil || len(laid.Chart.Series) != maximumChartSeries {
-		t.Fatalf("12 months drawn: %+v", laid.Chart)
+		t.Fatalf("8 months drawn, as on screen: %+v", laid.Chart)
 	}
-	if first, last := laid.Chart.Series[0].Name, laid.Chart.Series[len(laid.Chart.Series)-1].Name; first != "Mar 2025" || last != "Feb 2026" {
-		t.Errorf("the latest 12 months, Mar 2025 to Feb 2026: %s to %s", first, last)
+	if first, last := laid.Chart.Series[0].Name, laid.Chart.Series[len(laid.Chart.Series)-1].Name; first != "Jul 2025" || last != "Feb 2026" {
+		t.Errorf("the latest 8 months, Jul 2025 to Feb 2026: %s to %s", first, last)
 	}
 }
 
@@ -383,5 +383,36 @@ func TestAHeadlineValueReadsAsItsColumn(t *testing.T) {
 	}
 	if got := headlineName(model.ExportColumn{Header: "Total · Sum of Net sales"}); got != "Sum of Net sales" {
 		t.Errorf("a grand total column's value is named for the value: %s", got)
+	}
+}
+
+func TestAPivotAcrossMonthsHeadlinesTheLatestMonthAndNamesItsRun(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"West", "2026-08-01", 5.0}, {"West", "2026-09-01", 7.0}}}
+	byMonth := &pivotLines{columns: columns[1:], lines: [][]any{{"2026-08-01", 5.0}, {"2026-09-01", 7.0}}}
+	rows := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2]}, lines: [][]any{{"West", 12.0}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{12.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}}
+	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		switch {
+		case depth == 1 && columns:
+			return leaf
+		case depth == 0 && columns:
+			return byMonth
+		case depth == 1:
+			return rows
+		}
+		return grand
+	}, 1)
+	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n"
+	if got := headlineText(laid, ""); got != want {
+		t.Errorf("the latest month first, then the run's total:\n got %q\nwant %q", got, want)
+	}
+	if got := headlineText(laid, "Attainment"); !strings.Contains(got, "\nAttainment · Sep 2026, the latest complete period\n") || !strings.Contains(got, "\nAttainment · Grand total, Aug 2026 – Sep 2026\n") {
+		t.Errorf("a pack's sheet names its blocks: %q", got)
+	}
+	laid.Partial = []string{"Oct 2026"}
+	if got := headlineText(laid, ""); !strings.Contains(got, "Grand total, Aug 2026 – Sep 2026 (only part of Oct 2026)") {
+		t.Errorf("a total with a partial month says so: %q", got)
 	}
 }
