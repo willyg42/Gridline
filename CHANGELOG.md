@@ -376,6 +376,11 @@ tags.
   beside its target. A filter on this table's own value no longer brings
   back a compared table's rows with no actuals, and a percentage threshold
   is typed in percent.
+- Snowflake errors a person can act on say what to do instead of "Snowflake
+  request failed": a warehouse stopped by its credit quota (and that no more
+  is being charged), a query over its time limit, no warehouse chosen, an
+  expired sign-in, and a table or warehouse that does not exist or the role
+  may not use. Scheduled runs that fail for these reasons say so too.
 - A pivot value shown as a difference or % difference from the previous
   column is written that way in a scheduled or exported Excel file, with its
   F or U, and the email's summary reads it. Before, the file had the plain

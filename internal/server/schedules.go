@@ -675,6 +675,9 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 	}
 	if err != nil {
 		app.logger.Error("scheduled export could not start", "schedule", schedule.ID, "error", err)
+		if problem := warehouseProblem(err); problem != "" {
+			return scheduleRun{Outcome: "Failed: " + problem}
+		}
 		return scheduleRun{Outcome: "Failed: the export could not start; File › Download support bundle has the details"}
 	}
 	defer stream.Close()
@@ -802,6 +805,9 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		}
 		if err != nil {
 			app.logger.Error("scheduled pack sheet could not start", "schedule", schedule.ID, "sheet", index+1, "error", err)
+			if problem := warehouseProblem(err); problem != "" {
+				return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s: %s", names[index], problem), Rows: total}
+			}
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: sheet %s could not start; File › Download support bundle has the details", names[index]), Rows: total}
 		}
 		rows, truncated, err := writeExport(ctx, io.Discard, stream, pack.format(), func() {})
