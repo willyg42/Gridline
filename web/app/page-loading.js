@@ -7,7 +7,7 @@ import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHe
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { showToast } from "./toast.js";
-import { currentResultSize, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
+import { currentResultSize, forgetMatchingCounts, loadAsyncExactCount, loadExactCount, renderPagination } from "./row-count.js";
 import {
 composeRollingPage as composeRollingSegments, getCachedPage, keptCell, newCursorHistory, pageCacheKey, projectedColumnKeys,
 	rememberPage as rememberPageInCache, rowNumberFor,
@@ -18,7 +18,7 @@ import { showSourceSetup } from "./source-setup.js";
 import { applyColumnLayoutToPage, normalizeColumnLayout } from "./columns-panel.js";
 import { loadPivot, pivotActive } from "./pivot-panel.js";
 import { warehouseCalculatedColumnMetadata } from "./calculated-columns.js";
-import { selectCell } from "./grid-selection.js";
+import { renderSelection, selectCell } from "./grid-selection.js";
 import { renderVirtualRows } from "./grid-render.js";
 import { renderConnectedTableHeader } from "./connected-table-header.js";
 import { loadSourceInfo, recordSpend } from "./freshness.js";
@@ -109,7 +109,11 @@ export async function loadPage(cursor = "", options = {}) {
 	// After a sort or filter the active cell stays in its column and row,
 	// or goes to the first row when its row is past the first page.
 	const kept = options.keepCell && !Number.isInteger(options.focusColumn) ? keptCell(options.keepCell, state.page) : null;
-	if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column);
+	// It never takes the keyboard: a panel the sort or filter came from keeps it.
+	if (kept && options.keepCell.columns && kept.column === options.keepCell.columns.focusColumn) {
+		state.selection = { ...options.keepCell.columns };
+		renderSelection(false);
+	} else if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column, { focus: false });
 	if (Number.isInteger(options.focusColumn)) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
@@ -508,8 +512,10 @@ export function resetPaging(message, options = {}) {
 	if (options.clearCache) {
 		state.pageCache = new Map();
 		state.prefetches = new Map();
-		// A refresh reads other worksheets' totals again too, in new sessions.
+		// A refresh reads other worksheets' totals again too, in new sessions,
+		// and counts matching rows afresh.
 		forgetSheetTotals();
+		forgetMatchingCounts();
 	}
 	actions.persistWorkbook();
 	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : activeCellPlace(), quietFailure: options.quietFailure });
@@ -521,7 +527,9 @@ export function resetPaging(message, options = {}) {
 function activeCellPlace() {
 	const column = state.page?.columns?.[state.selection?.focusColumn]?.key;
 	const row = state.pageRowNumbers?.[state.selection?.focusRow];
-	return column && Number.isInteger(row) ? { column, row } : null;
+	if (!column || !Number.isInteger(row)) return null;
+	// Whole columns stay selected: a sort or filter leaves the columns in place.
+	return { column, row, ...(state.selection.mode === "columns" ? { columns: { ...state.selection } } : {}) };
 }
 
 export function visibleRowIndex() {
