@@ -39,7 +39,7 @@ export function showGoToDialog() {
 	elements.goToInput.ariaInvalid = "false";
 	elements.goToInput.value = currentSelectionReference();
 	// The column names to pick from as you type, as a name box offers them.
-	document.getElementById("goToColumns")?.replaceChildren(...(state.pivotResult ? [] : state.page.columns).map((column) => new Option(column.label || column.key)));
+	elements.goToColumns?.replaceChildren(...(state.pivotResult ? [] : state.page.columns).map((column) => new Option(column.label || column.key)));
 	elements.goToDialog.showModal();
 	elements.goToInput.focus();
 	elements.goToInput.select();
