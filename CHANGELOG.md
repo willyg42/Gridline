@@ -379,6 +379,11 @@ tags.
 
 ### Fixed
 
+- The demo table sorts as a whole, as the warehouse does: sorting Net sales
+  largest first starts at the table's largest sale, not the largest among the
+  first rows read. A row search for a restaurant such as *R2029* counts the
+  same rows it shows, because only text that can be part of an order ID is
+  searched in order IDs.
 - Send test email, Save in Email settings, Schedule, and the buttons in the
   scheduled exports list keep the keyboard focus while they work, instead of
   dropping it to the top of the page. Save in Email settings now closes the
