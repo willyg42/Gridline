@@ -405,9 +405,19 @@ const withCode = (value, code) => (code ? { ...value, code } : value);
 // or a % change) has: the value's own when its format is Percentage, else one.
 // The decimals of an amount, often none for money, would turn a change of
 // 0.4% into "0%".
-export function percentDecimals(measure) {
+export function percentDecimals(measure, fraction = null) {
 	const decimals = chosenDecimals(measure);
-	return measure?.format === "percent" && Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals ? decimals : 1;
+	if (measure?.format === "percent" && Number.isInteger(decimals) && decimals >= 0 && decimals <= maximumDecimals) return decimals;
+	return shareDecimals(fraction);
+}
+
+// shareDecimals is how many decimals an automatic share shows: one, or for a
+// share under 0.1% as many as its first two digits need, up to four, so one
+// store's 0.012% of the whole is not shown as 0.0%.
+export function shareDecimals(fraction) {
+	const percent = Math.abs(Number(fraction) * 100);
+	if (!Number.isFinite(percent) || percent === 0 || percent >= 0.1) return 1;
+	return Math.min(4, Math.ceil(-Math.log10(percent)) + 1);
 }
 
 // defaultMeasureLabel names a value by what it summarizes, such as

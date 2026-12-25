@@ -119,7 +119,7 @@ function fillValue(cell, measure, key, value, totals, type, context = {}) {
 	if (measure.showAs && measure.showAs !== "normal") {
 		const fraction = showAsFraction(measure.showAs, value, { grand: totals.grand?.[key], row: totals.row?.[key], column: totals.column?.[key] });
 		if (fraction === null) cell.textContent = "—";
-		else show(cell, fraction, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
+		else show(cell, fraction, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure, fraction) });
 		return;
 	}
 	const automatic = format?.decimals === undefined && Number.isFinite(Number(value)) && !Number.isInteger(Number(value));
@@ -196,6 +196,8 @@ function fillVariance(cell, measure, key, value, context, type, format, choice) 
 		cell.title = base === undefined || base === null ? (choice.needsValue ? "The compared value is missing here" : fromRow ? "There is no previous row in this group to compare with" : "There is no previous column to compare with") : "No percentage when the compared value is zero";
 		return;
 	}
+	// A difference keeps one decimal: only a share of a total is given more,
+	// since a difference near zero is just that.
 	if (measure.showAs.startsWith("percent")) show(cell, result.amount, "percent", "", { numberFormat: "percent", decimals: percentDecimals(measure) });
 	else show(cell, result.amount, type, "", format);
 	const bracketed = !measure.showAs.startsWith("percent") && format?.numberFormat === "custom" && bracketsNegatives(format.code);
