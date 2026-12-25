@@ -1508,6 +1508,10 @@ the owner and should be run on every release.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
 
+## Billions format
+
+1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
+2. Select table cells and pick Billions in the toolbar's format menu: they read in billions with one decimal.
 ## Latest data note and month-over-month help
 
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.

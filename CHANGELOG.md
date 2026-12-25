@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A Billions number format, beside Thousands and Millions, for cells and pivot values: *$505.4B*, with a money column's dollar sign, in files and charts too.
 - When a pivot's newest date is more than a month before today, Data freshness says so in the header (*Latest data Oct 27, 2026 · 59 days ago*), so "last month" is not looked for where the data has none. Help gains *How do I compare this month with last month?*, pointing to Show values as › % difference from the previous column.
 - Pivot values can be the 25th, 75th or 90th percentile of a number field (*90th percentile of Pay*), worked out in Snowflake for every row, subtotal and total. Like Median they keep a money column's format in files, and a value condition (*where Grade is Senior*) applies to them.
 - **Email only when there are rows** on a schedule: an exceptions report writes its file every run but sends it only when it has data rows (not just totals); the run log says when it was held back. The message's list of the rows a Top N or value filter keeps now covers pivots of several row fields, each row named by all its fields (*West · R1186*).

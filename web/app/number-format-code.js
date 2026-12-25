@@ -18,6 +18,7 @@ export const presetCodes = {
 	accounting: '#,##0_);(#,##0);"–"_)',
 	thousands: '#,##0,"K"_);(#,##0,"K");"–"_)',
 	millions: '#,##0.0,,"M"_);(#,##0.0,,"M");"–"_)',
+	billions: '#,##0.0,,,"B"_);(#,##0.0,,,"B");"–"_)',
 };
 
 // inDollars is a named code for money: each section of numbers starts with a
@@ -32,7 +33,7 @@ export function inDollars(code) {
 // The named codes before they said K and M, still read as those names.
 const earlierPresetCodes = { thousands: '#,##0,_);(#,##0,);"–"_)', millions: '#,##0.0,,_);(#,##0.0,,);"–"_)' };
 
-export const presetLabels = { accounting: "Accounting", thousands: "Thousands", millions: "Millions" };
+export const presetLabels = { accounting: "Accounting", thousands: "Thousands", millions: "Millions", billions: "Billions" };
 
 // presetFor names the preset a code is exactly equal to, or "".
 export function presetFor(code) {
