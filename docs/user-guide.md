@@ -1216,7 +1216,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   complete period*); with months nested in another row field (Region then
   Month), its grand total alone. The grand total names the run it covers and
   any period it holds only part of (*Grand total, Nov 2025 – Oct 2026 (only
-  part of Oct 2026)*), and a rise in a difference reads with its "+". A pack
+  part of Oct 2026)*), and a rise in a difference reads with its "+". With one
+  row field, the latest period also names its lowest row by attainment (or
+  the value the rows are ranked by): *Lowest Region: Southwest, Attainment
+  96.1%*. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the
   folder). The list and Query history say whom the last run went to; a file
@@ -1239,8 +1242,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   shown, such as *Sum of Net sales by Region*), values drawn as lines over the
   bars (a combo chart) or beside a line chart's own, and its target as a dashed line (bar, stacked bar and
   line charts). It sits beside a pivot up to 12 columns wide, and below a wider
-  one, so it is seen on opening. Its bars follow the sheet's order, even when
-  the chart on screen shows them largest first. Provenance names the chart,
+  one, so it is seen on opening. A chart shown largest first is largest first
+  in the file too, and a ranked Region then Month line chart keeps its months
+  in date order; such a chart holds a copy of its values, so it does not
+  follow edits to the sheet, and Provenance says so. Provenance names the chart,
   its lines and target, or says what was left out. Each sheet is named as its worksheet tab is (*Monday sales*,
   *Worksheet 2*, *Pivot*), as is the sheet of any Excel export. A name the
   pack already has gets a number (*Region (2)*), and the status says so in case

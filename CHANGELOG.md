@@ -7,6 +7,13 @@ tags.
 
 ### Added
 
+- A scheduled email's latest complete period names its lowest region (the
+  row with the lowest attainment, or the value the rows are ranked by), for
+  a pivot of one row field with periods across.
+- A chart shown largest first is largest first in an Excel file too; its
+  values are copied into the chart, and Provenance says it does not follow
+  edits to the sheet (as it now also says for a ranked Region then Month line
+  chart).
 - A scheduled pivot's email gives the latest complete period's totals first
   when months run across it, names the run of periods its grand total
   covers and any it holds only part of, and in a pack gives each pivot

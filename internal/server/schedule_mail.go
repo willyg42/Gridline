@@ -127,6 +127,9 @@ func headlineText(laid *model.SliceExportStream, sheet string) string {
 	}
 	if laid.Period != "" {
 		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
+		if lowest := laid.Lowest; lowest != nil {
+			fmt.Fprintf(&text, "  Lowest %s: %s, %s %s\n", lowest.Field, lowest.Label, headlineName(lowest.Item.Column), headlineValue(lowest.Item))
+		}
 	}
 	// Named for the periods it covers, so it is not taken for the table's.
 	title := "Grand total"

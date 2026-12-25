@@ -248,9 +248,13 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	if laid.Chart.Target != nil {
 		text += ", and a dashed target line at " + targetText(*laid.Chart.Target, laid.Header[laid.Chart.Series[0].Column])
 	}
-	text += ", " + where + " the pivot, drawn from its cells"
-	if chart.Sorted && chart.Type != "line" {
-		text += "; its bars run in the sheet's row order, not largest first as the chart on screen shows them"
+	switch {
+	case laid.Chart.Sorted:
+		text += ", " + where + " the pivot, largest first as on screen; its values are copied into the chart, so it does not follow edits to the sheet"
+	case groupedCopied(laid):
+		text += ", " + where + " the pivot, its months in date order; its values are copied into the chart, as the sheet's rows run in the pivot's ranked order, so it does not follow edits to the sheet"
+	default:
+		text += ", " + where + " the pivot, drawn from its cells"
 	}
 	notes := [][2]string{{"Chart", text}}
 	var left []string
@@ -379,7 +383,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		return column
 	}
 	wanted := columnOf(chart.Value)
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line"}
 	if chart.Target != nil && chartDrawsTarget(chart.Type) {
 		target := *chart.Target
 		plan.Target = &target
@@ -932,6 +936,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed)}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
+	var latest any
 	periods := func(labels []any, field string, totals func(label any) []any) {
 		sort.SliceStable(labels, func(i, j int) bool { return compareLabels(labels[i], labels[j]) < 0 })
 		if len(labels) == 0 {
@@ -951,6 +956,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 			if items := headline(valueColumns, totals(label), signed); len(items) > 0 {
 				laid.Period, laid.PeriodHeadline = periodLabel(label, field), items
+				latest = label
 			}
 		}
 	}
@@ -963,6 +969,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		periods(labels, columnFields[0], func(label any) []any {
 			return byColumns[0][cellsKey{"", labelKey([]any{label})}]
 		})
+		if rowCount == 1 && latest != nil {
+			laid.Lowest = lowestRow(ticket, header[0].Header, valueColumns, signed, leaf.lines, latest)
+		}
 	} else if at := periodRow(rowFields); at >= 0 && !(columnCount > 0 && strings.Contains(columnFields[0], "@")) {
 		// Periods down: each one's total is its row (or its subtotal row) when
 		// it is the outer field; nested inside another field, a period has no
@@ -988,15 +997,14 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	return laid
 }
 
-// groupedLeftOut names the groups (regions) of a grouped chart past those it
-// draws, in the sheet's order, passing totals by as the chart does.
-func groupedLeftOut(laid *model.SliceExportStream) []string {
+// groupedBlocks are a grouped chart's groups (regions) in the sheet's order,
+// each with its rows' labels, passing totals by as the chart does.
+func groupedBlocks(laid *model.SliceExportStream) []xlsxChartRows {
 	chart := laid.Chart
 	if chart == nil || !chart.Grouped || len(chart.Series) == 0 {
 		return nil
 	}
-	kept := max(1, maximumChartSeries/len(chart.Series))
-	var groups []string
+	var blocks []xlsxChartRows
 	for _, row := range laid.Rows {
 		if len(row) <= chart.Category || row[0] == nil {
 			continue
@@ -1006,14 +1014,36 @@ func groupedLeftOut(laid *model.SliceExportStream) []string {
 		if groupTotal || rowTotal {
 			continue
 		}
-		if name := fmt.Sprint(row[0]); len(groups) == 0 || groups[len(groups)-1] != name {
-			groups = append(groups, name)
+		if name := fmt.Sprint(row[0]); len(blocks) == 0 || blocks[len(blocks)-1].name != name {
+			blocks = append(blocks, xlsxChartRows{name: name})
 		}
+		last := &blocks[len(blocks)-1]
+		last.labels = append(last.labels, row[chart.Category])
 	}
-	if len(groups) <= kept {
+	return blocks
+}
+
+// groupedLeftOut names the groups of a grouped chart past those it draws.
+func groupedLeftOut(laid *model.SliceExportStream) []string {
+	blocks := groupedBlocks(laid)
+	if len(blocks) == 0 {
 		return nil
 	}
-	return groups[kept:]
+	var names []string
+	for _, block := range blocks[min(len(blocks), max(1, maximumChartSeries/len(laid.Chart.Series))):] {
+		names = append(names, block.name.(string))
+	}
+	return names
+}
+
+// groupedCopied says a grouped chart's groups run their months in different
+// orders, so its values are copied into the chart over a date-ordered axis.
+func groupedCopied(laid *model.SliceExportStream) bool {
+	blocks := groupedBlocks(laid)
+	if len(blocks) == 0 {
+		return false
+	}
+	return groupedAxis(blocks[:min(len(blocks), max(1, maximumChartSeries/len(laid.Chart.Series)))]) != nil
 }
 
 // joinedNames lists names as a sentence does: "A", "A and B", "A, B and C".
@@ -1022,6 +1052,62 @@ func joinedNames(names []string) string {
 		return strings.Join(names, "")
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// lowestRow is the row of a one-field pivot (a region) with the lowest value
+// in the latest period, of the value a reader ranks by: a share of another
+// value (attainment) if there is one, else the value the rows are ranked by,
+// else the first. Nil with fewer than two rows to compare.
+func lowestRow(ticket model.ExportTicket, field string, columns []model.ExportColumn, signed []bool, lines [][]any, period any) *model.ExportLowest {
+	values := ticket.PivotOptions.Values
+	pick := -1
+	for at, value := range values {
+		if value.Kind == "percentOfValue" {
+			pick = at
+			break
+		}
+	}
+	if rule := ticket.Pivot.RowRule; pick < 0 && rule != nil {
+		for at, value := range values {
+			if value.Measure == rule.MeasureIndex {
+				pick = at
+				break
+			}
+		}
+	}
+	pick = max(pick, 0)
+	// Its column among the value columns: each F/U column before it comes in between.
+	column := pick
+	for at := 0; at < pick && at < len(values); at++ {
+		if values[at].Flag != nil && values[at].Kind != "" {
+			column++
+		}
+	}
+	if column >= len(columns) {
+		return nil
+	}
+	var lowest *model.ExportLowest
+	var least float64
+	compared := 0
+	key := labelKey([]any{period})
+	for _, line := range lines {
+		if len(line) < 2+len(columns) || labelKey(line[1:2]) != key {
+			continue
+		}
+		number, ok := headlineNumber(line[2+column])
+		if !ok {
+			continue
+		}
+		compared++
+		if lowest == nil || number < least {
+			least = number
+			lowest = &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
+		}
+	}
+	if compared < 2 {
+		return nil
+	}
+	return lowest
 }
 
 // periodRow is the place of the one row field that is a period (a date field
