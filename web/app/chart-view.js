@@ -133,16 +133,28 @@ export function legendItems(data) {
 }
 
 // truncationText says how much of a large pivot is charted, or "" if all of it is.
+// shownText says which part of a large pivot the chart draws: the first
+// categories and series, or the latest periods, so a report's recent months
+// are the ones on screen.
+function shownText(data) {
+	const categories = data.latestCategories ? `latest ${data.categories.length} periods` : `first ${data.categories.length} categories`;
+	const rest = " · narrow the pivot to chart the rest";
+	if (!data.truncatedSeries) return `Showing ${categories}${rest}`;
+	if (data.latestSeries && !data.truncatedCategories) return `Showing the latest ${data.series.length} periods${rest}`;
+	const series = data.latestSeries ? `the latest ${data.series.length} periods as series` : `${data.series.length} series`;
+	return `Showing ${categories} and ${series}${rest}`;
+}
+
 export function truncationText(data) {
 	if (isPie(data.config.type)) {
 		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
 		const parts = [];
-		if (data.truncatedCategories) parts.push(`Showing first ${data.categories.length} categories · narrow the pivot to chart the rest`);
+		if (data.truncatedCategories) parts.push(`Showing ${data.latestCategories ? "latest" : "first"} ${data.categories.length} categories · narrow the pivot to chart the rest`);
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
 	const parts = [];
-	if (data.truncatedCategories || data.truncatedSeries) parts.push(`Showing first ${data.categories.length} categories${data.truncatedSeries ? ` and ${data.series.length} series` : ""} · narrow the pivot to chart the rest`);
+	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
 	const outside = targetOutside(data);
 	if (outside) parts.push(`Target ${chartValueText(data.config.target, data.measure, true)} is ${outside} every value, so it is not drawn`);
 	const beyond = beyondBounds(data);

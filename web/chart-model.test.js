@@ -306,3 +306,33 @@ test("bars can be coloured by their target, only with a target and only for bars
 	assert.equal("targetColors" in normalizeChartObject({ config: { type: "line", target: 30, targetColors: true } }).config, false, "a line has no bars");
 	assert.equal("targetColors" in normalizeChartObject({ config: { type: "bar", target: 30, targetColors: "yes" } }).config, false);
 });
+
+test("months past the limit keep the latest, the ones a report discusses", () => {
+	const measures = [{ function: "sum", column: "sales" }];
+	const key = aggregateKey(measures[0]);
+	const months = ["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"];
+	const matrix = buildPivotMatrix({
+		leaf: { rows: months.flatMap((month, index) => [{ region: "West", "business_date@month": month, [key]: index + 1 }, { region: "East", "business_date@month": month, [key]: index + 10 }]) },
+		rowTotals: { rows: [{ region: "West", [key]: 10 }, { region: "East", [key]: 46 }] },
+		columnTotals: { rows: months.map((month, index) => ({ "business_date@month": month, [key]: 2 * index + 11 })) },
+		grandTotal: { rows: [{ [key]: 56 }] },
+	}, { rows: ["region"], columns: ["business_date@month"], measures });
+	const data = buildChartData(matrix, { type: "bar", measureIndex: 0 }, { maxSeries: 2 });
+	assert.deepEqual(data.series.map((series) => series.path[0].value), ["2026-03-01", "2026-04-01"], "the last two months");
+	assert.equal(data.latestSeries, true);
+	assert.deepEqual(data.series[1].values, [4, 13], "with their own values");
+	// Months as rows keep the latest too, unless the chart sorts by value.
+	const byMonth = buildPivotMatrix({
+		leaf: { rows: months.map((month, index) => ({ "business_date@month": month, [key]: index + 1 })) },
+		rowTotals: { rows: months.map((month, index) => ({ "business_date@month": month, [key]: index + 1 })) },
+		columnTotals: { rows: [{ [key]: 10 }] },
+		grandTotal: { rows: [{ [key]: 10 }] },
+	}, { rows: ["business_date@month"], columns: [], measures });
+	const rows = buildChartData(byMonth, { type: "line", measureIndex: 0 }, { maxCategories: 3 });
+	assert.deepEqual(rows.categories.map((category) => category.path[0].value), ["2026-02-01", "2026-03-01", "2026-04-01"]);
+	assert.equal(rows.latestCategories, true);
+	// Regions past the limit keep the first, as before.
+	const regions = buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0 }, { maxCategories: 1 });
+	assert.equal(regions.categories[0].label, "Central");
+	assert.equal(regions.latestCategories, undefined);
+});

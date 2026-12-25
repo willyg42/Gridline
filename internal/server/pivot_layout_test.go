@@ -319,3 +319,27 @@ func TestATargetIsNamedAsItsAxisReads(t *testing.T) {
 		}
 	}
 }
+
+func TestAFileChartOfManyMonthsKeepsTheLatest(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sales", Type: "currency"}}
+	var lines [][]any
+	for month := 1; month <= 14; month++ {
+		date := time.Date(2025, time.Month(month), 1, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+		lines = append(lines, []any{"West", date, float64(month)})
+	}
+	leaf := &pivotLines{columns: columns, lines: lines}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@month"}}}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Value: 0}
+	laid := buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return leaf
+		}
+		return nil
+	}, 1)
+	if laid.Chart == nil || len(laid.Chart.Series) != maximumChartSeries {
+		t.Fatalf("12 months drawn: %+v", laid.Chart)
+	}
+	if first, last := laid.Chart.Series[0].Name, laid.Chart.Series[len(laid.Chart.Series)-1].Name; first != "Mar 2025" || last != "Feb 2026" {
+		t.Errorf("the latest 12 months, Mar 2025 to Feb 2026: %s to %s", first, last)
+	}
+}

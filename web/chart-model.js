@@ -175,7 +175,12 @@
 		const sorted = config.sort === "value" && ["bar", "horizontal_bar", "stacked_bar", "pie", "donut"].includes(config.type);
 		const allCategories = sorted ? leaves.map((node) => [node, orderOf(node)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([node]) => node) : leaves;
 		const allSeries = matrix.columns || [];
-		let categories = allCategories.slice(0, maxCategories).map((node) => ({
+		// Periods (months, quarters) past the limit keep the latest, the ones a
+		// report discusses; anything else keeps the first, in the pivot's order.
+		const period = (path) => String(path?.at?.(-1)?.dimension || "").includes("@");
+		const latestCategories = !sorted && allCategories.length > maxCategories && allCategories.every((node) => period(node.path));
+		const shownCategories = latestCategories ? allCategories.slice(-maxCategories) : allCategories.slice(0, maxCategories);
+		let categories = shownCategories.map((node) => ({
 			key: node.key,
 			label: (node.path?.length && matrix.labelFor ? matrix.labelFor(node.path) : "") || node.label,
 			path: (node.path || []).map((part) => ({ ...part })),
@@ -185,7 +190,11 @@
 		// Without column fields the pivot has one column, so each value is a series named for it.
 		const onlyTotal = allSeries.length === 1 && !(allSeries[0].path || []).length;
 		const allPlotted = allSeries.flatMap((column) => plotted.map((index) => [column, index]));
-		let series = allPlotted.slice(0, maxSeries).map(([column, index]) => {
+		const latestSeries = allPlotted.length > maxSeries && allSeries.length > 1 && allSeries.every((column) => period(column.path));
+		// The latest columns whole: every value plotted for each.
+		const keptColumns = Math.max(1, Math.floor(maxSeries / plotted.length));
+		const shownPlotted = latestSeries ? allPlotted.slice(-keptColumns * plotted.length).slice(0, maxSeries) : allPlotted.slice(0, maxSeries);
+		let series = shownPlotted.map(([column, index]) => {
 			const item = matrix.measures[index];
 			const key = matrix.aggregateKey(item);
 			return {
@@ -280,6 +289,8 @@
 			total: Number.isFinite(Number(total)) ? Number(total) : null,
 			truncatedCategories,
 			truncatedSeries,
+			...(truncatedCategories && latestCategories ? { latestCategories: true } : {}),
+			...(truncatedSeries && latestSeries ? { latestSeries: true } : {}),
 		};
 	}
 
