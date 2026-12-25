@@ -7,7 +7,7 @@ import { loadBrowserModules } from "./test-env.js";
 const [{ shortcutGroups }] = await loadBrowserModules(["./shortcuts.js"]);
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const runners = ["search", "goTo", "goToSpecial", "cellNote", "noteList", "pasteSpecial", "dataValidation", "circleInvalid", "clearCircles", "fillExamples", "protectSheet", "zoomIn", "zoomOut", "zoomReset", "groupColumns", "ungroupColumns", "clearOutline", "collapseGroup", "expandGroup", "tracePrecedents", "traceDependents", "traceRemove", "nameManager", "nextRegion", "previousRegion", "find", "shortcuts", "startHere", "glossary", "sortAscending", "sortDescending", "addCalculatedColumn"];
+const runners = ["search", "goTo", "goToSpecial", "cellNote", "noteList", "pasteSpecial", "dataValidation", "circleInvalid", "clearCircles", "fillExamples", "protectSheet", "zoomIn", "zoomOut", "zoomReset", "groupColumns", "ungroupColumns", "clearOutline", "collapseGroup", "expandGroup", "tracePrecedents", "traceDependents", "traceRemove", "nameManager", "nextRegion", "previousRegion", "nextSheet", "previousSheet", "find", "shortcuts", "startHere", "glossary", "sortAscending", "sortDescending", "addCalculatedColumn"];
 
 test("every command has a unique id, a name, a group, and either a control or a runner", () => {
 	assert.equal(commandById.size, commands.length, "ids are unique");
@@ -34,6 +34,8 @@ test("a name, a synonym, or letters in order find a command; anything else finds
 	assert.equal(first("save as"), "save-workbook-as");
 	assert.equal(first("frz first"), "freeze-first-column", "letters in order");
 	assert.equal(first("dark"), "theme");
+	assert.equal(first("columns", ["unfreeze"]), "columns", "a recent command does not outrank a better match");
+	assert.equal(rankCommands("", commands, ["unfreeze"])[0].id, "unfreeze", "with no query the recent come first");
 	assert.deepEqual(rankCommands("qqqzzz"), []);
 	assert.ok(!rankCommands("fre").some((command) => command.id === "refresh"), "letters must fall in one word that starts with the first one");
 	assert.ok(matchScore("filter", commandById.get("filter")) > matchScore("filter", commandById.get("clear-filters")), "a name that starts with the word ranks first");

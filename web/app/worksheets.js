@@ -22,6 +22,8 @@ import { newCursorHistory } from "./paging.js";
 import { freshRuntime, isPivotActive, snapshotRuntime } from "./worksheet-state.js";
 import { cancelledWorksheetTarget, duplicatedWorksheet, movedWorksheets, nextWorksheetNumber, renamedWorksheetName, worksheetAfterDelete } from "./worksheet-names.js";
 import { openSheetTabMenu } from "./sheet-tab-menu.js";
+import { adjacentSheet, tabMove } from "./sheet-tab-keys.js";
+import { titleWorksheet } from "./page-title.js";
 import { normalizeNames } from "./defined-names.js";
 import { renderNameOptions } from "./name-manager.js";
 import { openProtectDialog, renderProtection, unprotectActiveWorksheet } from "./protection.js";
@@ -31,6 +33,7 @@ import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
+	titleWorksheet(state.worksheetName);
 	elements.deleteSheet.title = `Delete ${state.worksheetName}`;
 	setUnavailable(elements.deleteSheet, state.worksheets.length === 1 ? "A workbook must contain at least one worksheet" : "");
 	elements.sheetTabs.replaceChildren();
@@ -38,11 +41,13 @@ export function renderWorksheetName() {
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "sheet-tab";
-		if (sheet.id === state.activeWorksheetId) {
-			button.classList.add("active");
-			// Said, not only shown: the sheet being worked on.
-			button.ariaCurrent = "true";
-		}
+		// A tab list: one Tab stop, the open sheet; arrows move along the rest.
+		const active = sheet.id === state.activeWorksheetId;
+		button.setAttribute("role", "tab");
+		button.setAttribute("aria-selected", String(active));
+		button.tabIndex = active ? 0 : -1;
+		button.dataset.worksheetId = sheet.id;
+		if (active) button.classList.add("active");
 		button.textContent = sheet.id === state.activeWorksheetId ? state.worksheetName : sheet.name;
 		button.title = "Double-click to rename · right-click for more";
 		const lock = worksheetLockLabel(normalizeProtection(sheet.protection));
@@ -51,7 +56,11 @@ export function renderWorksheetName() {
 			button.setAttribute("aria-description", lock);
 			button.title = `${lock} · ${button.title}`;
 		}
-		button.addEventListener("click", () => switchWorksheet(sheet.id));
+		button.addEventListener("click", (event) => {
+			switchWorksheet(sheet.id);
+			// Opened with Enter or Space (no pointer), focus stays on the tabs, now redrawn.
+			if (event.detail === 0) elements.sheetTabs.querySelector('[aria-selected="true"]')?.focus();
+		});
 		button.addEventListener("dblclick", beginWorksheetRename);
 		button.addEventListener("contextmenu", (event) => {
 			event.preventDefault();
@@ -160,6 +169,9 @@ function showWorksheet(sheet) {
 	closeOtherPanels("");
 	state.activeWorksheetId = sheet.id;
 	state.selectedChartId = "";
+	// The last sheet's picked cells are not this one's: their sum goes until
+	// this sheet draws its own selection.
+	elements.selectionSummary.textContent = "";
 	elements.chartCards.replaceChildren();
 	elements.chartDock.hidden = true;
 	const table = connectedTableForWorksheet(sheet);
@@ -337,7 +349,31 @@ export function confirmDeleteWorksheet() {
 	actions.showToast(`Deleted ${sheet.name}`);
 }
 
+// onSheetTabKeydown moves along the tabs with the arrows, Home and End;
+// Enter or Space opens the focused one, as a click does.
+function onSheetTabKeydown(event) {
+	const tabs = [...elements.sheetTabs.querySelectorAll('[role="tab"]')];
+	const index = tabs.indexOf(event.target);
+	const to = index < 0 || event.ctrlKey || event.metaKey || event.altKey ? null : tabMove(event.key, index, tabs.length);
+	if (to === null) return;
+	event.preventDefault();
+	tabs.forEach((tab, at) => { tab.tabIndex = at === to ? 0 : -1; });
+	tabs[to].focus();
+}
+
+// openAdjacentSheet opens the sheet `step` away (1 the next, -1 the
+// previous), for Ctrl+Page Down or Up and the palette; nothing at the ends.
+// Focus on the tabs moves to the newly opened tab.
+export function openAdjacentSheet(step) {
+	const id = adjacentSheet(state.worksheets, state.activeWorksheetId, step);
+	if (!id) return;
+	const fromTabs = elements.sheetTabs.contains(document.activeElement);
+	switchWorksheet(id);
+	if (fromTabs) elements.sheetTabs.querySelector('[aria-selected="true"]')?.focus();
+}
+
 export function registerWorksheetEvents() {
+	elements.sheetTabs.addEventListener("keydown", onSheetTabKeydown);
 	elements.renameSheet.addEventListener("click", beginWorksheetRename);
 	elements.deleteSheet.addEventListener("click", requestDeleteActiveWorksheet);
 	elements.cancelDeleteWorksheet.addEventListener("click", () => elements.deleteWorksheetDialog.close());

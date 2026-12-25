@@ -2,6 +2,7 @@
 // button opens a search over the command registry. Arrow keys move, Enter
 // runs, Escape closes, and focus goes back to where it was. A command that is
 // unavailable is listed greyed out with its reason; running it says the reason.
+import { actions } from "./actions.js";
 import { elements } from "./elements.js";
 import { moveToRegion } from "./regions.js";
 import { onClosed } from "./dialog-close.js";
@@ -40,6 +41,8 @@ const runners = {
 	// Run once the palette has closed and given focus back, so the move
 	// starts from where the person was.
 	nextRegion: () => setTimeout(() => moveToRegion(false)),
+	nextSheet: () => actions.openAdjacentSheet(1),
+	previousSheet: () => actions.openAdjacentSheet(-1),
 	previousRegion: () => setTimeout(() => moveToRegion(true)),
 	cellNote: () => openNoteEditor(),
 	// As the + Add calculated column heading does, on a table's rows.
