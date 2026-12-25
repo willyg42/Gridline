@@ -16,6 +16,9 @@ func (provider *Provider) DistinctValues(parent context.Context, spec model.Dist
 		return model.DistinctValueResult{}, err
 	}
 	scoped, err := provider.providerForSource(parent, spec.Source)
+	if err == nil {
+		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
+	}
 	if err != nil {
 		return model.DistinctValueResult{}, err
 	}

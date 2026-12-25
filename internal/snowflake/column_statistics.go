@@ -26,6 +26,9 @@ func (provider *Provider) ColumnStatistics(parent context.Context, spec model.Co
 		return model.ColumnStatistics{}, err
 	}
 	scoped, err := provider.providerForSource(parent, spec.Source)
+	if err == nil {
+		scoped, err = scoped.withWholeColumns(spec.CalculatedColumns)
+	}
 	if err != nil {
 		return model.ColumnStatistics{}, err
 	}

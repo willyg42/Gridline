@@ -34,13 +34,14 @@ function keepApprovals() {
 	}
 }
 
-function questionFor(what, approved) {
+// With wholeTable the action reads every row whatever the search and filters.
+function questionFor(what, approved, { wholeTable = false } = {}) {
 	const rows = state.exactCount ?? state.page?.approximateRows;
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const warehouse = (state.pivotResult?.leaf || state.page)?.warehouse || "";
-	const narrowed = Boolean(state.search || state.filters?.length);
+	const narrowed = !wholeTable && Boolean(state.search || state.filters?.length);
 	const matching = narrowed ? currentMatching() : null;
-	return scanConfirmation({ rows, what, approved, warehouse, info, narrowed, matching: matching?.status === "ready" ? matching.rows : null });
+	return scanConfirmation({ rows, what, approved, warehouse, info, narrowed, wholeTable, matching: matching?.status === "ready" ? matching.rows : null });
 }
 
 // largeScanQuestionFor is the question before reading another worksheet's
@@ -65,10 +66,10 @@ export function largeScanQuestionFor({ source, rows, warehouse, narrowed }, what
 }
 
 // largeScanQuestion is the question to put to the person, or null.
-export function largeScanQuestion(what) {
+export function largeScanQuestion(what, options = {}) {
 	const dialog = elements.scanDialog;
 	if (!dialog?.showModal) return null;
-	return questionFor(what, scanApprovedFor(approvals(), state.source, what));
+	return questionFor(what, scanApprovedFor(approvals(), state.source, what), options);
 }
 
 // agreedLargeScan says whether `what` reads a very large table that the person

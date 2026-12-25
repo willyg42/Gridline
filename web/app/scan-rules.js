@@ -70,7 +70,8 @@ export function rowsInWords(count) {
 // With a filter or search on (`narrowed`), it says how many rows match when
 // that is known (`matching`): the work is over those, though Snowflake may
 // read the whole table to find them.
-export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null }) {
+// wholeTable is a read of every row that no filter or search narrows.
+export function scanConfirmation({ rows, what, approved, warehouse = "", info = null, narrowed = false, matching = null, wholeTable = false }) {
 	const count = Number(rows);
 	if (!Number.isFinite(count) || count < largeSourceRows || approved) return null;
 	// A total of the whole table, for comparing, leaves the filters aside.
@@ -78,7 +79,7 @@ export function scanConfirmation({ rows, what, approved, warehouse = "", info = 
 	const size = rowsInWords(count);
 	const matched = Number.isFinite(Number(matching)) && matching !== null ? Number(matching) : null;
 	const reads = !narrowed
-		? `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)} A filter or search narrows what it works over.`
+		? `${what} reads about ${size} rows in Snowflake. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}${wholeTable ? " It reads every row, whatever the search and filters, each time the sheet loads a page." : " A filter or search narrows what it works over."}`
 		: `${what} works over ${matched === null ? "the rows that match the filters and search" : `the ${rowsInWords(matched)} row${matched === 1 ? "" : "s"} that match the filters and search`}, which Snowflake finds by reading up to ${size} rows. It can take a while and uses warehouse credits.${warehouseNote(warehouse, info)}`;
 	return {
 		title: narrowed ? "Read the matching rows?" : "Read the whole table?",
