@@ -381,6 +381,9 @@ tags.
 
 ### Fixed
 
+- A worksheet's counted matching rows show again when you come back to it
+  from another sheet, instead of "Not counted" and a new Snowflake count.
+  Refresh still counts afresh.
 - Filter tells a screen reader whether its panel is open, as Columns and
   Pivot do, and a column's filter button points to that panel. The Filter,
   Columns and Pivot panels are named regions: *Add filter*, *Columns* and
