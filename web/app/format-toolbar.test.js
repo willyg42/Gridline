@@ -62,6 +62,7 @@ test("a shared format is described and shown on the controls", () => {
 	assert.equal(elements.formattingStatus.textContent, "Currency · 2 decimals · left aligned");
 	assert.equal(elements.numberFormat.value, "currency");
 	assert.deepEqual(elements.alignmentButtons.map((button) => button.on), [true, false, false]);
+	assert.deepEqual(elements.alignmentButtons.map((button) => button.ariaPressed), ["true", "false", undefined], "assistive tools hear which alignment is on; the reset button has no pressed state");
 });
 
 test("a single decimal is not pluralised and automatic is spelled out", () => {

@@ -656,7 +656,7 @@ export async function run(page, baseUrl) {
 		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
 		await page.until("!$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "all rows again");
 		await page.eval("$('pivotLeafLimit').value = '2000'; fire($('pivotLeafLimit'), 'change'); true");
-		await page.until("$('pivotHint').textContent.includes('at most 2000 leaf cells')", "the hint to state the raised limit");
+		await page.until("$('pivotHint').textContent.includes('at most 2000 pivot cells')", "the hint to state the raised limit");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
 	});
 
@@ -799,7 +799,7 @@ export async function run(page, baseUrl) {
 		await page.eval(pivotUi.field("Region", "Row"));
 		assert(await hint() === "Add at least one value." || (await hint()).startsWith("Snowflake returns"), "rows alone are a complete pivot");
 		await page.eval(pivotUi.field("Status", "Column"));
-		assert(await hint() === "Snowflake returns at most 500 leaf cells plus accurate totals.", "a complete pivot states the limit");
+		assert(await hint() === "Snowflake returns at most 500 pivot cells plus accurate totals.", "a complete pivot states the limit");
 		// Searching narrows the field list.
 		await page.eval("$('pivotFieldSearch').value = 'reg'; fire($('pivotFieldSearch'), 'input'); true");
 		assert((await page.eval("[...$('pivotFields').querySelectorAll('.pivot-field span')].map((s) => s.textContent)")).join() === "Region", "the field search filters by label");
@@ -925,7 +925,7 @@ export async function run(page, baseUrl) {
 		await page.until("!$('pivotBanner').hidden && $('gridHead').textContent.includes('Region')", "the pivot beside its panel");
 		// Resizing the grid redraws its scrollbar, but leaves the pivot's own footer.
 		await page.eval("(async () => { const frame = $('connectedTableFrame'); frame.style.marginRight = (parseFloat(getComputedStyle(frame).marginRight) + 80) + 'px'; await wait(150); return true; })()");
-		await page.until("(() => { const ok = /leaf cells/.test($('visibleRows').textContent); $('connectedTableFrame').style.marginRight = ''; return ok; })()", `the pivot's footer after a resize, not ${await page.eval("$('visibleRows').textContent")}`);
+		await page.until("(() => { const ok = /pivot cells?/.test($('visibleRows').textContent); $('connectedTableFrame').style.marginRight = ''; return ok; })()", `the pivot's footer after a resize, not ${await page.eval("$('visibleRows').textContent")}`);
 		assert(await page.eval("(() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotPanel').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "the panel does not cover the pivot");
 		await page.eval("(() => { const button = $('pivotMeasures').querySelector('.pivot-measure-settings'); button.focus(); button.click(); return true; })()");
 		assert(await page.eval("$('pivotValueDialog').open && !$('pivotPanel').hidden && (() => { const grid = $('connectedTableFrame').getBoundingClientRect(); const panel = $('pivotValueDialog').getBoundingClientRect(); return grid.width > 300 && panel.width > 250 && panel.left >= grid.right && panel.right <= innerWidth && Math.abs(panel.top - grid.top) < 2; })()"), "value settings take the panel's place");

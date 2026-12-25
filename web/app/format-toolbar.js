@@ -28,7 +28,7 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 		setFormattingControlsDisabled("Select at most 10,000 cells to format them");
 		elements.numberFormat.value = "mixed";
 		elements.formattingStatus.textContent = "Selection exceeds the 10,000-cell format limit";
-		for (const button of elements.alignmentButtons) button.classList.remove("active");
+		showAlignment("");
 		return;
 	}
 	setFormattingControlsDisabled("");
@@ -40,7 +40,7 @@ export function renderFormattingToolbar(bounds = selectionBounds()) {
 	const preset = code && code !== "mixed" ? presetFor(code) : "";
 	elements.numberFormat.value = code === "mixed" ? "mixed" : preset || numberFormat;
 	showFormatCodeBox(numberFormat === "custom" && !preset && code !== "mixed", code);
-	for (const button of elements.alignmentButtons) button.classList.toggle("active", button.dataset.alignment === alignment);
+	showAlignment(alignment);
 	const explicitlyFormatted = formats.filter(Boolean).length;
 	if (!explicitlyFormatted) elements.formattingStatus.textContent = "Source defaults";
 	else if ([numberFormat, alignment, decimals, code].includes("mixed")) elements.formattingStatus.textContent = "Mixed formatting";
@@ -227,4 +227,15 @@ export function adjustSelectionDecimals(delta) {
 	}
 	const next = Math.max(0, Math.min(6, defaultDecimalsForActiveCell() + delta));
 	applySelectionFormat({ decimals: next }, delta > 0 ? "Increase decimals" : "Decrease decimals");
+}
+
+// showAlignment marks the alignment the selection shares, for the eye and for
+// assistive tools: left, center and right are toggles (pressed or not);
+// "Use default alignment" is an action and has no pressed state.
+export function showAlignment(alignment) {
+	for (const button of elements.alignmentButtons || []) {
+		const on = button.dataset.alignment === alignment;
+		button.classList.toggle("active", on);
+		if (button.dataset.alignment !== "default") button.ariaPressed = on ? "true" : "false";
+	}
 }

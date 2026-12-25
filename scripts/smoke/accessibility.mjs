@@ -82,7 +82,7 @@ export async function run(page, baseUrl) {
 		await page.eval("(() => { $('formulaValue').focus(); $('formulaValue').value = '=2+3'; fire($('formulaValue'), 'input'); $('formulaValue').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()");
 		await page.until(`${said} === 'F3 is 5'`, "the result to be announced");
 		await page.eval("(async () => { $('pivotButton').click(); await pivotReady(); [...[...$('pivotFields').querySelectorAll('.pivot-field')].find((f) => f.querySelector('span').textContent === 'Region').querySelectorAll('button')].find((b) => b.textContent === 'Row').click(); $('applyPivotButton').click(); return true; })()");
-		await page.until(`/^Pivot ready: \\d+ leaf cells/.test(${said})`, "the pivot to be announced");
+		await page.until(`/^Pivot ready: [\\d,]+ pivot cells?/.test(${said})`, "the pivot to be announced");
 		assert(await page.eval("$('gridWrap').getAttribute('aria-readonly') === 'true' && !$('gridWrap').hasAttribute('aria-activedescendant')"), "the pivot is read-only and has no stale active cell");
 		assert((await nodes("rowheader")).includes("Central") && (await nodes("columnheader")).length >= 2, "pivot labels are row headers");
 		await page.eval("$('exitPivotButton').click(); true");

@@ -372,6 +372,11 @@ tags.
 
 ### Fixed
 
+- Align left, center and right tell assistive tools which one is on
+  (pressed or not), as their highlight shows the eye. A pivot's size reads
+  "6 pivot cells" (and "1 pivot cell") on the status bar, in the screen
+  reader announcement, under the pivot panel and in Query history, not
+  "leaf cells".
 - A chart is one stop for Tab, as a chart in a spreadsheet is one object:
   its bars, points or slices are reached with the arrow keys, Home and End,
   each read with its value, and Enter or Space shows a mark's rows as a
