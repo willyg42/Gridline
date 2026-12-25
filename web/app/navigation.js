@@ -35,6 +35,7 @@ export function showGoToDialog() {
 	}
 	elements.goToHint.textContent = "Deep rows may take longer on large keyless sources.";
 	elements.goToHint.classList.remove("error");
+	elements.goToInput.ariaInvalid = "false";
 	elements.goToInput.value = currentSelectionReference();
 	elements.goToDialog.showModal();
 	elements.goToInput.focus();

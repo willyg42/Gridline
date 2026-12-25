@@ -2,6 +2,7 @@
 // reference box and Go To dialog, page size, connected table name, number
 // formatting buttons, the formula bar, and global shortcuts.
 import { elements } from "./elements.js";
+import { moveToRegion } from "./regions.js";
 import { cycleReference } from "./globals.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -67,12 +68,16 @@ export async function onReferenceKeydown(event) {
 export async function onGoToSubmit(event) {
 	event.preventDefault();
 	elements.goToHint.classList.remove("error");
+	elements.goToInput.ariaInvalid = "false";
 	try {
 		await goToReference(elements.goToInput.value);
 		elements.goToDialog.close();
 	} catch (error) {
 		elements.goToHint.textContent = error.message;
 		elements.goToHint.classList.add("error");
+		// The reference is marked wrong, and the hint it is described by
+		// says why, so a screen reader hears both on the field.
+		elements.goToInput.ariaInvalid = "true";
 		elements.goToInput.focus();
 		elements.goToInput.select();
 	}
@@ -255,6 +260,12 @@ export function onDocumentKeydown(event) {
 	if (plainChord && event.key === "F3") {
 		event.preventDefault();
 		showNameManager();
+	}
+	// F6 and Shift+F6 go between the toolbar, formula bar, grid, side panel,
+	// sheet tabs and status bar.
+	if (event.key === "F6" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+		event.preventDefault();
+		moveToRegion(event.shiftKey);
 	}
 }
 

@@ -572,12 +572,12 @@ func TestTheLatestMonthNamesItsLowestRegionByAttainment(t *testing.T) {
 		}
 		return grand
 	}, 2)
-	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Lowest Region: West, Attainment 96.0%\n") {
-		t.Errorf("the lowest region by attainment in the latest month: %q", got)
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Highest Region: East, Attainment ") || !strings.Contains(got, "\n  Lowest Region: West, Attainment 96.0%\n") {
+		t.Errorf("the highest, then the lowest region by attainment in the latest month: %q", got)
 	}
 	columns[3].Header = "Sum of Net sales (% of Sum of Target sales)"
-	if lowest := lowestRow(ticket, "Region", columns[2:], nil, leaf.lines, "2026-09-01"); lowest == nil || lowest.Item.Column.Header != "% of Sum of Target sales" {
-		t.Errorf("an unnamed share reads by its %% of: %+v", lowest)
+	if lowest, highest := extremeRows(ticket, "Region", columns[2:], nil, leaf.lines, "2026-09-01"); lowest == nil || lowest.Item.Column.Header != "% of Sum of Target sales" || highest == nil || highest.Label != "East" {
+		t.Errorf("an unnamed share reads by its %% of: %+v, %+v", lowest, highest)
 	}
 }
 
@@ -814,5 +814,21 @@ func TestFilteredTextNamesTheSearchAndFiltersOfTheMessage(t *testing.T) {
 	}
 	if got := headlineText(nil, "West pivot", "Filtered: Region equals West"); got != "West pivot · Filtered: Region equals West\n" {
 		t.Fatalf("filters without a pivot headline = %q", got)
+	}
+}
+
+func TestTheMessageSaysAnExcelFileHasAChart(t *testing.T) {
+	charted := sheetHeadline{laid: &model.SliceExportStream{Chart: &model.ExportChart{}}}
+	if got := chartNote([]sheetHeadline{charted}, "Weekly revenue.xlsx"); got != " It has a chart of the pivot on a sheet of its own." {
+		t.Fatalf("one chart: %q", got)
+	}
+	if got := chartNote([]sheetHeadline{charted, charted}, "Pack.xlsx"); got != " It has 2 charts, each on a sheet of its own." {
+		t.Fatalf("a pack: %q", got)
+	}
+	if got := chartNote([]sheetHeadline{charted}, "Weekly revenue.csv"); got != "" {
+		t.Fatalf("a CSV file has no chart: %q", got)
+	}
+	if got := chartNote([]sheetHeadline{{filtered: "Filtered: x"}}, "Rows.xlsx"); got != "" {
+		t.Fatalf("no pivot, no chart: %q", got)
 	}
 }
