@@ -44,6 +44,21 @@ export function drillDetailFilters(path) {
 	});
 }
 
+// withoutRepeats keeps one of each filter that is the same condition as an
+// earlier one (column, operator, values and group), so drilling into
+// West on a sheet already filtered to West shows "Region Equals West" once.
+export function withoutRepeats(filters) {
+	const seen = new Set();
+	return filters.filter((filter) => {
+		const { id, ...condition } = filter || {};
+		void id;
+		const key = JSON.stringify(Object.keys(condition).sort().map((name) => [name, condition[name]]));
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
 // bucketRange is the first and last day (ISO dates) of the bucket that starts on
 // the given date, or null when the value is not a date.
 export function bucketRange(value, bucket) {
