@@ -3,6 +3,7 @@ import { elements } from "./elements.js";
 
 const actionVisibleForMilliseconds = 9000;
 let hideTimer;
+let clearTimer;
 
 // toastMilliseconds is how long a message stays: long enough to read, about
 // 60 ms a character on top of four seconds, at most ten.
@@ -17,6 +18,13 @@ const hide = () => {
 		return;
 	}
 	elements.toast.classList.remove("show");
+	// Its words go once it has faded, so the status line a screen reader
+	// finds later holds no old message.
+	clearTimeout(clearTimer);
+	clearTimer = setTimeout(() => {
+		if (!elements.toast.classList.contains("show")) elements.toast.textContent = "";
+	}, 400);
+	clearTimer?.unref?.();
 };
 elements.toast?.addEventListener("pointerenter", () => { hovered = true; });
 elements.toast?.addEventListener("pointerleave", () => {
@@ -30,6 +38,7 @@ elements.toast?.addEventListener("pointerleave", () => {
 // A toast may carry one action, { label, run }, shown as a button; such a
 // toast stays longer so the button can be reached.
 export function showToast(message, action = null) {
+	clearTimeout(clearTimer);
 	elements.toast.textContent = message;
 	elements.toast.classList.remove("has-action");
 	if (action) {

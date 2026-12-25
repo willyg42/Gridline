@@ -1466,6 +1466,14 @@ the owner and should be run on every release.
 2. Confirm the first: it goes, and the second still asks. **Keep** puts it back with focus on its Delete.
 3. On an emailed schedule, after Run now the line ends *emailed*, and *Emails …* names the people once.
 
+## Screen reader names and announcements (round 21)
+
+1. With a screen reader on, Ctrl+PageDown to another sheet: it says the sheet's name and place, then its rows.
+2. Open Conditional formatting from the command palette: the keyboard is on its column choice. Close it: the keyboard goes back.
+3. Add a calculated column with `[Net sales] * 2` (no `=`) and Save: the keyboard goes to the formula, which reads its error and is marked invalid.
+4. After a toast fades, the status line holds nothing.
+5. In Scheduled exports, each schedule's buttons read with its name; sort chips read *Net sales, descending*; with a chart on the sheet the Chart button says how many.
+
 ## A restricted column's formulas stay out of the file
 
 1. Add a calculated column `=IF([Net sales] > 1000, "High", "Low")`, then restrict Net sales.
