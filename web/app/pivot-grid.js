@@ -8,6 +8,7 @@ import { state } from "./state.js";
 import { actions } from "./actions.js";
 import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
+import { addsUp, otherShown, otherValues } from "./pivot-other.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { activeColumnSort, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
@@ -658,6 +659,49 @@ export function renderPivotGrid() {
 		if (trend) trendCells(row, total, () => (showValues ? valueColumns.map((column) => ({ source: sourceFor(column), column: matrix.columnTotals.get(column.key) })) : null));
 		fragment.append(row);
 	}
+	// Other adds up what the Top or value filter leaves out, when every kept row
+	// came back (a cut-short pivot would count the unread rows as Other).
+	const other = otherShown(state.pivot) && !matrix.cutShort && !state.pivotResult?.rowTotals?.truncated && !columnsOnly
+		? otherValues({
+			measures: matrix.measures, keyOf: matrix.aggregateKey, grand, columnTotals: matrix.columnTotals, columns: valueColumns,
+			shown: sortedRows.map((node) => (node.leaf ? matrix.rowTotals.get(node.key) : matrix.parentTotals.get(node.key))),
+			shownCells: (column) => sortedRows.map((node) => (node.leaf ? matrix.cells.get(`${node.key}\u001f${column.key}`) : matrix.parentCells.get(`${node.key}\u001f${column.key}`))),
+		})
+		: null;
+	if (other) {
+		const otherRow = document.createElement("tr");
+		otherRow.className = "pivot-other-row";
+		const otherNumber = document.createElement("td");
+		otherNumber.className = "row-number";
+		otherNumber.textContent = number.format(++visibleIndex);
+		const otherLabel = document.createElement("td");
+		otherLabel.className = "pivot-row-label";
+		otherLabel.textContent = "Other";
+		otherLabel.title = "Every row the Top or value filter leaves out, added up. An average, distinct count or ratio cannot be worked out this way, so it is blank.";
+		otherRow.append(otherNumber, otherLabel);
+		for (let extra = 1; extra < labelHeadings.length; extra += 1) {
+			const blank = document.createElement("td");
+			blank.className = "pivot-field-label";
+			otherRow.append(blank);
+		}
+		const otherCell = (measure, value, totals, total = false) => {
+			const key = matrix.aggregateKey(measure);
+			const cell = document.createElement("td");
+			// Its total column is styled and read like every row's.
+			cell.className = `pivot-value pivot-other-value${total ? " pivot-total-cell" : ""}`;
+			if (value === undefined) {
+				cell.textContent = "—";
+				cell.title = addsUp(measure) ? "No total to work it out from" : "Only a sum or a count can be added up for Other";
+			} else fillValue(cell, measure, key, value, totals, typeOf(key), { source: null, previous: null });
+			cell.dataset.measure = String(state.pivot.measures.indexOf(measure));
+			return cell;
+		};
+		for (const column of valueColumns) {
+			for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.byColumn.get(column.key)?.[matrix.aggregateKey(measure)], { grand, row: other.total, column: matrix.columnTotals.get(column.key) }));
+		}
+		if (showTotalColumn) for (const measure of matrix.measures) otherRow.append(otherCell(measure, other.total[matrix.aggregateKey(measure)], { grand, row: other.total, column: grand }, true));
+		fragment.append(otherRow);
+	}
 	if (columnsOnly || !layout.grandTotalRow) return finishPivotGrid(fragment, header, visibleIndex, matrix);
 	const totalRow = document.createElement("tr");
 	totalRow.className = "pivot-total-row";
@@ -668,7 +712,8 @@ export function renderPivotGrid() {
 	// A Top N or value rule hides rows from the grid, but the total still covers
 	// every row, so say so rather than implying it sums what is shown.
 	const rule = state.pivot.rowRule;
-	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator));
+	// With Other drawn, the rows shown and Other make up the total again.
+	const rowsHidden = Boolean(rule && (rule.limit > 0 || rule.operator)) && !other;
 	totalLabel.textContent = rowsHidden ? "Total of all rows" : "Grand total";
 	if (rowsHidden) totalLabel.title = "This total includes the rows the Top or value filter hides, not only those shown";
 	totalRow.append(totalNumber, totalLabel);

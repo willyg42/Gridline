@@ -537,6 +537,7 @@ export function rowRuleFromControls(controls, measureCount, measures = []) {
 		operator: controls.operator,
 		value: (Number(controls.value) || 0) / (shownAsPercentage(measures[measureIndex]) ? 100 : 1),
 		...(controls.field ? { field: controls.field } : {}),
+		...(controls.other ? { other: true } : {}),
 	};
 }
 
