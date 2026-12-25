@@ -205,6 +205,9 @@ function option(value, label) {
 
 // openConditionalFormatPanel opens the rules, with a new rule for the column
 // of the active cell, or for `columnIndex` (a pivot value right-clicked).
+// opener is what had the keyboard when the panel opened, for it to go back to.
+let opener = null;
+
 export function openConditionalFormatPanel({ columnIndex } = {}) {
 	if (!state.page) {
 		actions.showToast("Open a table first");
@@ -212,6 +215,7 @@ export function openConditionalFormatPanel({ columnIndex } = {}) {
 	}
 	if (refuseEdit("format")) return;
 	closeOtherPanels("conditional-format");
+	if (elements.conditionalFormatPanel.hidden) opener = document.activeElement;
 	elements.conditionalFormatPanel.hidden = false;
 	elements.conditionalFormatButton.classList.add("active");
 	elements.conditionalCondition.replaceChildren(...conditions.map((condition) => option(condition.value, condition.label)));
@@ -221,11 +225,17 @@ export function openConditionalFormatPanel({ columnIndex } = {}) {
 	elements.conditionalIcons.replaceChildren(...iconSets.map((set) => option(set.value, set.label)));
 	resetForm(columnIndex);
 	renderRuleList();
+	// The keyboard goes to the panel, so opening it is heard (and from the
+	// command palette, seen to have happened): its first choice, the column.
+	elements.conditionalColumn?.focus?.({ preventScroll: true });
 }
 
 export function closeConditionalFormatPanel() {
 	if (!elements.conditionalFormatPanel) return;
+	const hadFocus = elements.conditionalFormatPanel.contains?.(document.activeElement);
 	elements.conditionalFormatPanel.hidden = true;
+	if (hadFocus && opener?.isConnected) opener.focus?.({ preventScroll: true });
+	opener = null;
 	elements.conditionalFormatButton?.classList.remove("active");
 	editingRuleId = "";
 }

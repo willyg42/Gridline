@@ -559,7 +559,7 @@
 	  </header>
 	  <div class="chart-enlarge-body chart-card-body"></div>
 	</dialog>
-	<dialog class="value-dialog" id="scanDialog" aria-labelledby="scanDialogTitle">
+	<dialog class="value-dialog" id="scanDialog" aria-labelledby="scanDialogTitle" aria-describedby="scanDialogText">
 	  <form method="dialog" class="value-dialog-body">
 		<h2 id="scanDialogTitle">Read the whole table?</h2>
 		<p id="scanDialogText"></p>
@@ -671,7 +671,7 @@
       </div>
       <label>Column name<input id="calculatedColumnName" maxlength="80" required placeholder="e.g. Average ticket"></label>
 	  <div class="calculated-formula-field">
-		<label>Formula<input id="calculatedColumnFormula" required autocomplete="off" spellcheck="false" placeholder="e.g. =[NET_SALES] / [TRANSACTIONS]"></label>
+		<label>Formula<input id="calculatedColumnFormula" required aria-describedby="calculatedColumnHint" autocomplete="off" spellcheck="false" placeholder="e.g. =[NET_SALES] / [TRANSACTIONS]"></label>
 		<div class="formula-assistant calculated-formula-assistant" id="calculatedFormulaAssistant" hidden></div>
 	  </div>
       <div class="calculated-column-help">Type = for functions or [ for searchable source columns. These formulas execute in Snowflake across the full dataset.</div>

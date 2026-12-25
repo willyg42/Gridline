@@ -146,3 +146,11 @@ test("one row is one row", () => {
 	assert.ok(runFacts({ kind: "view", at, rows: 1 }).includes("1 row"));
 	assert.ok(runFacts({ kind: "view", at, rows: 2 }).includes("2 rows"));
 });
+
+test("a pivot stopped by Cancel is listed as cancelled, apart from the build that finished", () => {
+	const pivot = { kind: "pivot", definition: view(), pivot: { rows: ["region"], columns: [], measures: [{ function: "sum", column: "net_sales" }] } };
+	let list = withRun([], { ...pivot, at: "2026-12-22T10:00:00Z", cancelled: true, queryId: "" });
+	assert.deepEqual(runFacts(list[0], () => "").slice(1), ["Cancelled before it finished"]);
+	list = withRun(list, { ...pivot, at: "2026-12-22T10:01:00Z", elapsedMs: 900, queryId: "q1" });
+	assert.equal(list.length, 2, "building it again is a run of its own");
+});

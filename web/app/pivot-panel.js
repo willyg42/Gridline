@@ -1091,7 +1091,12 @@ export async function loadPivot() {
 	const epoch = state.requestEpoch;
 	state.pivotStatus = "building";
 	if (state.page && !state.pivotResult) actions.render();
-	actions.setLoading(true, "Building pivot table in Snowflake…", () => controller.abort());
+	// Cancel or Esc: listed in Query history, unlike a build replaced by a newer one.
+	let stoppedByPerson = false;
+	actions.setLoading(true, "Building pivot table in Snowflake…", () => {
+		stoppedByPerson = true;
+		controller.abort();
+	});
 	try {
 		const own = await pivotLeavingOutPartials(pivotRequest(), controller.signal);
 		// Values from a table the pivot is compared with join its cells by field
@@ -1112,6 +1117,7 @@ export async function loadPivot() {
 	} catch (error) {
 		// Only this request's own outcome: a newer request has its own status.
 		if (state.pivotController === controller) state.pivotStatus = error.name === "AbortError" ? "cancelled" : error.message;
+		if (error.name === "AbortError" && stoppedByPerson) recordFailure("pivot", "", { cancelled: true });
 		if (error.name !== "AbortError") {
 			actions.showToast(error.message);
 			if (epoch === state.requestEpoch) recordFailure("pivot", error.message);

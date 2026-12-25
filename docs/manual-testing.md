@@ -1466,6 +1466,14 @@ the owner and should be run on every release.
 2. Confirm the first: it goes, and the second still asks. **Keep** puts it back with focus on its Delete.
 3. On an emailed schedule, after Run now the line ends *emailed*, and *Emails …* names the people once.
 
+## Screen reader names and announcements (round 21)
+
+1. With a screen reader on, Ctrl+PageDown to another sheet: it says the sheet's name and place, then its rows.
+2. Open Conditional formatting from the command palette: the keyboard is on its column choice. Close it: the keyboard goes back.
+3. Add a calculated column with `[Net sales] * 2` (no `=`) and Save: the keyboard goes to the formula, which reads its error and is marked invalid.
+4. After a toast fades, the status line holds nothing.
+5. In Scheduled exports, each schedule's buttons read with its name; sort chips read *Net sales, descending*; with a chart on the sheet the Chart button says how many.
+
 ## A restricted column's formulas stay out of the file
 
 1. Add a calculated column `=IF([Net sales] > 1000, "High", "Low")`, then restrict Net sales.
@@ -1490,3 +1498,8 @@ the owner and should be run on every release.
 1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
 2. In the Pivot panel, tick Region or press *Add Region to rows*: *Region added to rows* is announced. The field list is read as *Available fields* with its arrow-key help.
 3. Filter Region to West, pivot by Region and press Enter on West's value: the detail sheet has one *Region Equals West* chip.
+## Cancelled pivots, auto-refresh cost, Ctrl+K hint
+
+1. Build a pivot and press Esc while it builds: Query history lists it as *Cancelled before it finished*. Building it again adds a separate entry.
+2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
+3. Search for text no row has: the hint says Ctrl+K goes to the search box.

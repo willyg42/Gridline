@@ -250,6 +250,7 @@ function renderSortChips() {
 		flip.className = "filter-edit";
 		flip.textContent = chip.text;
 		flip.title = chip.title;
+		flip.setAttribute("aria-label", `${chip.spoken}. Reverse the sort`);
 		flip.addEventListener("click", () => {
 			Object.assign(state, sortWith(state, chip.column, chip.direction === "asc" ? "desc" : "asc"));
 			actions.resetPaging("Reversing the sort…");
@@ -258,7 +259,7 @@ function renderSortChips() {
 		remove.type = "button";
 		remove.textContent = "×";
 		remove.title = "Remove from the sort";
-		remove.setAttribute("aria-label", `Remove ${chip.text.replace(/^\d+\. /, "")} from the sort`);
+		remove.setAttribute("aria-label", `Remove ${chip.spoken.replace(/^\d+\. /, "").replace(/, (ascending|descending)$/, "")} from the sort`);
 		remove.addEventListener("click", () => {
 			Object.assign(state, sortWithout(state, chip.column));
 			actions.resetPaging("Updating the sort…");
