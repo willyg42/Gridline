@@ -56,10 +56,23 @@ test("a stored value is found, and one saved under an older key is migrated", ()
 	state.values[`a${sep}net`] = 5;
 	assert.deepEqual(values.valueForCell(0, 0), { found: true, value: 5 });
 	assert.deepEqual(values.valueForCell(0, 1), { found: false, value: undefined });
-	state.values[`102${sep}net`] = "legacy";
-	assert.deepEqual(values.valueForCell(1, 0), { found: true, value: "legacy" });
-	assert.equal(state.values[`b${sep}net`], "legacy", "it moves to the current key");
-	assert.equal(`102${sep}net` in state.values, false, "and the old key is removed");
+	state.values[`102${sep}net`] = "kept by number";
+	assert.deepEqual(values.valueForCell(1, 0), { found: false, value: undefined }, "a row with a key never takes a value kept by row number");
+	assert.equal(state.values[`102${sep}net`], "kept by number");
+});
+
+test("a note or value on a row with a numeric key stays with that row after a sort", () => {
+	// Sorted, the first row shown (101st in the view) is keyed 7; the row keyed
+	// 101, which has the note and the typed value, is elsewhere.
+	setUp({ rowIds: ["7", "5", "2"] });
+	state.notes = { [`101${sep}net`]: "Feb dip ok" };
+	state.values[`101${sep}other`] = 99;
+	assert.equal(values.noteForCell(0, 0), "", "the row in the 101st place does not take the note of the row keyed 101");
+	assert.deepEqual(values.valueForCell(0, 1), { found: false, value: undefined });
+	assert.deepEqual(Object.keys(state.notes), [`101${sep}net`], "nothing moved");
+	assert.deepEqual(Object.keys(state.values), [`101${sep}other`]);
+	state.notes[`5${sep}net`] = "kept";
+	assert.equal(values.noteForCell(1, 0), "kept", "the row keyed 5 has its own note");
 });
 
 test("a value saved under the row's earlier identity is migrated when rows have no ids", () => {
@@ -83,10 +96,10 @@ test("a format is found, normalized, and migrated from older keys", () => {
 	state.formats[`a${sep}net`] = { numberFormat: "currency", decimals: 2 };
 	assert.equal(values.formatForCell(0, 0).numberFormat, "currency");
 	state.formats[`102${sep}net`] = { numberFormat: "percent" };
-	assert.equal(values.formatForCell(1, 0).numberFormat, "percent");
-	assert.equal(state.formats[`b${sep}net`].numberFormat, "percent");
-	assert.equal(`102${sep}net` in state.formats, false);
+	assert.equal(values.formatForCell(1, 0), null, "a keyed row never takes a format kept by row number");
 	setUp({ rowIds: undefined });
+	state.formats[`101${sep}other`] = { numberFormat: "percent" };
+	assert.equal(values.formatForCell(0, 1).numberFormat, "percent", "a row with no key takes one kept by its number");
 	state.formats[`position:101${sep}net`] = { alignment: "right" };
 	assert.equal(values.formatForCell(0, 0).alignment, "right");
 	assert.equal(`position:101${sep}net` in state.formats, false);
@@ -102,9 +115,8 @@ test("a formula is found, migrated from older keys, and text is upgraded to a re
 	state.formulas[`a${sep}net`] = record;
 	assert.equal(values.formulaForCell(0, 0), record);
 	state.formulas[`102${sep}net`] = record;
-	assert.equal(values.formulaForCell(1, 0), record);
-	assert.equal(`102${sep}net` in state.formulas, false);
-	assert.equal(state.formulas[`b${sep}net`], record);
+	assert.equal(values.formulaForCell(1, 0), null, "a keyed row never takes a formula kept by row number");
+	delete state.formulas[`102${sep}net`];
 	state.formulas[`c${sep}net`] = "=A101";
 	const upgraded = values.formulaForCell(2, 0);
 	assert.equal(upgraded.expression, "=A101");

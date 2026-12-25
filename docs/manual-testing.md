@@ -1376,6 +1376,11 @@ the owner and should be run on every release.
 2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
 
+## Notes stay with their row after a sort
+
+1. In the demo, open SALES_TARGETS (its rows have numeric keys), right-click Target sales on row 5 and add a note.
+2. Sort Target sales smallest to largest, then largest to smallest: the note's marker stays on the same region and month, wherever that row is, and no other row shows it.
+3. Type a value into another row's cell, sort again: the typed value moves with its row too.
 ## LOOKUP with several keys, and the argument help
 
 1. Add a calculated column and type `=LOOKUP(`: the help shows LOOKUP's arguments, not another function's. Type `MA`: it shows MAX, the first suggestion.
