@@ -69,6 +69,7 @@ test("the export record note lines up its items and is named for the export", ()
 test("an Excel file of a pivot is laid out with the pivot's own totals", () => {
 	assert.equal(exportLayout({ subtotals: true, grandTotalRow: true, grandTotalColumn: true, subtotalsAt: "top" }), null, "as usual, nothing is sent");
 	assert.deepEqual(exportLayout({ subtotals: false, grandTotalRow: true, grandTotalColumn: false, subtotalsAt: "bottom" }), { hideSubtotals: true, hideGrandTotalColumn: true, subtotalsAt: "bottom" });
+	assert.deepEqual(exportLayout({ subtotals: true, grandTotalRow: true, grandTotalColumn: true }, null, true), { other: true }, "Other travels with the layout");
 });
 
 test("an Excel file of a pivot draws the chart shown with it, by the value's column", () => {

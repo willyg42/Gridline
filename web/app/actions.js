@@ -32,6 +32,7 @@ const known = [
 	"refreshPivotPanel",
 	"renameActiveWorksheet",
 	"switchWorksheet",
+	"openAdjacentSheet",
 ];
 
 function call(name, args) {

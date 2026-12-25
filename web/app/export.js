@@ -18,6 +18,7 @@ import { describeEdits, editsCsv, editsFileName, editsNote, maxSheetEdits } from
 import { saveDownload } from "./download-file.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { otherShown } from "./pivot-other.js";
 
 // cellText is a grid cell's text without its buttons (expand, collapse and drill arrows).
 function cellText(cell) {
@@ -57,8 +58,8 @@ function exportCSV() {
 
 // exportLayout is how an Excel file lays the pivot out, as it is shown: only
 // the switches turned off, and subtotals at the bottom. Null when it is as usual.
-export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt }, order = null) {
-	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}), ...(order || {}) };
+export function exportLayout({ subtotals, grandTotalRow, grandTotalColumn, subtotalsAt }, order = null, other = false) {
+	const layout = { ...(subtotals ? {} : { hideSubtotals: true }), ...(grandTotalRow ? {} : { hideGrandTotalRow: true }), ...(grandTotalColumn ? {} : { hideGrandTotalColumn: true }), ...(subtotalsAt === "bottom" ? { subtotalsAt: "bottom" } : {}), ...(order || {}), ...(other ? { other: true } : {}) };
 	return Object.keys(layout).length ? layout : null;
 }
 
@@ -83,7 +84,8 @@ export function pivotExportDefinition(pivot, fileName, format = "csv", shown = n
 	const values = written?.values || [];
 	// The rows in the order they are shown: by value, or by labels.
 	const order = shown ? exportOrder(shown, written.positions, values) : null;
-	const layout = shown ? exportLayout(pivotLayout(shown), order) : null;
+	// An Excel file is laid out as shown, with Other when the pivot shows it.
+	const layout = shown ? exportLayout(pivotLayout(shown), order, format === "xlsx" && otherShown(shown)) : null;
 	const drawn = format === "xlsx" && written ? exportChart(chart, written.positions) : null;
 	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}), ...(drawn ? { chart: drawn } : {}) };
 	return { fileName, format, pivot, ...(measureNames.some(Boolean) ? { measureNames } : {}), ...(Object.keys(pivotOptions).length ? { pivotOptions } : {}) };

@@ -206,8 +206,9 @@ export function blendResults(result, other, matches, depth = (result.rows || [])
 // its amount (a % difference from the target), which Snowflake would rank by
 // the amount. Those keep their rows in the browser (keepShownRows).
 export function requestRowRule(pivot, measures, keyOf) {
-	const rule = pivot.rowRule;
-	if (!rule) return undefined;
+	// Other is drawn from the result, so the query never carries it.
+	const { other, ...rule } = pivot.rowRule || {};
+	if (!pivot.rowRule) return undefined;
 	const ranked = pivot.measures[rule.measureIndex];
 	if (!ranked) return rule;
 	const keepsSome = rule.limit > 0 || Boolean(rule.operator);
