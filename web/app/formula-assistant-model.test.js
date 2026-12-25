@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	activeFunctionName, calculatedFormulaHint, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant,
+	suggestionsAnnouncement,
 } from "./formula-assistant-model.js";
 
 test("the active function is the last one opened before the caret, in upper case", () => {
@@ -66,4 +67,11 @@ test("a ready formula is valid when it compiles", () => {
 test("a ready formula that fails to compile reports the compiler's message as an error", () => {
 	const hint = calculatedFormulaHint({ state: "ready", message: "Ready" }, () => { throw new Error("Division by a column is not supported"); });
 	assert.deepEqual(hint, { valid: false, error: true, message: "Division by a column is not supported" });
+});
+
+test("the suggestion list is announced when it opens or changes, not on every key", () => {
+	assert.equal(suggestionsAnnouncement(0, 3), "3 suggestions: Up and Down choose, Tab inserts, Escape closes");
+	assert.equal(suggestionsAnnouncement(3, 1), "1 suggestion: Up and Down choose, Tab inserts, Escape closes");
+	assert.equal(suggestionsAnnouncement(3, 3), "", "the same list again says nothing");
+	assert.equal(suggestionsAnnouncement(3, 0), "", "a closed list says nothing");
 });
