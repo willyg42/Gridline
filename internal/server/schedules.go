@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -592,6 +593,34 @@ func (app application) startScheduler() {
 	}()
 }
 
+// placing keeps two runs that finish at once from choosing the same free name.
+var placing sync.Mutex
+
+// placeRunFile moves a finished run's file to its name in the folder, and
+// returns the name it got. A run in the same minute as another (the 07:00 run
+// and a Run now) would have the same name and replace that file, so it takes
+// the next free one, as a file manager does: "Pack 2026-12-28 0700 (2).xlsx".
+func placeRunFile(folder, temp, name string) (string, error) {
+	placing.Lock()
+	defer placing.Unlock()
+	extension := filepath.Ext(name)
+	base := strings.TrimSuffix(name, extension)
+	for n := 1; n <= 1000; n++ {
+		candidate := name
+		if n > 1 {
+			candidate = fmt.Sprintf("%s (%d)%s", base, n, extension)
+		}
+		target := filepath.Join(folder, candidate)
+		if _, err := os.Lstat(target); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return name, err
+		}
+		return candidate, os.Rename(temp, target)
+	}
+	return name, fmt.Errorf("no free name for %s", name)
+}
+
 // scheduleFileName is the file a run writes: the schedule's name and the
 // local date and time it ran, so each run keeps its own file.
 func scheduleFileName(name string, format exportFormat, at time.Time) string {
@@ -724,7 +753,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		app.logger.Error("scheduled export stopped", "schedule", schedule.ID, "error", err)
 		return scheduleRun{Outcome: "Failed: the export stopped part way; File › Download support bundle has the details", Rows: rows, QueryID: stream.QueryID()}
 	}
-	if err := os.Rename(temp.Name(), filepath.Join(app.schedules.folder, name)); err != nil {
+	if name, err = placeRunFile(app.schedules.folder, temp.Name(), name); err != nil {
 		app.logger.Error("scheduled export rename", "error", err)
 		return scheduleRun{Outcome: "Failed: the file could not be named", Rows: rows, QueryID: stream.QueryID()}
 	}
@@ -839,7 +868,7 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		return run
 	}
 	name := scheduleFileName(schedule.Name, format, started)
-	if err := os.Rename(temp.Name(), filepath.Join(app.schedules.folder, name)); err != nil {
+	if name, err = placeRunFile(app.schedules.folder, temp.Name(), name); err != nil {
 		app.logger.Error("scheduled export rename", "error", err)
 		run.Outcome = "Failed: the file could not be named"
 		return run

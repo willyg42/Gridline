@@ -379,6 +379,9 @@ tags.
 
 ### Fixed
 
+- Two runs of a schedule in the same minute (its 07:00 run and a Run now)
+  each keep their file: the second is named *… 0700 (2).xlsx* instead of
+  replacing the first, which left one file for two emails and two runs.
 - Formula suggestions (in the formula bar and a calculated column's formula)
   reach screen readers: the field is a combobox whose list is a listbox of
   options, the chosen one is its active option as Up and Down move, the
