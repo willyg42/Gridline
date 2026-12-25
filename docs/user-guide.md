@@ -710,7 +710,10 @@ starts it again.
   the name box names the cell as if the pivot started at A1 with its headings
   in row 1 (the first value under one heading row is B2). The status bar shows the Count, Sum, Average, Min and Max
   of what is picked, in the value's format, and Ctrl+C copies it as shown (as
-  text and as a table), ready to paste into another sheet, a message or slides. Enter on a value, like a double-click, opens the rows behind it. The
+  text and as a table), ready to paste into another sheet, a message or slides.
+  Pasted into a worksheet here, the values arrive as numbers in the format they
+  were shown in, so $503,214.9M is still 503,214,900,000 shown in millions and
+  =SUM adds the pasted cells. Enter on a value, like a double-click, opens the rows behind it. The
   pivot itself stays read-only: typing into a cell says so, and points to the
   Pivot panel or copying the cells into a worksheet.
 - **Right-click a pivot cell** (or press the menu key, or Shift+F10) for
