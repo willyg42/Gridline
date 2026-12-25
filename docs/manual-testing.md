@@ -1248,3 +1248,10 @@ the owner and should be run on every release.
   message says "Filtered: Region equals West" and has no "latest complete
   period" block (neither year is whole); its grand total says "(only part
   of 2025 and 2026)", and both years are marked (partial) in the file.
+## Keyboard focus after a redraw
+
+- Reset the demo and use only the keyboard: Tab to Explore the demo data and
+  press Enter; focus is in the table picker (not on the page). Tab to Open
+  worksheet and press Enter: focus is on the grid. Open the filter panel,
+  set a filter and press Enter on Apply: focus is back on the grid, and an
+  arrow key moves the selection.

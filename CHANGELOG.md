@@ -374,6 +374,11 @@ tags.
   "the latest complete period" when the data holds no whole one (a pivot
   by year over Jan 2025 – Oct 2026): every such period is marked partial,
   in the Excel file too.
+- Keyboard focus is no longer dropped on the page when the control that
+  had it is redrawn or closed (Explore the demo data, Open worksheet, Apply
+  in the filter panel, a pivot field's buttons). It goes to the control's
+  replacement, the control of the same name in the same panel, the dialog
+  or picker on screen, or the grid, so the next key carries on from there.
 - A calculated column Snowflake cannot work out is not added: the sheet
   is put back and reads its rows again, and the column's dialog opens with
   what was typed and why it failed. Before, the column was saved and the
