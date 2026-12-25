@@ -372,6 +372,10 @@ tags.
 
 ### Fixed
 
+- A Top N pivot on the demo data ranks every row, not the first 500
+  groups, and no longer says "only the first 500 cells are shown" when it
+  shows its ten. A pivot built from separate grouped queries reads up to
+  20,000 groups to rank them (Snowflake ranks in its own query, as before).
 - Go to's reference field is described by its hint, and marked wrong when
   the reference is, so a screen reader hears why ("Enter a row number,
   cell, or range such as A250000:F250100") on the field; the hint is
