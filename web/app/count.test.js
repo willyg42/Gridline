@@ -134,3 +134,10 @@ test("the matching rows' share of the table never reads 0% or 100% when it is no
 	assert.equal(tableShare(1248395172, 1248395172), "100%");
 	assert.equal(tableShare(1234567, 12345670), "10%");
 });
+
+test("a matching count read from another answer says where it came from", () => {
+	const display = matchingDisplay({ filtered: true, status: "ready", rows: 1, tableRows: 1000, basis: "every matching row is loaded" });
+	assert.equal(display.text, "1");
+	assert.equal(display.title, "1 exact matching row · every matching row is loaded");
+	assert.match(matchingDisplay({ filtered: true, status: "ready", rows: 5, elapsedMs: 9 }).title, /counted in 9 ms/);
+});
