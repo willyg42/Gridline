@@ -199,6 +199,9 @@ type PivotExportLayout struct {
 	// for labels Z to A; without either, rows follow their labels A to Z.
 	Order      *PivotExportOrder `json:"order,omitempty"`
 	LabelOrder string            `json:"labelOrder,omitempty"`
+	// Other adds up the rows a Top N or value filter leaves out as one Other
+	// line above the grand total, as the pivot shows it.
+	Other bool `json:"other,omitempty"`
 }
 
 // PivotExportOrder sorts a pivot's rows by Value, an index into the value

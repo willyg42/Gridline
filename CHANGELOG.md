@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- **Show the rest as Other** for a pivot's Top N or value filter. One Other
+  row adds up the rows left out, so the rows shown and Other make the grand
+  total. The pivot's chart draws Other as its last bar or slice, and an Excel
+  file has the Other line. Sums and counts are exact to the cent; averages,
+  distinct counts and ratios stay blank for Other.
 - Monthly scheduled exports. **Every › Month** runs on a day of the month you
   choose, 1st to 31st, or on its last day. A day a month lacks, such as the
   31st in April, runs on that month's last day. The list reads "On the last

@@ -32,6 +32,7 @@ import {
 	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
 } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
+import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
@@ -945,6 +946,8 @@ function renderPivotRowRule(draft) {
 	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to rank its rows");
 	if (rule) elements.pivotRankingDetails.open = true;
 	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to rank by first");
+	elements.pivotRankOther.checked = Boolean(rule?.other);
+	setUnavailable(elements.pivotRankOther, otherProblem({ ...draft, rowRule: rule }));
 }
 
 function updatePivotRowRule() {
@@ -957,6 +960,7 @@ function updatePivotRowRule() {
 		operator: elements.pivotValueOperator.value,
 		value: elements.pivotValueThreshold.value,
 		field: draft.rows.length > 1 ? elements.pivotRankField.value : draft.rowRule?.field || "",
+		other: elements.pivotRankOther.checked,
 	}, draft.measures.length, draft.measures);
 	// The panel ranks by the rows' totals, so a sort by one column ends here.
 	delete draft.columnSort;
@@ -1211,7 +1215,7 @@ export function registerPivotEvents() {
 		event.preventDefault();
 		elements.applyPivot.click();
 	});
-	for (const control of [elements.pivotSortMeasure, elements.pivotRankField, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) {
+	for (const control of [elements.pivotSortMeasure, elements.pivotRankField, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold, elements.pivotRankOther]) {
 		control.addEventListener("change", updatePivotRowRule);
 	}
 	elements.addPivotMeasure.addEventListener("click", () => {

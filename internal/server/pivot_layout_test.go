@@ -845,3 +845,34 @@ func TestTheMessageSaysAnExcelFileHasAChart(t *testing.T) {
 		t.Fatalf("no pivot, no chart: %q", got)
 	}
 }
+
+func TestATopNFileAddsUpTheRestAsOther(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Average of Net sales", Type: "currency"}}
+	lines := [][]any{{"East", "96.10", 9.0}, {"North", "99.20", 9.5}, {"West", "103.30", 10.0}}
+	leaf := &pivotLines{columns: columns, lines: lines}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{"298.60", 9.5}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Measures: []model.AggregateMeasure{{Function: "sum", Column: "net_sales"}, {Function: "average", Column: "net_sales"}}}}
+	ticket.PivotOptions.Values = []model.PivotExportValue{{Measure: 0}, {Measure: 1}}
+	ticket.PivotOptions.Layout.Order = &model.PivotExportOrder{Value: 0, Direction: "desc", Limit: 2}
+	ticket.PivotOptions.Layout.Other = true
+	levels := func(depth int, _ bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}
+	laid := buildLayout(ticket, leaf, levels, 2)
+	if len(laid.Rows) != 4 || laid.Rows[0][0] != "West" || laid.Rows[1][0] != "North" || laid.Rows[2][0] != "Other" {
+		t.Fatalf("the top 2, Other, then the total: %v", laid.Rows)
+	}
+	if other := laid.Rows[2]; other[1] != 96.1 || other[2] != nil {
+		t.Errorf("Other is the sum's rest to the cent, and no average: %#v", other)
+	}
+	if label, ok := laid.Rows[3][0].(totalCell); !ok || label.value != "Grand total" || laid.AllRowsTotal {
+		t.Errorf("with Other the total is the rows' total again: %#v", laid.Rows[3][0])
+	}
+	ticket.PivotOptions.Layout.Other = false
+	if laid := buildLayout(ticket, leaf, levels, 2); len(laid.Rows) != 3 || !laid.AllRowsTotal {
+		t.Errorf("without Other the total says it covers every row: %v", laid.Rows)
+	}
+}
