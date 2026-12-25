@@ -18,6 +18,7 @@ import { registerRowDiffEvents } from "./app/row-diff.js";
 import { registerAutoRefreshEvents } from "./app/auto-refresh.js";
 import { registerLargeExportEvents } from "./app/large-exports.js";
 import { registerScheduledExportEvents } from "./app/scheduled-exports.js";
+import { registerFocusKeeper } from "./app/focus-keeper.js";
 import { registerWorkbookFileEvents } from "./app/workbook-files.js";
 import { registerServerWorkbookEvents } from "./app/server-workbooks.js";
 import { registerFreshnessEvents } from "./app/freshness.js";
@@ -90,6 +91,7 @@ registerActions({
 });
 
 registerToolbarEvents();
+registerFocusKeeper();
 registerLoadingEvents();
 registerAvailabilityEvents(showToast);
 registerCommandPalette();
