@@ -33,13 +33,19 @@ export function defaultLayout(availableKeys) {
 
 // normalizeLayout reconciles a saved layout with the columns that exist now:
 // drops columns that are gone, appends new ones, keeps at least one column
-// visible, keeps pins to visible columns (up to the limit), and clamps widths.
+// visible, keeps restricted columns hidden, keeps pins to visible columns (up
+// to the limit), and clamps widths.
 export function normalizeLayout(layout, availableKeys, maximumPinned) {
 	const available = new Set(availableKeys);
 	const kept = layout.order.filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
 	const order = [...kept, ...availableKeys.filter((key) => !kept.includes(key))];
-	let hidden = layout.hidden.filter((key) => available.has(key));
-	if (hidden.length >= availableKeys.length) hidden = hidden.slice(0, -1);
+	const restricted = (layout.restricted || []).filter((key, index, keys) => available.has(key) && keys.indexOf(key) === index);
+	let hidden = [...new Set([...layout.hidden, ...restricted])].filter((key) => available.has(key));
+	// At least one column shows: the last hidden one that is not restricted.
+	if (hidden.length >= availableKeys.length) {
+		const shown = hidden.findLast((key) => !restricted.includes(key)) ?? hidden.at(-1);
+		hidden = hidden.filter((key) => key !== shown);
+	}
 	// A frozen column hidden by a collapsed group stays frozen, to be frozen
 	// again when the group opens.
 	const folded = new Set((layout.groups || []).filter((group) => group.collapsed).flatMap((group) => group.keys));
@@ -52,7 +58,7 @@ export function normalizeLayout(layout, availableKeys, maximumPinned) {
 		if (available.has(key) && Number.isFinite(Number(width))) widths[key] = clampColumnWidth(width);
 	}
 	const groups = normalizeGroups(layout.groups || [], order);
-	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}) };
+	return { order, hidden, pinned, widths, ...(groups.length ? { groups } : {}), ...(restricted.length ? { restricted } : {}) };
 }
 
 // moveColumn puts `sourceKey` where `targetKey` is. It returns the new order, or
@@ -75,16 +81,31 @@ function pinnedFirst(order, pinnedKeys) {
 }
 
 // withVisibility shows or hides a column. Hiding also unpins it, and the last
-// visible column cannot be hidden (null).
+// visible column cannot be hidden (null). A restricted column stays hidden.
 export function withVisibility(layout, key, visible) {
 	if (!visible && visibleColumnCount(layout) <= 1) return null;
 	const hidden = new Set(layout.hidden);
+	if (visible && layout.restricted?.includes(key)) return { hidden: [...hidden], pinned: layout.pinned };
 	if (visible) {
 		hidden.delete(key);
 		return { hidden: [...hidden], pinned: layout.pinned };
 	}
 	hidden.add(key);
 	return { hidden: [...hidden], pinned: layout.pinned.filter((pinnedKey) => pinnedKey !== key) };
+}
+
+// withRestriction restricts a column: it is hidden and stays hidden until the
+// restriction is lifted. The last visible column cannot be restricted (null).
+export function withRestriction(layout, key) {
+	const hiding = layout.hidden.includes(key) ? { hidden: [...layout.hidden], pinned: layout.pinned } : withVisibility(layout, key, false);
+	if (!hiding) return null;
+	return { ...hiding, restricted: [...new Set([...(layout.restricted || []), key])] };
+}
+
+// withoutRestriction lifts a column's restriction. It stays hidden, to be shown
+// as any hidden column is.
+export function withoutRestriction(layout, key) {
+	return { restricted: (layout.restricted || []).filter((restricted) => restricted !== key) };
 }
 
 // withPinToggled pins or unpins one column, which moves pinned columns to the
@@ -146,7 +167,8 @@ export function columnPinnedOffsets(columns, gutter = 52) {
 // header can mark where columns were hidden.
 export function hiddenRuns(layout, shownKeys) {
 	const shown = new Set(shownKeys);
-	const hidden = new Set(layout.hidden);
+	// A restricted column is not offered to be shown again.
+	const hidden = new Set(layout.hidden.filter((key) => !layout.restricted?.includes(key)));
 	const before = new Map();
 	let pending = [];
 	for (const key of layout.order) {

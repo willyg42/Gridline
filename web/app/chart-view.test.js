@@ -257,6 +257,19 @@ test("an area fills each line down to the zero line, and its axis starts at zero
 	assert.equal(linePoints(lineData(), cartesianScale(size, lineData()))[1].area, undefined, "a plain line has no fill");
 });
 
+test("axis titles take room beside their axes and sit centred on them", () => {
+	const plain = lineData();
+	const titled = lineData({ config: { type: "line", showLegend: true, showLabels: false, xTitle: "Month", yTitle: "Sales" } });
+	const [before, after] = [cartesianScale(size, plain), cartesianScale(size, titled)];
+	assert.deepEqual(before.axisTitles, []);
+	assert.equal(after.plot.left, before.plot.left + 16);
+	assert.equal(after.plot.bottom, before.plot.bottom + 16);
+	const [x, y] = after.axisTitles;
+	assert.deepEqual({ text: x.text, rotate: x.rotate, y: x.y }, { text: "Month", rotate: 0, y: after.height - 6 });
+	assert.equal(x.x, after.plot.left + after.plotWidth / 2);
+	assert.deepEqual({ text: y.text, rotate: y.rotate, y: y.y }, { text: "Sales", rotate: -90, y: after.plot.top + after.plotHeight / 2 });
+});
+
 test("a series with no values has no path", () => {
 	const empty = lineData({ series: [{ label: "x", path: [], values: [null, null] }] });
 	assert.equal(linePoints(empty, cartesianScale(size, empty))[0].path, "");

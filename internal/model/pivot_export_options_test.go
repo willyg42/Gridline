@@ -193,6 +193,10 @@ func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
 	if err := ValidatePivotExportOptions(&also, 2); err != nil {
 		t.Errorf("a line chart also plotting the second value: %v", err)
 	}
+	titled := PivotExportOptions{Chart: &PivotExportChart{Type: "bar", Value: 0, XTitle: "  Month ", YTitle: "Sales"}}
+	if err := ValidatePivotExportOptions(&titled, 2); err != nil || titled.Chart.XTitle != "Month" {
+		t.Errorf("axis titles, trimmed: %v %q", err, titled.Chart.XTitle)
+	}
 	area := PivotExportOptions{Chart: &PivotExportChart{Type: "line", Value: 0, Area: true}}
 	if err := ValidatePivotExportOptions(&area, 2); err != nil {
 		t.Errorf("a line chart can be an area: %v", err)
@@ -212,6 +216,8 @@ func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
 		"a line not written":    {Chart: &PivotExportChart{Type: "bar", Lines: []int{2}}},
 		"a target not a number": {Chart: &PivotExportChart{Type: "bar", Target: &nan}},
 		"bars drawn as an area": {Chart: &PivotExportChart{Type: "bar", Area: true}},
+		"a pie's axis title":    {Chart: &PivotExportChart{Type: "pie", XTitle: "Region"}},
+		"a long axis title":     {Chart: &PivotExportChart{Type: "bar", YTitle: strings.Repeat("x", 61)}},
 	} {
 		if err := ValidatePivotExportOptions(&options, 2); err == nil {
 			t.Errorf("%s is refused", name)

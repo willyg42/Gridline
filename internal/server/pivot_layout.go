@@ -626,7 +626,7 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		return column
 	}
 	wanted := columnOf(chart.Value)
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 0, Sorted: chart.Sorted && chart.Type != "line", Area: chart.Type == "line" && chart.Area, XTitle: chart.XTitle, YTitle: chart.YTitle}
 	if chart.Target != nil && chartDrawsTarget(chart.Type) {
 		target := *chart.Target
 		plan.Target = &target
@@ -728,7 +728,7 @@ func groupedChart(ticket model.ExportTicket, header []model.ExportColumn, slots 
 		}
 		return column
 	}
-	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, XTitle: chart.XTitle, YTitle: chart.YTitle}
 	for _, value := range append([]int{chart.Value}, chart.Lines...) {
 		wanted := columnOf(value)
 		for index, slot := range slots {
@@ -1403,10 +1403,25 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 			}
 		}
 	}
+	var kept []model.ExportKeptRow
+	keptMore := 0
 	if rowCount == 0 {
 		line(nil, 0, false)
 	} else {
+		start := len(rows)
 		walk(root, 0)
+		// With one row field and no column fields each line is a row the
+		// filter kept, which a message lists.
+		if allRowsTotal && rowCount == 1 && !hasColumns {
+			signed := differenceColumns(ticket.PivotOptions.Values)
+			for _, row := range rows[start:] {
+				if len(kept) == model.MaximumKeptRows {
+					keptMore++
+					continue
+				}
+				kept = append(kept, model.ExportKeptRow{Label: csvValue(row[0]), Items: headline(valueColumns, row[1:], signed)})
+			}
+		}
 		if writeOther {
 			rows = append(rows, otherLine(ticket, root, rowCount, len(header), values, hasColumns, totalColumn, columnTuples, byColumns, byRow))
 		}
@@ -1421,7 +1436,7 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		grand = byRow[0][cellsKey{"", ""}]
 	}
 	signed := differenceColumns(ticket.PivotOptions.Values)
-	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed), AllRowsTotal: allRowsTotal}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand, signed), AllRowsTotal: allRowsTotal, Kept: kept, KeptMore: keptMore}
 	// periods names the run of a period field's labels, from first to last,
 	// those only partly in, and the latest whole one whose totals are known.
 	var latest any
