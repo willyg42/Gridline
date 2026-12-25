@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- F6 and Shift+F6 move focus between the toolbar, formula bar, grid, an
+  open side panel, the sheet tabs and the status bar, so the keyboard can
+  leave the grid; also in the command palette and the shortcut sheet.
 - A scheduled export says when the sheet it was scheduled from has changed
   since (a value added, a filter, other fields), as runs still send it as it
   was then, and **Use this pivot** (or **Use this view**) sends it as it is
@@ -375,6 +378,18 @@ tags.
   say whether their panel is open; the current worksheet tab is marked as
   current. The source-picker and pivot search fields show a focus ring, and
   placeholder text keeps text contrast.
+- A Top N pivot on the demo data ranks every row, not the first 500
+  groups, and no longer says "only the first 500 cells are shown" when it
+  shows its ten. A pivot built from separate grouped queries reads up to
+  20,000 groups to rank them (Snowflake ranks in its own query, as before).
+- Go to's reference field is described by its hint, and marked wrong when
+  the reference is, so a screen reader hears why ("Enter a row number,
+  cell, or range such as A250000:F250100") on the field; the hint is
+  announced as it changes.
+- A scheduled pivot's email names the highest row of the latest period as
+  well as the lowest (a colleague asking for the best region found only
+  the worst), and says when the attached Excel file has a chart sheet.
+  Scheduled exports… is in the command palette (schedule, email, send).
 - Tabbing through the formula bar without typing no longer writes the
   cell's value back as an edit: Tab goes on to the grid with the active
   cell where it was, Shift+Tab back to the name box, and Enter moves down

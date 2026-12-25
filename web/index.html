@@ -902,9 +902,9 @@
 		<h2 id="goToDialogTitle">Go to</h2>
 		<p>Jump directly to a row, cell, or range without loading the rows before it.</p>
 		<label>Reference
-		  <input id="goToInput" autocomplete="off" spellcheck="false" placeholder="A250000 or A250000:F250100">
+		  <input id="goToInput" autocomplete="off" spellcheck="false" aria-describedby="goToHint" placeholder="A250000 or A250000:F250100">
 		</label>
-		<div class="go-to-hint" id="goToHint">Deep rows may take longer on large keyless sources.</div>
+		<div class="go-to-hint" id="goToHint" aria-live="polite">Deep rows may take longer on large keyless sources.</div>
 		<div class="go-to-actions">
 		  <button class="button ghost go-to-special-open" id="goToSpecialButton" type="button">Special…</button>
 		  <button class="button ghost" id="cancelGoToButton" type="button">Cancel</button>
