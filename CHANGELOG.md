@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Axis titles** for bar, stacked bar, line, area and waterfall charts, on screen, in copied pictures and in Excel files.
 - A scheduled email of a pivot cut by a Top N or value filter, with one row field and no column fields, lists the rows it shows and their values in the message (up to 25, then how many more are in the file).
 - **Point mode for formulas.** While a formula is typed, after `=`, an
   operator, `(` or a comma, the arrow keys pick a cell and write its reference

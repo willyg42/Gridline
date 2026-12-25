@@ -58,7 +58,13 @@ type PivotExportChart struct {
 	Sorted bool `json:"sorted,omitempty"`
 	// Area fills the space under a line chart's lines (an area chart).
 	Area bool `json:"area,omitempty"`
+	// XTitle and YTitle title the category and value axes; empty means none.
+	XTitle string `json:"xTitle,omitempty"`
+	YTitle string `json:"yTitle,omitempty"`
 }
+
+// MaximumChartAxisTitle is how many characters an axis title may have.
+const MaximumChartAxisTitle = 60
 
 // Name is the chart's kind as the file's record names it: Area for a line
 // chart drawn filled, else its type's name.
@@ -365,6 +371,13 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		chart.Title = strings.TrimSpace(chart.Title)
 		if utf8.RuneCountInString(chart.Title) > 200 {
 			return errors.New("a chart title may be at most 200 characters")
+		}
+		chart.XTitle, chart.YTitle = strings.TrimSpace(chart.XTitle), strings.TrimSpace(chart.YTitle)
+		if utf8.RuneCountInString(chart.XTitle) > MaximumChartAxisTitle || utf8.RuneCountInString(chart.YTitle) > MaximumChartAxisTitle {
+			return fmt.Errorf("an axis title may be at most %d characters", MaximumChartAxisTitle)
+		}
+		if (chart.XTitle != "" || chart.YTitle != "") && (chart.Type == "pie" || chart.Type == "donut") {
+			return errors.New("a pie or donut chart has no axes to title")
 		}
 	}
 	for index := range options.Values {
