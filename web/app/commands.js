@@ -30,7 +30,7 @@ export const commands = [
 	{ id: "connect", name: "Connect to Snowflake", group: "File", target: "#connectionButton", synonyms: ["sign in", "account", "connection", "log in"] },
 
 	// Data
-	{ id: "columns", name: "Show, hide or freeze columns", group: "Data", target: "#columnsButton", synonyms: ["columns", "reorder", "pin"] },
+	{ id: "columns", name: "Columns: show, hide or freeze", group: "Data", target: "#columnsButton", synonyms: ["columns", "reorder", "pin"] },
 	{ id: "filter", name: "Filter rows", group: "Data", target: "#filterButton", synonyms: ["where", "condition", "narrow"] },
 	{ id: "unique-rows", name: "Unique rows", group: "Data", target: "#uniqueRowsToggle", synonyms: ["remove duplicates", "distinct", "dedupe", "duplicates", "group"] },
 	{ id: "sort-ascending", name: "Sort the column ascending", group: "Data", runner: "sortAscending", synonyms: ["a to z", "smallest to largest", "oldest to newest", "order"] },
