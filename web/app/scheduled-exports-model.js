@@ -265,3 +265,23 @@ export function chartFileNote({ format, chart, drawn }) {
 	if (format !== "xlsx") return drawn ? `Its ${kind} is drawn only in an Excel file.` : "";
 	return drawn ? `${named} is drawn on a sheet of its own.` : `Its ${kind} is not drawn in the file; bar, line, pie and donut charts are.`;
 }
+
+// columnsNote names the columns a scheduled view writes and the hidden ones
+// it leaves out, so it is plain before a schedule sends the file which
+// columns leave the workbook. `shown` and `all` are columns ({ key, label });
+// a long list names its first few and counts the rest.
+export function columnsNote(shown, all, listed = 8) {
+	const name = (column) => column.label || column.key;
+	const names = (columns) => (columns.length > listed ? `${columns.slice(0, listed).map(name).join(", ")} and ${columns.length - listed} more` : columns.map(name).join(", "));
+	if (!shown?.length) return "";
+	const kept = new Set(shown.map((column) => column.key));
+	const left = (all || []).filter((column) => !kept.has(column.key));
+	const sent = `${shown.length === 1 ? "Column" : `${shown.length} columns`}: ${names(shown)}.`;
+	return left.length ? `${sent} Left out, as they are hidden: ${names(left)}.` : sent;
+}
+
+// typedNote says that a scheduled run, which reads Snowflake, leaves out the
+// values typed on the sheet.
+export function typedNote(count) {
+	return count > 0 ? `The ${count === 1 ? "value" : `${count} values`} typed on this sheet ${count === 1 ? "is" : "are"} not in the file: each run reads Snowflake's.` : "";
+}
