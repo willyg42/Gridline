@@ -381,6 +381,11 @@ tags.
 
 ### Fixed
 
+- The pivot field list is one Tab stop, moved through with the arrow keys,
+  so Close to Apply is 26 Tabs instead of 62. Adding a field keeps the focus
+  on the button you used. Row and Column are named in full ("Add Region to
+  rows") and show whether the field is placed there. Ctrl+Enter applies the
+  pivot.
 - A pivot value shown as a share with automatic decimals shows a small
   share's first digits, such as *0.012%* for one restaurant of 9,300, instead
   of 0.0%. Shares of 0.1% and more keep one decimal, and decimals you choose

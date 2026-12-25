@@ -25,6 +25,10 @@ the source table.
   paging); Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same.
+- In the pivot panel the field list is one Tab stop. Up and Down move from
+  field to field, Left and Right between a field's tick, grouping, **Row**,
+  **Column** and menu, and Home and End go to the first and last field. Focus
+  stays where it was after you add a field. Ctrl+Enter applies the pivot.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
