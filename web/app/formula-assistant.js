@@ -4,7 +4,8 @@
 // formula-assistant-model.js and the formula parsing in formula-authoring.js.
 import { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } from "./globals.js";
 import { state } from "./state.js";
-import { activeFunctionName, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant } from "./formula-assistant-model.js";
+import { activeFunctionName, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant, suggestionsAnnouncement } from "./formula-assistant-model.js";
+import { announce } from "./announce.js";
 
 const formulaEditorState = new Map();
 const acceptedHandlers = new Map();
@@ -36,16 +37,25 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 	const selectedIndex = selectedSuggestionIndex(requestedIndex, items.length);
 	formulaEditorState.set(input, { input, panel, mode, items, selectedIndex });
 	panel.replaceChildren();
-	if (!shouldShowAssistant(input.value, document.activeElement === input)) {
+	const shown = shouldShowAssistant(input.value, document.activeElement === input);
+	describeAsCombobox(input, shown ? items : [], selectedIndex, prior);
+	if (!shown) {
 		panel.hidden = true;
 		return diagnostic;
 	}
 	if (items.length) {
 		const list = document.createElement("div");
 		list.className = "formula-assistant-list";
+		list.id = `${idOf(input)}Suggestions`;
+		list.setAttribute("role", "listbox");
+		list.setAttribute("aria-label", "Formula suggestions");
 		items.forEach((item, index) => {
 			const button = document.createElement("button");
 			button.type = "button";
+			button.id = `${list.id}-${index}`;
+			button.tabIndex = -1;
+			button.setAttribute("role", "option");
+			button.setAttribute("aria-selected", index === selectedIndex ? "true" : "false");
 			button.className = `formula-suggestion${index === selectedIndex ? " active" : ""}`;
 			button.innerHTML = `<strong></strong><span></span>`;
 			button.querySelector("strong").textContent = item.label;
@@ -75,11 +85,48 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 	reference.textContent = helpItem ? `${helpItem.name} in the function reference` : "Function reference";
 	panel.append(reference);
 	const message = document.createElement("div");
+	message.id = `${idOf(input)}Diagnostic`;
 	message.className = `formula-diagnostic ${diagnostic.state}`;
 	message.textContent = diagnostic.message;
 	panel.append(message);
 	panel.hidden = false;
 	return diagnostic;
+}
+
+// setOn sets an attribute, or removes it for null; inputs in tests may have neither.
+function setOn(element, name, value) {
+	if (value === null) element.removeAttribute?.(name);
+	else element.setAttribute?.(name, value);
+}
+
+let generated = 0;
+function idOf(input) {
+	if (!input.id) input.id = `formulaInput${++generated}`;
+	return input.id;
+}
+
+// describeAsCombobox gives the input the combobox pattern a screen reader
+// knows: whether suggestions are open, which list they are in and which one
+// is chosen, and the formula's diagnostic as its description. When the list
+// first appears, or its length changes, it says so once.
+function describeAsCombobox(input, items, selectedIndex, prior) {
+	const id = idOf(input);
+	setOn(input, "role", "combobox");
+	setOn(input, "aria-autocomplete", "list");
+	setOn(input, "aria-expanded", items.length ? "true" : "false");
+	// Its own description (the formula bar's error line) stays, with the diagnostic after it.
+	const own = (input.getAttribute?.("aria-describedby") || "").split(/\s+/).filter((part) => part && part !== `${id}Diagnostic`);
+	setOn(input, "aria-describedby", [...own, `${id}Diagnostic`].join(" "));
+	if (items.length) {
+		setOn(input, "aria-controls", `${id}Suggestions`);
+		setOn(input, "aria-activedescendant", `${id}Suggestions-${selectedIndex}`);
+	} else {
+		setOn(input, "aria-controls", null);
+		setOn(input, "aria-activedescendant", null);
+	}
+	const said = suggestionsAnnouncement(prior?.shownCount || 0, items.length);
+	formulaEditorState.get(input).shownCount = items.length;
+	if (said) announce(said);
 }
 
 function acceptFormulaSuggestion(input, index) {
@@ -115,6 +162,9 @@ export function handleFormulaAssistantKey(event, input) {
 	if (event.key === "Escape") {
 		event.preventDefault();
 		editor.panel.hidden = true;
+		setOn(input, "aria-expanded", "false");
+		setOn(input, "aria-activedescendant", null);
+		editor.shownCount = 0;
 		return true;
 	}
 	return false;

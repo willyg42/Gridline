@@ -386,6 +386,11 @@ tags.
   exports puts focus on the schedule's Name, not on a schedule's Run now,
   so a stray Enter no longer sends another file. The Connect form's
   password, passphrase and access token fields match its other fields.
+- Formula suggestions (in the formula bar and a calculated column's formula)
+  reach screen readers: the field is a combobox whose list is a listbox of
+  options, the chosen one is its active option as Up and Down move, the
+  formula's diagnostic describes the field, and "8 suggestions: Up and Down
+  choose, Tab inserts, Escape closes" is said once when the list opens.
 - Align left, center and right tell assistive tools which one is on
   (pressed or not), as their highlight shows the eye. A pivot's size reads
   "6 pivot cells" (and "1 pivot cell") on the status bar, in the screen

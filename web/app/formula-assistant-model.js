@@ -39,3 +39,11 @@ export function calculatedFormulaHint(diagnostic, compile) {
 		return { valid: false, error: true, message: error.message };
 	}
 }
+
+// suggestionsAnnouncement is what a screen reader hears when the suggestion
+// list opens or changes length: nothing while it stays the same, so typing
+// through a list is not read out on every key.
+export function suggestionsAnnouncement(before, now) {
+	if (!now || now === before) return "";
+	return `${now} ${now === 1 ? "suggestion" : "suggestions"}: Up and Down choose, Tab inserts, Escape closes`;
+}
