@@ -1320,6 +1320,10 @@ the owner and should be run on every release.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
 
+## A pivot's Query time
+
+1. Open a pivot sheet and note the header's **Query time**; its tooltip says how many queries ran.
+2. Open the Pivot panel and choose **Update** without changes. Parts reused from the cache are not added: the time falls (in the demo, from 168 ms to 84 ms) and the tooltip says how many were reused. Query history shows the same time for that run.
 ## The rows a filtered pivot shows, in its email
 
 1. Build a pivot of Region with a value filter (for example Sum of Net sales less than an amount that keeps two or three regions), and schedule it with an email to an address at example.com through a local test mail server.

@@ -15,6 +15,7 @@ import { rowsInWords } from "./scan-rules.js";
 import { blendPivot, comparedSource, otherTableColumns, otherTableName } from "./pivot-blend.js";
 import { matchFields, requestRowRule } from "./pivot-blend-model.js";
 import { agreedLargeScan, askLargeScan, largeScanQuestion } from "./scan-guard.js";
+import { pivotTiming } from "./pivot-timing.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import { renderPivotCost } from "./freshness.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
@@ -1084,9 +1085,8 @@ export async function loadPivot() {
 		state.pivotResult = result;
 		state.pivotCollapsed = new Set();
 		actions.render();
-		// The pivot's time is all four of its queries: cells, row, column and grand totals.
-		const parts = [result.leaf, result.rowTotals, result.columnTotals, result.grandTotal].filter((part) => part && !part.cached && Number.isFinite(part.elapsedMs));
-		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length, elapsedMs: parts.length ? parts.reduce((total, part) => total + part.elapsedMs, 0) : undefined });
+		// The pivot's time is its queries that ran: cells, row, column and grand totals.
+		recordRun("pivot", result.leaf, { rows: result.leaf?.rows?.length, elapsedMs: pivotTiming(result).ms ?? undefined });
 		if (result.comparedRead) recordQuestion({ question: `Compare with ${result.comparedRead.name}`, ...result.comparedRead });
 		announce(`Pivot ready: ${elements.visibleRows.textContent}`);
 	} catch (error) {
