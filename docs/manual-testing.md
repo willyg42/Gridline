@@ -1375,3 +1375,9 @@ the owner and should be run on every release.
 1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
 2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
 3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.
+
+## Notes stay with their row after a sort
+
+1. In the demo, open SALES_TARGETS (its rows have numeric keys), right-click Target sales on row 5 and add a note.
+2. Sort Target sales smallest to largest, then largest to smallest: the note's marker stays on the same region and month, wherever that row is, and no other row shows it.
+3. Type a value into another row's cell, sort again: the typed value moves with its row too.

@@ -94,13 +94,16 @@ export function formulaCellKey(row, column) {
 }
 
 // priorKeys are the keys a cell's overlay may have been saved under before:
-// the row's identity without its view, its row number, and, for a table
-// without row keys, the view as it was when it also counted the columns shown.
+// the row's identity without its view and, for a table without row keys, its
+// row number and the view as it was when it also counted the columns shown.
 function priorKeys(row, column) {
 	const columnKey = state.page.columns[column].key;
 	const raw = rawRowIdentity(row);
-	const keys = [`${raw}\u001f${columnKey}`, `${actions.globalRowNumber(row)}\u001f${columnKey}`];
-	if (raw.startsWith("offset:") || raw.startsWith("position:")) keys.push(`${legacyViewIdentity(raw)}\u001f${columnKey}`);
+	const keys = [`${raw}\u001f${columnKey}`];
+	// Only a row with no key of its own was ever kept by its number: a row
+	// key such as 5 would otherwise take the note or value of whichever row
+	// is fifth after a sort.
+	if (raw.startsWith("offset:") || raw.startsWith("position:")) keys.push(`${actions.globalRowNumber(row)}\u001f${columnKey}`, `${legacyViewIdentity(raw)}\u001f${columnKey}`);
 	return keys;
 }
 

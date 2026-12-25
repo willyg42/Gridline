@@ -425,6 +425,7 @@ tags.
 
 ### Fixed
 
+- A note, typed value, formula or format on a table whose rows have numeric keys stays with its row after a sort. Before, the row now in that numbered place could take it over, so a note written on one record was drawn, and kept, on another.
 - On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
 - The values a filter offers for a column are read once and reused: opening the menu again, sorting, or typing a longer search within a complete list runs no further warehouse query, and opening the filter no longer asks for the same values twice. Refresh reads them again.
 - Updating a pivot on a very large table after the first time says it reads the whole table, as agreed for the tab, instead of running without a word, so each Update tells a screen reader what it does.
