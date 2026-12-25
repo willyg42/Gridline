@@ -379,6 +379,10 @@ tags.
 
 ### Fixed
 
+- Sorting a pivot by clicking a value's header, or sorting its labels, keeps
+  a Top N or value filter such as *Var % less than -2%*. The header clicks
+  switch between largest and smallest first instead of clearing the filter,
+  so a scheduled exceptions report can no longer quietly send every row.
 - The schedule form says what happens to the pivot's chart: "Its bar
   chart, Sum of Net sales by Region, is drawn on a sheet of its own" for an
   Excel file, that it is drawn only in an Excel file for another type, or
