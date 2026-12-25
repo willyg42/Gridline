@@ -801,7 +801,9 @@ starts it again.
 - **Ranks.** **Show values as** › **Rank largest to smallest** (or smallest to
   largest) shows each row's place among the rows beside it: each employee
   within their department, and the departments among themselves by their
-  totals. Ties share a rank, and the grand total has none. When the pivot is cut
+  totals. **…, across all groups** ranks each row among every row at its level
+  instead, so each employee has one place in the whole company and each store
+  one place across every region. Ties share a rank, and the grand total has none. When the pivot is cut
   at its cell limit, the banner says the ranks count only the rows shown. A file
   of the pivot writes the values, and its header says so.
 - **Variance values.** In a value's settings, **Show values as** can be a
