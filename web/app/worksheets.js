@@ -38,7 +38,11 @@ export function renderWorksheetName() {
 		const button = document.createElement("button");
 		button.type = "button";
 		button.className = "sheet-tab";
-		if (sheet.id === state.activeWorksheetId) button.classList.add("active");
+		if (sheet.id === state.activeWorksheetId) {
+			button.classList.add("active");
+			// Said, not only shown: the sheet being worked on.
+			button.ariaCurrent = "true";
+		}
 		button.textContent = sheet.id === state.activeWorksheetId ? state.worksheetName : sheet.name;
 		button.title = "Double-click to rename · right-click for more";
 		const lock = worksheetLockLabel(normalizeProtection(sheet.protection));

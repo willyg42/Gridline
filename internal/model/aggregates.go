@@ -14,6 +14,10 @@ const MaximumAggregateRows = 500
 // MaximumPivotLeafCells is the most cells a pivot grid may ask for.
 const MaximumPivotLeafCells = maximumPivotLeafCells
 
+// MaximumRankedGroups bounds the groups read to rank a pivot's rows when the
+// provider cannot rank them itself (see AggregateSpec.ForRanking).
+const MaximumRankedGroups = 20_000
+
 // A pivot may raise its leaf cap above the grouping default, up to this many
 // cells, and may have this many values. Row and column totals are bounded the
 // same way, so a row that is shown always has its total.
@@ -134,6 +138,9 @@ type AggregateSpec struct {
 	// Spans are date columns whose first and last dates among the rows to
 	// report, so a pivot by week or month can tell a partial period.
 	Spans []string `json:"spans,omitempty"`
+	// ForRanking is set by the server, never by a request, on the grouped
+	// queries a row rule ranks: their limit may be up to MaximumRankedGroups.
+	ForRanking bool `json:"-"`
 }
 
 // MaximumAggregateSpans bounds the date columns one aggregate reports spans for.
@@ -240,8 +247,13 @@ func ValidateAggregateSpec(spec *AggregateSpec) error {
 	if spec.Limit == 0 {
 		spec.Limit = MaximumAggregateRows
 	}
-	if spec.Limit < 1 || spec.Limit > maximumPivotLeafCells {
-		return fmt.Errorf("aggregate limit must be between 1 and %d", maximumPivotLeafCells)
+	// A ranking's groups are read in full, to be ranked server-side.
+	maximumLimit := maximumPivotLeafCells
+	if spec.ForRanking {
+		maximumLimit = MaximumRankedGroups
+	}
+	if spec.Limit < 1 || spec.Limit > maximumLimit {
+		return fmt.Errorf("aggregate limit must be between 1 and %d", maximumLimit)
 	}
 	if len(spec.Dimensions) > maximumAggregateDimensions {
 		return fmt.Errorf("aggregation supports at most %d dimensions", maximumAggregateDimensions)

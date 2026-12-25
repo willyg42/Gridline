@@ -1283,6 +1283,27 @@ the owner and should be run on every release.
   column statistics status ends with the same note. Clear the typed value:
   the note goes.
 
+## Charts by keyboard
+
+- Chart a Region pivot and Tab to it: one stop, on the first bar, read as
+  "Central · Total: …". The arrow keys, Home and End move between bars with
+  an outline; Tab leaves the chart. Enter on a bar opens its rows on a new
+  sheet.
+## Names and states for assistive technology
+
+- With a screen reader (or the browser's accessibility tree): the toolbar
+  reads Columns, Filter, Views, Pivot, Chart and SQL without symbols; the
+  search fields read "Search rows", "Search fields", "Search columns",
+  "Search tables and views"; Refresh and Add worksheet are named. Columns
+  and Pivot report expanded or collapsed as their panel opens and closes,
+  and the active worksheet tab is "current". Tab into the source picker's
+  and the pivot panel's search fields: each shows a focus ring.
+## Top N over many rows (demo)
+
+- Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
+  rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
+  Restaurant · Top 10 · largest Sum of Net sales · totals cover the full
+  filtered source", with no "only the first 500 cells" note.
 ## F6 between parts of the page
 
 - Open the demo worksheet with focus on the grid and press F6 repeatedly:

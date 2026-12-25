@@ -377,6 +377,25 @@ tags.
   "6 pivot cells" (and "1 pivot cell") on the status bar, in the screen
   reader announcement, under the pivot panel and in Query history, not
   "leaf cells".
+- A chart is one stop for Tab, as a chart in a spreadsheet is one object:
+  its bars, points or slices are reached with the arrow keys, Home and End,
+  each read with its value, and Enter or Space shows a mark's rows as a
+  click does. A chart by day was a stop per point; it was also an image to
+  screen readers, so the points were silent.
+- Screen readers no longer read the toolbar's symbols as part of names
+  ("▤ Columns" is "Columns"); the search fields are named for what they
+  search, not "⌕"; Refresh and Add worksheet have names; Columns and Pivot
+  say whether their panel is open; the current worksheet tab is marked as
+  current. The source-picker and pivot search fields show a focus ring, and
+  placeholder text keeps text contrast.
+- A Top N pivot on the demo data ranks every row, not the first 500
+  groups, and no longer says "only the first 500 cells are shown" when it
+  shows its ten. A pivot built from separate grouped queries reads up to
+  20,000 groups to rank them (Snowflake ranks in its own query, as before).
+- Go to's reference field is described by its hint, and marked wrong when
+  the reference is, so a screen reader hears why ("Enter a row number,
+  cell, or range such as A250000:F250100") on the field; the hint is
+  announced as it changes.
 - A scheduled pivot's email names the highest row of the latest period as
   well as the lowest (a colleague asking for the best region found only
   the worst), and says when the attached Excel file has a chart sheet.

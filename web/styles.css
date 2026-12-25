@@ -1534,8 +1534,12 @@ body.blank-sheet .views-menu { display: none; }
 /* Keyboard focus: one clear ring for every control, so focus is never only a color change. */
 button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visible, pre[tabindex]:focus-visible,
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 1px; }
-.search:focus-within, .column-search:focus-within { outline: 2px solid var(--blue-text); outline-offset: 1px; }
+.search:focus-within, .column-search:focus-within, .source-column-search:focus-within, .pivot-search:focus-within { outline: 2px solid var(--blue-text); outline-offset: 1px; }
+/* Placeholder text is the only visible label of a search field: it keeps text contrast (4.5:1). */
+input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 .menu-item:focus-visible, .source-result:focus-visible, .source-star:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -2px; }
+/* A chart mark reached with the arrow keys is outlined in the mark itself. */
+.chart-mark:focus-visible { outline: none; stroke: var(--blue-text); stroke-width: 2px; }
 
 /* People who ask their system for less motion get none. */
 @media (prefers-reduced-motion: reduce) {
