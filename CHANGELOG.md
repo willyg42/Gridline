@@ -434,6 +434,9 @@ tags.
 
 ### Fixed
 
+- A pivot stopped with Cancel or Esc is listed in Query history as *Cancelled before it finished*.
+- A table that refreshes by itself says so beside its refresh time (*Refreshed 3:54 PM · 12 queries an hour*), not only in a tooltip and a toast.
+- The no-rows hint for a search reads *Clear the search box to see the rows again (Ctrl+K goes to it)*: Ctrl+K moves to the box, it does not clear it.
 - Screen reader fixes:
   - Going to another sheet says its name and place (*Orders, sheet 2 of 3*) before the rows it shows.
   - Conditional formatting, opened from the toolbar or the command palette, takes the keyboard to its column choice and gives it back when closed.

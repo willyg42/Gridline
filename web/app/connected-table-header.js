@@ -85,6 +85,16 @@ export function renderConnectedTableHeader() {
 		return;
 	}
 	const refreshed = new Date(table.lastRefreshedAt);
-	elements.connectedTableRefreshState.textContent = `Refreshed ${refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+	// Refreshing by itself, it says how often in queries, so the cost stays in view.
+	const every = table.asOf ? 0 : Number(table.autoRefreshMinutes) || 0;
+	elements.connectedTableRefreshState.textContent = `Refreshed ${refreshed.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}${autoRefreshText(every)}`;
 	elements.connectedTableRefreshState.title = table.lastQueryId ? `Snowflake query ${table.lastQueryId}` : refreshed.toLocaleString();
+}
+
+// autoRefreshText is what the refresh time adds while the table refreshes
+// by itself: " · 12 queries an hour".
+export function autoRefreshText(minutes) {
+	if (!(minutes > 0)) return "";
+	const perHour = 60 / minutes;
+	return ` · ${perHour} ${perHour === 1 ? "query" : "queries"} an hour`;
 }
