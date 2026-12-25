@@ -375,6 +375,13 @@ tags.
   say whether their panel is open; the current worksheet tab is marked as
   current. The source-picker and pivot search fields show a focus ring, and
   placeholder text keeps text contrast.
+- Tabbing through the formula bar without typing no longer writes the
+  cell's value back as an edit: Tab goes on to the grid with the active
+  cell where it was, Shift+Tab back to the name box, and Enter moves down
+  without an edit. Typing and then Tab or Enter still enters the value.
+- A donut's centre is the total of the slices it draws, so a donut of a
+  top 10 no longer shows the grand total of every row in the middle of ten
+  slices; hovering the centre gives both.
 - The demo's Sales targets table can be exported and scheduled: its rows
   are written with the view's columns, filters and sort, so a view of it
   with a hidden column can be checked in the file. What the demo still

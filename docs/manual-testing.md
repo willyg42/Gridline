@@ -1256,6 +1256,19 @@ the owner and should be run on every release.
   set a filter and press Enter on Apply: focus is back on the grid, and an
   arrow key moves the selection.
 
+## Tab through the formula bar
+
+- Open the demo worksheet, focus the name box and press Tab twice: focus is
+  on the grid, A1 is still the active cell, it has no green triangle, and
+  Ctrl+Z has nothing to undo. Focus the formula bar and press Enter: A2 is
+  active and nothing was edited. Type in the bar and press Tab: the value is
+  entered and the next cell to the right is active.
+## Donut centre
+
+- Pivot Restaurant by Sum of Net sales, keep the top 10, and add a Donut
+  chart: the centre shows the ten slices' total (about $43.9B on the demo,
+  not $36.8T), and its tooltip reads "Total of the slices shown: … · Grand
+  total of every row: …".
 ## Sales targets export (demo)
 
 - Open DEMO.PUBLIC.SALES_TARGETS, hide Target transactions, filter Region =
