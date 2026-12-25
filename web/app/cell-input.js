@@ -22,5 +22,36 @@ export function valueOverlayFromText(text, column, blankAsValue = true) {
 		if (!Number.isFinite(numeric)) throw new Error(`${column.label} requires a percentage value`);
 		return { kind: "value", value: percentText.endsWith("%") ? numeric / 100 : numeric };
 	}
+	if (column.type === "date") {
+		const day = typedDate(text);
+		if (!day) throw new Error(`${column.label} requires a date, such as 2026-10-27 or 10/27/2026`);
+		return { kind: "value", value: day };
+	}
 	return { kind: "value", value: text };
+}
+
+const monthNames = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+// typedDate reads a date typed into a date column, as a spreadsheet does:
+// 2026-10-27, 10/27/2026 (month first) or 10/27/26, Oct 27, 2026 or
+// 27 October 2026. It gives the date as the warehouse writes one,
+// "2026-10-27", or "" when the text is not a real date.
+export function typedDate(input) {
+	const text = String(input ?? "").trim().replace(/\s+/g, " ");
+	let year, month, day;
+	let match;
+	if ((match = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(text))) [, year, month, day] = match.map(Number);
+	else if ((match = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/.exec(text))) [, month, day, year] = match.map(Number);
+	else if ((match = /^([a-z]{3,9})\.? (\d{1,2}),? (\d{4})$/i.exec(text))) {
+		month = monthNames.indexOf(match[1].slice(0, 3).toLowerCase()) + 1;
+		[day, year] = [Number(match[2]), Number(match[3])];
+	} else if ((match = /^(\d{1,2}) ([a-z]{3,9})\.?,? (\d{4})$/i.exec(text))) {
+		month = monthNames.indexOf(match[2].slice(0, 3).toLowerCase()) + 1;
+		[day, year] = [Number(match[1]), Number(match[3])];
+	} else return "";
+	// A two-digit year is this century up to 29, as a spreadsheet reads it.
+	if (year < 100) year += year < 30 ? 2000 : 1900;
+	const date = new Date(Date.UTC(year, month - 1, day));
+	if (!month || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return "";
+	return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
