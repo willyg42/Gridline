@@ -393,6 +393,11 @@ tags.
 
 ### Fixed
 
+- Drilling into a pivot value on a sheet already filtered to it (Region
+  West, say) shows "Region Equals West" once on the detail sheet, not twice.
+- A pivot always has an active cell when the keyboard is on it: after an
+  Update, or on arriving at the grid, the top-left cell is picked, so a screen
+  reader hears where it is and the name box is not blank.
 - A button that can't act now looks it, faded with its reason as the
   tooltip. Copy SQL, for one, looked ready when no SQL had run.
 - A few rows of a billion read "<0.1% of table", never "0% of table".

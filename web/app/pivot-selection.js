@@ -318,6 +318,17 @@ export function clearPivotSelection() {
 	selection = null;
 }
 
+// selectFirstCellIfFocused makes the pivot's top-left cell the active cell
+// when the keyboard is on the grid and nothing is picked, as a spreadsheet
+// always has an active cell, so a screen reader is told where it is after
+// an Update or on arriving at the grid. Reports whether it did.
+export function selectFirstCellIfFocused() {
+	if (selection || !pivotShown() || document.activeElement !== elements.grid) return false;
+	if (!sizeOf(currentGrid()).rows) return false;
+	select({ row: 0, column: 0 });
+	return true;
+}
+
 function onMouseDown(event) {
 	if (event.button !== 0 || !pivotShown() || event.target.closest("button")) return;
 	const cells = currentGrid();
@@ -440,6 +451,7 @@ export function writePivotSelection(clipboardData) {
 }
 
 export function registerPivotSelection() {
+	elements.grid.addEventListener("focus", () => selectFirstCellIfFocused());
 	elements.body.addEventListener("mousedown", onMouseDown);
 	elements.body.addEventListener("mouseover", onMouseOver);
 	document.addEventListener("mouseup", () => {
