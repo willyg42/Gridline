@@ -721,8 +721,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-measure input { min-width: 0; height: 31px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: 7px; font-size: 9px; }
 .pivot-row-rules { padding-top: var(--space-2); border-top: 1px solid var(--grey-95); }
 .pivot-rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); margin-top: var(--space-1); }
-.pivot-rule-grid label { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: 8px; font-weight: 700; }
-.pivot-rule-grid select, .pivot-rule-grid input { min-width: 0; height: 30px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 8px; }
+.pivot-rule-grid label { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: 11px; font-weight: 700; }
+.pivot-rule-grid select, .pivot-rule-grid input { min-width: 0; height: 30px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 11px; }
+/* The Other choice is a checkbox beside its words, across the whole row. */
+.pivot-rule-grid .pivot-rule-other { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); color: var(--text); font-weight: 600; }
+.pivot-rule-grid .pivot-rule-other input { width: auto; height: auto; margin: 0; padding: 0; }
 .pivot-panel-actions { position: sticky; bottom: -14px; flex-wrap: wrap; background: var(--surface); margin-top: var(--space-3); border-top: 1px solid var(--grey-95); padding-top: var(--space-3); }
 .pivot-panel-actions span { flex: 1; }
 .pivot-panel-actions #pivotHint { flex: 1 0 100%; order: -1; }

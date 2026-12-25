@@ -435,6 +435,10 @@ tags.
 
 ### Fixed
 
+- A line chart draws the step to or from a partial period (a month the data covers only in part) dashed, with a hollow point, so a short month does not look like a fall.
+- The status bar's pivot cell count is the value cells drawn: an Other row counts, and a second value doubles it.
+- In the Pivot panel, *Show the rest as Other* is a normal checkbox beside its words, the ranking settings are readable (11 px, not 8 px), and a row field's Top 10 reads *+ Top 10* until it is on. Choosing it opens Row ranking and filter and says what it kept.
+- Run now on a scheduled export reads *Running…*, and can't be pressed again, until the run has finished.
 - More screen reader fixes:
   - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
   - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).
