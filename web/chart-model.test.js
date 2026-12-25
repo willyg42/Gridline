@@ -287,6 +287,13 @@ test("a bar or line chart keeps vertical axis bounds; a pair with no room betwee
 	function pick(config) { return Object.fromEntries(Object.entries(config).filter(([key]) => key === "axisMin" || key === "axisMax")); }
 });
 
+test("only a line chart can be filled as an area", () => {
+	const { normalizeChartConfig } = require("./chart-model.js");
+	assert.equal(normalizeChartConfig({ type: "line", area: true }).area, true);
+	assert.equal(normalizeChartConfig({ type: "bar", area: true }).area, undefined);
+	assert.equal(normalizeChartConfig({ type: "line" }).area, undefined);
+});
+
 test("a waterfall keeps the pivot's order and may start from a balance", () => {
 	const { normalizeChartConfig } = require("./chart-model.js");
 	assert.equal(normalizeChartConfig({ type: "waterfall" }).type, "waterfall");

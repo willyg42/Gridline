@@ -138,7 +138,10 @@ function renderCartesianChart(body, chart, data, title) {
 	// Points closer than a marker's width draw as the line alone; each keeps an
 	// unseen mark to hover or focus for its value.
 	const dense = denseMarkers(scale, data);
-	for (const line of linePoints(data, scale)) {
+	const lines = linePoints(data, scale);
+	// An area chart's fills go under every line, so no fill hides a line.
+	for (const line of lines) if (line.area) svg.append(svgElement("path", { d: line.area, fill: paletteColor(line.seriesIndex), "fill-opacity": .18, stroke: "none", class: "chart-area" }));
+	for (const line of lines) {
 		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
 		for (const point of line.points) {
 			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: dense ? "chart-mark chart-mark-quiet" : "chart-mark" });

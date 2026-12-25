@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- An **Area** chart type: a line chart with the space under each line filled, from zero, on screen and in Excel files.
 - The schedule dialog names the columns a view's file will have and the
   hidden ones it leaves out ("7 columns: Order ID, … Left out, as they are
   hidden: Labor %."), and says when values typed on the sheet won't be in it.
@@ -408,6 +409,7 @@ tags.
 
 ### Fixed
 
+- The chart dialog's secondary-axis box sits beside its words instead of above them.
 - The page's heading is named after the open table, so a screen reader's
   list of headings says what is open, not only "edit, Table name".
 - The Views menu says views keep hidden columns too.

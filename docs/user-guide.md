@@ -912,7 +912,7 @@ starts it again.
 
 ## Charts
 
-**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter, KPI or waterfall chart from
+**Chart** makes a bar, horizontal bar, stacked bar, line, area, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
@@ -943,6 +943,10 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+An **area** chart is a line chart with the space under each line filled, so
+its axis starts at zero. It takes the same values, target line and axis
+bounds as a line chart. In an Excel file it is drawn as an area chart.
 
 A **waterfall** shows how each row's total moves a running total: a rise
 starts where the last bar ended and goes up (green), a fall goes down (red),
