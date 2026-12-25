@@ -309,7 +309,7 @@ export async function run(page, baseUrl) {
 
 		// Combo: bars of the first value with the second ticked under Also plot, drawn as lines.
 		card = await create("bar", "[...$('chartAlsoList').querySelectorAll('input')][0].checked = true; $('chartAlsoAs').value = 'line';");
-		const combo = await page.eval(`({ bars: ${card}.querySelectorAll('rect.chart-mark').length, lines: ${card}.querySelectorAll('path[stroke]').length, legend: [...${card}.querySelectorAll('.chart-legend span:not(.chart-legend-more)')].map((item) => [item.textContent, Boolean(item.querySelector('.chart-legend-line'))]), more: Number((${card}.querySelector('.chart-legend-more')?.textContent || '+0').replace(/\\D/g, '')), moreTitle: ${card}.querySelector('.chart-legend-more')?.title || '', legendHeight: ${card}.querySelector('.chart-legend').getBoundingClientRect().height })`);
+		const combo = await page.eval(`({ bars: ${card}.querySelectorAll('rect.chart-mark').length, lines: ${card}.querySelectorAll('path[stroke]:not(.chart-partial-line)').length, partial: ${card}.querySelectorAll('path.chart-partial-line').length, legend: [...${card}.querySelectorAll('.chart-legend span:not(.chart-legend-more)')].map((item) => [item.textContent, Boolean(item.querySelector('.chart-legend-line'))]), more: Number((${card}.querySelector('.chart-legend-more')?.textContent || '+0').replace(/\\D/g, '')), moreTitle: ${card}.querySelector('.chart-legend-more')?.title || '', legendHeight: ${card}.querySelector('.chart-legend').getBoundingClientRect().height })`);
 		// Each region carries both values (eight series at most), named by both. The legend
 		// keeps to two lines; what does not fit is counted, and named in its tooltip.
 		assert(combo.legendHeight <= 36 && combo.legend.length + combo.more === 8 && combo.moreTitle.split("\n").filter(Boolean).length === combo.more, `a two-line legend: ${JSON.stringify(combo)}`);
@@ -411,8 +411,10 @@ export async function run(page, baseUrl) {
 		await page.eval("$('chartType').value = 'line'; fire($('chartType'), 'change'); $('chartTitle').value = 'By region'; $('chartForm').requestSubmit(); true");
 		const card = "[...document.querySelectorAll('#chartDock .chart-card')].find((item) => item.querySelector('header strong').textContent === 'By region')";
 		await page.until(`Boolean(${card}?.querySelector('path[stroke]'))`, "the lines");
-		const lines = await page.eval(`({ lines: ${card}.querySelectorAll('path[stroke]').length, legend: [...${card}.querySelectorAll('.chart-legend b')].map((b) => b.textContent), first: ${card}.querySelector('.chart-axis-label:last-of-type')?.textContent })`);
+		const lines = await page.eval(`({ lines: ${card}.querySelectorAll('path[stroke]:not(.chart-partial-line)').length, partial: ${card}.querySelectorAll('path.chart-partial-line').length, legend: [...${card}.querySelectorAll('.chart-legend b')].map((b) => b.textContent), first: ${card}.querySelector('.chart-axis-label:last-of-type')?.textContent })`);
 		assert(lines.lines === 6 && lines.legend.includes("Central") && lines.legend.includes("West"), `a line per region: ${JSON.stringify(lines)}`);
+		// The demo's first and last months are partial: each line dashes its steps to them.
+		assert(lines.partial === 6, `each region's partial months are dashed: ${JSON.stringify(lines)}`);
 		await page.eval(`${card}.querySelector('.chart-card-header button:last-child').click(); $('exitPivotButton').click(); true`);
 		await page.until("$('pivotBanner').hidden && dataRows().length > 6", "the detail grid to return");
 	});

@@ -1508,6 +1508,12 @@ the owner and should be run on every release.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
 
+## Partial periods on charts, pivot cell count, ranking controls, Run now state
+
+1. Pivot by Business date (month) and add a line chart: the steps into Oct 2025 and Oct 2026 are dashed and their points hollow; the footnote explains the asterisks.
+2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 pivot cells*.
+3. Open Row ranking and filter: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
+4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
 ## Go to a column by part of its name
 
 1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.

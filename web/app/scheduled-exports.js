@@ -163,7 +163,13 @@ function scheduleItem(schedule) {
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
-	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule), schedule.name)];
+	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, () => runNow(schedule), schedule.name);
+	// While its run is under way the button says so and cannot start another.
+	if (running.has(schedule.id)) {
+		runButton.disabled = true;
+		runButton.setAttribute("aria-label", `Running now: ${schedule.name}`);
+	}
+	const actions = [runButton];
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
 	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions), schedule.name));
 	actions.push(deleteButton);
@@ -366,8 +372,13 @@ function rowAction(label, title, run, owner = "") {
 	return button;
 }
 
+// running are the schedules whose Run now is still being written.
+const running = new Set();
+
 async function runNow(schedule) {
 	await request(`${path}/${encodeURIComponent(schedule.id)}/run`, { method: "POST" });
+	running.add(schedule.id);
+	render();
 	setStatus(`Writing ${schedule.name}…`);
 	watchRun(schedule.id, schedule.checked);
 }
@@ -384,6 +395,8 @@ function watchRun(id, before) {
 			return;
 		}
 		const now = schedules.find((schedule) => schedule.id === id);
+		const finished = !now || now.checked !== before || tries >= 120 || !elements.scheduledExportsDialog.open;
+		if (finished && running.delete(id)) render();
 		if (now && now.checked !== before) {
 			if (now.waiting) setStatus(`${now.name}: ${now.waiting}.`, true);
 			else {
@@ -538,6 +551,8 @@ async function open() {
 	// From the File menu, which closes as it opens this, back to File itself.
 	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
 	elements.scheduleName.value = exportLabel();
+	// A run left watching when the dialog closed is shown by its outcome now.
+	running.clear();
 	if (elements.scheduleAtZone) {
 		elements.scheduleAtZone.textContent = zoneText();
 		elements.scheduleAtZone.title = "This computer's time: schedules run while Gridline runs here";
