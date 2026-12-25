@@ -198,6 +198,9 @@ func TestAScheduledPivotExportIsWrittenToTheFolder(t *testing.T) {
 	if listed.Schedules[0].LastQueryID == "" {
 		t.Fatal("the run keeps the warehouse query it read, to look it up")
 	}
+	if runs := listed.Schedules[0].Runs; len(runs) != 1 || !runs[0].RunNow || runs[0].File != listed.Schedules[0].LastFile {
+		t.Fatalf("the run log says it was Run now, and names its file: %+v", runs)
+	}
 	if runs := listed.Schedules[0].Runs; len(runs) != 1 || runs[0].QueryID != listed.Schedules[0].LastQueryID || runs[0].Outcome != "Written" || runs[0].Rows != 6 || runs[0].DurationMs < 0 {
 		t.Fatalf("the run log lists the run for Query history: %+v", runs)
 	}
@@ -242,7 +245,7 @@ func TestAScheduleWaitsForItsOwnConnection(t *testing.T) {
 	app.schedules.mu.Lock()
 	app.schedules.schedules[0].Created = at("2026-12-27 12:00")
 	app.schedules.mu.Unlock()
-	app.runSchedule(schedule)
+	app.runSchedule(schedule, false)
 	listed := app.schedules.list()[0]
 	if listed.Waiting != "Waiting for Gridline to connect to ACME as ANA" || !listed.LastRun.IsZero() {
 		t.Fatalf("waits without spending its run: %+v", listed)

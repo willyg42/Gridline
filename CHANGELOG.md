@@ -434,6 +434,7 @@ tags.
 
 ### Fixed
 
+- Query history tells a schedule's runs apart: *Run now "Monday pack" by ANA* when someone pressed Run now, *Scheduled export "Monday pack" by ANA* when its time came, with the Snowflake user it runs as and the name of the file each run wrote. A deleted schedule's runs keep the user.
 - A calculated column that does arithmetic on a text column (`=[Target sales] / [Region]`) is no longer saved as valid with blank cells: Save stops on *Region is text, and / needs numbers*, with what to use instead. A date column still takes + and - (a date plus 7 days).
 - A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.
 - Selecting pivot cells of different values (sales and sales per order) shows their count and *No sum: the cells hold 2 different values* in the status bar, instead of adding them up.
