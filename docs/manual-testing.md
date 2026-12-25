@@ -1255,3 +1255,9 @@ the owner and should be run on every release.
   worksheet and press Enter: focus is on the grid. Open the filter panel,
   set a filter and press Enter on Apply: focus is back on the grid, and an
   arrow key moves the selection.
+
+## Sales targets export (demo)
+
+- Open DEMO.PUBLIC.SALES_TARGETS, hide Target transactions, filter Region =
+  West, and schedule it as CSV; Run now. The run is Written with 13 rows,
+  and the file has the region and target_sales columns only, every row West.

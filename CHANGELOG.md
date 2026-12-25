@@ -369,6 +369,10 @@ tags.
 
 ### Fixed
 
+- The demo's Sales targets table can be exported and scheduled: its rows
+  are written with the view's columns, filters and sort, so a view of it
+  with a hidden column can be checked in the file. What the demo still
+  cannot do on that table says so starting with a capital.
 - A scheduled file's email says what it was filtered by, in one line
   ("Filtered: Region equals West"), and no longer calls a partial period
   "the latest complete period" when the data holds no whole one (a pivot

@@ -136,3 +136,41 @@ func TestTheTargetsTableIsTotalledFromItsRows(t *testing.T) {
 		t.Fatal("a column the table lacks is not totalled")
 	}
 }
+
+func TestSalesTargetsExportsItsRowsWithTheChosenColumnsFiltersAndSort(t *testing.T) {
+	ctx := context.Background()
+	spec := model.QuerySpec{
+		Source:  targetsSource.Identifier,
+		Columns: []string{"region", "target_sales"},
+		Filters: []model.Filter{{Column: "region", Operator: "equals", Value: "West"}},
+		Sort:    "month", Direction: "desc",
+	}
+	if err := (Provider{}).ValidateExport(ctx, spec); err != nil {
+		t.Fatalf("a Sales targets export is refused: %v", err)
+	}
+	stream, err := (Provider{}).OpenExport(ctx, spec, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if headers := stream.Columns(); len(headers) != 2 || headers[0].Header != "region" || headers[1].Header != "target_sales" {
+		t.Fatalf("the hidden columns are left out: %#v", headers)
+	}
+	rows := 0
+	for {
+		row, ok, err := stream.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+		if row[0] != "West" {
+			t.Fatalf("a row outside the filter was written: %#v", row)
+		}
+		rows++
+	}
+	if rows == 0 || stream.Truncated() {
+		t.Fatalf("rows = %d, truncated = %v", rows, stream.Truncated())
+	}
+}
