@@ -579,6 +579,14 @@ happen. Anything else is a finding.
 - On a blank sheet enter `=0.1+0.2`, `503214914823.7` and `=A2*1.1-A2`:
   the status bar reads Sum 0.3 and 50,321,491,482.3701, and copying the
   cells gives 0.3 and 50321491482.3701, not longer float digits.
+- Pivot Region by Sum of Net sales and schedule it (File › Scheduled
+  exports…): the row has no note. Add Sum of Transactions and open Scheduled
+  exports… again: the row says the pivot on this sheet has changed since it
+  was scheduled, with Use this pivot. Reload the page before the pivot is
+  rebuilt: no note (rows are showing). Rebuild it: the note is back. Press
+  Use this pivot with Enter: the note goes, the status says the schedule now
+  sends this sheet as it is now, focus is on its Run now, and Run now writes
+  both values.
 - Pivot Region by Sum of Net sales, File › Scheduled exports…, schedule it as
   Excel (.xlsx). Change the pivot to Region and Status, open Scheduled
   exports… again and choose Add this pivot: the row says XLSX, 2 sheets and

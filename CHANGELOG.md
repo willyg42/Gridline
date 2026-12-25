@@ -7,6 +7,11 @@ tags.
 
 ### Added
 
+- A scheduled export says when the sheet it was scheduled from has changed
+  since (a value added, a filter, other fields), as runs still send it as it
+  was then, and **Use this pivot** (or **Use this view**) sends it as it is
+  now from the next run, keeping its name, times and recipients. Each sheet
+  of a pack says so on its own.
 - A scheduled email's latest complete period names its lowest region (the
   row with the lowest attainment, or the value the rows are ranked by), for
   a pivot of one row field with periods across.

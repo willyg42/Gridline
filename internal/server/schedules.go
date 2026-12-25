@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -50,6 +51,7 @@ type exportSchedule struct {
 	Request exportRequest `json:"request"`
 	// Sheet names Request's sheet in an Excel pack, such as "Region pivot".
 	Sheet string `json:"sheet,omitempty"`
+	scheduleOrigin
 	// Sheets are more exports written into the same Excel file, one sheet
 	// each after Request's, making a pack such as the Monday sales pack.
 	Sheets []scheduleSheet `json:"sheets,omitempty"`
@@ -90,6 +92,27 @@ type exportSchedule struct {
 type scheduleSheet struct {
 	Name    string        `json:"name"`
 	Request exportRequest `json:"request"`
+	scheduleOrigin
+}
+
+// scheduleOrigin is where an export was scheduled from, as the browser
+// names it: its worksheet and a fingerprint of the view or pivot as it was
+// then. Both are opaque here. With them the browser can say that the sheet
+// has changed since, so runs still send the older version, and offer to
+// update it. A schedule made before they were kept has neither.
+type scheduleOrigin struct {
+	Origin      string `json:"origin,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+}
+
+var originToken = regexp.MustCompile(`^[A-Za-z0-9_:.-]{1,128}$`)
+
+// cleanOrigin keeps an origin only if both parts are short plain tokens.
+func cleanOrigin(origin scheduleOrigin) scheduleOrigin {
+	if !originToken.MatchString(origin.Origin) || !originToken.MatchString(origin.Fingerprint) {
+		return scheduleOrigin{}
+	}
+	return origin
 }
 
 // sheetNames are the names of a pack's data sheets, in order.
@@ -401,6 +424,35 @@ func (store *scheduleStore) removeSheet(id string, sheet int) (exportSchedule, e
 	schedule.Sheets = slices.Delete(schedule.Sheets, sheet, sheet+1)
 	if err := store.saveLocked(); err != nil {
 		schedule.Sheets = slices.Insert(schedule.Sheets, sheet, removed)
+		return exportSchedule{}, err
+	}
+	return *schedule, nil
+}
+
+// replaceRequest puts a new export in place of the schedule's own (sheet
+// nil) or of one added sheet's, with its new fingerprint; the origin stays.
+func (store *scheduleStore) replaceRequest(id string, sheet *int, export exportRequest, fingerprint string) (exportSchedule, error) {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
+	if index < 0 {
+		return exportSchedule{}, errScheduleGone
+	}
+	schedule := &store.schedules[index]
+	before := *schedule
+	before.Sheets = slices.Clone(schedule.Sheets)
+	if sheet == nil {
+		schedule.Request = export
+		schedule.Fingerprint = fingerprint
+	} else {
+		if *sheet < 0 || *sheet >= len(schedule.Sheets) {
+			return exportSchedule{}, errNoSuchPackSheet
+		}
+		schedule.Sheets[*sheet].Request = export
+		schedule.Sheets[*sheet].Fingerprint = fingerprint
+	}
+	if err := store.saveLocked(); err != nil {
+		*schedule = before
 		return exportSchedule{}, err
 	}
 	return *schedule, nil
@@ -806,12 +858,23 @@ type scheduleRequest struct {
 	Sheet string `json:"sheet"`
 	// EmailTo are the people each run's file is emailed to.
 	EmailTo []string `json:"emailTo"`
+	scheduleOrigin
 }
 
 // scheduleSheetRequest adds a sheet to a scheduled Excel file.
 type scheduleSheetRequest struct {
 	Sheet  string        `json:"sheet"`
 	Export exportRequest `json:"export"`
+	scheduleOrigin
+}
+
+// scheduleUpdateRequest puts what a sheet shows now in place of what was
+// scheduled from it: the schedule itself when Sheet is nil, else that added
+// sheet. The name, times and recipients stay.
+type scheduleUpdateRequest struct {
+	Sheet       *int          `json:"sheet"`
+	Export      exportRequest `json:"export"`
+	Fingerprint string        `json:"fingerprint"`
 }
 
 type scheduleList struct {
@@ -856,7 +919,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	// The stored request's file name is cleaned too, though runs name their
 	// files for the schedule, so the saved schedules read as typed.
 	export.FileName = model.PlainName(export.FileName)
-	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection()}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection(), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -930,7 +993,45 @@ func (app application) handleAddScheduleSheet(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this scheduled export runs on " + schedule.Connection + "; connect there to add to it"})
 		return
 	}
-	saved, err := app.schedules.addSheet(r.PathValue("id"), scheduleSheet{Name: name, Request: export})
+	saved, err := app.schedules.addSheet(r.PathValue("id"), scheduleSheet{Name: name, Request: export, scheduleOrigin: cleanOrigin(request.scheduleOrigin)})
+	app.writeScheduleChange(w, saved, err)
+}
+
+// handleUpdateSchedule puts the view or pivot a sheet shows now in place of
+// the one scheduled from it, keeping the schedule's file type.
+func (app application) handleUpdateSchedule(w http.ResponseWriter, r *http.Request) {
+	if app.schedulesUnavailable(w) {
+		return
+	}
+	var request scheduleUpdateRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, scheduleRequestMaxBytes)).Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "an update requires a valid JSON definition"})
+		return
+	}
+	if connectionFrom(r.Context()) != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheduled exports run on the workbook's main connection; open the table there to update it"})
+		return
+	}
+	schedule, found := app.schedules.get(r.PathValue("id"))
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": errScheduleGone.Error()})
+		return
+	}
+	if schedule.Connection != app.scheduleConnection() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "this scheduled export runs on " + schedule.Connection + "; connect there to update it"})
+		return
+	}
+	request.Export.Format = schedule.Request.Format
+	export, ok := app.scheduledExport(w, r, request.Export)
+	if !ok {
+		return
+	}
+	export.FileName = model.PlainName(export.FileName)
+	fingerprint := request.Fingerprint
+	if !originToken.MatchString(fingerprint) {
+		fingerprint = ""
+	}
+	saved, err := app.schedules.replaceRequest(schedule.ID, request.Sheet, export, fingerprint)
 	app.writeScheduleChange(w, saved, err)
 }
 
