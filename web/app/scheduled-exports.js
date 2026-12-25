@@ -12,13 +12,16 @@ import { pivotActive, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
-import { addressesProblem, addSheetProblem, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addressesProblem, addSheetProblem, changedParts, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 
 const path = "/api/v1/export-schedules";
 let schedules = [];
 let folder = "";
 let poll = 0;
+// showing is the sheet that is showing, as a schedule names where it came
+// from: its worksheet and the fingerprint of its view or pivot per file type.
+let showing = null;
 
 async function request(url, options = {}) {
 	const response = await scopedFetch(url, options);
@@ -36,7 +39,72 @@ async function refresh() {
 	const body = await request(path);
 	schedules = body.schedules || [];
 	folder = body.folder || "";
+	showing = await showingNow(schedules);
 	render();
+}
+
+// showingNow fingerprints what the sheet shows, in each file type a schedule
+// from this sheet uses, so a schedule can say it has changed since.
+async function showingNow(list) {
+	const origin = state.activeWorksheetId;
+	const formats = new Set();
+	for (const schedule of list) {
+		if (schedule.origin === origin) formats.add(schedule.request?.format);
+		if ((schedule.sheets || []).some((sheet) => sheet.origin === origin)) formats.add("xlsx");
+	}
+	const prints = new Map();
+	for (const format of formats) {
+		if (!format) continue;
+		const definition = await currentExportDefinition(format).catch(() => null);
+		prints.set(format, definition ? await definitionFingerprint(sendable(definition, format)) : "");
+	}
+	return { origin, pivot: Boolean(state.pivotResult && pivotActive()), fingerprint: (format) => prints.get(format) || "" };
+}
+
+// sendable is a definition as the schedule is sent it: a sheet of a pack is
+// always Excel.
+function sendable(definition, format) {
+	return { ...definition, format };
+}
+
+// originOf is what a schedule keeps of where it came from.
+async function originOf(definition) {
+	const fingerprint = await definitionFingerprint(definition);
+	return fingerprint && state.activeWorksheetId ? { origin: state.activeWorksheetId, fingerprint } : {};
+}
+
+// changedNotes are the lines (and Update buttons) of a schedule's parts
+// whose sheet has changed since they were scheduled.
+function changedNotes(schedule) {
+	const pivot = Boolean(state.pivotResult && pivotActive());
+	return changedParts(schedule, showing).map((part) => {
+		const note = document.createElement("span");
+		note.className = "detail schedule-changed";
+		note.setAttribute("role", "status");
+		note.textContent = changedText(part, schedule, pivot);
+		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part));
+		update.classList.add("schedule-changed-update");
+		note.append(" ", update);
+		return note;
+	});
+}
+
+async function updatePart(schedule, part) {
+	const format = part.sheet === null ? schedule.request?.format : "xlsx";
+	const definition = await currentExportDefinition(format);
+	if (!definition) return;
+	const fingerprint = await definitionFingerprint(sendable(definition, format));
+	try {
+		const body = { export: definition, fingerprint, ...(part.sheet === null ? {} : { sheet: part.sheet }) };
+		const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/request`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+		await refresh();
+		const where = part.sheet === null ? "" : `'s sheet ${part.name}`;
+		setStatus(`${saved.name}${where} now sends this sheet as it is now, from its next run. Its name, times and recipients are unchanged.`);
+		// The list was drawn again: keep the keyboard on the same schedule.
+		[...elements.scheduledExportsList.children].find((item) => item.dataset.scheduleId === saved.id)?.querySelector("button")?.focus();
+	} catch (error) {
+		setStatus(error.message, true);
+	}
 }
 
 function render() {
@@ -51,6 +119,7 @@ function render() {
 function scheduleItem(schedule) {
 	const item = document.createElement("li");
 	item.className = "with-action";
+	item.dataset.scheduleId = schedule.id;
 	const info = document.createElement("div");
 	info.className = "stacked large-export-info";
 	const name = document.createElement("span");
@@ -74,6 +143,7 @@ function scheduleItem(schedule) {
 		to.textContent = emails;
 		info.append(to);
 	}
+	info.append(...changedNotes(schedule));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton));
@@ -127,7 +197,7 @@ async function addSheet(schedule) {
 	if (!definition) return;
 	const wanted = sheetLabel();
 	const sheet = uniqueSheetName(wanted, schedule);
-	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: definition }) });
+	const saved = await request(`${path}/${encodeURIComponent(schedule.id)}/sheets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sheet, export: definition, ...(await originOf(sendable(definition, "xlsx"))) }) });
 	await refresh();
 	// The same worksheet added twice is most often a slip: say so.
 	const twice = sheet !== wanted ? ` It already had a sheet named ${wanted}, so this one is ${sheet}; remove one if it was added twice.` : "";
@@ -344,7 +414,7 @@ async function add(event) {
 	if (!definition) return;
 	elements.scheduleAdd.disabled = true;
 	try {
-		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(scheduleBody(form, definition, sheetLabel())) });
+		const saved = await request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...scheduleBody(form, definition, sheetLabel()), ...(await originOf(definition)) }) });
 		await refresh();
 		const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}.` : "";
 		setStatus(`Scheduled ${saved.name}. Files are written to ${folder} while Gridline is running.${emailed}`);

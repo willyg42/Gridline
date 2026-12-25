@@ -468,3 +468,49 @@ func TestADeletedSchedulesRunsStayInQueryHistory(t *testing.T) {
 		t.Fatalf("at most %d kept, the latest first: %d %q", maximumEndedSchedules, len(ended), ended[0].Name)
 	}
 }
+
+func TestAScheduleKeepsWhereItCameFromAndCanBeUpdated(t *testing.T) {
+	dir := t.TempDir()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	runtime := NewRuntime(demo.Provider{}, "demo", false, nil, logger, WithExportSchedules(filepath.Join(dir, "schedules.json"), filepath.Join(dir, "out")))
+	defer runtime.Close()
+	send := func(method, path, body string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(method, path, strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		runtime.Handler.ServeHTTP(recorder, request)
+		return recorder
+	}
+	pivot := func(measure string) string {
+		return `{"format":"csv","pivot":{"source":"` + demoSource + `","rows":["region"],"columns":[],"measures":[{"function":"sum","column":"` + measure + `"}],"limit":500}}`
+	}
+	created := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Daily","every":"day","at":"07:00","origin":"sheet-1","fingerprint":"abc123","export":`+pivot("net_sales")+`}`)
+	var schedule exportSchedule
+	if err := json.NewDecoder(created.Body).Decode(&schedule); err != nil || schedule.Origin != "sheet-1" || schedule.Fingerprint != "abc123" {
+		t.Fatalf("origin kept: %d %+v %v", created.Code, schedule.scheduleOrigin, err)
+	}
+	odd := send(http.MethodPost, "/api/v1/export-schedules", `{"name":"Odd","every":"day","at":"07:00","origin":"sheet 1<","fingerprint":"x","export":`+pivot("net_sales")+`}`)
+	var oddSchedule exportSchedule
+	if err := json.NewDecoder(odd.Body).Decode(&oddSchedule); err != nil || oddSchedule.Origin != "" || oddSchedule.Fingerprint != "" {
+		t.Fatalf("an origin that is not a plain token is dropped: %+v", oddSchedule.scheduleOrigin)
+	}
+	updated := send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/request", `{"fingerprint":"def456","export":`+strings.Replace(pivot("gross_sales"), `"csv"`, `"xlsx"`, 1)+`}`)
+	if updated.Code != http.StatusOK {
+		t.Fatalf("updated: %d %s", updated.Code, updated.Body)
+	}
+	var saved exportSchedule
+	if err := json.NewDecoder(updated.Body).Decode(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Fingerprint != "def456" || saved.Origin != "sheet-1" || saved.Request.Pivot == nil || saved.Request.Pivot.Measures[0].Column != "gross_sales" || saved.Request.Format != "csv" || saved.Name != "Daily" || saved.At != "07:00" {
+		t.Fatalf("the new pivot, the schedule's own file type, name and time: %+v", saved)
+	}
+	sheet := 3
+	body, _ := json.Marshal(scheduleUpdateRequest{Sheet: &sheet, Fingerprint: "x", Export: exportRequest{}})
+	if response := send(http.MethodPut, "/api/v1/export-schedules/"+schedule.ID+"/request", strings.Replace(string(body), `"export":{}`, `"export":`+pivot("net_sales"), 1)); response.Code != http.StatusNotFound {
+		t.Fatalf("a sheet that is not there: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodPut, "/api/v1/export-schedules/nope/request", `{"export":`+pivot("net_sales")+`}`); response.Code != http.StatusNotFound {
+		t.Fatalf("a schedule that is gone: %d", response.Code)
+	}
+}

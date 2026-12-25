@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addSheetProblem, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
+import { addSheetProblem, changedParts, changedText, definitionFingerprint, stableText, isAddress, cadenceText, emailProblem, emailToText, parseRecipients, recipientsProblem, packSheetName, clockText, packSheets, pivotFileNote, pivotSheetName, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
 
 const count = (value) => value.toLocaleString("en-US");
 
@@ -107,4 +107,31 @@ test("a file not emailed is named on its own line, not lost in the detail", () =
 	assert.doesNotMatch(scheduleDetail(schedule, count, "en-US"), /Not emailed/);
 	assert.equal(emailProblem({ lastEmailed: "Emailed to a@x.io" }), "");
 	assert.equal(emailProblem({}), "");
+});
+
+test("a definition reads the same whatever its key order or file name", () => {
+	const a = { format: "csv", fileName: "Region", pivot: { rows: ["region"], measures: [{ column: "net_sales", function: "sum" }] } };
+	const b = { pivot: { measures: [{ function: "sum", column: "net_sales" }], rows: ["region"] }, fileName: "Renamed tab", format: "csv" };
+	assert.equal(stableText(a), stableText(b));
+	assert.notEqual(stableText(a), stableText({ ...a, pivot: { ...a.pivot, rows: ["month"] } }));
+});
+
+test("a fingerprint is a short hash, and empty without hashing", async () => {
+	const definition = { format: "csv", pivot: { rows: ["region"] } };
+	const print = await definitionFingerprint(definition);
+	assert.match(print, /^[0-9a-f]{32}$/);
+	assert.equal(print, await definitionFingerprint({ ...definition, fileName: "x" }));
+	assert.equal(await definitionFingerprint(definition, null), "");
+});
+
+test("only parts scheduled from the sheet showing that changed since are flagged", () => {
+	const schedule = { name: "Monday pack", sheet: "Region", origin: "s1", fingerprint: "aaa", request: { format: "xlsx", pivot: {} }, sheets: [{ name: "Targets", origin: "s1", fingerprint: "bbb", request: { pivot: {} } }, { name: "Other", origin: "s2", fingerprint: "ccc", request: { pivot: {} } }, { name: "Old", request: { pivot: {} } }] };
+	const showing = (now) => ({ origin: "s1", pivot: true, fingerprint: () => now });
+	assert.deepEqual(changedParts(schedule, { ...showing("zzz"), pivot: false }), [], "rows showing where a pivot was scheduled: no swap offered");
+	assert.deepEqual(changedParts(schedule, showing("aaa")).map((part) => part.sheet), [0]);
+	assert.deepEqual(changedParts(schedule, showing("bbb")).map((part) => part.sheet), [null]);
+	assert.deepEqual(changedParts(schedule, { origin: "s3", fingerprint: () => "zzz" }), []);
+	assert.deepEqual(changedParts(schedule, showing("")), [], "no fingerprint now means no hint");
+	assert.match(changedText({ sheet: null }, schedule, true), /^The pivot on this sheet has changed since Monday pack was scheduled; runs still send it as it was then\.$/);
+	assert.match(changedText({ sheet: 0, name: "Targets" }, schedule, false), /view .* Monday pack \(its sheet Targets\)/);
 });
