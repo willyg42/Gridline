@@ -641,6 +641,12 @@ calculated column takes no holidays); and `TEXTJOIN(delimiter, ignore_empty,
 text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
 `SUMPRODUCT(range1, range2, …)` and `MEDIAN(number, …)` work in cells over
 loaded cells and ranges; a whole column such as `E:E` is `#VALUE!` in them.
+So do the ranking functions: `RANK(number, range, [order])` (1 is the
+largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
+and `SMALL(range, k)`, `PERCENTILE(range, k)` for k from 0 to 1,
+`QUARTILE(range, quart)` for 0 to 4, and `PERCENTRANK(range, x, [digits])`.
+`RANK.EQ`, `PERCENTILE.INC`, `QUARTILE.INC` and `PERCENTRANK.INC` are the same
+functions by their other names.
 `TODAY()` is the computer's date in a cell and the warehouse's in a column.
 
 ## Pivots
