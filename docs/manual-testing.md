@@ -1421,6 +1421,12 @@ the owner and should be run on every release.
 3. Add a sheet and choose the same table: the column is not in the column list, has no sample values, and the opened sheet has it restricted.
 4. Lift it on any one of those sheets: it is lifted on all, and stays hidden until shown.
 
+## No value list for a comparison
+
+1. Open Query history, then open a number column's filter (its operator starts at Greater than) and type a number: no "List of values" run is added.
+2. Change the condition to Equals: one "List of values" run is added and suggestions appear.
+3. A date column with Before or Between adds none either.
+
 ## A sorted file without subtotals keeps the groups' order
 
 1. Pivot Region then Status, Sum of Net sales, Subtotals off, sorted largest first: the regions are ranked by their totals on screen.
