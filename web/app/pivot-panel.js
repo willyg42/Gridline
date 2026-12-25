@@ -1204,7 +1204,9 @@ function removePivot() {
 	clearPivotSelection();
 	actions.persistWorkbook();
 	closePivotPanel();
-	actions.render();
+	// The rows were read for the pivot, unsorted: read them in the sheet's order.
+	if (state.page?.readForPivot) actions.resetPaging("Reading the rows…");
+	else actions.render();
 }
 
 export function registerPivotEvents() {
