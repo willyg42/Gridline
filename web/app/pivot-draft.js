@@ -26,6 +26,7 @@ export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Nu
 export const showAsOptions = [
 	["normal", "Normal"], ["percentOfGrand", "% of grand total"], ["percentOfRow", "% of row total"], ["percentOfColumn", "% of column total"],
 	["rankLargest", "Rank largest to smallest"], ["rankSmallest", "Rank smallest to largest"],
+	["rankLargestAll", "Rank largest to smallest, across all groups"], ["rankSmallestAll", "Rank smallest to largest, across all groups"],
 	["diffFromValue", "Difference from another value"], ["percentDiffFromValue", "% difference from another value"], ["percentOfValue", "% of another value"],
 	["diffFromPreviousColumn", "Difference from the previous column"], ["percentDiffFromPreviousColumn", "% difference from the previous column"],
 	["diffFromPreviousRow", "Difference from the previous row"], ["percentDiffFromPreviousRow", "% difference from the previous row"],

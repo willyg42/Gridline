@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **Show values as** › **Rank largest to smallest, across all groups** (and smallest to largest) ranks each pivot row among every row at its level, not only within its group.
 - **LOOKUP** matches on up to four key columns: after the return column, a value and key column for each further key, such as location, item and week. The keys together must be unique in the lookup table.
 - **Enlarge** (⤢) on a chart card shows the chart as large as the window; Escape returns to the workbook.
 - **Axis titles** for bar, stacked bar, line, area and waterfall charts, on screen, in copied pictures and in Excel files.

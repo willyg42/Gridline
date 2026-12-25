@@ -1350,6 +1350,10 @@ the owner and should be run on every release.
 2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
 3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
 
+## Ranks across all groups
+
+1. Build a pivot of Region then Restaurant with Sum of Net sales, and show it as **Rank largest to smallest**: restaurants are ranked 1, 2, 3… within each region.
+2. Change it to **Rank largest to smallest, across all groups**: each restaurant's rank is now its place among every restaurant shown, and the regions are still ranked among themselves.
 ## Filter values without repeated queries
 
 1. On a table, open **Filter** on Region and wait for its values; Query history shows one *List of values*.

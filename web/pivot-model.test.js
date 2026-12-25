@@ -500,3 +500,25 @@ test("a value shown as a rank counts among its row's siblings, ties sharing a ra
 	assert.deepEqual(matrix.rows.map((dept) => [dept.label, matrix.shownRowTotal(measure, dept.key)]), [["Ops", 1], ["Sales", 2]], "the departments are ranked among themselves by their totals");
 	assert.equal(matrix.shownAsPercent(measure), false);
 });
+
+test("a rank across all groups counts every row at its level, whatever its group", () => {
+	const { rankOf } = require("./pivot-model.js");
+	assert.equal(rankOf("rankSmallestAll", 10, [30, 10, 20]), 1);
+	for (const showAs of ["rankLargestAll", "rankSmallestAll"]) {
+		const measure = { function: "sum", column: "pay", showAs };
+		const key = aggregateKey(measure);
+		const rows = [["Ops", "Ann", 50], ["Ops", "Bo", 70], ["Sales", "Cy", 60], ["Sales", "Di", 40]];
+		const result = {
+			leaf: { rows: rows.map(([dept, person, pay]) => ({ dept, person, status: "FT", [key]: pay })) },
+			rowTotals: { rows: rows.map(([dept, person, pay]) => ({ dept, person, [key]: pay })) },
+			columnTotals: { rows: [{ status: "FT", [key]: 220 }] },
+			grandTotal: { rows: [{ [key]: 220 }] },
+		};
+		const matrix = buildPivotMatrix(result, { rows: ["dept", "person"], columns: ["status"], measures: [measure] });
+		const column = matrix.columns[0].key;
+		const people = matrix.rows.flatMap((dept) => dept.children.map((person) => [person.label, matrix.shownValue(measure, person.key, column), matrix.shownRowTotal(measure, person.key)]));
+		const expected = showAs === "rankLargestAll" ? [["Ann", 3, 3], ["Bo", 1, 1], ["Cy", 2, 2], ["Di", 4, 4]] : [["Ann", 2, 2], ["Bo", 4, 4], ["Cy", 3, 3], ["Di", 1, 1]];
+		assert.deepEqual(people, expected, `${showAs}: the four people are ranked together`);
+		assert.equal(matrix.shownAsPercent(measure), false);
+	}
+});

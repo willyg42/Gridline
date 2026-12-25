@@ -146,8 +146,21 @@
 
 	// rankKinds are the "show values as" choices that rank a value among its
 	// row's siblings (the employees of one department, or the regions), 1 for
-	// the largest or for the smallest.
-	const rankKinds = ["rankLargest", "rankSmallest"];
+	// the largest or for the smallest; the "All" ones rank it among every row
+	// at its level, across the groups (every store of every region).
+	const rankKinds = ["rankLargest", "rankSmallest", "rankLargestAll", "rankSmallestAll"];
+	const ranksAcross = (kind) => kind === "rankLargestAll" || kind === "rankSmallestAll";
+
+	// levelGroups maps each row of the hierarchy to every row at its depth.
+	function levelGroups(nodes) {
+		const into = new Map();
+		let level = nodes || [];
+		while (level.length) {
+			for (const node of level) into.set(node.key, level);
+			level = level.flatMap((node) => node.children || []);
+		}
+		return into;
+	}
 
 	// siblingGroups maps each row of the hierarchy to the rows it is ranked
 	// among: those under the same parent.
@@ -166,7 +179,8 @@
 		const number = Number(value);
 		if (value === null || value === undefined || value === "" || !Number.isFinite(number)) return null;
 		const numbers = others.filter((other) => other !== null && other !== undefined && other !== "" && Number.isFinite(Number(other))).map(Number);
-		return 1 + numbers.filter((other) => (kind === "rankSmallest" ? other < number : other > number)).length;
+		const smallest = kind === "rankSmallest" || kind === "rankSmallestAll";
+		return 1 + numbers.filter((other) => (smallest ? other < number : other > number)).length;
 	}
 
 	// timeKinds are the "show values as" choices worked out along a time field: year to date,
@@ -469,6 +483,8 @@
 		const grandTotal = result?.grandTotal?.rows?.[0] || {};
 		const previousRow = previousRows(rows);
 		const siblings = siblingGroups(rows);
+		let rowLevels = null;
+		const rankedAmong = (kind, rowKey) => (ranksAcross(kind) ? (rowLevels ??= levelGroups(rows)) : siblings).get(rowKey) || [];
 		// A value worked out along the time field (a moving average, a running
 		// total, the change from last year) comes from the same series as the
 		// grid's, built when first asked for.
@@ -497,7 +513,7 @@
 			if (!kind || kind === "normal") return value;
 			if (rankKinds.includes(kind)) {
 				const valueOf = (node) => (node.children?.length ? parentCells : cells).get(`${node.key}\u001f${columnKey}`)?.[key];
-				const group = siblings.get(rowKey) || [];
+				const group = rankedAmong(kind, rowKey);
 				const own = group.find((node) => node.key === rowKey);
 				return own ? rankOf(kind, valueOf(own), group.map(valueOf)) : null;
 			}
@@ -530,7 +546,7 @@
 			if (!kind || kind === "normal") return value;
 			if (rankKinds.includes(kind)) {
 				const totalOf = (node) => (rowTotals.get(node.key) ?? parentTotals.get(node.key))?.[key];
-				return rankOf(kind, value, (siblings.get(rowKey) || []).map(totalOf));
+				return rankOf(kind, value, rankedAmong(kind, rowKey).map(totalOf));
 			}
 			// As in the grid, a time value's row total is the row's one value with
 			// no column fields; with them, and the periods down the rows, it is
