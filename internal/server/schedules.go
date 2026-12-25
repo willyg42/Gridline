@@ -61,12 +61,14 @@ type exportSchedule struct {
 	// Connection is the connection the schedule runs on, such as
 	// "ACCOUNT as USER", or "demo data".
 	Connection string `json:"connection"`
-	// Every is "day", "weekday" (Monday to Friday) or "week"; Weekday is the
-	// day of a weekly schedule (0 is Sunday). At is the local time, "07:30".
-	Every   string    `json:"every"`
-	Weekday int       `json:"weekday"`
-	At      string    `json:"at"`
-	Created time.Time `json:"created"`
+	// Every is "day", "weekday" (Monday to Friday), "week" or "month"; Weekday
+	// is the day of a weekly schedule (0 is Sunday), and MonthDay the day of a
+	// monthly one, 1 to 31 or lastDayOfMonth. At is the local time, "07:30".
+	Every    string    `json:"every"`
+	Weekday  int       `json:"weekday"`
+	MonthDay int       `json:"monthDay,omitempty"`
+	At       string    `json:"at"`
+	Created  time.Time `json:"created"`
 	// The last run: when, how it went, the file written and its rows.
 	LastRun     time.Time `json:"lastRun,omitzero"`
 	LastOutcome string    `json:"lastOutcome,omitempty"`
@@ -143,14 +145,20 @@ func validateSchedule(schedule *exportSchedule) error {
 	if utf8.RuneCountInString(schedule.Name) > maximumScheduleNameSize {
 		return fmt.Errorf("a scheduled export's name may be at most %d characters", maximumScheduleNameSize)
 	}
-	if !slices.Contains([]string{"day", "weekday", "week"}, schedule.Every) {
-		return errors.New("choose every day, every weekday or every week")
+	if !slices.Contains([]string{"day", "weekday", "week", "month"}, schedule.Every) {
+		return errors.New("choose every day, every weekday, every week or every month")
 	}
 	if schedule.Every == "week" && (schedule.Weekday < 0 || schedule.Weekday > 6) {
 		return errors.New("choose the day of the week")
 	}
+	if schedule.Every == "month" && schedule.MonthDay != lastDayOfMonth && (schedule.MonthDay < 1 || schedule.MonthDay > 31) {
+		return errors.New("choose the day of the month, 1 to 31 or the last day")
+	}
 	if schedule.Every != "week" {
 		schedule.Weekday = 0
+	}
+	if schedule.Every != "month" {
+		schedule.MonthDay = 0
 	}
 	if _, _, ok := scheduleTime(schedule.At); !ok {
 		return errors.New("give the time as hours and minutes, such as 07:30")
@@ -158,13 +166,25 @@ func validateSchedule(schedule *exportSchedule) error {
 	return nil
 }
 
-// runsOn says whether a schedule runs on a day.
-func runsOn(schedule exportSchedule, day time.Weekday) bool {
+// lastDayOfMonth is a monthly schedule's MonthDay for the month's last day.
+const lastDayOfMonth = -1
+
+// runsOn says whether a schedule runs on a day. A monthly schedule on a day
+// the month lacks, such as the 31st, runs on its last day, as a calendar's
+// monthly reminder does.
+func runsOn(schedule exportSchedule, day time.Time) bool {
 	switch schedule.Every {
 	case "weekday":
-		return day >= time.Monday && day <= time.Friday
+		return day.Weekday() >= time.Monday && day.Weekday() <= time.Friday
 	case "week":
-		return day == time.Weekday(schedule.Weekday)
+		return day.Weekday() == time.Weekday(schedule.Weekday)
+	case "month":
+		last := time.Date(day.Year(), day.Month()+1, 0, 0, 0, 0, 0, day.Location()).Day()
+		want := schedule.MonthDay
+		if want == lastDayOfMonth || want > last {
+			want = last
+		}
+		return day.Day() == want
 	default:
 		return true
 	}
@@ -179,9 +199,10 @@ func nextRun(schedule exportSchedule, after time.Time) time.Time {
 		return time.Time{}
 	}
 	day := after
-	for range 8 {
+	// A month and a day: the longest wait, from just after a run on the 31st.
+	for range 33 {
 		candidate := time.Date(day.Year(), day.Month(), day.Day(), hour, minute, 0, 0, after.Location())
-		if candidate.After(after) && runsOn(schedule, candidate.Weekday()) {
+		if candidate.After(after) && runsOn(schedule, candidate) {
 			return candidate
 		}
 		day = day.AddDate(0, 0, 1)
@@ -883,11 +904,12 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 }
 
 type scheduleRequest struct {
-	Name    string        `json:"name"`
-	Every   string        `json:"every"`
-	Weekday int           `json:"weekday"`
-	At      string        `json:"at"`
-	Export  exportRequest `json:"export"`
+	Name     string        `json:"name"`
+	Every    string        `json:"every"`
+	Weekday  int           `json:"weekday"`
+	MonthDay int           `json:"monthDay"`
+	At       string        `json:"at"`
+	Export   exportRequest `json:"export"`
 	// Sheet names the export's sheet should the schedule become a pack.
 	Sheet string `json:"sheet"`
 	// EmailTo are the people each run's file is emailed to.
@@ -953,7 +975,7 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	// The stored request's file name is cleaned too, though runs name their
 	// files for the schedule, so the saved schedules read as typed.
 	export.FileName = model.PlainName(export.FileName)
-	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, At: request.At, Request: export, Connection: app.scheduleConnection(), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
+	schedule := exportSchedule{Name: request.Name, Sheet: truncateRunes(model.PlainName(request.Sheet), maximumScheduleNameSize), Every: request.Every, Weekday: request.Weekday, MonthDay: request.MonthDay, At: request.At, Request: export, Connection: app.scheduleConnection(), scheduleOrigin: cleanOrigin(request.scheduleOrigin)}
 	if err := validateSchedule(&schedule); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

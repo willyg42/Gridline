@@ -25,6 +25,10 @@ the source table.
   paging); Shift+F6 goes back. Inside the grid, Tab and the arrows keep moving
   between cells. Where a browser keeps F6 for itself, the command palette's
   **Go to the next part of the page** does the same.
+- In the pivot panel the field list is one Tab stop. Up and Down move from
+  field to field, Left and Right between a field's tick, grouping, **Row**,
+  **Column** and menu, and Home and End go to the first and last field. Focus
+  stays where it was after you add a field. Ctrl+Enter applies the pivot.
 - The grid shows 100, 250 or 500 rows at a time and loads more as you scroll.
   Only those rows are fetched; the rest stay in Snowflake.
 - **Columns** lets you search, hide, reorder, resize and freeze columns (up to
@@ -109,7 +113,10 @@ the source table.
   already made for the same search and filters comes back by itself after a
   reload, or when you return to that filter, without running again (until the
   app is restarted). Adding or changing a calculated column keeps the count
-  unless a filter, the search or Unique rows reads it.
+  unless a filter, the search or Unique rows reads it. While it counts, the
+  button reads **Stop**: pressing it cancels the query in Snowflake. A page
+  of rows or a pivot that takes more than a moment shows **Cancel** (or press
+  Escape) in its loading status, and the rows you had stay on screen.
 - Select a column (its heading or its letter), then **Column
   statistics** in the footer. Snowflake counts its rows, blanks and distinct
   values (an estimate on large tables) and finds its minimum and maximum, over
@@ -1218,7 +1225,9 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **Scheduled exports** (when Gridline runs on your own computer). **File ›
   Scheduled exports…** schedules the view or pivot that is showing: give it a
   name, a file type, and when it runs: every day, every weekday (Monday to
-  Friday) or once a week, at a time of day. Each run reads the table as it is
+  Friday), once a week, or once a month on a day you choose (1st to 31st, or
+  the last day), at a time of day. A monthly schedule on a day a month lacks,
+  such as the 31st, runs on that month's last day. Each run reads the table as it is
   then, with the view's filters, search and columns or the pivot's layout, and
   writes a new file named after the schedule and the date and time it ran, such
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder

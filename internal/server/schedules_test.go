@@ -42,6 +42,24 @@ func TestScheduleRunsAtItsTimeOnItsDays(t *testing.T) {
 	if got := nextRun(monday, at("2026-12-22 06:00")); !got.Equal(at("2026-12-28 06:00")) {
 		t.Fatalf("the next Monday: %v", got)
 	}
+	first := exportSchedule{Every: "month", MonthDay: 1, At: "08:00"}
+	if got := nextRun(first, at("2026-12-25 09:00")); !got.Equal(at("2027-01-01 08:00")) {
+		t.Fatalf("the first of next month: %v", got)
+	}
+	last := exportSchedule{Every: "month", MonthDay: lastDayOfMonth, At: "18:00"}
+	if got := nextRun(last, at("2027-01-31 18:00")); !got.Equal(at("2027-02-28 18:00")) {
+		t.Fatalf("the last day of February: %v", got)
+	}
+	thirty := exportSchedule{Every: "month", MonthDay: 30, At: "07:00"}
+	if got := nextRun(thirty, at("2027-02-01 00:00")); !got.Equal(at("2027-02-28 07:00")) {
+		t.Fatalf("a day February lacks runs on its last day: %v", got)
+	}
+	if got := nextRun(thirty, at("2027-02-28 07:00")); !got.Equal(at("2027-03-30 07:00")) {
+		t.Fatalf("and on the 30th again in March: %v", got)
+	}
+	if got := nextRun(exportSchedule{Every: "month", MonthDay: 31, At: "07:00"}, at("2027-01-31 07:00")); !got.Equal(at("2027-02-28 07:00")) {
+		t.Fatalf("from one 31st to the next month's end: %v", got)
+	}
 	if got := nextRun(exportSchedule{Every: "day", At: "7.30"}, at("2026-12-22 06:00")); !got.IsZero() {
 		t.Fatalf("an unreadable time never runs: %v", got)
 	}
@@ -67,19 +85,20 @@ func TestMissedRunsHappenOnceWhenGridlineRunsAgain(t *testing.T) {
 
 func TestScheduleChecksItsNameAndTiming(t *testing.T) {
 	cases := map[string]exportSchedule{
-		"name the scheduled export":                     {Name: " ", Every: "day", At: "07:00"},
-		"choose every day, every weekday or every week": {Name: "Pack", Every: "month", At: "07:00"},
-		"choose the day of the week":                    {Name: "Pack", Every: "week", Weekday: 7, At: "07:00"},
-		"give the time as hours and minutes":            {Name: "Pack", Every: "day", At: "25:00"},
-		"at most 80 characters":                         {Name: strings.Repeat("x", 81), Every: "day", At: "07:00"},
+		"name the scheduled export":                   {Name: " ", Every: "day", At: "07:00"},
+		"choose every day, every weekday, every week": {Name: "Pack", Every: "year", At: "07:00"},
+		"choose the day of the month":                 {Name: "Pack", Every: "month", MonthDay: 32, At: "07:00"},
+		"choose the day of the week":                  {Name: "Pack", Every: "week", Weekday: 7, At: "07:00"},
+		"give the time as hours and minutes":          {Name: "Pack", Every: "day", At: "25:00"},
+		"at most 80 characters":                       {Name: strings.Repeat("x", 81), Every: "day", At: "07:00"},
 	}
 	for want, schedule := range cases {
 		if err := validateSchedule(&schedule); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v", want, err)
 		}
 	}
-	good := exportSchedule{Name: "  Monday pack ", Every: "day", Weekday: 3, At: "07:00"}
-	if err := validateSchedule(&good); err != nil || good.Name != "Monday pack" || good.Weekday != 0 {
+	good := exportSchedule{Name: "  Monday pack ", Every: "day", Weekday: 3, MonthDay: 5, At: "07:00"}
+	if err := validateSchedule(&good); err != nil || good.Name != "Monday pack" || good.Weekday != 0 || good.MonthDay != 0 {
 		t.Fatalf("a good schedule is tidied: %+v %v", good, err)
 	}
 }

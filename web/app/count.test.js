@@ -100,7 +100,8 @@ test("the matching tile offers a count, shows progress, the answer, or a retry",
 		{ text: "—", button: "Count matches", buttonDisabled: false },
 	);
 	const counting = matchingDisplay({ filtered: true, status: "counting" });
-	assert.equal(counting.buttonDisabled, true);
+	assert.equal(counting.buttonDisabled, false, "a running count can be stopped");
+	assert.equal(counting.button, "Stop");
 	assert.equal(counting.text, "Counting…");
 	const ready = matchingDisplay({ filtered: true, status: "ready", rows: 1234567, tableRows: 12345670, elapsedMs: 820 });
 	assert.equal(ready.text, "1,234,567");

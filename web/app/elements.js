@@ -282,6 +282,8 @@ export const elements = {
 	scheduleEvery: document.querySelector("#scheduleEvery"),
 	scheduleWeekdayField: document.querySelector("#scheduleWeekdayField"),
 	scheduleWeekday: document.querySelector("#scheduleWeekday"),
+	scheduleMonthDayField: document.querySelector("#scheduleMonthDayField"),
+	scheduleMonthDay: document.querySelector("#scheduleMonthDay"),
 	scheduleAt: document.querySelector("#scheduleAt"),
 	scheduleEmailTo: document.querySelector("#scheduleEmailTo"),
 	scheduleEmailHint: document.querySelector("#scheduleEmailHint"),
