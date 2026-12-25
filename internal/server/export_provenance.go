@@ -106,7 +106,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 			}
 		}
 		lines = append(lines, searchAndFilterLines(ticket.Labels, pivot.Search, append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...))...)
-		lines = append(lines, calculatedColumnLines(pivot.CalculatedColumns)...)
+		lines = append(lines, calculatedColumnLines(pivotCalculatedColumns(*pivot))...)
 	} else {
 		spec := ticket.Spec
 		lines = append(lines, [2]string{"Source", spec.Source}, [2]string{"Kind", "Rows"})
@@ -442,4 +442,65 @@ func calculatedColumnLines(columns []model.CalculatedColumnSpec) [][2]string {
 		lines = append(lines, [2]string{"Calculated column " + column.Name, formula})
 	}
 	return lines
+}
+
+// pivotCalculatedColumns are the calculated columns a pivot reads: grouped by,
+// summarized, filtered or searched, or read by another that is. The others
+// the worksheet defines play no part in the file, so its record leaves them out.
+func pivotCalculatedColumns(pivot model.PivotSpec) []model.CalculatedColumnSpec {
+	if len(pivot.CalculatedColumns) == 0 {
+		return nil
+	}
+	used := map[string]bool{}
+	mark := func(key string) {
+		if key != "" {
+			base, _ := model.SplitDimension(key)
+			used[strings.ToLower(base)] = true
+		}
+	}
+	for _, key := range append(append(append([]string{}, pivot.Rows...), pivot.Columns...), pivot.SearchColumns...) {
+		mark(key)
+	}
+	for _, measure := range pivot.Measures {
+		mark(measure.Column)
+		mark(measure.Denominator)
+		mark(measure.TimeColumn)
+		if measure.When != nil {
+			mark(measure.When.Column)
+		}
+	}
+	for _, filter := range append(append([]model.Filter{}, pivot.Filters...), pivot.PivotFilters...) {
+		mark(filter.Column)
+	}
+	// A search of every column reads every calculated column too.
+	if pivot.Search != "" && len(pivot.SearchColumns) == 0 {
+		return pivot.CalculatedColumns
+	}
+	// A used column's formula may read others: follow them until none is added.
+	for changed := true; changed; {
+		changed = false
+		for _, column := range pivot.CalculatedColumns {
+			if !used[strings.ToLower(column.Key)] {
+				continue
+			}
+			expression := strings.ToLower(column.Expression)
+			for _, other := range pivot.CalculatedColumns {
+				key := strings.ToLower(other.Key)
+				if used[key] {
+					continue
+				}
+				if strings.Contains(expression, "["+key+"]") || strings.Contains(expression, "["+strings.ToLower(other.Name)+"]") {
+					used[key] = true
+					changed = true
+				}
+			}
+		}
+	}
+	kept := make([]model.CalculatedColumnSpec, 0, len(pivot.CalculatedColumns))
+	for _, column := range pivot.CalculatedColumns {
+		if used[strings.ToLower(column.Key)] {
+			kept = append(kept, column)
+		}
+	}
+	return kept
 }

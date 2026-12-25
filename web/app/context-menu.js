@@ -9,7 +9,8 @@ import { contextMenuItems } from "./context-menu-model.js";
 import { sortWith, sortWithout } from "./sort-model.js";
 import { nextFilterGroup, groupLogic, normalizedFilter } from "./filter-model.js";
 import { selectCell, selectColumn, selectRow, selectionBounds } from "./grid-selection.js";
-import { clearSelectionOverlays } from "./cell-edits.js";
+import { clearSelectionOverlays, restoreSelectionValues } from "./cell-edits.js";
+import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { formulaForCell, noteForCell, overlayForCell } from "./cell-values.js";
 import { removeTrace, showTrace, tracing } from "./trace.js";
 import { onGridCopy, onGridCut } from "./grid-events.js";
@@ -73,6 +74,8 @@ function contextFor(target) {
 		value,
 		blank: value === null || value === undefined || value === "",
 		edited: target.kind === "cell" && Boolean(overlayForCell(target.row, target.column)),
+		// Typed over a table's value, which Restore brings back; a blank sheet's cells are its own.
+		typedOver: target.kind === "cell" && !isBlankSheetSource(state.source) && Boolean(overlayForCell(target.row, target.column)),
 		note: target.kind === "cell" ? noteForCell(target.row, target.column) : "",
 		hasNotes: Object.keys(state.notes || {}).length > 0,
 		validated: Boolean(validationFor(column.key)),
@@ -184,6 +187,7 @@ const runners = {
 	"trace-dependents": () => showTrace("dependents"),
 	"trace-remove": () => removeTrace(),
 	"note-edit": () => openNoteEditor(),
+	"restore-value": () => restoreSelectionValues(),
 	"note-delete": () => deleteActiveNote(),
 	"note-list": () => openNoteList(),
 };

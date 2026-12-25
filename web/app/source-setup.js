@@ -341,7 +341,7 @@ function renderSetupColumns() {
 		if (sample) {
 			const example = document.createElement("small");
 			example.className = "source-column-sample";
-			example.textContent = `e.g. ${sample}`;
+			example.textContent = `e.g. ${sampleText(sample, column.type)}`;
 			example.title = sample;
 			label.append(example);
 		}
@@ -433,4 +433,13 @@ export function registerSourceSetupEvents() {
 		renderSetupColumns();
 	});
 	elements.openWorksheet.addEventListener("click", openSelectedSource);
+}
+
+// sampleText is a column's example value as its cells show it: a number in
+// scientific notation (5.02e+11) is written out (502,000,000,000).
+export function sampleText(sample, type) {
+	const text = String(sample);
+	if (!/e[+-]?\d+$/i.test(text) || !Number.isFinite(Number(text))) return text;
+	const value = Number(text);
+	return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, ...(type === "currency" ? { style: "currency", currency: "USD" } : {}) }).format(value);
 }
