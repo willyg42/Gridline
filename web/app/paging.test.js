@@ -171,3 +171,12 @@ test("the chosen search columns are part of the page's identity", () => {
 	assert.equal(plain, pageCacheKey("", { ...baseQuery, searchColumns: [] }), "an empty choice is the default");
 	assert.equal(buildQueryParams("", { ...baseQuery, searchColumns: ["region"] }).get("searchColumns"), '["region"]');
 });
+
+test("a sort or filter leaves the active cell in its column and row", async () => {
+	const { keptCell } = await import("./paging.js");
+	const page = { columns: [{ key: "region" }, { key: "net_sales" }], rows: new Array(250).fill({}) };
+	assert.deepEqual(keptCell({ column: "net_sales", row: 5 }, page), { row: 4, column: 1 });
+	assert.deepEqual(keptCell({ column: "net_sales", row: 9000 }, page), { row: 0, column: 1 }, "past the page: the first row");
+	assert.equal(keptCell({ column: "status", row: 5 }, page), null, "a column no longer shown");
+	assert.equal(keptCell({ column: "region", row: 1 }, { columns: page.columns, rows: [] }), null);
+});
