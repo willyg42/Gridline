@@ -1319,3 +1319,9 @@ the owner and should be run on every release.
   shortcuts) and wrap; Escape closes Help and focus returns to the link.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
+
+## Area charts
+
+1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
+2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
+3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.

@@ -136,6 +136,8 @@ type ExportChart struct {
 	// pivot has one (as on screen), else by the total of the bars drawn.
 	Sorted  bool
 	OrderBy *int
+	// Area draws a line chart's series filled down to the axis.
+	Area bool
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and
