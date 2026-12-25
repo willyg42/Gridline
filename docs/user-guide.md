@@ -1471,6 +1471,12 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   table, and the demo data cannot be pinned.
 - **Compute** shows the warehouse and an estimated credit cost for the last
   query and this session. It is an estimate, not a bill.
+- **Refresh automatically** (the list at the right of the toolbar, *Manual
+  refresh* by default) reads the table again every 5, 15, 30 or 60 minutes
+  while the page is open and showing. Choosing an interval says how many
+  queries an hour it runs and, from the last run, about what they cost; the
+  same note stays on the list's tooltip. A table pinned with As of never
+  refreshes.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
   and timing, with Copy. The app builds that SQL itself; the browser never sends
   SQL.

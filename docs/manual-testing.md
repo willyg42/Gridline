@@ -1320,6 +1320,10 @@ the owner and should be run on every release.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
 
+## The cost of automatic refresh
+
+1. On a table sheet, set the toolbar's refresh list to **Every 5 min**. A note says it runs 12 queries an hour while the page is open and showing and, once a query has run, about how many credits an hour that is at the last run's cost.
+2. Hover the list: its tooltip says the same. Set it back to **Manual refresh**; the tooltip returns to the plain description and no note appears.
 ## Area charts
 
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
