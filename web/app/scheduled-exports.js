@@ -397,6 +397,7 @@ function chartNote() {
 
 function syncForm() {
 	elements.scheduleWeekdayField.hidden = elements.scheduleEvery.value !== "week";
+	elements.scheduleMonthDayField.hidden = elements.scheduleEvery.value !== "month";
 	const pivotShowing = Boolean(state.pivotResult && pivotActive());
 	const blank = !state.page || isBlankSheetSource(state.source);
 	elements.scheduleHeading.textContent = pivotShowing ? "Schedule this pivot" : "Schedule this view";
@@ -412,7 +413,7 @@ function syncForm() {
 
 async function add(event) {
 	event.preventDefault();
-	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value) };
+	const form = { name: elements.scheduleName.value, every: elements.scheduleEvery.value, weekday: elements.scheduleWeekday.value, monthDay: elements.scheduleMonthDay.value, at: elements.scheduleAt.value, emailTo: parseRecipients(elements.scheduleEmailTo?.value) };
 	const problem = scheduleFormProblem(form) || recipientsProblem(form.emailTo, mailServer().configured);
 	if (problem) {
 		setStatus(problem, true);

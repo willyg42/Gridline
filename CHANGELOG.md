@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- Monthly scheduled exports. **Every › Month** runs on a day of the month you
+  choose, 1st to 31st, or on its last day. A day a month lacks, such as the
+  31st in April, runs on that month's last day. The list reads "On the last
+  day of every month at 6:00 PM".
 - **Stop** on a running matching-row count. The count button reads Stop
   while Snowflake counts; pressing it drops the request, so the server cancels
   the query, and the tile goes back to Not counted.
