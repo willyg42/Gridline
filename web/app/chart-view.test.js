@@ -246,6 +246,17 @@ test("line points sit in the middle of their category", () => {
 	assert.equal(second.points[1].x, scale.plot.left + scale.categoryWidth * 1.5);
 });
 
+test("an area fills each line down to the zero line, and its axis starts at zero", () => {
+	const area = lineData({ config: { type: "line", area: true, showLegend: true, showLabels: false } });
+	const scale = cartesianScale(size, area);
+	const [first, second] = linePoints(area, scale);
+	assert.equal(first.area, undefined, "one point has nothing to fill");
+	const [a, b] = second.points;
+	assert.equal(second.area, `M ${a.x} ${scale.baseline} L ${a.x} ${a.y} L ${b.x} ${b.y} L ${b.x} ${scale.baseline} Z`);
+	assert.equal(scale.minimum, 0, "the axis reaches zero");
+	assert.equal(linePoints(lineData(), cartesianScale(size, lineData()))[1].area, undefined, "a plain line has no fill");
+});
+
 test("a series with no values has no path", () => {
 	const empty = lineData({ series: [{ label: "x", path: [], values: [null, null] }] });
 	assert.equal(linePoints(empty, cartesianScale(size, empty))[0].path, "");

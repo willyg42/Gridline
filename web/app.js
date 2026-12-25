@@ -50,6 +50,7 @@ import { createQuerySnapshot, globalRowNumber, invalidateAsyncRequests, loadPage
 import { updateLocationHistoryControls } from "./app/navigation.js";
 import { renderVirtualRows, setCellContent } from "./app/grid-render.js";
 import { drillThroughPath, insertPivotWorksheet, persistWorkbook } from "./app/workbook-persistence.js";
+import { askToRestrict, registerRestrictColumnEvents } from "./app/restrict-column.js";
 import { render } from "./app/page-render.js";
 import { registerGridEvents } from "./app/grid-events.js";
 import { registerPivotSelection } from "./app/pivot-selection.js";
@@ -85,6 +86,7 @@ registerActions({
 	setLoading,
 	setCellContent,
 	drillThroughPath,
+	askToRestrict,
 	insertPivotWorksheet,
 	globalRowNumber,
 	createQuerySnapshot,
@@ -104,6 +106,7 @@ registerScrollRailEvents();
 registerContextMenuEvents();
 registerPivotContextMenu();
 registerColumnsPanelEvents();
+registerRestrictColumnEvents();
 registerFilterEvents();
 bindUniqueRows();
 registerColumnStatsEvents();

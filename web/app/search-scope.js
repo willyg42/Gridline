@@ -33,7 +33,11 @@ export function searchScopeNote(columns) {
 
 // Column types a search is meant for. Number, date and similar columns can be
 // searched too, but are offered only on request, so the list stays short.
-const textTypes = new Set(["text", "status"]);
+export const textTypes = new Set(["text", "status"]);
+
+// automaticSearchColumnLimit is how many of its first text columns the table's
+// own search covers, as the server takes them.
+export const automaticSearchColumnLimit = 8;
 
 // searchableColumns lists the columns the picker offers: the text ones, plus any
 // already chosen so a saved choice never disappears, or every column when asked.

@@ -6,6 +6,7 @@ import { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, i
 import { state } from "./state.js";
 import { activeFunctionName, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant, suggestionsAnnouncement } from "./formula-assistant-model.js";
 import { announce } from "./announce.js";
+import { offeredColumns } from "./restricted-columns.js";
 
 const formulaEditorState = new Map();
 const acceptedHandlers = new Map();
@@ -31,7 +32,8 @@ function activeFunctionHelp(value, mode) {
 export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride = null) {
 	const columns = mode === "calculated" ? authoringColumns() : [];
 	const diagnostic = formulaDiagnostic(input.value, mode, columns);
-	const items = formulaSuggestions(input.value, input.selectionStart ?? input.value.length, mode, columns);
+	// A restricted column is not suggested, though a formula naming it still works.
+	const items = formulaSuggestions(input.value, input.selectionStart ?? input.value.length, mode, offeredColumns(columns, state.columnLayout));
 	const prior = formulaEditorState.get(input);
 	const requestedIndex = Number.isInteger(selectedIndexOverride) ? selectedIndexOverride : (prior?.selectedIndex || 0);
 	const selectedIndex = selectedSuggestionIndex(requestedIndex, items.length);

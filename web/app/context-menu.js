@@ -160,6 +160,7 @@ const runners = {
 		actions.resetPaging("Clearing filters…");
 	},
 	hide: ({ column }) => hideColumn(column.key),
+	restrict: ({ column }) => actions.askToRestrict(column.key),
 	// As a double-click on the column's border does.
 	fit: ({ column }) => autoFitColumn({ preventDefault() {}, stopPropagation() {} }, state.page.columns.find((item) => item.key === column.key) || column),
 	freeze: ({ index }) => freezeThroughColumn(index),

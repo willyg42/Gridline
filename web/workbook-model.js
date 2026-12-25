@@ -137,6 +137,8 @@
 					id: typeof group.id === "string" ? group.id : "", keys: group.keys.filter((key) => typeof key === "string"), collapsed: group.collapsed === true,
 				})),
 			} : {}),
+			// Restricted columns, kept only when there are some.
+			...(Array.isArray(source.restricted) && source.restricted.some((key) => typeof key === "string") ? { restricted: [...new Set(source.restricted.filter((key) => typeof key === "string"))].slice(0, 1000) } : {}),
 		};
 	}
 
