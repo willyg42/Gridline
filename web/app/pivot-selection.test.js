@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ blockHtml, blockOf, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
+const [{ blockHtml, blockOf, copiedCell, blockText, cellGrid, cellText, formulaBarText, moved, pivotCellReference, sharedFormat, summaryFormat, summaryParts, typesIntoCell }] = await loadBrowserModules(["./pivot-selection.js"]);
 
 const cell = (className, text, attributes = {}) => ({
 	classList: { contains: (name) => className.split(" ").includes(name) },
@@ -90,4 +90,13 @@ test("mixed picked values are summed in the active cell's format, else the first
 	assert.deepEqual(summaryFormat(picked, JSON.stringify(["percent", null])), { type: "currency", cellFormat: null }, "an active format none of the numbers has is not used");
 	assert.deepEqual(summaryFormat([{ number: 1, format: currency }, { number: 2, format: currency }], plain), { type: "currency", cellFormat: null }, "a shared format wins");
 	assert.equal(summaryFormat([{ number: 1, format: undefined }, { number: 2, format: undefined }]), null);
+});
+
+test("a copied pivot value pastes as its number in the format it is shown in", () => {
+	const millions = { ...cell("pivot-value", "$503,214.9M"), dataset: { value: "503214900000", format: JSON.stringify(["currency", { numberFormat: "currency", decimals: 1, scale: "millions" }]) } };
+	assert.deepEqual(copiedCell(millions), { value: 503214900000, format: { numberFormat: "currency", decimals: 1, scale: "millions" } }, "so =SUM adds it up");
+	assert.deepEqual(copiedCell({ ...cell("pivot-value", "14.6"), dataset: { value: "14.617197" } }), { value: 14.617197 }, "a plain number keeps its full value");
+	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Central"), dataset: {} }), { value: "" }, "a label without its name reads as empty text");
+	assert.deepEqual(copiedCell({ ...cell("pivot-row-label", "Central↗", { "aria-label": "Central" }), dataset: {} }), { value: "Central" }, "a label pastes as its name");
+	assert.deepEqual(copiedCell({ ...cell("pivot-value", "—"), dataset: { value: "" } }), { value: "" }, "a dash pastes as an empty cell");
 });
