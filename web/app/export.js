@@ -3,6 +3,7 @@
 // pivot grid) — never the full source table.
 import { scopedFetch } from "./connection-scope.js";
 import { isUnavailable, setUnavailable } from "./availability.js";
+import { recordExport } from "./run-history.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { actions } from "./actions.js";
@@ -54,6 +55,7 @@ function exportCSV() {
 	link.click();
 	URL.revokeObjectURL(link.href);
 	const qualifier = exportQualifier({ pivotTruncated: state.pivotResult?.leaf?.truncated });
+	recordExport(`Exported ${number.format(rows.length)} current-view ${rows.length === 1 ? "row" : "rows"} as CSV`, link.download);
 	actions.showToast(`${number.format(rows.length)} current-view rows exported${qualifier}`);
 }
 
@@ -191,7 +193,9 @@ function exportEdits() {
 	link.download = editsFileName(state.worksheetName);
 	link.click();
 	URL.revokeObjectURL(link.href);
-	actions.showToast(`${number.format(edits.length)} typed ${edits.length === 1 ? "cell" : "cells"} exported`);
+	const what = `${number.format(edits.length)} typed ${edits.length === 1 ? "cell" : "cells"}`;
+	recordExport(`Exported ${what} as CSV`, link.download);
+	actions.showToast(`${what} exported`);
 }
 
 // exportAll asks the server for a one-time download link and lets the browser
@@ -297,6 +301,8 @@ async function exportAll(format = "csv") {
 		// The desktop window reports its own result once the file is saved, or
 		// says nothing if the person cancelled; only a browser download "starts".
 		if (outcome === "started") actions.showToast(exportStartedText(body, pivotShowing, formatRows, knownRows, typed.length, onSheet));
+		// Snowflake's query for it is listed by the server; this says a file was made.
+		if (outcome === "started" || outcome === "saved") recordExport(`Exported ${pivotShowing ? "the pivot" : "all rows"} as ${String(format).toUpperCase()}`, body.fileName || "");
 	} catch {
 		actions.showToast("The export could not be started");
 	} finally {
@@ -312,11 +318,16 @@ export function registerExportEvents() {
 	// The heading says what the items export each time the menu opens.
 	elements.fileMenu?.addEventListener("toggle", () => {
 		if (elements.exportEdits) {
+			// It keeps its place in the menu, so the items below it never move.
 			const count = currentEdits().length;
-			elements.exportEdits.hidden = count === 0;
-			elements.exportEdits.textContent = `Export edits as CSV (${number.format(count)})`;
+			elements.exportEdits.hidden = false;
+			elements.exportEdits.textContent = count ? `Export edits as CSV (${number.format(count)})` : "Export edits as CSV";
+			setUnavailable(elements.exportEdits, count ? "" : "No cell on this sheet has a typed value");
 		}
-		if (elements.exportRecord) elements.exportRecord.hidden = !lastRecord;
+		if (elements.exportRecord) {
+			elements.exportRecord.hidden = false;
+			setUnavailable(elements.exportRecord, lastRecord ? "" : "Export a file first: its record says what it held and how");
+		}
 		if (elements.exportAllHeading) elements.exportAllHeading.textContent = exportHeading(Boolean(state.pivotResult && pivotActive()));
 	});
 }

@@ -252,6 +252,26 @@ export function redoEdit() {
 	actions.render();
 }
 
+// restoreSelectionValues takes away what was typed over the selected cells,
+// so each shows Snowflake's value again; one undo puts the typing back.
+export function restoreSelectionValues() {
+	if (!state.page?.rows.length || refuseEdit("content")) return false;
+	const cells = selectedCells();
+	if (cells.length > 10000) {
+		actions.showToast("Range edits are limited to 10,000 cells at a time");
+		return false;
+	}
+	const changes = cells.map(({ row, column }) => ({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: null })).filter((change) => change.previous);
+	if (!changes.length || !commitEditAction(changes.length === 1 ? "Restore Snowflake value" : "Restore Snowflake values", changes)) {
+		actions.showToast("Nothing was typed over these cells");
+		return false;
+	}
+	actions.persistWorkbook();
+	actions.render();
+	actions.showToast(changes.length === 1 ? "Snowflake's value is back" : `Snowflake's values are back in ${number.format(changes.length)} cells`);
+	return true;
+}
+
 export function clearSelectionOverlays(label = "Clear range") {
 	if (!state.page?.rows.length || refuseEdit("content")) return;
 	const cells = selectedCells();

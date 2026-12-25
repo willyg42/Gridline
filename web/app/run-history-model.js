@@ -12,7 +12,8 @@ export const runHistoryLimit = 50;
 // count, statistics, a whole-column total) is also told apart by what it was,
 // and a run that failed from one that came back.
 export function runKey(run) {
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? run.question : null, Boolean(run.failed), Boolean(run.cancelled)]);
+	// Each file made in the browser is its own entry, never folded into the last.
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? [run.question, ...(run.columns || [])].join("|") : null, Boolean(run.failed), Boolean(run.cancelled), ...(run.kind === "export" ? [run.at] : [])]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -58,12 +59,15 @@ export function withRows(list, key, rows) {
 // describeRun names a run the way the chips above the grid do.
 export function describeRun(run, labelFor, columnFor = () => null) {
 	if (run.kind === "scheduled") return `${run.runNow ? "Run now" : "Scheduled export"} "${run.name}"${run.runBy ? ` by ${run.runBy}` : ""}`;
+	// A file made in the browser, with no warehouse query: what it held.
+	if (run.kind === "export") return run.text;
 	// The whole table's count does not depend on the worksheet's filters or
 	// search, so they are not named beside it.
 	if (run.kind === "question" && run.question === "Count of all rows") return run.question;
 	const { definition = {} } = run;
 	const parts = [];
-	if (run.kind === "question") parts.push(run.question);
+	// A total names the columns it added up: "Whole-column total of Net sales".
+	if (run.kind === "question") parts.push(run.columns?.length ? `${run.question} of ${run.columns.map(labelFor).join(", ")}` : run.question);
 	// Unique rows sort by their count as "Rows", never the internal column.
 	const labelOf = (key) => (key === uniqueRowsColumn ? "Rows" : labelFor(key));
 	if (definition.unique) parts.push("Unique rows");
@@ -156,7 +160,8 @@ export function runFacts(run, credits = () => "") {
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
 	// The file it wrote, as named in the exports folder.
-	if (run.kind === "scheduled" && !run.failed && run.file) facts.push(run.file);
+	if ((run.kind === "scheduled" || run.kind === "export") && !run.failed && run.file) facts.push(run.file);
+	if (run.kind === "export") facts.push("no query");
 	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "pivot cell" : "pivot cells"}` : `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "row" : "rows"}`);
 	// Whom a scheduled file was emailed to, or why it was not.
 	if (run.kind === "scheduled" && run.emailed) facts.push(run.emailed);

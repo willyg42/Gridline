@@ -160,8 +160,11 @@ function renderCartesianChart(body, chart, data, title) {
 	for (const line of lines) if (line.area) svg.append(svgElement("path", { d: line.area, fill: paletteColor(line.seriesIndex), "fill-opacity": .18, stroke: "none", class: "chart-area" }));
 	for (const line of lines) {
 		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
+		if (line.partialPath) svg.append(svgElement("path", { d: line.partialPath, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2, "stroke-dasharray": "4 3", class: "chart-partial-line" }));
 		for (const point of line.points) {
-			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: dense ? "chart-mark chart-mark-quiet" : "chart-mark" });
+			// A partial period's point is hollow, as its step is dashed.
+			const fill = point.partial ? "var(--surface)" : paletteColor(line.seriesIndex);
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill, ...(point.partial ? { stroke: paletteColor(line.seriesIndex), "stroke-width": 1.5 } : {}), class: `${dense && !point.partial ? "chart-mark chart-mark-quiet" : "chart-mark"}${point.partial ? " chart-mark-partial" : ""}` });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
 			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}

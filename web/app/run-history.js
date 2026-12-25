@@ -67,13 +67,23 @@ export function recordRun(kind, result, { cached = false, rows, elapsedMs } = {}
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }
 
+// recordExport lists a file made in the browser from the sheet, such as its
+// typed values, so an export of data that never came from Snowflake is
+// recorded too: what it held and the file's name.
+export function recordExport(text, file) {
+	const id = tableId();
+	if (!id || !text) return;
+	state.runHistory.set(id, withRun(listFor(id), { kind: "export", text, file, definition: definitionOf(state), at: new Date().toISOString() }));
+	if (elements.runHistoryDialog?.open) renderRunHistory();
+}
+
 // recordQuestion lists a question asked of Snowflake about the table on
 // screen, with the search and filters it was asked under.
 // A question that failed carries its message in `failed`.
-export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt }) {
+export function recordQuestion({ question, elapsedMs, queryId, cached, failed, basis, countedAt, columns }) {
 	const id = tableId();
 	if (!id || !question) return;
-	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}) };
+	const run = { kind: "question", question, definition: definitionOf(state), at: new Date().toISOString(), elapsedMs, queryId: cached ? "" : queryId, cached, ...(basis ? { basis } : {}), ...(countedAt ? { countedAt } : {}), ...(failed ? { failed: String(failed).slice(0, 300) } : {}), ...(columns?.length ? { columns: [...columns] } : {}) };
 	state.runHistory.set(id, withRun(listFor(id), run));
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }
