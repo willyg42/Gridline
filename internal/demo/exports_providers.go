@@ -56,7 +56,7 @@ func smallTableExport(spec model.QuerySpec, limit int64) (model.ExportStream, er
 	}
 	header := make([]model.ExportColumn, len(page.Columns))
 	for index, column := range page.Columns {
-		header[index] = model.ExportColumn{Header: column.Key, Type: column.Type}
+		header[index] = model.ExportColumn{Header: column.Key, Label: column.Label, Type: column.Type}
 		if column.Calculated {
 			header[index].Header = column.Label
 		}
@@ -107,7 +107,7 @@ func (export *demoExport) Columns() []model.ExportColumn {
 		if column.Calculated {
 			header = column.Label
 		}
-		columns[index] = model.ExportColumn{Header: header, Type: column.Type}
+		columns[index] = model.ExportColumn{Header: header, Label: column.Label, Type: column.Type}
 	}
 	return columns
 }

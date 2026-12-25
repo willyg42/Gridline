@@ -379,6 +379,11 @@ tags.
 
 ### Fixed
 
+- An Excel file of a view (exported or scheduled, and a view's sheet in a
+  pack) heads its columns as the grid does, *Target sales* rather than
+  `target_sales`; CSV, JSON Lines and Parquet files keep the table's column
+  names for the tools that read them. The Save view dialog says a view keeps
+  its hidden columns too.
 - Formula suggestions (in the formula bar and a calculated column's formula)
   reach screen readers: the field is a combobox whose list is a listbox of
   options, the chosen one is its active option as Up and Down move, the
