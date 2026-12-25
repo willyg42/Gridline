@@ -33,7 +33,7 @@ function setUp() {
 		grid: Object.assign(field(), { focus() { focused += 1; } }),
 		filterPanel: panel("filter"), columnsPanel: panel("columns"),
 		filterButton: { focus() { panelLog.push("focus:filter"); }, classList: { add() {}, remove() { panelLog.push("filter"); }, toggle() {} } },
-		columnsButton: { classList: { add() {}, remove() { panelLog.push("columns"); }, toggle() {} } },
+		columnsButton: { classList: { add() {}, remove() { panelLog.push("columns"); }, toggle() {} }, setAttribute() {} },
 		selectionSummary: { textContent: "" },
 		loadingLabel: { set textContent(text) { loadMessages.push(text); } }, loading: { classList: { toggle() {} } },
 		connectedTableRefreshState: { textContent: "", className: "" },

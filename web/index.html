@@ -143,7 +143,7 @@
 			  <p class="source-blank">Or start a <button class="button" id="blankSheetButton" type="button">Blank sheet</button> to type into, such as quotas or a budget. It is kept with this workbook, not in Snowflake.</p>
 			</div>
 			<div class="source-search">
-			  <label class="source-column-search"><span>⌕</span><input id="sourceSearchInput" type="search" placeholder="Search every table and view you can see…" autocomplete="off" aria-controls="sourceSearchResults"></label>
+			  <label class="source-column-search"><span aria-hidden="true">⌕</span><input id="sourceSearchInput" type="search" aria-label="Search tables and views" placeholder="Search every table and view you can see…" autocomplete="off" aria-controls="sourceSearchResults"></label>
 			  <div class="source-search-status" id="sourceSearchStatus" role="status"></div>
 			  <div class="source-results" id="sourceSearchResults" role="listbox" aria-label="Matching tables and views"></div>
 			</div>
@@ -155,17 +155,17 @@
 			  <button type="button" class="source-refresh" id="sourceRefreshButton" title="Reload the tables in this database" aria-label="Refresh the table list">↻</button>
 			</div>
 			<div class="source-columns-heading"><div><strong>Columns</strong><span id="sourceColumnsSummary">Choose a table to discover columns</span></div><button type="button" id="toggleSourceColumns">Clear all</button></div>
-			<label class="source-column-search"><span>⌕</span><input id="sourceColumnSearch" type="search" placeholder="Search available columns"></label>
+			<label class="source-column-search"><span aria-hidden="true">⌕</span><input id="sourceColumnSearch" type="search" aria-label="Search available columns" placeholder="Search available columns"></label>
 			<div class="source-column-list" id="sourceColumnList"></div>
 			<div class="source-setup-actions"><span id="sourceSetupStatus">Loading accessible sources…</span><span class="source-setup-buttons"><button class="button" id="cancelNewWorksheetButton" type="button" title="Remove this new worksheet and go back (Esc)" hidden>Cancel</button><button class="button primary" id="openWorksheetButton" type="button" aria-disabled="true">Open worksheet</button></span></div>
 		  </div>
 		</div>
         <div class="toolbar">
           <div class="toolbar-left">
-            <button class="tool-button" id="columnsButton"><span>▤</span> Columns</button>
-            <button class="tool-button" id="filterButton"><span>⌁</span> Filter</button>
+            <button class="tool-button" id="columnsButton" aria-controls="columnsPanel" aria-expanded="false"><span aria-hidden="true">▤</span> Columns</button>
+            <button class="tool-button" id="filterButton"><span aria-hidden="true">⌁</span> Filter</button>
             <details class="file-menu views-menu" id="viewsMenu">
-              <summary class="tool-button" id="viewsMenuButton" aria-haspopup="menu" title="Saved views: a sort, filters and search kept by name"><span>☰</span> <span id="viewsMenuLabel">Views</span></summary>
+              <summary class="tool-button" id="viewsMenuButton" aria-haspopup="menu" title="Saved views: a sort, filters and search kept by name"><span aria-hidden="true">☰</span> <span id="viewsMenuLabel">Views</span></summary>
               <div class="file-menu-list views-menu-list" id="viewsMenuList" role="menu" aria-label="Saved views">
                 <div class="menu-heading">Saved views</div>
                 <div class="saved-views-list" id="savedViewsList"></div>
@@ -179,12 +179,12 @@
                 <button class="menu-item" id="showAllRowsButton" type="button" role="menuitem">Show all rows</button>
               </div>
             </details>
-			<button class="tool-button" id="pivotButton"><span>▦</span> Pivot</button>
-			<button class="tool-button" id="chartButton"><span>▥</span> Chart</button>
+			<button class="tool-button" id="pivotButton" aria-controls="pivotPanel" aria-expanded="false"><span aria-hidden="true">▦</span> Pivot</button>
+			<button class="tool-button" id="chartButton" aria-haspopup="dialog"><span aria-hidden="true">▥</span> Chart</button>
             <div class="divider"></div>
             <label class="search">
-              <span>⌕</span>
-              <input id="searchInput" type="search" placeholder="Search rows" autocomplete="off">
+              <span aria-hidden="true">⌕</span>
+              <input id="searchInput" type="search" aria-label="Search rows" placeholder="Search rows" autocomplete="off">
               <kbd id="searchShortcut">Ctrl K</kbd>
             </label>
             <details class="search-scope" id="searchScope">
@@ -228,8 +228,8 @@
           </div>
           <div class="toolbar-right">
             <button class="refresh-state-button" id="runHistoryButton" type="button" title="Query history: this session's views of this table, and a way back to each"><span class="visually-hidden">Query history: </span><span id="connectedTableRefreshState">Not queried yet</span></button>
-            <button class="tool-button" id="asOfButton" type="button" title="Read this table as it was at an earlier time" hidden><span>◷</span> <span id="asOfButtonText">As of</span></button>
-            <button class="tool-button" id="sqlButton" type="button" title="Show the SQL Snowflake ran for this result"><span>⌘</span> SQL</button>
+            <button class="tool-button" id="asOfButton" type="button" title="Read this table as it was at an earlier time" hidden><span aria-hidden="true">◷</span> <span id="asOfButtonText">As of</span></button>
+            <button class="tool-button" id="sqlButton" type="button" title="Show the SQL Snowflake ran for this result"><span aria-hidden="true">⌘</span> SQL</button>
             <button class="icon-button" id="densityButton" type="button" title="Row density: Standard (click for Comfortable)" aria-label="Row density: Standard">⇕</button>
             <select class="auto-refresh" id="autoRefreshSelect" aria-label="Refresh automatically" title="Refresh automatically while this page is open. Each refresh runs a query on your warehouse." hidden>
               <option value="0">Manual refresh</option>
@@ -238,7 +238,7 @@
               <option value="30">Every 30 min</option>
               <option value="60">Every hour</option>
             </select>
-            <button class="icon-button" id="refreshButton" title="Refresh">↻</button>
+            <button class="icon-button" id="refreshButton" title="Refresh" aria-label="Refresh">↻</button>
           </div>
         </div>
 
@@ -247,7 +247,7 @@
 			<div><strong>Columns</strong><span id="columnsPanelSummary">Choose fields for this worksheet</span></div>
 			<button type="button" id="closeColumnsButton" aria-label="Close columns panel">×</button>
 		  </div>
-		  <label class="column-search"><span>⌕</span><input id="columnSearchInput" type="search" placeholder="Search columns" autocomplete="off"></label>
+		  <label class="column-search"><span aria-hidden="true">⌕</span><input id="columnSearchInput" type="search" aria-label="Search columns" placeholder="Search columns" autocomplete="off"></label>
 		  <div class="column-freeze-actions" aria-label="Freeze columns">
 			<button type="button" id="freezeFirstColumnButton">Freeze first column</button>
 			<button type="button" id="freezeToSelectionButton">Freeze through selection</button>
@@ -356,7 +356,7 @@
 			<div><strong>Pivot table</strong><span id="pivotPanelNote">Summarized in Snowflake</span></div>
 			<button type="button" id="closePivotButton" aria-label="Close pivot panel">×</button>
 		  </div>
-		  <label class="pivot-search"><span>⌕</span><input id="pivotFieldSearch" type="search" placeholder="Search fields" autocomplete="off"></label>
+		  <label class="pivot-search"><span aria-hidden="true">⌕</span><input id="pivotFieldSearch" type="search" aria-label="Search fields" placeholder="Search fields" autocomplete="off"></label>
 		  <div class="pivot-builder">
 			<section><strong>Available fields</strong><div class="pivot-fields" id="pivotFields"></div>
 			  <div class="pivot-other-table">
@@ -484,11 +484,11 @@
 
         <footer class="sheet-footer">
           <div class="sheet-tabs">
-			<div id="sheetTabs"></div>
+			<div id="sheetTabs" role="group" aria-label="Worksheets"></div>
 			<input class="sheet-name-input" id="sheetNameInput" maxlength="60" aria-label="Worksheet name" hidden>
 			<button class="rename-sheet" id="renameSheetButton" title="Rename worksheet" aria-label="Rename worksheet">✎</button>
 			<button class="delete-sheet" id="deleteSheetButton" title="Delete worksheet" aria-label="Delete worksheet">×</button>
-            <button class="add-sheet" id="addSheetButton" title="Add worksheet">＋</button>
+            <button class="add-sheet" id="addSheetButton" title="Add worksheet" aria-label="Add worksheet">＋</button>
           </div>
 		  <div class="selection-summary" id="selectionSummary" aria-live="polite">Select cells to summarize</div>
 		  <div class="zoom-control" role="group" aria-label="Zoom">

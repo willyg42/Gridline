@@ -150,6 +150,7 @@ function openPivotPanel() {
 	elements.pivotPanel.hidden = false;
 	dockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.add("active");
+	elements.pivotButton.setAttribute("aria-expanded", "true");
 	// Each opening starts with every field listed, not the last search.
 	elements.pivotFieldSearch.value = "";
 	renderPivotPanel();
@@ -193,6 +194,7 @@ function closePivotPanel() {
 	elements.pivotPanel.hidden = true;
 	undockPanel(elements.pivotPanel);
 	elements.pivotButton.classList.toggle("active", pivotActive());
+	elements.pivotButton.setAttribute("aria-expanded", "false");
 }
 
 function addPivotField(axis, key, targetIndex = null) {
@@ -581,6 +583,7 @@ function renderPivotPanel() {
 			remove.type = "button";
 			remove.textContent = "×";
 			remove.title = `Remove ${label.textContent}`;
+			remove.setAttribute("aria-label", `Remove ${label.textContent}`);
 			remove.addEventListener("click", () => {
 				removeAxisField(axis, index);
 				draftChanged();

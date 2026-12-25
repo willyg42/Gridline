@@ -372,6 +372,12 @@ tags.
 
 ### Fixed
 
+- Screen readers no longer read the toolbar's symbols as part of names
+  ("▤ Columns" is "Columns"); the search fields are named for what they
+  search, not "⌕"; Refresh and Add worksheet have names; Columns and Pivot
+  say whether their panel is open; the current worksheet tab is marked as
+  current. The source-picker and pivot search fields show a focus ring, and
+  placeholder text keeps text contrast.
 - A Top N pivot on the demo data ranks every row, not the first 500
   groups, and no longer says "only the first 500 cells are shown" when it
   shows its ten. A pivot built from separate grouped queries reads up to
