@@ -22,6 +22,9 @@ export const conditions = [
 	{ value: "not_blank", label: "Is not blank", inputs: 0 },
 	{ value: "top", label: "Top N values", inputs: "count" },
 	{ value: "bottom", label: "Bottom N values", inputs: "count" },
+	// A formula over the row's columns, such as =[On hand] < [Reorder point]:
+	// the cell, or with wholeRow every cell of its row, is formatted when true.
+	{ value: "formula", label: "Formula is true", inputs: "formula" },
 	{ value: "color_scale", label: "Color scale", inputs: "scale" },
 	{ value: "data_bar", label: "Data bar", inputs: "bar" },
 	{ value: "icon_set", label: "Icon set", inputs: "icons" },
@@ -128,6 +131,13 @@ export function normalizeRule(input, columnType = "text") {
 	}
 	if (!styleByValue.has(input.style)) return null;
 	rule.style = input.style;
+	if (condition.inputs === "formula") {
+		const formula = String(input.formula ?? input.value ?? "").trim();
+		if (!formula.startsWith("=") || formula.length < 2 || formula.length > 500) return null;
+		rule.formula = formula;
+		if (input.wholeRow === true) rule.wholeRow = true;
+		return rule;
+	}
 	if (condition.inputs === "count") {
 		const count = Math.floor(Number(input.count));
 		if (!Number.isFinite(count) || count < 1 || count > 1000) return null;
@@ -172,6 +182,7 @@ export function describeRule(rule, columnLabel = rule.column) {
 		case "text_contains": return `${columnLabel} contains "${rule.value}"`;
 		case "blank": return `${columnLabel} is blank`;
 		case "not_blank": return `${columnLabel} is not blank`;
+		case "formula": return `${rule.formula} ${rule.wholeRow ? "· whole row" : `· ${columnLabel}`}`;
 		case "top": return `Top ${rule.count} of ${columnLabel}`;
 		case "bottom": return `Bottom ${rule.count} of ${columnLabel}`;
 		case "color_scale": return `Color scale on ${columnLabel}`;
@@ -248,8 +259,10 @@ function equalValues(left, right, type) {
 	return String(left).trim().toLowerCase() === String(right).trim().toLowerCase();
 }
 
-function matches(rule, value, type, context) {
+function matches(rule, value, type, context, row) {
 	switch (rule.condition) {
+		// Worked out over the whole row by the page's evaluator, when it has one.
+		case "formula": return Number.isInteger(row) && context.formulaMatch?.(rule, row) === true;
 		case "blank": return isBlank(value);
 		case "not_blank": return !isBlank(value);
 		case "text_contains": return !isBlank(value) && String(value).toLowerCase().includes(rule.value.toLowerCase());
@@ -319,17 +332,18 @@ export const measurableTypes = ["number", "currency", "percent"];
 // matching highlight rule for its column, in list order, or otherwise of its
 // column's first color scale; and its column's first data bar and first icon
 // set, which show with a fill. Null when nothing applies.
-export function cellStyle(rules, context, column, value) {
+export function cellStyle(rules, context, column, value, row = null) {
 	let scaleRule = null;
 	let barRule = null;
 	let iconRule = null;
 	let style = null;
 	for (const rule of rules) {
-		if (rule.column !== column.key) continue;
+		// A whole-row formula rule formats every cell of its row.
+		if (rule.column !== column.key && !(rule.condition === "formula" && rule.wholeRow)) continue;
 		if (rule.condition === "color_scale") scaleRule ||= rule;
 		else if (rule.condition === "data_bar") barRule ||= rule;
 		else if (rule.condition === "icon_set") iconRule ||= rule;
-		else if (!style && matches(rule, value, column.type, context)) {
+		else if (!style && matches(rule, value, column.type, context, row)) {
 			const chosen = styleByValue.get(rule.style);
 			style = { fill: chosen.fill, text: chosen.text };
 		}
@@ -351,4 +365,13 @@ export function cellStyle(rules, context, column, value) {
 		style = { fill: "", text: "", ...style, icon: { ...orderedIcons(iconRule)[iconBands.indexOf(band)], band } };
 	}
 	return style;
+}
+
+// formulaTruth says whether a formula rule's answer formats the cell: TRUE, or
+// a number other than zero, as a spreadsheet's formula rule reads it. Errors,
+// blanks, text and FALSE leave it plain.
+export function formulaTruth(result) {
+	if (result === true) return true;
+	if (typeof result === "number") return Number.isFinite(result) && result !== 0;
+	return typeof result === "string" && result.trim().toUpperCase() === "TRUE";
 }

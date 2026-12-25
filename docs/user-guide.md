@@ -444,6 +444,14 @@ together with a highlight rule's fill on the same column; a column shows only
 its first data bar and its first icon set, so a later one of the same kind has
 no effect.
 
+**Formula is true** formats a cell when a formula over its row is true, such
+as `=[On hand] < [Reorder point]` or `=AND([Region] = "West", [Units] < 10)`:
+TRUE or a number other than zero formats it, and an error leaves it plain. The
+formula reads the row as the grid shows it, typed values and calculated columns
+included, and may name a hidden column. **Format the whole row** colors every
+cell of a matching row, not only the rule's column. Formula rules work out each
+loaded row in the browser; on a pivot they have no effect.
+
 Top N, bottom N, color scales, data bars and icon sets rank the whole table, in your filters and
 search: Snowflake works out the cutoff, or the lowest and highest value, and
 each cell is colored against it, so "top 10" means the table's top 10. Until it

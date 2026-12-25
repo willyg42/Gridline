@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- Conditional formatting has a *Formula is true* rule, such as `=[On hand] < [Reorder point]`, comparing a row's columns, and *Format the whole row* colors every cell of a matching row.
 - Going to a column by name takes the start of its name or one of its words: Go to (Ctrl+G) goes to *transac* as Transactions, and suggests the column names as you type. The command palette offers *Go to column Transactions* when what you type matches a column.
 - A Billions number format, beside Thousands and Millions, for cells and pivot values: *$505.4B*, with a money column's dollar sign, in files and charts too.
 - When a pivot's newest date is more than a month before today, Data freshness says so in the header (*Latest data Oct 27, 2026 · 59 days ago*), so "last month" is not looked for where the data has none. Help gains *How do I compare this month with last month?*, pointing to Show values as › % difference from the previous column.
