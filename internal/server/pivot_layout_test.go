@@ -386,6 +386,26 @@ func TestAHeadlineValueReadsAsItsColumn(t *testing.T) {
 	}
 }
 
+func TestAComboChartAcrossColumnsNamesEachBarForItsValue(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Month", Type: "text"}, {Header: "Region", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Sum of Target sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"Jan", "Midwest", 1.0, 2.0}, {"Jan", "West", 3.0, 4.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"month"}, Columns: []string{"region"}}}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Value: 0, Lines: []int{1}}
+	laid := buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return leaf
+		}
+		return nil
+	}, 2)
+	var names []string
+	for _, series := range laid.Chart.Series {
+		names = append(names, series.Name)
+	}
+	if got := strings.Join(names, "|"); got != "Midwest · Sum of Net sales|West · Sum of Net sales|Midwest · Sum of Target sales|West · Sum of Target sales" {
+		t.Errorf("bars and lines named for region and value, as on screen: %s", got)
+	}
+}
+
 func TestAPivotAcrossMonthsHeadlinesTheLatestMonthAndNamesItsRun(t *testing.T) {
 	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}}
 	leaf := &pivotLines{columns: columns, lines: [][]any{{"West", "2026-08-01", 5.0}, {"West", "2026-09-01", 7.0}}}

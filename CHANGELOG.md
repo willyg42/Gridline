@@ -353,6 +353,9 @@ tags.
 
 ### Fixed
 
+- In an Excel file's combo chart across column labels, each bar is named for
+  its label and value ("Midwest · Sum of Net sales"), as on screen, not the
+  label alone.
 - An Excel file's chart draws at most 8 series, as the chart on screen does,
   so both show the same latest months.
 - A line chart's **Also plot** values are drawn in its Excel file (a line of
