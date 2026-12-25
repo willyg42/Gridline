@@ -7,6 +7,9 @@ tags.
 
 ### Added
 
+- F6 and Shift+F6 move focus between the toolbar, formula bar, grid, an
+  open side panel, the sheet tabs and the status bar, so the keyboard can
+  leave the grid; also in the command palette and the shortcut sheet.
 - A scheduled export says when the sheet it was scheduled from has changed
   since (a value added, a filter, other fields), as runs still send it as it
   was then, and **Use this pivot** (or **Use this view**) sends it as it is

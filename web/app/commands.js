@@ -67,6 +67,8 @@ export const commands = [
 	{ id: "note-list", name: "Show all notes", group: "Edit", runner: "noteList", synonyms: ["comments", "follow-ups", "open notes", "owner", "notes list"] },
 	{ id: "go-to-special", name: "Go To Special", group: "View", runner: "goToSpecial", synonyms: ["select blanks", "select formulas", "select errors", "typed values", "empty cells"] },
 	{ id: "name-manager", name: "Name Manager", group: "View", runner: "nameManager", shortcut: "Ctrl+F3", synonyms: ["define name", "named range", "names"] },
+	{ id: "next-region", name: "Go to the next part of the page", group: "View", runner: "nextRegion", shortcut: "F6", synonyms: ["toolbar", "status bar", "sheet tabs", "leave the grid", "region", "pane"] },
+	{ id: "previous-region", name: "Go to the previous part of the page", group: "View", runner: "previousRegion", shortcut: "Shift+F6", synonyms: ["region", "pane"] },
 	{ id: "find", name: "Find in the loaded rows", group: "View", runner: "find", shortcut: "Ctrl+F", synonyms: ["search page", "locate"] },
 	{ id: "previous-page", name: "Previous page", group: "View", target: "#previousButton", synonyms: ["back", "page up"] },
 	{ id: "next-page", name: "Next page", group: "View", target: "#nextButton", synonyms: ["forward", "page down"] },

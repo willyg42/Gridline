@@ -1282,3 +1282,10 @@ the owner and should be run on every release.
   Snowflake values: 1 typed value on this sheet not included · …", and the
   column statistics status ends with the same note. Clear the typed value:
   the note goes.
+
+## F6 between parts of the page
+
+- Open the demo worksheet with focus on the grid and press F6 repeatedly:
+  sheet tabs (the current one), Zoom out, the first toolbar button, the
+  formula bar, the grid. Shift+F6 goes the other way. With the Columns panel
+  open, F6 from the grid goes into the panel.

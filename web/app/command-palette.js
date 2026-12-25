@@ -3,6 +3,7 @@
 // runs, Escape closes, and focus goes back to where it was. A command that is
 // unavailable is listed greyed out with its reason; running it says the reason.
 import { elements } from "./elements.js";
+import { moveToRegion } from "./regions.js";
 import { onClosed } from "./dialog-close.js";
 import { showToast } from "./toast.js";
 import { isUnavailable, unavailableReason } from "./availability.js";
@@ -36,6 +37,10 @@ const runners = {
 	},
 	goTo: () => showGoToDialog(),
 	nameManager: () => showNameManager(),
+	// Run once the palette has closed and given focus back, so the move
+	// starts from where the person was.
+	nextRegion: () => setTimeout(() => moveToRegion(false)),
+	previousRegion: () => setTimeout(() => moveToRegion(true)),
 	cellNote: () => openNoteEditor(),
 	// As the + Add calculated column heading does, on a table's rows.
 	addCalculatedColumn: () => {
