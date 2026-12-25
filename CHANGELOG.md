@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- Going to a column by name takes the start of its name or one of its words: Go to (Ctrl+G) goes to *transac* as Transactions, and suggests the column names as you type. The command palette offers *Go to column Transactions* when what you type matches a column.
 - A Billions number format, beside Thousands and Millions, for cells and pivot values: *$505.4B*, with a money column's dollar sign, in files and charts too.
 - When a pivot's newest date is more than a month before today, Data freshness says so in the header (*Latest data Oct 27, 2026 · 59 days ago*), so "last month" is not looked for where the data has none. Help gains *How do I compare this month with last month?*, pointing to Show values as › % difference from the previous column.
 - Pivot values can be the 25th, 75th or 90th percentile of a number field (*90th percentile of Pay*), worked out in Snowflake for every row, subtotal and total. Like Median they keep a money column's format in files, and a value condition (*where Grade is Senior*) applies to them.
@@ -439,6 +440,13 @@ tags.
 
 - A range of cells stays selected after a sort or filter when both corners are still on the first page, as one cell already did.
 - No text in the app is smaller than 11 px: about a hundred labels, hints, tags and status lines that were 8 to 10 px are larger, and the toolbar still fits one row at 1400 px.
+- A table of monthly figures, each dated the first of its month, no longer marks its last month partial: Snowflake reports whether every date is a month start in the same pass as the first and last dates.
+- A new calculated column divided by another amount of its kind (pay ÷ midpoint, a difference over a target) is a plain number, not money. Money per order stays money.
+- The Formula box's example names the table's own number columns, never a restricted one, and the function help uses generic names (*[Amount]*, *[Quantity]*).
+- A scheduled view names a restricted column as restricted, not hidden, and points out a column it writes that is built from one.
+- The Snowflake connection form explains each field in a line: where to find the account, that an empty warehouse or role uses your default, and to ask your Snowflake admin. Help › Words used here adds Account and Role, and the background row count option says it needs write access.
+- A scheduled export's time names this computer's time zone, and a new schedule's suggested name is one no schedule has (*Pivot (2)*), so reopening the dialog does not suggest a duplicate.
+- A new pivot worksheet's status bar reads *No pivot fields yet*, not the row pages of the worksheet shown before. *Saved in this browser* no longer shows on the welcome screen.
 - More screen reader fixes:
   - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
   - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).

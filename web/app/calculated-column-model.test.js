@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
+import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, formulaPlaceholder, guessedCalculatedType, inheritedCalculatedType, overlayKeysOfColumn } from "./calculated-column-model.js";
 
 const require = createRequire(import.meta.url);
 const engine = require("../calculated-column-engine.js");
@@ -108,4 +108,20 @@ test("a new column takes the money or percent format of the first column its for
 	assert.equal(guessedCalculatedType(["Over", "OK"], "currency"), "text");
 	assert.equal(guessedCalculatedType([true, false], "currency"), "number", "a test answers TRUE or FALSE");
 	assert.equal(guessedCalculatedType([12.6]), "number");
+});
+
+test("an amount divided by another of its kind is a ratio, not money", () => {
+	const columns = [{ key: "pay", label: "Pay", type: "currency" }, { key: "midpoint", label: "Midpoint", type: "currency" }, { key: "orders", label: "Orders", type: "number" }, { key: "share", label: "Share", type: "percent" }];
+	assert.equal(inheritedCalculatedType("=[Pay]/[Midpoint]", columns), "");
+	assert.equal(inheritedCalculatedType("=([Pay] - [Midpoint]) / [Midpoint]", columns), "", "a difference over the base");
+	assert.equal(inheritedCalculatedType("=[Share]/[Share]", columns), "");
+	assert.equal(inheritedCalculatedType("=[Pay]/[Orders]", columns), "currency", "money per order is money");
+	assert.equal(inheritedCalculatedType("=[Pay] - [Midpoint]", columns), "currency", "no division keeps the format");
+});
+
+test("the formula example names the table's number columns, never a restricted one", () => {
+	const columns = [{ key: "name", label: "Name", type: "text" }, { key: "pay", label: "Pay", type: "currency" }, { key: "hours", label: "Hours", type: "number" }, { key: "fte", label: "FTE", type: "number" }];
+	assert.equal(formulaPlaceholder(columns), "e.g. =[Pay] / [Hours]");
+	assert.equal(formulaPlaceholder(columns, ["pay"]), "e.g. =[Hours] / [FTE]");
+	assert.equal(formulaPlaceholder(columns, ["pay", "hours"]), "e.g. =[Amount] / [Quantity]", "too few left: generic names");
 });

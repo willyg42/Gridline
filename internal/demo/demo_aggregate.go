@@ -108,6 +108,8 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 	}
 	// The first and last date of each span column among the matching rows.
 	spans := make([]model.DateSpan, len(spec.Spans))
+	// notMonthly marks a span with a date off the first of its month.
+	notMonthly := make([]bool, len(spec.Spans))
 	for index, key := range spec.Spans {
 		spans[index].Column = key
 	}
@@ -122,6 +124,9 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 				continue
 			}
 			date = date[:10]
+			if date[8:10] != "01" {
+				notMonthly[index] = true
+			}
 			if spans[index].First == "" || date < spans[index].First {
 				spans[index].First = date
 			}
@@ -296,6 +301,9 @@ func (provider Provider) Aggregate(_ context.Context, spec model.AggregateSpec) 
 			resultType = model.RatioType(column.Type, denominator.Type)
 		}
 		resultColumns = append(resultColumns, model.Column{Key: model.AggregateColumnKey(measure), Label: model.AggregateColumnLabel(measure, column, denominator.Label), Type: resultType, Width: 150})
+	}
+	for index := range spans {
+		spans[index].MonthStarts = spans[index].First != "" && !notMonthly[index]
 	}
 	return model.AggregateResult{Columns: resultColumns, Rows: rows, Source: t.source, QueryID: "demo-group", ElapsedMS: 42, Warehouse: "DEMO_WH", Truncated: truncated, Dimensions: spec.Dimensions, Measures: spec.Measures, Spans: nonEmptySpans(spans)}, nil
 }

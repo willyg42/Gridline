@@ -1508,6 +1508,16 @@ the owner and should be run on every release.
 2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
 3. Search for text no row has: the hint says Ctrl+K goes to the search box.
 
+## Go to a column by part of its name
+
+1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
+2. Open the command palette and type *transac*: *Go to column Transactions · Column F* is listed; Enter goes there. *sales* offers Net sales; one letter offers no columns.
+## First-run wording: connection form, schedule time and name, empty pivot sheet
+
+1. Open Connect to Snowflake: Account, User, Warehouse and Role each have a line of help; Warehouse and Role read *Your default*.
+2. Help › Words used here explains Account and Role.
+3. In File › Scheduled exports, the time reads *At (CST)* (this computer's zone). Schedule the sheet, close and reopen: the suggested name is *Name (2)*.
+4. Insert a pivot worksheet: before any field is chosen the status bar reads *No pivot fields yet*.
 ## Billions format
 
 1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
@@ -1521,3 +1531,9 @@ the owner and should be run on every release.
 
 1. Select E1:E5 and sort by a column from its menu: E1:E5 is still selected.
 2. Look over the toolbar, pivot panel, chart dock and status bar at 1400 px: no text is under 11 px, and the toolbar is one row.
+## Monthly figures, ratio formats, restricted wording
+
+1. Open SALES_TARGETS and pivot by Month: Oct 2026 is not tagged partial (each row is dated the 1st).
+2. Add `=[Target sales] / [Target sales]`-style ratios (pay ÷ midpoint): the type guess is Number; `=[Net sales] / [Transactions]` stays Currency.
+3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
+4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.

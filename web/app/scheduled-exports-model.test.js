@@ -181,3 +181,10 @@ test("an exceptions report can email only when it has rows", () => {
 	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, only when there are rows");
 	assert.equal(emailToText({ emailTo: ["ana@example.com"] }), "Emails ana@example.com");
 });
+
+test("a restricted column is named as restricted, and one built from it is pointed out", () => {
+	const all = [{ key: "region", label: "Region" }, { key: "pay", label: "Net sales" }, { key: "band", label: "Pay band" }, { key: "notes", label: "Notes" }];
+	const shown = [all[0], all[2]];
+	assert.equal(columnsNote(shown, all, 8, { restricted: new Set(["pay"]), derived: [all[2]] }), "2 columns: Region, Pay band. Left out, as it is restricted: Net sales. Left out, as they are hidden: Notes. Pay band is built from a restricted column and is in the file.");
+	assert.equal(columnsNote([all[0]], all.slice(0, 2), 8, { restricted: new Set(["pay"]), derived: [all[2]] }), "Column: Region. Left out, as it is restricted: Net sales.", "a derived column left out is not named");
+});

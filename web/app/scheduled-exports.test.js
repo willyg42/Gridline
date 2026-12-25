@@ -73,3 +73,15 @@ test("scheduled exports: the form schedules the view that is showing", async () 
 	assert.equal(server.calls.filter((call) => call.method === "POST").length, posts);
 	assert.equal(elements.scheduledExportsStatus.textContent, "Name the scheduled export.");
 });
+
+test("a suggested schedule name is one no schedule has", () => {
+	assert.equal(scheduled.freeName("Pivot", []), "Pivot");
+	assert.equal(scheduled.freeName("Pivot", ["Weekly"]), "Pivot");
+	assert.equal(scheduled.freeName("Pivot", ["pivot"]), "Pivot (2)", "names match whatever their case");
+	assert.equal(scheduled.freeName("Pivot", ["Pivot", "Pivot (2)"]), "Pivot (3)");
+});
+
+test("the schedule time names this computer's time zone", () => {
+	const winter = new Date(Date.UTC(2026, 0, 15, 12));
+	assert.match(scheduled.zoneText(winter, "en-US"), /^\(.+\)$/);
+});
