@@ -19,9 +19,21 @@ export function basisOf(payload) {
 	return {};
 }
 
+// askedColumns are the column keys a total asks about, from its request body,
+// so its history entry can name them; [] when it names none.
+export function askedColumns(init) {
+	try {
+		const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+		return (Array.isArray(body?.columns) ? body.columns : []).map((column) => (typeof column === "string" ? column : column?.key)).filter((key) => typeof key === "string" && key).slice(0, 5);
+	} catch {
+		return [];
+	}
+}
+
 export function observedFetch(fetchImpl, url, init) {
 	const question = questionFor(url);
 	if (!question) return fetchImpl(url, init);
+	const columns = question === "Whole-column total" ? askedColumns(init) : [];
 	const started = now();
 	return Promise.resolve(fetchImpl(url, init)).then((response) => {
 		if (response?.ok && typeof response.clone === "function") {
@@ -33,12 +45,12 @@ export function observedFetch(fetchImpl, url, init) {
 				if (payload?.state === "queued" || payload?.state === "running" || payload?.state === "idle") return;
 				// The warehouse's own time where the answer says it, else the wait.
 				const elapsedMs = Number.isFinite(payload?.elapsedMs) ? payload.elapsedMs : waited;
-				questionHooks.onQuestion?.({ question, elapsedMs, queryId: payload?.queryId || "", cached: payload?.cached === true, ...basisOf(payload) });
+				questionHooks.onQuestion?.({ question, elapsedMs, queryId: payload?.queryId || "", cached: payload?.cached === true, ...basisOf(payload), ...(columns.length ? { columns } : {}) });
 			}, () => {});
 		} else if (response && !response.ok && typeof response.clone === "function") {
 			const fallback = `Snowflake answered ${response.status || "with an error"}`;
 			response.clone().json().then((payload) => (typeof payload?.error === "string" && payload.error) || fallback, () => fallback)
-				.then((message) => questionHooks.onQuestion?.({ question, failed: message }));
+				.then((message) => questionHooks.onQuestion?.({ question, failed: message, ...(columns.length ? { columns } : {}) }));
 		}
 		return response;
 	});
