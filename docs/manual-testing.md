@@ -1333,3 +1333,9 @@ the owner and should be run on every release.
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
 2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
 3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
+
+## A lookup on several keys (Snowflake)
+
+1. On a table with location and item columns, add a calculated column `=LOOKUP([Location], "DB.SCHEMA.FORECAST", "LOCATION", "UNITS", [Item], "ITEM")` against a reference table keyed by both. Each row shows the units of its location and item; a pair with no match is blank.
+2. Point it at a table where one location and item pair repeats: the column is refused, naming both key columns and an example pair.
+3. Give a value without its key column (five arguments): the usage message says what LOOKUP expects.

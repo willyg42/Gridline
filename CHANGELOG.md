@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- **LOOKUP** matches on up to four key columns: after the return column, a value and key column for each further key, such as location, item and week. The keys together must be unique in the lookup table.
 - Choosing an automatic refresh interval says how many queries an hour it runs and about what they cost, from the last run.
 - An **Area** chart type: a line chart with the space under each line filled, from zero, on screen and in Excel files.
 - A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.

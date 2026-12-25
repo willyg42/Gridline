@@ -692,6 +692,10 @@ starts it again.
   is refused with an example rather than risk returning the wrong row. Matching is
   exact (case and spaces count), a key with no match gives a blank, and the lookup
   table is read as it is now even when the worksheet is pinned to an earlier time.
+  A table keyed by more than one column takes a value and key column for each
+  further key, up to four keys:
+  `=LOOKUP([Location], "PLAN.SUPPLY.FORECAST", "LOCATION", "UNITS", [Item], "ITEM", [Week], "WEEK")`.
+  Every key must match, and the key columns together must be unique.
   A lookup table is meant to be a reference table of up to ten million rows. Lookups
   run in the warehouse only, so the demo data shows #LOOKUP! for them.
 - **Time calculations.** With a date field grouped by day, week, month, quarter,
