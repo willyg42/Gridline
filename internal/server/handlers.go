@@ -347,6 +347,11 @@ func (app application) writeProviderError(w http.ResponseWriter, operation strin
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
 	}
+	var shown model.ShownError
+	if errors.As(err, &shown) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": shown.Message})
+		return
+	}
 	if errors.Is(err, model.ErrSearchDisabled) {
 		// The person can act on this one, so it is shown as written.
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": model.ErrSearchDisabled.Error()})

@@ -145,16 +145,26 @@ function shownText(data) {
 	return `Showing ${categories} and ${series}${rest}`;
 }
 
+// partialText is the footnote for the asterisks on partial periods.
+export function partialText(data) {
+	const notes = [...new Set([...data.categories, ...data.series].map((item) => item.partial).filter(Boolean))];
+	return notes.length ? `* ${notes.join("; ")}` : "";
+}
+
 export function truncationText(data) {
 	if (isPie(data.config.type)) {
 		const skipped = data.totals.filter((value) => value === null || value <= 0).length;
 		const parts = [];
+		const partial = partialText(data);
+		if (partial) parts.push(partial);
 		if (data.truncatedCategories) parts.push(`Showing ${data.latestCategories ? "latest" : "first"} ${data.categories.length} categories · narrow the pivot to chart the rest`);
 		if (skipped) parts.push(`${skipped} ${skipped === 1 ? "category" : "categories"} without a positive value left out`);
 		return parts.join(" · ");
 	}
 	const parts = [];
 	if (data.truncatedCategories || data.truncatedSeries) parts.push(shownText(data));
+	const partial = partialText(data);
+	if (partial) parts.push(partial);
 	const outside = targetOutside(data);
 	if (outside) parts.push(`Target ${chartValueText(data.config.target, data.measure, true)} is ${outside} every value, so it is not drawn`);
 	const beyond = beyondBounds(data);

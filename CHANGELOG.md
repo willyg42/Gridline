@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A chart marks a period the data covers only in part, such as the current month: its name gets an asterisk, its bar or point is drawn pale with a dashed outline, and a note under the chart says which days it covers, so a short month is not read as a drop.
 - **Show values as** › **Rank largest to smallest, across all groups** (and smallest to largest) ranks each pivot row among every row at its level, not only within its group.
 - **LOOKUP** matches on up to four key columns: after the return column, a value and key column for each further key, such as location, item and week. The keys together must be unique in the lookup table.
 - **Enlarge** (⤢) on a chart card shows the chart as large as the window; Escape returns to the workbook.
@@ -426,6 +427,7 @@ tags.
 ### Fixed
 
 - A note, typed value, formula or format on a table whose rows have numeric keys stays with its row after a sort. Before, the row now in that numbered place could take it over, so a note written on one record was drawn, and kept, on another.
+- A calculated column's LOOKUP with a second, third or fourth key (a value and its key column for each) is no longer refused as an invalid formula in the browser. A demo error that names Snowflake, such as LOOKUP needing a Snowflake connection, is now shown as written instead of "Snowflake request failed". Just after `=LOOKUP(` or a comma, the formula help shows the arguments of the function being written, not the first suggestion.
 - On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
 - The values a filter offers for a column are read once and reused: opening the menu again, sorting, or typing a longer search within a complete list runs no further warehouse query, and opening the filter no longer asks for the same values twice. Refresh reads them again.
 - Updating a pivot on a very large table after the first time says it reads the whole table, as agreed for the tab, instead of running without a word, so each Update tells a screen reader what it does.

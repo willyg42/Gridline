@@ -87,6 +87,10 @@ test("a lookup reads another table, so the browser reports it as a warehouse-onl
 	const result = evaluateFormulaExpression('=LOOKUP(A1, "DB.REF.REGIONS", "CODE", "MANAGER")', resolvers);
 	assert.match(String(result), /#LOOKUP!/);
 	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "DB.REF.REGIONS")', resolvers)), /#FORMULA!/);
+	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "DB.REF.TARGETS", "REGION", "TARGET", A2, "MONTH")', resolvers)), /#LOOKUP!/, "a second key is a value and its key column");
+	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "T", "K1", "R", A2, "K2", A3, "K3", A4, "K4")', resolvers)), /#LOOKUP!/, "up to four keys");
+	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "T", "K1", "R", A2)', resolvers)), /#FORMULA!/, "a value without its key column");
+	assert.match(String(evaluateFormulaExpression('=LOOKUP(A1, "T", "K1", "R", A2, "K2", A3, "K3", A4, "K4", A5, "K5")', resolvers)), /#FORMULA!/, "five keys are too many");
 });
 
 test("SWITCH, DATE, WEEKDAY, DAYS and DATEDIF follow spreadsheet rules", () => {

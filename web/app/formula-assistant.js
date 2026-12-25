@@ -68,7 +68,13 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 		});
 		panel.append(list);
 	}
-	const helpItem = items[selectedIndex] || activeFunctionHelp(input.value.slice(0, input.selectionStart ?? input.value.length), mode);
+	// Just after "LOOKUP(" or a comma the help is for the function being
+	// written, as a spreadsheet's argument tip is, until a name is typed or the
+	// list is moved through.
+	const before = input.value.slice(0, input.selectionStart ?? input.value.length);
+	const enclosing = activeFunctionHelp(before, mode);
+	const browsing = /[A-Za-z_\[]$/.test(before) || Number.isInteger(selectedIndexOverride) || selectedIndex > 0;
+	const helpItem = (!browsing && enclosing) || items[selectedIndex] || enclosing;
 	if (helpItem) {
 		const help = document.createElement("div");
 		help.className = "formula-assistant-help";

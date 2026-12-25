@@ -767,7 +767,8 @@ function formatISODate(year, month, day) {
 		}
 		if (name === "LOOKUP") {
 			// A lookup reads a second table, which only the warehouse can do.
-			if (args.length !== 4) throw new Error("#FORMULA!");
+			// Four arguments, then a value and its key column for each further key, up to four keys.
+			if (args.length < 4 || args.length > 10 || args.length % 2 !== 0) throw new Error("#FORMULA!");
 			throw new Error("#LOOKUP!");
 		}
 		if (name === "SUBSTITUTE") {

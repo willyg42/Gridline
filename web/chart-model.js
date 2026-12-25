@@ -290,6 +290,14 @@
 				return x === null || y === null ? null : { categoryIndex, seriesIndex, x, y };
 			})).filter(Boolean)
 			: [];
+		// A period the data covers only in part (this month so far) is marked,
+		// with an asterisk on its name, so its short bar is not read as a drop.
+		if (limits.partialOf) {
+			for (const item of [...categories, ...series]) {
+				const note = limits.partialOf(item.path || []);
+				if (note) Object.assign(item, { label: `${item.label}*`, partial: note });
+			}
+		}
 		const shownMeasure = shownMeasureOf(measure, measureKey);
 		return {
 			config,
