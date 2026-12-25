@@ -82,7 +82,7 @@ test("the hint says what is missing, then the limit", () => {
 	assert.equal(pivotHint({ rows: ["a"], columns: [], measures: [] }), "Add at least one value.");
 	assert.equal(pivotHint({ rows: [], columns: ["b"], measures: [] }), "Add at least one value.");
 	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [] }), "Add at least one value.");
-	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [{}] }), "Snowflake returns at most 500 leaf cells plus accurate totals.");
+	assert.equal(pivotHint({ rows: ["a"], columns: ["b"], measures: [{}] }), "Snowflake returns at most 500 pivot cells plus accurate totals.");
 });
 
 test("a pivot needs a row or column field and a value, and numeric values need a column", () => {

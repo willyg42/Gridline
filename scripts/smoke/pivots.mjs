@@ -656,7 +656,7 @@ export async function run(page, baseUrl) {
 		await page.eval("document.querySelector('#pivotRows .pivot-top').click(); true");
 		await page.until("!$('pivotBannerText').textContent.includes('Top 10') && document.querySelectorAll('#gridBody tr:not(.pivot-total-row) .pivot-label').length > 10", "all rows again");
 		await page.eval("$('pivotLeafLimit').value = '2000'; fire($('pivotLeafLimit'), 'change'); true");
-		await page.until("$('pivotHint').textContent.includes('at most 2000 leaf cells')", "the hint to state the raised limit");
+		await page.until("$('pivotHint').textContent.includes('at most 2000 pivot cells')", "the hint to state the raised limit");
 		await page.eval("$('exitPivotButton').click(); localStorage.setItem('gridline:pivot-live', 'off'); true");
 	});
 
@@ -799,7 +799,7 @@ export async function run(page, baseUrl) {
 		await page.eval(pivotUi.field("Region", "Row"));
 		assert(await hint() === "Add at least one value." || (await hint()).startsWith("Snowflake returns"), "rows alone are a complete pivot");
 		await page.eval(pivotUi.field("Status", "Column"));
-		assert(await hint() === "Snowflake returns at most 500 leaf cells plus accurate totals.", "a complete pivot states the limit");
+		assert(await hint() === "Snowflake returns at most 500 pivot cells plus accurate totals.", "a complete pivot states the limit");
 		// Searching narrows the field list.
 		await page.eval("$('pivotFieldSearch').value = 'reg'; fire($('pivotFieldSearch'), 'input'); true");
 		assert((await page.eval("[...$('pivotFields').querySelectorAll('.pivot-field span')].map((s) => s.textContent)")).join() === "Region", "the field search filters by label");

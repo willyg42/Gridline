@@ -44,7 +44,8 @@ test("the facts say when, how long or from the cache, how many and how often", (
 	const facts = runFacts(run({ rows: 1248395172, repeats: 3 }));
 	assert.match(facts[0], /^\d\d:\d\d:\d\d$/);
 	assert.deepEqual(facts.slice(1), ["120 ms", "1,248,395,172 rows", "run 3 times"]);
-	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 14 })).slice(1), ["from the page cache", "14 leaf cells"]);
+	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 14 })).slice(1), ["from the page cache", "14 pivot cells"]);
+	assert.deepEqual(runFacts(run({ cached: true, kind: "pivot", rows: 1 })).slice(1), ["from the page cache", "1 pivot cell"], "one cell is singular");
 	assert.deepEqual(runFacts(run({ repeats: 1 }), (ms) => `${ms / 1000} credits`).slice(1), ["120 ms", "≈0.12 credits"], "with the warehouse size known, an estimate of its credits");
 	assert.deepEqual(runFacts(run({ cached: true }), () => "1 credits").slice(1), ["from the page cache"], "an answer from the cache cost nothing");
 });

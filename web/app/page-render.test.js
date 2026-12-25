@@ -131,7 +131,7 @@ test("a pivot result totals the elapsed time across its queries", () => {
 	assert.equal(elements.queryId.textContent, "Query p-1");
 	assert.equal(elements.warehouse.textContent, "PW");
 	assert.equal(elements.activeColumnCount.textContent, "2 pivot cells");
-	assert.equal(elements.visibleRows.textContent, "2 leaf cells");
+	assert.equal(elements.visibleRows.textContent, "2 pivot cells");
 	assert.equal(elements.selectionSummary.textContent, "Pivot table · select cells to copy them, double-click a value for detail rows");
 	assert.equal(elements.previous.disabled, true);
 	assert.equal(elements.next.disabled, true);
@@ -143,7 +143,7 @@ test("a pivot with missing totals and a truncated leaf is summarised honestly", 
 	state.pivotResult = { ...pivot({ truncated: true, elapsedMs: 9 }), rowTotals: null, columnTotals: undefined, grandTotal: {} };
 	render();
 	assert.equal(elements.queryTime.textContent, "9 ms");
-	assert.equal(elements.visibleRows.textContent, "2 leaf cells · first 2 shown");
+	assert.equal(elements.visibleRows.textContent, "2 pivot cells · first 2 shown");
 });
 
 test("pivot views turn the formatting toolbar off", () => {

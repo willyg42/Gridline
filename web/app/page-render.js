@@ -43,7 +43,8 @@ function renderPivotSummary() {
 	elements.activeColumnCount.textContent = `${number.format(state.pivotResult.leaf.rows.length)} pivot cells`;
 	setUnavailable(elements.previous, "A pivot table is one page");
 	setUnavailable(elements.next, "A pivot table is one page");
-	elements.visibleRows.textContent = `${number.format(state.pivotResult.leaf.rows.length)} leaf cells${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
+	const cells = state.pivotResult.leaf.rows.length;
+	elements.visibleRows.textContent = `${number.format(cells)} ${cells === 1 ? "pivot cell" : "pivot cells"}${state.pivotResult.leaf.truncated ? ` · first ${number.format(state.pivotResult.leaf.rows.length)} shown` : ""}`;
 	renderPivotSelection();
 	renderPivotFormatting();
 	renderFilterControls();

@@ -296,7 +296,7 @@ export function placeField(draft, axis, key, targetIndex = null) {
 export function pivotHint(draft) {
 	if (!draft.rows.length && !draft.columns.length) return "Add a row or column field.";
 	if (!draft.measures.length) return "Add at least one value.";
-	return `Snowflake returns at most ${leafCap(draft)} leaf cells plus accurate totals.`;
+	return `Snowflake returns at most ${leafCap(draft)} pivot cells plus accurate totals.`;
 }
 
 // draftProblem is why a draft cannot be applied, or "" if it can.

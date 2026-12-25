@@ -34,7 +34,10 @@ export function renderPivotFormatting() {
 	for (const control of valueControls) setUnavailable(control, "");
 	for (const control of others) setUnavailable(control, "A pivot's values take a number format and decimals");
 	if (elements.formatCode) elements.formatCode.hidden = true;
-	for (const button of elements.alignmentButtons || []) button.classList.remove("active");
+	for (const button of elements.alignmentButtons || []) {
+		button.classList.remove("active");
+		if (button.dataset.alignment !== "default") button.ariaPressed = "false";
+	}
 	const format = sharedMeasureFormat(state.pivot.measures, indexes);
 	if (elements.numberFormat) elements.numberFormat.value = format;
 	const names = indexes.map((index) => measureLabel(state.pivot.measures[index], state.availableColumns || []));

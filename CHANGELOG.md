@@ -372,6 +372,11 @@ tags.
 
 ### Fixed
 
+- Align left, center and right tell assistive tools which one is on
+  (pressed or not), as their highlight shows the eye. A pivot's size reads
+  "6 pivot cells" (and "1 pivot cell") on the status bar, in the screen
+  reader announcement, under the pivot panel and in Query history, not
+  "leaf cells".
 - Tabbing through the formula bar without typing no longer writes the
   cell's value back as an edit: Tab goes on to the grid with the active
   cell where it was, Shift+Tab back to the name box, and Enter moves down
