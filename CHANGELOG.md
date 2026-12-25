@@ -420,6 +420,7 @@ tags.
 
 ### Fixed
 
+- The values a filter offers for a column are read once and reused: opening the menu again, sorting, or typing a longer search within a complete list runs no further warehouse query, and opening the filter no longer asks for the same values twice. Refresh reads them again.
 - Updating a pivot on a very large table after the first time says it reads the whole table, as agreed for the tab, instead of running without a word, so each Update tells a screen reader what it does.
 - The chart dialog's secondary-axis box sits beside its words instead of above them.
 - The page's heading is named after the open table, so a screen reader's

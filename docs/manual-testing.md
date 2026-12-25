@@ -1340,3 +1340,10 @@ the owner and should be run on every release.
 1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
 2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
 3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
+
+## Filter values without repeated queries
+
+1. On a table, open **Filter** on Region and wait for its values; Query history shows one *List of values*.
+2. Close and open it again, or sort the grid and open it: no new *List of values* runs.
+3. Type part of a value: the list narrows with no new query while the first list was complete (it does not say *most common values*).
+4. Choose **Refresh**, then open the filter: the values are read again, once.
