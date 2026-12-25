@@ -1263,3 +1263,10 @@ the owner and should be run on every release.
   Snowflake values: 1 typed value on this sheet not included · …", and the
   column statistics status ends with the same note. Clear the typed value:
   the note goes.
+
+## Top N over many rows (demo)
+
+- Pivot Restaurant by Sum of Net sales and keep the top 10 (largest): ten
+  rows, led by R2912 (about $4.44B), and the summary reads "Pivot:
+  Restaurant · Top 10 · largest Sum of Net sales · totals cover the full
+  filtered source", with no "only the first 500 cells" note.
