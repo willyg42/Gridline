@@ -33,6 +33,7 @@ import {
 } from "./pivot-draft.js";
 import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
+import { fieldListMove, samePart } from "./pivot-field-keys.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
@@ -521,15 +522,60 @@ export function refreshPivotPanel() {
 	if (!elements.pivotPanel?.hidden) renderPivotPanel();
 }
 
+// fieldListFocus is the field and kind of control the keyboard is on in the
+// field list, so a redraw after using it puts the keyboard back there.
+function fieldListFocus() {
+	const control = document.activeElement;
+	const field = control?.closest?.(".pivot-field");
+	if (!field || !elements.pivotFields.contains(field)) return null;
+	return { key: field.dataset.fieldKey, part: control.dataset.part || "tick" };
+}
+
+// fieldControls are one field's controls, in order: tick, grouping, Row, Column, menu.
+const fieldControls = (field) => [...field.querySelectorAll("[data-part]")];
+
+// rove makes one control of the list the one Tab reaches, and can focus it.
+function rove(control, focus = false) {
+	for (const each of elements.pivotFields.querySelectorAll("[data-part]")) each.tabIndex = -1;
+	control.tabIndex = 0;
+	if (focus) control.focus();
+}
+
+function moveInFieldList(event) {
+	const control = event.target;
+	const field = control?.closest?.(".pivot-field");
+	if (!field || event.altKey || event.ctrlKey || event.metaKey) return;
+	// A grouping list keeps Up and Down to choose its grouping.
+	if (control.tagName === "SELECT" && (event.key === "ArrowUp" || event.key === "ArrowDown")) return;
+	const fields = [...elements.pivotFields.querySelectorAll(".pivot-field")];
+	const controls = fieldControls(field);
+	const at = { field: fields.indexOf(field), part: Math.max(0, controls.indexOf(control)) };
+	const next = fieldListMove(event.key, at, fields.map((each) => fieldControls(each).length));
+	if (!next) return;
+	event.preventDefault();
+	let part = next.part;
+	if (next.field !== at.field && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+		part = samePart(fieldControls(fields[next.field]).map((each) => each.dataset.part), control.dataset.part, next.part);
+	}
+	const target = fieldControls(fields[next.field])[part];
+	if (target) rove(target, true);
+}
+
+// lastFieldKey is the field the keyboard was last on in the list.
+let lastFieldKey = "";
+
 function renderPivotPanel() {
 	closePivotFieldMenu();
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
+	const focused = fieldListFocus();
 	elements.pivotFields.replaceChildren();
 	for (const column of pivotFields(state.availableColumns, elements.pivotFieldSearch.value, warehouseFormulas())) {
 		const field = document.createElement("div");
 		field.className = "pivot-field";
 		field.draggable = true;
+		field.dataset.fieldKey = column.key;
 		const pickedKey = () => keyWithBucket(column.key, fieldBuckets.get(column.key) || "");
+		const placedOn = (axis) => draft[axis].some((key) => splitDimension(key).column === column.key);
 		field.addEventListener("dragstart", () => { state.pivotDraggedField = pickedKey(); });
 		const name = document.createElement("span");
 		name.textContent = column.label;
@@ -537,14 +583,22 @@ function renderPivotPanel() {
 		rowButton.type = "button";
 		rowButton.textContent = "Row";
 		rowButton.title = `Add ${column.label} to rows`;
+		// Named in full and pressed while the field is a row, for a screen reader.
+		rowButton.setAttribute("aria-label", `Add ${column.label} to rows`);
+		rowButton.setAttribute("aria-pressed", String(placedOn("rows")));
+		rowButton.dataset.part = "rows";
 		rowButton.addEventListener("click", () => addPivotField("rows", pickedKey()));
 		const columnButton = document.createElement("button");
 		columnButton.type = "button";
 		columnButton.textContent = "Column";
 		columnButton.title = `Add ${column.label} to columns`;
+		columnButton.setAttribute("aria-label", `Add ${column.label} to columns`);
+		columnButton.setAttribute("aria-pressed", String(placedOn("columns")));
+		columnButton.dataset.part = "columns";
 		columnButton.addEventListener("click", () => addPivotField("columns", pickedKey()));
 		const tick = document.createElement("input");
 		tick.type = "checkbox";
+		tick.dataset.part = "tick";
 		tick.checked = Boolean(fieldUsage(draft, column.key));
 		tick.setAttribute("aria-label", `Use ${column.label}`);
 		tick.title = numericColumns([column], warehouseFormulas()).length > 0 ? `Show the total of ${column.label}` : `Group rows by ${column.label}`;
@@ -554,15 +608,26 @@ function renderPivotPanel() {
 		// is placed, and changing it here regroups it there too.
 		if (column.type === "date") {
 			const placed = fieldGrouping(draft, column.key);
-			field.append(bucketSelect(column.label, placed ?? fieldBuckets.get(column.key) ?? "", (bucket) => {
+			const grouping = bucketSelect(column.label, placed ?? fieldBuckets.get(column.key) ?? "", (bucket) => {
 				fieldBuckets.set(column.key, bucket);
 				if (state.pivotDraft && regroupField(state.pivotDraft, column.key, bucket)) draftChanged();
-			}));
+			});
+			grouping.dataset.part = "bucket";
+			field.append(grouping);
 		}
 		const menuButton = fieldMenuButton("list", pickedKey, column.label);
+		menuButton.dataset.part = "menu";
 		openMenuOnRightClick(field, menuButton);
 		field.append(rowButton, columnButton, menuButton);
 		elements.pivotFields.append(field);
+	}
+	// The list is one Tab stop: the field used last, else the first field's tick.
+	const fieldRows = [...elements.pivotFields.querySelectorAll(".pivot-field")];
+	const home = fieldRows.find((each) => each.dataset.fieldKey === (focused?.key ?? lastFieldKey)) || fieldRows[0];
+	if (home) {
+		const controls = fieldControls(home);
+		const control = controls.find((each) => each.dataset.part === focused?.part) || controls[0];
+		rove(control, Boolean(focused));
 	}
 	for (const [axis, container] of [["rows", elements.pivotRows], ["columns", elements.pivotColumns]]) {
 		container.replaceChildren();
@@ -1133,6 +1198,19 @@ export function registerPivotEvents() {
 	});
 	elements.closePivot.addEventListener("click", closePivotPanel);
 	elements.pivotFieldSearch.addEventListener("input", renderPivotPanel);
+	elements.pivotFields.addEventListener("keydown", moveInFieldList);
+	elements.pivotFields.addEventListener("focusin", (event) => {
+		const field = event.target?.closest?.(".pivot-field");
+		if (field) lastFieldKey = field.dataset.fieldKey;
+		if (event.target?.dataset?.part) rove(event.target);
+	});
+	// Ctrl+Enter anywhere in the panel applies it, as a dialog's default button does.
+	elements.pivotPanel.addEventListener("keydown", (event) => {
+		if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+		if (elements.applyPivot.hidden || elements.applyPivot.disabled) return;
+		event.preventDefault();
+		elements.applyPivot.click();
+	});
 	for (const control of [elements.pivotSortMeasure, elements.pivotRankField, elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) {
 		control.addEventListener("change", updatePivotRowRule);
 	}
