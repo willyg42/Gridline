@@ -440,6 +440,8 @@ tags.
 
 ### Fixed
 
+- The pivot panel's pinned footer is only the hint and *Update*, so it no longer covers the Columns well when the panel opens; *Clear pivot*, *Update automatically* and *Cell limit* scroll with the panel.
+- Undoing or redoing a calculated column, or changing or removing one, keeps the active cell on its row, past the first page too, instead of sending it to row 1.
 - The File menu's *Export edits as CSV* and *Save export record…* keep their places, unavailable with a reason, so the items below them no longer move between sheets.
 - A whole-column total in Query history names the columns it added up (*Whole-column total of Net sales*).
 - A pivot's file record lists only the calculated columns the pivot reads, directly or through another.

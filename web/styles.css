@@ -678,10 +678,10 @@ dialog.docked-panel { z-index: 33; }
 .docked-panel .chart-dialog-actions, .docked-panel .calculated-column-actions, .docked-panel .value-dialog-actions { position: sticky; bottom: 0; padding: var(--space-2) 0; background: var(--surface); }
 dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40; margin: 0; }
 .chart-card.preview { border-style: dashed; border-color: var(--blue-68); }
-.pivot-panel-heading, .pivot-panel-actions { display: flex; align-items: center; gap: var(--space-2); }
+.pivot-panel-heading, .pivot-panel-actions, .pivot-panel-options { display: flex; align-items: center; gap: var(--space-2); }
 .pivot-panel-heading { justify-content: space-between; margin-bottom: var(--space-2); }
 .pivot-panel-heading div { display: flex; flex-direction: column; }
-.pivot-panel-heading span, .pivot-panel-actions span, .pivot-wells section > span { color: var(--muted); font-size: 9px; }
+.pivot-panel-heading span, .pivot-panel-actions span, .pivot-panel-options span, .pivot-wells section > span { color: var(--muted); font-size: 9px; }
 .pivot-panel-heading span.pending { color: var(--text); font-weight: 600; }
 .pivot-wells section > strong + span { margin-left: var(--space-1); }
 .pivot-panel-heading button { border: 0; background: transparent; color: var(--muted); font-size: 18px; }
@@ -723,7 +723,11 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-rule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); margin-top: var(--space-1); }
 .pivot-rule-grid label { display: grid; gap: var(--space-1); color: var(--text-muted); font-size: 8px; font-weight: 700; }
 .pivot-rule-grid select, .pivot-rule-grid input { min-width: 0; height: 30px; padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 8px; }
-.pivot-panel-actions { position: sticky; bottom: -14px; flex-wrap: wrap; background: var(--surface); margin-top: var(--space-3); border-top: 1px solid var(--grey-95); padding-top: var(--space-3); }
+/* Only the hint and Update stay pinned, so the wells above are not covered;
+   the options scroll with the panel. */
+.pivot-panel-options { flex-wrap: wrap; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--grey-95); }
+.pivot-panel-options .pivot-cost { flex: 1; }
+.pivot-panel-actions { position: sticky; bottom: -14px; z-index: 1; flex-wrap: wrap; background: var(--surface); margin: var(--space-2) calc(-1 * var(--space-3)) 0; padding: var(--space-2) var(--space-3) var(--space-3); border-top: 1px solid var(--grey-95); box-shadow: 0 -6px 10px -8px var(--shadow-strong); }
 .pivot-panel-actions span { flex: 1; }
 .pivot-panel-actions #pivotHint { flex: 1 0 100%; order: -1; }
 .pivot-panel-actions #applyPivotButton { margin-left: auto; }

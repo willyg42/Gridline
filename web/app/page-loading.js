@@ -2,7 +2,7 @@
 // session, caching and prefetching neighbours, cancelling stale requests, and
 // tracking which page the viewport is on.
 import { isPivotActive } from "./worksheet-state.js";
-import { updateRollingWindow } from "./globals.js";
+import { columnIndexToLetters, updateRollingWindow } from "./globals.js";
 import { elements } from "./elements.js";
 import { state, pageCacheLimit, prefetchDepth, virtualRowHeight, virtualHeaderHeight, rollingPageLimit, querySessionClient } from "./state.js";
 import { actions } from "./actions.js";
@@ -117,6 +117,12 @@ export async function loadPage(cursor = "", options = {}) {
 		state.selection = { ...options.keepCell.columns };
 		renderSelection(false);
 	} else if (kept && (kept.row || kept.column)) selectCell(kept.row, kept.column, { focus: false });
+	// A change that leaves the rows where they were (a calculated column added
+	// back or taken away) goes back to the active cell's row, past the first page too.
+	const keptRow = Number(options.keepCell?.row);
+	if (kept && options.keepCell.sameRows && keptRow > state.page.rows.length) {
+		actions.goToReference(`${columnIndexToLetters(kept.column)}${keptRow}`, { recordHistory: false }).catch(() => {});
+	}
 	if (Number.isInteger(options.focusColumn)) {
 		const targetRow = options.focusRow === "end" ? Math.max(0, state.page.rows.length - 1) : 0;
 		selectCell(targetRow, options.focusColumn, { scroll: false });
@@ -528,7 +534,14 @@ export function resetPaging(message, options = {}) {
 		forgetMatchingCounts();
 	}
 	actions.persistWorkbook();
-	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : activeCellPlace(), quietFailure: options.quietFailure });
+	return loadPage("", { pageIndex: 1, history: newCursorHistory(), message, focusColumnKey: options.focusColumnKey, keepCell: options.focusColumnKey ? null : keptPlace(options), quietFailure: options.quietFailure });
+}
+
+// keptPlace is the active cell's place, marked when the change keeps the rows
+// in their order so the cell can go back to its own row.
+function keptPlace(options) {
+	const place = activeCellPlace();
+	return place && options.sameRows ? { ...place, sameRows: true } : place;
 }
 
 // activeCellPlace is where the active cell is, by its column's key and its
