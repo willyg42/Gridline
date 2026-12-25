@@ -58,8 +58,46 @@ function appendMark(svg, mark, data, categoryIndex, seriesIndex, value, title) {
 	const caption = svgElement("title");
 	caption.textContent = title;
 	mark.append(caption);
+	mark.setAttribute("role", "img");
+	mark.setAttribute("aria-label", title);
 	mark.addEventListener("click", () => drillThroughPivot(chartDrillPath(data, categoryIndex, seriesIndex)));
 	svg.append(mark);
+}
+
+// navigableChart makes a chart one stop for Tab, as a chart in a spreadsheet
+// is one object: its marks (bars, points, slices) are reached with the arrow
+// keys, Home and End, each read with its value, and Enter or Space opens its
+// rows as a click does. Without this a chart of a year by day was 365 stops.
+function navigableChart(svg, title) {
+	const marks = [...svg.querySelectorAll(".chart-mark")];
+	if (!marks.length) return svg;
+	svg.setAttribute("role", "group");
+	svg.setAttribute("aria-roledescription", "chart");
+	svg.setAttribute("aria-label", title);
+	svg.setAttribute("aria-description", `${marks.length} ${marks.length === 1 ? "mark" : "marks"}; arrow keys move between them, Enter shows the rows`);
+	let current = 0;
+	marks.forEach((mark, index) => mark.setAttribute("tabindex", index === 0 ? "0" : "-1"));
+	const moveTo = (index) => {
+		marks[current].setAttribute("tabindex", "-1");
+		current = Math.max(0, Math.min(marks.length - 1, index));
+		marks[current].setAttribute("tabindex", "0");
+		marks[current].focus();
+	};
+	svg.addEventListener("focusin", (event) => {
+		const at = marks.indexOf(event.target);
+		if (at >= 0 && at !== current) moveTo(at);
+	});
+	svg.addEventListener("keydown", (event) => {
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+		const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+		if (step) moveTo(current + step);
+		else if (event.key === "Home") moveTo(0);
+		else if (event.key === "End") moveTo(marks.length - 1);
+		else if (event.key === "Enter" || event.key === " ") marks[current].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		else return;
+		event.preventDefault();
+	});
+	return svg;
 }
 
 function appendDataLabel(svg, position, value, data, seriesIndex) {
@@ -91,7 +129,7 @@ function renderCartesianChart(body, chart, data, title) {
 	if (data.config.type === "bar" || data.config.type === "stacked_bar") {
 		const bars = data.config.type === "bar" ? barMarks(data, scale) : stackedBarMarks(data, scale);
 		for (const bar of bars) {
-			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark", tabindex: 0 });
+			const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark" });
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data, bar.seriesIndex);
 		}
@@ -103,7 +141,7 @@ function renderCartesianChart(body, chart, data, title) {
 	for (const line of linePoints(data, scale)) {
 		if (line.path) svg.append(svgElement("path", { d: line.path, fill: "none", stroke: paletteColor(line.seriesIndex), "stroke-width": 2 }));
 		for (const point of line.points) {
-			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: dense ? "chart-mark chart-mark-quiet" : "chart-mark", tabindex: 0 });
+			const mark = svgElement("circle", { cx: point.x, cy: point.y, r: 3.5, fill: paletteColor(line.seriesIndex), class: dense ? "chart-mark chart-mark-quiet" : "chart-mark" });
 			appendMark(svg, mark, data, point.categoryIndex, line.seriesIndex, point.value, markTitle(data, point.categoryIndex, line.seriesIndex, point.value));
 			if (point.label) appendDataLabel(svg, point.label, point.value, data, line.seriesIndex);
 		}
@@ -123,7 +161,7 @@ function renderCartesianChart(body, chart, data, title) {
 		text.textContent = label.text;
 		svg.append(text);
 	}
-	body.append(svg);
+	body.append(navigableChart(svg, title));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
@@ -143,7 +181,7 @@ function renderWaterfallChart(body, chart, data, title) {
 	const { marks, connectors } = waterfallMarks(waterfall, scale);
 	for (const connector of connectors) svg.append(svgElement("line", { x1: connector.x1, y1: connector.y, x2: connector.x2, y2: connector.y, class: "chart-waterfall-connector" }));
 	for (const bar of marks) {
-		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: bar.color, class: `chart-mark chart-waterfall-${bar.kind}`, tabindex: 0 });
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: bar.color, class: `chart-mark chart-waterfall-${bar.kind}` });
 		const caption = svgElement("title");
 		caption.textContent = waterfallTitle(waterfall, bar);
 		mark.append(caption);
@@ -163,7 +201,7 @@ function renderWaterfallChart(body, chart, data, title) {
 		text.textContent = label.text;
 		svg.append(text);
 	}
-	body.append(svg);
+	body.append(navigableChart(svg, title));
 	appendChartLegend(body, waterfall);
 	appendChartTruncation(body, data);
 }
@@ -181,7 +219,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		svg.append(label);
 	}
 	for (const bar of layout.bars) {
-		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark", tabindex: 0 });
+		const mark = svgElement("rect", { x: bar.x, y: bar.y, width: bar.width, height: bar.height, rx: 1, fill: barColor(data, bar), class: "chart-mark" });
 		appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 		if (bar.label) {
 			const text = svgElement("text", { x: bar.label.x, y: bar.label.y, "text-anchor": bar.label.anchor, class: "chart-data-label" });
@@ -204,7 +242,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 		text.textContent = layout.target.label.text;
 		svg.append(line, text);
 	}
-	body.append(svg);
+	body.append(navigableChart(svg, title));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
@@ -213,7 +251,7 @@ function renderPieChart(body, chart, data, title) {
 	const layout = pieSlices(data, chart.size);
 	const svg = svgElement("svg", { viewBox: `0 0 ${layout.width} ${layout.height}`, role: "img", "aria-label": title });
 	for (const slice of layout.slices) {
-		const mark = svgElement("path", { d: slice.path, fill: slice.color, class: "chart-mark chart-slice", tabindex: 0 });
+		const mark = svgElement("path", { d: slice.path, fill: slice.color, class: "chart-mark chart-slice" });
 		appendMark(svg, mark, data, slice.categoryIndex, -1, slice.value, sliceTitle(data, slice));
 		if (slice.label) {
 			const label = svgElement("text", { x: slice.label.x, y: slice.label.y, "text-anchor": "middle", class: "chart-slice-label" });
@@ -234,7 +272,7 @@ function renderPieChart(body, chart, data, title) {
 		centre.append(caption, total);
 		svg.append(centre);
 	}
-	body.append(svg);
+	body.append(navigableChart(svg, title));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }
@@ -261,10 +299,10 @@ function renderScatterChart(body, chart, data, title) {
 	yName.textContent = yLabel;
 	svg.append(xName, yName);
 	for (const point of layout.points) {
-		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: paletteColor(point.seriesIndex), "fill-opacity": .8, class: "chart-mark", tabindex: 0 });
+		const mark = svgElement("circle", { cx: point.cx, cy: point.cy, r: 4, fill: paletteColor(point.seriesIndex), "fill-opacity": .8, class: "chart-mark" });
 		appendMark(svg, mark, data, point.categoryIndex, point.seriesIndex, point.x, pointTitle(data, point, xLabel, yLabel));
 	}
-	body.append(svg);
+	body.append(navigableChart(svg, title));
 	appendChartLegend(body, data, chart.size);
 	appendChartTruncation(body, data);
 }

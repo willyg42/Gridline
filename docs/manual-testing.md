@@ -1281,3 +1281,10 @@ the owner and should be run on every release.
   Snowflake values: 1 typed value on this sheet not included · …", and the
   column statistics status ends with the same note. Clear the typed value:
   the note goes.
+
+## Charts by keyboard
+
+- Chart a Region pivot and Tab to it: one stop, on the first bar, read as
+  "Central · Total: …". The arrow keys, Home and End move between bars with
+  an outline; Tab leaves the chart. Enter on a bar opens its rows on a new
+  sheet.

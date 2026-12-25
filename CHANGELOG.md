@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A chart is one stop for Tab, as a chart in a spreadsheet is one object:
+  its bars, points or slices are reached with the arrow keys, Home and End,
+  each read with its value, and Enter or Space shows a mark's rows as a
+  click does. A chart by day was a stop per point; it was also an image to
+  screen readers, so the points were silent.
 - Tabbing through the formula bar without typing no longer writes the
   cell's value back as an edit: Tab goes on to the grid with the active
   cell where it was, Shift+Tab back to the name box, and Enter moves down

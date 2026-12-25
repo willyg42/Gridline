@@ -1536,6 +1536,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, select:focus-visib
 input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 1px; }
 .search:focus-within, .column-search:focus-within { outline: 2px solid var(--blue-text); outline-offset: 1px; }
 .menu-item:focus-visible, .source-result:focus-visible, .source-star:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -2px; }
+/* A chart mark reached with the arrow keys is outlined in the mark itself. */
+.chart-mark:focus-visible { outline: none; stroke: var(--blue-text); stroke-width: 2px; }
 
 /* People who ask their system for less motion get none. */
 @media (prefers-reduced-motion: reduce) {
