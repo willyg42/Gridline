@@ -422,3 +422,21 @@ func TestALongToLineIsFoldedAndABadStoredEntryIsLeftOut(t *testing.T) {
 		t.Errorf("an entry that is not an address stays out of the envelope: %q", got)
 	}
 }
+
+// A pack's message says what each sheet holds and read, not every row as
+// read from the first sheet's table.
+func TestAPackMessageCountsRowsSheetBySheet(t *testing.T) {
+	pack := scheduleRun{Outcome: "Written, 2 sheets", Rows: 81, Headlines: []sheetHeadline{
+		{sheet: "Pivot", rows: 3, source: "DEMO.PUBLIC.RESTAURANT_PERFORMANCE"},
+		{sheet: "Worksheet 2", rows: 78, source: "DEMO.PUBLIC.SALES_TARGETS"},
+	}}
+	got := runSummary(pack, "DEMO.PUBLIC.RESTAURANT_PERFORMANCE", "Demo")
+	want := "Written, 2 sheets, 81 rows in all, on Demo:\n  Pivot: 3 rows from DEMO.PUBLIC.RESTAURANT_PERFORMANCE\n  Worksheet 2: 78 rows from DEMO.PUBLIC.SALES_TARGETS\n"
+	if got != want {
+		t.Fatalf("pack summary:\n%s\nwant:\n%s", got, want)
+	}
+	one := runSummary(scheduleRun{Outcome: "Written", Rows: 1}, "DEMO.PUBLIC.SALES_TARGETS", "Demo")
+	if one != "Written: 1 row from DEMO.PUBLIC.SALES_TARGETS, on Demo.\n" {
+		t.Fatalf("one file: %q", one)
+	}
+}

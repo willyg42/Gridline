@@ -74,6 +74,15 @@ export async function run(page, baseUrl) {
 		await page.until("document.querySelectorAll('#gridHead th.pinned-column').length === 0", "the columns unfrozen");
 	});
 
+	await step("Filter says whether its panel is open, and the panel is named", async () => {
+		assert(await page.eval("$('filterButton').getAttribute('aria-expanded') === 'false' && $('filterButton').getAttribute('aria-controls') === 'filterPanel'"), "Filter starts closed and names its panel");
+		await page.eval("$('filterButton').click(); true");
+		await page.until("!$('filterPanel').hidden && $('filterButton').getAttribute('aria-expanded') === 'true'", "the filter panel open and said so");
+		assert(await page.eval("$('filterPanel').getAttribute('role') === 'region' && $($('filterPanel').getAttribute('aria-labelledby')).textContent === 'Add filter'"), "the panel is a region named Add filter");
+		await page.eval("$('closeFilterButton').click(); true");
+		await page.until("$('filterPanel').hidden && $('filterButton').getAttribute('aria-expanded') === 'false'", "the filter panel closed and said so");
+	});
+
 	await step("sorting, a worked-out formula and a pivot are announced", async () => {
 		await page.eval("sortColumn('Net sales')");
 		await page.until(`/^Sorting by Net sales \\(smallest to largest\\): Rows 1/.test(${said})`, "the sort to be announced");
