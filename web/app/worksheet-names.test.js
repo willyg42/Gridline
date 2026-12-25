@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-	cancelledWorksheetTarget, drillDetailFilters, drillDetailName, nextWorksheetNumber, renamedWorksheetName, uniqueWorksheetName, worksheetAfterDelete,
+	cancelledWorksheetTarget, drillDetailFilters, withoutRepeats, drillDetailName, nextWorksheetNumber, renamedWorksheetName, uniqueWorksheetName, worksheetAfterDelete,
 } from "./worksheet-names.js";
 
 const sheets = (...names) => names.map((name) => ({ name }));
@@ -145,4 +145,12 @@ test("a sheet just added can be cancelled back to the sheet it was added from", 
 	assert.equal(cancelledWorksheetTarget([{ id: "b" }], added, "b", false), null, "not the only sheet");
 	assert.equal(cancelledWorksheetTarget([{ id: "b" }, { id: "c" }], added, "b", false), null, "not when the sheet it came from has gone");
 	assert.equal(cancelledWorksheetTarget(sheets, null, "b", false), null);
+});
+
+test("a drilled sheet keeps one of each repeated filter", () => {
+	const west = { column: "region", operator: "equals", value: "West" };
+	assert.deepEqual(withoutRepeats([{ ...west }, { column: "status", operator: "equals", value: "Open" }, { value: "West", operator: "equals", column: "region" }]), [west, { column: "status", operator: "equals", value: "Open" }], "the same condition written in any key order");
+	assert.equal(withoutRepeats([west, { ...west, id: "f2" }]).length, 1, "an id does not make it different");
+	assert.equal(withoutRepeats([west, { ...west, value: "East" }]).length, 2);
+	assert.equal(withoutRepeats([west, { ...west, group: 2 }]).length, 2, "in another group it is another condition");
 });
