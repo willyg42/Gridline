@@ -1310,3 +1310,12 @@ the owner and should be run on every release.
   sheet tabs (the current one), Zoom out, the first toolbar button, the
   formula bar, the grid. Shift+F6 goes the other way. With the Columns panel
   open, F6 from the grid goes into the panel.
+
+## Help
+
+- On the welcome screen choose **New here? Start here**: Help opens on Start
+  here with eight questions; "How do I…" answers are numbered steps. The
+  arrow keys move between the tabs (Start here, Words used here, Keyboard
+  shortcuts) and wrap; Escape closes Help and focus returns to the link.
+- Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
+  "Help: words used here" opens the glossary.

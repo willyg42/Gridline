@@ -532,6 +532,9 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.02em; }
 .welcome-card span { color: var(--muted); font-size: 11px; }
 .welcome-card small { color: var(--text-muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
 .welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.welcome-help { padding: var(--space-1) var(--space-2); border: 0; border-radius: 6px; background: transparent; color: var(--blue-text); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.welcome-help:hover { background: var(--canvas); }
+.welcome-help:focus-visible { outline: 2px solid var(--blue-text); outline-offset: 1px; }
 .welcome-status { color: var(--muted); font-size: 12px; }
 .welcome-status[data-error="true"] { color: var(--red-42); }
 /* On first run the welcome card is the whole screen; with saved connections it is a card above the grid. */
@@ -897,6 +900,23 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .shortcut-dialog-heading h2 { margin: 0; font-size: 18px; }
 .shortcut-dialog-heading button { width: 30px; height: 30px; border: 0; border-radius: 6px; background: transparent; color: var(--blue-47); font-size: 18px; }
 .shortcut-dialog-heading button:hover { background: var(--canvas); }
+/* Help: tabs over Start here, the words used here, and the shortcuts. */
+.help-tabs { display: flex; gap: var(--space-1); padding: 0 var(--space-5); border-bottom: 1px solid var(--line); }
+.help-tabs [role="tab"] { padding: var(--space-2) var(--space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; }
+.help-tabs [role="tab"][aria-selected="true"] { border-bottom-color: var(--blue-text); color: var(--blue-23); font-weight: 600; }
+.help-tabs [role="tab"]:hover { color: var(--blue-23); }
+.help-tabs [role="tab"]:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -2px; }
+.help-start, .help-words { max-height: calc(100vh - 160px); overflow: auto; padding: var(--space-3) var(--space-5) var(--space-5); font-size: 13px; line-height: 1.5; }
+.help-start { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-8); }
+.help-start[hidden], .help-words[hidden], .shortcut-list[hidden] { display: none; }
+.help-start h3 { margin: 0 0 var(--space-1); font-size: 13px; }
+.help-start ol { margin: 0; padding-left: var(--space-5); }
+.help-start p { margin: 0 0 var(--space-1); }
+.help-words { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); margin: 0; }
+.help-words dt { font-weight: 600; }
+.help-words dd { margin: 0; }
+.help-start:focus-visible, .help-words:focus-visible, .shortcut-list:focus-visible { outline: 2px solid var(--blue-text); outline-offset: -2px; }
+@media (max-width: 720px) { .help-start { grid-template-columns: 1fr; } .help-words { grid-template-columns: 1fr; } }
 .shortcut-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1) var(--space-8); padding: var(--space-1) var(--space-5) var(--space-5); }
 .shortcut-list h3 { margin: var(--space-3) 0 var(--space-1); color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
 .shortcut-list dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-3); margin: 0; font-size: 12px; }

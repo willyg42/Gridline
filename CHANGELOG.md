@@ -7,6 +7,13 @@ tags.
 
 ### Added
 
+- Help: the ? button (and **New here? Start here** on the welcome screen)
+  opens **Start here**, short steps for the first things people ask (look
+  at data, sort and filter, total by month, make a chart, send a report
+  every week, add a calculation, where a number came from), and **Words
+  used here** explains terms such as warehouse, credits, schema, F / U and
+  partial period. The ? key still opens **Keyboard shortcuts**, now the
+  third tab. Both are in the command palette.
 - F6 and Shift+F6 move focus between the toolbar, formula bar, grid, an
   open side panel, the sheet tabs and the status bar, so the keyboard can
   leave the grid; also in the command palette and the shortcut sheet.

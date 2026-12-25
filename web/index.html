@@ -25,7 +25,7 @@
           <span class="autosave-state" id="autosaveState" hidden></span>
           <button class="button ghost help-button" id="commandPaletteButton" type="button" title="Commands (Ctrl+Shift+P)" aria-label="Commands" aria-haspopup="dialog">⌕</button>
           <button class="button ghost help-button" id="themeButton" type="button" title="Theme" aria-label="Theme">◐</button>
-          <button class="button ghost help-button" id="helpButton" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+          <button class="button ghost help-button" id="helpButton" type="button" title="Help: start here, words used here and keyboard shortcuts (?)" aria-label="Help" aria-haspopup="dialog">?</button>
           <details class="file-menu" id="fileMenu">
             <summary class="button ghost" id="fileMenuButton" aria-haspopup="menu">File</summary>
             <div class="file-menu-list" id="fileMenuList" role="menu" aria-label="File">
@@ -129,6 +129,7 @@
         <div class="welcome-actions">
           <button class="button primary" id="welcomeConnect" type="button">Connect to Snowflake</button>
           <button class="button ghost" id="welcomeDemo" type="button">Explore the demo data</button>
+          <button class="welcome-help" id="welcomeHelp" type="button" aria-haspopup="dialog">New here? Start here</button>
           <span class="welcome-status" id="welcomeStatus" role="status"></span>
         </div>
       </section>
@@ -877,10 +878,17 @@
 	</dialog>
 	<dialog class="shortcut-dialog" id="shortcutDialog" aria-labelledby="shortcutDialogTitle">
 	  <div class="shortcut-dialog-heading">
-		<h2 id="shortcutDialogTitle">Keyboard shortcuts</h2>
-		<button type="button" id="closeShortcutsButton" aria-label="Close keyboard shortcuts">×</button>
+		<h2 id="shortcutDialogTitle">Help</h2>
+		<button type="button" id="closeShortcutsButton" aria-label="Close help">×</button>
 	  </div>
-	  <div class="shortcut-list" id="shortcutList"></div>
+	  <div class="help-tabs" role="tablist" aria-label="Help">
+		<button type="button" role="tab" id="helpTabStart" aria-controls="helpStart" data-help-tab="start">Start here</button>
+		<button type="button" role="tab" id="helpTabWords" aria-controls="helpWords" data-help-tab="words">Words used here</button>
+		<button type="button" role="tab" id="helpTabShortcuts" aria-controls="shortcutList" data-help-tab="shortcuts">Keyboard shortcuts</button>
+	  </div>
+	  <div class="help-start" id="helpStart" role="tabpanel" aria-labelledby="helpTabStart" tabindex="0" hidden></div>
+	  <dl class="help-words" id="helpWords" role="tabpanel" aria-labelledby="helpTabWords" tabindex="0" hidden></dl>
+	  <div class="shortcut-list" id="shortcutList" role="tabpanel" aria-labelledby="helpTabShortcuts" tabindex="0"></div>
 	</dialog>
 
 	<dialog class="go-to-dialog" id="savedViewDialog" aria-labelledby="savedViewDialogTitle">
