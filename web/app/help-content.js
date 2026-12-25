@@ -35,6 +35,14 @@ export const startHere = [
 		],
 	},
 	{
+		question: "How do I compare this month with last month?",
+		steps: [
+			"Build the pivot with the months across the top: drag the date field to Columns and group it by month.",
+			"Choose ⚙ on the value, then Show values as › % difference from the previous column. Each month shows its change from the one before.",
+			"Last month means the last month in the data: Data freshness says where the data ends when that is over a month ago.",
+		],
+	},
+	{
 		question: "How do I make a chart?",
 		steps: [
 			"Build a pivot first: a chart draws the pivot on its worksheet.",

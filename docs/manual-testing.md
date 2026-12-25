@@ -1512,3 +1512,7 @@ the owner and should be run on every release.
 
 1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
 2. Open the command palette and type *transac*: *Go to column Transactions · Column F* is listed; Enter goes there. *sales* offers Net sales; one letter offers no columns.
+## Latest data note and month-over-month help
+
+1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
+2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.

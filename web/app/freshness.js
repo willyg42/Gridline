@@ -29,6 +29,20 @@ export function formatCredits(credits) {
 export { agoText };
 
 // freshnessDisplay says how old the data on screen is and when its table changed.
+// latestDataNote says where the data ends when that is more than a month
+// before today, from the date spans a pivot reads ("Latest data Oct 27, 2026 ·
+// 59 days ago"), so "last month" is not read as data that is not there.
+// Empty when the data is recent or no date field is used.
+export function latestDataNote(spans, nowMs) {
+	const last = (spans || []).map((span) => String(span?.last || "").slice(0, 10)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().at(-1);
+	if (!last) return "";
+	const ends = Date.parse(`${last}T00:00:00`);
+	const days = Math.floor((nowMs - ends) / 86_400_000);
+	if (!(days > 31)) return "";
+	const shown = new Date(ends).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+	return `Latest data ${shown} · ${days} days ago`;
+}
+
 export function freshnessDisplay({ readAt, info, nowMs }) {
 	if (!readAt) return { value: "—", detail: "Not queried yet", title: "" };
 	const read = Date.parse(readAt);
@@ -258,10 +272,12 @@ export function renderFreshness() {
 	const table = activeConnectedTable();
 	const info = state.sourceInfo?.source === state.source ? state.sourceInfo.info : null;
 	const fresh = freshnessDisplay({ readAt: table?.lastRefreshedAt, info, nowMs: Date.now() });
+	// Data that ends well before today says so in place of the change time.
+	const ends = state.pivotResult ? latestDataNote(state.pivotResult.grandTotal?.spans, Date.now()) : "";
 	elements.freshness.textContent = fresh.value;
-	elements.freshnessDetail.textContent = fresh.detail;
-	elements.freshnessMetric.title = fresh.title;
-	elements.freshnessMetric.classList.toggle("stale", Boolean(fresh.stale));
+	elements.freshnessDetail.textContent = ends || fresh.detail;
+	elements.freshnessMetric.title = ends ? `${fresh.title}. The newest date in this pivot is more than a month before today, so the latest months are not in the data.` : fresh.title;
+	elements.freshnessMetric.classList.toggle("stale", Boolean(fresh.stale || ends));
 	renderChangeNotice();
 	const spend = state.spend?.source === state.source ? state.spend : null;
 	const active = state.pivotResult?.leaf || state.page;
