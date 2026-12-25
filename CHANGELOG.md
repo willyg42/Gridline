@@ -11,6 +11,9 @@ tags.
   operator, `(` or a comma, the arrow keys pick a cell and write its reference
   (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
   The cells are outlined and a screen reader hears "Pointing at B2:B5".
+- A pivot over dates says in its banner which days the data covers
+  ("Business date: Oct 28, 2025 – Oct 27, 2026"), so "last month" is read
+  against where the data ends rather than today's date.
 - **`WEEKNUM` and `ISOWEEKNUM`** in cells and calculated columns: the week
   of the year counted from Sunday (type 1) or Monday (type 2), or the ISO
   week (`ISOWEEKNUM`, or `WEEKNUM` type 21), worked out in Snowflake for a
@@ -406,6 +409,12 @@ tags.
 
 ### Fixed
 
+- The page's heading is named after the open table, so a screen reader's
+  list of headings says what is open, not only "edit, Table name".
+- The Views menu says views keep hidden columns too.
+- A calculated cell whose row has a value typed over one of its inputs is
+  marked with an amber edge, and its tooltip says it was worked out from
+  Snowflake's value, not the typed one.
 - A pivot with one value heads its columns by their labels alone
   ("Central", not "Central · Revenue" over every column); the value's name
   stays on the total column and in each heading's tooltip.

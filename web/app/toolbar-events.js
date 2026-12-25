@@ -105,6 +105,7 @@ export function onConnectedTableRename() {
 		return;
 	}
 	table.name = nextName;
+	elements.connectedTableName.closest?.("h1")?.setAttribute("aria-label", nextName);
 	persistWorkbook();
 	showToast(`Renamed connected table to ${nextName}`);
 }
