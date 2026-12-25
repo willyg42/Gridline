@@ -364,6 +364,10 @@ tags.
 
 ### Fixed
 
+- A server with a fixed connection asks for `GRIDLINE_ACCESS_TOKEN` when it is
+  set. Before, the token was ignored in that mode, so a server started on
+  this computer from a saved connection file answered anyone who could
+  reach its port on this computer.
 - A typed name keeps a zero-width joiner or non-joiner between two
   letters, as Persian and Indic names and emoji sequences need, and a
   scheduled export's stored file name is cleaned like its name.

@@ -153,6 +153,7 @@ export GRIDLINE_ACCESS_TOKEN=<a-long-random-string> GRIDLINE_LISTEN_ADDR=127.0.0
 ```
 
 Pick any token with letters and digits only; a `<` in the shell is a redirect.
+The token is required: without it, or with another, the server answers 401.
 Open `http://localhost:8791/?token=<the token>`. The header says "Connected ·
 hosted" and the source picker lists the test database. If the first screen
 shows a spinner that never ends, the browser has an old workbook saved for a
