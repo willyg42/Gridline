@@ -437,6 +437,16 @@ tags.
 - A pivot stopped with Cancel or Esc is listed in Query history as *Cancelled before it finished*.
 - A table that refreshes by itself says so beside its refresh time (*Refreshed 3:54 PM · 12 queries an hour*), not only in a tooltip and a toast.
 - The no-rows hint for a search reads *Clear the search box to see the rows again (Ctrl+K goes to it)*: Ctrl+K moves to the box, it does not clear it.
+- Screen reader fixes:
+  - Going to another sheet says its name and place (*Orders, sheet 2 of 3*) before the rows it shows.
+  - Conditional formatting, opened from the toolbar or the command palette, takes the keyboard to its column choice and gives it back when closed.
+  - A calculated column's formula error is the formula field's description, the field is marked invalid, and Save goes back to it.
+  - A toast's words leave the status line once it fades.
+  - Each schedule's buttons name it (*Run now: Monday pack*).
+  - Sort chips read their direction in words (*Net sales, descending*).
+  - The Chart button says how many charts the sheet has.
+  - The read-the-whole-table dialog is described by its text.
+- Query history tells a schedule's runs apart: *Run now "Monday pack" by ANA* when someone pressed Run now, *Scheduled export "Monday pack" by ANA* when its time came, with the Snowflake user it runs as and the name of the file each run wrote. A deleted schedule's runs keep the user.
 - A calculated column that does arithmetic on a text column (`=[Target sales] / [Region]`) is no longer saved as valid with blank cells: Save stops on *Region is text, and / needs numbers*, with what to use instead. A date column still takes + and - (a date plus 7 days).
 - A chart of money shown in Thousands, Millions or Accounting keeps its dollar sign on the axis, labels and tooltips (*$600B*, *$503,214.9M*), as its pivot cells do.
 - Selecting pivot cells of different values (sales and sales per order) shows their count and *No sum: the cells hold 2 different values* in the status bar, instead of adding them up.

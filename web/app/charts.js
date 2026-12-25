@@ -300,6 +300,8 @@ export function renderCharts() {
 		return data ? chartTitleText(chart, plottedLabels(data.measure, chart.config), state.pivot.rows.map(columnLabel)) : chart.title || chart.name;
 	});
 	elements.chartButton.classList.toggle("active", allCharts.length > 0);
+	// Its highlight says the sheet has charts; its name says so too.
+	elements.chartButton.setAttribute("aria-label", allCharts.length ? `Chart: ${allCharts.length} on this sheet` : "Chart");
 	elements.chartButton.title = allCharts.length && !matrix ? "Charts are shown while the pivot is open" : "";
 }
 

@@ -31,6 +31,7 @@ import { openProtectDialog, renderProtection, unprotectActiveWorksheet } from ".
 import { normalizeProtection, worksheetLockLabel } from "./protection-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.js";
+import { announceFirst } from "./announce.js";
 
 export function renderWorksheetName() {
 	elements.activeViewName.textContent = state.worksheetName;
@@ -168,7 +169,11 @@ function followDataWorksheet(table) {
 function showWorksheet(sheet) {
 	// A panel's settings belong to the worksheet it was opened on.
 	closeOtherPanels("");
+	// Going to another sheet says which, as a tab strip is read: its name
+	// and place, before the rows it shows.
+	const switched = Boolean(state.activeWorksheetId) && state.activeWorksheetId !== sheet.id;
 	state.activeWorksheetId = sheet.id;
+	if (switched) announceFirst(`${sheet.name}, sheet ${state.worksheets.indexOf(sheet) + 1} of ${state.worksheets.length}`);
 	state.selectedChartId = "";
 	// The last sheet's picked cells are not this one's: their sum goes until
 	// this sheet draws its own selection.

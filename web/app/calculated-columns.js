@@ -63,6 +63,8 @@ export function warehouseCalculatedColumnMetadata(column) {
 function setHint(hint) {
 	elements.calculatedColumnHint.className = `calculated-column-hint${hint.error ? " error" : ""}`;
 	elements.calculatedColumnHint.textContent = hint.message;
+	// The formula field is described by the hint, and marked when it is wrong.
+	elements.calculatedColumnFormula?.setAttribute("aria-invalid", hint.error ? "true" : "false");
 }
 
 // rowCells is the formula being typed with any cells named by letter (=E2/F2)
@@ -99,6 +101,7 @@ export function openCalculatedColumnDialog(column = null) {
 	elements.deleteCalculatedColumn.hidden = !column;
 	elements.calculatedColumnHint.className = "calculated-column-hint";
 	elements.calculatedColumnHint.textContent = texts.hint;
+	elements.calculatedColumnFormula.setAttribute("aria-invalid", "false");
 	openDocked(elements.calculatedColumnDialog, "calculated-column");
 	elements.calculatedColumnName.focus();
 	openedDraft = draftTexts();
@@ -188,6 +191,8 @@ function saveCalculatedColumn(event) {
 		Promise.resolve(loading).then(() => putBackIfItFailed(before, column, typed, index >= 0));
 	} catch (error) {
 		setHint({ error: true, message: error.message });
+		// Save goes back to the formula, whose description says what is wrong.
+		elements.calculatedColumnFormula?.focus();
 	}
 }
 

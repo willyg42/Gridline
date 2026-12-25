@@ -57,7 +57,7 @@ export function withRows(list, key, rows) {
 
 // describeRun names a run the way the chips above the grid do.
 export function describeRun(run, labelFor, columnFor = () => null) {
-	if (run.kind === "scheduled") return `Scheduled export "${run.name}"`;
+	if (run.kind === "scheduled") return `${run.runNow ? "Run now" : "Scheduled export"} "${run.name}"${run.runBy ? ` by ${run.runBy}` : ""}`;
 	// The whole table's count does not depend on the worksheet's filters or
 	// search, so they are not named beside it.
 	if (run.kind === "question" && run.question === "Count of all rows") return run.question;
@@ -96,6 +96,8 @@ export function scheduledRuns(schedules, sources) {
 	for (const schedule of schedules || []) {
 		const source = schedule?.request?.pivot?.source || schedule?.request?.source || "";
 		if (!wanted.has(source)) continue;
+		// Who set it up: the Snowflake user of its connection ("ACME as ANA").
+		const runBy = String(schedule.connection || "").split(" as ").at(1) || "";
 		for (const run of schedule.runs || []) {
 			const failed = String(run.outcome || "").startsWith("Failed");
 			runs.push({
@@ -107,6 +109,9 @@ export function scheduledRuns(schedules, sources) {
 				rows: failed ? undefined : run.rows,
 				queryId: run.queryId || "",
 				outcome: run.outcome || "",
+				...(run.runNow ? { runNow: true } : {}),
+				...(runBy ? { runBy } : {}),
+				...(run.file ? { file: run.file } : {}),
 				...(run.emailed ? { emailed: run.emailed } : {}),
 				...(failed ? { failed: String(run.outcome).replace(/^Failed:\s*/, "") } : {}),
 			});
@@ -150,6 +155,8 @@ export function runFacts(run, credits = () => "") {
 		if (estimate) facts.push(run.kind === "scheduled" ? `at most ≈${estimate}` : `≈${estimate}`);
 	}
 	if (run.kind === "scheduled" && !run.failed && run.outcome) facts.push(run.outcome);
+	// The file it wrote, as named in the exports folder.
+	if (run.kind === "scheduled" && !run.failed && run.file) facts.push(run.file);
 	if (Number.isFinite(run.rows)) facts.push(run.kind === "pivot" ? `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "pivot cell" : "pivot cells"}` : `${run.rows.toLocaleString("en-US")} ${run.rows === 1 ? "row" : "rows"}`);
 	// Whom a scheduled file was emailed to, or why it was not.
 	if (run.kind === "scheduled" && run.emailed) facts.push(run.emailed);

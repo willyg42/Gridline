@@ -84,7 +84,7 @@ function changedNotes(schedule) {
 		note.className = "detail schedule-changed";
 		note.setAttribute("role", "status");
 		note.textContent = changedText(part, schedule, pivot);
-		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part));
+		const update = rowAction(pivot ? "Use this pivot" : "Use this view", `Send the ${pivot ? "pivot" : "view"} as it is now from the next run of ${schedule.name}`, () => updatePart(schedule, part), schedule.name);
 		update.classList.add("schedule-changed-update");
 		note.append(" ", update);
 		return note;
@@ -161,10 +161,10 @@ function scheduleItem(schedule) {
 	info.append(...changedNotes(schedule));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
-	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton));
-	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule))];
+	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}; files already written stay`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
+	const actions = [rowAction("Run now", `Write ${schedule.name} now`, () => runNow(schedule), schedule.name)];
 	if (schedule.request?.format === "xlsx") actions.push(addSheetAction(schedule));
-	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions)));
+	if (!mailServer().unavailable) actions.push(rowAction("Email…", `Choose whom ${schedule.name} emails its file to`, () => editEmail(schedule, item, line, actions), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
 	return item;
@@ -180,7 +180,7 @@ function sheetList(schedule, sheets) {
 		const label = document.createElement("span");
 		label.textContent = sheet.name;
 		entry.append(label);
-		if (sheet.index >= 0) entry.append(rowAction("Remove", `Take the sheet ${sheet.name} out of ${schedule.name}`, () => removeSheet(schedule, sheet)));
+		if (sheet.index >= 0) entry.append(rowAction("Remove", `Take the sheet ${sheet.name} out of ${schedule.name}`, () => removeSheet(schedule, sheet), `${sheet.name} from ${schedule.name}`));
 		list.append(entry);
 	}
 	return list;
@@ -190,7 +190,7 @@ function sheetList(schedule, sheets) {
 // more sheet, for a pack such as a pivot and the views behind it.
 function addSheetAction(schedule) {
 	const pivot = Boolean(state.pivotResult && pivotActive());
-	const button = rowAction(pivot ? "Add this pivot" : "Add this view", `Add the ${pivot ? "pivot" : "view"} showing to ${schedule.name} as one more sheet`, () => addSheet(schedule));
+	const button = rowAction(pivot ? "Add this pivot" : "Add this view", `Add the ${pivot ? "pivot" : "view"} showing to ${schedule.name} as one more sheet`, () => addSheet(schedule), schedule.name);
 	const problem = !state.page || isBlankSheetSource(state.source) ? "Open a Snowflake table to add it" : addSheetProblem(schedule);
 	if (problem) {
 		button.disabled = true;
@@ -240,12 +240,13 @@ function askRemove(schedule, item, line, actions, deleteButton) {
 		item.append(...actions);
 		deleteButton.focus();
 	};
-	const confirm = rowAction("Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule));
+	const confirm = rowAction("Delete schedule", `Delete the schedule ${schedule.name}`, () => remove(schedule), schedule.name);
 	confirm.classList.add("danger");
 	const keep = document.createElement("button");
 	keep.type = "button";
 	keep.className = "row-action";
 	keep.textContent = "Keep";
+	keep.setAttribute("aria-label", `Keep: ${schedule.name}`);
 	keep.addEventListener("click", restore);
 	for (const button of [confirm, keep]) {
 		button.addEventListener("keydown", (event) => {
@@ -311,12 +312,13 @@ function editEmail(schedule, item, line, actions) {
 		delete item.dataset.asking;
 		await refresh();
 		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? " when it has rows" : ""}.` : `${saved.name} no longer emails its file.`);
-	});
+	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
 	cancel.type = "button";
 	cancel.className = "row-action";
 	cancel.textContent = "Cancel";
+	cancel.setAttribute("aria-label", `Cancel: ${schedule.name}`);
 	cancel.addEventListener("click", restore);
 	input.addEventListener("keydown", (event) => {
 		if (event.key === "Enter") {
@@ -344,12 +346,15 @@ function editEmail(schedule, item, line, actions) {
 	input.focus();
 }
 
-function rowAction(label, title, run) {
+// owner, when given, is what the button acts on (the schedule's name), so
+// with several schedules each button's name says which: "Run now: Monday pack".
+function rowAction(label, title, run, owner = "") {
 	const button = document.createElement("button");
 	button.type = "button";
 	button.className = "row-action";
 	button.textContent = label;
 	button.title = title;
+	if (owner) button.setAttribute("aria-label", `${label}: ${owner}`);
 	button.addEventListener("click", () => whileBusy(button, async () => {
 		try {
 			await run();
