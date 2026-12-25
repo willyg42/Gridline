@@ -52,11 +52,27 @@
 	// columnNamed is the index of the column whose heading is the text typed,
 	// ignoring case and spaces at the ends, or -1: Go to "Net sales" goes to
 	// that column. A cell reference is read first, so "B12" is never a name.
-	function columnNamed(input, labels) {
+	// columnMatches are the columns whose heading matches typed text, best
+	// first: the exact name, then names that start with it ("transac" for
+	// Transactions), then names with a word that starts with it ("sales" for
+	// Net sales), then names that contain it; left to right within each.
+	function columnMatches(input, labels) {
 		const wanted = String(input || "").trim().toLowerCase();
-		if (!wanted) return -1;
-		return (labels || []).findIndex((label) => String(label || "").trim().toLowerCase() === wanted);
+		if (!wanted) return [];
+		const names = (labels || []).map((label) => String(label || "").trim().toLowerCase());
+		const rank = (name) => {
+			if (name === wanted) return 0;
+			if (name.startsWith(wanted)) return 1;
+			if (name.split(/[^a-z0-9%#]+/).some((word) => word.startsWith(wanted))) return 2;
+			return name.includes(wanted) ? 3 : -1;
+		};
+		return names.map((name, index) => ({ index, rank: rank(name) })).filter((match) => match.rank >= 0).sort((a, b) => a.rank - b.rank || a.index - b.index).map((match) => match.index);
 	}
 
-	return { columnIndexToLetters, columnLettersToIndex, columnNamed, parseGoToReference };
+	// columnNamed is the best column for typed text, or -1.
+	function columnNamed(input, labels) {
+		return columnMatches(input, labels)[0] ?? -1;
+	}
+
+	return { columnIndexToLetters, columnLettersToIndex, columnMatches, columnNamed, parseGoToReference };
 });

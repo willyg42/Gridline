@@ -71,3 +71,13 @@ test("a chart names the partial period in a category's or series' path", () => {
 	assert.equal(chartPartialNote([{ dimension: "business_date@month", value: "2026-09-01" }], spans), "", "a whole month is not partial");
 	assert.match(chartPartialNote([{ dimension: "business_date@week", value: "2026-10-26" }], spans), /^A partial week: the data covers Oct 26 – Oct 27, 2026 only$/);
 });
+
+test("monthly figures, each dated the first, cover their last month whole", () => {
+	const monthly = [{ column: "period", first: "2025-11-01", last: "2026-10-01", monthStarts: true }];
+	assert.equal(partialPeriod("2026-10-01", "period@month", monthly), null, "October is a whole month of figures");
+	assert.equal(partialPeriod("2025-11-01", "period@month", monthly), null);
+	assert.ok(partialPeriod("2026-10-01", "period@quarter", monthly), "the quarter still lacks November and December");
+	assert.deepEqual(wholePeriodRange(monthly[0], "month"), { first: "2025-11-01", last: "2026-10-31" });
+	const daily = [{ column: "period", first: "2025-11-01", last: "2026-10-01" }];
+	assert.ok(partialPeriod("2026-10-01", "period@month", daily), "a daily table ending on the 1st has one day of October");
+});

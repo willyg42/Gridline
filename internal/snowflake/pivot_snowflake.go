@@ -164,10 +164,10 @@ func (provider *Provider) pivotQueryPlanFor(spec model.PivotSpec, leafOnly bool,
 				continue
 			}
 			identifier := quoteSnowflakeIdentifier(column.name)
-			first, last := quoteSnowflakeIdentifier(fmt.Sprintf("__first_%d", index)), quoteSnowflakeIdentifier(fmt.Sprintf("__last_%d", index))
+			first, last, monthly := quoteSnowflakeIdentifier(fmt.Sprintf("__first_%d", index)), quoteSnowflakeIdentifier(fmt.Sprintf("__last_%d", index)), quoteSnowflakeIdentifier(fmt.Sprintf("__monthly_%d", index))
 			spans = append(spans, key)
-			spanSQL = append(spanSQL, "TO_CHAR(TO_DATE(MIN("+identifier+")), 'YYYY-MM-DD') AS "+first, "TO_CHAR(TO_DATE(MAX("+identifier+")), 'YYYY-MM-DD') AS "+last)
-			spanAliases = append(spanAliases, first, last)
+			spanSQL = append(spanSQL, "TO_CHAR(TO_DATE(MIN("+identifier+")), 'YYYY-MM-DD') AS "+first, "TO_CHAR(TO_DATE(MAX("+identifier+")), 'YYYY-MM-DD') AS "+last, monthStartsSQL(identifier)+" AS "+monthly)
+			spanAliases = append(spanAliases, first, last, monthly)
 		}
 	}
 
@@ -415,7 +415,7 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 	groupedRows := make(map[int64][]map[string]any, 4)
 	var spans []model.DateSpan
 	for rows.Next() {
-		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+2*len(plan.Spans)+1)
+		values := make([]any, len(plan.DimensionColumns)+len(plan.MeasureColumns)+3*len(plan.Spans)+1)
 		destinations := make([]any, len(values))
 		for index := range values {
 			destinations[index] = &values[index]
@@ -438,7 +438,7 @@ func (provider *Provider) executePivotQueryPlan(parent context.Context, spec mod
 			offset := len(plan.DimensionColumns) + len(plan.MeasureColumns)
 			spans = make([]model.DateSpan, len(plan.Spans))
 			for index, column := range plan.Spans {
-				spans[index] = model.DateSpan{Column: column, First: spanText(values[offset+2*index]), Last: spanText(values[offset+2*index+1])}
+				spans[index] = readSpan(column, values[offset+3*index:offset+3*index+3])
 			}
 		}
 		groupedRows[groupingID] = append(groupedRows[groupingID], row)

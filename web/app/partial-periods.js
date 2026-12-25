@@ -29,6 +29,13 @@ export function periodBounds(start, bucket) {
 	return { first: iso(first), last: iso(last) };
 }
 
+// coveredSpan is the days a span's data stands for. Dates that all fall on the
+// first of a month are monthly figures, so the last one covers its whole month.
+export function coveredSpan(span) {
+	if (!span?.monthStarts || !span.last) return span;
+	return { ...span, last: periodBounds(String(span.last).slice(0, 10), "month")?.last || span.last };
+}
+
 const shortDate = (text, withYear) => {
 	const [year, month, day] = text.split("-").map(Number);
 	return `${monthNames[month - 1]} ${day}${withYear ? `, ${year}` : ""}`;
@@ -42,7 +49,7 @@ export function partialPeriod(value, dimension, spans) {
 	if (position <= 0) return null;
 	const column = dimension.slice(0, position);
 	const bucket = dimension.slice(position + 1).toLowerCase();
-	const span = (spans || []).find((item) => item?.column === column);
+	const span = coveredSpan((spans || []).find((item) => item?.column === column));
 	const bounds = periodBounds(value, bucket);
 	if (!span?.first || !span?.last || !bounds) return null;
 	if (span.first <= bounds.first && span.last >= bounds.last) return null;
@@ -109,7 +116,8 @@ export function periodStartOf(date, bucket) {
 // wholePeriodRange is the first and last day of the whole periods within a
 // span: from the first period that starts on or after its first date to the
 // last that ends on or before its last. null when no period is whole.
-export function wholePeriodRange(span, bucket) {
+export function wholePeriodRange(reported, bucket) {
+	const span = coveredSpan(reported);
 	if (!span?.first || !span?.last || !periodNames[bucket]) return null;
 	const firstStart = periodStartOf(span.first, bucket);
 	const first = firstStart === span.first.slice(0, 10) ? firstStart : iso(dateOf(periodBounds(firstStart, bucket).last) + dayMs);

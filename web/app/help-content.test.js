@@ -17,6 +17,6 @@ test("the words used here are explained in alphabetical order, once each", () =>
 	const terms = glossary.map((entry) => entry.term);
 	assert.deepEqual([...terms].sort((a, b) => a.localeCompare(b)), terms);
 	assert.equal(new Set(terms).size, terms.length);
-	for (const word of ["Warehouse", "Credits", "Schema", "F / U", "Partial period", "Pin every table to now"]) assert.ok(terms.includes(word), `${word} is explained`);
+	for (const word of ["Account", "Role", "Warehouse", "Credits", "Schema", "F / U", "Partial period", "Pin every table to now"]) assert.ok(terms.includes(word), `${word} is explained`);
 	for (const entry of glossary) assert.match(entry.meaning, /\.$/, `${entry.term} is a sentence`);
 });

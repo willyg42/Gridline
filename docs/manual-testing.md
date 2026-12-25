@@ -1514,6 +1514,16 @@ the owner and should be run on every release.
 2. With Sum and Average of Net sales by month (13 months), the status bar reads *26 pivot cells*.
 3. Open Row ranking and filter: *Show the rest as Other* is a small checkbox beside its words. A row field's chip reads *+ Top 10*; choosing it opens the ranking settings and announces what it kept.
 4. In Scheduled exports, press Run now: it reads *Running…* and is disabled until the run's outcome shows.
+## Go to a column by part of its name
+
+1. Press Ctrl+G and type *transac*: the box suggests Transactions; Enter goes to the Transactions column in the current row.
+2. Open the command palette and type *transac*: *Go to column Transactions · Column F* is listed; Enter goes there. *sales* offers Net sales; one letter offers no columns.
+## First-run wording: connection form, schedule time and name, empty pivot sheet
+
+1. Open Connect to Snowflake: Account, User, Warehouse and Role each have a line of help; Warehouse and Role read *Your default*.
+2. Help › Words used here explains Account and Role.
+3. In File › Scheduled exports, the time reads *At (CST)* (this computer's zone). Schedule the sheet, close and reopen: the suggested name is *Name (2)*.
+4. Insert a pivot worksheet: before any field is chosen the status bar reads *No pivot fields yet*.
 ## Billions format
 
 1. Pivot Region by Sum of Net sales and set the value's format to Billions: Central reads *$6,138.3B* and the grand total *$36,827.9B*.
@@ -1522,3 +1532,10 @@ the owner and should be run on every release.
 
 1. On the demo (data to Oct 27, 2026), pivot Region by Business date (month): Data freshness reads *Latest data Oct 27, 2026 · <n> days ago*, marked as stale. Back on the table, it reads *Demo data* again.
 2. Open Help: *How do I compare this month with last month?* names Show values as › % difference from the previous column.
+
+## Monthly figures, ratio formats, restricted wording
+
+1. Open SALES_TARGETS and pivot by Month: Oct 2026 is not tagged partial (each row is dated the 1st).
+2. Add `=[Target sales] / [Target sales]`-style ratios (pay ÷ midpoint): the type guess is Number; `=[Net sales] / [Transactions]` stays Currency.
+3. Restrict Net sales, then add a calculated column: the Formula example does not name Net sales.
+4. In File › Scheduled exports the view's note reads *Left out, as it is restricted: Net sales*.

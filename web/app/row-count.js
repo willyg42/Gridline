@@ -3,6 +3,7 @@
 // showing where the viewport is within the result. The decisions live in
 // count.js; this file does the fetching and the DOM updates.
 import { isPivotActive } from "./worksheet-state.js";
+import { activeConnectedTable } from "./workbook-access.js";
 import { api } from "./globals.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { setUnavailable } from "./availability.js";
@@ -298,10 +299,12 @@ export function renderPagination() {
 		renderScrollRail(null);
 		return;
 	}
-	// A pivot not built yet says so, not where its unseen rows are.
-	if (isPivotActive(state.pivot)) {
+	// A pivot not built yet says so, not where its unseen rows are; nor does a
+	// pivot worksheet with no fields chosen show the last worksheet's rows.
+	const pivotSheet = Boolean(activeConnectedTable()?.pivotSheet);
+	if (isPivotActive(state.pivot) || pivotSheet) {
 		renderScrollRail(null);
-		elements.visibleRows.textContent = state.pivotController ? "Building the pivot…" : "Pivot not built";
+		elements.visibleRows.textContent = state.pivotController ? "Building the pivot…" : isPivotActive(state.pivot) ? "Pivot not built" : "No pivot fields yet";
 		setUnavailable(elements.previous, "A pivot table is one page");
 		setUnavailable(elements.next, "A pivot table is one page");
 		return;
