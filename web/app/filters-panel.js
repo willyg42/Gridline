@@ -13,7 +13,7 @@ import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { setUnavailable } from "./availability.js";
 import { closeOtherPanels, registerPanel } from "./panels.js";
 import {
-	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
+	describeFilter, firstFilterOperator, listValues, maximumListValues, picksValues, filterGroupKeys, filterHint, filterNeedsValue, filterPanelPlace, suggestsValues, filterUsesRangeInput, groupLogic, groupedFilters, inputTypeFor, parseFilterNumber, filterValueText,
 	hasSameFilter, nextFilterGroup, normalizedFilter, operatorsFor, valueLabelFor,
 } from "./filter-model.js";
 import { pickSearchMatches, pickedValues, registerValueListEvents, renderValueList, resetPickedValues } from "./filter-values.js";
@@ -57,10 +57,26 @@ function renderFilterGroupOptions(selected = "group-1") {
 
 // openFilterPanel opens the panel to add a condition (optionally on a given
 // column) or, with a filter index, to edit that condition.
+// placeFilterPanel opens the panel under the column's heading, or, opened from
+// the toolbar or a filter chip, under the Filter button as before.
+function placeFilterPanel(columnKey) {
+	const panel = elements.filterPanel;
+	panel.style.left = "";
+	panel.style.top = "";
+	const heading = columnKey ? [...document.querySelectorAll("#dataGrid thead th")].find((cell) => cell.dataset.columnKey === columnKey && cell.getClientRects().length) : null;
+	const area = panel.offsetParent;
+	if (!heading || !area) return;
+	const place = filterPanelPlace({ heading: heading.getBoundingClientRect(), area: area.getBoundingClientRect(), panelWidth: panel.offsetWidth });
+	if (!place) return;
+	panel.style.left = `${place.left}px`;
+	panel.style.top = `${place.top}px`;
+}
+
 export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	if (!state.page) return;
 	closeOtherPanels("filters");
 	elements.filterPanel.hidden = false;
+	placeFilterPanel(columnKey);
 	elements.filterButton.classList.add("active");
 	elements.filterButton.setAttribute?.("aria-expanded", "true");
 	// Opening a column that already has ticked values shows those ticks.
