@@ -20,7 +20,7 @@ export const leafLimitChoices = [500, 1000, 2000, 5000];
 export const leafCap = (pivot) => (leafLimitChoices.includes(pivot?.leafLimit) ? pivot.leafLimit : maximumLeafCells);
 export const maximumDecimals = 6;
 export const maximumPivotFilters = 10;
-export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"], ["accounting", "Accounting (1,234)"], ["thousands", "Thousands"], ["millions", "Millions"]];
+export const pivotMeasureFormats = [["automatic", "Auto format"], ["number", "Number"], ["currency", "Currency"], ["percent", "Percentage"], ["accounting", "Accounting (1,234)"], ["thousands", "Thousands"], ["millions", "Millions"], ["billions", "Billions"]];
 
 // "Show values as": a value can be its own number or a share of a total.
 export const showAsOptions = [
@@ -165,7 +165,7 @@ export function exportFlag(measure, kind) {
 		zero = 0.5 * 10 ** -(percentDecimals(measure) + 2);
 	} else {
 		const decimals = Number.isInteger(chosenDecimals(measure)) ? chosenDecimals(measure) : impliedDecimals(measure?.format || "");
-		const scale = { thousands: 1e3, millions: 1e6 }[measure?.format] || 1;
+		const scale = { thousands: 1e3, millions: 1e6, billions: 1e9 }[measure?.format] || 1;
 		zero = 0.5 * 10 ** -decimals * scale;
 	}
 	return { direction: choice.direction, ...(choice.tolerance ? { tolerance: choice.tolerance } : {}), zero };

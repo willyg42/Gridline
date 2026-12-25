@@ -76,6 +76,7 @@ export const startHere = [
 ];
 
 export const glossary = [
+	{ term: "Account", meaning: "Your organization's Snowflake. Its name is the start of the web address you sign in at: myorg-myaccount in myorg-myaccount.snowflakecomputing.com." },
 	{ term: "Calculated column", meaning: "A column you add with a formula. Snowflake works it out for every row; the table itself is not changed." },
 	{ term: "Credits", meaning: "What Snowflake charges for the time a warehouse runs. The Compute tile estimates what your queries cost; File › Daily credit alert… shows a message once today's estimate passes a figure you set." },
 	{ term: "F / U", meaning: "Favourable or unfavourable: beside a difference, whether it moved the way you want. A value's settings choose whether higher or lower is favourable." },
@@ -84,6 +85,7 @@ export const glossary = [
 	{ term: "Pin every table to now", meaning: "Reads every table in the workbook as it is at this moment and keeps reading it that way, so numbers stop moving while you work." },
 	{ term: "Pivot cells", meaning: "The values inside a pivot, one per row and column pair. Snowflake returns up to the pivot's cell limit, with exact totals." },
 	{ term: "Query", meaning: "A request Gridline sends to Snowflake: a page of rows, a total, a pivot. Each one appears in Query history." },
+	{ term: "Role", meaning: "What you are allowed to see and do in Snowflake. Your admin grants it; with none chosen, Gridline uses your default role." },
 	{ term: "Schema", meaning: "A folder of tables inside a Snowflake database. A table's full name is database.schema.table." },
 	{ term: "Snapshot", meaning: "A table read as of a fixed time (see Pin every table to now), so a refresh does not change its numbers." },
 	{ term: "Warehouse", meaning: "The Snowflake compute that runs your queries. It starts when a query needs it, and its running time costs credits." },

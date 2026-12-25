@@ -512,18 +512,46 @@ function syncEmail() {
 // opener is what had the keyboard when the dialog opened, for it to go back to.
 let opener = null;
 
+// freeName is base, or "base (2)", "base (3)"… when a schedule has the name,
+// so a second schedule of the same sheet is not made under the same name.
+export function freeName(base, names) {
+	const taken = new Set(names.map((name) => String(name).toLowerCase()));
+	if (!taken.has(base.toLowerCase())) return base;
+	for (let number = 2; ; number += 1) {
+		const candidate = `${base} (${number})`;
+		if (!taken.has(candidate.toLowerCase())) return candidate;
+	}
+}
+
+// zoneText names this computer's time zone, where schedules run: "(PST)".
+export function zoneText(date = new Date(), locale = undefined) {
+	try {
+		const zone = new Intl.DateTimeFormat(locale, { timeZoneName: "short" }).formatToParts(date).find((part) => part.type === "timeZoneName")?.value;
+		return zone ? `(${zone})` : "";
+	} catch {
+		return "";
+	}
+}
+
 async function open() {
 	const active = document.activeElement;
 	// From the File menu, which closes as it opens this, back to File itself.
 	opener = active?.closest?.("details")?.querySelector("summary") || (active !== document.body ? active : null);
 	elements.scheduleName.value = exportLabel();
+	if (elements.scheduleAtZone) {
+		elements.scheduleAtZone.textContent = zoneText();
+		elements.scheduleAtZone.title = "This computer's time: schedules run while Gridline runs here";
+	}
 	setStatus("");
 	syncForm();
 	await loadMailServer();
 	syncEmail();
 	elements.scheduledExportsDialog.showModal();
+	const suggested = elements.scheduleName.value;
 	try {
 		await refresh();
+		// Unless it was already changed, the name is one no schedule has.
+		if (elements.scheduleName.value === suggested) elements.scheduleName.value = freeName(suggested, schedules.map((schedule) => schedule.name));
 	} catch (error) {
 		setStatus(error.message, true);
 	}

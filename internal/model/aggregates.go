@@ -219,11 +219,11 @@ type TablePivoter interface {
 	Pivot(context.Context, PivotSpec) (PivotResult, error)
 }
 
-// aggregateDisplayFormats are the display formats a value may ask for. The accounting, thousands
-// and millions formats only change how the browser shows the number; the query is the same.
+// aggregateDisplayFormats are the display formats a value may ask for. The accounting, thousands,
+// millions and billions formats only change how the browser shows the number; the query is the same.
 var aggregateDisplayFormats = map[string]bool{
 	"": true, "automatic": true, "number": true, "currency": true, "percent": true,
-	"accounting": true, "thousands": true, "millions": true,
+	"accounting": true, "thousands": true, "millions": true, "billions": true,
 }
 
 func ValidateAggregateSpec(spec *AggregateSpec) error {

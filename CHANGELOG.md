@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- A Billions number format, beside Thousands and Millions, for cells and pivot values: *$505.4B*, with a money column's dollar sign, in files and charts too.
 - When a pivot's newest date is more than a month before today, Data freshness says so in the header (*Latest data Oct 27, 2026 · 59 days ago*), so "last month" is not looked for where the data has none. Help gains *How do I compare this month with last month?*, pointing to Show values as › % difference from the previous column.
 - Pivot values can be the 25th, 75th or 90th percentile of a number field (*90th percentile of Pay*), worked out in Snowflake for every row, subtotal and total. Like Median they keep a money column's format in files, and a value condition (*where Grade is Senior*) applies to them.
 - **Email only when there are rows** on a schedule: an exceptions report writes its file every run but sends it only when it has data rows (not just totals); the run log says when it was held back. The message's list of the rows a Top N or value filter keeps now covers pivots of several row fields, each row named by all its fields (*West · R1186*).
@@ -440,6 +441,9 @@ tags.
 - A new calculated column divided by another amount of its kind (pay ÷ midpoint, a difference over a target) is a plain number, not money. Money per order stays money.
 - The Formula box's example names the table's own number columns, never a restricted one, and the function help uses generic names (*[Amount]*, *[Quantity]*).
 - A scheduled view names a restricted column as restricted, not hidden, and points out a column it writes that is built from one.
+- The Snowflake connection form explains each field in a line: where to find the account, that an empty warehouse or role uses your default, and to ask your Snowflake admin. Help › Words used here adds Account and Role, and the background row count option says it needs write access.
+- A scheduled export's time names this computer's time zone, and a new schedule's suggested name is one no schedule has (*Pivot (2)*), so reopening the dialog does not suggest a duplicate.
+- A new pivot worksheet's status bar reads *No pivot fields yet*, not the row pages of the worksheet shown before. *Saved in this browser* no longer shows on the welcome screen.
 - More screen reader fixes:
   - Column headings are named with their letter (*Net sales, column E*), so moving across a row says which column you are in.
   - The pivot's field list is a named group that describes its arrow keys, and adding or removing a field is announced (*Region added to rows*).

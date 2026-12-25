@@ -67,7 +67,7 @@
 				// A custom value name, kept only in the workbook.
 				const name = typeof measure.name === "string" ? measure.name.trim().slice(0, 80) : "";
 				if (name) normalized.name = name;
-				if (["automatic", "number", "currency", "percent", "accounting", "thousands", "millions"].includes(measure.format)) normalized.format = measure.format;
+				if (["automatic", "number", "currency", "percent", "accounting", "thousands", "millions", "billions"].includes(measure.format)) normalized.format = measure.format;
 				if (showAsKinds.includes(measure.showAs) && measure.showAs !== "normal") normalized.showAs = measure.showAs;
 				// Variance settings: the value compared with, which direction is favourable, and a flag threshold (percent).
 				if (normalized.showAs && (normalized.showAs.includes("iffFrom") || normalized.showAs === "percentOfValue")) {
