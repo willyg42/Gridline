@@ -7,7 +7,7 @@ import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from 
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
 import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
-import { wholePeriodText } from "./partial-periods.js";
+import { dataRangeText, wholePeriodText } from "./partial-periods.js";
 
 export const maximumPivotRows = 4;
 export const maximumPivotColumns = 3;
@@ -648,7 +648,8 @@ export function pivotBannerText({ rowFields, columnFields, pivot, result, empty 
 	const rule = ruleDescription(pivot, columns, formatNumber);
 	const fields = rows && columnsText ? `${rows} by ${columnsText}` : rows || `by ${columnsText}`;
 	const filterCount = pivot?.filters?.length || 0;
-	return `Pivot: ${fields}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · only the first ${leafCap(pivot)} cells are shown${leafCap(pivot) < leafLimitChoices.at(-1) ? " (raise the cell limit in the Pivot panel)" : " (add a filter to narrow it)"}` : ""}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover the full filtered source`;
+	const range = dataRangeText(result.grandTotal?.spans, (key) => labelOf(columns, key));
+	return `Pivot: ${fields}${range ? ` · ${range}` : ""}${rule ? ` · ${rule}` : ""}${filterCount ? ` · ${filterCount} ${filterCount === 1 ? "filter" : "filters"}` : ""}${result.leaf.truncated ? ` · only the first ${leafCap(pivot)} cells are shown${leafCap(pivot) < leafLimitChoices.at(-1) ? " (raise the cell limit in the Pivot panel)" : " (add a filter to narrow it)"}` : ""}${empty ? " · no rows matched" : ""}${wholeText(result.wholePeriods)}${compareText(result)} · totals cover the full filtered source`;
 }
 
 export const valueLimitMessage = `Use at most ${maximumPivotMeasures} values.`;
