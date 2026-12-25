@@ -388,6 +388,9 @@ tags.
 
 ### Fixed
 
+- Focused text fields (the formula bar, filter, search and dialog fields)
+  show the same clear 2px ring as buttons, not only a faint glow, and a
+  focused chart point grows.
 - A button that can't act now looks it, faded with its reason as the
   tooltip. Copy SQL, for one, looked ready when no SQL had run.
 - A few rows of a billion read "<0.1% of table", never "0% of table".
