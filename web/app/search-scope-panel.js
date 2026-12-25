@@ -5,17 +5,20 @@ import { actions } from "./actions.js";
 import { resetPaging } from "./page-loading.js";
 import { hiddenColumnCount, searchableColumns, toggleSearchColumn } from "./search-scope.js";
 import { updateSearchScope } from "./search-scope-view.js";
+import { offeredColumns } from "./restricted-columns.js";
 
 let showAllColumns = false;
 
 function renderList() {
 	const chosen = new Set(state.searchColumns);
-	const hidden = hiddenColumnCount(state.availableColumns, state.searchColumns);
+	// A restricted column is not offered to search.
+	const offered = offeredColumns(state.availableColumns, state.columnLayout);
+	const hidden = hiddenColumnCount(offered, state.searchColumns);
 	if (elements.searchScopeMore) {
 		elements.searchScopeMore.hidden = hidden === 0 && !showAllColumns;
 		elements.searchScopeMore.textContent = showAllColumns ? "Show text columns only" : `Show ${hidden} number and date column${hidden === 1 ? "" : "s"}`;
 	}
-	const items = searchableColumns(state.availableColumns, state.searchColumns, showAllColumns).map((column) => {
+	const items = searchableColumns(offered, state.searchColumns, showAllColumns).map((column) => {
 		const label = document.createElement("label");
 		label.className = "search-scope-item";
 		const box = document.createElement("input");

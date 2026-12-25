@@ -335,8 +335,12 @@ function toggleFieldUse(column, key, checked) {
 let suggestionController = null;
 let filterColumnSignature = "";
 
+// offered are the columns the panel's lists offer: all but restricted ones,
+// apart from any in `keep` (a value already built on one keeps its column).
+const offered = (keep = []) => state.availableColumns.filter((column) => !state.columnLayout.restricted?.includes(column.key) || keep.includes(column.key));
+
 function filterColumns() {
-	return state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
+	return offered().filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 }
 
 function renderPivotFilters(draft) {
@@ -570,7 +574,7 @@ function renderPivotPanel() {
 	const draft = state.pivotDraft || { rows: [], columns: [], measures: [] };
 	const focused = fieldListFocus();
 	elements.pivotFields.replaceChildren();
-	for (const column of pivotFields(state.availableColumns, elements.pivotFieldSearch.value, warehouseFormulas())) {
+	for (const column of pivotFields(offered(), elements.pivotFieldSearch.value, warehouseFormulas())) {
 		const field = document.createElement("div");
 		field.className = "pivot-field";
 		field.draggable = true;
@@ -740,15 +744,16 @@ function buildPivotMeasureControl(measure, index) {
 // openValueSettings edits one value live: each change is written to the draft
 // value, and the panel is redrawn when the dialog closes.
 function openValueSettings(measure) {
-	const numeric = numericColumns(state.availableColumns, warehouseFormulas());
+	const own = [measure.column, measure.denominator, measure.timeColumn, measure.when?.column].filter(Boolean);
+	const numeric = numericColumns(offered(own), warehouseFormulas());
 	// A count can count any field's non-blank values; other summaries need numbers.
-	const countable = state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
+	const countable = offered(own).filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 	const dialog = elements.pivotValueDialog;
 	const fillColumns = (fn) => elements.pivotValueColumn.replaceChildren(new Option("Rows", ""), ...(usesAnyField(fn) ? countable : numeric).map((column) => new Option(column.label, column.key)));
 	elements.pivotValueFunction.replaceChildren(...aggregateFunctions.map(([value, label]) => new Option(label, value)));
 	fillColumns(measure.function);
 	// A ratio's denominator, and a sum's rule across dates with its date field.
-	const dateColumns = state.availableColumns.filter((column) => column.type === "date" && pivotFieldUsable(column, warehouseFormulas()));
+	const dateColumns = offered(own).filter((column) => column.type === "date" && pivotFieldUsable(column, warehouseFormulas()));
 	elements.pivotValueDenominator.replaceChildren(...numeric.map((column) => new Option(column.label, column.key)));
 	elements.pivotValueDenominator.value = measure.denominator && numeric.some((column) => column.key === measure.denominator) ? measure.denominator : numeric.find((column) => column.key !== measure.column)?.key || numeric[0]?.key || "";
 	elements.pivotValueTimeRule.replaceChildren(...timeRules.map(([value, label]) => new Option(label, value)));
@@ -767,7 +772,7 @@ function openValueSettings(measure) {
 	};
 	fillCompare(measure.compareTo || "");
 	// "Only rows where": a condition limiting this value to some rows. Lists of values are not offered.
-	const conditionColumns = state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas()));
+	const conditionColumns = offered(own).filter((column) => pivotFieldUsable(column, warehouseFormulas()));
 	elements.pivotValueWhenColumn.replaceChildren(new Option("All rows", ""), ...conditionColumns.map((column) => new Option(column.label, column.key)));
 	const fillWhenOperators = () => {
 		const field = conditionColumns.find((column) => column.key === elements.pivotValueWhenColumn.value);
@@ -1223,7 +1228,7 @@ export function registerPivotEvents() {
 	}
 	elements.addPivotMeasure.addEventListener("click", () => {
 		if (!state.pivotDraft || state.pivotDraft.measures.length >= maximumPivotMeasures) return;
-		const numbers = numericColumns(state.availableColumns.filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas());
+		const numbers = numericColumns(offered().filter((column) => pivotFieldUsable(column, warehouseFormulas())), warehouseFormulas());
 		const percentKeys = numbers.filter((column) => column.type === "percent").map((column) => column.key);
 		state.pivotDraft.measures = withAddedMeasure(state.pivotDraft.measures, nextMeasure(state.pivotDraft.measures, numbers.map((column) => column.key), percentKeys));
 		draftChanged();

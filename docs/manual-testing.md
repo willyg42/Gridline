@@ -1320,6 +1320,18 @@ the owner and should be run on every release.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
 
+## The rows a filtered pivot shows, in its email
+
+1. Build a pivot of Region with a value filter (for example Sum of Net sales less than an amount that keeps two or three regions), and schedule it with an email to an address at example.com through a local test mail server.
+2. Choose **Run now**. Below the total of all rows, the message lists *The N rows the pivot shows*, each region with its values as the pivot formats them.
+3. With a Top N of more than 25 rows, the list stops at 25 and says how many more are in the file.
+## Restricted columns
+
+1. On a table sheet, right-click the Net sales heading and choose **Restrict column…**. The dialog names Net sales and says a restriction is not access control. Choose **Restrict column**.
+2. Net sales is hidden, and no hidden-column marker offers it. In the Columns panel its row reads "restricted · currency", its box cannot be ticked, and it has a **Lift** button.
+3. Net sales is not in the filter column list, the search scope list or the calculated-column suggestions. A calculated column that names `[Net sales]` still works, and the Columns panel says it is built from a restricted column.
+4. Reload the page: Net sales is still restricted. Choose **Pivot** to make a pivot sheet: its field list has no Net sales.
+5. Back on the table sheet, choose **Lift** beside Net sales and confirm. The toast says it stays hidden. Tick it to show it again.
 ## Pivot updates after the first
 
 1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
@@ -1339,3 +1351,13 @@ the owner and should be run on every release.
 1. On a table with location and item columns, add a calculated column `=LOOKUP([Location], "DB.SCHEMA.FORECAST", "LOCATION", "UNITS", [Item], "ITEM")` against a reference table keyed by both. Each row shows the units of its location and item; a pair with no match is blank.
 2. Point it at a table where one location and item pair repeats: the column is refused, naming both key columns and an example pair.
 3. Give a value without its key column (five arguments): the usage message says what LOOKUP expects.
+## Enlarging a chart
+
+1. On a pivot with a chart, choose ⤢ on the chart's card. The chart fills the window over a dimmed workbook, with its title and **Close** focused.
+2. Press Escape: the dialog closes and focus is back on ⤢.
+3. Enlarge it again and click a bar: the value's rows open on a new sheet and the dialog closes. Delete that sheet.
+## Axis titles
+
+1. Open a bar chart's ✎ and type a horizontal and a vertical title under **Axis titles**. The chart shows the horizontal one under the category labels and the vertical one turned up beside the value labels, as you type.
+2. Choose Pie: **Axis titles** is hidden. Choose Bar again and **Save chart**; reload, and the titles are still there.
+3. Export the pivot as Excel (.xlsx): the file's chart has both axis titles.

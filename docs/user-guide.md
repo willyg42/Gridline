@@ -139,6 +139,17 @@ the source table.
   once. One press reads up to 100,000 rows; if none of them match it says so,
   and Enter keeps looking. It matches the columns on screen, ignoring case. To
   show only the matching rows, use the search box (Ctrl+K) instead.
+- **Restrict column…** (right-click a column heading) keeps a sensitive column,
+  such as pay, from being shown or summed by accident. The column is hidden and
+  left out of the pivot field and value lists, the filter column list, the
+  search, formula suggestions and exports. A filter or pivot value that already
+  used it keeps working. A calculated column built from it keeps working too,
+  and the Columns panel says it is built from a restricted column. The
+  restriction is saved with the worksheet, and a pivot or detail sheet made
+  from the worksheet keeps it. To show the column again, choose **Lift** beside
+  it in the Columns panel, then show it. A restriction is not access control:
+  anyone who can open the workbook can lift it. To protect data, use the
+  table's policies in Snowflake.
 - **Unique rows** (at the foot of the Columns panel) shows each combination of
   the visible columns once, with a **Rows** column saying how many rows it
   stands for, most first. Hide columns to choose what to group by: Region and
@@ -383,6 +394,14 @@ Select a whole column (its letter, or Ctrl+Space) to format every row of the
 table, including rows not loaded yet, such as Accounting for a calculated
 column. A cell's own format still wins for what it sets; clearing formatting on
 the whole column removes the column's format and its cells' formats.
+
+**Point at cells for a formula.** While you type a formula, where a reference can
+go (after `=`, an operator such as `+`, an opening bracket or a comma), the arrow
+keys pick a cell from the one you are editing and write its reference in:
+`=SUM(` then ↑ writes `=SUM(B5`, and each further arrow moves it. Shift with an
+arrow stretches it to a range (`=SUM(B2:B5`). The picked cells are outlined, and a
+screen reader hears "Pointing at B2:B5". Typing anything else ends pointing, so the
+arrows move the caret again.
 
 Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
 the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the
@@ -960,6 +979,14 @@ still shows its value. Axis labels take the decimals they need to differ
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
 
+**Enlarge** (⤢ on a chart's card) shows the chart as large as the window, to
+read its labels or show it in a meeting. Clicking a value there opens its rows
+as from the card; Escape or **Close** returns to the workbook.
+**Axis titles** name a bar, stacked bar, line, area or waterfall chart's
+axes: type a horizontal title (under the categories) or a vertical one (beside
+the values) in the chart's settings, up to 60 characters each. They are saved
+with the chart and drawn in an Excel file's chart and a copied picture.
+
 An **area** chart is a line chart with the space under each line filled, so
 its axis starts at zero. It takes the same values, target line and axis
 bounds as a line chart. In an Excel file it is drawn as an area chart.
@@ -1312,8 +1339,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   part of Oct 2026)*), and a rise in a difference reads with its "+". With one
   row field, the latest period also names its highest and lowest rows by
   attainment (or the value the rows are ranked by): *Highest Region: West,
-  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. The
-  message also says what the file was filtered by (*Filtered: Region equals
+  Attainment 103.2%* and *Lowest Region: Southwest, Attainment 96.1%*. A pivot
+  of one row field cut by a Top N or value filter (the regions under target)
+  lists the rows it shows with their values, up to 25 (*The 2 rows the pivot
+  shows*). The message also says what the file was filtered by (*Filtered: Region equals
   West*), and that an Excel file has a chart sheet when it has one. A pack
   gives each pivot sheet's, named for its sheet. Addresses typed with a name
   (*Jo Smith <jo@example.com>*) keep the name on the message's To line. The file is attached (a file over 20 MB is named instead, as it stays in the

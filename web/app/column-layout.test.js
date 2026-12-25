@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	clampColumnWidth, columnMatchesQuery, columnPinnedOffsets, defaultLayout, layoutedColumns, moveColumn, normalizeLayout,
-	visibleColumnCount, withFrozen, withPinToggled, withVisibility,
+	hiddenRuns, visibleColumnCount, withFrozen, withoutRestriction, withPinToggled, withRestriction, withVisibility,
 } from "./column-layout.js";
 
 const layout = (overrides = {}) => ({ order: ["a", "b", "c", "d"], hidden: [], pinned: [], widths: {}, ...overrides });
@@ -165,4 +165,20 @@ test("the row-number gutter grows to fit the largest row number", async () => {
 	assert.equal(rowNumberWidth(3994001), 92);
 	assert.ok(rowNumberWidth(1_000_000_000) > rowNumberWidth(3994001));
 	assert.equal(rowNumberWidth(undefined), 52);
+});
+
+test("a restricted column is hidden, stays hidden, and is not offered to be shown", () => {
+	const restricted = { ...layout({ pinned: ["c"] }), ...withRestriction(layout({ pinned: ["c"] }), "c") };
+	assert.deepEqual([restricted.hidden, restricted.pinned, restricted.restricted], [["c"], [], ["c"]], "restricting hides and unpins it");
+	assert.deepEqual(withVisibility(restricted, "c", true).hidden, ["c"], "showing it does nothing");
+	assert.deepEqual(hiddenRuns(restricted, ["a", "b", "d"]).before.size, 0, "no marker offers it");
+	assert.deepEqual(normalizeLayout({ ...restricted, hidden: [] }, keys, 12).hidden, ["c"], "a layout from before the restriction (undo) keeps it hidden");
+	assert.deepEqual(normalizeLayout(restricted, keys, 12).restricted, ["c"]);
+	assert.equal(normalizeLayout(layout(), keys, 12).restricted, undefined, "a layout with none has no list");
+	assert.deepEqual(normalizeLayout({ ...layout({ hidden: ["a", "b", "c", "d"] }), restricted: ["d"] }, keys, 12).hidden, ["a", "b", "d"], "the column left showing is not the restricted one");
+	const lifted = { ...restricted, ...withoutRestriction(restricted, "c") };
+	assert.deepEqual([lifted.hidden, lifted.restricted], [["c"], []], "lifting leaves it hidden");
+	assert.deepEqual(withVisibility(lifted, "c", true).hidden, [], "then it can be shown");
+	assert.equal(withRestriction(layout({ hidden: ["a", "b", "c"] }), "d"), null, "the last column showing cannot be restricted");
+	assert.deepEqual(withRestriction(layout({ hidden: ["b"] }), "b").restricted, ["b"], "a hidden column can be restricted");
 });

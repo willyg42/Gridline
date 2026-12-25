@@ -123,6 +123,9 @@ export async function run(page, baseUrl) {
 		await page.until(`${at} === 'F5'`, "over the blank to the next filled cell");
 		// Past the loaded rows, Snowflake is asked where the run ends; no row count is needed first.
 		const edgeRequests = "performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/data-edge')).length";
+		// The browser keeps 250 resource timings and then drops new ones, so
+		// the count starts from an empty list.
+		await page.eval("performance.clearResourceTimings(); true");
 		const asked = await page.eval(edgeRequests);
 		await page.press("ArrowDown", { ctrl: true });
 		await page.until(`${at} === 'F1248395172'`, "on past the loaded rows to the last row of the table", 20000);

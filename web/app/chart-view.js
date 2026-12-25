@@ -336,7 +336,8 @@ export function cartesianScale(size, data) {
 	// Values on the secondary axis are measured at the right on a scale of their own.
 	const onRight = data.config.type === "stacked_bar" ? [] : data.series.filter((series) => series.secondary);
 	const rightValues = onRight.flatMap((series) => series.values).filter((value) => value !== null);
-	const plot = { left: 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: 42 };
+	// An axis title takes a line of its own beside its axis.
+	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? 14 + 18 * legendRows(data, width) : 14, right: rightValues.length ? 52 : 12, bottom: data.config.xTitle ? 58 : 42 };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
@@ -357,9 +358,20 @@ export function cartesianScale(size, data) {
 	const yFor = (value) => plot.top + (maximum - Math.min(maximum, Math.max(minimum, value))) / span * plotHeight;
 	return {
 		width, height, plot, plotWidth, plotHeight, minimum, maximum, span, yFor, baseline: yFor(Math.min(maximum, Math.max(minimum, 0))), ticks: axis.ticks,
+		axisTitles: axisTitlePlaces(data.config, width, height, plot, plotWidth, plotHeight),
 		categoryWidth: plotWidth / Math.max(1, data.categories.length),
 		secondary: rightValues.length ? secondaryScale(rightValues, onRight, data, plot, plotHeight) : null,
 	};
+}
+
+// axisTitlePlaces is where a chart's axis titles go: the horizontal one
+// centred under the category labels, the vertical one turned up beside the
+// value labels. Empty when the chart has neither.
+export function axisTitlePlaces(config, width, height, plot, plotWidth, plotHeight) {
+	const places = [];
+	if (config.xTitle) places.push({ text: config.xTitle, x: plot.left + plotWidth / 2, y: height - 6, rotate: 0 });
+	if (config.yTitle) places.push({ text: config.yTitle, x: 12, y: plot.top + plotHeight / 2, rotate: -90 });
+	return places;
 }
 
 // boundedAxis is an automatic axis with the minimum or maximum set by hand put
