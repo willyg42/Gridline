@@ -1,6 +1,7 @@
 // The Filter panel (add or edit a condition), the chips that show active
 // filters, and the value suggestions loaded from the full dataset. The rules are
 // in filter-model.js; this file reads and writes the live state and the DOM.
+import { valueListCache, valueListKey } from "./value-list-cache.js";
 import { api } from "./globals.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
@@ -104,6 +105,8 @@ export function openFilterPanel(columnKey = "", filterIndex = -1) {
 	}
 	elements.applyFilter.textContent = editing ? "Update filter" : "Apply filter";
 	elements.cancelFilterEdit.hidden = !editing;
+	// Loaded now, so the load queued while the panel was set up is not run too.
+	clearTimeout(state.distinctValueTimer);
 	loadDistinctFilterValues();
 	elements.filterValue.focus();
 }
@@ -315,26 +318,41 @@ async function loadDistinctFilterValues() {
 		elements.filterValueStatus.textContent = "Type a number of rows";
 		return;
 	}
+	const asked = JSON.stringify([elements.filterColumn.value, elements.filterValue.value.trim(), picking(), state.filters, state.editingFilterIndex, state.search, activeConnectedTable()?.asOf || ""]);
+	// The same values already on their way are not asked for again.
+	if (state.distinctValueController && state.distinctValueAsked === asked) return;
 	state.distinctValueController?.abort();
 	const controller = new AbortController();
 	state.distinctValueController = controller;
-	elements.filterValueStatus.textContent = "Loading values from Snowflake…";
+	state.distinctValueAsked = asked;
 	try {
 		const filters = state.filters.filter((_, index) => index !== state.editingFilterIndex);
 		const columnKey = elements.filterColumn.value;
 		const search = elements.filterValue.value.trim();
-		const result = await api("/api/v1/distinct-values", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({
-				source: state.source, column: columnKey, search, filters, limit: picking() ? 100 : 50,
-				// The rows the grid shows: its search narrows the values offered too.
-				rowSearch: state.search || undefined, rowSearchColumns: state.search && state.searchColumns?.length ? state.searchColumns : undefined,
-				calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
-			}),
-			signal: controller.signal,
-			fallbackMessage: "Could not load values",
-		});
+		const request = {
+			source: state.source, column: columnKey, search, filters, limit: picking() ? 100 : 50,
+			// The rows the grid shows: its search narrows the values offered too.
+			rowSearch: state.search || undefined, rowSearchColumns: state.search && state.searchColumns?.length ? state.searchColumns : undefined,
+			calculatedColumns: calculatedColumnSpecs(state.calculatedColumns, state.worksheets),
+		};
+		// The values read before serve again: a sort, a menu opened again or a
+		// longer search within a complete list runs no query.
+		// The connection and pinned time travel beside the request, and the
+		// values depend on them as well.
+		const table = activeConnectedTable();
+		const key = valueListKey({ ...request, connection: table?.connection || "", asOf: table?.asOf || "" });
+		let result = valueListCache.find(key, search, request.limit);
+		if (!result) {
+			elements.filterValueStatus.textContent = "Loading values from Snowflake…";
+			result = await api("/api/v1/distinct-values", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify(request),
+				signal: controller.signal,
+				fallbackMessage: "Could not load values",
+			});
+			if (!controller.signal.aborted) valueListCache.remember(key, search, request.limit, result);
+		}
 		if (controller.signal.aborted) return;
 		if (picking()) {
 			renderValueList(result.values || [], chosenColumn()?.type, search);
@@ -364,6 +382,8 @@ export function registerFilterEvents() {
 	});
 	elements.closeFilter.addEventListener("click", closeFilterPanel);
 	registerValueListEvents();
+	// Refresh reads the table again, so its values are read again too.
+	elements.refresh?.addEventListener("click", () => valueListCache.clear());
 	for (const [button, direction] of [[elements.sortAscending, "asc"], [elements.sortDescending, "desc"]]) {
 		button.addEventListener("click", (event) => sortChosenColumn(direction, event.shiftKey));
 	}
