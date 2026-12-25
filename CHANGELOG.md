@@ -368,6 +368,9 @@ tags.
   become spaces and zero-width characters are dropped, so the email's
   subject, the Scheduled exports dialog, the file and Provenance all read
   as typed. The email's lowest region reads by its short "% of …" name.
+- A scheduled email's headings are no longer cut at 80 characters; only the
+  names from the data within them are ("… (only part of Q4 2025 and Q4
+  2026)" reads whole again).
 - Names from the warehouse or a workbook (a region, a value, a sheet) are
   one plain line in a scheduled email: line breaks, other control
   characters and direction overrides become spaces, and a long one is cut

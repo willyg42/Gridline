@@ -605,3 +605,10 @@ func TestASortedChartRanksByEachRowsTotal(t *testing.T) {
 		t.Errorf("by the row totals, as on screen, blanks last: %v", got)
 	}
 }
+
+func TestALongHeadingIsNotCutShort(t *testing.T) {
+	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Periods: "Q4 2025 – Q4 2026", Partial: []string{"Q4 2025", "Q4 2026"}}
+	if got := headlineText(laid, "Quarterly attainment"); !strings.Contains(got, "\nQuarterly attainment · Grand total, Q4 2025 – Q4 2026 (only part of Q4 2025 and Q4 2026)\n") {
+		t.Errorf("the whole heading, past 80 characters: %q", got)
+	}
+}

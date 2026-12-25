@@ -121,7 +121,9 @@ func headlineText(laid *model.SliceExportStream, sheet string) string {
 		if sheet != "" {
 			title = mailLine(sheet) + " · " + title
 		}
-		text.WriteString("\n" + mailLine(title) + "\n")
+		// The heading is built here around names already cut to length; only
+		// its line breaks and the like are taken out, so it is never cut short.
+		text.WriteString("\n" + model.PlainName(title) + "\n")
 		for _, item := range items {
 			fmt.Fprintf(&text, "  %s: %s\n", mailLine(headlineName(item.Column)), headlineValue(item))
 		}
