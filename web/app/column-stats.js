@@ -14,6 +14,7 @@ import { closeOtherPanels, registerPanel } from "./panels.js";
 import { formatStatisticValue, statisticsBars, statisticsColumn, statisticsDefinition, statisticsSummary, wholeTableDefinition } from "./column-stats-model.js";
 import { controlComparison } from "./control-total.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
+import { overlayKeysOfColumn } from "./calculated-column-model.js";
 
 let controller = null;
 // { key, source, column, status: "loading" | "ready" | "failed", result, error }
@@ -217,7 +218,10 @@ export function renderColumnStatsPanel() {
 	}
 	const { result } = shown;
 	const scope = state.search || state.filters.length ? "Rows matching the search and filters" : "All rows";
-	elements.columnStatsStatus.textContent = `${scope} · ${number.format(result.elapsedMs)} ms in Snowflake`;
+	// Snowflake works these out from the table's values, without what was typed over them.
+	const typed = overlayKeysOfColumn(state.values || {}, target.key).length + overlayKeysOfColumn(state.formulas || {}, target.key).length;
+	const without = typed ? ` · Snowflake values: ${number.format(typed)} typed ${typed === 1 ? "value" : "values"} on this sheet not included` : "";
+	elements.columnStatsStatus.textContent = `${scope} · ${number.format(result.elapsedMs)} ms in Snowflake${without}`;
 	elements.columnStatsSummary.append(...statisticsSummary(result, target).map(summaryRow));
 	renderControlTotal(result, target);
 	const chart = statisticsBars(result, target);

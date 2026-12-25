@@ -108,7 +108,7 @@ func significant(value float64, digits int) float64 {
 }
 
 // errSmallTable is the answer from a demo read that only the large table has.
-var errSmallTable = errors.New("this is not available on the Sales targets demo table")
+var errSmallTable = errors.New("This is not available on the Sales targets demo table")
 
 // fixedQuery is a page of a small table: every matching row, sorted, from the
 // cursor's position. With a handful of rows it is exact, unlike the large

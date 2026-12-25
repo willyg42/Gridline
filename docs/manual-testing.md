@@ -1263,3 +1263,21 @@ the owner and should be run on every release.
   Ctrl+Z has nothing to undo. Focus the formula bar and press Enter: A2 is
   active and nothing was edited. Type in the bar and press Tab: the value is
   entered and the next cell to the right is active.
+## Donut centre
+
+- Pivot Restaurant by Sum of Net sales, keep the top 10, and add a Donut
+  chart: the centre shows the ten slices' total (about $43.9B on the demo,
+  not $36.8T), and its tooltip reads "Total of the slices shown: … · Grand
+  total of every row: …".
+## Sales targets export (demo)
+
+- Open DEMO.PUBLIC.SALES_TARGETS, hide Target transactions, filter Region =
+  West, and schedule it as CSV; Run now. The run is Written with 13 rows,
+  and the file has the region and target_sales columns only, every row West.
+## Totals and typed values
+
+- Type 99999 over the first Net sales cell, select the Net sales column and
+  choose Total all rows (Continue): the status bar reads "All … rows ·
+  Snowflake values: 1 typed value on this sheet not included · …", and the
+  column statistics status ends with the same note. Clear the typed value:
+  the note goes.
