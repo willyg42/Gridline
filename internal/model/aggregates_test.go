@@ -169,3 +169,11 @@ func TestOnlyARankingMayReadMoreGroupsThanAPivotShows(t *testing.T) {
 		t.Fatal("a ranking is bounded too")
 	}
 }
+
+func TestARatioOfMoneyPerUnitIsMoney(t *testing.T) {
+	for _, c := range [][3]string{{"currency", "number", "currency"}, {"currency", "currency", "number"}, {"number", "number", "number"}, {"number", "currency", "number"}, {"currency", "percent", "currency"}} {
+		if got := RatioType(c[0], c[1]); got != c[2] {
+			t.Errorf("RatioType(%s, %s) = %s, want %s", c[0], c[1], got, c[2])
+		}
+	}
+}

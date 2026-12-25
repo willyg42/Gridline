@@ -7,6 +7,8 @@ tags.
 
 ### Added
 
+- Go to (Ctrl+G) and the Name box take a column's name: *Net sales* goes
+  to that column in the current row.
 - Help: the ? button (and **New here? Start here** on the welcome screen)
   opens **Start here**, short steps for the first things people ask (look
   at data, sort and filter, total by month, make a chart, send a report
@@ -384,6 +386,25 @@ tags.
   crediting every row to the first sheet's table. One row reads "1 row" in the
   email and Query history, and a pivot with no whole year says "all years
   (…, so no year is whole) cover part of their period".
+- A pivot ratio of money per unit, such as *Net sales per Transactions*,
+  shows as money ($14.57) in the grid, its email and its Excel file, rather
+  than as a bare 14.596461. Money over money stays a plain number.
+- Typing *Columns* in the command palette and pressing Enter opens Columns,
+  the toolbar's button of that name, instead of unfreezing columns.
+- The demo table sorts as a whole, as the warehouse does: sorting Net sales
+  largest first starts at the table's largest sale, not the largest among the
+  first rows read. A row search for a restaurant such as *R2029* counts the
+  same rows it shows, because only text that can be part of an order ID is
+  searched in order IDs.
+- Send test email, Save in Email settings, Schedule, and the buttons in the
+  scheduled exports list keep the keyboard focus while they work, instead of
+  dropping it to the top of the page. Save in Email settings now closes the
+  dialog, as a settings dialog does, and the scheduled exports say the
+  settings were saved.
+- Sorting a pivot by clicking a value's header, or sorting its labels, keeps
+  a Top N or value filter such as *Var % less than -2%*. The header clicks
+  switch between largest and smallest first instead of clearing the filter,
+  so a scheduled exceptions report can no longer quietly send every row.
 - Two runs of a schedule in the same minute (its 07:00 run and a Run now)
   each keep their file: the second is named *… 0700 (2).xlsx* instead of
   replacing the first, which left one file for two emails and two runs.

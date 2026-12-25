@@ -10,7 +10,7 @@ import { number } from "./format.js";
 import { pivotRowPlan } from "./pivot-rows.js";
 import { followNote } from "./pivot-follow.js";
 import { activeConnectedTable } from "./workbook-access.js";
-import { activeColumnSort, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
+import { activeColumnSort, keepsRows, measureFormat, measureLabel, measureName, nextHeaderRule, nextLabelSort, pivotBannerText, pivotLayout, pivotRowHeading, percentDecimals, showAsLabel, varianceChoice } from "./pivot-draft.js";
 import { describeGrid, labelGridRoles } from "./grid-a11y.js";
 import { renderPivotSelection } from "./pivot-selection.js";
 import { isPivotNoteKey, noteMeta, noteOverdue, noteStatus, noteText, pivotNoteKey } from "./cell-notes-model.js";
@@ -61,8 +61,10 @@ export function sortPivotRowsBy(measureIndex, direction, column = null) {
 // sortPivotLabelsTo puts the rows in order of their labels, A to Z ("asc") or Z to A.
 export function sortPivotLabelsTo(direction) {
 	const { labelSort, columnSort, ...rest } = state.pivot;
-	const hadRule = Boolean(state.pivot.rowRule);
-	state.pivot = { ...rest, rowRule: null, labelSort: direction };
+	// A Top N or value filter stays: the rows it keeps are put in label order.
+	const kept = keepsRows(state.pivot.rowRule);
+	const hadRule = Boolean(state.pivot.rowRule) && !kept;
+	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, labelSort: direction };
 	actions.persistWorkbook();
 	if (hadRule) {
 		state.pivotResult = null;
@@ -72,12 +74,13 @@ export function sortPivotLabelsTo(direction) {
 
 // sortPivotLabels cycles the row heading's sort (ascending, descending, off).
 // It orders the rows already returned; a ranking is dropped, since the two
-// orders cannot both apply.
+// orders cannot both apply, but a Top N or value filter keeps its rows.
 export function sortPivotLabels() {
 	const next = nextLabelSort(state.pivot.labelSort);
 	const { labelSort, columnSort, ...rest } = state.pivot;
-	const hadRule = Boolean(state.pivot.rowRule);
-	state.pivot = { ...rest, rowRule: null, ...(next ? { labelSort: next } : {}) };
+	const kept = keepsRows(state.pivot.rowRule);
+	const hadRule = Boolean(state.pivot.rowRule) && !kept;
+	state.pivot = { ...rest, rowRule: kept ? state.pivot.rowRule : null, ...(next ? { labelSort: next } : {}) };
 	actions.persistWorkbook();
 	if (hadRule) {
 		state.pivotResult = null;

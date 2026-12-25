@@ -80,6 +80,9 @@ func (Provider) Query(ctx context.Context, spec model.QuerySpec) (model.QueryPag
 	if err != nil {
 		return model.QueryPage{}, err
 	}
+	if t.sortsAsAWhole(spec) {
+		return t.sortedQuery(spec, start, selectedColumns), nil
+	}
 	if start >= RowCount {
 		start = max(0, RowCount-int64(spec.Limit))
 	}
@@ -160,7 +163,16 @@ func (provider Provider) QueryAt(ctx context.Context, spec model.QuerySpec, offs
 		page.CurrentCursor = spec.Cursor
 		return page, nil
 	}
-	if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
+	if spec.Sort == "" {
+		spec.Sort = "order_id"
+	}
+	if t.sortsAsAWhole(spec) {
+		// Row N of a view sorted as a whole is position N of its order.
+		if rows := t.sortedCycle(spec).rows; offset >= rows {
+			offset = max(int64(0), rows-int64(spec.Limit))
+		}
+		position = offset
+	} else if filtered := spec.Search != "" || len(spec.Filters) > 0; filtered && !t.dependsOnOrderID(spec.Search, spec.SearchColumns, spec.Filters) {
 		// Row N of a filtered view is the Nth matching row of the table.
 		matches := t.matchingRowsInCycle(spec.Search, spec.SearchColumns, spec.Filters)
 		if offset >= matches.rows {

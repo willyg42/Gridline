@@ -1,6 +1,6 @@
 // Moving around the result: the Go to dialog and cell references, back and
 // forward through earlier locations, and jumping a page up or down.
-import { parseGoToReference } from "./globals.js";
+import { columnIndexToLetters, columnNamed, parseGoToReference } from "./globals.js";
 import { setUnavailable } from "./availability.js";
 import { elements } from "./elements.js";
 import { state, virtualRowHeight, virtualHeaderHeight, rollingPageLimit } from "./state.js";
@@ -50,9 +50,22 @@ export function cancelJump() {
 	jumpController?.abort();
 }
 
+// parseOrNamedColumn reads a Go to destination: a row, cell or range, or
+// else a column's heading, which goes to that column in the current row.
+function parseOrNamedColumn(rawReference) {
+	try {
+		return parseGoToReference(rawReference);
+	} catch (error) {
+		const column = columnNamed(rawReference, (state.page?.columns || []).map((each) => each.label || each.key));
+		if (column < 0) throw new Error(`${error.message}, or a column's name such as ${state.page?.columns?.[0]?.label || "Region"}`);
+		const row = state.pageRowNumbers[state.selection.focusRow] || 1;
+		return parseGoToReference(`${columnIndexToLetters(column)}${row}`);
+	}
+}
+
 export async function goToReference(rawReference, options = {}) {
 	if (!state.page || !state.source) return false;
-	const destination = parseGoToReference(rawReference);
+	const destination = parseOrNamedColumn(rawReference);
 	const fallbackColumn = clampColumn(state.selection.focusColumn);
 	const startColumn = destination.startColumn ?? fallbackColumn;
 	const endColumn = destination.endColumn ?? fallbackColumn;

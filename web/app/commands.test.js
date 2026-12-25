@@ -55,3 +55,8 @@ test("shortcuts show with the platform's key names, and the palette key is Ctrl 
 	assert.equal(isPaletteKey({ ctrlKey: true, key: "p" }), false, "Ctrl+P stays the browser's print");
 	assert.equal(isPaletteKey({ ctrlKey: true, shiftKey: true, altKey: true, key: "P" }), false);
 });
+
+test("typing a toolbar button's name finds that button's command first", () => {
+	assert.equal(rankCommands("columns")[0].id, "columns");
+	assert.equal(rankCommands("Columns")[0].id, "columns");
+});
