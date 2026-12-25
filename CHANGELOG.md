@@ -7,6 +7,10 @@ tags.
 
 ### Added
 
+- **Point mode for formulas.** While a formula is typed, after `=`, an
+  operator, `(` or a comma, the arrow keys pick a cell and write its reference
+  (`=SUM(` then ↑ gives `=SUM(B5`); Shift with an arrow stretches it to a range.
+  The cells are outlined and a screen reader hears "Pointing at B2:B5".
 - **Restrict column…** in a column heading's menu hides a sensitive column and keeps it out of pivot fields and values, filters, search, formula suggestions and exports until it is lifted from the Columns panel. Calculated columns built from it say so. It is a workbook setting, not access control.
 - Choosing an automatic refresh interval says how many queries an hour it runs and about what they cost, from the last run.
 - An **Area** chart type: a line chart with the space under each line filled, from zero, on screen and in Excel files.

@@ -395,6 +395,14 @@ table, including rows not loaded yet, such as Accounting for a calculated
 column. A cell's own format still wins for what it sets; clearing formatting on
 the whole column removes the column's format and its cells' formats.
 
+**Point at cells for a formula.** While you type a formula, where a reference can
+go (after `=`, an operator such as `+`, an opening bracket or a comma), the arrow
+keys pick a cell from the one you are editing and write its reference in:
+`=SUM(` then ↑ writes `=SUM(B5`, and each further arrow moves it. Shift with an
+arrow stretches it to a range (`=SUM(B2:B5`). The picked cells are outlined, and a
+screen reader hears "Pointing at B2:B5". Typing anything else ends pointing, so the
+arrows move the caret again.
+
 Other spreadsheet shortcuts: **F4** in the formula bar cycles the cell reference at
 the caret through `A1`, `$A$1`, `A$1` and `$A1`. **Alt+=** puts a sum of the
 numbers directly above the selected cell in it (or, with none above, those to its
