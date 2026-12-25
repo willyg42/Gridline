@@ -1386,3 +1386,9 @@ the owner and should be run on every release.
 1. On the demo table, pivot by Business date grouped by Month with Sum of Net sales, and add a bar or line chart.
 2. The first and last months (Oct 2025 and Oct 2026) are named with an asterisk, drawn pale with a dashed outline, and the note under the chart says which days each covers.
 3. Hover a pale bar: its tooltip ends with the same note. Whole months are drawn as before.
+
+## Search leaves out a restricted column
+
+1. In the demo, search `29586.6`: rows whose Net sales is $29,586.60 come back.
+2. Clear the search, restrict Net sales, and search `29586.6` again: no rows. Searching `Central` still finds rows.
+3. Open the search scope list and choose Reset: the search still names its columns (not Net sales), and `29586.6` still finds nothing.

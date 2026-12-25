@@ -426,6 +426,7 @@ tags.
 
 ### Fixed
 
+- Search no longer matches a restricted column. Once a column is restricted, the search names the columns it covers (the first text columns, without the restricted ones) instead of leaving it to the table's own search, which may cover every column; this also holds for a sheet saved before, after Reset, and with every column unticked.
 - A calculated column's LOOKUP with a second, third or fourth key (a value and its key column for each) is no longer refused as an invalid formula in the browser. A demo error that names Snowflake, such as LOOKUP needing a Snowflake connection, is now shown as written instead of "Snowflake request failed". Just after `=LOOKUP(` or a comma, the formula help shows the arguments of the function being written, not the first suggestion.
 - On a pivot sheet the header's Query time counts only the queries that ran, as Query history does, instead of adding the earlier times of parts reused from the cache; its tooltip says how many ran and how many were reused.
 - The values a filter offers for a column are read once and reused: opening the menu again, sorting, or typing a longer search within a complete list runs no further warehouse query, and opening the filter no longer asks for the same values twice. Refresh reads them again.
