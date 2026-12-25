@@ -184,6 +184,10 @@ func TestAChartToDrawNamesAKnownTypeAndAWrittenValue(t *testing.T) {
 	if err := ValidatePivotExportOptions(&combo, 2); err != nil {
 		t.Errorf("bars of the first value, a line of the second and a target: %v", err)
 	}
+	also := PivotExportOptions{Chart: &PivotExportChart{Type: "line", Value: 0, Lines: []int{1}}}
+	if err := ValidatePivotExportOptions(&also, 2); err != nil {
+		t.Errorf("a line chart also plotting the second value: %v", err)
+	}
 	valid := PivotExportOptions{Chart: &PivotExportChart{Type: "line", Value: 1, Title: "  Sales  "}}
 	if err := ValidatePivotExportOptions(&valid, 2); err != nil || valid.Chart.Title != "Sales" {
 		t.Errorf("a line of the second value: %v %q", err, valid.Chart.Title)

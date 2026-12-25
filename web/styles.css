@@ -1488,6 +1488,7 @@ body.blank-sheet .views-menu { display: none; }
 .server-workbook-list .stacked { display: flex; flex-direction: column; gap: var(--space-half); }
 .server-workbook-list .detail { color: var(--blue-47); font-size: 12px; }
 .server-workbook-list .detail.schedule-problem { color: var(--red-40); font-weight: 600; }
+.run-history-facts .run-history-problem { color: var(--red-40); font-weight: 600; }
 .server-workbook-list button[aria-pressed="true"] { background: var(--grey-95-2); box-shadow: inset 3px 0 0 var(--selection-edge); }
 .server-workbook-list button:is(:disabled, [aria-disabled="true"]):not(.row-action) { background: transparent; cursor: default; }
 .server-trash-toggle { margin-right: auto; }

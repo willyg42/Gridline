@@ -60,16 +60,33 @@ export function emailToText(schedule) {
 	return to.length <= 3 ? `Emails ${to.join(", ")}` : `Emails ${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
 }
 
-// parseRecipients splits typed addresses on commas, semicolons, spaces or new
-// lines, as a mail program takes them; the server checks each one.
+// parseRecipients splits typed addresses on commas, semicolons or new lines,
+// as a mail program takes them. A space does not separate them, so a typo
+// such as "dm south@example.com" stays one entry and is named whole.
 export function parseRecipients(text) {
-	return [...new Set(String(text || "").split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean))];
+	return [...new Set(String(text || "").split(/[,;\r\n]+/).map((part) => part.trim()).filter(Boolean))];
+}
+
+const localSymbols = "!#$%&'*+/=?^_`{|}~-";
+const dotAtom = (text, symbols) => text.split(".").every((part) => part !== "" && [...part].every((character) => /[A-Za-z0-9]/.test(character) || symbols.includes(character)));
+
+// isAddress checks an address as the server does: "Name <address>" or an
+// address alone, whose local part is letters, digits and the symbols an
+// address may hold, and whose host is labels of letters, digits and hyphens.
+export function isAddress(entry) {
+	const named = /^[^<>]*<([^<>]+)>$/.exec(entry);
+	const address = named ? named[1].trim() : entry;
+	const at = address.lastIndexOf("@");
+	if (at <= 0 || at === address.length - 1 || address.length > 254) return false;
+	const local = address.slice(0, at);
+	const labels = address.slice(at + 1).split(".");
+	return local.length <= 64 && dotAtom(local, localSymbols) && labels.every((label) => label.length <= 63 && !label.startsWith("-") && !label.endsWith("-") && dotAtom(label, "-"));
 }
 
 // addressesProblem is what is wrong with the typed addresses themselves,
 // naming every one that is not an address, so all can be fixed at once.
 export function addressesProblem(list) {
-	const bad = list.filter((address) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address));
+	const bad = list.filter((address) => !isAddress(address));
 	if (bad.length === 1) return `${bad[0]} is not an email address.`;
 	if (bad.length) return `${bad.slice(0, -1).join(", ")} and ${bad.at(-1)} are not email addresses.`;
 	if (list.length > 20) return `A schedule can email at most 20 people; this names ${list.length}.`;

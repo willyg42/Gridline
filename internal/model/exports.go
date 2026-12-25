@@ -67,6 +67,15 @@ type SliceExportStream struct {
 	// Headline is a laid-out pivot's grand total of each value, for the text
 	// of a message that carries the file.
 	Headline []ExportHeadline
+	// Period is the latest complete period of a pivot whose column field is
+	// a date period (Sep 2026) and each value's total for it, the number a
+	// reader looks at first; Partial names the periods the grand total
+	// holds only part of (Oct 2026).
+	Period         string
+	PeriodHeadline []ExportHeadline
+	Partial        []string
+	// Periods is the run of periods the grand total covers (Nov 2025 – Sep 2026).
+	Periods string
 }
 
 // ExportHeadline is one value's grand total: Column says how it reads.

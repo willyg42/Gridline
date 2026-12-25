@@ -331,6 +331,11 @@ test("months past the limit keep the latest, the ones a report discusses", () =>
 	const rows = buildChartData(byMonth, { type: "line", measureIndex: 0 }, { maxCategories: 3 });
 	assert.deepEqual(rows.categories.map((category) => category.path[0].value), ["2026-02-01", "2026-03-01", "2026-04-01"]);
 	assert.equal(rows.latestCategories, true);
+	// Months a pivot sorts by value are not in date order: the first are kept.
+	const sortedMonths = { ...byMonth, rows: [...byMonth.rows].reverse() };
+	const unordered = buildChartData(sortedMonths, { type: "line", measureIndex: 0 }, { maxCategories: 3 });
+	assert.deepEqual(unordered.categories.map((category) => category.path[0].value), ["2026-04-01", "2026-03-01", "2026-02-01"], "the pivot's first three");
+	assert.equal(unordered.latestCategories, undefined, "no latest end to keep");
 	// Regions past the limit keep the first, as before.
 	const regions = buildChartData(sampleMatrix(), { type: "bar", measureIndex: 0 }, { maxCategories: 1 });
 	assert.equal(regions.categories[0].label, "Central");

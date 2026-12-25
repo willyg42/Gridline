@@ -226,7 +226,11 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 	category := laid.Header[laid.Chart.Category].Header
 	text := fmt.Sprintf("%s chart of %s by %s", model.PivotExportChartTypes[chart.Type], laid.Header[laid.Chart.Series[0].Column].Header, category)
 	if laid.Chart.Grouped {
-		text += fmt.Sprintf(", a line for each %s (up to %d)", laid.Header[0].Header, maximumChartSeries)
+		if len(names) > 1 {
+			text = fmt.Sprintf("%s chart of %s by %s, a line of each for each %s (up to %d lines)", model.PivotExportChartTypes[chart.Type], strings.Join(names, " and "), category, laid.Header[0].Header, maximumChartSeries)
+		} else {
+			text += fmt.Sprintf(", a line for each %s (up to %d)", laid.Header[0].Header, maximumChartSeries)
+		}
 	} else if len(names) > 1 {
 		text = fmt.Sprintf("%s chart by %s, a series for each of %s", model.PivotExportChartTypes[chart.Type], category, strings.Join(names, ", "))
 	}
@@ -235,21 +239,25 @@ func chartNotes(ticket model.ExportTicket, stream model.ExportStream) [][2]strin
 		if len(lines) == 1 {
 			drawn = " as a line"
 		}
-		text += ", with " + strings.Join(lines, ", ") + drawn
+		if chart.Type == "line" {
+			text += ", also plotting " + strings.Join(lines, ", ")
+		} else {
+			text += ", with " + strings.Join(lines, ", ") + drawn
+		}
 	}
 	if laid.Chart.Target != nil {
 		text += ", and a dashed target line at " + targetText(*laid.Chart.Target, laid.Header[laid.Chart.Series[0].Column])
 	}
 	text += ", " + where + " the pivot, drawn from its cells"
 	if chart.Sorted && chart.Type != "line" {
-		text += "; its bars follow the sheet's order (largest first on screen)"
+		text += "; its bars run in the sheet's row order, not largest first as the chart on screen shows them"
 	}
 	notes := [][2]string{{"Chart", text}}
 	var left []string
 	if chart.Target != nil && laid.Chart.Target == nil {
 		left = append(left, "the target line, which a "+strings.ToLower(model.PivotExportChartTypes[chart.Type])+" chart in a file cannot draw")
 	}
-	if len(chart.Lines) > 0 && len(lines) == 0 {
+	if len(chart.Lines) > 0 && len(lines) == 0 && !laid.Chart.Grouped {
 		left = append(left, "the values drawn as lines, which are not written")
 	}
 	if len(left) > 0 {
@@ -324,7 +332,7 @@ func compactNumber(value float64) string {
 }
 
 // maximumChartSeries is how many series a chart in a file draws, as on screen.
-const maximumChartSeries = 12
+const maximumChartSeries = 8
 
 // layoutChart plans the chart a workbook draws beside the laid-out pivot:
 // the row labels against the plotted value's columns, one series for each
@@ -420,23 +428,35 @@ func groupedChart(ticket model.ExportTicket, header []model.ExportColumn, slots 
 	if chart.Type != "line" || len(ticket.Pivot.Columns) > 0 {
 		return nil
 	}
-	wanted := chart.Value
-	for index := 0; index < chart.Value && index < len(ticket.PivotOptions.Values); index++ {
-		if written := ticket.PivotOptions.Values[index]; written.Flag != nil && written.Kind != "" {
-			wanted++
-		}
-	}
-	for index, slot := range slots {
-		if slot.value == wanted && !slot.total {
-			plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true, Series: []model.ExportChartSeries{{Name: header[index].Header, Column: index}}}
-			if chart.Target != nil && chartDrawsTarget(chart.Type) {
-				target := *chart.Target
-				plan.Target = &target
+	// The chart's value, then each value also plotted: a line of each for
+	// every region, as on screen.
+	columnOf := func(value int) int {
+		column := value
+		for index := 0; index < value && index < len(ticket.PivotOptions.Values); index++ {
+			if written := ticket.PivotOptions.Values[index]; written.Flag != nil && written.Kind != "" {
+				column++
 			}
-			return plan
+		}
+		return column
+	}
+	plan := &model.ExportChart{Type: chart.Type, Title: chart.Title, Category: 1, Grouped: true}
+	for _, value := range append([]int{chart.Value}, chart.Lines...) {
+		wanted := columnOf(value)
+		for index, slot := range slots {
+			if slot.value == wanted && !slot.total {
+				plan.Series = append(plan.Series, model.ExportChartSeries{Name: header[index].Header, Column: index})
+			}
 		}
 	}
-	return nil
+	if len(plan.Series) == 0 {
+		return nil
+	}
+	plan.Series = plan.Series[:min(len(plan.Series), maximumChartSeries)]
+	if chart.Target != nil && chartDrawsTarget(chart.Type) {
+		target := *chart.Target
+		plan.Target = &target
+	}
+	return plan
 }
 
 // chartDrawsTarget says a file's chart of this type can draw a target line:
@@ -871,7 +891,27 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	if hasColumns {
 		grand = byRow[0][cellsKey{"", ""}]
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand)}
+	laid := &model.SliceExportStream{Header: header, Rows: rows, Chart: layoutChart(ticket, header, slots), Headline: headline(valueColumns, grand)}
+	if columnCount == 1 && strings.Contains(columnFields[0], "@") {
+		// Periods across: from first to last, the latest whole one, and those
+		// only partly in.
+		if len(columnTuples) > 0 {
+			laid.Periods = periodLabel(columnTuples[0][0], columnFields[0])
+			if last := periodLabel(columnTuples[len(columnTuples)-1][0], columnFields[0]); last != laid.Periods {
+				laid.Periods += " – " + last
+			}
+		}
+		for _, tuple := range columnTuples {
+			if partial(tuple[0], columnFields[0]) {
+				laid.Partial = append(laid.Partial, periodLabel(tuple[0], columnFields[0]))
+				continue
+			}
+			if totals := headline(valueColumns, byColumns[0][cellsKey{"", labelKey(tuple)}]); len(totals) > 0 {
+				laid.Period, laid.PeriodHeadline = periodLabel(tuple[0], columnFields[0]), totals
+			}
+		}
+	}
+	return laid
 }
 
 // labelColumn is the column of a row field's labels: a date field grouped by

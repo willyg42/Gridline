@@ -65,12 +65,8 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", schedule.Name, at.Format("15:04 on Monday 2 January 2006"))
 	fmt.Fprintf(&text, "%s: %s rows from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), scheduleSource(schedule), schedule.Connection)
-	if len(run.Headline) > 0 {
-		// The numbers a reader opens the file for, readable in the message.
-		text.WriteString("\nGrand total\n")
-		for _, item := range run.Headline {
-			fmt.Fprintf(&text, "  %s: %s\n", headlineName(item.Column), headlineValue(item))
-		}
+	for _, headline := range run.Headlines {
+		text.WriteString(headlineText(headline.laid, headline.sheet))
 	}
 	info, err := os.Stat(path)
 	switch {
@@ -102,6 +98,46 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		return "Not emailed: " + problem
 	}
 	return emailedText(schedule.EmailTo)
+}
+
+// sheetHeadline is a laid-out pivot a run wrote, and its sheet's name in a
+// pack (empty for a file of one sheet).
+type sheetHeadline struct {
+	sheet string
+	laid  *model.SliceExportStream
+}
+
+// headlineText is the numbers a reader opens the file for, readable in the
+// message: the latest whole period first, when the pivot runs across
+// periods, then the grand total, which says what partial periods it holds.
+// In a pack each block is named for its sheet.
+func headlineText(laid *model.SliceExportStream, sheet string) string {
+	if laid == nil || len(laid.Headline) == 0 {
+		return ""
+	}
+	var text strings.Builder
+	block := func(title string, items []model.ExportHeadline) {
+		if sheet != "" {
+			title = sheet + " · " + title
+		}
+		text.WriteString("\n" + title + "\n")
+		for _, item := range items {
+			fmt.Fprintf(&text, "  %s: %s\n", headlineName(item.Column), headlineValue(item))
+		}
+	}
+	if laid.Period != "" {
+		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
+	}
+	// Named for the periods it covers, so it is not taken for the table's.
+	title := "Grand total"
+	if laid.Periods != "" {
+		title += ", " + laid.Periods
+	}
+	if len(laid.Partial) > 0 {
+		title += " (only part of " + strings.Join(laid.Partial, " and ") + ")"
+	}
+	block(title, laid.Headline)
+	return text.String()
 }
 
 // headlineName is a value's name without the "Total · " its grand total

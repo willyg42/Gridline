@@ -730,3 +730,37 @@ func TestAPivotOfRegionThenMonthChartsALineForEachRegion(t *testing.T) {
 		t.Errorf("Provenance names it: %v", notes)
 	}
 }
+
+func TestALineChartOfRegionThenMonthDrawsEachValueItPlots(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Month", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Sum of Target sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"East", "Jan", 1.0, 1.5}, {"East", "Feb", 2.0, 2.5}, {"West", "Jan", 5.0, 4.0}, {"West", "Feb", 6.0, 6.5}}}
+	regions := &pivotLines{columns: []model.ExportColumn{columns[0], columns[2], columns[3]}, lines: [][]any{{"East", 3.0, 4.0}, {"West", 11.0, 10.5}}}
+	grand := &pivotLines{columns: columns[2:], lines: [][]any{{14.0, 14.5}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "month"}}}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "line", Value: 0, Lines: []int{1}}
+	if err := model.ValidatePivotExportOptions(&ticket.PivotOptions, 2); err != nil {
+		t.Fatalf("a line chart may plot more values: %v", err)
+	}
+	laid := buildLayout(ticket, leaf, func(rows int, _ bool) *pivotLines { return [](*pivotLines){grand, regions, leaf}[rows] }, 2)
+	recorder := httptest.NewRecorder()
+	format := exportFormats["xlsx"]
+	format.Open = func(w io.Writer, columns []model.ExportColumn) (rowSink, error) {
+		return newXLSXSinkWithRecord(w, "Pivot", columns, nil, false)
+	}
+	if _, _, err := writeExport(context.Background(), recorder, laid, format, func() {}); err != nil {
+		t.Fatal(err)
+	}
+	chart := sheetsOf(t, recorder.Body.Bytes())["xl/charts/chart1.xml"]
+	for _, want := range []string{"<c:v>East · Sum of Net sales</c:v>", "<c:v>East · Sum of Target sales</c:v>", "<c:v>West · Sum of Target sales</c:v>", "$D$6:$D$7"} {
+		if !strings.Contains(chart, want) {
+			t.Errorf("a line of each value for each region: %s missing", want)
+		}
+	}
+	if n := strings.Count(chart, "<c:ser>"); n != 4 {
+		t.Errorf("four lines: %d", n)
+	}
+	notes := chartNotes(ticket, laid)
+	if len(notes) != 1 || !strings.Contains(notes[0][1], "Sum of Net sales and Sum of Target sales by Month, a line of each for each Region") {
+		t.Errorf("Provenance names both values, and leaves nothing out: %v", notes)
+	}
+}
