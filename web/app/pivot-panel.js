@@ -28,9 +28,10 @@ import { aggregateFunctions, timeRules, dateBuckets, fiscalBuckets, isFiscalBuck
 const warehouseFormulas = () => state.page?.supportsWarehouseFormulas === true;
 import {
 	decimalsFromInput, defaultMeasureLabel, draftFromPivot, draftProblem, fieldUsage, maximumPivotMeasures, measureFormat, measureForField, nextMeasure, measureLabel, withAddedMeasure, measureName, normalizeMeasure, valueLimitMessage, withMeasureName, pivotFields, pivotHint,
-	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, tickField, untickField, withoutMeasure,
+	appliedShape, draftIsApplied, restyledPivot, rankedField, toggleTopRows, topRowsActive, leafCap, maximumPivotFilters, pivotFiltersForRequest, pivotValueRequest, withPivotFilter, largeSourceRows, liveUpdateDelayMs, liveUpdateOn, pivotLayout, pivotMeasureFormats, placeField, shareTolerance, siblingTolerance, showAsOptions, shownMeasureLabel, withoutCarriedSort, varianceChoice, rowRuleForControls, rowRuleFromControls, shownAsPercentage, thresholdText, tickField, untickField, withoutMeasure,
 	fieldGrouping, regroupField, regroupPlace, summaryForNewField,
 } from "./pivot-draft.js";
+import { keepShownRows, rankedHere } from "./pivot-shown-rule.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { chartMeasuresAfter, moveMeasure, pivotFieldMenu } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
@@ -870,7 +871,9 @@ function renderPivotRowRule(draft) {
 	elements.pivotSortDirection.value = rule?.direction || "desc";
 	elements.pivotRankLimit.value = String(rule?.limit || 0);
 	elements.pivotValueOperator.value = rule?.operator || "";
-	elements.pivotValueThreshold.value = String(rule?.value || 0);
+	const ranked = rule ? draft.measures[rule.measureIndex] : null;
+	elements.pivotValueThreshold.value = thresholdText(rule, ranked);
+	elements.pivotValueThresholdLabel.textContent = shownAsPercentage(ranked) ? "Threshold (%)" : "Threshold";
 	setUnavailable(elements.pivotSortMeasure, draft.rows.length ? "" : "Add a row field to rank its rows");
 	if (rule) elements.pivotRankingDetails.open = true;
 	for (const control of [elements.pivotSortDirection, elements.pivotRankLimit, elements.pivotValueOperator, elements.pivotValueThreshold]) setUnavailable(control, rule ? "" : "Choose a value to rank by first");
@@ -886,7 +889,7 @@ function updatePivotRowRule() {
 		operator: elements.pivotValueOperator.value,
 		value: elements.pivotValueThreshold.value,
 		field: draft.rows.length > 1 ? elements.pivotRankField.value : draft.rowRule?.field || "",
-	}, draft.measures.length);
+	}, draft.measures.length, draft.measures);
 	// The panel ranks by the rows' totals, so a sort by one column ends here.
 	delete draft.columnSort;
 	draftChanged();
@@ -995,7 +998,10 @@ export async function loadPivot() {
 		const own = await pivotLeavingOutPartials(pivotRequest(), controller.signal);
 		// Values from a table the pivot is compared with join its cells by field
 		// values, over the same periods.
-		const result = await blendPivot(own.result, own.request, controller.signal);
+		const blended = await blendPivot(own.result, own.request, controller.signal);
+		// A Top N or value filter on a value as it is shown (a % difference from
+		// the target) keeps its rows here, once the other table's values are in.
+		const result = rankedHere(state.pivot, own.request.rowRule) ? keepShownRows(blended, state.pivot) : blended;
 		if (controller.signal.aborted || epoch !== state.requestEpoch) return;
 		state.pivotStatus = "";
 		state.pivotResult = result;

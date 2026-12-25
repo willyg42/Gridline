@@ -82,7 +82,7 @@ export function pivotExportDefinition(pivot, fileName, format = "csv", shown = n
 	const written = shown ? exportValueColumns(shown.measures, pivot.measures, columns, compare?.measures || [], { previousColumns }) : null;
 	const values = written?.values || [];
 	// The rows in the order they are shown: by value, or by labels.
-	const order = shown ? exportOrder(shown, written.positions) : null;
+	const order = shown ? exportOrder(shown, written.positions, values) : null;
 	const layout = shown ? exportLayout(pivotLayout(shown), order) : null;
 	const drawn = format === "xlsx" && written ? exportChart(chart, written.positions) : null;
 	const pivotOptions = { ...(shown?.wholePeriods ? { wholePeriods: true } : {}), ...(values.length ? { values } : {}), ...(compare ? { compare } : {}), ...(layout ? { layout } : {}), ...(drawn ? { chart: drawn } : {}) };

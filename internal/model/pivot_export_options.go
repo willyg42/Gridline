@@ -204,10 +204,30 @@ type PivotExportLayout struct {
 // PivotExportOrder sorts a pivot's rows by Value, an index into the value
 // columns written, "asc" or "desc". Column is the column's labels (Dec 2025),
 // as the pivot read them; with none the rows sort by their totals.
+//
+// Limit and Operator with Threshold keep only some rows by that value as
+// written, as the pivot's Top N and value filter do when they rank a value
+// shown as something other than its amount (a % difference from the target),
+// which the warehouse cannot rank: whole rows across the pivot, or with Field
+// the items of that row field within each item above it.
 type PivotExportOrder struct {
-	Value     int    `json:"value"`
-	Direction string `json:"direction"`
-	Column    []any  `json:"column,omitempty"`
+	Value     int     `json:"value"`
+	Direction string  `json:"direction"`
+	Column    []any   `json:"column,omitempty"`
+	Limit     int     `json:"limit,omitempty"`
+	Operator  string  `json:"operator,omitempty"`
+	Threshold float64 `json:"threshold,omitempty"`
+	Field     string  `json:"field,omitempty"`
+}
+
+// Keeps says whether the order keeps only some rows.
+func (order *PivotExportOrder) Keeps() bool {
+	return order != nil && (order.Limit > 0 || order.Operator != "")
+}
+
+// Passes says whether a row's value passes the order's value filter.
+func (order PivotExportOrder) Passes(value float64) bool {
+	return ruleKeeps(&PivotRowRule{Operator: order.Operator, Value: order.Threshold}, value)
 }
 
 // maximumOrderColumnLabels bounds the labels of the column a pivot sorts by.
@@ -265,6 +285,9 @@ func ValidatePivotExportOptions(options *PivotExportOptions, measures int) error
 		}
 		if len(order.Column) > maximumOrderColumnLabels {
 			return errors.New("rows sort under one column of the pivot")
+		}
+		if order.Limit < 0 || order.Limit > maximumPivotRankLimit || !knownRuleOperator(order.Operator) || math.IsNaN(order.Threshold) || math.IsInf(order.Threshold, 0) || utf8.RuneCountInString(order.Field) > 255 {
+			return errors.New("rows are kept by a top or bottom count, or a value filter, on a value written")
 		}
 		for _, label := range order.Column {
 			switch value := label.(type) {

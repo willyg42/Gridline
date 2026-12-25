@@ -9,7 +9,7 @@ import { number } from "./format.js";
 import { currentExportDefinition, exportLabel } from "./export.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { pivotActive, pivotRequest } from "./pivot-panel.js";
-import { exportValueColumns } from "./pivot-draft.js";
+import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
 import { dimensionLabel } from "./field-keys.js";
 import { addressesProblem, addSheetProblem, changedParts, changedText, definitionFingerprint, emailProblem, emailToText, packSheetName, packSheets, parseRecipients, pivotFileNote, pivotSheetName, recipientsProblem, uniqueSheetName, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText } from "./scheduled-exports-model.js";
@@ -383,9 +383,11 @@ function pivotNote() {
 	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
 	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
 	const previousColumns = elements.scheduleFormat?.value === "xlsx" && (state.pivot.columns || []).length > 0;
-	const { plain } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns });
+	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns });
 	const source = comparedSource(state.pivot);
-	return pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" });
+	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
+	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
+	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
 }
 
 function syncForm() {

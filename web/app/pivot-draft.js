@@ -6,7 +6,7 @@
 import { dimensionLabel, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput } from "./filter-model.js";
-import { aggregateKey as measureKeyOf } from "./globals.js";
+import { aggregateKey as measureKeyOf, timeKinds, varianceKinds } from "./globals.js";
 import { wholePeriodText } from "./partial-periods.js";
 
 export const maximumPivotRows = 4;
@@ -164,7 +164,11 @@ export function exportFlag(measure, kind) {
 // is sorted by (under the column it was sorted from, or in total), or by its
 // labels Z to A; null for labels A to Z. `positions` maps shown values to the
 // file's value columns.
-export function exportOrder(pivot, positions) {
+// A Top N or value filter on a value Snowflake cannot rank (one shown as
+// something other than its amount, or from a compared table) goes with the
+// order, so the file keeps the same rows, when the file writes that value as
+// it is shown (see keptInFile).
+export function exportOrder(pivot, positions, values = []) {
 	if (pivot?.labelSort) return pivot.labelSort === "desc" ? { labelOrder: "desc" } : null;
 	const rule = pivot?.rowRule;
 	const value = positions?.[rule?.measureIndex];
@@ -176,7 +180,28 @@ export function exportOrder(pivot, positions) {
 	} catch {
 		column = undefined;
 	}
-	return { order: { value, direction: rule.direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}) } };
+	const keep = keptInFile(pivot, positions, values) ? { ...(rule.limit > 0 ? { limit: rule.limit } : {}), ...(rule.operator ? { operator: rule.operator, threshold: Number(rule.value) || 0 } : {}), ...(rankedField(rule, pivot.rows || []) ? { field: rankedField(rule, pivot.rows || []) } : {}) } : {};
+	return { order: { value, direction: rule.direction === "asc" ? "asc" : "desc", ...(Array.isArray(column) ? { column } : {}), ...keep } };
+}
+
+// rankedInBrowser says the pivot's Top N or value filter is on a value
+// Snowflake cannot rank, so the browser keeps its rows (see requestRowRule).
+export function rankedInBrowser(pivot) {
+	const rule = pivot?.rowRule;
+	const measure = pivot?.measures?.[rule?.measureIndex];
+	if (!measure || !(rule.limit > 0 || rule.operator)) return false;
+	return Boolean(measure.from) || Boolean(measure.showAs && measure.showAs !== "normal");
+}
+
+// keptInFile says a file keeps the rows such a rule keeps: it writes the
+// ranked value as it is shown. One written as its values (a share of the
+// grand total) cannot be ranked there, and the file has every row.
+export function keptInFile(pivot, positions, values) {
+	if (!rankedInBrowser(pivot)) return false;
+	const at = positions?.[pivot.rowRule.measureIndex];
+	if (!Number.isInteger(at) || at < 0 || !values[at]) return false;
+	const measure = pivot.measures[pivot.rowRule.measureIndex];
+	return measure.showAs && measure.showAs !== "normal" ? Boolean(values[at].kind) : true;
 }
 
 // pivotLayout reads how the pivot is laid out: the total and subtotal switches
@@ -464,7 +489,23 @@ export function withoutMeasure(draft, index) {
 }
 
 // rowRuleFromControls reads the ranking controls: no rule unless a value is chosen.
-export function rowRuleFromControls(controls, measureCount) {
+// shownAsPercentage says a value is shown as a percentage: a share, or a %
+// difference. Its value filter is typed in percent (-2 for -2%).
+export function shownAsPercentage(measure) {
+	const kind = measure?.showAs;
+	if (!kind || kind === "normal") return false;
+	if (varianceKinds.includes(kind) || timeKinds.includes(kind)) return kind.startsWith("percent");
+	return true;
+}
+
+// thresholdText is the rule's value as its box shows it: in percent for a
+// value shown as a percentage, as stored otherwise.
+export function thresholdText(rule, measure) {
+	const value = Number(rule?.value) || 0;
+	return String(shownAsPercentage(measure) ? Number((value * 100).toPrecision(12)) : value);
+}
+
+export function rowRuleFromControls(controls, measureCount, measures = []) {
 	const measureIndex = Number(controls.measure);
 	if (!Number.isInteger(measureIndex) || measureIndex < 0 || measureIndex >= measureCount) return null;
 	return {
@@ -472,7 +513,7 @@ export function rowRuleFromControls(controls, measureCount) {
 		direction: controls.direction === "asc" ? "asc" : "desc",
 		limit: Number(controls.limit) || 0,
 		operator: controls.operator,
-		value: Number(controls.value) || 0,
+		value: (Number(controls.value) || 0) / (shownAsPercentage(measures[measureIndex]) ? 100 : 1),
 		...(controls.field ? { field: controls.field } : {}),
 	};
 }

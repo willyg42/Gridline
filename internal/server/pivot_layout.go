@@ -96,6 +96,81 @@ func plainPreviousColumns(values []model.PivotExportValue) ([]model.PivotExportV
 	return out, plain
 }
 
+// keepRows leaves out the rows a Top N or value filter does not keep, by
+// each row's total as written: whole rows across the pivot, or with a field
+// that field's items within each item above it. A group left with no rows
+// goes too.
+func keepRows(root *rowGroup, keep model.PivotExportOrder, rowFields []string, value func(*rowGroup) (float64, bool)) {
+	depth := len(rowFields)
+	if at := slices.Index(rowFields, keep.Field); keep.Field != "" && at >= 0 {
+		depth = at + 1
+	}
+	ranked := func(members []*rowGroup) map[*rowGroup]bool {
+		type scored struct {
+			group *rowGroup
+			value float64
+		}
+		var passing []scored
+		for _, member := range members {
+			if number, ok := value(member); ok && keep.Passes(number) {
+				passing = append(passing, scored{member, number})
+			}
+		}
+		sort.SliceStable(passing, func(i, j int) bool {
+			if keep.Direction == "asc" {
+				return passing[i].value < passing[j].value
+			}
+			return passing[i].value > passing[j].value
+		})
+		if keep.Limit > 0 && len(passing) > keep.Limit {
+			passing = passing[:keep.Limit]
+		}
+		out := map[*rowGroup]bool{}
+		for _, member := range passing {
+			out[member.group] = true
+		}
+		return out
+	}
+	var at func(group *rowGroup, visit func(*rowGroup))
+	at = func(group *rowGroup, visit func(*rowGroup)) {
+		if len(group.labels) == depth-1 {
+			visit(group)
+			return
+		}
+		for _, child := range group.children {
+			at(child, visit)
+		}
+	}
+	allowed := map[*rowGroup]bool{}
+	if keep.Field == "" {
+		// Whole rows rank across the pivot.
+		var members []*rowGroup
+		at(root, func(parent *rowGroup) { members = append(members, parent.children...) })
+		allowed = ranked(members)
+	} else {
+		at(root, func(parent *rowGroup) {
+			for member := range ranked(parent.children) {
+				allowed[member] = true
+			}
+		})
+	}
+	var prune func(group *rowGroup) bool
+	prune = func(group *rowGroup) bool {
+		if len(group.labels) == depth {
+			return allowed[group]
+		}
+		children := group.children[:0]
+		for _, child := range group.children {
+			if prune(child) {
+				children = append(children, child)
+			}
+		}
+		group.children = children
+		return len(children) > 0
+	}
+	prune(root)
+}
+
 // withFlagColumns moves a sort by a value to that value's column once the F/U
 // columns of the values before it are in the file.
 func withFlagColumns(order *model.PivotExportOrder, values []model.PivotExportValue) *model.PivotExportOrder {
@@ -819,6 +894,34 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		}
 	}
 	order(root)
+	if orderBy.Keeps() && rowCount > 0 {
+		// A Top N or value filter on a value as written keeps only some rows,
+		// and the cells of the rows it leaves out go too.
+		keepRows(root, *orderBy, rowFields, func(group *rowGroup) (float64, bool) {
+			saved := sortColumn
+			sortColumn = nil
+			defer func() { sortColumn = saved }()
+			return orderValue(group)
+		})
+		kept := map[string]bool{}
+		var walk func(group *rowGroup)
+		walk = func(group *rowGroup) {
+			if len(group.labels) == rowCount {
+				kept[labelKey(group.labels)] = true
+			}
+			for _, child := range group.children {
+				walk(child)
+			}
+		}
+		walk(root)
+		lines := make([][]any, 0, len(leaf.lines))
+		for _, line := range leaf.lines {
+			if kept[labelKey(line[:rowCount])] {
+				lines = append(lines, line)
+			}
+		}
+		leaf = &pivotLines{columns: leaf.columns, lines: lines}
+	}
 
 	// The header: the row fields, then a column for each value under each
 	// column, then the totals.
