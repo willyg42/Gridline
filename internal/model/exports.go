@@ -79,6 +79,8 @@ type SliceExportStream struct {
 	// Lowest is the row (region) with the lowest value in Period, of the
 	// value a reader ranks by (attainment), when the rows are one field.
 	Lowest *ExportLowest
+	// Highest is the row with the highest value there, of the same value.
+	Highest *ExportLowest
 }
 
 // ExportLowest is the row with the lowest value in the latest period: its

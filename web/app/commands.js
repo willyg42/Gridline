@@ -22,6 +22,7 @@ export const commands = [
 	{ id: "export-edits", name: "Export edits as CSV", group: "File", target: "#exportEditsButton", synonyms: ["download", "changes"] },
 	{ id: "export-record", name: "Save export record…", group: "File", target: "#exportRecordButton", synonyms: ["audit", "provenance"] },
 	{ id: "large-exports", name: "Exports…", group: "File", target: "#largeExportsButton", synonyms: ["download", "all rows", "prepared"] },
+	{ id: "scheduled-exports", name: "Scheduled exports…", group: "File", target: "#scheduledExportsButton", synonyms: ["schedule", "email", "send", "every day", "every week", "recurring", "report"] },
 	{ id: "pin-to-now", name: "Pin every table to now", group: "File", target: "#freezeWorkbookButton", synonyms: ["snapshot", "freeze", "as of"] },
 	{ id: "credit-alert", name: "Daily credit alert…", group: "File", target: "#dailyAlertButton", synonyms: ["cost", "budget", "warehouse"] },
 	{ id: "open-log-folder", name: "Open log folder", group: "File", target: "#openLogFolderButton", synonyms: ["logs", "diagnostics"] },
