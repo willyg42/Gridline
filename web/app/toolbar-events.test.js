@@ -137,6 +137,7 @@ test("the Go To dialog shows its error and stays open when the reference is reje
 	assert.equal(elements.goToDialog.closed, 0);
 	assert.equal(elements.goToInput.focused, 1);
 	assert.equal(elements.goToInput.selected, 1);
+	assert.equal(elements.goToInput.ariaInvalid, "true", "the field is marked wrong for assistive tools");
 });
 
 test("the Go To dialog closes after a reference is accepted", async () => {
@@ -146,6 +147,7 @@ test("the Go To dialog closes after a reference is accepted", async () => {
 	await events.onGoToSubmit({ preventDefault() {} });
 	assert.equal(elements.goToDialog.closed, 1, "with no page loaded the jump is a no-op that still closes");
 	assert.equal(classes.has("error"), false, "a previous error is cleared on submit");
+	assert.equal(elements.goToInput.ariaInvalid, "false", "and the field is no longer marked wrong");
 });
 
 test("renaming the connected table saves the trimmed name", () => {

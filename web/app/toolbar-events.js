@@ -68,12 +68,16 @@ export async function onReferenceKeydown(event) {
 export async function onGoToSubmit(event) {
 	event.preventDefault();
 	elements.goToHint.classList.remove("error");
+	elements.goToInput.ariaInvalid = "false";
 	try {
 		await goToReference(elements.goToInput.value);
 		elements.goToDialog.close();
 	} catch (error) {
 		elements.goToHint.textContent = error.message;
 		elements.goToHint.classList.add("error");
+		// The reference is marked wrong, and the hint it is described by
+		// says why, so a screen reader hears both on the field.
+		elements.goToInput.ariaInvalid = "true";
 		elements.goToInput.focus();
 		elements.goToInput.select();
 	}

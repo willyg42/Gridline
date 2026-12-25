@@ -372,6 +372,10 @@ tags.
 
 ### Fixed
 
+- Go to's reference field is described by its hint, and marked wrong when
+  the reference is, so a screen reader hears why ("Enter a row number,
+  cell, or range such as A250000:F250100") on the field; the hint is
+  announced as it changes.
 - A scheduled pivot's email names the highest row of the latest period as
   well as the lowest (a colleague asking for the best region found only
   the worst), and says when the attached Excel file has a chart sheet.
