@@ -14,6 +14,7 @@ import (
 	"net/mail"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -146,7 +147,7 @@ func TestMailSettingsMustBeSafeToUse(t *testing.T) {
 
 func TestRecipientsAreAddressesEachOnce(t *testing.T) {
 	got, err := cleanRecipients([]string{" ana@example.com ", "", "Ben <ben@example.com>", "ANA@example.com"})
-	if err != nil || strings.Join(got, ",") != "ana@example.com,ben@example.com" {
+	if err != nil || strings.Join(got, ",") != "ana@example.com,Ben <ben@example.com>" {
 		t.Errorf("addresses, each once: %v %v", got, err)
 	}
 	if _, err := cleanRecipients([]string{"not an address"}); err == nil || !strings.Contains(err.Error(), `"not an address"`) {
@@ -177,7 +178,7 @@ func TestAMessageCarriesItsFileAndNoInjectedHeaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parsed.Header.Get("Bcc") != "" || parsed.Header.Get("To") != "ana@example.com, ben@example.com" {
+	if parsed.Header.Get("Bcc") != "" || parsed.Header.Get("To") != "<ana@example.com>, <ben@example.com>" {
 		t.Errorf("headers: %v", parsed.Header)
 	}
 	if subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject")); err != nil || !strings.HasPrefix(subject, "Monday pack · Q4") {
@@ -375,5 +376,21 @@ func TestTLSToAPlainServerSaysTheEncryptionFailed(t *testing.T) {
 	}
 	if _, _, _, messages := server.received(); len(messages) != 0 {
 		t.Error("nothing is sent")
+	}
+}
+
+func TestARecipientKeepsAPlainDisplayNameForTheToLine(t *testing.T) {
+	got, err := cleanRecipients([]string{"Jo Smith <cro+pipe@example.com>", "jo smith <CRO+pipe@example.com>", "\"x, y\" <xy@example.com>", "ops@example.com", "Zoë Lee <zoe@example.com>"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"Jo Smith <cro+pipe@example.com>", "xy@example.com", "ops@example.com", "Zoë Lee <zoe@example.com>"}; !slices.Equal(got, want) {
+		t.Errorf("recipients %q, want %q", got, want)
+	}
+	if bare := bareAddresses(got); !slices.Equal(bare, []string{"cro+pipe@example.com", "xy@example.com", "ops@example.com", "zoe@example.com"}) {
+		t.Errorf("the envelope takes addresses alone: %q", bare)
+	}
+	if line := headerAddresses(got); !strings.HasPrefix(line, "\"Jo Smith\" <cro+pipe@example.com>, <xy@example.com>, <ops@example.com>, =?utf-8?") {
+		t.Errorf("To line: %s", line)
 	}
 }

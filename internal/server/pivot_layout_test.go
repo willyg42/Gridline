@@ -2,6 +2,7 @@ package server
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -434,5 +435,104 @@ func TestAPivotAcrossMonthsHeadlinesTheLatestMonthAndNamesItsRun(t *testing.T) {
 	laid.Partial = []string{"Oct 2026"}
 	if got := headlineText(laid, ""); !strings.Contains(got, "Grand total, Aug 2026 – Sep 2026 (only part of Oct 2026)") {
 		t.Errorf("a total with a partial month says so: %q", got)
+	}
+}
+
+func TestADifferenceInTheMessageReadsWithItsSign(t *testing.T) {
+	for _, check := range []struct {
+		item model.ExportHeadline
+		want string
+	}{
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "currency"}, Value: 305575672, Signed: true}, "+$305,575,672.00"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "currency"}, Value: -21777413227.2, Signed: true}, "-$21,777,413,227.20"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "number", Format: "0.0%"}, Value: 0.042, Signed: true}, "+4.2%"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "number", Format: "0.0%"}, Value: 0.0001, Signed: true}, "0.0%"},
+		{model.ExportHeadline{Column: model.ExportColumn{Type: "currency"}, Value: 12}, "$12.00"},
+	} {
+		if got := headlineValue(check.item); got != check.want {
+			t.Errorf("%+v: %s, want %s", check.item, got, check.want)
+		}
+	}
+	flag := &model.PivotExportFlag{}
+	got := differenceColumns([]model.PivotExportValue{{}, {Kind: "diffFromValue", Flag: flag}, {Kind: "percentOfValue"}, {Kind: "percentDiffFromValue"}})
+	if want := []bool{false, true, false, false, true}; !slices.Equal(got, want) {
+		t.Errorf("differences, past their F/U columns: %v, want %v", got, want)
+	}
+}
+
+func TestMonthsDownTheRowsHeadlineTheLatestMonthToo(t *testing.T) {
+	columns := []model.ExportColumn{{Header: "Month", Type: "date"}, {Header: "Sum of Net sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns, lines: [][]any{{"2026-09-01", 7.0}, {"2026-08-01", 5.0}}}
+	grand := &pivotLines{columns: columns[1:], lines: [][]any{{12.0}}}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"business_date@month"}}}
+	laid := buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		if depth == 1 {
+			return leaf
+		}
+		return grand
+	}, 1)
+	want := "\nSep 2026, the latest complete period\n  Sum of Net sales: $7.00\n\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n"
+	if got := headlineText(laid, ""); got != want {
+		t.Errorf("months down the rows, sorted any way:\n got %q\nwant %q", got, want)
+	}
+
+	// Nested in Region, a month has no total of its own: the run is named.
+	nested := []model.ExportColumn{{Header: "Region", Type: "text"}, columns[0], columns[1]}
+	leaf = &pivotLines{columns: nested, lines: [][]any{{"West", "2026-08-01", 5.0}, {"West", "2026-09-01", 7.0}}}
+	ticket = model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region", "business_date@month"}}}
+	regions := &pivotLines{columns: []model.ExportColumn{nested[0], nested[2]}, lines: [][]any{{"West", 12.0}}}
+	laid = buildLayout(ticket, leaf, func(depth int, columns bool) *pivotLines {
+		switch depth {
+		case 2:
+			return leaf
+		case 1:
+			return regions
+		}
+		return grand
+	}, 1)
+	if got := headlineText(laid, ""); got != "\nGrand total, Aug 2026 – Sep 2026\n  Sum of Net sales: $12.00\n" {
+		t.Errorf("Region then Month names the run alone: %q", got)
+	}
+}
+
+func TestAComboChartsLinesCoverTheSameLatestQuartersAsItsBars(t *testing.T) {
+	quarters := []string{"2025-Q4", "2026-Q1", "2026-Q2", "2026-Q3", "2026-Q4"}
+	columns := []model.ExportColumn{{Header: "Region", Type: "text"}, {Header: "Quarter", Type: "text"}, {Header: "Sum of Net sales", Type: "currency"}, {Header: "Sum of Target sales", Type: "currency"}}
+	leaf := &pivotLines{columns: columns}
+	for at, quarter := range quarters {
+		leaf.lines = append(leaf.lines, []any{"West", quarter, float64(at), float64(at) + 0.5})
+	}
+	ticket := model.ExportTicket{Pivot: &model.PivotSpec{Rows: []string{"region"}, Columns: []string{"business_date@quarter"}}}
+	ticket.PivotOptions.Chart = &model.PivotExportChart{Type: "bar", Value: 0, Lines: []int{1}}
+	laid := buildLayout(ticket, leaf, func(rows int, columns bool) *pivotLines {
+		if rows == 1 && columns {
+			return leaf
+		}
+		return nil
+	}, 2)
+	var bars, lines []string
+	for _, series := range laid.Chart.Series {
+		if series.Line {
+			lines = append(lines, laid.Header[series.Column].Above)
+		} else {
+			bars = append(bars, laid.Header[series.Column].Above)
+		}
+	}
+	if len(bars) != 4 || !slices.Equal(bars, lines) || strings.Contains(strings.Join(bars, ","), "2025") {
+		t.Errorf("bars and lines both the latest 4 quarters: bars %v, lines %v", bars, lines)
+	}
+}
+
+func TestAGroupedChartNamesTheRegionsItLeavesOut(t *testing.T) {
+	var rows [][]any
+	for _, region := range []string{"Southwest", "Southeast", "Northeast", "Midwest", "Central"} {
+		rows = append(rows, []any{region, "2026-08-01", 1.0, 2.0}, []any{region, "2026-09-01", 1.0, 2.0}, []any{totalCell{region}, totalCell{"Total"}, 2.0, 4.0})
+	}
+	laid := &model.SliceExportStream{Rows: rows, Chart: &model.ExportChart{Grouped: true, Category: 1, Series: []model.ExportChartSeries{{Column: 2}, {Column: 3}}}}
+	if got := joinedNames(groupedLeftOut(laid)); got != "Central" {
+		t.Errorf("past 4 regions of 2 lines each: %q", got)
+	}
+	if got := joinedNames([]string{"A", "B", "C"}); got != "A, B and C" {
+		t.Errorf("%q", got)
 	}
 }

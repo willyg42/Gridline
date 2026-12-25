@@ -353,6 +353,21 @@ tags.
 
 ### Fixed
 
+- A scheduled email's headline now covers months (or other periods) down
+  the rows too: the latest complete one first when it is the outer row
+  field, and the grand total names its run and any partial periods.
+- A rise in a difference value reads "+" in a scheduled email, as in the
+  pivot ("+$305,575,672.00", "+4.2%").
+- In an Excel file's combo chart across periods, the target lines cover the
+  same latest periods as the bars, not one period earlier.
+- A chart takes the pivot's rows in the order the pivot shows them, so a
+  pivot ranked by a shown value (such as attainment) keeps the same regions
+  on screen and in the file; Provenance names the regions a file's line
+  chart leaves out.
+- A scheduled email's To line keeps the display names typed with the
+  addresses ("Jo Smith <jo@example.com>").
+- Escape on the Save or Cancel button of a schedule's Email… edit ends the
+  edit, not the whole Scheduled exports dialog.
 - In an Excel file's combo chart across column labels, each bar is named for
   its label and value ("Midwest · Sum of Net sales"), as on screen, not the
   label alone.

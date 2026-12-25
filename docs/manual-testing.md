@@ -753,8 +753,12 @@ happen. Anything else is a finding.
   grand total row reads. A pivot of Region by Business date (month) gives
   "Sep 2026, the latest complete period" first and "Grand total, Oct 2025 –
   Oct 2026 (only part of …)"; a pack names each sheet's blocks
-  ("Attainment · Grand total …"). Typing `dm south@example.com` in **Email
-  to** names it whole as not an address. Change the
+  ("Attainment · Grand total …"). Business date (month) as rows with Region
+  across gives the same two blocks; Region then Month as rows names the run
+  alone. `Jo Smith <rvp@example.com>` arrives with "Jo Smith" on the To line.
+  Typing `dm south@example.com` in **Email to** names it whole as not an
+  address. In **Email…**, Tab to Save and press Escape: the edit ends and the
+  dialog stays open. Change the
   people with **Email…** (Enter saves, Escape cancels). Stop the mail server
   message with the file attached, and the row says "Emailed to …". Change the
   people with **Email…** (Enter saves, Escape cancels). Type `ana@example.com,

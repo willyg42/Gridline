@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -212,7 +213,7 @@ func (store *mailStore) deliver(ctx context.Context, to []string, message mailMe
 	}
 	ctx, cancel := context.WithTimeout(ctx, mailSendTimeout)
 	defer cancel()
-	return store.send(ctx, settings, password, to, body)
+	return store.send(ctx, settings, password, bareAddresses(to), body)
 }
 
 func validateMailSettings(settings *mailSettings) error {
@@ -263,6 +264,53 @@ func loopbackHost(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// namedAddress is a checked address with the display name it was typed with,
+// when that name is plain words (letters, digits, spaces, . ' -), as
+// "Jo Smith <jo@example.com>"; otherwise the address alone.
+func namedAddress(text, address string) string {
+	parsed, err := mail.ParseAddress(strings.TrimSpace(text))
+	if err != nil {
+		return address
+	}
+	name := strings.Join(strings.Fields(parsed.Name), " ")
+	if name == "" || len(name) > 64 {
+		return address
+	}
+	for _, r := range name {
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" .'-", r) {
+			return address
+		}
+	}
+	return name + " <" + address + ">"
+}
+
+// bareAddresses is each recipient's address alone, for the envelope.
+func bareAddresses(to []string) []string {
+	out := make([]string, 0, len(to))
+	for _, entry := range to {
+		if parsed, err := mail.ParseAddress(entry); err == nil {
+			out = append(out, parsed.Address)
+		} else {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+// headerAddresses is the To line: each recipient with its name, encoded as
+// a header needs.
+func headerAddresses(to []string) string {
+	out := make([]string, 0, len(to))
+	for _, entry := range to {
+		if parsed, err := mail.ParseAddress(entry); err == nil {
+			out = append(out, parsed.String())
+		} else {
+			out = append(out, entry)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // cleanAddress is one email address, without a display name, or an error.
@@ -318,7 +366,8 @@ func dotAtom(text, symbols string) bool {
 }
 
 // cleanRecipients checks a schedule's recipients: addresses, at most
-// maximumMailRecipients, each once.
+// maximumMailRecipients, each once. A recipient keeps a plain display name
+// ("Jo Smith <jo@example.com>") for the message's To line.
 func cleanRecipients(list []string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
@@ -332,7 +381,7 @@ func cleanRecipients(list []string) ([]string, error) {
 		}
 		if key := strings.ToLower(address); !seen[key] {
 			seen[key] = true
-			out = append(out, address)
+			out = append(out, namedAddress(text, address))
 		}
 	}
 	if len(out) > maximumMailRecipients {
@@ -365,7 +414,7 @@ func (message mailMessage) build(from string, to []string, at time.Time) ([]byte
 		out.WriteString(name + ": " + strings.NewReplacer("\r", " ", "\n", " ").Replace(value) + "\r\n")
 	}
 	header("From", from)
-	header("To", strings.Join(to, ", "))
+	header("To", headerAddresses(to))
 	header("Subject", mime.QEncoding.Encode("utf-8", message.Subject))
 	header("Date", at.Format(time.RFC1123Z))
 	header("Message-ID", "<"+id+"@"+domain+">")
