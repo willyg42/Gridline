@@ -557,11 +557,18 @@ export function renderPivotGrid() {
 		if (rule?.measureIndex !== state.pivot.measures.indexOf(measure) || columnKey !== sortedColumn) return "";
 		return rule.direction === "desc" ? " ↓" : rule.direction === "asc" ? " ↑" : "";
 	};
+	// With one value, a column is headed by its label alone (Central, not
+	// "Central · Sum of Revenue" across every column), as in a spreadsheet; the
+	// value's name stays on the total column and in each heading's tooltip.
+	// Without a total column the headings keep it, so it is still on screen.
+	const oneValue = matrix.measures.length === 1 && showTotalColumn;
 	for (const column of valueColumns) {
 		for (const measure of matrix.measures) {
 			const key = matrix.aggregateKey(measure);
 			const cell = document.createElement("th");
-			cell.textContent = `${column.label} · ${heading(measure, key)}${sortedColumn ? markFor(measure, column.key) : ""}`;
+			const full = `${column.label} · ${heading(measure, key)}`;
+			cell.textContent = `${oneValue ? column.label : full}${sortedColumn ? markFor(measure, column.key) : ""}`;
+			if (oneValue) cell.title = full;
 			markPartial(cell, partialColumns.get(column.key));
 			header.append(cell);
 		}
