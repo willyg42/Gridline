@@ -299,8 +299,9 @@ function buildHeader(window) {
 	cell.dataset.columnKey = column.key;
 	cell.dataset.column = columnIndex;
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));
-	// The heading is read by its name and sort, not by its buttons.
-	cell.setAttribute("aria-label", column.label);
+	// The heading is read by its name, its letter and its sort, not by its
+	// buttons: moving across a row, a screen reader says "Net sales, column E".
+	cell.setAttribute("aria-label", `${column.label}, column ${columnIndexToLetters(columnIndex)}`);
 	const sorted = state.sort === column.key ? state.direction : "";
 	if (sorted) cell.setAttribute("aria-sort", sorted === "desc" ? "descending" : "ascending");
 	applyReferenceColour(cell, columnIndex);

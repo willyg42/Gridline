@@ -27,7 +27,7 @@ export async function run(page, baseUrl) {
 		assert(grids.length === 1 && table && grids[0] === table, `one grid, named for its table ${table}: ${JSON.stringify(grids)}`);
 		assert((await nodes("table")).length === 0 && (await nodes("cell")).length === 0, "no table semantics inside the grid");
 		const headers = await nodes("columnheader");
-		assert(headers.includes("Net sales") && headers.includes("Order ID"), `column headers by name alone: ${JSON.stringify(headers.slice(0, 5))}`);
+		assert(headers.includes("Net sales, column E") && headers.includes("Order ID, column A"), `column headers by name and letter: ${JSON.stringify(headers.slice(0, 5))}`);
 		const rowHeaders = await nodes("rowheader");
 		assert(rowHeaders[0] === "1" && (await nodes("gridcell")).length > 20, `rows are headed by their number: ${rowHeaders.slice(0, 3)}`);
 		assert(await page.eval("$('gridWrap').getAttribute('aria-colcount') === '9' && document.querySelector('#gridBody tr:not([aria-hidden])').getAttribute('aria-rowindex') === '2'"), "the size and row numbering");

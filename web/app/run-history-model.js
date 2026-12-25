@@ -12,7 +12,7 @@ export const runHistoryLimit = 50;
 // count, statistics, a whole-column total) is also told apart by what it was,
 // and a run that failed from one that came back.
 export function runKey(run) {
-	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? run.question : null, Boolean(run.failed)]);
+	return JSON.stringify([run.kind, run.definition, run.pivot || null, run.kind === "question" ? run.question : null, Boolean(run.failed), Boolean(run.cancelled)]);
 }
 
 // warehouseQuestions name the questions, other than reading rows or building
@@ -140,6 +140,7 @@ export function runFacts(run, credits = () => "") {
 	// A scheduled run may be from another day: it gives the date too.
 	const facts = [run.kind === "scheduled" ? dated(run.at) : clock(run.at)];
 	if (run.failed) facts.push(`Failed: ${run.failed}`);
+	else if (run.cancelled) facts.push("Cancelled before it finished");
 	else if (run.cached) facts.push("from the page cache");
 	// A count says where it came from, with no warehouse time of its own
 	// unless a query ran for it.

@@ -38,12 +38,14 @@ function currentRun() {
 
 // recordFailure lists a read of the view on screen that Snowflake refused or
 // that failed, with its message, so the history shows every query asked.
-export function recordFailure(kind, message) {
+export function recordFailure(kind, message, { cancelled = false } = {}) {
 	const id = tableId();
-	if (!id || !message) return;
+	if (!id || (!message && !cancelled)) return;
 	// A pivot that failed has no result, so it is named from its fields.
 	const view = kind === "pivot" && state.pivot?.measures?.length ? { kind: "pivot", definition: definitionOf(state), pivot: structuredClone(state.pivot) } : { kind: "rows", definition: definitionOf(state) };
-	const run = { ...view, at: new Date().toISOString(), failed: String(message).slice(0, 300), queryId: "" };
+	// A query stopped by Cancel or Esc is listed as cancelled, not failed.
+	const outcome = cancelled ? { cancelled: true } : { failed: String(message).slice(0, 300) };
+	const run = { ...view, at: new Date().toISOString(), ...outcome, queryId: "" };
 	state.runHistory.set(id, withRun(listFor(id), run));
 	if (elements.runHistoryDialog?.open) renderRunHistory();
 }

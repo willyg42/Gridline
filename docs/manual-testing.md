@@ -1497,3 +1497,13 @@ the owner and should be run on every release.
 
 1. Pivot by Region with values 25th percentile, Median and 90th percentile of Net sales: each region reads lowest to highest across the three (Central $24,001.00 · $29,502.20 · $38,302.98 on the demo), and the grand total has its own values.
 2. The headings read *25th percentile of Net sales* and so on; the value's ⚙ offers the three percentiles beside Median.
+## Header letters, pivot field announcements, one drill-down filter
+
+1. With a screen reader, move across the first row: each heading is read with its letter (*Net sales, column E*).
+2. In the Pivot panel, tick Region or press *Add Region to rows*: *Region added to rows* is announced. The field list is read as *Available fields* with its arrow-key help.
+3. Filter Region to West, pivot by Region and press Enter on West's value: the detail sheet has one *Region Equals West* chip.
+## Cancelled pivots, auto-refresh cost, Ctrl+K hint
+
+1. Build a pivot and press Esc while it builds: Query history lists it as *Cancelled before it finished*. Building it again adds a separate entry.
+2. Pick Every 5 min in the refresh menu: the header reads *Refreshed <time> · 12 queries an hour*. Manual refresh drops the note.
+3. Search for text no row has: the hint says Ctrl+K goes to the search box.

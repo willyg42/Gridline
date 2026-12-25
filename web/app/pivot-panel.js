@@ -212,6 +212,7 @@ function addPivotField(axis, key, targetIndex = null) {
 	draft.rows = placed.rows;
 	draft.columns = placed.columns;
 	draftChanged();
+	announce(`${dimensionLabel(state.availableColumns, key)} added to ${axis}`);
 }
 
 // addValueFromField is a field dropped on Values: the sum of a number field or
@@ -235,6 +236,7 @@ function addValueFromField(key) {
 	draft.columns = draft.columns.filter((item) => item !== key);
 	draft.measures = withAddedMeasure(draft.measures, measure);
 	draftChanged();
+	announce(`${column.label} added to values`);
 }
 
 // fieldMenuButton is the ⋯ button that offers every move dragging can make.
@@ -340,8 +342,12 @@ function toggleFieldUse(column, key, checked) {
 		elements.pivotHint.textContent = next.refused;
 		return;
 	}
+	const before = { rows: draft.rows.length, columns: draft.columns.length, measures: draft.measures.length };
 	Object.assign(draft, next);
 	draftChanged();
+	// The tick says where the field went, as the drop zones show it.
+	const went = draft.measures.length > before.measures ? "values" : draft.rows.length > before.rows ? "rows" : draft.columns.length > before.columns ? "columns" : "";
+	announce(checked ? `${column.label} added${went ? ` to ${went}` : ""}` : `${column.label} removed from the pivot`);
 }
 
 // The Filters well: chips for the pivot's filters, and a small form to add one.
@@ -1085,7 +1091,12 @@ export async function loadPivot() {
 	const epoch = state.requestEpoch;
 	state.pivotStatus = "building";
 	if (state.page && !state.pivotResult) actions.render();
-	actions.setLoading(true, "Building pivot table in Snowflake…", () => controller.abort());
+	// Cancel or Esc: listed in Query history, unlike a build replaced by a newer one.
+	let stoppedByPerson = false;
+	actions.setLoading(true, "Building pivot table in Snowflake…", () => {
+		stoppedByPerson = true;
+		controller.abort();
+	});
 	try {
 		const own = await pivotLeavingOutPartials(pivotRequest(), controller.signal);
 		// Values from a table the pivot is compared with join its cells by field
@@ -1106,6 +1117,7 @@ export async function loadPivot() {
 	} catch (error) {
 		// Only this request's own outcome: a newer request has its own status.
 		if (state.pivotController === controller) state.pivotStatus = error.name === "AbortError" ? "cancelled" : error.message;
+		if (error.name === "AbortError" && stoppedByPerson) recordFailure("pivot", "", { cancelled: true });
 		if (error.name !== "AbortError") {
 			actions.showToast(error.message);
 			if (epoch === state.requestEpoch) recordFailure("pivot", error.message);

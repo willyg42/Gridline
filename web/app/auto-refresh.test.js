@@ -39,3 +39,10 @@ test("it never runs when off, without a table, or for a table pinned to a time",
 	assert.equal(refreshDue({ table: { ...table, asOf: "2026-12-19T08:00:00Z" }, nowMs: later, ...idle }), false);
 	assert.equal(refreshDue({ table: null, nowMs: later, ...idle }), false);
 });
+
+test("the refresh time says how many queries an hour a table refreshing by itself runs", async () => {
+	const { autoRefreshText } = await import("./connected-table-header.js");
+	assert.equal(autoRefreshText(5), " · 12 queries an hour");
+	assert.equal(autoRefreshText(60), " · 1 query an hour");
+	assert.equal(autoRefreshText(0), "");
+});
