@@ -9,14 +9,17 @@ import { actions } from "./actions.js";
 import { activeConnectedTable } from "./workbook-access.js";
 import { showQueryDefinition } from "./query-history.js";
 import { showToast } from "./toast.js";
-import { currentView, maximumSavedViews, normalizeSavedViews, renamedView, sameDefinition, updatedView, viewDefinition, viewNameProblem, viewSummary, withSavedView, withoutView } from "./saved-views-model.js";
+import { withVisibility } from "./column-layout.js";
+import { layoutSnapshot, recordLayoutChange } from "./layout-history.js";
+import { renderColumnPanel } from "./columns-panel.js";
+import { columnsToChange, currentView, maximumSavedViews, normalizeSavedViews, renamedView, sameDefinition, updatedView, viewDefinition, viewNameProblem, viewSummary, withSavedView, withoutView } from "./saved-views-model.js";
 
 // The view last chosen, by table: runtime only.
 const chosen = new Map();
 let dialogMode = "save";
 
 const tableViews = (table = activeConnectedTable()) => normalizeSavedViews(table?.savedViews);
-const onScreen = () => viewDefinition(state);
+const onScreen = () => viewDefinition({ ...state, hidden: state.columnLayout?.hidden || [] });
 const columnLabel = (key) => {
 	const column = [...(state.availableColumns || []), ...(state.page?.columns || [])].find((candidate) => candidate.key === key);
 	return column?.label || column?.name || key;
@@ -91,6 +94,18 @@ export function chooseView(id) {
 	if (sameDefinition(view.definition, onScreen())) {
 		renderViewsMenu();
 		return;
+	}
+	// Its hidden columns first, so the one read from Snowflake reads only what it shows.
+	const { show, hide } = columnsToChange(view.definition, state.columnLayout?.hidden, (state.columnLayout?.order || []));
+	if (show.length || hide.length) {
+		const before = layoutSnapshot(state.columnLayout);
+		let layout = { ...state.columnLayout };
+		for (const key of show) layout = { ...layout, ...withVisibility(layout, key, true) };
+		for (const key of hide) layout = { ...layout, ...(withVisibility(layout, key, false) || {}) };
+		Object.assign(state.columnLayout, { hidden: layout.hidden, pinned: layout.pinned });
+		recordLayoutChange(before);
+		actions.persistWorkbook();
+		renderColumnPanel();
 	}
 	showQueryDefinition(view.definition, `Showing view ${view.name}…`);
 	renderViewsMenu();

@@ -932,6 +932,10 @@ happen. Anything else is a finding.
   are listed with what they show. Rename one, delete it and press Undo in the
   toast, then **Show all rows**. On a blank sheet the menu is not shown. At
   1440 px wide the toolbar stays on one row with a view name on the button.
+- Hide Net sales and save the view as *No sales*: its menu entry says 1
+  hidden column. Show Net sales again: the button reads Views. Choose No
+  sales: Net sales is hidden again, read once from Snowflake. Show all rows
+  keeps the columns as they are.
 - Clicking a pivot value shows the formula bar with its full value (read-only)
   and the name box with its address, B2 for the first value.
   Clicking a pivot value and pressing Shift+Down selects two cells; the status

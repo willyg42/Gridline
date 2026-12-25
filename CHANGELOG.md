@@ -369,6 +369,9 @@ tags.
 
 ### Fixed
 
+- A saved view keeps its hidden columns and hides them again when chosen.
+  Before, a view kept only its sort, filters and search, so a column shown
+  since stayed on screen under a view saved without it.
 - A pivot value shown as a % of the grand total, of its row or of its
   column is written as that share in an Excel file and is left out of any
   other file. Before, scheduled and exported files had the underlying
