@@ -853,6 +853,16 @@ starts it again.
   status); on an outer field it keeps the top members with every row beneath
   them. In Row ranking and filter, Rank chooses the field, or Whole rows to rank
   each full row.
+- **Show the rest as Other** (in Row ranking and filter) adds up the rows a
+  Top N or value filter leaves out as one **Other** row above the grand total,
+  so the rows shown and Other make up the total: the top 5 restaurants and the
+  rest. A chart of the pivot draws Other as its last bar or slice, and an
+  Excel file has the Other line. Sums and counts are worked out to the cent,
+  as the total less the rows shown, and so are shares of the grand total. An
+  average, a distinct count, a median or a ratio cannot be worked out that
+  way, so it is blank for Other. It applies to whole rows or to the first row
+  field. When the pivot was cut short at its cell limit, Other is not drawn,
+  since it would count the unread rows.
 - Rank or filter by a value as it is shown, such as a Var % (% difference from
   a compared target) under -2%, to list only the exceptions. The threshold of
   a value shown as a percentage is typed in percent (the box reads
@@ -1001,6 +1011,11 @@ desktop app, after **File › Save**, it autosaves to that file.
 - **File** has New workbook, Open, Save, Save as, a Recent list and Show in
   folder (desktop app), and the exports. Ctrl/Cmd+O, Ctrl/Cmd+S and
   Ctrl/Cmd+Shift+S work anywhere.
+- **Move between worksheets** with Ctrl+Page Down (next) and Ctrl+Page Up
+  (previous), as in a spreadsheet; where the browser keeps those keys for its
+  own tabs, add Shift. On the tabs themselves, the arrow keys, Home and End
+  move along them and Enter or Space opens one. The browser's title names the
+  open worksheet (and the saved workbook).
 - **+** beside the worksheet tabs adds a worksheet and asks which table to
   show on it. **Cancel**, or Escape, takes the new worksheet away again and
   goes back to the one you were on.

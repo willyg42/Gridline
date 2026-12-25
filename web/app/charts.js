@@ -20,6 +20,7 @@ import {
 	chartTitleText, clampedMeasureIndex, defaultChartSize, dialogOptions, dockCardSize, dockToggleLabel, needsPivotMessage, resizedDockHeight, resizedWidth,
 } from "./chart-view.js";
 import { parseFilterNumber } from "./filter-model.js";
+import { withOther } from "./pivot-other.js";
 
 // The chart being set up in the settings panel, drawn as it will look. Nothing
 // is saved until Save; closing the panel drops it.
@@ -188,7 +189,8 @@ export function renderCharts() {
 	const built = state.pivotResult && pivotActive() ? buildPivotMatrix(state.pivotResult, state.pivot) : null;
 	// The chart takes the pivot's rows in the order the pivot shows them (a
 	// pivot ranked by a shown value, such as attainment, is reordered here).
-	const matrix = built && { ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) };
+	// Other, when the pivot shows it, is the chart's last slice or bar.
+	const matrix = built && withOther({ ...built, rows: periodsInDateOrder(shownValueOrder(sortRowNodes(built.rows, state.pivot.labelSort), built, state.pivot.labelSort)) }, state.pivot, built.cutShort || Boolean(state.pivotResult?.rowTotals?.truncated));
 	// The preview stands in for the chart being edited, or adds a new one.
 	const previewed = preview && pivotActive() ? [...allCharts.map((chart) => (chart.id === preview.id ? preview : chart)), ...(allCharts.some((chart) => chart.id === preview.id) ? [] : [preview])] : allCharts;
 	const charts = matrix ? previewed : [];

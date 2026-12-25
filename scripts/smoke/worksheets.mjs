@@ -32,6 +32,15 @@ export async function run(page, baseUrl) {
 		await page.until("cellText(1, 3) === 'Edited'", "worksheet 1 to keep its edit");
 		await page.eval("[...$('sheetTabs').querySelectorAll('button')].find((b) => b.textContent.includes('Renamed')).click(); true");
 		await page.until("dataRows().length > 5 && cellText(1, 3) !== 'Edited'", "the renamed worksheet to show its own data");
+		// The tabs are a tab list: one Tab stop, arrows move along them, Enter
+		// opens one, and Ctrl+Page Up and Down open the previous and next sheet.
+		assert(await page.eval("document.title === 'Renamed - Gridline' && $('sheetTabs').getAttribute('role') === 'tablist' && [...$('sheetTabs').children].filter((tab) => tab.tabIndex === 0).length === 1"), "the title names the sheet, and the tabs take one Tab stop");
+		await page.eval("document.querySelector('#sheetTabs [aria-selected=\"true\"]').focus(); pressKey('ArrowLeft'); true");
+		assert(await page.eval("document.activeElement.textContent === 'Worksheet 1' && document.title === 'Renamed - Gridline'"), "an arrow moves focus along the tabs without opening one");
+		await page.eval("pressKey('ArrowRight'); pressKey('PageUp', { ctrlKey: true }); true");
+		await page.until("document.title === 'Worksheet 1 - Gridline' && cellText(1, 3) === 'Edited' && document.activeElement.getAttribute('aria-selected') === 'true'", "Ctrl+Page Up to open the previous sheet, focus on its tab");
+		await page.eval("pressKey('PageDown', { ctrlKey: true }); true");
+		await page.until("document.title === 'Renamed - Gridline' && dataRows().length > 5 && cellText(1, 3) !== 'Edited'", "Ctrl+Page Down back to the renamed sheet");
 		await page.eval("$('deleteSheetButton').click(); true");
 		await page.until("$('deleteWorksheetDialog').open", "the delete confirmation");
 		await page.eval("$('confirmDeleteWorksheetButton').click(); true");

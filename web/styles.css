@@ -1128,6 +1128,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .data-grid tr:not(.pivot-parent-row):not(.pivot-total-row) td:is(.pivot-row-label, .pivot-field-label, .pivot-only-value) { background: var(--surface); font-weight: 400; }
 .pivot-toggle-space { flex: 0 0 20px; }
 .data-grid .pivot-total-row td { border-top: 2px solid var(--text-muted); }
+.data-grid tr.pivot-other-row td.pivot-row-label { font-style: italic; color: var(--text-muted); }
 .data-grid .pivot-subtotal-row td { border-top: 1px solid var(--text-muted); }
 .data-grid :not(.pivot-total-cell) + .pivot-total-cell:not(.pivot-only-value) { border-left: 1px solid var(--text-muted); }
 .data-grid .pivot-field-label { min-width: 150px; font-weight: 600; text-align: left; }

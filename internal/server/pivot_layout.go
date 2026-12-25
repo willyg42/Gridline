@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"slices"
 	"sort"
 	"strconv"
@@ -903,6 +904,117 @@ func compareLabels(left, right any) int {
 	return strings.Compare(strings.ToLower(csvValue(left)), strings.ToLower(csvValue(right)))
 }
 
+// otherLine is the Other line of a pivot whose Top N or value filter left
+// rows out: each value's total less the rows written, under each column and
+// in the total column. Only a value that adds up (a sum or a count, as it is
+// or as a share of the grand or column total) can be found that way; the
+// others are left blank, as on screen.
+func otherLine(ticket model.ExportTicket, root *rowGroup, rowCount, width, values int, hasColumns, totalColumn bool, columnTuples [][]any, byColumns, byRow map[int]map[cellsKey][]any) []any {
+	var kept []string
+	var walk func(group *rowGroup)
+	walk = func(group *rowGroup) {
+		for _, child := range group.children {
+			if len(child.labels) == rowCount {
+				kept = append(kept, labelKey(child.labels))
+				continue
+			}
+			walk(child)
+		}
+	}
+	walk(root)
+	addsUp := make([]bool, values)
+	for index := range addsUp {
+		addsUp[index] = index < len(ticket.PivotOptions.Values) && otherAddsUp(ticket, ticket.PivotOptions.Values[index])
+	}
+	rest := func(total []any, part func(leaf string) []any, index int) any {
+		if !addsUp[index] || index >= len(total) {
+			return nil
+		}
+		left, ok := exactNumber(total[index])
+		if !ok {
+			return nil
+		}
+		for _, leaf := range kept {
+			if cells := part(leaf); index < len(cells) {
+				if value, ok := exactNumber(cells[index]); ok {
+					left.Sub(left, value)
+				}
+			}
+		}
+		number, _ := left.Float64()
+		return number
+	}
+	row := make([]any, width)
+	row[0] = "Other"
+	at := rowCount
+	if hasColumns {
+		for _, tuple := range columnTuples {
+			columns := labelKey(tuple)
+			total := byColumns[0][cellsKey{"", columns}]
+			for index := 0; index < values; index++ {
+				row[at] = rest(total, func(leaf string) []any { return byColumns[rowCount][cellsKey{leaf, columns}] }, index)
+				at++
+			}
+		}
+		if totalColumn {
+			total := byRow[0][cellsKey{"", ""}]
+			for index := 0; index < values; index++ {
+				row[at] = rest(total, func(leaf string) []any { return byRow[rowCount][cellsKey{leaf, ""}] }, index)
+				at++
+			}
+		}
+		return row
+	}
+	total := byColumns[0][cellsKey{"", ""}]
+	for index := 0; index < values; index++ {
+		row[at+index] = rest(total, func(leaf string) []any { return byColumns[rowCount][cellsKey{leaf, ""}] }, index)
+	}
+	return row
+}
+
+// otherAddsUp says whether a value written can be found for Other as the
+// total less the rows: a sum or a count, as it is or as a share of the grand
+// or a column total (each of which is the whole, 100%).
+func otherAddsUp(ticket model.ExportTicket, value model.PivotExportValue) bool {
+	if value.Kind != "" && value.Kind != "percentOfGrand" && value.Kind != "percentOfColumn" {
+		return false
+	}
+	measures := ticket.Pivot.Measures
+	index := value.Measure
+	if index >= len(measures) && ticket.PivotOptions.Compare != nil {
+		index -= len(measures)
+		measures = ticket.PivotOptions.Compare.Measures
+	}
+	if index < 0 || index >= len(measures) {
+		return false
+	}
+	function := strings.ToLower(measures[index].Function)
+	return (function == "sum" && strings.TrimSpace(measures[index].TimeRule) == "") || function == "count"
+}
+
+// exactNumber reads a value as an exact decimal, so a difference of totals in
+// the trillions keeps its cents.
+func exactNumber(value any) (*big.Rat, bool) {
+	if total, ok := value.(totalCell); ok {
+		value = total.value
+	}
+	if value == nil {
+		return nil, false
+	}
+	if number, ok := numericValue(value); ok {
+		if text, isText := value.(string); isText {
+			if exact, ok := new(big.Rat).SetString(strings.TrimSpace(text)); ok {
+				return exact, true
+			}
+		}
+		exact := new(big.Rat)
+		if _, ok := exact.SetString(strconv.FormatFloat(number, 'f', -1, 64)); ok {
+			return exact, true
+		}
+	}
+	return nil, false
+}
+
 // allRowsTotalLabel heads the grand total of a pivot whose Top N or value
 // filter hides rows: the total still covers them.
 const allRowsTotalLabel = "Total of all rows"
@@ -968,6 +1080,11 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	// every row, so its line says so, as the grid's does.
 	rule := ticket.Pivot.RowRule
 	allRowsTotal := orderBy.Keeps() || (rule != nil && (rule.Limit > 0 || strings.TrimSpace(rule.Operator) != ""))
+	// With an Other line the rows written and Other make up the total again.
+	writeOther := layout.Other && allRowsTotal && rowCount > 0 && !layout.HideGrandTotalRow
+	if writeOther {
+		allRowsTotal = false
+	}
 	// Rows sorted by their totals need the totals, shown or not.
 	shares := slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ShareKinds[value.Kind] })
 	needTotals := totalColumn || (hasColumns && (orderBy != nil || shares))
@@ -1290,6 +1407,9 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 		line(nil, 0, false)
 	} else {
 		walk(root, 0)
+		if writeOther {
+			rows = append(rows, otherLine(ticket, root, rowCount, len(header), values, hasColumns, totalColumn, columnTuples, byColumns, byRow))
+		}
 		if !layout.HideGrandTotalRow {
 			line(nil, 0, true)
 		}
