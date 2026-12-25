@@ -346,6 +346,9 @@ tags.
 - A `#BLOCKED!` cell has **Ask again** beside the formula bar, and its tooltip
   says how to agree to the read. The note beside the formula bar now follows
   the cell as answers arrive, so a filled-in cell no longer shows #BUSY!.
+- A chart of more periods than it draws (13 months as series) keeps the
+  latest, on screen and in an Excel file, instead of the oldest, and says
+  "Showing the latest 8 periods".
 - Query history names whom a scheduled file was emailed to, or why not. A
   file not emailed is named in red on its schedule, with the mail server it
   tried and where to fix it (Email settings), and in the Run now message.

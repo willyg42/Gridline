@@ -353,7 +353,12 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 	}
 	lines = lines[:min(len(lines), maximumChartSeries/2)]
 	if room := maximumChartSeries - len(lines); len(plan.Series) > room {
-		plan.Series = plan.Series[:room]
+		// Periods as columns keep the latest, as the chart on screen does.
+		if columns := ticket.Pivot.Columns; len(columns) > 0 && strings.Contains(columns[len(columns)-1], "@") {
+			plan.Series = plan.Series[len(plan.Series)-room:]
+		} else {
+			plan.Series = plan.Series[:room]
+		}
 	}
 	if len(plan.Series) == 0 {
 		return nil
