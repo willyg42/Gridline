@@ -303,3 +303,69 @@ func TestTheRecordNamesValuesSortAndFlagsAsTheGridDoes(t *testing.T) {
 		t.Error("no flagged value, no line")
 	}
 }
+
+// hr (round 21): a CSV of a share-of-total pivot wrote the share column
+// blank. One line per cell now divides by the totals it reads first, so each
+// share adds up to 100% over what it is a share of.
+func TestACSVPivotWritesItsShares(t *testing.T) {
+	handler := identityApp().routes()
+	values := `,"pivotOptions":{"values":[{"measure":0,"name":"Sales"},{"measure":0,"kind":"percentOfGrand","name":"Of all"},{"measure":0,"kind":"percentOfRow","name":"Of region"},{"measure":0,"kind":"percentOfColumn","name":"Of status"}]}`
+	download := func(columns string) [][]string {
+		t.Helper()
+		pivot := `"pivot":{"source":"` + demoSource + `","rows":["region"],"columns":` + columns + `,"measures":[{"function":"sum","column":"net_sales"}],"limit":500}`
+		code, created, text := createExport(handler, "ana", `{"fileName":"Shares",`+pivot+values+`}`)
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		body := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "").Body.String()
+		var lines [][]string
+		for _, line := range strings.Split(strings.TrimSpace(strings.TrimPrefix(body, "\xef\xbb\xbf")), "\r\n")[1:] {
+			if !strings.HasPrefix(line, "#") && line != "" {
+				lines = append(lines, strings.Split(line, ","))
+			}
+		}
+		if len(lines) < 2 {
+			t.Fatalf("no lines: %q", body)
+		}
+		return lines
+	}
+	number := func(text string) float64 {
+		value, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			t.Fatalf("a share is written: %q", text)
+		}
+		return value
+	}
+	near := func(got float64) bool { return math.Abs(got-1) < 1e-9 }
+	// Region by Status: the shares of all, of each region and of each status.
+	all, regions, statuses := 0.0, map[string]float64{}, map[string]float64{}
+	for _, line := range download(`["status"]`) {
+		all += number(line[3])
+		regions[line[0]] += number(line[4])
+		statuses[line[1]] += number(line[5])
+	}
+	if !near(all) {
+		t.Errorf("the shares of all add up to %v", all)
+	}
+	for name, sum := range regions {
+		if !near(sum) {
+			t.Errorf("%s's shares of its region add up to %v", name, sum)
+		}
+	}
+	for name, sum := range statuses {
+		if !near(sum) {
+			t.Errorf("%s's shares of its status add up to %v", name, sum)
+		}
+	}
+	// By Region alone: each region is all of its row, and a share of all.
+	all = 0
+	for _, line := range download(`[]`) {
+		all += number(line[2])
+		if !near(number(line[3])) {
+			t.Errorf("%s is all of its row: %v", line[0], line[3])
+		}
+	}
+	if !near(all) {
+		t.Errorf("the regions' shares add up to %v", all)
+	}
+}

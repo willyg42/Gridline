@@ -413,11 +413,11 @@ function pivotNote() {
 	const why = result.blendProblem || (result.blendMissing && `${otherTableName(result.blendedWith)} ${result.blendMissing.problem}`);
 	const compared = why ? [] : (state.pivot.measures || []).filter((measure) => measure.from);
 	const previousColumns = elements.scheduleFormat?.value === "xlsx" && (state.pivot.columns || []).length > 0;
-	const { plain, leftOut, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns, laidOut: elements.scheduleFormat?.value === "xlsx" });
+	const { plain, positions, values } = exportValueColumns(state.pivot.measures, pivotRequest().measures, state.availableColumns, compared, { previousColumns });
 	const source = comparedSource(state.pivot);
 	// A Top N or value filter on a value the file writes as its values cannot keep its rows there.
 	const everyRow = rankedInBrowser(state.pivot) && !keptInFile(state.pivot, positions, values) ? "The file has every row: its Top N or value filter ranks a value the file writes as values." : "";
-	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, shares: leftOut, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
+	return `${pivotFileNote({ wholePeriods: state.pivot.wholePeriods === true, plain, leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "" })} ${everyRow}`.trim();
 }
 
 // chartNote says whether the file has the pivot's chart, as the email will.
