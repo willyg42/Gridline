@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/willyg42/gridline/internal/model"
 )
@@ -63,7 +65,7 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		Subject: fmt.Sprintf("%s · %s", schedule.Name, at.Format("Mon 2 Jan 2006")),
 	}
 	var text strings.Builder
-	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", schedule.Name, at.Format("15:04 on Monday 2 January 2006"))
+	fmt.Fprintf(&text, "%s, written by Gridline at %s.\n\n", mailLine(schedule.Name), at.Format("15:04 on Monday 2 January 2006"))
 	fmt.Fprintf(&text, "%s: %s rows from %s, on %s.\n", run.Outcome, groupDigits(run.Rows), scheduleSource(schedule), schedule.Connection)
 	for _, headline := range run.Headlines {
 		text.WriteString(headlineText(headline.laid, headline.sheet))
@@ -118,17 +120,21 @@ func headlineText(laid *model.SliceExportStream, sheet string) string {
 	var text strings.Builder
 	block := func(title string, items []model.ExportHeadline) {
 		if sheet != "" {
-			title = sheet + " · " + title
+			title = mailLine(sheet) + " · " + title
 		}
-		text.WriteString("\n" + title + "\n")
+		text.WriteString("\n" + mailLine(title) + "\n")
 		for _, item := range items {
-			fmt.Fprintf(&text, "  %s: %s\n", headlineName(item.Column), headlineValue(item))
+			fmt.Fprintf(&text, "  %s: %s\n", mailLine(headlineName(item.Column)), headlineValue(item))
 		}
 	}
 	if laid.Period != "" {
 		block(laid.Period+", the latest complete period", laid.PeriodHeadline)
 		if lowest := laid.Lowest; lowest != nil {
-			fmt.Fprintf(&text, "  Lowest %s: %s, %s %s\n", lowest.Field, lowest.Label, headlineName(lowest.Item.Column), headlineValue(lowest.Item))
+			value := headlineValue(lowest.Item)
+			if mark := mailLine(lowest.Mark); mark != "" {
+				value += " " + mark
+			}
+			fmt.Fprintf(&text, "  Lowest %s: %s, %s %s\n", mailLine(lowest.Field), mailLine(lowest.Label), mailLine(headlineName(lowest.Item.Column)), value)
 		}
 	}
 	// Named for the periods it covers, so it is not taken for the table's.
@@ -141,6 +147,28 @@ func headlineText(laid *model.SliceExportStream, sheet string) string {
 	}
 	block(title, laid.Headline)
 	return text.String()
+}
+
+// maximumMailLabel is how many characters of a name from the data or the
+// workbook (a region, a value's name) the message text holds.
+const maximumMailLabel = 80
+
+// mailLine is text from the warehouse or a workbook as one plain line of a
+// message: line breaks, other control characters and direction overrides
+// become spaces, runs of spaces one, and a long one is cut with "…", so a
+// label cannot add lines of its own to a report.
+func mailLine(text string) string {
+	cleaned := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
+			return ' '
+		}
+		return r
+	}, text)
+	cleaned = strings.Join(strings.Fields(cleaned), " ")
+	if utf8.RuneCountInString(cleaned) > maximumMailLabel {
+		cleaned = strings.TrimSpace(string([]rune(cleaned)[:maximumMailLabel-1])) + "…"
+	}
+	return cleaned
 }
 
 // headlineName is a value's name without the "Total · " its grand total

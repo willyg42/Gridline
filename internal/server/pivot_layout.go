@@ -407,6 +407,11 @@ func layoutChart(ticket model.ExportTicket, header []model.ExportColumn, slots [
 		}
 		plan.Series = append(plan.Series, series)
 	}
+	if plan.Sorted && total != nil {
+		// Ranked by each row's total, as the chart on screen ranks them.
+		column := total.Column
+		plan.OrderBy = &column
+	}
 	if pie {
 		// One slice per row: the row totals, or the only column there is.
 		if total != nil {
@@ -1102,6 +1107,18 @@ func lowestRow(ticket model.ExportTicket, field string, columns []model.ExportCo
 		if lowest == nil || number < least {
 			least = number
 			lowest = &model.ExportLowest{Field: field, Label: csvValue(line[0]), Item: model.ExportHeadline{Column: columns[column], Value: number, Signed: column < len(signed) && signed[column]}}
+			// A share left unnamed reads as its "% of Sum of Target sales", not
+			// the long "Sum of Net sales (% of Sum of Target sales)".
+			if header := lowest.Item.Column.Header; pick < len(values) && values[pick].Name == "" && strings.HasSuffix(header, ")") {
+				if open := strings.LastIndex(header, " (% of "); open > 0 {
+					lowest.Item.Column.Header = header[open+2 : len(header)-1]
+				}
+			}
+			if pick < len(values) && values[pick].Flag != nil && values[pick].Kind != "" && 3+column < len(line) {
+				if mark, ok := line[3+column].(string); ok {
+					lowest.Mark = mark
+				}
+			}
 		}
 	}
 	if compared < 2 {

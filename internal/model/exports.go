@@ -87,6 +87,8 @@ type ExportLowest struct {
 	Field string
 	Label string
 	Item  ExportHeadline
+	// Mark is its F or U against plan, when the value is flagged.
+	Mark string
 }
 
 // ExportHeadline is one value's grand total: Column says how it reads, and
@@ -113,8 +115,10 @@ type ExportChart struct {
 	// value column each group's series reads.
 	Grouped bool
 	// Sorted draws the bars largest first, as the chart on screen does, not
-	// in the sheet's row order.
-	Sorted bool
+	// in the sheet's row order: by OrderBy, the row total column, when the
+	// pivot has one (as on screen), else by the total of the bars drawn.
+	Sorted  bool
+	OrderBy *int
 }
 
 // ExportChartSeries is one series of a chart: its name and its column, and
