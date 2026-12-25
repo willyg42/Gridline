@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A calculated column Snowflake cannot work out is not added: the sheet
+  is put back and reads its rows again, and the column's dialog opens with
+  what was typed and why it failed. Before, the column was saved and the
+  whole sheet failed to load, with advice to change the sort or filters,
+  until Ctrl+Z.
 - A date plus or minus a number in a formula moves it by that many days,
   and one date minus another gives the days between them, in calculated
   columns on the demo data and in cell formulas. Before, the formula passed
