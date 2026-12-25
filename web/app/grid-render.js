@@ -316,6 +316,9 @@ function buildHeader(window) {
 	selector.textContent = columnIndexToLetters(columnIndex);
 	selector.title = `Select ${column.label} column`;
 	selector.setAttribute("aria-label", `Select ${column.label} column`);
+	// Inside the grid, not a Tab stop: the keyboard selects a column with
+	// Ctrl+Space and reaches its sort and filter with Shift+F10.
+	selector.tabIndex = -1;
 	selector.addEventListener("mousedown", (event) => {
 		if (event.button > 0) return;
 		event.preventDefault();
@@ -538,6 +541,7 @@ function setUpFilterButton(button, column) {
 	button.textContent = "⌁";
 	button.title = `Filter ${column.label}`;
 	button.setAttribute("aria-label", `Filter ${column.label}`);
+	button.tabIndex = -1;
 	// It opens the filter panel, which a screen reader can go to from here.
 	button.setAttribute("aria-controls", "filterPanel");
 	button.addEventListener("click", (event) => {

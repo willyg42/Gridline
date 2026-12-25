@@ -1,8 +1,9 @@
 // The page's regions in the order F6 visits them, as a spreadsheet's F6
-// goes from the ribbon to the sheet to the status bar: the toolbar, the
-// formula bar, the grid, an open side panel, the sheet tabs and the status
-// bar. Pure, for testing.
-export const regionOrder = ["toolbar", "formula", "grid", "panel", "tabs", "status"];
+// goes from the ribbon to the sheet to the status bar: the app header (File,
+// Help, Connect), the toolbar, the formula bar, the grid, the charts under
+// it, an open side panel, the sheet tabs and the status bar. Pure, for
+// testing.
+export const regionOrder = ["header", "toolbar", "formula", "grid", "charts", "panel", "tabs", "status"];
 
 // nextRegion is the region F6 (or Shift+F6, `backwards`) moves to from
 // `current` (a name, or "" when focus is in none of them), skipping those
