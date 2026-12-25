@@ -1319,3 +1319,8 @@ the owner and should be run on every release.
   shortcuts) and wrap; Escape closes Help and focus returns to the link.
 - Press ? outside the grid: Help opens on Keyboard shortcuts. The palette's
   "Help: words used here" opens the glossary.
+
+## The cost of automatic refresh
+
+1. On a table sheet, set the toolbar's refresh list to **Every 5 min**. A note says it runs 12 queries an hour while the page is open and showing and, once a query has run, about how many credits an hour that is at the last run's cost.
+2. Hover the list: its tooltip says the same. Set it back to **Manual refresh**; the tooltip returns to the plain description and no note appears.

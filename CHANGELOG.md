@@ -7,6 +7,7 @@ tags.
 
 ### Added
 
+- Choosing an automatic refresh interval says how many queries an hour it runs and about what they cost, from the last run.
 - A pivot value can be shown as a rank (**Show values as** › **Rank largest to smallest**, or smallest to largest), among the rows beside it: each employee within their department, the departments by their totals. Ties share a rank.
 - **Ranking functions in cells:** `RANK` (and `RANK.EQ`), `LARGE`, `SMALL`,
   `PERCENTILE` (and `.INC`), `QUARTILE` (and `.INC`) and `PERCENTRANK`

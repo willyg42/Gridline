@@ -2,7 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { loadBrowserModules } from "./test-env.js";
 
-const [{ refreshDue }] = await loadBrowserModules(["./auto-refresh.js"]);
+const [{ refreshDue, refreshCostNote }] = await loadBrowserModules(["./auto-refresh.js"]);
+
+test("choosing an interval says how many queries an hour it runs, and about what they cost", () => {
+	assert.equal(refreshCostNote(0, 1000, 1), "", "manual refresh costs nothing");
+	const priced = refreshCostNote(5, 3_600, 1);
+	assert.match(priced, /every 5 min runs 12 queries an hour/);
+	assert.match(priced, /about 0\.012 credits an hour at the last run's 0\.0010 credits/);
+	assert.match(priced, /billed for at least a minute/);
+	assert.match(refreshCostNote(60, 0, 1), /runs 1 query an hour on your warehouse while this page is open and showing\. /, "no run yet: no price");
+	assert.doesNotMatch(refreshCostNote(15, 3_600, 0), /credits/, "a rate the role cannot see: no price");
+});
 
 const minute = 60_000;
 const read = Date.parse("2026-12-19T09:00:00Z");
