@@ -175,7 +175,8 @@
 			return value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? -Infinity : Number(value);
 		};
 		const sorted = config.sort === "value" && ["bar", "horizontal_bar", "stacked_bar", "pie", "donut"].includes(config.type);
-		const allCategories = sorted ? leaves.map((node) => [node, orderOf(node)]).sort((a, b) => (a[1] === b[1] ? 0 : b[1] - a[1])).map(([node]) => node) : leaves;
+		// Other stays last, after the categories it stands beside.
+		const allCategories = sorted ? leaves.map((node) => [node, orderOf(node)]).sort((a, b) => (a[0].other || b[0].other ? Number(Boolean(a[0].other)) - Number(Boolean(b[0].other)) : a[1] === b[1] ? 0 : b[1] - a[1])).map(([node]) => node) : leaves;
 		const allSeries = matrix.columns || [];
 		// Periods (months, quarters) past the limit keep the latest, the ones a
 		// report discusses; anything else keeps the first, in the pivot's order.

@@ -98,6 +98,8 @@
 			value: Number.isFinite(Number(rawRule.value)) ? Number(rawRule.value) : 0,
 			// The row field ranked within its parents; none ranks whole rows.
 			...(typeof rawRule.field === "string" && rows.includes(rawRule.field) ? { field: rawRule.field } : {}),
+			// The rows it leaves out, added up as one Other row.
+			...(rawRule.other === true ? { other: true } : {}),
 		} : null;
 		const pivotFilters = Array.isArray(source.filters) ? source.filters
 			.filter((filter) => filter && typeof filter.column === "string" && filter.column && typeof filter.operator === "string" && filter.operator)
