@@ -175,7 +175,9 @@ func (app application) foldWholePeriods(ctx context.Context, provider any, ticke
 		switch {
 		case err != nil:
 			app.logger.Debug("export leaves partial periods unmarked", "error", err)
-		case !periods.None && len(periods.Kept) > 0:
+		case len(periods.Kept) > 0:
+			// With no whole period at all every period is marked partial, so
+			// none is called the latest complete one.
 			ticket.Partial = &periods
 			if text := partialPeriodsText(periods); text != "" {
 				notes = append(notes, [2]string{"Partial periods", text})
@@ -258,6 +260,10 @@ func partialPeriodsText(periods model.WholePeriods) string {
 	parts := make([]string, 0, len(periods.Kept))
 	for _, period := range periods.Kept {
 		if period.First == "" || period.Last == "" {
+			continue
+		}
+		if period.First > period.Last {
+			parts = append(parts, fmt.Sprintf("every %s (the data covers %s to %s, no whole %s)", period.Period, period.DataFirst, period.DataLast, period.Period))
 			continue
 		}
 		parts = append(parts, fmt.Sprintf("%ss before %s or after %s", period.Period, period.First, period.Last))

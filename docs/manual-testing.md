@@ -1241,6 +1241,13 @@ the owner and should be run on every release.
 | 2026-12-20 | Workbook pass: worksheets, save, reload, CSV export | Saved-file naming and a worksheet tab menu added afterwards. Not covered: opening a saved file, Excel, Parquet and full exports. |
 | 2026-12-20 | Real-data pass on the 5,000,000-row test table through the standing test connection: exact count, deep jump, sort order across sessions, pivot totals, filter, filtered CSV export | Counts, jumps, order and totals were all correct. A refused search left a blank grid with no visible reason (fixed: the grid now explains and offers "Try again"), and adding an identical filter repeated it (fixed). Open, in the backlog: Refresh returns to row 1, a sorted jump to row 2,500,000 takes about 16 s, the Go to box starts with text in it, and exports are named after the worksheet. Not covered: Excel, Parquet and JSON Lines exports, time travel, and the sign-in checks in section 7. |
 
+## Scheduled email: filters and partial periods
+
+- Filter Region = West, pivot by Business date (Year) with Sum of Net sales,
+  schedule it as Excel emailed to an example.com address, and Run now. The
+  message says "Filtered: Region equals West" and has no "latest complete
+  period" block (neither year is whole); its grand total says "(only part
+  of 2025 and 2026)", and both years are marked (partial) in the file.
 ## Keyboard focus after a redraw
 
 - Reset the demo and use only the keyboard: Tab to Explore the demo data and

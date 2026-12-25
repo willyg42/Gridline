@@ -369,6 +369,11 @@ tags.
 
 ### Fixed
 
+- A scheduled file's email says what it was filtered by, in one line
+  ("Filtered: Region equals West"), and no longer calls a partial period
+  "the latest complete period" when the data holds no whole one (a pivot
+  by year over Jan 2025 – Oct 2026): every such period is marked partial,
+  in the Excel file too.
 - Keyboard focus is no longer dropped on the page when the control that
   had it is redrawn or closed (Explore the demo data, Open worksheet, Apply
   in the filter panel, a pivot field's buttons). It goes to the control's

@@ -463,7 +463,9 @@ func (periods WholePeriods) HasPartial(field string) bool {
 }
 
 // WholePeriods are the date ranges that leave a pivot's partial periods out.
-// None is set, with the period, when a field has no whole period at all.
+// None is set, with the period, when a field has no whole period at all;
+// Kept then still holds each field's range, empty (First after Last) for a
+// field with none, so Partial marks every one of its periods.
 type WholePeriods struct {
 	Kept   []WholePeriod
 	None   bool
@@ -490,7 +492,7 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 			continue
 		}
 		first, last, ok := wholePeriodRange(span, bucket)
-		if !ok {
+		if !ok && first == "" {
 			return WholePeriods{None: true, Period: bucket}
 		}
 		merged := false
@@ -507,7 +509,7 @@ func WholePeriodsOf(fields []string, spans []DateSpan) WholePeriods {
 	}
 	for _, period := range kept {
 		if period.First > period.Last {
-			return WholePeriods{None: true, Period: kept[0].Period}
+			return WholePeriods{Kept: kept, None: true, Period: period.Period}
 		}
 	}
 	return WholePeriods{Kept: kept}
@@ -586,7 +588,9 @@ func wholePeriodRange(span DateSpan, bucket string) (string, string, bool) {
 		end = lastStart.AddDate(0, 0, -1)
 	}
 	if start.After(end) {
-		return "", "", false
+		// No whole period: the range is empty (first after last), so every
+		// period of the data is partial.
+		return start.Format(isoDay), end.Format(isoDay), false
 	}
 	return start.Format(isoDay), end.Format(isoDay), true
 }
