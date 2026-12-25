@@ -34,6 +34,8 @@
 			.map(Number).filter((index) => Number.isInteger(index) && index >= 0 && index <= lastMeasure && index !== measureIndex))].slice(0, maximumAlsoMeasures);
 		return {
 			type: chartTypes.has(source.type) ? source.type : "bar",
+			// A line chart may fill the space under its lines (an area chart).
+			...(source.type === "line" && source.area === true ? { area: true } : {}),
 			measureIndex,
 			yMeasureIndex,
 			...(alsoMeasures.length ? { alsoMeasures } : {}),

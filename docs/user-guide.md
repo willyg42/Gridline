@@ -924,7 +924,7 @@ starts it again.
 
 ## Charts
 
-**Chart** makes a bar, horizontal bar, stacked bar, line, pie, donut, scatter, KPI or waterfall chart from
+**Chart** makes a bar, horizontal bar, stacked bar, line, area, pie, donut, scatter, KPI or waterfall chart from
 the pivot on the current worksheet. Rows become categories, columns become
 series, and you choose the value. A line chart of two row fields and no column
 fields, such as Region then Business date by week, draws a line per region
@@ -955,6 +955,10 @@ still shows its value. Axis labels take the decimals they need to differ
 (*Sum of Net sales and Sum of Transactions by …*), and the title box shows it.
 Click a bar, slice, point or KPI to see its rows. Clicked while the pivot is
 still being built, **Chart** opens its settings as soon as the pivot is ready.
+
+An **area** chart is a line chart with the space under each line filled, so
+its axis starts at zero. It takes the same values, target line and axis
+bounds as a line chart. In an Excel file it is drawn as an area chart.
 
 A **waterfall** shows how each row's total moves a running total: a rise
 starts where the last bar ended and goes up (green), a fall goes down (red),
@@ -1467,6 +1471,12 @@ Escape leaves it as it was. Switching worksheets closes open settings.
   table, and the demo data cannot be pinned.
 - **Compute** shows the warehouse and an estimated credit cost for the last
   query and this session. It is an estimate, not a bill.
+- **Refresh automatically** (the list at the right of the toolbar, *Manual
+  refresh* by default) reads the table again every 5, 15, 30 or 60 minutes
+  while the page is open and showing. Choosing an interval says how many
+  queries an hour it runs and, from the last run, about what they cost; the
+  same note stays on the list's tooltip. A table pinned with As of never
+  refreshes.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
   and timing, with Copy. The app builds that SQL itself; the browser never sends
   SQL.

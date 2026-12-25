@@ -1324,3 +1324,12 @@ the owner and should be run on every release.
 
 1. On the demo table, build a pivot and choose **Update**: Gridline asks before reading the whole table. Choose Continue.
 2. Change a field and choose **Update** again. It is not asked again, but a note (read out by a screen reader) says it is updating the pivot over the whole table, as agreed for this tab.
+## The cost of automatic refresh
+
+1. On a table sheet, set the toolbar's refresh list to **Every 5 min**. A note says it runs 12 queries an hour while the page is open and showing and, once a query has run, about how many credits an hour that is at the last run's cost.
+2. Hover the list: its tooltip says the same. Set it back to **Manual refresh**; the tooltip returns to the plain description and no note appears.
+## Area charts
+
+1. On a pivot with a chart, choose the chart's ✎ and set **Chart type** to **Area**. The chart below the pivot fills under its line, from $0, as you choose it.
+2. The target line and the vertical axis bounds are offered, as for a line chart. Save, reload the page and open the dialog again: it still says Area.
+3. Export the pivot as Excel (.xlsx). The file's chart is an area chart, and its Provenance sheet calls it an Area chart.
